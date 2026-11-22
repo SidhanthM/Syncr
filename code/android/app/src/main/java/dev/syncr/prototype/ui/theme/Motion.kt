@@ -120,6 +120,38 @@ object Motion {
     fun <T> pickerIn(): FiniteAnimationSpec<T> = linear(PICKER_IN_MS)
     fun <T> pickerOut(): FiniteAnimationSpec<T> = linear(PICKER_OUT_MS)
 
+    // ---- Ink and grain (flow-v1 A): lines are written, surfaces are grain. ----
+    /** A line being written, strand by strand: the pen draw. */
+    const val WRITE_MS = PEN_DRAW_MS
+    /** A surface arriving or leaving as grain. */
+    const val GRAIN_MS = STANDARD_MS
+    /** An outline with a fill written in: the line leads, the grain starts at [WRITTEN_GRAIN_START] of the time. */
+    const val WRITTEN_IN_MS = SLOW_MS
+    const val WRITTEN_GRAIN_START = 0.35f
+    /** A screen's first entrance: each item starts [STAGGER_MS] after the one before, the whole entrance ends within [ENTRANCE_CAP_MS]. */
+    const val STAGGER_MS = 28
+    const val ENTRANCE_CAP_MS = 420
+    /** The latest an item of a first entrance may start, so the last one finishes inside the cap. */
+    const val STAGGER_LAST_START_MS = ENTRANCE_CAP_MS - WRITTEN_IN_MS
+    /** The grain under a finger: spreads over [PRESS_MS], reaches [PRESS_DENSITY] of the cells, and is gone [PRESS_MS] after release. */
+    const val PRESS_MS = QUICK_MS
+    const val PRESS_DENSITY = 0.14
+    /** A touch that turns into a scroll before this has not pressed anything: no grain yet. */
+    const val PRESS_HOLD_MS = 40L
+    /** Where the item of a first entrance starts, in milliseconds after the screen: [index] in reading order. */
+    fun staggerMs(index: Int): Int = minOf(index.coerceAtLeast(0) * STAGGER_MS, STAGGER_LAST_START_MS)
+
+    /** A front's position easing from 0 to 1 (the grain frames themselves stay stepped: that is the look). */
+    fun <T> front(ms: Int): FiniteAnimationSpec<T> = tween(ms, easing = EASE_OUT)
+    fun <T> written(reduced: Boolean = false): FiniteAnimationSpec<T> = if (reduced) tween(REDUCED_MS, easing = EASE_OUT) else tween(WRITE_MS, easing = EASE_OUT)
+    fun <T> grain(reduced: Boolean = false): FiniteAnimationSpec<T> = if (reduced) tween(REDUCED_MS, easing = EASE_OUT) else front(GRAIN_MS)
+    fun <T> writtenIn(reduced: Boolean = false, delayMs: Int = 0): FiniteAnimationSpec<T> =
+        if (reduced) tween(REDUCED_MS, easing = EASE_OUT) else tween(WRITTEN_IN_MS, delayMillis = delayMs, easing = EASE_OUT)
+    fun <T> pressGrain(): FiniteAnimationSpec<T> = front(PRESS_MS)
+    /** An editor opening from the card that was tapped, and going back to it: the grain front crossing the screen. */
+    const val OPEN_MS = SLOW_MS
+    fun <T> open(): FiniteAnimationSpec<T> = front(OPEN_MS)
+
     /** Something growing into a column (a banner); reduced motion just fades. */
     fun appear(reduced: Boolean): EnterTransition =
         if (reduced) fadeIn(menu(true))

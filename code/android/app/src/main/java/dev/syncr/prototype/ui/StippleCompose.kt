@@ -42,6 +42,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.syncr.prototype.stipple.BoundedCache
+import dev.syncr.prototype.stipple.Front
 import dev.syncr.prototype.stipple.Stipple
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Syncr
@@ -78,25 +81,41 @@ internal object StippleDebug {
         "It is negative when the first point sits at a lower potential than the second, so a positive charge would move toward it on its own."
 }
 
+/** What a grain mask is for: cells [columns] by [rows], the [front] it spreads from and how much of the pattern it keeps (1.0 is the whole dissolve). */
+internal data class GrainKey(val columns: Int, val rows: Int, val front: Int, val density: Double)
+
 /**
- * Shows the content only through the stipple at [progress] (0 nothing, 1 everything), from the top edge down: the
- * companion's dissolve. Drawn as one small mask image per step, so a frame costs one draw call, nothing is laid out.
+ * The cached mask images of the grain (one per step of [Motion.STIPPLE_FRAMES], plus the empty first), by size, front and
+ * density, under a memory cap, so a frame costs one draw call and nothing is built while drawing. Build off the main thread.
  */
-internal fun Modifier.dissolve(progress: () -> Float): Modifier = composed {
+internal object GrainMasks {
+    private val cache = BoundedCache<GrainKey, List<ImageBitmap>>(8L shl 20) { m -> m.sumOf { it.width.toLong() * it.height * 4 } }
+
+    fun key(size: IntSize, cellPx: Float, front: Front, density: Double = 1.0) = GrainKey(
+        Stipple.columns(size.width.toFloat(), cellPx), Stipple.rows(size.height.toFloat(), cellPx), front.key, density)
+
+    fun peek(key: GrainKey): List<ImageBitmap>? = cache[key]
+
+    /** Built for the front's key, so every [Front.From] that rounds to the same eighth shares one set. */
+    fun build(key: GrainKey, front: Front): List<ImageBitmap> = cache[key] ?: (0..Motion.STIPPLE_FRAMES).map { k ->
+        val shown = Stipple.mask(key.columns, key.rows, k, front, key.density)
+        Bitmap.createBitmap(IntArray(key.columns * key.rows) { if (shown[it]) -1 else 0 }, key.columns, key.rows, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }.also { cache.put(key, it) }
+}
+
+/**
+ * Shows the content only through the grain at [progress] (0 nothing, 1 everything), spreading from [front] (the top edge down
+ * by default: the companion's dissolve). Drawn as one small mask image per step, so a frame costs one draw call, nothing is laid out.
+ */
+internal fun Modifier.dissolve(front: Front = Front.Down, progress: () -> Float): Modifier = composed {
     val cellPx = with(LocalDensity.current) { Motion.STIPPLE_CELL_DP.dp.toPx() }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    var masks by remember { mutableStateOf<List<androidx.compose.ui.graphics.ImageBitmap>?>(null) }
-    LaunchedEffect(size) {
-        if (size.width < 1 || size.height < 1) return@LaunchedEffect
-        masks = withContext(Dispatchers.Default) {
-            val columns = Stipple.columns(size.width.toFloat(), cellPx); val rows = Stipple.rows(size.height.toFloat(), cellPx)
-            (0..Motion.STIPPLE_FRAMES).map { k ->
-                val shown = Stipple.mask(columns, rows, k)
-                Bitmap.createBitmap(IntArray(columns * rows) { if (shown[it]) -1 else 0 }, columns, rows, Bitmap.Config.ARGB_8888).asImageBitmap()
-            }
-        }
+    val key = if (size.width < 1 || size.height < 1) null else GrainMasks.key(size, cellPx, front)
+    var masks by remember(key) { mutableStateOf(key?.let(GrainMasks::peek)) }
+    LaunchedEffect(key) {
+        if (key != null && masks == null) masks = withContext(Dispatchers.Default) { GrainMasks.build(key, front) }
     }
-    this.onSizeChanged { size = it }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    this.onSizeChanged { size = it }.graphicsLayer { compositingStrategy = if ((StippleDebug.freeze ?: progress()) >= 1f) CompositingStrategy.Auto else CompositingStrategy.Offscreen }.drawWithContent {
         val p = StippleDebug.freeze ?: progress()
         val k = Stipple.frame(p)
         val frames = masks
