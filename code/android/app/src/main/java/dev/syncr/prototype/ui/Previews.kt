@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -76,9 +77,10 @@ private fun EmptyArchivedPreview() = SyncrTheme(dark = isPreviewDark()) {
 
 @ThemePreviews
 @Composable
-private fun NoteCardPreview() = PreviewSurface {
+private fun DocTilePreview() = PreviewSurface {
     Box(Modifier.width(160.dp)) {
-        NoteCard(sampleNotes[2], null, showNotebook = true, now = NOW, enabled = true, {}, {}, {}, {}, {})
+        DocTile(sampleNotes[2], null, showNotebook = true, now = NOW, enabled = true, index = 0,
+            actions = TileActions({ _, _ -> }, {}, {}, {}, {}), centres = remember { TileCentres() })
     }
 }
 

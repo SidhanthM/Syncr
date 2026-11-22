@@ -1,0 +1,198 @@
+package dev.syncr.prototype.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.syncr.core.NotebookSummary
+import dev.syncr.prototype.notes.LibraryFilter
+import dev.syncr.prototype.stipple.Front
+import dev.syncr.prototype.stipple.Strands
+import dev.syncr.prototype.ui.theme.Motion
+import dev.syncr.prototype.ui.theme.Radius
+import dev.syncr.prototype.ui.theme.Space
+import dev.syncr.prototype.ui.theme.Syncr
+import dev.syncr.prototype.ui.theme.TouchTarget
+
+/* Pieces of the home page (flow-v1 H): feathered glyph buttons, the find line, the filter words, shelf labels. */
+
+/** A 48 dp button with a feathered glyph, grain under the finger, and a spoken [label]. */
+@Composable
+internal fun GlyphButton(art: PenArt, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    tint: Color = Syncr.colors.ink, glyphSize: androidx.compose.ui.unit.Dp = 26.dp) {
+    val press = remember { MutableInteractionSource() }
+    Box(modifier.size(TouchTarget).pressGrain(Radius.pill, enabled = enabled)
+        .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        PenAction(art, if (enabled) tint else Syncr.colors.faint, size = glyphSize)
+    }
+}
+
+/** A menu row with a feathered glyph: the same row as [MenuItem], with the glyph at 22 dp. */
+@Composable
+internal fun GlyphMenuItem(title: String, art: PenArt, onClick: () -> Unit, enabled: Boolean = true, tone: ActionTone = ActionTone.DEFAULT) {
+    val c = Syncr.colors
+    val colour = when { !enabled -> c.faint; tone == ActionTone.DESTRUCTIVE -> c.destructive; else -> c.ink }
+    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        PenAction(art, colour, size = 22.dp)
+        Text(title, style = Syncr.type.body, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The pinned top band: the wordmark, the link dot, Tablet and Settings. */
+@Composable
+internal fun HomeTopBand(tabletEnabled: Boolean, onPointer: () -> Unit, onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = Space.page, end = Space.s, top = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Wordmark() }
+        LinkDot(Modifier.padding(end = Space.xs))
+        GlyphButton(PenArtData.TABLET, "Tablet mode: write on the phone, into the note open on your Mac", onPointer, enabled = tabletEnabled)
+        GlyphButton(PenArtData.SETTINGS, "Settings", onSettings)
+    }
+}
+
+/**
+ * The find line: one line of text over a written rule, no box, the Search glyph leading. Typing filters at once; the keyboard's
+ * action opens the first result or makes a note. The rule is the quiet line colour at rest and ink while the line has focus.
+ */
+@Composable
+internal fun FindLine(query: String, onQuery: (String) -> Unit, onGo: () -> Unit, focus: FocusRequester, entrance: () -> Float,
+    onFocus: (Boolean) -> Unit) {
+    val c = Syncr.colors
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.page)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
+            InkGlyph(PenArtData.SEARCH, if (focused) c.ink else c.muted, size = 24.dp)
+            Box(Modifier.weight(1f).padding(start = Space.m), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text("Find or start a note", style = Syncr.type.body, color = c.muted, maxLines = 1)
+                BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus)
+                    .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
+                    .semantics { contentDescription = "Find or start a note" },
+                    singleLine = true, textStyle = Syncr.type.body.copy(color = c.ink), cursorBrush = SolidColor(c.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onGo() }))
+            }
+            if (query.isNotEmpty()) GlyphButton(PenArtData.CLOSE, "Clear", { onQuery("") }, glyphSize = 20.dp)
+        }
+        Box(Modifier.fillMaxWidth().height(4.dp).writtenRule(Strands.seedOf("find"), if (focused) c.ink else c.lineStrong, entrance))
+    }
+}
+
+/**
+ * The filter row: words, not pills. All, Inbox, each notebook, +, then Archived and Recently deleted in the quiet colour.
+ * The current word has a written underline; choosing another writes a new one there and the old one leaves as grain.
+ * Long-press a notebook: Rename, Delete.
+ */
+@Composable
+internal fun FilterRow(notebooks: List<NotebookSummary>, filter: LibraryFilter, enabled: Boolean, entrance: () -> Float,
+    onFilter: (LibraryFilter) -> Unit, onNewNotebook: () -> Unit, onRenameNotebook: (String) -> Unit, onDeleteNotebook: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.page - Space.s),
+        verticalAlignment = Alignment.CenterVertically) {
+        FilterWord("All", filter == LibraryFilter.All, entrance = entrance) { onFilter(LibraryFilter.All) }
+        FilterWord("Inbox", filter == LibraryFilter.Inbox, entrance = entrance) { onFilter(LibraryFilter.Inbox) }
+        notebooks.forEach { notebook ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                FilterWord(notebook.name, filter == LibraryFilter.Notebook(notebook.name), entrance = entrance,
+                    onLongClickLabel = "Rename or delete", onLongClick = { menu = true }) { onFilter(LibraryFilter.Notebook(notebook.name)) }
+                SyncrMenu(menu, { menu = false }) {
+                    GlyphMenuItem("Rename…", PenArtData.RENAME, { menu = false; onRenameNotebook(notebook.name) }, enabled)
+                    GlyphMenuItem("Delete…", PenArtData.BIN, { menu = false; onDeleteNotebook(notebook.name) }, enabled, ActionTone.DESTRUCTIVE)
+                }
+            }
+        }
+        FilterWord("+", false, description = "New notebook", enabled = enabled, entrance = entrance, onClick = onNewNotebook)
+        FilterWord("Archived", filter == LibraryFilter.Archived, quiet = true, entrance = entrance) { onFilter(LibraryFilter.Archived) }
+        FilterWord("Recently deleted", filter == LibraryFilter.Deleted, quiet = true, entrance = entrance) { onFilter(LibraryFilter.Deleted) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FilterWord(text: String, selected: Boolean, quiet: Boolean = false, description: String? = null, enabled: Boolean = true,
+    entrance: () -> Float, onLongClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val c = Syncr.colors
+    val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.82f) }
+    val press = remember { MutableInteractionSource() }
+    Box(Modifier.heightIn(min = TouchTarget).widthIn(min = TouchTarget).pressGrain(Radius.s, enabled = enabled)
+        .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick, onClick = onClick)
+        .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected },
+        contentAlignment = Alignment.Center) {
+        Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = Space.s), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, style = Syncr.type.label, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.sizeIn(maxWidth = 200.dp))
+            InkUnderline(selected, Strands.seedOf("filter-$text"), Modifier.fillMaxWidth().height(5.dp))
+        }
+    }
+}
+
+/** A written underline: it is written in when [shown] turns true and leaves as grain when it turns false. Never played at first composition. */
+@Composable
+internal fun InkUnderline(shown: Boolean, seed: Long, modifier: Modifier = Modifier, color: Color = Syncr.colors.ink) {
+    val reduced = Syncr.reducedMotion
+    val write = remember { Animatable(if (shown) 1f else 0f) }
+    val keep = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(shown, reduced) {
+        if (shown) {
+            if (write.value >= 1f && keep.value >= 1f) return@LaunchedEffect
+            keep.snapTo(1f)
+            if (reduced) write.snapTo(1f) else { write.snapTo(0f); write.animateTo(1f, Motion.written()) }
+        } else {
+            if (reduced) keep.snapTo(0f) else keep.animateTo(0f, Motion.grain())
+            write.snapTo(0f)
+        }
+    }
+    Box(modifier.dissolve(Front.Writing) { keep.value }.writtenRule(seed, color, { write.value }))
+}
+
+/** A shelf's small label over a written rule. */
+@Composable
+internal fun ShelfLabel(text: String, seed: String, entrance: () -> Float, modifier: Modifier = Modifier) {
+    val c = Syncr.colors
+    Column(modifier.fillMaxWidth().padding(top = Space.m)) {
+        Text(text, style = Syncr.type.meta, color = c.muted, modifier = Modifier.semantics { heading() }.padding(bottom = 2.dp), maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(4.dp).writtenRule(Strands.seedOf("shelf-$seed"), c.lineStrong, entrance))
+    }
+}

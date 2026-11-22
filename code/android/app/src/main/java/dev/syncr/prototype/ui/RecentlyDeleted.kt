@@ -48,7 +48,7 @@ fun RecentlyDeletedList(deleted: List<DeletedNoteSummary>, now: Long, enabled: B
 }
 
 @Composable
-private fun DeletedRow(note: DeletedNoteSummary, now: Long, enabled: Boolean, onRestore: () -> Unit, onPurge: () -> Unit) {
+internal fun DeletedRow(note: DeletedNoteSummary, now: Long, enabled: Boolean, onRestore: () -> Unit, onPurge: () -> Unit) {
     val c = Syncr.colors
     val shown = rememberDisplayTitle(note.title)
     Row(Modifier.fillMaxWidth().padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {

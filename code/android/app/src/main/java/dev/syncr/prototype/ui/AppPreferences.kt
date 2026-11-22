@@ -28,6 +28,8 @@ data class AppPreferences(
     val doubleTapFit: Boolean = true,
     val palmDelay: PalmDelay = PalmDelay.NORMAL,
     val leftHanded: Boolean = false,
+    /** The home page shows documents as a list of rows rather than cards (flow-v1 H.11). */
+    val homeList: Boolean = false,
     val bubbleX: Float = Float.NaN,
     val bubbleY: Float = Float.NaN,
 )
@@ -84,6 +86,7 @@ object AppPreferencesStore {
             doubleTapFit = values.boolean("gesture-double-tap-fit", d.doubleTapFit),
             palmDelay = PalmDelay.entries.firstOrNull { it.name == values.string("pen-palm-delay") } ?: d.palmDelay,
             leftHanded = values.boolean("bubble-left-handed", d.leftHanded),
+            homeList = values.boolean("home-list", d.homeList),
             bubbleX = values.float(BUBBLE_X, Float.NaN).fraction(),
             bubbleY = values.float(BUBBLE_Y, Float.NaN).fraction(),
         )
@@ -96,6 +99,7 @@ object AppPreferencesStore {
         out.putBoolean("gesture-double-tap-fit", p.doubleTapFit)
         out.putString("pen-palm-delay", p.palmDelay.name)
         out.putBoolean("bubble-left-handed", p.leftHanded)
+        out.putBoolean("home-list", p.homeList)
         val x = p.bubbleX.fraction(); val y = p.bubbleY.fraction()
         if (x.isNaN() || y.isNaN()) { out.remove(BUBBLE_X); out.remove(BUBBLE_Y) }
         else { out.putFloat(BUBBLE_X, x); out.putFloat(BUBBLE_Y, y) }

@@ -50,7 +50,7 @@ enum class Appearance { SYSTEM, LIGHT, DARK;
 
 /** The groups of Settings: one short list, and a page for each, inside the same sheet. */
 internal enum class SettingsPage(val title: String) {
-    APPEARANCE("Appearance"), INK("Ink"), PEN("Pen and gestures"), BUBBLE("Tool bubble"),
+    APPEARANCE("Appearance"), HOME("Home"), INK("Ink"), PEN("Pen and gestures"), BUBBLE("Tool bubble"),
     COMPANION("Companion"), MAC("Mac link"), TABLET("Tablet mode"), ABOUT("About"),
 }
 
@@ -88,6 +88,7 @@ private fun SettingsList(appearance: Appearance, open: (SettingsPage) -> Unit) {
     val version = remember(context) { appVersion(context) }
     Text("Settings", style = Syncr.type.subheading, color = c.ink, modifier = Modifier.semantics { heading() }.padding(bottom = Space.s))
     SettingsEntry(SettingsPage.APPEARANCE, appearanceName(appearance), open)
+    SettingsEntry(SettingsPage.HOME, if (app.homeList) "List" else "Cards", open)
     SettingsEntry(SettingsPage.INK, listOfNotNull(if (ink.taper) "Tapered" else null, if (ink.predictPenMotion) "Predicted" else null)
         .joinToString(", ").ifEmpty { "Plain" }, open)
     SettingsEntry(SettingsPage.PEN, if (app.sideButton == SideButtonAction.ERASE) "Side button erases" else "Side button off", open)
@@ -130,6 +131,10 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
         Text(page.title, style = Syncr.type.subheading, color = c.ink, modifier = Modifier.semantics { heading() }.padding(start = Space.xs))
     }
     when (page) {
+        SettingsPage.HOME -> {
+            SettingsChoices("Documents", listOf(false, true), app.homeList, label = { if (it) "List" else "Cards" },
+                detail = { "Pinch on the home page to switch between them" }) { choice -> app { it.copy(homeList = choice) } }
+        }
         SettingsPage.APPEARANCE -> {
             SettingsChoices(null, Appearance.entries, appearance, label = { appearanceName(it) }, onSelect = onAppearance)
             Text("Tablet mode always uses its black pen pad.", style = Syncr.type.caption, color = c.muted)

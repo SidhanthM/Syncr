@@ -1,5 +1,6 @@
 package dev.syncr.prototype.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
@@ -17,7 +18,15 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import dev.syncr.prototype.notes.NewNoteChoice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,46 +95,91 @@ private sealed interface LibraryDialog {
     data class RenameNote(val note: NoteSummary) : LibraryDialog
     data class Purge(val note: DeletedNoteSummary) : LibraryDialog
     data object NewNote : LibraryDialog
-    data object NewCanvas : LibraryDialog
 }
 
 /**
- * The library (design "Write mode on the phone", Library): a calm page with the "Notes" heading, a row of
- * notebook chips and a grid with "New note" first. Problems and Undo float at the bottom, above the gesture bar,
- * so they never push the grid around. Content scrolls behind the navigation bar; the header keeps clear of the
- * status bar and cutout.
+ * The home page (flow-v1 H): you find, continue or start, in that order of the thumb's travel. The top band is pinned; the find
+ * line, the filter words, Continue and the shelves by time scroll under it; New is a bubble at the bottom right. Problems and
+ * Undo float at the bottom, above the gesture bar, so they never push the page around. Content scrolls behind the navigation
+ * bar; the band keeps clear of the status bar and cutout.
  *
- * [ready] is false until the library has loaded once, so the empty state never flashes at launch.
+ * [ready] is false until the library has loaded once, so the empty state never flashes at launch. [home] keeps the scroll
+ * position and what was typed while an editor is open over the page; [onOpenFrom] says where an opening grows from.
  */
 @Composable
 fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Boolean, actions: LibraryActions,
-    banner: @Composable () -> Unit) {
+    banner: @Composable () -> Unit) = LibraryScreen(state, filter, ready, actions, banner, rememberHomeState(), remember { TileCentres() }, { _, _ -> })
+
+@Composable
+internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Boolean, actions: LibraryActions,
+    banner: @Composable () -> Unit, home: HomeState, centres: TileCentres, onOpenFrom: (id: String?, from: Offset) -> Unit) {
     val c = Syncr.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val app by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
+    val list = app.homeList
     val enabled = !state.busy && !state.unsaved && state.libraryTask == null
     var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
     var overlayHeight by remember { mutableIntStateOf(0) }
+    var bubbleOpen by remember { mutableStateOf(false) }
+    var findFocused by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val now = remember(state.notes, state.deleted) { System.currentTimeMillis() }
     val navigation = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues()
-    val bottom = navigation.calculateBottomPadding() + with(density) { overlayHeight.toDp() } + Space.xl
-    val content = PaddingValues(start = Space.page, end = Space.page, top = Space.s, bottom = bottom)
+    val lift = navigation.calculateBottomPadding() + with(density) { overlayHeight.toDp() }
+    val content = PaddingValues(start = Space.page, end = Space.page, top = Space.xs, bottom = lift + NewDisc + Space.xxl + Space.l)
+
+    fun createNote(title: String, from: Offset) {
+        val layout = (NewNoteChoiceCodec.get(context).layout() ?: NewNoteChoice().layout()) ?: return
+        home.query.value = ""; focusManager.clearFocus()
+        onOpenFrom(null, from)
+        actions.onCreateNote(title, layout)
+    }
+    fun createCanvas(title: String, from: Offset) {
+        home.query.value = ""; focusManager.clearFocus()
+        onOpenFrom(null, from)
+        actions.onCreateCanvas(title)
+    }
+    val tile = remember(actions, enabled) {
+        TileActions(onOpen = { id, from -> onOpenFrom(id, from); actions.onOpen(id) },
+            onMove = { dialog = LibraryDialog.MoveNote(it) }, onRename = { dialog = LibraryDialog.RenameNote(it) },
+            onArchive = { actions.onArchiveNote(it.id, !it.archived) }, onDelete = { actions.onDeleteNote(it.id) },
+            onShare = { actions.onShare(it.id) }, onSaveCopy = { actions.onSaveCopy(it.id) })
+    }
+    val calls = remember(actions) {
+        HomeCallbacks(onFilter = actions.onFilter, onNewNotebook = { dialog = LibraryDialog.NewNotebook },
+            onRenameNotebook = { dialog = LibraryDialog.RenameNotebook(it) }, onDeleteNotebook = { dialog = LibraryDialog.DeleteNotebook(it) },
+            onCreateNote = { title -> createNote(title, Offset.Zero) }, onCreateCanvas = { title -> createCanvas(title, Offset.Zero) },
+            onRestore = actions.onRestoreNote, onPurge = { dialog = LibraryDialog.Purge(it) }, onFindFocus = { findFocused = it })
+    }
+    // Back, in order: the New menu, then the typed text, then the line itself.
+    BackHandler(enabled = bubbleOpen || home.query.value.isNotEmpty() || findFocused) {
+        when {
+            bubbleOpen -> bubbleOpen = false
+            home.query.value.isNotEmpty() -> home.query.value = ""
+            else -> focusManager.clearFocus()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(c.desk)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-            LibraryTopBar(tabletEnabled = !state.busy, onPointer = actions.onPointer, onSettings = actions.onSettings)
-            NotebookChips(state.notebooks, filter, enabled, onFilter = actions.onFilter,
-                onNewNotebook = { dialog = LibraryDialog.NewNotebook },
-                onRenameNotebook = { dialog = LibraryDialog.RenameNotebook(it) },
-                onDeleteNotebook = { dialog = LibraryDialog.DeleteNotebook(it) })
-            Box(Modifier.weight(1f)) {
-                if (filter == LibraryFilter.Deleted) RecentlyDeletedList(state.deleted, now, enabled, ready, content,
-                    onRestore = actions.onRestoreNote, onPurge = { dialog = LibraryDialog.Purge(it) })
-                else NoteGrid(state, filter, now, enabled, ready, content, NoteGridActions(
-                    onNewNote = { dialog = LibraryDialog.NewNote }, onNewCanvas = { dialog = LibraryDialog.NewCanvas }, onOpen = actions.onOpen,
-                    onMove = { dialog = LibraryDialog.MoveNote(it) }, onRename = { dialog = LibraryDialog.RenameNote(it) },
-                    onArchive = { actions.onArchiveNote(it.id, !it.archived) }, onDelete = { actions.onDeleteNote(it.id) }))
+            HomeTopBand(tabletEnabled = !state.busy, onPointer = actions.onPointer, onSettings = actions.onSettings)
+            Box(Modifier.weight(1f).pinchToSwitch { toList -> AppPreferencesStore.update(context) { it.copy(homeList = toList) } }) {
+                HomeContent(state, filter, now, enabled, ready, content, home, tile, centres, calls, list)
             }
         }
+        if (bubbleOpen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { bubbleOpen = false } })
+        NewBubble(bubbleOpen, { bubbleOpen = it }, enabled,
+            onNote = { from -> createNote(defaultNoteTitle(System.currentTimeMillis()), from) },
+            onCanvas = { from -> createCanvas(nextUntitled(state.notes.map { it.title }), from) },
+            more = { dismiss ->
+                SyncrMenu(true, dismiss) {
+                    GlyphMenuItem("Note with page setup\u2026", PenArtData.NOTE, { dismiss(); dialog = LibraryDialog.NewNote }, enabled)
+                    GlyphMenuItem("Import a file\u2026", PenArtData.IMPORT, { dismiss(); actions.onImport() }, enabled)
+                }
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                .padding(end = Space.page, bottom = lift + Space.l))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(horizontal = Space.page).padding(bottom = Space.l)
@@ -152,8 +206,6 @@ private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: Li
                 NewNoteChoiceCodec.set(context, choice) // the last choices are the next defaults
                 onClose(); actions.onCreateNote(name, layout)
             })
-        LibraryDialog.NewCanvas -> NewCanvasDialog(nextUntitled(state.notes.map { it.title }), onDismiss = onClose,
-            onCreate = { onClose(); actions.onCreateCanvas(it) })
         LibraryDialog.NewNotebook -> NotebookNameDialog("New notebook", "", names, null,
             onDismiss = onClose, onSave = { onClose(); actions.onCreateNotebook(it) })
         is LibraryDialog.RenameNotebook -> NotebookNameDialog("Rename notebook", dialog.name, names, dialog.name,
@@ -198,8 +250,24 @@ private fun UndoDeleteBar(noteId: String?, enabled: Boolean, onUndo: () -> Unit,
     }
 }
 
-/** Card thumbnails are 4:5, like the design's tall cards showing the top of the page. */
-internal const val CARD_ASPECT = 0.8f
-
-/** Minimum card width: two columns on a phone, more on wide or landscape screens. */
-internal val CARD_MIN_WIDTH = 136.dp
+/**
+ * A pinch on the page switches between Cards and List (flow-v1 H.11): pinching in goes to List, pinching out to Cards. It only
+ * watches the touches and takes none of them, so scrolling and taps go on as they were.
+ */
+private fun Modifier.pinchToSwitch(onSwitch: (list: Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var start = 0f
+        var done = false
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val down = event.changes.filter { it.pressed }
+            if (down.size >= 2 && !done) {
+                val d = (down[0].position - down[1].position).getDistance()
+                if (start == 0f) start = d
+                else if (d < start * 0.75f) { done = true; onSwitch(true) }
+                else if (d > start * 1.33f) { done = true; onSwitch(false) }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}

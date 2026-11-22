@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +41,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val repo = vm.repository
     StippleDebug.Listen()
     CanvasDebugHooks(vm)
+    HomeDebugHooks(vm)
     TextDebugHooks()
     val state by repo.state.collectAsStateWithLifecycle()
     val guard = remember(vm) { ClosureGuard(vm) }
@@ -51,8 +55,14 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.export(uri)
     }
+    // Opening and closing grow from and go back to the card (flow-v1 H.8); the page keeps its scroll and find text meanwhile.
+    val openClose = rememberOpenClose(state.snapshot?.noteId)
+    val home = rememberHomeState()
+    val tileCentres = remember { TileCentres() }
+    var openedFrom by remember { mutableStateOf<Pair<String?, Offset?>>(null to null) }
     fun closeNote(after: () -> Unit) {
         paper?.cancelGesture()
+        state.snapshot?.let { openClose.capture(tileCentres.centre(it.noteId) ?: openedFrom.second) }
         guard.close(state, after)
     }
     // File types: Share, Save a copy and Import, and files other apps hand to Syncr. An imported document opens.
@@ -106,11 +116,18 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onResolve = guard::resolve,
             onDismiss = { repo.dismissMessage() })
     }
-    if (snapshot == null) {
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().trackSize(openClose)) {
+    if (snapshot == null || openClose.revealing(snapshot.noteId)) {
         LibraryScreen(state, filter, libraryReady, libraryActions(vm, filter, onFilter = { filter = it },
             onPointer = { closeNote(onPointer) }, onSettings = { overlay = Overlay.SETTINGS },
-            documentFiles = documentFiles), banner = banner)
-    } else {
+            documentFiles = documentFiles), banner = banner, home = home, centres = tileCentres,
+            onOpenFrom = { id, from -> openedFrom = id to from.takeIf { it != Offset.Zero }; openClose.origin = from.takeIf { it != Offset.Zero } })
+    }
+    if (snapshot != null) {
+        val revealing = openClose.revealing(snapshot.noteId)
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()
+            .then(if (revealing) androidx.compose.ui.Modifier.dissolve(openClose.frontFor(openClose.origin)) { openClose.progress(snapshot.noteId) }
+                .pointerInput(Unit) { } else androidx.compose.ui.Modifier)) {
         val actions = NoteActions(
             onTools = { tools = it }, onPaper = { paper = it },
             onUndo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(false) } },
@@ -135,6 +152,9 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
                 onDelete = { ids -> if (!reading) vm.run { repo.deletePages(ids) } },
                 onMove = { ids, after -> if (!reading) vm.run { repo.movePages(ids, after) } }))
         }
+        }
+    }
+    LeavingShot(openClose)
     }
 
     when {
