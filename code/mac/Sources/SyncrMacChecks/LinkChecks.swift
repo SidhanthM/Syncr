@@ -1040,7 +1040,7 @@ private func previewSteps(_ plan: ReplayPlan) -> [ReplayStep] { plan.steps.filte
     let v1 = try phone.export()
     _ = try rig.model.importCopy(from: v1.file)
     try rig.openAndWait(phone.noteId)
-    let copy = rig.model.folder.appendingPathComponent("\(phone.noteId).syncr")
+    let copy = DocumentFiles.file(id: phone.noteId, kind: .note, in: rig.model.folder)
     let bytes = try Data(contentsOf: copy)
     try check(rig.workspace.activeIsWritable, "the phone copy is writable on the Mac (link v1)")
     let strokeId = newId()

@@ -481,10 +481,15 @@ import AppKit
         if pasteboard !== NSPasteboard.general { if isEditable { _ = readSelection(from: pasteboard) }; return }
         super.paste(sender)
     }
+    /// Note and canvas files dropped on the editor: handed to the window, which imports them.
+    var onDocuments: (([URL]) -> Void)?
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        isEditable && onImage != nil && sender.draggingPasteboard.canReadItem(withDataConformingToTypes: ["public.image", "public.file-url"]) ? .copy : []
+        if onDocuments != nil, !DocumentFiles.urls(in: sender.draggingPasteboard).isEmpty { return .copy }
+        return isEditable && onImage != nil && sender.draggingPasteboard.canReadItem(withDataConformingToTypes: ["public.image", "public.file-url"]) ? .copy : []
     }
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let documents = DocumentFiles.urls(in: sender.draggingPasteboard)
+        if let onDocuments, !documents.isEmpty { onDocuments(documents); return true }
         guard isEditable, let onImage, let data = NoteImages.pasted(sender.draggingPasteboard) else { return false }
         let point = convert(sender.draggingLocation, from: nil)
         let offset = characterIndexForInsertion(at: point)

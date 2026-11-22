@@ -220,6 +220,20 @@ private final class Outline: NSOutlineView {
         field.font = Theme.font
         let quiet = item.section.kind == .trash
         field.tag = quiet ? 1 : 0
+        // A small note or canvas glyph before the title (the kind comes from the library, never from the file name).
+        var titleLeading: CGFloat = 18
+        if let kind = note.kind {
+            let glyph = NSImageView(image: NSImage(systemSymbolName: kind == .canvas ? "scribble.variable" : "doc.text", accessibilityDescription: kind == .canvas ? "Canvas" : "Note")!
+                .withSymbolConfiguration(.init(pointSize: 10, weight: .regular))!)
+            glyph.contentTintColor = quiet ? Theme.muted : Theme.soft
+            glyph.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(glyph)
+            NSLayoutConstraint.activate([
+                glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18), glyph.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                glyph.widthAnchor.constraint(equalToConstant: 12)
+            ])
+            titleLeading = 36
+        }
         field.textColor = quiet ? Theme.muted : Theme.soft
         field.identifier = NSUserInterfaceItemIdentifier(note.id)
         let mark = NSTextField(labelWithString: note.readOnly ? (note.id == liveNote ? "phone · live" : "phone") : (note.detail ?? (note.id == liveNote ? "live" : "")))
@@ -229,7 +243,7 @@ private final class Outline: NSOutlineView {
         mark.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(mark)
         NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18),
+            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: titleLeading),
             field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             mark.leadingAnchor.constraint(greaterThanOrEqualTo: field.trailingAnchor, constant: 6),
             mark.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -16),

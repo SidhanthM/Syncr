@@ -27,7 +27,7 @@ import SyncrCore
     // Link v1: a copy of a held note is merged, never replaced; an older or identical copy has nothing the Mac lacks.
     _ = try model.importCopy(from: old); _ = try model.importCopy(from: newer)
     try check(model.notes.first?.localSequence == after.localSequence && model.notes.first?.title == "After", "older and identical copies merge to no change")
-    let destination = libraryFolder.appendingPathComponent("\(id).syncr")
+    let destination = libraryFolder.appendingPathComponent("\(id).snote") // a new import is named by its kind
     let committed = try Data(contentsOf: destination)
     let bad = temp.appendingPathComponent("corrupt.syncr")
     try Data([1, 2, 3]).write(to: bad)

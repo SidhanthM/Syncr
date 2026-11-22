@@ -24,7 +24,7 @@ import AppKit
             command(.newNote), command(.newCanvas), command(.newNotebook), command(.quickSwitcher), .separator(),
             command(.renameNote), command(.deleteNote), command(.closeTab), .separator(),
             command(.restoreNote), command(.dailyNote), .separator(),
-            command(.importMarkdown), command(.exportMarkdown), command(.importExport), command(.chooseFolder)
+            command(.importMarkdown), command(.exportMarkdown), command(.importExport), command(.exportCopy), command(.chooseFolder)
         ])
         add("Edit", [
             command(.undo), command(.redo), .separator(), command(.toggleReading),

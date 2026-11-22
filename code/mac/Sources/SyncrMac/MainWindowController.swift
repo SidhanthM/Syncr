@@ -45,7 +45,8 @@ import UniformTypeIdentifiers
         split.addSplitViewItem(NSSplitViewItem(viewController: detailVC))
         // Ribbon | file tree | note, with one status bar under all of it.
         let root = NSViewController()
-        root.view = NSView()
+        let dropView = DocumentDropView()
+        root.view = dropView
         root.addChild(split)
         for view in [ribbon, split.view, statusBar] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -60,6 +61,9 @@ import UniformTypeIdentifiers
             statusBar.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
         ])
         super.init()
+        // Note and canvas files dropped on the window (sidebar, canvas) or the editor are imported and opened.
+        dropView.onDrop = { [weak self] urls in self?.importAndOpen(urls) }
+        detail.documentEditor.textView.onDocuments = { [weak self] urls in self?.importAndOpen(urls) }
         window.contentViewController = root
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -460,6 +464,7 @@ import UniformTypeIdentifiers
         case .followPhone: link?.setFollow(!(link?.follow ?? true))
         case .forgetPhone: pickPhone()
         case .importExport: importNote()
+        case .exportCopy: exportCopy()
         case .chooseFolder: chooseFolder()
         case .replayTestStroke: live?.replay(.pen)
         case .replayHighlighter: live?.replay(.highlighter)
@@ -805,12 +810,46 @@ import UniformTypeIdentifiers
 
     private func importNote() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [UTType(filenameExtension: "syncr")!]
+        panel.allowedContentTypes = DocumentFiles.contentTypes
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        importAndOpen(url)
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        importAndOpen(panel.urls)
+    }
+
+    /// Imports each file, opening the last one. Finder's Open, a drop and the Import panel all come here.
+    func importAndOpen(_ urls: [URL]) {
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            importAndOpen(url)
+        }
+    }
+
+    /// File > Export a Copy…: the open document as a standalone file (`<Title>.snote` or `.scanvas`), by the
+    /// core's own export. The library is not touched.
+    private func exportCopy() {
+        guard let id = workspace.active, let summary = workspace.note(id) else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = DocumentFiles.contentTypes.filter { $0.preferredFilenameExtension == documentExtension(kind: summary.kind) }
+        panel.nameFieldStringValue = documentFileName(title: summary.title, kind: summary.kind)
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        flushBeforeQuit { [weak self] ok in
+            guard let self, ok else { return }
+            // The panel already asked about replacing; the core never overwrites, so export beside it and swap.
+            let staged = destination.deletingLastPathComponent().appendingPathComponent(".syncr-export-\(UUID().uuidString)")
+            self.model.exportCopy(id: id, to: staged) { [weak self] result in
+                switch result {
+                case .failure(let error): try? FileManager.default.removeItem(at: staged); self?.fail(error)
+                case .success:
+                    do {
+                        if FileManager.default.fileExists(atPath: destination.path) { _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged) }
+                        else { try FileManager.default.moveItem(at: staged, to: destination) }
+                    } catch { try? FileManager.default.removeItem(at: staged); self?.fail(error) }
+                }
+            }
+        }
     }
 
     func importAndOpen(_ url: URL) {

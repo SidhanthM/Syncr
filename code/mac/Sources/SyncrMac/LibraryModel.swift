@@ -121,7 +121,7 @@ private final class LoadToken: @unchecked Sendable {
         let legacy = folder.appendingPathComponent("Imported Copies")
         if fm.fileExists(atPath: legacy.path) {
             for source in try fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)
-                where source.pathExtension == "syncr" {
+                where DocumentFiles.isDocument(source) {
                 do { _ = try importCopy(from: source) }
                 catch ViewerError.notNewer { continue }
             }
@@ -379,7 +379,7 @@ private final class LoadToken: @unchecked Sendable {
         let fm = FileManager.default
         let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true,
-              source.pathExtension.lowercased() == "syncr" else { throw ViewerError.invalidSource }
+              DocumentFiles.isDocument(source) else { throw ViewerError.invalidSource }
         for suffix in ["-wal", "-journal"] {
             let sidecar = URL(fileURLWithPath: source.path + suffix)
             if fm.fileExists(atPath: sidecar.path), (try sidecar.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) > 0 {
@@ -409,7 +409,8 @@ private final class LoadToken: @unchecked Sendable {
     nonisolated private static func publish(_ prepared: PreparedImport, in folder: URL, replacing existing: NoteSummary?) throws -> URL? {
         let fm = FileManager.default
         let incoming = prepared.summary
-        let destination = folder.appendingPathComponent("\(incoming.id).syncr")
+        // A held document keeps the file it is in, whatever its extension; a new one is named by its kind.
+        let destination = DocumentFiles.file(id: incoming.id, kind: incoming.kind, in: folder)
         if existing != nil && !fm.fileExists(atPath: destination.path) {
             // Never overwrite an unmanaged filename merely because its internal ID matches.
             throw ViewerError.unmanagedDestination
@@ -438,7 +439,7 @@ private final class LoadToken: @unchecked Sendable {
         if let existing {
             let archive = folder.appendingPathComponent(".replaced", isDirectory: true)
             try fm.createDirectory(at: archive, withIntermediateDirectories: true)
-            backup = archive.appendingPathComponent("\(incoming.id).\(existing.localSequence).\(UUID().uuidString).syncr")
+            backup = archive.appendingPathComponent("\(incoming.id).\(existing.localSequence).\(UUID().uuidString).\(destination.pathExtension)")
             try fm.copyItem(at: destination, to: backup!)
         }
         // rename(2) on the same filesystem atomically replaces an existing pathname.
@@ -450,7 +451,7 @@ private final class LoadToken: @unchecked Sendable {
     /// Main thread, after `publish`: reads the library again; if that fails the previous copy is put back.
     private func finishImport(_ summary: NoteSummary, backup: URL?) throws {
         do { try refresh() } catch {
-            let destination = folder.appendingPathComponent("\(summary.id).syncr")
+            let destination = DocumentFiles.file(id: summary.id, kind: summary.kind, in: folder)
             if let backup { _ = Darwin.rename(backup.path, destination.path) }
             else { try? FileManager.default.removeItem(at: destination) }
             try? refresh()
@@ -659,6 +660,20 @@ private final class LoadToken: @unchecked Sendable {
     /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
     /// A save is queued immediately; tab changes queue their load behind it. Failures return to the
     /// retained editor session instead of replacing its buffer with a stale snapshot.
+    /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
+    /// Opens a handle on the worker and closes it again; the library and the note are not changed.
+    func exportCopy(id: String, to destination: URL, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
+        guard let library else { completion(.failure(ViewerError.unavailable)); return }
+        worker.async {
+            let result = Result<Void, Error> {
+                let note = try library.openNote(noteId: id)
+                defer { try? note.closeNote() }
+                _ = try note.exportCopy(destinationPath: destination.path)
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
+        }
+    }
+
     func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
                   completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
         guard let library, isWritable(id) else { completion(.failure(isWritable(id) ? ViewerError.unavailable : ViewerError.readOnly)); return }

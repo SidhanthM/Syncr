@@ -39,7 +39,7 @@ func expectError(_ action: () throws -> Void, _ message: String) throws {
     try check(try sources.map { try Data(contentsOf: $0) } == original, "sources unchanged")
     let root = temp
     let copies = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-    try check(copies.filter { $0.pathExtension == "syncr" }.count == 2, "two local copies")
+    try check(copies.filter(DocumentFiles.isDocument).count == 2, "two local copies")
     try check(try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(".backups"),
                                                            includingPropertiesForKeys: nil).count == 2, "migration backups")
     // The same copy again is merged into the note the Mac holds (link v1): every operation is a duplicate, nothing changes.
@@ -181,6 +181,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--dry-cache") { try dryCachePixelChecks(); print("Dry cache checks: OK"); return }
             if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
             if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
+            if CommandLine.arguments.contains("--file-types") { try fileTypeChecks(); print("File type checks: OK"); return }
             try notebookLogicChecks()
             try markdownMappingChecks()
             try notebookCoreN1Checks()
@@ -194,6 +195,7 @@ func viewportAndOffscreenMeshPixels() throws {
             try editorRuleChecks()
             try inkChecks()
             try importMigratesOnlyLocalCopy()
+            try fileTypeChecks()
             try asyncImportKeepsMainThreadFree()
             try viewportAndOffscreenMeshPixels()
             try newerCopiesAndCancelledLoads()

@@ -22,11 +22,20 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
         if AppPreferences.shared.values.restoreSession { workspace.restoreSession() }
         controller.show()
         controller.debugAutoReplay()
+        if !waitingFiles.isEmpty { controller.importAndOpen(waitingFiles); waitingFiles = [] }
         // Explicit local-file import, using exactly the same copy-only path as File > Import.
         let arguments = CommandLine.arguments
         if arguments.count == 3, arguments[1] == "--import" {
             controller.importAndOpen(URL(fileURLWithPath: arguments[2]))
         }
+    }
+
+    /// Finder's double-click, Open With and a file dropped on the Dock icon: import (copy-only, like File > Import) and open.
+    /// A file that arrives before the window exists is imported as soon as it does.
+    private var waitingFiles: [URL] = []
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(DocumentFiles.isDocument)
+        if let controller { controller.importAndOpen(files) } else { waitingFiles += files }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

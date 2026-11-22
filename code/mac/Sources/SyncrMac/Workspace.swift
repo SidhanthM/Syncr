@@ -7,6 +7,8 @@ struct SidebarNote: Equatable {
     let readOnly: Bool
     /// Shown small at the row's right, such as a tag's note count.
     var detail: String? = nil
+    /// Note or canvas, for the small glyph at the row's left; nil for rows that are not documents.
+    var kind: NoteKind? = nil
 }
 
 struct SidebarSection: Equatable {
@@ -82,7 +84,7 @@ struct SessionState: Codable, Equatable {
             let scored = items.compactMap { item -> (Int, SidebarNote)? in
                 let shown = displayTitle(item.title)
                 guard let score = Matching.score(filter, in: shown) else { return nil }
-                return (filtering ? score : 0, SidebarNote(id: item.id, title: shown, readOnly: item.readOnly))
+                return (filtering ? score : 0, SidebarNote(id: item.id, title: shown, readOnly: item.readOnly, kind: note(item.id)?.kind))
             }
             return scored.sorted {
                 $0.0 != $1.0 ? $0.0 < $1.0 : $0.1.title.localizedCaseInsensitiveCompare($1.1.title) == .orderedAscending
@@ -135,7 +137,7 @@ struct SessionState: Codable, Equatable {
         var set: Set<AppCommand> = [.companionSettings, .lastCompanionRequest, .newNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
         set.formUnion([.settings, .hotkeys, .commandPalette, .showLeftSidebar, .hideLeftSidebar,
                        .searchNotes, .dailyNote, .importMarkdown, .browseTags])
-        if active != nil { set.formUnion([.findInNote, .exportMarkdown, .documentView, .outline, .toggleReading]) }
+        if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleReading]) }
         let editing = activeIsWritable && !activeIsReading
         if editing { set.formUnion([.askSyncr, .drawSelection, .askAllReaders, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
         if hasPairedPhones { set.insert(.forgetPhone) }

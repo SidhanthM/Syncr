@@ -11,4 +11,54 @@
 <key>NSHighResolutionCapable</key><true/>
 <key>NSSpeechRecognitionUsageDescription</key><string>Dictate into your note or a companion thread using on-device speech recognition.</string>
 <key>NSMicrophoneUsageDescription</key><string>Record your voice only while you dictate into Syncr.</string>
+<!-- File types: opening any of them imports a copy into the library and opens it. -->
+<key>UTExportedTypeDeclarations</key><array>
+<dict>
+<key>UTTypeIdentifier</key><string>dev.syncr.note</string>
+<key>UTTypeDescription</key><string>Syncr Note</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict>
+<key>public.filename-extension</key><array><string>snote</string></array>
+<key>public.mime-type</key><array><string>application/vnd.syncr.note</string></array>
+</dict>
+</dict>
+<dict>
+<key>UTTypeIdentifier</key><string>dev.syncr.canvas</string>
+<key>UTTypeDescription</key><string>Syncr Canvas</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict>
+<key>public.filename-extension</key><array><string>scanvas</string></array>
+<key>public.mime-type</key><array><string>application/vnd.syncr.canvas</string></array>
+</dict>
+</dict>
+<dict>
+<key>UTTypeIdentifier</key><string>dev.syncr.document</string>
+<key>UTTypeDescription</key><string>Syncr Document (older file)</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict>
+<key>public.filename-extension</key><array><string>syncr</string></array>
+<key>public.mime-type</key><array><string>application/vnd.syncr.document</string></array>
+</dict>
+</dict>
+</array>
+<key>CFBundleDocumentTypes</key><array>
+<dict>
+<key>CFBundleTypeName</key><string>Syncr Note</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>dev.syncr.note</string></array>
+</dict>
+<dict>
+<key>CFBundleTypeName</key><string>Syncr Canvas</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>dev.syncr.canvas</string></array>
+</dict>
+<dict>
+<key>CFBundleTypeName</key><string>Syncr Document (older file)</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>dev.syncr.document</string></array>
+</dict>
+</array>
 </dict></plist>

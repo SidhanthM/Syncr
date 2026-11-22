@@ -46,7 +46,7 @@ enum SettingsCatalog {
         .init(id: .voice, category: .companion, title: "Voice", detail: "Choose a read-aloud voice and speech speed.", keywords: "speech audio dictation microphone slower faster rate"),
         .init(id: .libraryFolder, category: .library, title: "Library folder", detail: "Choose which library to open. Existing notes are not moved.", keywords: "storage location directory files path"),
         .init(id: .revealLibrary, category: .library, title: "Show library in Finder", detail: "Open your current library folder in Finder.", keywords: "storage location directory files reveal path"),
-        .init(id: .importNote, category: .library, title: "Import a phone export", detail: "Bring a saved .syncr export into this library using a validated copy.", keywords: "import backup saved snapshot phone"),
+        .init(id: .importNote, category: .library, title: "Import a note or canvas file", detail: "Bring a .snote, .scanvas or older .syncr file into this library using a validated copy.", keywords: "import backup saved snapshot phone"),
         .init(id: .importMarkdown, category: .library, title: "Import Markdown", detail: "Bring in a Markdown file or a vault of linked notes.", keywords: "import md obsidian files vault"),
     ]
     static func matches(_ query: String, in text: String) -> Bool {

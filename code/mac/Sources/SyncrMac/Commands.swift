@@ -7,7 +7,7 @@ enum AppCommand: String, CaseIterable, Sendable {
     case showLeftSidebar, hideLeftSidebar
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
     case closeTab, nextTab, previousTab, toggleSidebar, zoomIn, zoomOut, fit
-    case importExport, chooseFolder
+    case importExport, exportCopy, chooseFolder
     case askSyncr, drawSelection, askAllReaders, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
     case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, dailyNote, documentView
@@ -77,7 +77,8 @@ enum AppCommand: String, CaseIterable, Sendable {
         case .zoomIn: "Zoom In"
         case .zoomOut: "Zoom Out"
         case .fit: "Fit to Window"
-        case .importExport: "Import Phone Export…"
+        case .importExport: "Import Note or Canvas File…"
+        case .exportCopy: "Export a Copy…"
         case .chooseFolder: "Choose Library Folder…"
         case .pairPhone: "Pair a Phone…"
         case .phoneLink: "Phone Link On/Off"
