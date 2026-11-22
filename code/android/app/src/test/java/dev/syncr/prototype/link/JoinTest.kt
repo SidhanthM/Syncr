@@ -1180,7 +1180,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 var total = 0
                 for (id in ids) {
                     val dir = Files.createTempDirectory(work.toPath(), "macview").toFile()
-                    File(o.macLibrary, "$id.syncr").copyTo(File(dir, "$id.syncr"))
+                    // The Mac names a document it created or imported by its kind (file types); older ones stay `.syncr`.
+                    val macFile = listOf("syncr", "snote", "scanvas").map { File(o.macLibrary, "$id.$it") }.first { it.isFile }
+                    macFile.copyTo(File(dir, macFile.name))
                     val mac = Probe.Library(dir).also { it.root }
                     val macBytes = mac.strokeBytes(id); val phoneBytes = lib.strokeBytes(id)
                     mac.close()
