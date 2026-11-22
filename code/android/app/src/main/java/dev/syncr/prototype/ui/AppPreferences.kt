@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /** What holding the pen's side button does while writing. */
 enum class SideButtonAction { ERASE, OFF }
 
+/** What double-pressing the pen's side button does (flow-v1 I.2). */
+enum class DoublePressAction { TYPING, OFF }
+
 /** How long finger touches are ignored after the pen lifts (design §8.4, palm rule v1). */
 enum class PalmDelay(val millis: Long) { SHORT(150), NORMAL(300), LONG(500) }
 
@@ -20,6 +23,7 @@ enum class PalmDelay(val millis: Long) { SHORT(150), NORMAL(300), LONG(500) }
  */
 data class AppPreferences(
     val sideButton: SideButtonAction = SideButtonAction.ERASE,
+    val doublePress: DoublePressAction = DoublePressAction.TYPING,
     val twoFingerUndo: Boolean = true,
     val doubleTapFit: Boolean = true,
     val palmDelay: PalmDelay = PalmDelay.NORMAL,
@@ -75,6 +79,7 @@ object AppPreferencesStore {
         val d = AppPreferences()
         return AppPreferences(
             sideButton = SideButtonAction.entries.firstOrNull { it.name == values.string("pen-side-button") } ?: d.sideButton,
+            doublePress = DoublePressAction.entries.firstOrNull { it.name == values.string("pen-double-press") } ?: d.doublePress,
             twoFingerUndo = values.boolean("gesture-two-finger-undo", d.twoFingerUndo),
             doubleTapFit = values.boolean("gesture-double-tap-fit", d.doubleTapFit),
             palmDelay = PalmDelay.entries.firstOrNull { it.name == values.string("pen-palm-delay") } ?: d.palmDelay,
@@ -86,6 +91,7 @@ object AppPreferencesStore {
 
     fun write(p: AppPreferences, out: PreferenceWriter) {
         out.putString("pen-side-button", p.sideButton.name)
+        out.putString("pen-double-press", p.doublePress.name)
         out.putBoolean("gesture-two-finger-undo", p.twoFingerUndo)
         out.putBoolean("gesture-double-tap-fit", p.doubleTapFit)
         out.putString("pen-palm-delay", p.palmDelay.name)

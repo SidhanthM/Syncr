@@ -168,8 +168,8 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
             }
         } else {
             NoteBubble(state, tools, actions, temporaryEraser, onType = { view?.startTyping() })
-            PenHolsterEffect { inserted -> actions.onTools(tools.holster(inserted)) }
         }
+        EditorInput(tools, actions, view, reading, selected > 0, onEndEditing = { contentId = null })
     }
     contentId?.let { id ->
         if (response) ResponseInspector(vm.repository, snapshot, id) { contentId = null }

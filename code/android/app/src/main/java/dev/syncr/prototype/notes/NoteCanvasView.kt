@@ -167,6 +167,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     internal fun redoText() = textInput.redo()
     internal fun resetText(value: String) = textInput.reset(value)
     internal fun setTextInset(px: Int) { textInput.bottomInset = px }
+    /** Puts the keyboard away; the field, its caret and the editing session stay. */
+    internal fun hideKeyboard() = textInput.hideKeyboard()
 
     /** A new free text block the next editor opens on (set by a tap on a page other than the one the document lives on). */
     private var freePlace: FreePlace? = null
@@ -1006,6 +1008,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     override fun onInterceptHoverEvent(event: MotionEvent) = true
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
         if (reading || !isPenTool(event.getToolType(0))) return super.onHoverEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) setTemporaryEraser(false)
         else updateTemporaryEraser(event)
@@ -1041,6 +1044,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     private fun handleTouch(event: MotionEvent): Boolean {
         updateTemporaryEraser(event)
+        if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
         if (scene.closing) {
             cancelGesture()
             return true
@@ -1393,7 +1397,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                             selection = selectionAtDown, chrome = chromeAtDown,
                             task = if (textTools) text.task(x, y) else null,
                             content = if (textTools && !onStroke) text.hit(x, y) else null,
-                            onStroke = onStroke, typingAllowed = textTools, lines = text.lines()))
+                            onStroke = onStroke, typingAllowed = textTools, lines = text.lines(),
+                            penOut = PenPresence.shared.out(), typingTool = typing))
                         when (action) {
                             TapAction.Ignored -> Unit
                             is TapAction.Task -> onTask(action.block, action.line)

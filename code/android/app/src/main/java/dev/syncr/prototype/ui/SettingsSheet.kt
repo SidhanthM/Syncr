@@ -146,6 +146,9 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
             SettingsChoices("Side button", listOf(SideButtonAction.ERASE, SideButtonAction.OFF), app.sideButton, label = {
                 when (it) { SideButtonAction.ERASE -> "Hold to erase"; SideButtonAction.OFF -> "Off" }
             }) { choice -> app { it.copy(sideButton = choice) } }
+            SettingsChoices("Double press", DoublePressAction.entries, app.doublePress, label = {
+                when (it) { DoublePressAction.TYPING -> "Typing"; DoublePressAction.OFF -> "Off" }
+            }, detail = { "Double-press the side button to switch typing on and off" }) { choice -> app { it.copy(doublePress = choice) } }
             SettingsSwitch("Two-finger tap to undo", null, app.twoFingerUndo) { on -> app { it.copy(twoFingerUndo = on) } }
             SettingsSwitch("Double-tap to fit", null, app.doubleTapFit) { on -> app { it.copy(doubleTapFit = on) } }
             SettingsChoices("Palm rejection", PalmDelay.entries, app.palmDelay, label = {

@@ -265,6 +265,10 @@ internal class CanvasTextInput(private val host: FrameLayout) {
 
     fun setEnabled(enabled: Boolean) { edit?.isEnabled = enabled }
 
+    fun hideKeyboard() {
+        edit?.let { (host.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0) }
+    }
+
     fun end() {
         edit?.let {
             (host.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0)

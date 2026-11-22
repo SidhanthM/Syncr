@@ -46,6 +46,10 @@ internal data class TapContext(
     /** The Type tool is active, or the tool is one a finger tap may type with (not Lasso or Eraser). */
     val typingAllowed: Boolean,
     val lines: List<TextLine>,
+    /** The pen is out of its holster (flow-v1 I.1): a finger tap does not start typing unless the Type tool is active. */
+    val penOut: Boolean = false,
+    /** The Type tool is active, however it was entered. */
+    val typingTool: Boolean = false,
 )
 
 /**
@@ -61,7 +65,7 @@ internal object TapRouter {
         if (content != null && content.response) return TapAction.Content(content)
         if (c.selection || c.chrome) return TapAction.Dismiss
         if (c.onStroke) return TapAction.Selection
-        if (!c.typingAllowed) return TapAction.Selection
+        if (!c.typingAllowed || (c.penOut && !c.typingTool)) return TapAction.Selection
         if (content != null) return TapAction.Content(content)
         return TapAction.Type(wish(y, c.lines))
     }

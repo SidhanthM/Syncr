@@ -9,8 +9,9 @@ class TapRouterTest {
     private val lines = listOf(TextLine(0, 5, 100f, 180f), TextLine(6, 11, 180f, 260f))
     private val text = "hello\nworld"
     private fun ctx(palm: Boolean = false, selection: Boolean = false, chrome: Boolean = false, task: Pair<String, Int>? = null,
-        content: ContentTarget? = null, onStroke: Boolean = false, typing: Boolean = true, lines: List<TextLine> = this.lines) =
-        TapContext(palm, selection, chrome, task, content, onStroke, typing, lines)
+        content: ContentTarget? = null, onStroke: Boolean = false, typing: Boolean = true, lines: List<TextLine> = this.lines,
+        penOut: Boolean = false, typingTool: Boolean = false) =
+        TapContext(palm, selection, chrome, task, content, onStroke, typing, lines, penOut, typingTool)
 
     // ---- the table ----
     @Test fun tapOnTextKeepsTheCaretWhereItLanded() {
@@ -79,5 +80,30 @@ class TapRouterTest {
         assertEquals(0L, typingWaitMs(false, false, 300L))
         assertEquals(0L, typingWaitMs(true, true, 300L)) // the Type tool, or the pen put away: at once
         assertEquals(400L, typingWaitMs(true, false, 400L)) // never more than the system's own timeout
+    }
+
+    // ---- flow I.1: pen out means fingers don't type ----
+    @Test fun penOutAFingerTapOnEmptyPaperDoesNotType() {
+        assertEquals(TapAction.Selection, TapRouter.route(130f, ctx(penOut = true)))
+        assertEquals(TapAction.Selection, TapRouter.route(900f, ctx(penOut = true)))
+    }
+    @Test fun penOutAFingerTapOnTypedTextDoesNotOpenIt() {
+        assertEquals(TapAction.Selection, TapRouter.route(120f, ctx(penOut = true, content = ContentTarget("doc", false))))
+    }
+    @Test fun penOutStillTogglesTasksOpensResponsesAndDismissesChrome() {
+        assertEquals(TapAction.Task("doc", 2), TapRouter.route(130f, ctx(penOut = true, task = "doc" to 2)))
+        val response = ContentTarget("m1", true)
+        assertEquals(TapAction.Content(response), TapRouter.route(130f, ctx(penOut = true, content = response)))
+        assertEquals(TapAction.Dismiss, TapRouter.route(130f, ctx(penOut = true, selection = true)))
+        assertEquals(TapAction.Dismiss, TapRouter.route(130f, ctx(penOut = true, chrome = true)))
+        assertEquals(TapAction.Ignored, TapRouter.route(130f, ctx(penOut = true, palm = true)))
+    }
+    @Test fun penOutInTheTypeToolFingerTapsStillType() {
+        assertEquals(TapAction.Type(CaretWish.At(5)), TapRouter.route(130f, ctx(penOut = true, typingTool = true)))
+        val t = ContentTarget("doc", false)
+        assertEquals(TapAction.Content(t), TapRouter.route(120f, ctx(penOut = true, typingTool = true, content = t)))
+    }
+    @Test fun penInTheHolsterBehavesAsBefore() {
+        assertEquals(TapAction.Type(CaretWish.At(5)), TapRouter.route(130f, ctx(penOut = false)))
     }
 }

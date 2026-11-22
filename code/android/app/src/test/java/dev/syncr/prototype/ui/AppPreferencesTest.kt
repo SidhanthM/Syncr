@@ -21,6 +21,7 @@ class AppPreferencesTest {
         val p = AppPreferencesStore.read(MapValues())
         assertEquals(AppPreferences().copy(bubbleX = p.bubbleX, bubbleY = p.bubbleY), p)
         assertEquals(SideButtonAction.ERASE, p.sideButton)
+        assertEquals(DoublePressAction.TYPING, p.doublePress)
         assertTrue(p.twoFingerUndo)
         assertTrue(p.doubleTapFit)
         assertEquals(PalmDelay.NORMAL, p.palmDelay)
@@ -35,7 +36,7 @@ class AppPreferencesTest {
 
     @Test fun valuesRoundTrip() {
         val store = MapValues()
-        val p = AppPreferences(sideButton = SideButtonAction.OFF, twoFingerUndo = false, doubleTapFit = false,
+        val p = AppPreferences(sideButton = SideButtonAction.OFF, doublePress = DoublePressAction.OFF, twoFingerUndo = false, doubleTapFit = false,
             palmDelay = PalmDelay.LONG, leftHanded = true, bubbleX = 0.25f, bubbleY = 0.75f)
         AppPreferencesStore.write(p, store)
         assertEquals(p, AppPreferencesStore.read(store))
