@@ -8,7 +8,7 @@ use crate::{
 };
 use rusqlite::{Connection, params};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{Arc, Weak},
 };
@@ -71,13 +71,25 @@ impl Catalog {
 }
 
 impl SyncrLibrary {
-    pub(super) fn note_path(&self, note_id: &str) -> PathBuf {
-        self.root.join(format!("{note_id}.syncr"))
+    /// The one place a document's path is decided. An existing file is found by id under
+    /// any of the three extensions (the legacy one first) and returned as it is; a document
+    /// that does not exist yet gets its kind's extension.
+    pub(super) fn note_path(&self, note_id: &str, kind: NoteKind) -> PathBuf {
+        [files::EXT_LEGACY, files::EXT_NOTE, files::EXT_CANVAS]
+            .into_iter()
+            .map(|e| self.root.join(format!("{note_id}.{e}")))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| {
+                self.root
+                    .join(format!("{note_id}.{}", files::extension_for(kind)))
+            })
     }
 
-    /// Reads every published note: regular `*.syncr` files directly in the root, under any
-    /// name (exports included). Two files with one note ID are an `IdCollision`, never a
-    /// silent pick.
+    /// Reads every published note: regular `*.syncr`, `*.snote` and `*.scanvas` files
+    /// directly in the root, under any name (exports included). Two files with one note ID
+    /// and the same extension are an `IdCollision`, never a silent pick. One ID under two
+    /// extensions uses the file ranked first by [files::rank] (legacy, note, canvas), leaves
+    /// the other untouched and logs it.
     pub(super) fn scan(&self, catalog: &mut Catalog) -> CoreResult<Vec<Published>> {
         let mut paths = std::fs::read_dir(&self.root)
             .map_err(io)?
@@ -85,23 +97,42 @@ impl SyncrLibrary {
             .collect::<CoreResult<Vec<_>>>()?;
         paths.sort();
         let mut notes = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = HashMap::new();
         for path in paths {
-            if path.extension().is_none_or(|e| e != "syncr") || !path.is_file() {
+            if !files::is_document(&path) || !path.is_file() {
                 continue;
             }
             let db = store::open(&path, false)?;
             let state = store::load(&db)?;
-            if !seen.insert(state.note_id.clone()) {
-                return Err(collision());
-            }
             let (created_at_ms, modified_at_ms) = store::times(&db, &state)?;
-            notes.push(Published {
+            let published = Published {
                 path,
                 state,
                 created_at_ms,
                 modified_at_ms,
-            });
+            };
+            match seen.get(&published.state.note_id) {
+                None => {
+                    seen.insert(published.state.note_id.clone(), notes.len());
+                    notes.push(published);
+                }
+                Some(&at) => {
+                    let old = files::extension_of(&notes[at].path);
+                    let new = files::extension_of(&published.path);
+                    if old == new {
+                        return Err(collision());
+                    }
+                    eprintln!(
+                        "syncr: note {} exists as {} and {}; using the first-ranked file",
+                        published.state.note_id,
+                        notes[at].path.display(),
+                        published.path.display()
+                    );
+                    if files::rank(new) < files::rank(old) {
+                        notes[at] = published;
+                    }
+                }
+            }
         }
         // A failed cache refresh must not hide published notes or turn a durable save into
         // an error; every lookup reads note metadata, not the cache.
@@ -212,7 +243,7 @@ pub(super) fn create_note(
     // so a crash never leaves a half-written note under its real name.
     let temp = files::temporary(&library.root, CREATE_TEMP_PREFIX)?;
     let published = store::initialize(&temp, &request, &library.author, &canonical, &receipt)
-        .and_then(|()| files::publish(&temp, &library.note_path(&request.note_id)))
+        .and_then(|()| files::publish(&temp, &library.note_path(&request.note_id, request.kind)))
         .and_then(|()| library.scan(&mut catalog).map(drop));
     files::discard_temporary(&temp);
     published.map(|()| receipt)

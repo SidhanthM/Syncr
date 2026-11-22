@@ -506,7 +506,9 @@ fun main() {
         val reopened: SyncrLibrary = openLibrary(root.toString())
         try { check(reopened.authorId() == author) } finally { reopened.close() }
         val durable = createAddSnapshotReopen(root.toString())
-        check(root.toFile().listFiles()!!.count { it.extension == "syncr" } == 1)
+        check(root.toFile().listFiles()!!.count { it.extension in setOf("syncr", "snote", "scanvas") } == 1)
+        check(documentExtension(NoteKind.NOTE) == "snote" && documentExtension(NoteKind.CANVAS) == "scanvas")
+        check(documentFileName("a/b", NoteKind.NOTE) == "a b.snote")
         val finalLibrary = openLibrary(root.toString())
         try {
             check(finalLibrary.authorId() == author)

@@ -89,6 +89,20 @@ pub fn new_id() -> Id {
     ulid::Ulid::generate().to_string()
 }
 
+/// The file extension (no dot) a new document of `kind` is stored under.
+#[uniffi::export]
+pub fn document_extension(kind: NoteKind) -> String {
+    files::extension_for(kind).into()
+}
+
+/// The file name for sharing or exporting a document: its title cleaned of path separators
+/// and control characters, at most 80 characters, `Untitled` if empty, then the kind's
+/// extension.
+#[uniffi::export]
+pub fn document_file_name(title: String, kind: NoteKind) -> String {
+    files::document_name(&title, kind)
+}
+
 /// The canvas every note uses: 4800 units wide, a 4800 x 3000 Mac window, a 1600-unit
 /// phone column.
 #[uniffi::export]

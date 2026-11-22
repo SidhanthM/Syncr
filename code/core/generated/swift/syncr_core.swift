@@ -11672,6 +11672,31 @@ public func canvasSize() -> CanvasSize  {
     )
 })
 }
+/**
+ * The file extension (no dot) a new document of `kind` is stored under.
+ */
+public func documentExtension(kind: NoteKind) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_document_extension(
+        FfiConverterTypeNoteKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * The file name for sharing or exporting a document: its title cleaned of path separators
+ * and control characters, at most 80 characters, `Untitled` if empty, then the kind's
+ * extension.
+ */
+public func documentFileName(title: String, kind: NoteKind) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_document_file_name(
+        FfiConverterString.lower(title),
+        FfiConverterTypeNoteKind_lower(kind),uniffiCallStatus
+    )
+})
+}
 public func newId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -11998,6 +12023,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_syncr_core_checksum_func_canvas_size() != 27246) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_document_extension() != 35317) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_document_file_name() != 60313) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_new_id() != 18470) {

@@ -218,7 +218,7 @@ fn delete_hides_the_note_lists_it_as_deleted_and_restore_gives_back_the_identica
         lib.open_note(r.note_id.clone()),
         Err(CoreError::NotFound { .. })
     ));
-    assert!(!root.path().join(format!("{}.syncr", r.note_id)).exists());
+    assert!(!common::doc_file(root.path(), &r.note_id).exists());
     let deleted = lib.list_deleted_notes().unwrap();
     assert_eq!(deleted.len(), 1);
     let d = &deleted[0];
@@ -285,7 +285,7 @@ fn restore_never_overwrites_or_duplicates_a_library_note() {
     assert!(trashed.exists());
     std::fs::remove_file(&copy).unwrap();
     // A different file occupying the restore name is never replaced.
-    let target = root.path().join(format!("{}.syncr", r.note_id));
+    let target = root.path().join(format!("{}.snote", r.note_id));
     std::fs::create_dir(&target).unwrap();
     assert!(matches!(
         lib.restore_note(r.note_id.clone()),
@@ -402,7 +402,7 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
     let file = |id: &str| {
         trash_files(root.path())
             .into_iter()
-            .find(|n| n.starts_with(id) && n.ends_with(".syncr"))
+            .find(|n| n.starts_with(id) && n.ends_with(".snote"))
             .map(|n| root.path().join(".trash").join(n))
     };
     let first = file(&notes[0].note_id).unwrap();
@@ -429,7 +429,7 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
     assert!(
         trash_files(root.path())
             .iter()
-            .all(|n| !n.contains(".syncr"))
+            .all(|n| !n.contains(".snote"))
     );
     // The library root holds no note files or stale sidecars for the deleted notes.
     for r in &notes {
@@ -437,7 +437,7 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
             assert!(
                 !root
                     .path()
-                    .join(format!("{}.syncr{suffix}", r.note_id))
+                    .join(format!("{}.snote{suffix}", r.note_id))
                     .exists()
             );
         }

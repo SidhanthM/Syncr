@@ -381,7 +381,7 @@ pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreRes
     {
         return Err(collision());
     }
-    let destination = library.note_path(&state.note_id);
+    let destination = library.note_path(&state.note_id, state.kind);
     let published = store::export(
         &db,
         &library.root,
@@ -428,7 +428,11 @@ pub(super) fn rebase_onto_copy(
         std::fs::create_dir_all(&backups).map_err(crate::error::io)?;
         files::sync(&library.root)?;
     }
-    let backup = backups.join(format!("{note_id}.rebase.{}.syncr", store::now_ms()));
+    let backup = backups.join(format!(
+        "{note_id}.rebase.{}.{}",
+        store::now_ms(),
+        files::extension_of(&published.path)
+    ));
     store::export(&local, &backups, store::BACKUP_TEMP_PREFIX, &backup)?;
     crash_point("rebase_after_backup");
     // 2. Stage the copy, merge the local operations into it, publish a standalone file.

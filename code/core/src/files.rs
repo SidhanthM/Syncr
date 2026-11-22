@@ -186,6 +186,16 @@ fn is_unsupported(_: &std::io::Error) -> bool {
     false
 }
 
+/// Test helper: the file of document `id` in `root`, whatever its extension.
+#[cfg(test)]
+pub(crate) fn doc_file(root: &Path, id: &str) -> PathBuf {
+    [EXT_LEGACY, EXT_NOTE, EXT_CANVAS]
+        .into_iter()
+        .map(|e| root.join(format!("{id}.{e}")))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| root.join(format!("{id}.{EXT_NOTE}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,4 +227,68 @@ mod tests {
         assert_eq!(std::fs::read(&destination).unwrap(), b"existing note");
         assert_eq!(std::fs::read(&temp).unwrap(), b"replacement");
     }
+}
+
+// ---- document file types -------------------------------------------------------------------
+
+/// Extension of a note written by this version, of a canvas written by this version, and of
+/// every document written before file types existed (kept in place, never renamed).
+pub(crate) const EXT_NOTE: &str = "snote";
+pub(crate) const EXT_CANVAS: &str = "scanvas";
+pub(crate) const EXT_LEGACY: &str = "syncr";
+
+/// The extension for a newly created or imported document of `kind`.
+pub(crate) fn extension_for(kind: NoteKind) -> &'static str {
+    match kind {
+        NoteKind::Note => EXT_NOTE,
+        NoteKind::Canvas => EXT_CANVAS,
+    }
+}
+
+/// Whether `path` has one of the three document extensions.
+pub(crate) fn is_document(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| rank(e).is_some())
+}
+
+/// Which file wins when one note ID exists under two extensions: the legacy file first (it
+/// is the one that has been written so far), then notes, then canvases. Lower wins.
+pub(crate) fn rank(extension: &str) -> Option<u8> {
+    match extension {
+        EXT_LEGACY => Some(0),
+        EXT_NOTE => Some(1),
+        EXT_CANVAS => Some(2),
+        _ => None,
+    }
+}
+
+/// `path`'s extension if it is a document extension, else the legacy one.
+pub(crate) fn extension_of(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(EXT_NOTE) => EXT_NOTE,
+        Some(EXT_CANVAS) => EXT_CANVAS,
+        _ => EXT_LEGACY,
+    }
+}
+
+/// A file name for sharing or exporting a document: the title with path separators and
+/// control characters removed, at most 80 characters, `Untitled` when nothing is left, plus
+/// the kind's extension.
+pub(crate) fn document_name(title: &str, kind: NoteKind) -> String {
+    let cleaned: String = title
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let joined = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let capped: String = joined.chars().take(80).collect();
+    let name = capped.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let name = if name.is_empty() { "Untitled" } else { name };
+    format!("{name}.{}", extension_for(kind))
 }

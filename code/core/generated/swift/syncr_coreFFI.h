@@ -566,6 +566,16 @@ RustBuffer uniffi_syncr_core_fn_func_canvas_size(RustCallStatus *_Nonnull out_st
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DOCUMENT_EXTENSION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DOCUMENT_EXTENSION
+RustBuffer uniffi_syncr_core_fn_func_document_extension(RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DOCUMENT_FILE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DOCUMENT_FILE_NAME
+RustBuffer uniffi_syncr_core_fn_func_document_file_name(RustBuffer title, RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEW_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEW_ID
 RustBuffer uniffi_syncr_core_fn_func_new_id(RustCallStatus *_Nonnull out_status
@@ -980,6 +990,18 @@ void ffi_syncr_core_rust_future_complete_void(uint64_t handle, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CANVAS_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CANVAS_SIZE
 uint16_t uniffi_syncr_core_checksum_func_canvas_size(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DOCUMENT_EXTENSION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DOCUMENT_EXTENSION
+uint16_t uniffi_syncr_core_checksum_func_document_extension(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DOCUMENT_FILE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DOCUMENT_FILE_NAME
+uint16_t uniffi_syncr_core_checksum_func_document_file_name(void
     
 );
 #endif

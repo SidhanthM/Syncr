@@ -165,7 +165,8 @@ pub(crate) fn upgrade(db: &Connection, backups: &Path) -> CoreResult<Option<Path
         std::fs::create_dir_all(backups).map_err(io)?;
         files::sync(files::parent(backups))?;
     }
-    let destination = backups.join(format!("{note_id}.v{version}.{}.syncr", now_ms()));
+    let extension = files::extension_of(Path::new(db.path().unwrap_or("")));
+    let destination = backups.join(format!("{note_id}.v{version}.{}.{extension}", now_ms()));
     export(db, backups, BACKUP_TEMP_PREFIX, &destination)?;
     crash_point("upgrade_after_backup");
     let tx = db.unchecked_transaction().map_err(storage)?;

@@ -88,7 +88,7 @@ fn history(note: &Note, redo: bool) -> Command {
 }
 fn db(root: &Path, request: &CreateNoteRequest) -> Connection {
     Connection::open_with_flags(
-        root.join(format!("{}.syncr", request.note_id)),
+        crate::files::doc_file(root, &request.note_id),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap()
@@ -750,7 +750,7 @@ fn v3_open_and_stroke_writes_do_not_promote_or_backup_and_v4_refuses_old_readers
     .unwrap();
     note.close_note().unwrap();
     drop((note, lib));
-    let file = root.path().join(format!("{}.syncr", request.note_id));
+    let file = crate::files::doc_file(root.path(), &request.note_id);
     let original = std::fs::read(&file).unwrap();
     let lib = open_library(path(root.path())).unwrap();
     let note = lib.open_note(request.note_id.clone()).unwrap();

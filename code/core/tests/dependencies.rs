@@ -177,7 +177,7 @@ fn every_legacy_sheet_retains_exact_creator_after_upgrade_rename_and_full_restar
         note.snapshot().unwrap().strokes.len(),
         strokes_before + expected.len()
     );
-    let db = rusqlite::Connection::open(root.path().join(format!("{note_id}.syncr"))).unwrap();
+    let db = rusqlite::Connection::open(common::doc_file(root.path(), &note_id)).unwrap();
     assert_eq!(
         db.pragma_query_value::<u32, _>(None, "user_version", |r| r.get(0))
             .unwrap(),

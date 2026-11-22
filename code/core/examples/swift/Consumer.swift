@@ -86,6 +86,8 @@ func createAddSnapshotReopen(root: String) throws {
 /// core upgrading on open (after a backup) to fixed sheet origins without gaps.
 func canvasUpgrade() throws {
     try check(canvasSize() == CanvasSize(width: 4800, viewHeight: 3000, phoneColumn: 1600), "canvas size")
+    try check(documentExtension(kind: .note) == "snote" && documentExtension(kind: .canvas) == "scanvas", "document extensions")
+    try check(documentFileName(title: "a/b", kind: .canvas) == "a b.scanvas", "document file name")
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("syncr-swift-canvas-\(UUID().uuidString)")
     defer { try? fm.removeItem(at: root) }

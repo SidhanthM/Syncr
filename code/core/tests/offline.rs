@@ -152,8 +152,7 @@ fn reviewed_atomicity_dependency_and_branch_fixture() {
         );
         note.close_note().unwrap();
     }
-    let db =
-        rusqlite::Connection::open(root.path().join(format!("{}.syncr", request.note_id))).unwrap();
+    let db = rusqlite::Connection::open(common::doc_file(root.path(), &request.note_id)).unwrap();
     assert_eq!(
         db.query_row::<u32, _, _>("SELECT COUNT(*) FROM operations", [], |r| r.get(0))
             .unwrap(),
@@ -366,7 +365,7 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
         }
     );
     assert!(note.submit(c.clone()).unwrap().duplicate);
-    let db = rusqlite::Connection::open(root.path().join(format!("{}.syncr", r.note_id))).unwrap();
+    let db = rusqlite::Connection::open(common::doc_file(root.path(), &r.note_id)).unwrap();
     let (author, payload, canonical, seq): (String, String, Vec<u8>, Vec<u8>) = db
         .query_row(
             "SELECT author_id,payload,canonical,local_sequence FROM operations WHERE id=?1",

@@ -677,6 +677,10 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_syncr_core_checksum_func_canvas_size(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_document_extension(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_document_file_name(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_new_id(
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_stroke_commit(
@@ -989,6 +993,10 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_func_canvas_size(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_document_extension(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_document_file_name(`title`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_new_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_stroke_commit(`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1167,6 +1175,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_canvas_size() and 0xFFFF) != 27246) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_document_extension() and 0xFFFF) != 35317) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_document_file_name() and 0xFFFF) != 60313) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 18470) {
@@ -13572,6 +13586,37 @@ public object FfiConverterSequenceTypePreviewEvent: FfiConverterRustBuffer<List<
     UniffiLib.uniffi_syncr_core_fn_func_canvas_size(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * The file extension (no dot) a new document of `kind` is stored under.
+         */ fun `documentExtension`(`kind`: NoteKind): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_document_extension(
+    
+        
+        FfiConverterTypeNoteKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The file name for sharing or exporting a document: its title cleaned of path separators
+         * and control characters, at most 80 characters, `Untitled` if empty, then the kind's
+         * extension.
+         */ fun `documentFileName`(`title`: kotlin.String, `kind`: NoteKind): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_document_file_name(
+    
+        
+        FfiConverterString.lower(`title`),
+        FfiConverterTypeNoteKind.lower(`kind`),_status)
 }
     )
     }

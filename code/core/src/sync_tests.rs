@@ -493,7 +493,7 @@ fn rebase_keeps_nonconflicting_local_ops_and_reports_the_rest() {
     let tmp = tempfile::tempdir().unwrap();
     let copy = tmp.path().join("mac.syncr");
     mac.note.export_copy(path(&copy)).unwrap();
-    let before = std::fs::read(phone.root.path().join(format!("{}.syncr", r.note_id))).ok();
+    let before = std::fs::read(crate::files::doc_file(phone.root.path(), &r.note_id)).ok();
     assert!(before.is_some());
     // The note must be closed.
     assert!(matches!(
@@ -735,7 +735,7 @@ fn rebase_survives_a_crash_at_every_step() {
         phone.note.close_note().unwrap();
         let phone_dir = work.path().join("phone");
         std::fs::create_dir_all(&phone_dir).unwrap();
-        let src = phone.root.path().join(format!("{CRASH_NOTE}.syncr"));
+        let src = crate::files::doc_file(phone.root.path(), CRASH_NOTE);
         let old_bytes = std::fs::read(&src).unwrap();
         drop(phone.note);
         drop(phone.lib);

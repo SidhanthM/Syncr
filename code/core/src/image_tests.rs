@@ -196,7 +196,7 @@ fn image_add_move_delete_restore_undo_redo_seen_reopen_and_export() {
     let reopened = lib.open_note(r.note_id.clone()).unwrap();
     assert_eq!(reopened.get_image_bytes(id.clone()).unwrap(), png());
     assert!(reopened.snapshot().unwrap().images[0].seen_by_companion);
-    let db = rusqlite::Connection::open(root.path().join(format!("{}.syncr", r.note_id))).unwrap();
+    let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
     assert_eq!(crate::store::check_version(&db).unwrap(), 7);
     let payload: String = db
         .query_row(
@@ -351,7 +351,7 @@ fn image_independent_canonical_vectors() {
 #[test]
 fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
     let (root, _lib, note, r) = setup();
-    let db = rusqlite::Connection::open(root.path().join(format!("{}.syncr", r.note_id))).unwrap();
+    let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
     assert_eq!(crate::store::check_version(&db).unwrap(), 3);
     assert!(
         note.submit(command(vec![add(&new_id(), &new_id())], vec![]))

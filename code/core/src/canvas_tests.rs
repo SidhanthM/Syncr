@@ -459,7 +459,7 @@ fn pre_canvas_creation_retries_match_and_new_creations_have_no_format() {
         kind: NoteKind::Note,
     };
     lib.create_note(fresh.clone()).unwrap();
-    let file = root.path().join(format!("{}.syncr", fresh.note_id));
+    let file = crate::files::doc_file(root.path(), &fresh.note_id);
     let (canonical, payload): (Vec<u8>, String) = read_only(&file)
         .query_row(
             "SELECT canonical, payload FROM operations WHERE id=?1",
@@ -504,7 +504,7 @@ fn add_sheet_and_reorder_are_rejected_and_change_nothing() {
     for note_id in [upgraded.to_string(), fresh.note_id.clone()] {
         let note = lib.open_note(note_id.clone()).unwrap();
         let before = note.snapshot().unwrap();
-        let file = root.path().join(format!("{note_id}.syncr"));
+        let file = crate::files::doc_file(root.path(), &note_id);
         let log_before = log(&file);
         let head = before.structure_head.operation_id.clone();
         let mut order: Vec<Id> = before.sheets.iter().map(|s| s.id.clone()).collect();

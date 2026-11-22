@@ -1,5 +1,5 @@
 //! Recently deleted. A deleted note is its own file moved to
-//! `<root>/.trash/<NOTE_ID>.<deleted_at_ms>.syncr`: the deletion time is in the name, so the
+//! `<root>/.trash/<NOTE_ID>.<deleted_at_ms>.<ext>`: the deletion time is in the name, so the
 //! one atomic rename records it. The trash sits inside the root so that rename never
 //! crosses filesystems. It is never scanned as part of the library or cleaned at startup.
 //!
@@ -30,9 +30,9 @@ struct Trashed {
 }
 
 impl Trashed {
-    /// Parses `<NOTE_ID>.<deleted_at_ms>.syncr`; any other entry is ignored.
+    /// Parses `<NOTE_ID>.<deleted_at_ms>.<ext>` (any document extension); any other entry is ignored.
     fn from_path(path: PathBuf) -> Option<Self> {
-        if path.extension().is_none_or(|e| e != "syncr") || !path.is_file() {
+        if !files::is_document(&path) || !path.is_file() {
             return None;
         }
         let (note_id, ms) = path.file_stem()?.to_str()?.split_once('.')?;
@@ -213,7 +213,11 @@ pub(super) fn delete_note(library: &SyncrLibrary, note_id: Id) -> CoreResult<()>
         std::fs::create_dir_all(&trash).map_err(io)?;
         files::sync(&library.root)?;
     }
-    let destination = trash.join(format!("{note_id}.{}.syncr", store::now_ms()));
+    let destination = trash.join(format!(
+        "{note_id}.{}.{}",
+        store::now_ms(),
+        files::extension_of(&published.path)
+    ));
     crash_point("delete_before_rename");
     files::move_noreplace(&published.path, &destination)?;
     crash_point("delete_after_rename");
@@ -258,7 +262,11 @@ pub(super) fn restore_note(library: &SyncrLibrary, note_id: Id) -> CoreResult<()
         [entry] if !in_library => entry,
         _ => return Err(collision()),
     };
-    files::move_noreplace(&entry.path, &library.note_path(&note_id))?;
+    // The file comes back under the extension it was deleted with.
+    let destination = library
+        .root
+        .join(format!("{note_id}.{}", files::extension_of(&entry.path)));
+    files::move_noreplace(&entry.path, &destination)?;
     crash_point("restore_after_rename");
     files::remove_idle_sidecars(&entry.path);
     // A purge recorded just before a crash no longer applies to a restored note.

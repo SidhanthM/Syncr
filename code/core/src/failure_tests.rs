@@ -115,9 +115,12 @@ fn typed(i: usize) -> Command {
 #[test]
 fn a_kill_between_projection_stores_loses_no_commit() {
     let root = tempfile::tempdir().unwrap();
-    open_library(path(root.path())).unwrap().create_note(request()).unwrap();
+    open_library(path(root.path()))
+        .unwrap()
+        .create_note(request())
+        .unwrap();
     run_crash_probe(root.path(), "typing_then_kill", None);
-    let file = root.path().join(format!("{NOTE}.syncr"));
+    let file = crate::files::doc_file(root.path(), NOTE);
     {
         let db = store::open(&file, false).unwrap();
         let (state, behind) = store::load_behind(&db).unwrap();
@@ -125,17 +128,30 @@ fn a_kill_between_projection_stores_loses_no_commit() {
         assert_eq!(state.strokes.len(), TYPED);
         assert_eq!(state.sequence, 1 + TYPED as u64);
         let replayed = store::replay(&db).unwrap();
-        assert_eq!(store::json(&state).unwrap(), store::json(&replayed).unwrap(), "caught up equals replayed from empty");
+        assert_eq!(
+            store::json(&state).unwrap(),
+            store::json(&replayed).unwrap(),
+            "caught up equals replayed from empty"
+        );
     }
     let lib = open_library(path(root.path())).unwrap();
-    assert_eq!(lib.list_notes().unwrap()[0].local_sequence, 1 + TYPED as u64);
+    assert_eq!(
+        lib.list_notes().unwrap()[0].local_sequence,
+        1 + TYPED as u64
+    );
     let note = lib.open_note(NOTE.into()).unwrap();
     let s = note.snapshot().unwrap();
-    assert_eq!((s.local_sequence, s.strokes.len()), (1 + TYPED as u64, TYPED));
+    assert_eq!(
+        (s.local_sequence, s.strokes.len()),
+        (1 + TYPED as u64, TYPED)
+    );
     assert!(note.submit(typed(7)).unwrap().duplicate);
     {
         let db = store::open(&file, false).unwrap();
-        assert!(!store::load_behind(&db).unwrap().1, "opening stored the caught-up projection");
+        assert!(
+            !store::load_behind(&db).unwrap().1,
+            "opening stored the caught-up projection"
+        );
     }
     note.close_note().unwrap();
 }
@@ -151,18 +167,33 @@ fn close_and_export_leave_a_current_projection() {
     for i in 0..5 {
         note.submit(typed(i)).unwrap();
     }
-    let file = root.path().join(format!("{NOTE}.syncr"));
+    let file = crate::files::doc_file(root.path(), NOTE);
     let stored = |f: &Path| {
         let db = store::open(f, false).unwrap();
-        let value: String = db.query_row("SELECT state FROM document", [], |r| r.get(0)).unwrap();
-        store::parse::<crate::reducer::State>(&value).unwrap().sequence
+        let value: String = db
+            .query_row("SELECT state FROM document", [], |r| r.get(0))
+            .unwrap();
+        store::parse::<crate::reducer::State>(&value)
+            .unwrap()
+            .sequence
     };
-    assert!(stored(&file) < 6, "five commits did not each store the projection");
+    assert!(
+        stored(&file) < 6,
+        "five commits did not each store the projection"
+    );
     let copy = root.path().join("copy.syncr");
     note.export_copy(path(&copy)).unwrap();
-    assert_eq!(stored(&copy), 6, "an exported copy carries a current projection");
+    assert_eq!(
+        stored(&copy),
+        6,
+        "an exported copy carries a current projection"
+    );
     note.close_note().unwrap();
-    assert_eq!(stored(&file), 6, "a closed note's file carries a current projection");
+    assert_eq!(
+        stored(&file),
+        6,
+        "a closed note's file carries a current projection"
+    );
 }
 
 #[test]

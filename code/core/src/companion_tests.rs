@@ -248,7 +248,7 @@ fn agent_cannot_rewrite_text_and_bad_batches_are_atomic() {
 #[test]
 fn threads_settings_and_lazy_version_survive_restart_and_export() {
     let (root, lib, note, r, block) = setup();
-    let db = rusqlite::Connection::open(root.path().join(format!("{}.syncr", r.note_id))).unwrap();
+    let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
     assert_eq!(
         db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
             .unwrap(),

@@ -33,3 +33,12 @@ pub fn request(notebook: Option<&str>) -> CreateNoteRequest {
         kind: NoteKind::Note,
     }
 }
+
+/// The file of document `id` in a library root, whatever its extension.
+pub fn doc_file(root: &Path, id: &str) -> std::path::PathBuf {
+    ["syncr", "snote", "scanvas"]
+        .into_iter()
+        .map(|e| root.join(format!("{id}.{e}")))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| root.join(format!("{id}.snote")))
+}
