@@ -25,6 +25,7 @@ import dev.syncr.core.*
 import dev.syncr.prototype.companion.SubscriptionClient
 import dev.syncr.prototype.editor.*
 import dev.syncr.prototype.notes.*
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import kotlinx.coroutines.*
@@ -44,6 +45,7 @@ private val draftSaver = listSaver<TextDraft, String>(
  * sync (then the typed text stays and a line offers Copy my text and Reload). The slash menu, `[[` completion, the
  * toolbar above the keyboard and the ask sheet are here.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: NoteCanvasView?, dismiss: () -> Unit) {
     val context = LocalContext.current
@@ -202,10 +204,33 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     }
     fun finish() { scope.launch { if (flush()) dismiss() } }
 
-    // Back closes the menu first, then ends editing (the note stays open); a second Back leaves the note.
-    androidx.activity.compose.BackHandler(enabled = !asking) { if (!conflict) finish() }
-    androidx.activity.compose.BackHandler(enabled = rows.isNotEmpty() && !asking) {
-        if (slash != null) { menu.escape(); tick++ } else if (wiki != null) wikiClosed = wiki.start
+    // The bar of typing options belongs to the keyboard (flow-v1 I.3): it shows only while the soft keyboard is up (or a
+    // hardware keyboard is attached), rises and leaves with it, and what was typed is stored when the keyboard goes.
+    val imeVisible = WindowInsets.isImeVisible
+    val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    var imeMax by remember { mutableIntStateOf(0) }
+    if (imeBottom > imeMax) imeMax = imeBottom
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val hardware = configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS &&
+        configuration.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
+    val barShown = TypingBar.visible(true, imeVisible, hardware)
+    val lift = TypingBar.lift(imeBottom, imeMax, hardware)
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (TypingBar.flushOnHide(wasVisible, imeVisible, true) && !conflict) flush()
+        wasVisible = imeVisible
+    }
+    SideEffect { if (!barShown) canvas?.setTextInset(0) }
+    fun hideKeyboard() { canvas?.hideKeyboard(); scope.launch { if (!conflict) flush() } }
+
+    // Back, by the ladder (flow-v1 I.4): the menu, then the keyboard, then the editing session (stored); the note stays open.
+    val back = BackLadder.next(BackState(menu = rows.isNotEmpty() && !asking, keyboard = imeVisible && !hardware, editing = true))
+    androidx.activity.compose.BackHandler(enabled = !asking) {
+        when (back) {
+            BackStep.CLOSE_MENU -> if (slash != null) { menu.escape(); tick++ } else if (wiki != null) wikiClosed = wiki.start
+            BackStep.HIDE_KEYBOARD -> hideKeyboard()
+            else -> if (!conflict) finish()
+        }
     }
 
     val formatOn = { f: Typing.Format -> Typing.active(state, f) }
@@ -221,10 +246,10 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         ToolButton(SyncrIcons.Outdent, "Outdent") { apply { Typing.tab(it, outdent = true) } },
         ToolButton(SyncrIcons.Indent, "Indent") { apply { Typing.tab(it, outdent = false) } },
         ToolButton(SyncrIcons.Spark, "Ask Syncr") { startAsk(false) },
-        ToolButton(SyncrIcons.HideKeyboard, "Hide keyboard") { finish() },
+        ToolButton(SyncrIcons.HideKeyboard, "Hide keyboard") { hideKeyboard() },
     )
     val c = Syncr.colors
-    Column(Modifier.fillMaxWidth().onSizeChanged { canvas?.setTextInset(it.height) }) {
+    Column(Modifier.fillMaxWidth().onSizeChanged { if (barShown) canvas?.setTextInset(it.height) }) {
         if (conflict) Row(Modifier.fillMaxWidth().background(c.attentionSoft).padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically) {
             Text("This text changed on another device. Yours is still here.", style = Syncr.type.caption, color = c.ink, modifier = Modifier.weight(1f).padding(vertical = Space.s))
             TextAction("Copy my text", { copyText(context, canvas?.currentText()?.text.orEmpty()) })
@@ -235,8 +260,11 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
                 }
             })
         } else if (error.isNotEmpty()) Text(error, style = Syncr.type.caption, color = c.attention, modifier = Modifier.fillMaxWidth().background(c.attentionSoft).padding(horizontal = Space.l, vertical = Space.s))
-        EditorPanel(rows.isNotEmpty() && !asking, rows, selected, grouped = slash != null && slash.token.query.isEmpty(), onPick = ::pick)
-        EditorToolbar(buttons)
+        // The bar is drawn only while the keyboard is up; during its rise and fall it moves with it, never ahead or behind.
+        if (barShown) Column(Modifier.graphicsLayer { translationY = size.height * (1f - lift) }) {
+            EditorPanel(rows.isNotEmpty() && !asking, rows, selected, grouped = slash != null && slash.token.query.isEmpty(), onPick = ::pick)
+            EditorToolbar(buttons)
+        }
     }
     if (asking) passage?.let { saved ->
         AskCompanion(repo, repo.state.value.snapshot?.title.orEmpty(), saved, state.lo, state.hi, initialPicture = askPicture,
