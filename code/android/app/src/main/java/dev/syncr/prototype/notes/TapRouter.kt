@@ -28,6 +28,8 @@ internal sealed interface TapAction {
     data class Content(val target: ContentTarget) : TapAction
     /** Empty paper types: the caret goes where the wish says. */
     data class Type(val wish: CaretWish) : TapAction
+    /** Empty paper with the Lasso tool and something on the clipboard: offer Paste at the tap (flow-v1 S.3). */
+    data object Paste : TapAction
     /** A stroke under the finger, or a tool that does not type (lasso, eraser): the tap goes to the selection as before. */
     data object Selection : TapAction
 }
@@ -50,6 +52,10 @@ internal data class TapContext(
     val penOut: Boolean = false,
     /** The Type tool is active, however it was entered. */
     val typingTool: Boolean = false,
+    /** The Lasso tool is the active tool. */
+    val lassoTool: Boolean = false,
+    /** Syncr's clipboard holds something. */
+    val clipboard: Boolean = false,
 )
 
 /**
@@ -65,6 +71,7 @@ internal object TapRouter {
         if (content != null && content.response) return TapAction.Content(content)
         if (c.selection || c.chrome) return TapAction.Dismiss
         if (c.onStroke) return TapAction.Selection
+        if (c.lassoTool && c.clipboard && content == null) return TapAction.Paste
         if (!c.typingAllowed || (c.penOut && !c.typingTool)) return TapAction.Selection
         if (content != null) return TapAction.Content(content)
         return TapAction.Type(wish(y, c.lines))

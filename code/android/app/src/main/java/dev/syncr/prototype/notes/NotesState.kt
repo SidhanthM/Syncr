@@ -45,6 +45,17 @@ sealed interface MarkEdit {
     data class Transform(override val ids: Set<String>, val gesture: Affine, val placement: Map<String, Placement> = emptyMap()) : MarkEdit
 
     data class Restyle(override val ids: Set<String>, val colour: InkColour) : MarkEdit
+
+    /** One change from the Style panel; each mark takes only its own attribute of it. */
+    data class Style(override val ids: Set<String>, val change: StyleChange) : MarkEdit
+
+    /**
+     * Copies of [clip]'s marks, moved by [shift] (paste and duplicate), under [newIds] (one per item, in order). They go on [sheetId]
+     * or, when that is null, each on its own sheet. One undo step.
+     */
+    data class Add(val clip: Clip, val shift: Pt, val sheetId: String?, val placement: Map<String, Placement>, val newIds: List<String>) : MarkEdit {
+        override val ids: Set<String> get() = newIds.toSet()
+    }
 }
 
 /** A metadata change to a CLOSED note from the library, run on the worker: open, submit, durable close. */

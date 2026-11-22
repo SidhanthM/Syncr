@@ -106,6 +106,7 @@ internal class OpenNoteEditor(
         if (edit.ids.isEmpty()) return false
         val state = session.current
         if (edit is MarkEdit.Delete) return stageDelete(edit)
+        if (edit is MarkEdit.Add) return stageAdd(edit)
         if (state.unsaved) {
             message("Wait a moment. Your last changes are still saving.")
             return false
@@ -117,15 +118,20 @@ internal class OpenNoteEditor(
         val snapshot = state.snapshot ?: return false
         if (state.closing) return false
         val strokes = snapshot.strokes.filter { it.id in edit.ids && !it.tombstone }
-        if (strokes.size != edit.ids.size) return false
+        val texts = snapshot.textBlocks.filter { it.id in edit.ids && !it.tombstone }
+        if (strokes.size + texts.size != edit.ids.size) return false
+        val change = when (edit) {
+            is MarkEdit.Restyle -> StyleChange.Ink(Ink.Named(edit.colour))
+            is MarkEdit.Style -> edit.change
+            else -> null
+        }
 
         val transforms = mutableMapOf<String, Affine>()
         val restyles = mutableMapOf<String, Brush>()
-        val changed = mutableListOf<Pair<StrokeView, MarkMutation>>()
+        val changed = mutableListOf<Pair<String, MarkMutation>>()
         for (stroke in strokes) {
             val base = Base.Operation(stroke.head.operationId)
             val mutation = when (edit) {
-                is MarkEdit.Delete -> MarkMutation.DeleteStroke(stroke.id, base)
                 is MarkEdit.Transform -> {
                     val sheet = snapshot.sheets.first { it.id == stroke.sheetId }
                     val next = compose(localGesture(sheet, edit.gesture, edit.placement[sheet.id] ?: (0f to 0f)), stroke.transform)
@@ -136,21 +142,67 @@ internal class OpenNoteEditor(
                     transforms[stroke.id] = next
                     MarkMutation.TransformStroke(stroke.id, base, next)
                 }
-                is MarkEdit.Restyle -> {
-                    if (stroke.brush.colour == edit.colour) continue
-                    val brush = stroke.brush.copy(colour = edit.colour)
+                is MarkEdit.Restyle, is MarkEdit.Style -> {
+                    val brush = StyleRules.brush(stroke.brush, change!!)
+                    if (brush == stroke.brush) continue
                     restyles[stroke.id] = brush
                     MarkMutation.RestyleStroke(stroke.id, base, brush)
                 }
+                else -> return false
             }
-            changed += stroke to mutation
+            changed += stroke.head.operationId to mutation
+        }
+        for (block in texts) {
+            val base = Base.Operation(block.head.operationId)
+            val mutation = when (edit) {
+                is MarkEdit.Transform -> {
+                    // Free text is drawn upright at its corner: the corner follows the gesture, the words stay as they are.
+                    val (px, py) = edit.placement[block.sheetId] ?: (0f to 0f)
+                    val x = (block.originX + block.transform.tx + px).toFloat(); val y = (block.originY + block.transform.ty + py).toFloat()
+                    val (nx, ny) = transformedPoint(x, y, edit.gesture)
+                    val next = compose(translation((nx - x).toDouble(), (ny - y).toDouble()), block.transform)
+                    if (!isValidTransform(next)) continue
+                    MarkMutation.TransformText(block.id, base, next)
+                }
+                is MarkEdit.Restyle, is MarkEdit.Style -> {
+                    val style = StyleRules.text(block.style, change!!)
+                    if (style == block.style) continue
+                    MarkMutation.RestyleText(block.id, base, style)
+                }
+                else -> return false
+            }
+            changed += block.head.operationId to mutation
         }
         if (changed.isEmpty()) return false
 
-        val dependencies = changed.map { it.first.head.operationId }.distinct().sorted()
+        val dependencies = changed.map { it.first }.distinct().sorted()
         val command = Command(newId(), dependencies, CommandBody.Marks(changed.map { it.second }))
-        val hidden = if (edit is MarkEdit.Delete) edit.ids.toSet() else emptySet()
-        stage(PendingEdit(command.operationId, command, hidden = hidden, transforms = transforms, restyles = restyles))
+        stage(PendingEdit(command.operationId, command, transforms = transforms, restyles = restyles))
+        return true
+    }
+
+    /** Pastes or duplicates: copies with fresh ids, added by one command (two when some were moved or turned), one undo step. */
+    private fun stageAdd(edit: MarkEdit.Add): Boolean {
+        val state = session.current
+        val snapshot = state.snapshot ?: return false
+        if (state.closing) return false
+        if (edit.clip.items.size > SelectionCommands.MAX_ITEMS) {
+            message("That's too many marks at once (1,024 at most). Nothing changed.")
+            return false
+        }
+        if (state.pending.size + 2 >= MAX_PENDING_EDITS) {
+            message("Too many unsaved changes. Retry saving, export a copy or discard them before writing more.")
+            return false
+        }
+        val plan = SelectionCommands.add(snapshot, edit.clip, edit.shift, { item -> edit.sheetId ?: item.sheetId },
+            { sheet -> edit.placement[sheet] ?: (0f to 0f) }, edit.newIds, newId, core::encode)
+        if (plan.commands.isEmpty()) {
+            message("Nothing could be placed here. Nothing changed.")
+            return false
+        }
+        val gesture = newId()
+        for (command in plan.commands) { gestures[command.operationId] = gesture; stage(PendingEdit(command.operationId, command)) }
+        if (plan.skipped > 0) message(if (plan.skipped == 1) "One item could not be placed here and was left out." else "${plan.skipped} items could not be placed here and were left out.")
         return true
     }
 
@@ -163,12 +215,19 @@ internal class OpenNoteEditor(
             return false
         }
         val saved = snapshot.strokes.associateBy { it.id }
+        val words = snapshot.textBlocks.associateBy { it.id }
         // Never delete twice: skip strokes a pending edit already hides or the core already tombstoned.
-        val targets = edit.ids.filterNot { id -> state.pending.any { id in it.hidden } || saved[id]?.tombstone == true }
+        val targets = edit.ids.filterNot { id -> state.pending.any { id in it.hidden } || saved[id]?.tombstone == true || words[id]?.tombstone == true }
         if (targets.isEmpty()) return true
         val mutations = mutableListOf<MarkMutation>()
         val dependencies = sortedSetOf<String>()
         for (id in targets) {
+            val block = words[id]
+            if (block != null) {
+                mutations += MarkMutation.DeleteText(id, Base.Operation(block.head.operationId))
+                dependencies += block.head.operationId
+                continue
+            }
             val head = state.pending.lastOrNull { it.touches(id) }?.id ?: saved[id]?.head?.operationId ?: return false
             mutations += MarkMutation.DeleteStroke(id, Base.Operation(head))
             dependencies += head

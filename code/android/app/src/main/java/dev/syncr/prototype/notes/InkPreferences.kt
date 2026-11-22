@@ -67,6 +67,8 @@ data class InkPreferences(
     val toolInks: Map<InkTool, Ink> = emptyMap(),
     val toolSizes: Map<InkTool, BrushSize> = emptyMap(),
     val recentInks: List<Oklch> = emptyList(),
+    /** The Lasso tool selects by dragging a rectangle (true) or by drawing a path around things (false). */
+    val lassoBox: Boolean = false,
 ) {
     /** The ink this tool last used (a named ink until the writer picks otherwise). */
     fun inkFor(tool: InkTool): Ink = toolInks[tool] ?: Ink.Named(defaultColour(tool))
@@ -183,6 +185,7 @@ object InkPreferencesStore {
                 next.toolSizes[tool]?.let { putString("ink-tool-${tool.name}-size", it.name) }
             }
             putString("ink-recent", InkCodec.encodeRecents(next.recentInks))
+            putBoolean("ink-lasso-box", next.lassoBox)
         }
         synchronized(this) { flow!!.value = next }
     }
@@ -204,6 +207,7 @@ object InkPreferencesStore {
                 BrushSize.entries.firstOrNull { it.name == prefs.getString("ink-tool-${tool.name}-size", null) }?.let { tool to it }
             }.toMap(),
             recentInks = InkCodec.decodeRecents(prefs.getString("ink-recent", null)),
+            lassoBox = prefs.getBoolean("ink-lasso-box", defaults.lassoBox),
         )
     }
 }

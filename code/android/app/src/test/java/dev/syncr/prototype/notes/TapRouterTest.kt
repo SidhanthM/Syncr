@@ -10,8 +10,8 @@ class TapRouterTest {
     private val text = "hello\nworld"
     private fun ctx(palm: Boolean = false, selection: Boolean = false, chrome: Boolean = false, task: Pair<String, Int>? = null,
         content: ContentTarget? = null, onStroke: Boolean = false, typing: Boolean = true, lines: List<TextLine> = this.lines,
-        penOut: Boolean = false, typingTool: Boolean = false) =
-        TapContext(palm, selection, chrome, task, content, onStroke, typing, lines, penOut, typingTool)
+        penOut: Boolean = false, typingTool: Boolean = false, lassoTool: Boolean = false, clipboard: Boolean = false) =
+        TapContext(palm, selection, chrome, task, content, onStroke, typing, lines, penOut, typingTool, lassoTool, clipboard)
 
     // ---- the table ----
     @Test fun tapOnTextKeepsTheCaretWhereItLanded() {
@@ -105,5 +105,20 @@ class TapRouterTest {
     }
     @Test fun penInTheHolsterBehavesAsBefore() {
         assertEquals(TapAction.Type(CaretWish.At(5)), TapRouter.route(130f, ctx(penOut = false)))
+    }
+
+    // ---- flow S.3: a tap on empty paper with the Lasso tool offers Paste ----
+    @Test fun lassoToolWithSomethingCopiedOffersPasteOnEmptyPaper() {
+        assertEquals(TapAction.Paste, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = true)))
+    }
+    @Test fun noPasteOfferWithAnEmptyClipboardOrAnotherTool() {
+        assertEquals(TapAction.Selection, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = false)))
+        assertEquals(TapAction.Type(CaretWish.At(5)), TapRouter.route(130f, ctx(lassoTool = false, clipboard = true)))
+    }
+    @Test fun aSelectionAChromeOrAStrokeComeBeforeThePasteOffer() {
+        assertEquals(TapAction.Dismiss, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = true, selection = true)))
+        assertEquals(TapAction.Dismiss, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = true, chrome = true)))
+        assertEquals(TapAction.Selection, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = true, onStroke = true)))
+        assertEquals(TapAction.Selection, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = true, content = ContentTarget("doc", false))))
     }
 }

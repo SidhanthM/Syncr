@@ -224,7 +224,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     fun hideKeyboard() { canvas?.hideKeyboard(); scope.launch { if (!conflict) flush() } }
 
     // Back, by the ladder (flow-v1 I.4): the menu, then the keyboard, then the editing session (stored); the note stays open.
-    val back = BackLadder.next(BackState(menu = rows.isNotEmpty() && !asking, keyboard = imeVisible && !hardware, editing = true))
+    val back = BackLadder.next(BackState(menu = rows.isNotEmpty() && !asking, keyboard = imeVisible, editing = true))
     androidx.activity.compose.BackHandler(enabled = !asking) {
         when (back) {
             BackStep.CLOSE_MENU -> if (slash != null) { menu.escape(); tick++ } else if (wiki != null) wikiClosed = wiki.start

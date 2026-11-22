@@ -56,6 +56,11 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
     val mode = remember(context) { CanvasMode(context) }
     var view by remember { mutableStateOf<NoteCanvasView?>(null) }
     var selected by remember(snapshot.noteId) { mutableIntStateOf(0) }
+    var box by remember(snapshot.noteId) { mutableStateOf<android.graphics.RectF?>(null) }
+    var dragging by remember(snapshot.noteId) { mutableStateOf(false) }
+    var styleOpen by remember(snapshot.noteId) { mutableStateOf(false) }
+    var paste by remember(snapshot.noteId) { mutableStateOf<Pair<Float, Float>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(selected) { if (selected == 0) styleOpen = false }
     var temporaryEraser by remember(snapshot.noteId) { mutableStateOf(false) }
     var contentId by rememberSaveable(snapshot.noteId) { mutableStateOf<String?>(null) }
     var response by rememberSaveable(snapshot.noteId) { mutableStateOf(false) }
@@ -65,6 +70,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
 
     Box(Modifier.fillMaxSize().background(c.desk).imePadding()) {
         NoteCanvas(vm, state, dark, tools, PageViewSettings(), actions, onView = { view = it }, onSelection = { selected = it },
+            onBox = { r, d -> box = r; dragging = d }, onPasteOffer = { paste = it },
             onTitle = {}, onUnderTop = {}, onScrolled = {}, onPenContact = {},
             onTemporaryEraser = { temporaryEraser = it },
             onContent = { if (contentId == null) { contentId = it.id; response = it.response } },
@@ -73,19 +79,14 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.s)) {
             banner()
-            AnimatedVisibility(selected > 0, Modifier.align(Alignment.CenterHorizontally),
-                enter = Motion.fadeInOnly(Syncr.reducedMotion), exit = Motion.fadeOutOnly(Syncr.reducedMotion)) {
-                SelectionBar(selected,
-                    onColour = { colour -> view?.restyleSelection(colour) },
-                    onDelete = { view?.deleteSelection() },
-                    onDeselect = { view?.deselect() })
-            }
             if (contentId == null && selected == 0) CanvasBar(percent, minimap,
                 onOut = { view?.zoomStep(false) }, onIn = { view?.zoomStep(true) }, onFit = { view?.fitAll() },
                 onMinimap = { minimap = !minimap; mode.minimapOn = minimap; view?.setMinimap(minimap) },
                 onWaypoints = { popup = CanvasPopup.WAYPOINTS },
                 modifier = Modifier.align(Alignment.End))
         }
+
+        SelectionOverlay(view, box, dragging, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
 
         if (contentId != null && !response) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
@@ -96,7 +97,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
         } else {
             NoteBubble(state, tools, actions, temporaryEraser, onType = { view?.startTyping() })
         }
-        EditorInput(tools, actions, view, false, selected > 0, onEndEditing = { contentId = null })
+        EditorInput(tools, actions, view, false, selected > 0, style = styleOpen, onCloseStyle = { styleOpen = false }, onEndEditing = { contentId = null })
     }
     contentId?.let { id ->
         if (response) ResponseInspector(vm.repository, snapshot, id) { contentId = null }

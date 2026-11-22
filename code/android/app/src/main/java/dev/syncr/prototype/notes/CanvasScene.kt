@@ -5,6 +5,8 @@ import dev.syncr.core.Brush
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.SheetView
 import dev.syncr.core.StrokeView
+import dev.syncr.core.TextBlockView
+import dev.syncr.core.TextRole
 import java.util.IdentityHashMap
 import kotlin.math.hypot
 
@@ -115,6 +117,13 @@ internal class CanvasScene {
     fun hasStrokeHandoff(id: String): Boolean = handedOffStrokes.any { it.id == id }
 
     fun stroke(id: String): StrokeView? = strokes[id]
+
+    /** Free text blocks that can be selected: saved, not deleted, on a live page. Flowing note-body text never is. */
+    fun liveTexts(): List<TextBlockView> = state.snapshot?.textBlocks.orEmpty().filter {
+        it.role == TextRole.FREE && !it.tombstone && it.sheetId !in deadSheets && !isHidden(it.id)
+    }
+
+    fun text(id: String): TextBlockView? = liveTexts().firstOrNull { it.id == id }
 
     fun samples(id: String): SampleChannels? = state.samples[id]
 

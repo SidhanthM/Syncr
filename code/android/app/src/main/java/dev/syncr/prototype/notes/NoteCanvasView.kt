@@ -312,7 +312,28 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         slop,
         onMarks = { onMarks(it) },
         onCount = { onSelection(it) },
+        words = ::textRects,
+        onSnap = { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) },
     )
+    private val selectionPaint = SelectionPaint(density)
+    private val boxScratch = RectF()
+    private var reportedBox: RectF? = null
+    private var reportedDragging = false
+    /** The Lasso tool selects by dragging a rectangle instead of drawing a path (remembered by the tool's options). */
+    var lassoBox = false
+    /** Hears the selection box's place on screen (null when nothing is selected) and whether a gesture is moving it. */
+    var onSelectionBox: (RectF?, Boolean) -> Unit = { _, _ -> }
+    /** Hears where the Paste pill should appear (screen pixels), or null when it should go. */
+    var onPasteOffer: (Pair<Float, Float>?) -> Unit = {}
+
+    /** Where free text sits, in canvas units, for the selection to take it (the note's body text never is selectable). */
+    private fun textRects(): Map<String, Bounds> {
+        val blocks = scene.liveTexts()
+        if (blocks.isEmpty()) return emptyMap()
+        return buildMap {
+            for (block in blocks) text.bounds(block.id)?.let { put(block.id, Bounds(it.left + textOffset.first, it.top + textOffset.second, it.right + textOffset.first, it.bottom + textOffset.second)) }
+        }
+    }
     private val taps = ViewConfiguration.get(context).let {
         FingerTapClassifier(
             it.scaledTouchSlop.toFloat(),
@@ -369,16 +390,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         strokeCap = Paint.Cap.ROUND
         strokeWidth = 1.5f * density
         pathEffect = DashPathEffect(floatArrayOf(1.5f * density, 4.5f * density), 0f)
-        color = accent
-    }
-    private val outlineFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = 0x12d39999
-    }
-    private val handleFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val handleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.3f * density
         color = accent
     }
 
@@ -662,6 +673,24 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     fun deleteSelection() {
         selection.delete()
+        invalidate()
+    }
+
+    fun styleSelection(change: StyleChange) { selection.style(change); invalidate() }
+    fun copySelection() { selection.copy() }
+    fun cutSelection() { selection.cut(); invalidate() }
+    fun duplicateSelection() { selection.duplicate { dev.syncr.core.newId() }; invalidate() }
+    fun hasSelection() = !selection.isEmpty
+
+    /** Pastes Syncr's clipboard centred at a screen point, on the page there (kept on it when it fits). */
+    fun pasteAt(sx: Float, sy: Float) {
+        val m = viewport.mapping ?: return
+        val at = m.toSheet(sx, sy)
+        val page = if (canvasMode == null) pageAt(sx, sy) else null
+        val sheet = page?.sheetId ?: scene.firstSheet ?: return
+        val clamp = page?.let { Bounds(it.x, it.y, it.x + it.width, it.y + it.height) }
+        selection.paste(at, sheet, clamp) { dev.syncr.core.newId() }
+        onPasteOffer(null)
         invalidate()
     }
 
@@ -970,21 +999,33 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         dry.draw(canvas, preview, affine, scale)
     }
 
+    /** What the lasso has taken so far: the path as drawn, or in Box mode the rectangle from where it began to where it is. */
+    private fun lassoPolygon(): List<Pt> {
+        val points = pen.lassoPoints
+        if (!lassoBox || points.size < 2) return points.toList()
+        val a = points.first(); val b = points.last()
+        return listOf(a, b.first to a.second, b, a.first to b.second)
+    }
+
     private fun drawLassoAndSelection(canvas: Canvas, m: SheetMapping) {
         if (pen.mode == PenMode.LASSO && pen.lassoPoints.size > 1) {
-            canvas.drawPath(screenPath(pen.lassoPoints, pen.frozen, close = false), dottedPaint)
+            if (lassoBox) canvas.drawPath(screenPath(lassoPolygon(), pen.frozen, close = true), dottedPaint)
+            else canvas.drawPath(screenPath(pen.lassoPoints, pen.frozen, close = false), dottedPaint)
         }
-        val (outline, mapping) = selection.outline(m) ?: return
-        val closed = screenPath(outline, mapping, close = true)
-        canvas.drawPath(closed, outlineFillPaint)
-        canvas.drawPath(closed, dottedPaint)
-        val bounds = Bounds.of(outline) ?: return
-        bounds.corners().forEach { (x, y) ->
-            val (sx, sy) = mapping.toScreen(x, y)
-            handleFillPaint.color = if (dark) 0xff1e1e1e.toInt() else 0xffffffff.toInt()
-            canvas.drawCircle(sx, sy, 3.2f * density, handleFillPaint)
-            canvas.drawCircle(sx, sy, 3.2f * density, handleStrokePaint)
-        }
+        val frame = selection.frame(m)
+        if (frame == null) { reportBox(null, false); return }
+        selectionPaint.draw(canvas, frame, contentDark)
+        reportBox(selectionPaint.bounds(frame, boxScratch), frame.dragging)
+    }
+
+    /** Tells the screen where the box is, once per change and after this draw (it is Compose state). */
+    private fun reportBox(box: RectF?, dragging: Boolean) {
+        val before = reportedBox
+        val same = if (box == null) before == null else before != null && before == box
+        if (same && reportedDragging == dragging) return
+        reportedBox = box?.let { RectF(it) }; reportedDragging = dragging
+        val sent = reportedBox
+        post { onSelectionBox(sent, dragging) }
     }
 
     private fun screenPath(points: List<Pt>, mapping: SheetMapping, close: Boolean): Path = outlinePath.apply {
@@ -1053,6 +1094,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (action == MotionEvent.ACTION_DOWN) {
             // What was open when the finger landed decides whether its tap only dismisses; landing folds it.
             chromeAtDown = chromeOpen; selectionAtDown = selection.ids.isNotEmpty(); fitTookTap = false
+            onPasteOffer(null)
             removeCallbacks(startTypingNow); pendingWish = null // a second touch within the double-tap window cancels typing
             onTouchStart()
             scroller.forceFinished(true)
@@ -1249,7 +1291,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                     wet.finish(event, preview)
                 }
                 PenMode.ERASE -> commitErase(event.eventTime, force = true)
-                PenMode.LASSO -> selection.selectLasso(pen.lassoPoints.toList())
+                PenMode.LASSO -> selection.selectLasso(lassoPolygon())
                 PenMode.SELECTION -> selection.commitGesture()
                 PenMode.NONE, PenMode.IGNORED -> Unit
             }
@@ -1398,7 +1440,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                             task = if (textTools) text.task(x, y) else null,
                             content = if (textTools && !onStroke) text.hit(x, y) else null,
                             onStroke = onStroke, typingAllowed = textTools, lines = text.lines(),
-                            penOut = PenPresence.shared.out(), typingTool = typing))
+                            penOut = PenPresence.shared.out(), typingTool = typing,
+                            lassoTool = lasso && !eraser, clipboard = SelectionClipboard.hasContent))
                         when (action) {
                             TapAction.Ignored -> Unit
                             is TapAction.Task -> onTask(action.block, action.line)
@@ -1414,6 +1457,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                                 else if (wait == 0L) { pendingWish = action.wish; startTypingPending() }
                                 else { pendingWish = action.wish; postDelayed(startTypingNow, wait) }
                             }
+                            TapAction.Paste -> onPasteOffer(event.x to event.y)
                             TapAction.Dismiss, TapAction.Selection -> selection.tap(event.x, event.y, mapping)
                         }
                     }
