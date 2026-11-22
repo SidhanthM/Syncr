@@ -207,16 +207,74 @@ def heads():
         edge(L((0, -8.6), (0, 8.6)), over=(0.0, 0.5)),
         edge(L((-3.3, -8.6), (3.3, -8.6)), n=2, over=(0.1, 0.8)), edge(L((-3.3, 8.6), (3.3, 8.6)), n=2, over=(0.1, 0.8)),
     ])
+    glyphs = more_glyphs(E, line, cubic, arc, spline, dashes)
     return dict(fountain=fountain, ballpoint=ballpoint, fineliner=fineliner, highlighter=highlighter, eraser=eraser, lasso=lasso, caret=caret,
-                undo=undo, redo=redo, fit=fit, more=more, grip=grip)
+                undo=undo, redo=redo, fit=fit, more=more, grip=grip, **glyphs)
+
+
+def more_glyphs(E, line, cubic, arc, spline, dashes):
+    """The home page's and the selection's glyphs: upright, centred by their visible bounds, at most a handful of strands per edge."""
+    flat = lambda *parts: dict(place=None, parts=[], flat=list(parts))
+    L = lambda a, b, **k: E(line(a, b), **k)
+    ring = lambda cx, cy, r, n=3, w=(0.26, 0.46): dict(loop=(cx, cy, r, r, 0), n=n, w=w, wild=0.45)
+    def box(x0, y0, x1, y1, **k):
+        return [L((x0, y0), (x1, y0), **k), L((x1, y0), (x1, y1), **k), L((x1, y1), (x0, y1), **k), L((x0, y1), (x0, y0), **k)]
+    def dashed_box(x0, y0, x1, y1, dash=3.4, gap=2.2):
+        per = line((x0, y0), (x1, y0), 30) + line((x1, y0), (x1, y1), 30)[1:] + line((x1, y1), (x0, y1), 30)[1:] + line((x0, y1), (x0, y0), 30)[1:]
+        return [E(d, n=3, fan=0.34, over=(0.0, 0.6)) for d in dashes(per, dash, gap)]
+    def chevron(tip, a, b, **k):
+        return [L(a, tip, over=(0.1, 0.7), **k), L(tip, b, over=(0.1, 0.7), **k)]
+    g = {}
+    ticks = []
+    for i in range(8):
+        a = math.radians(i * 45 + 22.5)
+        ticks.append(L((12 + 7.9 * math.cos(a), 12 + 7.9 * math.sin(a)), (12 + 10.7 * math.cos(a), 12 + 10.7 * math.sin(a)), n=3, over=(0.0, 0.3)))
+    g["settings"] = flat(ring(12, 12, 5.3), ring(12, 12, 2.1, n=2, w=(0.28, 0.5)), *ticks)
+    g["tablet"] = flat(*box(3.5, 5.5, 20.5, 18.5), L((9.5, 16), (14.5, 16), n=2, over=(0.0, 0.4)))
+    nib = lambda pts: [(9.2 + x * 0.76, 13.2 + y * 0.76) for x, y in pts]
+    g["nibplus"] = flat(
+        E(nib(spline([(-5.6, -9.5), (-4.75, -7.3), (-4.3, -4.4), (-3.6, 0.4), (-2.35, 3.8), (-1.1, 6.6), (0, 10.6)])), n=4, pinch=1, over=(0.3, 1.2)),
+        E(nib(spline([(5.6, -9.3), (4.5, -7.3), (3.95, -4.6), (3.3, 0.0), (2.2, 3.4), (1.0, 6.4), (0, 10.6)])), n=4, pinch=1, over=(0.3, 1.2)),
+        E(nib(spline([(-5.6, -9.5), (-4.6, -8.7), (-2.4, -7.3), (0.2, -7.0), (2.8, -7.4), (5.6, -9.3)])), n=3, over=(0.3, 1.0)),
+        dict(loop=(9.2, 12.9, 1.1, 1.0, 0), n=2, w=(0.26, 0.44), wild=0.4),
+        E(nib(spline([(0, 0.9), (0.15, 5.4), (0, 10.0)])), n=2, over=(0.0, 0.3)),
+        L((19.4, 2.6), (19.4, 9.0), n=3, over=(0.1, 0.5)), L((16.2, 5.8), (22.6, 5.8), n=3, over=(0.1, 0.5)))
+    g["note"] = flat(*box(5, 3.5, 19, 20.5), L((8.5, 9), (15.5, 9), n=2), L((8.5, 13), (15.5, 13), n=2), L((8.5, 17), (13, 17), n=2))
+    g["canvas"] = flat(
+        L((3.5, 9.5), (3.5, 3.5)), L((3.5, 3.5), (9.5, 3.5)), L((20.5, 14.5), (20.5, 20.5)), L((20.5, 20.5), (14.5, 20.5)),
+        E(cubic((7.5, 15.5), (9.5, 8.5), (12.5, 8.5), (14, 13)) + cubic((14, 13), (15, 15.5), (16.5, 14.5), (17.5, 10))[1:], n=3, fan=0.3, over=(0.0, 0.6)))
+    g["search"] = flat(ring(10.2, 10.2, 5.9), L((14.6, 14.6), (20.5, 20.5), over=(0.1, 0.6)))
+    g["archive"] = flat(*box(3.5, 4, 20.5, 8.8), L((5, 8.8), (5, 20)), L((19, 8.8), (19, 20)), L((5, 20), (19, 20)), L((9.6, 12.8), (14.4, 12.8), n=2))
+    g["bin"] = flat(L((4, 6.5), (20, 6.5)), L((9.6, 3.8), (14.4, 3.8), n=2), L((9.6, 3.8), (9.6, 6.5), n=2, over=(0.0, 0.3)), L((14.4, 3.8), (14.4, 6.5), n=2, over=(0.0, 0.3)),
+                    L((6, 6.5), (7.2, 20.5)), L((18, 6.5), (16.8, 20.5)), L((7.2, 20.5), (16.8, 20.5)), L((10.2, 10), (10.2, 17), n=2), L((13.8, 10), (13.8, 17), n=2))
+    g["move"] = flat(L((12, 3.5), (12, 20.5)), L((3.5, 12), (20.5, 12)),
+                     *chevron((12, 3.5), (9.2, 6.3), (14.8, 6.3), n=2), *chevron((12, 20.5), (9.2, 17.7), (14.8, 17.7), n=2),
+                     *chevron((3.5, 12), (6.3, 9.2), (6.3, 14.8), n=2), *chevron((20.5, 12), (17.7, 9.2), (17.7, 14.8), n=2))
+    g["rename"] = flat(*box(3.5, 6.5, 20.5, 17.5), L((9.5, 9.6), (9.5, 14.4), n=3, over=(0.0, 0.4)), L((7.9, 9.6), (11.1, 9.6), n=2, over=(0.0, 0.3)), L((7.9, 14.4), (11.1, 14.4), n=2, over=(0.0, 0.3)))
+    g["share"] = flat(ring(6.2, 12, 2.3, n=3), ring(17.8, 5.8, 2.3, n=3), ring(17.8, 18.2, 2.3, n=3), L((8.3, 10.9), (15.7, 6.9)), L((8.3, 13.1), (15.7, 17.1)))
+    g["import"] = flat(L((12, 3.5), (12, 14.5)), *chevron((12, 14.5), (7.4, 9.9), (16.6, 9.9)),
+                       L((4.5, 15), (4.5, 20.5), n=3), L((4.5, 20.5), (19.5, 20.5)), L((19.5, 20.5), (19.5, 15), n=3))
+    g["back"] = flat(*chevron((6.5, 12), (14.5, 4), (14.5, 20), n=4))
+    g["close"] = flat(L((5.5, 5.5), (18.5, 18.5), n=4), L((18.5, 5.5), (5.5, 18.5), n=4))
+    g["check"] = flat(L((4.2, 12.6), (9.4, 17.8), n=4), L((9.4, 17.8), (19.8, 6.2), n=4))
+    g["boxlasso"] = flat(*dashed_box(3.8, 5.2, 20.2, 18.8))
+    g["copy"] = flat(*box(4.5, 8.5, 15.5, 20.5), L((8.5, 8.5), (8.5, 3.5), n=2, over=(0.0, 0.4)), L((8.5, 3.5), (19.5, 3.5)), L((19.5, 3.5), (19.5, 15.5)), L((15.5, 15.5), (19.5, 15.5), n=2, over=(0.0, 0.4)))
+    g["cut"] = flat(ring(7, 18, 2.6), ring(17, 18, 2.6), L((8.4, 15.8), (15.4, 3.5), n=3), L((15.6, 15.8), (8.6, 3.5), n=3))
+    g["duplicate"] = flat(L((3.5, 3.5), (15, 3.5)), L((3.5, 3.5), (3.5, 15)), L((15, 3.5), (15, 9), n=2, over=(0.0, 0.3)), L((3.5, 15), (9, 15), n=2, over=(0.0, 0.3)), *box(9, 9, 20.5, 20.5))
+    g["style"] = flat(ring(12, 15, 5.2), L((12, 3.2), (7.3, 12.7), n=3, over=(0.0, 0.5)), L((12, 3.2), (16.7, 12.7), n=3, over=(0.0, 0.5)))
+    g["paste"] = flat(*box(5, 5.5, 19, 21), L((9, 3), (15, 3)), L((9, 3), (9, 7.4), n=2, over=(0.0, 0.3)), L((15, 3), (15, 7.4), n=2, over=(0.0, 0.3)),
+                      L((8.5, 12), (15.5, 12), n=2), L((8.5, 16.2), (13, 16.2), n=2))
+    return g
 
 
 ORDER = ["fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"]
 ACTIONS = ["undo", "redo", "fit", "more", "grip"]
-GLYPHS = ORDER + ACTIONS
+HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
+        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste"]
+GLYPHS = ORDER + ACTIONS + HOME
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
-CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"}
+CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME)
 
 
 def outline(core, half):
@@ -321,7 +379,8 @@ def write_swift(enc):
     rows = []
     for n in GLYPHS:
         b64, pts, chk = enc[n]
-        rows.append(f'    static let {n} = Art(name: "{n}", points: {pts}, checksum: {chk}, data: "{b64}")')
+        sw = "`import`" if n == "import" else n          # a Swift keyword
+        rows.append(f'    static let {sw} = Art(name: "{n}", points: {pts}, checksum: {chk}, data: "{b64}")')
     open(SWIFT, "w").write(
         "// Generated by code/shared/brand/generate-pens.py; do not edit.\n"
         f"// Feathered tool heads and bar actions on a {SHEET} x {SHEET} sheet. One base64 string per glyph (format in the generator's header),\n"

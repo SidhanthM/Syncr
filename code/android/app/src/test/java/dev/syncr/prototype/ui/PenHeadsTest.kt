@@ -7,7 +7,11 @@ import org.junit.Test
 class PenHeadsTest {
     private val tools = listOf(PenArtData.FOUNTAIN, PenArtData.BALLPOINT, PenArtData.FINELINER, PenArtData.HIGHLIGHTER,
         PenArtData.ERASER, PenArtData.LASSO, PenArtData.CARET)
-    private val all = tools + listOf(PenArtData.UNDO, PenArtData.REDO, PenArtData.FIT, PenArtData.MORE, PenArtData.GRIP)
+    /** The home page's and the selection's glyphs (flow-v1 A.6). */
+    private val home = listOf(PenArtData.SETTINGS, PenArtData.TABLET, PenArtData.NIBPLUS, PenArtData.NOTE, PenArtData.CANVAS, PenArtData.SEARCH,
+        PenArtData.ARCHIVE, PenArtData.BIN, PenArtData.MOVE, PenArtData.RENAME, PenArtData.SHARE, PenArtData.IMPORT, PenArtData.BACK, PenArtData.CLOSE,
+        PenArtData.CHECK, PenArtData.BOXLASSO, PenArtData.COPY, PenArtData.CUT, PenArtData.DUPLICATE, PenArtData.STYLE, PenArtData.PASTE)
+    private val all = tools + listOf(PenArtData.UNDO, PenArtData.REDO, PenArtData.FIT, PenArtData.MORE, PenArtData.GRIP) + home
 
     @Test fun everyStrandIsWholeTriplesWithALengthAndSaneHalfWidths() {
         all.forEach { art ->
@@ -49,8 +53,8 @@ class PenHeadsTest {
         return floatArrayOf(x0, y0, x1, y1)
     }
 
-    @Test fun everyToolIsCentredByItsVisibleBounds() {
-        tools.forEach { art ->
+    @Test fun everyToolAndHomeGlyphIsCentredByItsVisibleBounds() {
+        (tools + home).forEach { art ->
             val b = bounds(art)
             assertEquals("${art.name} horizontal centre", PenArtData.WIDTH / 2, (b[0] + b[2]) / 2, 0.25f)
             assertEquals("${art.name} vertical centre", PenArtData.HEIGHT / 2, (b[1] + b[3]) / 2, 0.25f)

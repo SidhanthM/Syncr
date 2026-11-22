@@ -6,7 +6,12 @@ import SyncrCore
 /// glyph really paints them filled.
 @MainActor func penGlyphChecks() throws {
     let tools = [PenArtData.fountain, PenArtData.ballpoint, PenArtData.fineliner, PenArtData.highlighter, PenArtData.eraser, PenArtData.lasso, PenArtData.caret]
-    let all = tools + [PenArtData.undo, PenArtData.redo, PenArtData.fit, PenArtData.more, PenArtData.grip]
+    let actions = [PenArtData.undo, PenArtData.redo, PenArtData.fit, PenArtData.more, PenArtData.grip]
+    // The home page's and the selection's glyphs (flow-v1 A.6): upright and centred like the tools.
+    let home = [PenArtData.settings, PenArtData.tablet, PenArtData.nibplus, PenArtData.note, PenArtData.canvas, PenArtData.search, PenArtData.archive,
+                PenArtData.bin, PenArtData.move, PenArtData.rename, PenArtData.share, PenArtData.import, PenArtData.back, PenArtData.close,
+                PenArtData.check, PenArtData.boxlasso, PenArtData.copy, PenArtData.cut, PenArtData.duplicate, PenArtData.style, PenArtData.paste]
+    let all = tools + actions + home
     try check(PenArtData.width == PenArtData.height, "the sheet is square")
     for art in all {
         try check(!art.strands.isEmpty, "\(art.name) has strands")
@@ -19,8 +24,8 @@ import SyncrCore
             try check(outline.allSatisfy { $0.x >= 0 && $0.x <= PenArtData.width && $0.y >= 0 && $0.y <= PenArtData.height }, "\(art.name) stays on the sheet")
         }
     }
-    // The tools are centred by their visible bounds, within a quarter unit, on both axes.
-    for art in tools {
+    // The tools and the home glyphs are centred by their visible bounds, within a quarter unit, on both axes.
+    for art in tools + home {
         let pts = art.strands.flatMap { PenGlyphView.outline($0, scale: 1) }
         let x0 = pts.map(\.x).min()!, x1 = pts.map(\.x).max()!, y0 = pts.map(\.y).min()!, y1 = pts.map(\.y).max()!
         try check(abs((x0 + x1) / 2 - PenArtData.width / 2) <= 0.25, "\(art.name) is centred horizontally")

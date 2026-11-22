@@ -8,6 +8,23 @@ import dev.syncr.prototype.ui.theme.Motion
  * same frames backwards in [Motion.LEAVE_MS]; waiting is a denser band of cells drifting across placeholder lines.
  * Pure: the drawing code asks for masks and draws them.
  */
+/**
+ * Where a dissolve starts and which way it travels (flow-v1 A.1). [Down] is the companion's, from the top edge (the default, so
+ * existing callers do not change); [From] spreads outward from a point the user touched; [Writing] travels along (1, 0.35),
+ * left to right and slightly down, for things that arrive with no touch behind them.
+ */
+sealed interface Front {
+    data object Down : Front
+    data object Writing : Front
+    /** A point given as a fraction of the bounds (0..1 each way); [key] rounds it to eighths so masks can be shared and cached. */
+    data class From(val x: Float, val y: Float) : Front {
+        val qx = Math.round(x.coerceIn(0f, 1f) * 8); val qy = Math.round(y.coerceIn(0f, 1f) * 8)
+    }
+
+    /** A small stable number for a mask cache key. */
+    val key: Int get() = when (this) { Down -> 0; Writing -> 1; is From -> 2 + qy * 9 + qx }
+}
+
 internal object Stipple {
     private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
@@ -16,6 +33,21 @@ internal object Stipple {
 
     /** How far the dissolve front has passed a cell: the pattern breaks up an edge that travels down. */
     fun arrival(x: Int, y: Int, rows: Int): Double = threshold(x, y) * 0.55 + y.toDouble() / maxOf(1, rows) * 0.45
+
+    /** The front's position of a cell, 0 (first reached) to 1 (last): rows for [Front.Down], distance from the point for [Front.From], along (1, 0.35) for [Front.Writing]. */
+    fun reach(x: Int, y: Int, columns: Int, rows: Int, front: Front): Double = when (front) {
+        Front.Down -> y.toDouble() / maxOf(1, rows)
+        Front.Writing -> (x + 0.35 * y) / maxOf(1.0, columns + 0.35 * rows)
+        is Front.From -> {
+            val ox = front.qx / 8.0 * columns; val oy = front.qy / 8.0 * rows
+            val far = maxOf(Math.hypot(ox, oy), Math.hypot(columns - ox, oy), Math.hypot(ox, rows - oy), Math.hypot(columns - ox, rows - oy))
+            Math.hypot(x + 0.5 - ox, y + 0.5 - oy) / maxOf(1.0, far)
+        }
+    }
+
+    /** How far the front has passed a cell: the pattern breaks up an edge that travels from [front]'s origin. */
+    fun arrival(x: Int, y: Int, columns: Int, rows: Int, front: Front): Double =
+        threshold(x, y) * 0.55 + reach(x, y, columns, rows, front) * 0.45
 
     /** Whether the cell shows at [progress] (0 nothing, 1 everything) of an arriving dissolve. */
     fun shown(x: Int, y: Int, rows: Int, progress: Double): Boolean = progress >= 1.0 || arrival(x, y, rows) < progress
@@ -37,6 +69,28 @@ internal object Stipple {
     fun mask(columns: Int, rows: Int, k: Int): BooleanArray {
         val passed = k.toDouble() / Motion.STIPPLE_FRAMES
         return BooleanArray(columns * rows) { i -> k >= Motion.STIPPLE_FRAMES || arrival(i % columns, i / columns, rows) < passed }
+    }
+
+    /**
+     * Cells shown at step [k] for a front from anywhere. [density] under 1 keeps only that share of the pattern (a grain patch
+     * for a press, which never covers more than [density] of its cells) and reaches full reach at the last step.
+     */
+    fun mask(columns: Int, rows: Int, k: Int, front: Front, density: Double = 1.0): BooleanArray {
+        val passed = k.toDouble() / Motion.STIPPLE_FRAMES
+        return BooleanArray(columns * rows) { i ->
+            val x = i % columns; val y = i / columns
+            threshold(x, y) < density && (k >= Motion.STIPPLE_FRAMES || arrival(x, y, columns, rows, front) < passed)
+        }
+    }
+
+    /**
+     * The edge of something with no edge (a canvas card, flow-v1 H.5): whether the cell shows when the outer [edge] share of the
+     * shorter side breaks up into grain, thinning to nothing at the border and whole from the inner line on.
+     */
+    fun edgeShown(x: Int, y: Int, columns: Int, rows: Int, edge: Double = 0.14): Boolean {
+        val width = maxOf(1.0, edge * minOf(columns, rows))
+        val d = minOf(minOf(x, columns - 1 - x), minOf(y, rows - 1 - y)) + 0.5
+        return d >= width || threshold(x, y) < d / width
     }
 
     /** Density of the waiting band at horizontal position [u] (0..1 across the loop): a soft bump the pattern turns into cells. */
