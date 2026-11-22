@@ -2,9 +2,14 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.core.AuthorHead
 import dev.syncr.core.CommandBody
+import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.NoteKind
+import dev.syncr.core.documentFileName
 import dev.syncr.core.newId
+import dev.syncr.prototype.files.DocumentTypes
+import dev.syncr.prototype.files.StagedDocument
+import dev.syncr.prototype.files.StagedFiles
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -354,6 +359,57 @@ class NotesRepository(
         }
         return sequence
     }
+
+    // ---- File types: share, save a copy, import ----
+
+    /**
+     * A copy of [noteId] made by the core's own export, named `<Title>.snote` or `.scanvas` by the core's naming rule, for the
+     * share sheet or a picked file. Null (with a plain-words problem on the banner) when it could not be made.
+     */
+    suspend fun stageDocument(noteId: String, staging: StagedFiles): StagedDocument? {
+        var staged: StagedDocument? = null
+        session.work {
+            var file: File? = null
+            try {
+                val summary = session.library().listNotes().first { it.id == noteId }
+                val name = documentFileName(summary.title, summary.kind)
+                val copy = staging.newCopy(name).also { file = it }
+                val open = session.note?.takeIf { session.current.snapshot?.noteId == noteId }
+                val handle = open ?: session.openSide(noteId)
+                try { handle.export(copy.absolutePath) } finally { if (open == null) session.closeSide() }
+                staged = StagedDocument(copy, name, DocumentTypes.mimeFor(summary.kind))
+            } catch (_: Exception) {
+                file?.let(staging::discard)
+                session.update { it.copy(error = "Couldn't make a copy of that note. Nothing was shared or saved.") }
+            }
+        }
+        return staged
+    }
+
+    /**
+     * Puts the document in [path] (any of the three file types; the kind inside decides) into the library through the core's
+     * install, which never replaces a document that is already there. Returns the new document's ID, or null with a
+     * plain-words problem on the banner.
+     */
+    suspend fun importDocument(path: String): String? {
+        var imported: String? = null
+        session.work {
+            try {
+                imported = session.library().installCopy(path).id
+                session.reloadLibrary()
+            } catch (_: CoreException.IdCollision) {
+                session.update { it.copy(error = "That document is already in your library (or in Recently deleted), so nothing was imported.") }
+            } catch (_: CoreException.UnsupportedVersion) {
+                session.update { it.copy(error = "That document was made by a newer Syncr. Update this app to open it. Nothing was imported.") }
+            } catch (_: Exception) {
+                session.update { it.copy(error = "That file isn't a Syncr note or canvas, or it is damaged. Nothing was imported.") }
+            }
+        }
+        return imported
+    }
+
+    /** A plain-words problem for the banner, for failures outside the core (a file that could not be read or written). */
+    fun showProblem(message: String) = session.update { it.copy(error = message) }
 
     /** Link v1: operation-set digests of [ids] (notes that are gone are left out). Silent, serialized on the worker. */
     suspend fun syncDigests(ids: List<String>): Map<String, SyncDigestInfo> {

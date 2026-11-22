@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
+import dev.syncr.prototype.files.IncomingFiles
 import dev.syncr.prototype.link.PairLink
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.ui.Appearance
@@ -29,7 +30,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         hideStatusBar()
         LinkController.get(this).bind(this)
-        if (savedInstanceState == null) openPairLink(intent)
+        if (savedInstanceState == null) { openPairLink(intent); IncomingFiles.offer(intent) }
         setContent {
             val preferences = remember { getSharedPreferences("syncr-settings", MODE_PRIVATE) }
             var appearance by remember { mutableStateOf(Appearance.fromStored(preferences.getString("appearance", null))) }
@@ -60,10 +61,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openPairLink(intent)
+        IncomingFiles.offer(intent)
     }
 
     private fun openPairLink(intent: Intent?) {
-        val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
+        // Only syncr:// links: a note file opened from another app is also a VIEW intent, and is handled by IncomingFiles.
+        val data = intent?.takeIf { it.action == Intent.ACTION_VIEW && it.data?.scheme == "syncr" }?.dataString ?: return
         intent.data = null // a rotation or a return to the app must not open it again
         val link = LinkController.get(this)
         val pair = PairLink.parse(data)

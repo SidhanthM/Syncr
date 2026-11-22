@@ -55,6 +55,8 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
         paper?.cancelGesture()
         guard.close(state, after)
     }
+    // File types: Share, Save a copy and Import, and files other apps hand to Syncr. An imported document opens.
+    val documentFiles = dev.syncr.prototype.files.rememberDocumentFiles(vm) { id -> closeNote { vm.run { repo.open(id) } } }
     ReleaseGesturesWhenHidden(vm) { paper }
 
     BackHandler {
@@ -106,7 +108,8 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     }
     if (snapshot == null) {
         LibraryScreen(state, filter, libraryReady, libraryActions(vm, filter, onFilter = { filter = it },
-            onPointer = { closeNote(onPointer) }, onSettings = { overlay = Overlay.SETTINGS }), banner = banner)
+            onPointer = { closeNote(onPointer) }, onSettings = { overlay = Overlay.SETTINGS },
+            documentFiles = documentFiles), banner = banner)
     } else {
         val actions = NoteActions(
             onTools = { tools = it }, onPaper = { paper = it },
@@ -171,7 +174,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
 
 /** Library actions, each a call on the repository's worker. */
 private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: (LibraryFilter) -> Unit,
-    onPointer: () -> Unit, onSettings: () -> Unit): LibraryActions {
+    onPointer: () -> Unit, onSettings: () -> Unit, documentFiles: dev.syncr.prototype.files.DocumentFileActions): LibraryActions {
     val repo = vm.repository
     return LibraryActions(
         onFilter = onFilter,
@@ -194,6 +197,9 @@ private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: 
         onPurgeNote = { id -> vm.run { repo.purgeNote(id) } },
         onUndoDelete = { vm.run { repo.undoDelete() } },
         onDismissDeleted = { repo.dismissDeleted() },
+        onShare = documentFiles.onShare,
+        onSaveCopy = documentFiles.onSaveCopy,
+        onImport = documentFiles.onImport,
     )
 }
 

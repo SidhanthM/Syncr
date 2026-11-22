@@ -69,6 +69,12 @@ class LibraryActions(
     val onPurgeNote: (String) -> Unit,
     val onUndoDelete: () -> Unit,
     val onDismissDeleted: () -> Unit,
+    /** File types: the system share sheet with a copy named `<Title>.snote` or `.scanvas`. */
+    val onShare: (String) -> Unit = {},
+    /** File types: the system file picker, same name. */
+    val onSaveCopy: (String) -> Unit = {},
+    /** File types: pick a note or canvas file to bring in; it opens when it arrives. */
+    val onImport: () -> Unit = {},
 )
 
 /** Which library dialog is open; one at a time. */
