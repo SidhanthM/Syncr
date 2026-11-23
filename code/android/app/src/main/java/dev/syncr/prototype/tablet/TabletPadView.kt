@@ -57,26 +57,20 @@ class TabletPadView(
     /** What the pen does now (tablet-tools-v1): ink as always, or a path sent to the Mac. A stroke in progress keeps the tool it began with. */
     enum class PenTool { INK, ERASE, SELECT, TYPE }
     private var penTool = PenTool.INK
-    /** Set when the connection carries `tools`; null: the pad is pen-only, as before. */
-    var paths: PadPaths? = null
-    /** The tool of the gesture in progress, and whether its path is being sent (a target was usable at pen-down). */
+    /** The tool of the gesture in progress. */
     private var gestureTool = PenTool.INK
-    private var sendingPath = false
-    private val pathFlush = Runnable { paths?.flush(); if (paths?.active == true) scheduleFlush() }
-    /** The lasso's dashed trail (pad pixels): stays until the Mac's next picture or [LASSO_HOLD_MS] after the pen lifts. */
-    private val lassoPoints = ArrayList<Float>()
-    private var lassoEndedAt = 0L
-    private val lassoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = ACCENT
-    }
-    private val lassoPath = android.graphics.Path()
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE }
+    /** The pen under Eraser, Lasso and Typing: its paths and its trail. */
+    private val pathPen = PadPathPen(this, density)
+    /** Set when the connection carries `tools`; null: the pad is pen-only, as before. */
+    var paths: PadPaths?
+        get() = pathPen.paths
+        set(value) { pathPen.paths = value }
 
     /** The tool the next pen-down uses. A stroke or path in progress is not touched. */
     fun setPenTool(next: PenTool) {
         if (next == penTool) return
         penTool = next
-        if (next != PenTool.SELECT && penId == -1) lassoPoints.clear()
+        if (penId == -1) pathPen.toolChanged(next)
         invalidate()
     }
 
@@ -230,7 +224,7 @@ class TabletPadView(
     fun setPicture(next: PadPicture?) {
         if (next != null && (next.kind == 3) != readMode) return
         picture = next
-        if (next != null && lassoEndedAt != 0L) { lassoPoints.clear(); lassoEndedAt = 0L }
+        if (next != null) pathPen.pictureArrived()
         if (next != null) while (localStrokes.isNotEmpty() && localStrokes.first().endedAt != 0L && localStrokes.first().ordinal <= next.saved) localStrokes.removeFirst()
         else localStrokes.clear()
         invalidate()
@@ -441,48 +435,31 @@ class TabletPadView(
         val t = target
         val f = frame
         strokeFrame = f
-        sendingPath = false
-        if (gestureTool == PenTool.SELECT) { lassoPoints.clear(); lassoPoints += e.getX(i); lassoPoints += e.getY(i); lassoEndedAt = 0L }
-        val p = paths ?: return
-        if (!t.usable) return // nothing writable on the Mac: the pad shows the pen, and nothing is sent
-        val kind = when (gestureTool) { PenTool.ERASE -> "erase"; PenTool.SELECT -> "select"; else -> "tap" }
-        p.begin(kind, t.noteId!!, t.sheetId!!, if (f != null) "canvas" else "view", if (f != null) null else t.rev,
-            streamX(m, f, e.getX(i)), streamY(m, f, e.getY(i)))
-        sendingPath = true
-        p.flush()
-        scheduleFlush()
+        val send = if (t.usable) PathTarget(t.noteId!!, t.sheetId!!, if (f != null) "canvas" else "view", if (f != null) null else t.rev,
+            { streamX(m, f, it) }, { streamY(m, f, it) }) else null
+        pathPen.down(gestureTool, e.getX(i), e.getY(i), send)
     }
 
     private fun pathMove(e: MotionEvent, i: Int) {
-        val m = mapper ?: return
-        val f = strokeFrame
-        val p = paths
-        for (h in 0 until e.historySize) pathPoint(m, f, p, e.getHistoricalX(i, h), e.getHistoricalY(i, h))
-        pathPoint(m, f, p, e.getX(i), e.getY(i))
+        for (h in 0 until e.historySize) pathPen.point(gestureTool, e.getHistoricalX(i, h), e.getHistoricalY(i, h))
+        pathPen.point(gestureTool, e.getX(i), e.getY(i))
         lastX = e.getX(i); lastY = e.getY(i)
-        if (sendingPath) p?.flush()
+        pathPen.moved()
         invalidate()
-    }
-
-    private fun pathPoint(m: TabletMapper, f: CanvasRect?, p: PadPaths?, x: Float, y: Float) {
-        if (gestureTool == PenTool.SELECT) { lassoPoints += x; lassoPoints += y }
-        if (sendingPath) p?.add(streamX(m, f, x), streamY(m, f, y))
     }
 
     private fun pathUp(canceled: Boolean) {
-        val p = paths
-        if (sendingPath) { if (canceled) p?.cancel() else p?.end() }
-        sendingPath = false
-        removeCallbacks(pathFlush)
+        pathPen.up(gestureTool, canceled)
         strokeFrame = null
-        if (gestureTool == PenTool.SELECT) {
-            // A tap leaves no lasso behind; a drawn one stays a moment, until the Mac's picture shows the selection.
-            if (canceled || lassoPoints.size <= 4) lassoPoints.clear() else { lassoEndedAt = SystemClock.uptimeMillis(); postInvalidateDelayed(LASSO_HOLD_MS + 20) }
-        }
         invalidate()
     }
 
-    private fun scheduleFlush() { removeCallbacks(pathFlush); postDelayed(pathFlush, PadPaths.BATCH_MS) }
+    /** Pad pixels per canvas unit: the pen frame in Local mode, else the Mac's view (what the eraser's ring is measured in). */
+    private fun pixelsPerUnit(): Float {
+        val a = mapper?.activeArea ?: return 0f
+        val w = (strokeFrame ?: frame)?.w ?: target.view?.w ?: return 0f
+        return if (w > 0) (a.width / w).toFloat() else 0f
+    }
 
     // ---- Stream ----
 
@@ -732,39 +709,14 @@ class TabletPadView(
 
     private fun gestureOrToolIsPath() = if (penId != -1) gestureTool != PenTool.INK else penTool != PenTool.INK
 
-    /**
-     * What the pad shows of a path tool's pen: the Eraser a hollow ring at the pen and no trail, the Lasso a dashed trail that stays
-     * until the Mac's next picture or [LASSO_HOLD_MS], Typing only a small ring at the tap. Ink keeps the fading trail ([drawTrail]).
-     */
+    /** What the pad shows of a path tool's pen ([PadPathPen.draw]); ink keeps the fading trail ([drawTrail]). */
     private fun drawPathTool(canvas: Canvas) {
-        val now = SystemClock.uptimeMillis()
         trail.clear()
-        val tool = if (penId != -1) gestureTool else penTool
-        val ax = if (penId != -1) lastX else hoverX
-        val ay = if (penId != -1) lastY else hoverY
-        if (lassoEndedAt != 0L && now - lassoEndedAt > LASSO_HOLD_MS) { lassoPoints.clear(); lassoEndedAt = 0L }
-        if (tool == PenTool.SELECT || lassoPoints.isNotEmpty()) {
-            lassoPaint.strokeWidth = u(2.5f, 2f, 3.5f)
-            lassoPaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(7f), dp(6f)), 0f)
-            if (lassoPoints.size >= 4) {
-                lassoPath.rewind()
-                lassoPath.moveTo(lassoPoints[0], lassoPoints[1])
-                var i = 2
-                while (i + 1 < lassoPoints.size) { lassoPath.lineTo(lassoPoints[i], lassoPoints[i + 1]); i += 2 }
-                canvas.drawPath(lassoPath, lassoPaint)
-            }
-            if (lassoEndedAt != 0L) postInvalidateDelayed(LASSO_HOLD_MS - (now - lassoEndedAt) + 20)
+        val down = penId != -1
+        pathPen.pixelsPerUnit = pixelsPerUnit()
+        pathPen.draw(canvas, if (down) gestureTool else penTool, if (down) lastX else hoverX, if (down) lastY else hoverY, down, ACCENT, u(2.5f, 2f, 3.5f)) { x, y ->
+            dotPaint.alpha = if (down) 255 else 150; canvas.drawCircle(x, y, u(4f, 3f, 6f), dotPaint); dotPaint.alpha = 255
         }
-        if (!ax.isNaN()) {
-            ringPaint.strokeWidth = dp(1.5f)
-            ringPaint.alpha = if (penId != -1) 230 else 130
-            when (tool) {
-                PenTool.ERASE -> canvas.drawCircle(ax, ay, dp(ERASER_RING_DP), ringPaint)
-                PenTool.TYPE -> canvas.drawCircle(ax, ay, dp(7f), ringPaint)
-                else -> { dotPaint.alpha = if (penId != -1) 255 else 150; canvas.drawCircle(ax, ay, u(4f, 3f, 6f), dotPaint); dotPaint.alpha = 255 }
-            }
-        }
-        if (penId != -1 && tool == PenTool.SELECT) postInvalidateOnAnimation()
     }
 
     /** The trail fades from transparent at its tail to the accent at the tip (`url(#trail-fade)`), then expires. */
@@ -815,9 +767,6 @@ class TabletPadView(
         /** Room kept free on each side of the active area; the tool bubble docks in the right one. */
         const val BUBBLE_ZONE_DP = 88f
         private const val TAP_PICTURE = 2
-        /** The lasso's dashed trail stays this long after the pen lifts when no picture of the Mac's comes sooner. */
-        private const val LASSO_HOLD_MS = 2_000L
-        private const val ERASER_RING_DP = 14f
         /** How long the asked-for frame stays on the pad after a gesture, for the Mac's answer to arrive. */
         private const val ASKED_HOLD_MS = 450L
         /** A stroke of the pen's own that no picture has confirmed is dropped after this long. */

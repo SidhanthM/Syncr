@@ -251,8 +251,8 @@ internal class CanvasScene {
         return test(samples, canvasTransformOf(stroke.id, stroke.sheetId))
     }
 
-    private companion object {
-        /** Eraser reach beyond the stroke's own half-width, in canvas units. */
+    companion object {
+        /** Eraser reach beyond the stroke's own half-width, in canvas units (the Mac erases from the pad with the same). */
         const val ERASER_RADIUS = 12f
     }
 }
