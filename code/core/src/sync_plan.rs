@@ -338,11 +338,11 @@ impl SyncPlan {
         let by: HashMap<String, OwnDigest> = digests.into_iter().map(|d| (d.id.clone(), d)).collect();
         let mut notes = pending.notes;
         for n in &mut notes {
-            if n.digest.is_none() {
-                if let Some(d) = by.get(&n.id) {
-                    n.digest = Some(d.digest.clone());
-                    n.ops = Some(i64::try_from(d.ops).unwrap_or(i64::MAX));
-                }
+            if n.digest.is_none()
+                && let Some(d) = by.get(&n.id)
+            {
+                n.digest = Some(d.digest.clone());
+                n.ops = Some(i64::try_from(d.ops).unwrap_or(i64::MAX));
             }
         }
         self.tell(&mut s, notes, pending.first, trash)
@@ -558,11 +558,11 @@ impl SyncPlan {
             s.seen_seq.remove(&id);
             s.confirmed_digest.remove(&id);
             out.push(SyncAction::PushRefused { id: id.clone() });
-            if self.role == LinkRole::Phone {
-                if let Some(n) = s.known.get(&id).cloned() {
-                    s.seen_seq.insert(id.clone(), n.seq);
-                    out.extend(self.begin_tell(&mut s, vec![n], false));
-                }
+            if self.role == LinkRole::Phone
+                && let Some(n) = s.known.get(&id).cloned()
+            {
+                s.seen_seq.insert(id.clone(), n.seq);
+                out.extend(self.begin_tell(&mut s, vec![n], false));
             }
         }
         // The receiver is not refusing: it holds the delta and is asking for the whole note, so only the slot is freed.
@@ -663,15 +663,14 @@ impl SyncPlan {
             ApplyResult::Applied { seq, digest, ops, rejected, nothing_new } => {
                 // The peer holds at least what it said it held: the next push leaves that out instead of sending it back. Only when
                 // nothing was rejected: a copy that lost operations proves less.
-                if s.push && rejected == 0 {
-                    if let Some(h) = offer.heads.clone() {
-                        s.peer_heads.insert(id.clone(), h);
-                    }
+                if s.push
+                    && rejected == 0
+                    && let Some(h) = offer.heads.clone()
+                {
+                    s.peer_heads.insert(id.clone(), h);
                 }
-                if nothing_new {
-                    if let Some(d) = s.peer_digest.get(&id).cloned() {
-                        lock(&self.memory.fruitless).insert(id.clone(), d);
-                    }
+                if nothing_new && let Some(d) = s.peer_digest.get(&id).cloned() {
+                    lock(&self.memory.fruitless).insert(id.clone(), d);
                 }
                 out.push(send(LinkMessage::Have {
                     id,
@@ -753,15 +752,14 @@ impl SyncPlan {
                 s.queue.push_front(id);
             }
         }
-        if let Some(a) = &s.active {
-            if let Some(at) = a.sent_at {
-                if now_ms.saturating_sub(at) > self.t.answer_timeout_ms {
-                    let (xfer, id) = (a.xfer, a.id.clone());
-                    s.active = None;
-                    out.push(log(format!("no answer for transfer {xfer} of {id}; moving on")));
-                    out.push(SyncAction::EndTransfer { xfer });
-                }
-            }
+        if let Some(a) = &s.active
+            && let Some(at) = a.sent_at
+            && now_ms.saturating_sub(at) > self.t.answer_timeout_ms
+        {
+            let (xfer, id) = (a.xfer, a.id.clone());
+            s.active = None;
+            out.push(log(format!("no answer for transfer {xfer} of {id}; moving on")));
+            out.push(SyncAction::EndTransfer { xfer });
         }
         out.extend(self.pump(&mut s));
         out

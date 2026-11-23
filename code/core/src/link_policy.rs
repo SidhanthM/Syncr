@@ -262,10 +262,11 @@ impl LinkWatch {
         if now.saturating_sub(s.last_inbound) > limit {
             return WatchAction::Close { reason: WatchClose::Silent };
         }
-        if let Some(probe) = s.probe_at {
-            if now.saturating_sub(probe) > self.t.probe_ms && s.last_inbound < probe {
-                return WatchAction::Close { reason: WatchClose::Unproven };
-            }
+        if let Some(probe) = s.probe_at
+            && now.saturating_sub(probe) > self.t.probe_ms
+            && s.last_inbound < probe
+        {
+            return WatchAction::Close { reason: WatchClose::Unproven };
         }
         if now >= s.next_ping {
             return self.ping(&mut s, now, active);
@@ -323,10 +324,10 @@ impl LinkWatch {
         let id = s.next_id;
         s.next_id += 1;
         s.pending.insert(id, now);
-        if s.pending.len() > PENDING_PINGS {
-            if let Some(oldest) = s.pending.iter().min_by_key(|(_, at)| **at).map(|(id, _)| *id) {
-                s.pending.remove(&oldest);
-            }
+        if s.pending.len() > PENDING_PINGS
+            && let Some(oldest) = s.pending.iter().min_by_key(|(_, at)| **at).map(|(id, _)| *id)
+        {
+            s.pending.remove(&oldest);
         }
         s.next_ping = now + if active { self.t.ping_active_ms } else { self.t.ping_idle_ms };
         WatchAction::SendPing { id }

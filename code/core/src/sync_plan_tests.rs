@@ -74,7 +74,10 @@ fn file_errors(actions: &[SyncAction]) -> Vec<(i64, String, String)> {
         .collect()
 }
 
-fn export_ticket(actions: &[SyncAction]) -> Option<(u64, String, Option<HashMap<String, String>>, bool)> {
+/// An `Export`: its ticket, note, base and whether it is a push.
+type Exported = (u64, String, Option<HashMap<String, String>>, bool);
+
+fn export_ticket(actions: &[SyncAction]) -> Option<Exported> {
     actions.iter().find_map(|a| match a {
         SyncAction::Export { ticket, id, base, pushed } => Some((*ticket, id.clone(), base.clone(), *pushed)),
         _ => None,
