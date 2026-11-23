@@ -28,18 +28,9 @@ enum LinkLimits {
     static let codeTries = 5
     /// Pointer motion and scroll older than this (by the phone's clock) is dropped; the same limit the Mac applies to its own queue.
     static let pointerMaxAgeMs = 200.0
-    static let helloTimeoutNs: UInt64 = 10_000_000_000
-    /// A session with nothing to lose (no pad, pointer or transfer) may be quiet this long before the Mac calls the phone gone.
-    static let idleTimeoutNs: UInt64 = 12_000_000_000
-    /// With a pad, the pointer or a transfer running, a quiet link is caught sooner: any inbound byte counts as life.
-    static let activeTimeoutNs: UInt64 = 5_000_000_000
-    static let pingIntervalNs: UInt64 = 2_000_000_000
-    static let activePingIntervalNs: UInt64 = 1_000_000_000
-    /// A watchdog that was itself not running for this long learns nothing about the phone (the Mac was stalled, not the link).
-    static let stallGraceNs: UInt64 = 1_500_000_000
-    /// While the Mac's own disk is behind on an incoming note it stops reading; the phone's silence over that stretch is the Mac's
-    /// doing, so the watchdog counts none of it, for this long (a disk that never recovers still ends the link).
-    static let diskForgivenNs: UInt64 = 30_000_000_000
+    /// Every link timing (dead-link limits, ping cadence, hellos, the transfer answer, the bounce guard, the holds) comes from the
+    /// core's `link_timings()`: read once, never typed in here (deepen-link P.1).
+    static let timings = linkTimings()
 }
 
 enum LinkProtocolError: Error, Equatable, CustomStringConvertible {

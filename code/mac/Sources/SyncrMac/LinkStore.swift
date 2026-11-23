@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SyncrCore
 
 /// A phone this Mac has paired with. The token is a shared secret: it is stored in the app-state
 /// folder and never logged or shown.
@@ -90,26 +91,18 @@ struct LinkSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Clock offset between the phone's monotonic clock and ours, from ping and pong round trips. The
-/// sample with the lowest round trip is the least disturbed by queueing, so it gives the offset
-/// (`offset = pong.now - (at + rtt / 2)`, phone minus Mac). Only the most recent samples count, so a
-/// slow drift is followed rather than frozen at the first sample.
+/// Clock offset between the phone's monotonic clock and ours, as the core's `LinkWatch` last worked it out from ping and pong round
+/// trips (the sample with the lowest round trip wins; the newest 32 count). A snapshot: the watch keeps the samples.
 struct ClockSync: Equatable, Sendable {
-    struct Sample: Equatable, Sendable { var rttMs: Double; var offsetMs: Double }
-    static let window = 32
-    private(set) var samples: [Sample] = []
+    /// Phone minus Mac, ms.
+    private(set) var offsetMs: Double?
+    private(set) var bestRttMs: Double?
+    private(set) var latestRttMs: Double?
 
-    /// `sentMs`: our monotonic ms when the ping went out. `rttMs`: round trip. `remoteNowMs`: the phone's
-    /// monotonic ms when it answered.
-    mutating func add(sentMs: Double, rttMs: Double, remoteNowMs: Double) {
-        guard rttMs >= 0, rttMs.isFinite, remoteNowMs.isFinite else { return }
-        samples.append(Sample(rttMs: rttMs, offsetMs: remoteNowMs - (sentMs + rttMs / 2)))
-        if samples.count > Self.window { samples.removeFirst(samples.count - Self.window) }
+    init() {}
+    init(_ watch: LinkWatch) {
+        offsetMs = watch.clockOffsetMs(); bestRttMs = watch.clockBestRttMs(); latestRttMs = watch.clockLatestRttMs()
     }
-
-    var best: Sample? { samples.min { $0.rttMs < $1.rttMs } }
-    var offsetMs: Double? { best?.offsetMs }
-    var latestRttMs: Double? { samples.last?.rttMs }
 
     /// A phone-clock timestamp on our clock (ms).
     func macMs(fromPhoneMs ms: Double) -> Double? { offsetMs.map { ms - $0 } }

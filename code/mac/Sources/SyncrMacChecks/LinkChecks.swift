@@ -219,22 +219,23 @@ private func binaryVectorChecks() throws {
 // MARK: - Clock
 
 private func clockChecks() throws {
-    var c = ClockSync()
-    try check(c.offsetMs == nil && c.macMs(fromPhoneMs: 1) == nil, "no offset before any sample")
+    // The clock window now lives in the core's LinkWatch (its Rust tests cover the 32-sample window); here the Mac's view of it.
+    let w = LinkWatch(role: .mac, nowMs: 0)
+    w.helloDone()
+    try check(ClockSync(w).offsetMs == nil && ClockSync(w).macMs(fromPhoneMs: 1) == nil, "no offset before any sample")
+    guard case .sendPing(let first) = w.welcome(nowMs: 100) else { throw CheckFailure(description: "the watch pings at welcome") }
     // Phone clock is 5000 ms ahead. A clean 20 ms round trip gives it exactly.
-    c.add(sentMs: 100, rttMs: 20, remoteNowMs: 100 + 10 + 5000)
-    try check(c.offsetMs == 5000, "offset from a symmetric sample")
+    try check(w.pong(id: first, remoteNowMs: 100 + 10 + 5000, nowMs: 120) == 20, "a pong gives its round trip")
+    try check(ClockSync(w).offsetMs == 5000, "offset from a symmetric sample")
     // A slow, lopsided round trip is off by 30 ms; the lowest-RTT sample still wins.
-    c.add(sentMs: 200, rttMs: 80, remoteNowMs: 200 + 70 + 5000)
-    try check(c.offsetMs == 5000 && c.best?.rttMs == 20 && c.latestRttMs == 80, "lowest round trip chooses the offset")
+    guard case .sendPing(let second) = w.pass(input: WatchPass(nowMs: 2_200, lastInboundMs: 2_200, lastFileInboundMs: 0, padOpen: false, pointerOpen: false, penActive: false, transfer: false, diskHeld: false)) else {
+        throw CheckFailure(description: "the watch pings again")
+    }
+    _ = w.pong(id: second, remoteNowMs: 2_200 + 70 + 5000, nowMs: 2_280)
+    let c = ClockSync(w)
+    try check(c.offsetMs == 5000 && c.bestRttMs == 20 && c.latestRttMs == 80, "lowest round trip chooses the offset")
     try check(c.macMs(fromPhoneMs: 6000) == 1000, "phone ms to Mac ms")
-    c.add(sentMs: 300, rttMs: -1, remoteNowMs: 1); c.add(sentMs: 300, rttMs: .nan, remoteNowMs: 1)
-    try check(c.samples.count == 2, "nonsense samples are ignored")
-    // Only the recent window counts, so drift is followed.
-    var d = ClockSync()
-    d.add(sentMs: 0, rttMs: 1, remoteNowMs: 0.5 + 100)
-    for i in 1...ClockSync.window { d.add(sentMs: Double(i) * 10, rttMs: 5, remoteNowMs: Double(i) * 10 + 2.5 + 140) }
-    try check(d.offsetMs == 140, "an old low-RTT sample ages out")
+    try check(w.pong(id: 9_999, remoteNowMs: 1, nowMs: 3_000) == nil, "an unknown pong is ignored")
 
     // Through a session: the Mac pings on welcome, the answer sets the offset.
     let rig = SessionRig()

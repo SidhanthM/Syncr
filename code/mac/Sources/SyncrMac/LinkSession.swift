@@ -123,12 +123,12 @@ final class LinkSession: @unchecked Sendable {
     }
 
     /// The same note and operation set is not transferred more than this many times a minute in one direction.
-    static let transferLimit = 3
-    static let transferWindowNs: UInt64 = 60_000_000_000
-    static let outgoingTimeoutNs: UInt64 = 60_000_000_000
+    static let transferLimit = Int(LinkLimits.timings.bounceLimit)
+    static let transferWindowNs: UInt64 = LinkLimits.timings.bounceWindowMs * 1_000_000
+    static let outgoingTimeoutNs: UInt64 = LinkLimits.timings.answerTimeoutMs * 1_000_000
 
     /// A transfer small enough to go while the pen is writing (latency-v1 T.3); a larger one waits for the pen to rest.
-    static let smallTransfer: UInt64 = 64 * 1024
+    static let smallTransfer: UInt64 = LinkLimits.timings.macSmallTransferBytes
 
     private struct Outgoing {
         let offer: FileOffer
@@ -157,7 +157,7 @@ final class LinkSession: @unchecked Sendable {
     /// `maxFileBacklog`, so a slow disk slows the phone down instead of filling memory.
     private let backlog = OSAllocatedUnfairLock(initialState: UInt64(0))
     var fileBacklog: UInt64 { backlog.withLock { $0 } }
-    static let maxFileBacklog: UInt64 = 4 << 20
+    static let maxFileBacklog: UInt64 = LinkLimits.timings.receiveBacklogBytes
 
     /// Runs `block` where file bytes go: `IO.files` in order, or right here.
     private func onFiles(_ block: @escaping @Sendable () -> Void) {
@@ -174,13 +174,13 @@ final class LinkSession: @unchecked Sendable {
     private(set) var phase: Phase = .awaitingHello
     private(set) var phoneId: String?
     private(set) var phoneName = "Phone"
+    /// The clock offset as of the last pong (the samples live in `watch`).
     private(set) var clock = ClockSync()
     private var pairing: Pairing?
-    private var startedNs: UInt64 = 0
     private var lastInboundNs: UInt64 = 0
-    private var nextPingNs: UInt64 = 0
-    private var nextPingId: UInt64 = 1
-    private var pendingPings: [UInt64: UInt64] = [:]
+    private var lastFileInboundNs: UInt64 = 0
+    /// The core's dead-link watch for this connection (pings, silence limits, the clock window): made again at `start`.
+    private var watch = LinkWatch(role: .mac, nowMs: 0)
     private var requested: [String: Int64] = [:]
     private var transfer: Transfer?
     private var counters = (files: 0, errors: 0)
@@ -197,9 +197,6 @@ final class LinkSession: @unchecked Sendable {
     private(set) var peerTools = false
     /// Why the session ended, for the one line it leaves in the log.
     private var cause = "io"
-    private var lastTickNs: UInt64 = 0
-    /// When the connection stopped reading because the disk is behind (0: it is reading).
-    private var diskHeldSinceNs: UInt64 = 0
     /// A pad or pointer session is open: a quiet link is then caught in seconds, not tens of seconds.
     private var padOpen = false
     private var pointerOpen = false
@@ -237,7 +234,7 @@ final class LinkSession: @unchecked Sendable {
     var isReady: Bool { phase == .ready }
     var transferInProgress: Bool { transfer != nil }
 
-    func start(atNs ns: UInt64) { startedNs = ns; lastInboundNs = ns }
+    func start(atNs ns: UInt64) { lastInboundNs = ns; watch = LinkWatch(role: .mac, nowMs: ns / 1_000_000) }
 
     // MARK: Input
 
@@ -253,6 +250,7 @@ final class LinkSession: @unchecked Sendable {
             io.liveReceive(bytes, ns)
         case .fileChunk(let xfer, let index, let data):
             guard phase == .ready else { log("file chunk before welcome"); shutdown(bye: nil); return }
+            lastFileInboundNs = ns
             receiveChunk(xfer: xfer, index: index, data: data)
         case .control(let control):
             handle(control, at: ns)
@@ -303,6 +301,7 @@ final class LinkSession: @unchecked Sendable {
 
     private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, delta: Bool, push: Bool, keep: Bool, ptime: Bool, tools: Bool = false, at ns: UInt64) {
         guard phase == .awaitingHello else { return }
+        watch.helloDone()
         guard (LinkLimits.oldestVersion...LinkLimits.version).contains(v) else { cause = "version"; shutdown(bye: "version"); return }
         peerVersion = v
         peerDelta = delta && v >= 1
@@ -354,12 +353,12 @@ final class LinkSession: @unchecked Sendable {
         io.liveReset(config.epoch, config.udpKey)
         send(.welcome(v: Int32(min(peerVersion, LinkLimits.version)), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
-        nextPingNs = ns
+        let first = watch.welcome(nowMs: ns / 1_000_000)
         host?.sessionWelcomed(self)
         if peerVersion >= 1 {
             send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
         }
-        sendPing(at: ns)
+        if case .sendPing(let id) = first { sendPing(id, at: ns) }
     }
 
     /// Display names come from the phone: keep them short and printable.
@@ -374,7 +373,7 @@ final class LinkSession: @unchecked Sendable {
     /// A pointer packet's age by the phone's clock, using the offset the pings give. Without `ptime`, a stamp, or an offset
     /// there is nothing to judge by and the packet is as today's: only the Mac's own receive time counts.
     func markingLate(_ packet: PointerPacket, at ns: UInt64) -> PointerPacket {
-        guard peerPointerTime, let sent = packet.sentMs, let sentOnMac = clock.macMs(fromPhoneMs: Double(sent)) else { return packet }
+        guard peerPointerTime, let sent = packet.sentMs, let sentOnMac = watch.localMsFromPeerMs(ms: Double(sent)) else { return packet }
         var p = packet
         p.stale = Double(ns) / 1e6 - sentOnMac > LinkLimits.pointerMaxAgeMs
         return p
@@ -383,26 +382,17 @@ final class LinkSession: @unchecked Sendable {
     func tick(atNs ns: UInt64) {
         switch phase {
         case .awaitingHello:
-            if ns &- startedNs > LinkLimits.helloTimeoutNs { log("no hello"); shutdown(bye: nil) }
+            if case .close = watchPass(at: ns) { log("no hello"); shutdown(bye: nil) }
         case .pairing:
             if let p = pairing, ns >= p.expiresNs { endPairing(); shutdown(bye: "expired") }
         case .ready:
             nowNs = ns
-            // A timer that did not run for a while says the Mac was stalled, not that the phone went quiet: forgive that stretch.
-            if lastTickNs != 0, ns &- lastTickNs > LinkLimits.stallGraceNs, lastInboundNs < ns { lastInboundNs = ns }
-            lastTickNs = ns
-            // Not reading while the disk is behind (LinkServer) is the Mac's doing: the phone's silence then is not counted. The
-            // phone's own pings, which leave on its link thread and never wait on a disk, are read again once the disk catches up.
-            if fileBacklog > Self.maxFileBacklog {
-                if diskHeldSinceNs == 0 { diskHeldSinceNs = ns }
-                if ns &- diskHeldSinceNs < LinkLimits.diskForgivenNs, lastInboundNs < ns { lastInboundNs = ns }
-            } else if diskHeldSinceNs != 0 {
-                diskHeldSinceNs = 0
-                if lastInboundNs < ns { lastInboundNs = ns }
+            // The core's watch: silence limits (a pass that came late, or the Mac's own slow disk, is not the phone's silence) and pings.
+            switch watchPass(at: ns) {
+            case .close: log("idle"); cause = "watchdog"; shutdown(bye: nil); return
+            case .sendPing(let id): sendPing(id, at: ns)
+            case .nothing: break
             }
-            let limit = isActive ? LinkLimits.activeTimeoutNs : LinkLimits.idleTimeoutNs
-            if ns &- lastInboundNs > limit { log("idle"); cause = "watchdog"; shutdown(bye: nil); return }
-            if ns >= nextPingNs { sendPing(at: ns) }
             retryDeferred(at: ns)
             pumpChunks()
             if let out = outgoing, let ended = out.endedNs, ns &- ended > Self.outgoingTimeoutNs {
@@ -410,6 +400,12 @@ final class LinkSession: @unchecked Sendable {
             }
         case .closed: break
         }
+    }
+
+    private func watchPass(at ns: UInt64) -> WatchAction {
+        watch.pass(input: WatchPass(nowMs: ns / 1_000_000, lastInboundMs: lastInboundNs / 1_000_000, lastFileInboundMs: lastFileInboundNs / 1_000_000,
+                                    padOpen: padOpen, pointerOpen: pointerOpen, penActive: false, transfer: transfer != nil || outgoing != nil,
+                                    diskHeld: fileBacklog > Self.maxFileBacklog))
     }
 
     /// Something would be lost or stuck if the link died unnoticed: a pad or pointer is open, or a note is in transit.
@@ -425,17 +421,11 @@ final class LinkSession: @unchecked Sendable {
     /// [why] (when not ok): `later` (send it again), `gone`, `readonly`, `unplaceable` or `invalid` (it never will be taken).
     func sendStrokeAck(id: String, ok: Bool, why: String? = nil) { if peerKeep { send(.strokeAck(id: id, ok: ok, why: ok ? nil : why)) } }
 
-    private func sendPing(at ns: UInt64) {
-        let id = nextPingId; nextPingId += 1
-        pendingPings[id] = ns
-        if pendingPings.count > 16, let oldest = pendingPings.min(by: { $0.value < $1.value })?.key { pendingPings[oldest] = nil }
-        nextPingNs = ns + (isActive ? LinkLimits.activePingIntervalNs : LinkLimits.pingIntervalNs)
-        send(.ping(id: Int64(id), at: Int64(ns / 1_000_000)))
-    }
+    private func sendPing(_ id: UInt64, at ns: UInt64) { send(.ping(id: Int64(id), at: Int64(ns / 1_000_000))) }
 
     private func receivePong(id: UInt64, remoteNow: UInt64, at ns: UInt64) {
-        guard let sent = pendingPings.removeValue(forKey: id), ns >= sent else { return }
-        clock.add(sentMs: Double(sent) / 1e6, rttMs: Double(ns - sent) / 1e6, remoteNowMs: Double(remoteNow))
+        guard watch.pong(id: id, remoteNowMs: remoteNow, nowMs: ns / 1_000_000) != nil else { return }
+        clock = ClockSync(watch)
         host?.sessionClock(self, clock: clock)
     }
 

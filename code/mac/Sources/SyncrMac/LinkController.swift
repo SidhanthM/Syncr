@@ -354,7 +354,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 run: { block in connection.queue.async(execute: block) },
                 sendBulk: { connection.sendBulk($0, done: $1) },
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
-                penActive: { engine.penActive(within: 2_500_000_000) },
+                penActive: { engine.penActive(within: LinkLimits.timings.macHoldMs * 1_000_000) },
                 expectResend: { engine.expectResend(strokeId: $0, rev: $1, vp: $2) },
                 files: { files.async(execute: $0) })
             let session = LinkSession(config: .init(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
@@ -900,7 +900,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let s = live.engine.phoneLatency.summary()
         guard s.count > 0 else { return }
         let rtt = latestClock.latestRttMs.map { String(format: "%.1f", $0) } ?? "n/a"
-        let best = latestClock.best.map { String(format: "%.1f", $0.rttMs) } ?? "n/a"
+        let best = latestClock.bestRttMs.map { String(format: "%.1f", $0) } ?? "n/a"
         log(String(format: "link: latency [%@] phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d rtt-last=%@ ms rtt-best=%@ ms (%@)",
                    when, s.p50, s.p95, s.max, s.count, rtt, best, LiveInk.phoneScope))
     }

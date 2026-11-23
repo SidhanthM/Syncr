@@ -36,7 +36,8 @@ final class LinkConnection: @unchecked Sendable {
         nw.start(queue: queue)
         session.start(atNs: monotonicNs())
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 0.5, repeating: 0.5)
+        let pass = Double(LinkLimits.timings.watchPassMs) / 1000
+        t.schedule(deadline: .now() + pass, repeating: pass)
         t.setEventHandler { [weak self] in self?.session.tick(atNs: monotonicNs()) }
         t.resume()
         timer = t
