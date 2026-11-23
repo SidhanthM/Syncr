@@ -1784,4 +1784,12 @@ private func toolsWelcome(_ rig: SessionRig) -> Bool? {
     try check(sent.count == 2 && sent[1].n == 2 && sent[1].inks["fountain"] == "oklch:0.5,0.1,10.0" && model.recentInks.count == 1, "an ink change sends the custom ink in the phone's text")
     model.choose(pen: .ballpoint)
     try check(model.state.tool == .pen && model.state.brush.look == .ballpoint && sent.count == 3, "choosing a pen head selects the Pen")
+    // Two changes that cross on the wire: the phone's was made before it saw the Mac's third, so the Mac keeps its own (the phone takes it).
+    try check(!model.adopt(PadToolMessage(tool: "typing", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 2, ack: 2)) && model.tool == .pen,
+              "a phone change that crossed the Mac's is dropped")
+    try check(model.adopt(PadToolMessage(tool: "typing", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 3, ack: 3)) && model.tool == .typing,
+              "one made after seeing the Mac's latest is taken")
+    let acked = try LinkControl.parse(json: Data("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":4,\"ack\":3}".utf8))
+    guard case .tool(let withAck) = acked else { throw CheckFailure(description: "tool with ack") }
+    try check(withAck.ack == 3 && LinkControl.tool(withAck).object["ack"] as? UInt32 == 3, "ack reads and writes")
 }

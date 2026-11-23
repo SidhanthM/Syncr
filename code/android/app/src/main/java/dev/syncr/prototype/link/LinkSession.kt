@@ -60,7 +60,7 @@ class LinkSession(
     private var padWish: PadWish? = null
     /** Both sides said `tools` (tablet-tools-v1): the tool state and the pad's paths and history may be sent. */
     private var toolsOn = false
-    /** The newest tool state we hold (n is not used here) and the one the Mac last held (sent by us or received), so a state is never sent back. */
+    /** The newest tool state we hold (n and ack not used here) and the one the Mac last held (sent by us or received), so a state is never sent back. */
     private var toolWish: Control.Tool? = null
     private var toolPeer: Control.Tool? = null
     private var toolSent = 0L
@@ -132,7 +132,7 @@ class LinkSession(
             // The Mac never sends these; a confused or hostile one is ignored rather than trusted.
             is Control.Tool -> if (phase == Phase.CONNECTED && toolsOn && c.n > toolTaken) {
                 toolTaken = c.n
-                toolPeer = c.copy(n = 0)
+                toolPeer = c.copy(n = 0, ack = null)
                 events.tool(c)
             }
             is Control.Hello, is Control.Code, is Control.Viewing, is Control.Pad, is Control.PadMode, is Control.Frame, is Control.Scroll, is Control.Path, is Control.History -> Unit
@@ -236,7 +236,7 @@ class LinkSession(
 
     /** The tool state this phone holds (the editor's bar, the pad's bar): sent when it differs from what the Mac holds, and first on connect. */
     fun setTool(tool: Control.Tool) {
-        val held = tool.copy(n = 0)
+        val held = tool.copy(n = 0, ack = null)
         if (toolWish == held) return
         toolWish = held
         sendTool(force = false)
@@ -247,7 +247,8 @@ class LinkSession(
         if (phase != Phase.CONNECTED || !toolsOn || !padOn) return
         if (!force && wish == toolPeer) return
         toolPeer = wish
-        scheduler.sendControl(wish.copy(n = ++toolSent))
+        // `ack` lets the Mac see a change that crossed one of its own; the Mac's then stands, and this side takes it when it arrives.
+        scheduler.sendControl(wish.copy(n = ++toolSent, ack = toolTaken.coerceAtLeast(0)))
     }
 
     /** A path of the pad's pen under Eraser, Lasso or Typing (W.2). Dropped unless the pad is open and both sides carry `tools`. */
@@ -291,7 +292,7 @@ class LinkSession(
 
     /** The app's wishes survive a reconnect: [viewing] and [pad] are re-sent after the next welcome. */
     fun adopt(viewing: String?, pad: Boolean, open: String?, wish: PadWish? = null, pointer: Boolean = false, frame: CanvasRect? = null, tool: Control.Tool? = null) {
-        this.toolWish = tool?.copy(n = 0)
+        this.toolWish = tool?.copy(n = 0, ack = null)
         this.padFrame = if (pad) frame else null
         this.pointerWanted = pointer
         this.viewing = viewing

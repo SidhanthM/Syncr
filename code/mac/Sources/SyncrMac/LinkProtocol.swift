@@ -234,7 +234,9 @@ enum LinkControl: Equatable, Sendable {
         case .strokeAck(let id, let ok): return ["t": "stroke_ack", "id": id, "ok": ok]
         case .strokeRev(let id, let rev): return ["t": "stroke_rev", "id": id, "rev": rev]
         case .tool(let m):
-            return ["t": "tool", "tool": m.tool, "pen": m.pen, "sizes": m.sizes, "inks": m.inks, "lassoBox": m.lassoBox, "n": m.n]
+            var o: [String: Any] = ["t": "tool", "tool": m.tool, "pen": m.pen, "sizes": m.sizes, "inks": m.inks, "lassoBox": m.lassoBox, "n": m.n]
+            if let ack = m.ack { o["ack"] = ack }
+            return o
         case .path(let p):
             var o: [String: Any] = ["t": "path", "kind": p.kind, "id": p.id, "note": p.note, "sheet": p.sheet, "space": p.space, "pts": p.pts, "phase": p.phase]
             if let rev = p.rev { o["rev"] = rev }
@@ -532,9 +534,12 @@ struct PadToolMessage: Equatable, Sendable {
     var lassoBox: Bool
     /// Rises by one per change on the sender; a receiver drops one that is not above the last it took.
     var n: UInt32
+    /// The newest `n` the sender had taken from its peer when it made this change (the phone sends it). Below what the receiver has
+    /// sent, the two changes crossed on the wire, and the Mac's stands.
+    var ack: UInt32?
 
-    init(tool: String, pen: String, sizes: [String: String], inks: [String: String], lassoBox: Bool, n: UInt32) {
-        self.tool = tool; self.pen = pen; self.sizes = sizes; self.inks = inks; self.lassoBox = lassoBox; self.n = n
+    init(tool: String, pen: String, sizes: [String: String], inks: [String: String], lassoBox: Bool, n: UInt32, ack: UInt32? = nil) {
+        self.tool = tool; self.pen = pen; self.sizes = sizes; self.inks = inks; self.lassoBox = lassoBox; self.n = n; self.ack = ack
     }
 
     /// Unknown tool names inside `sizes` and `inks` are dropped (an addition); a bad `tool`, `pen` or `n` rejects the message.
@@ -547,7 +552,8 @@ struct PadToolMessage: Equatable, Sendable {
         }
         guard let sizes = map("sizes", { ["small", "medium", "large"].contains($0) }),
               let inks = map("inks", { $0.hasPrefix("named:") || $0.hasPrefix("oklch:") }) else { return nil }
-        self.init(tool: tool, pen: pen, sizes: sizes, inks: inks, lassoBox: o["lassoBox"] as? Bool ?? false, n: n32)
+        self.init(tool: tool, pen: pen, sizes: sizes, inks: inks, lassoBox: o["lassoBox"] as? Bool ?? false, n: n32,
+                  ack: LinkControl.unsigned(o["ack"]).flatMap { UInt32(exactly: $0) })
     }
 }
 

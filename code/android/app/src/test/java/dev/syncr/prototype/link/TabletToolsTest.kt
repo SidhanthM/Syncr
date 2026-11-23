@@ -74,6 +74,19 @@ class TabletToolsTest {
         h.cleanup()
     }
 
+    @Test fun eachChangeSaysTheNewestNumberItHadTakenFromTheMac() {
+        val h = SessionHarness()
+        h.session.start(); h.drain()
+        h.session.setPad(true)
+        h.welcomeTools(); h.drain()
+        h.session.setTool(tool("eraser"))
+        assertEquals(0L, (h.controls().single() as Control.Tool).ack)
+        h.mac(tool("lasso", n = 4))
+        h.session.setTool(tool("typing"))
+        assertEquals(4L, (h.controls().single() as Control.Tool).ack)
+        h.cleanup()
+    }
+
     @Test fun pathsAndHistoryGoOnlyWithTheConnectionPadAndCapability() {
         val h = SessionHarness()
         h.session.start(); h.drain()

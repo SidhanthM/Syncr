@@ -100,9 +100,9 @@ struct PadToolState: Equatable, Sendable {
     /// Custom inks chosen on this Mac, newest first (the phone does not send its recents).
     private(set) var recentInks: [Oklch] = []
     static let maxRecentInks = 8
-    /// Rises by one per local change; sent as `n`.
+    /// Rises by one per local change; sent as `n`. Both counts start again when a phone connects.
     private var sent: UInt32 = 0
-    /// The newest `n` taken from the peer; a message not above it is dropped. Reset when a phone connects.
+    /// The newest `n` taken from the peer; a message not above it is dropped.
     private var taken: UInt32 = 0
     /// Something changed, from either side: redraw.
     var onChange: (() -> Void)?
@@ -111,12 +111,14 @@ struct PadToolState: Equatable, Sendable {
 
     var tool: PadTool { state.tool }
 
-    func newPeer() { taken = 0 }
+    func newPeer() { taken = 0; sent = 0 }
 
-    /// A `tool` message from the phone. False when it was stale.
+    /// A `tool` message from the phone. False when it was stale, or crossed a change made here: the phone made it before it had seen
+    /// the Mac's latest (`ack` below `sent`), and the phone adopts the Mac's when it arrives, so both end on the Mac's.
     @discardableResult func adopt(_ m: PadToolMessage) -> Bool {
         guard m.n > taken else { return false }
         taken = m.n
+        if let ack = m.ack, ack < sent { return false }
         var next = state
         next.tool = PadTool(rawValue: m.tool) ?? next.tool
         next.pen = PadPen(rawValue: m.pen) ?? next.pen

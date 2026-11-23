@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count.",
+ "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it).",
  "vectors": [
   {
    "name": "hello_v1",
@@ -283,6 +283,30 @@
     "n": 17
    },
    "framed_hex": "000001194a7b2274223a22746f6f6c222c22746f6f6c223a226c6173736f222c2270656e223a2266696e656c696e6572222c2273697a6573223a7b22666f756e7461696e223a226d656469756d222c2262616c6c706f696e74223a22736d616c6c222c2266696e656c696e6572223a22736d616c6c222c22686967686c696768746572223a226c61726765227d2c22696e6b73223a7b22666f756e7461696e223a226e616d65643a494e4b222c2262616c6c706f696e74223a226e616d65643a524544222c2266696e656c696e6572223a226e616d65643a475245454e222c22686967686c696768746572223a226f6b6c63683a302e38352c302e31322c39352e3235227d2c226c6173736f426f78223a747275652c226e223a31377d"
+  },
+  {
+   "name": "tool_ack",
+   "json": {
+    "t": "tool",
+    "tool": "eraser",
+    "pen": "ballpoint",
+    "sizes": {
+     "fountain": "medium",
+     "ballpoint": "small",
+     "fineliner": "small",
+     "highlighter": "large"
+    },
+    "inks": {
+     "fountain": "named:INK",
+     "ballpoint": "named:BLUE",
+     "fineliner": "named:GREEN",
+     "highlighter": "named:ORANGE"
+    },
+    "lassoBox": false,
+    "n": 5,
+    "ack": 3
+   },
+   "framed_hex": "0000011a4a7b2274223a22746f6f6c222c22746f6f6c223a22657261736572222c2270656e223a2262616c6c706f696e74222c2273697a6573223a7b22666f756e7461696e223a226d656469756d222c2262616c6c706f696e74223a22736d616c6c222c2266696e656c696e6572223a22736d616c6c222c22686967686c696768746572223a226c61726765227d2c22696e6b73223a7b22666f756e7461696e223a226e616d65643a494e4b222c2262616c6c706f696e74223a226e616d65643a424c5545222c2266696e656c696e6572223a226e616d65643a475245454e222c22686967686c696768746572223a226e616d65643a4f52414e4745227d2c226c6173736f426f78223a66616c73652c226e223a352c2261636b223a337d"
   },
   {
    "name": "path_erase_begin",

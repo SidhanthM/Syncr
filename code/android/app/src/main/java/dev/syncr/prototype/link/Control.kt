@@ -221,8 +221,14 @@ sealed class Control {
      */
     data class Tool(
         val tool: String, val pen: String, val sizes: Map<String, String>, val inks: Map<String, String>, val lassoBox: Boolean, val n: Long,
+        /** The newest [n] this side had taken from the Mac when it made the change: the Mac drops a change that crossed its own. */
+        val ack: Long? = null,
     ) : Control() {
-        override fun json() = linkedMapOf("t" to "tool", "tool" to tool, "pen" to pen, "sizes" to sizes, "inks" to inks, "lassoBox" to lassoBox, "n" to n)
+        override fun json(): Map<String, Any?> {
+            val m = linkedMapOf<String, Any?>("t" to "tool", "tool" to tool, "pen" to pen, "sizes" to sizes, "inks" to inks, "lassoBox" to lassoBox, "n" to n)
+            ack?.let { m["ack"] = it }
+            return m
+        }
     }
 
     /**
@@ -311,7 +317,8 @@ sealed class Control {
                 }
                 "padmode" -> PadMode(m.bool("local"), m.bool("pics"), m.num("aspect"), m.optStr("mode", 8) == "read")
                 "frame" -> Frame(m.rect())
-                "tool" -> Tool(m.oneOf("tool", TOOL_NAMES), m.oneOf("pen", PEN_NAMES), m.enumMap("sizes", SIZE_NAMES), m.inkMap("inks"), m.optBool("lassoBox"), m.u32("n"))
+                "tool" -> Tool(m.oneOf("tool", TOOL_NAMES), m.oneOf("pen", PEN_NAMES), m.enumMap("sizes", SIZE_NAMES), m.inkMap("inks"), m.optBool("lassoBox"), m.u32("n"),
+                    m.optInt("ack")?.takeIf { it in 0..0xFFFF_FFFFL })
                 "path" -> {
                     val space = m.oneOf("space", listOf("canvas", "view"))
                     val pts = m.list("pts", MAX_PTS).map { (it as? Long)?.toDouble() ?: (it as? Double)?.takeIf { d -> d.isFinite() } ?: throw LinkProtocolException("path point is not a number") }
