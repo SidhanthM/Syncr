@@ -6,6 +6,8 @@ import SyncrCore
 @MainActor final class PenGlyphView: NSView {
     private(set) var art: PenArtData.Art?
     private let height: CGFloat
+    /// The glyph's colour; the theme's ink when nil.
+    var tint: NSColor? { didSet { needsDisplay = true } }
 
     init(height: CGFloat = 16) {
         self.height = height
@@ -80,22 +82,38 @@ import SyncrCore
         return across > 0 && across < floor ? floor / across : 1
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let art else { return }
-        NSAppearance.current = effectiveAppearance
-        let k = bounds.height / CGFloat(PenArtData.height)
-        let widen = Self.hairlineWiden(art, scale: k)
-        Theme.ink.setFill()
+    /// The glyph as one filled path, scaled to `rect`'s height with its left edge at `rect`'s (a flipped coordinate system, like the sheet).
+    static func path(_ art: PenArtData.Art, in rect: NSRect) -> NSBezierPath {
+        let k = rect.height / CGFloat(PenArtData.height)
+        let widen = hairlineWiden(art, scale: k)
         let all = NSBezierPath()
         for s in art.strands {
-            let pts = Self.outline(s, scale: k, widen: widen)
+            let pts = outline(s, scale: k, widen: widen)
             guard let first = pts.first else { continue }
-            all.move(to: first)
-            for p in pts.dropFirst() { all.line(to: p) }
+            all.move(to: NSPoint(x: rect.minX + first.x, y: rect.minY + first.y))
+            for p in pts.dropFirst() { all.line(to: NSPoint(x: rect.minX + p.x, y: rect.minY + p.y)) }
             all.close()
         }
         all.windingRule = .nonZero
-        all.fill()
+        return all
+    }
+
+    /// A template image of a glyph (its tint comes from the control that shows it), `points` square.
+    static func image(_ art: PenArtData.Art, points: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: points, height: points), flipped: true) { rect in
+            NSColor.black.setFill()
+            path(art, in: rect).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let art else { return }
+        NSAppearance.current = effectiveAppearance
+        (tint ?? Theme.ink).setFill()
+        Self.path(art, in: bounds).fill()
     }
 }
 

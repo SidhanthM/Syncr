@@ -23,6 +23,8 @@ import SyncrCore
             return b
         }
         phone = button("iphone", "Phone") { [weak self] in self?.onPhone?($0) }
+        // The link's state is the Tablet mark's colour, never a second indicator (tablet-tools-v1 B.7).
+        phone.image = PenGlyphView.image(PenArtData.tablet, points: 20)
         let files = button("line.3.horizontal", "Files") { [weak self] _ in self?.onFiles?() }
         let search = button("magnifyingglass", "Search all notes") { [weak self] _ in self?.onSearch?() }
         let daily = button("calendar", "Daily note") { [weak self] _ in self?.onDaily?() }
@@ -55,7 +57,7 @@ import SyncrCore
 }
 
 /// One line of status at the bottom of the window: save state, word count, the companion's budget,
-/// and the phone's connection with a coloured dot.
+/// and the phone's connection as the Tablet mark, green when connected and red when not.
 @MainActor final class StatusBarView: ThemedView {
     enum Phone { case off, waiting, connected, needsYou }
     var onPhone: ((NSView) -> Void)?
@@ -114,11 +116,13 @@ import SyncrCore
     func show(phone text: String, state: Phone) { pill.show(text, state: state) }
     /// The pad's last observed pen and ink; nil hides it until a brush has actually arrived.
     func show(brush: Brush?) { pill.showPen(brush) }
+    /// The pad's chosen tool (with `tools`): its glyph in the pill.
+    func show(tool art: PenArtData.Art?, spoken: String) { pill.showTool(art, spoken: spoken) }
 }
 
 private final class PhonePill: NSView {
     var onClick: (() -> Void)?
-    private let dot = ThemedView()
+    private let mark = PenGlyphView(height: 15)
     private let label = NSTextField(labelWithString: "")
     private let pen = PenGlyphView(height: 16)
     override var isFlipped: Bool { true }
@@ -128,16 +132,15 @@ private final class PhonePill: NSView {
         wantsLayer = true
         layer?.cornerRadius = 9
         layer?.borderWidth = 1
-        dot.radius = 3
+        mark.show(PenArtData.tablet, spoken: "Phone link")
         label.font = Theme.smallFont
         label.textColor = Theme.ink
-        let row = NSStackView(views: [dot, label, pen])
+        let row = NSStackView(views: [mark, label, pen])
         row.spacing = 6
         row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 9)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6),
             row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor),
             heightAnchor.constraint(equalToConstant: 18)
@@ -147,16 +150,16 @@ private final class PhonePill: NSView {
 
     func show(_ text: String, state: StatusBarView.Phone) {
         label.stringValue = text
-        dot.fill = switch state {
-        case .off: Theme.muted.withAlphaComponent(0.5)
-        case .waiting: Theme.muted
+        mark.tint = switch state {
+        case .off: Theme.muted
         case .connected: Theme.connected
-        case .needsYou: Theme.needsYou
+        case .waiting, .needsYou: Theme.disconnected
         }
         label.textColor = state == .off ? Theme.muted : Theme.ink
         needsDisplay = true
     }
     func showPen(_ brush: Brush?) { pen.show(brush: brush) }
+    func showTool(_ art: PenArtData.Art?, spoken: String) { pen.show(art, spoken: spoken) }
     override func updateLayer() { layer?.borderColor = Theme.hairlineStrong.cgColor }
     override var wantsUpdateLayer: Bool { true }
     override func mouseDown(with event: NSEvent) { onClick?() }

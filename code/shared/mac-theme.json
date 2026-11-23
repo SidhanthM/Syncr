@@ -9,5 +9,8 @@
   "muted":     {"dark": "ff85827a", "light": "ff7d7a72"},
   "thinking":  {"dark": "ffd9a441", "light": "ffb7831f"},
   "connected": {"dark": "ff8fb596", "light": "ff5f8a67"},
-  "needs_you": {"dark": "ffd08a5a", "light": "ffb5683a"}
+  "needs_you": {"dark": "ffd08a5a", "light": "ffb5683a"},
+  "accent":       {"dark": "ffd39999", "light": "ffd39999"},
+  "accent_soft":  {"dark": "33d39999", "light": "29d39999"},
+  "disconnected": {"dark": "ffd9726f", "light": "ffb94a48"}
 }

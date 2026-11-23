@@ -12,4 +12,7 @@ enum ThemeTokens {
     static func thinking(_ dark: Bool) -> UInt32 { dark ? 0xffd9a441 : 0xffb7831f }
     static func connected(_ dark: Bool) -> UInt32 { dark ? 0xff8fb596 : 0xff5f8a67 }
     static func needsYou(_ dark: Bool) -> UInt32 { dark ? 0xffd08a5a : 0xffb5683a }
+    static func accent(_ dark: Bool) -> UInt32 { dark ? 0xffd39999 : 0xffd39999 }
+    static func accentSoft(_ dark: Bool) -> UInt32 { dark ? 0x33d39999 : 0x29d39999 }
+    static func disconnected(_ dark: Bool) -> UInt32 { dark ? 0xffd9726f : 0xffb94a48 }
 }

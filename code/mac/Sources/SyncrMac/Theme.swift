@@ -33,6 +33,11 @@ import AppKit
     static let connected = dynamic(ThemeTokens.connected)
     /// Errors, a pairing code wanted.
     static let needsYou = dynamic(ThemeTokens.needsYou)
+    /// The phone's dusty rose: the chosen tool and the ring around it. A mark, never text.
+    static let accent = dynamic(ThemeTokens.accent)
+    static let accentSoft = dynamic(ThemeTokens.accentSoft)
+    /// The phone link is not connected: the Tablet mark's colour.
+    static let disconnected = dynamic(ThemeTokens.disconnected)
 
     static let font = NSFont.systemFont(ofSize: 12.5)
     static let smallFont = NSFont.systemFont(ofSize: 11.5)
