@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Deepen-link S.4, all optional and ignored by a peer that does not know them: `stroke_ack` `why` (`later|gone|readonly|unplaceable|invalid`; absent with `ok:false` is an older Mac); `target` `vp` and `stroke_rev` `vp` (the Mac's viewport for the revision as [left, top, zoom, unbounded 0 or 1]: opaque to the phone, sent only to a phone that keeps strokes, handed back as it came; write whole numbers with a decimal point so the phone's encoder reproduces them). Each field has a vector with it and one without (`target_no_vp`, `stroke_ack_refused`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it).",
+ "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Deepen-link S.4, all optional and ignored by a peer that does not know them: `stroke_ack` `why` (`later|gone|readonly|unplaceable|invalid`; absent with `ok:false` is an older Mac); `target` `vp` and `stroke_rev` `vp` (the Mac's viewport for the revision as [left, top, zoom, unbounded 0 or 1]: opaque to the phone, sent only to a phone that keeps strokes, handed back as it came; write whole numbers with a decimal point so the phone's encoder reproduces them). Each field has a vector with it and one without (`target_no_vp`, `stroke_ack_refused`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it). Deepen-link C.4: a vector for every message type and optional field: `ptime`, `pointer` (motion, scroll, click, `se`, `ts`), `pointermode`, `pointerstate`, `padmode`, `scroll`, `frame`, `udp`, `target` with rects, `page` and `vp`. `framed_hex` is the phone's writer output (the key order the core's codec reproduces byte for byte); rects, `frame`, `scroll` and `page.h` are written rounded to 0.1, so the values here are whole tenths.",
  "vectors": [
   {
    "name": "hello_v1",
@@ -456,6 +456,355 @@
     "redo": true
    },
    "framed_hex": "0000001c4a7b2274223a22686973746f7279222c227265646f223a747275657d"
+  },
+  {
+   "name": "hello_ptime",
+   "json": {
+    "t": "hello",
+    "v": 1,
+    "device": "Galaxy S23 Ultra",
+    "phone_id": "0123456789abcdef0123456789abcdef",
+    "token": null,
+    "delta": true,
+    "push": true,
+    "keep": true,
+    "ptime": true
+   },
+   "framed_hex": "0000009d4a7b2274223a2268656c6c6f222c2276223a312c22646576696365223a2247616c6178792053323320556c747261222c2270686f6e655f6964223a223031323334353637383961626364656630313233343536373839616263646566222c22746f6b656e223a6e756c6c2c2264656c7461223a747275652c2270757368223a747275652c226b656570223a747275652c227074696d65223a747275657d"
+  },
+  {
+   "name": "welcome_ptime",
+   "json": {
+    "t": "welcome",
+    "v": 1,
+    "mac": "MacBook Air",
+    "mac_id": "fedcba9876543210fedcba9876543210",
+    "epoch": 7,
+    "delta": true,
+    "push": true,
+    "keep": true,
+    "ptime": true
+   },
+   "framed_hex": "000000924a7b2274223a2277656c636f6d65222c2276223a312c226d6163223a224d6163426f6f6b20416972222c226d61635f6964223a226665646362613938373635343332313066656463626139383736353433323130222c2265706f6368223a372c2264656c7461223a747275652c2270757368223a747275652c226b656570223a747275652c227074696d65223a747275657d"
+  },
+  {
+   "name": "hello_all_capabilities",
+   "json": {
+    "t": "hello",
+    "v": 1,
+    "device": "Galaxy S23 Ultra",
+    "phone_id": "0123456789abcdef0123456789abcdef",
+    "token": null,
+    "delta": true,
+    "push": true,
+    "keep": true,
+    "ptime": true,
+    "tools": true
+   },
+   "framed_hex": "000000aa4a7b2274223a2268656c6c6f222c2276223a312c22646576696365223a2247616c6178792053323320556c747261222c2270686f6e655f6964223a223031323334353637383961626364656630313233343536373839616263646566222c22746f6b656e223a6e756c6c2c2264656c7461223a747275652c2270757368223a747275652c226b656570223a747275652c227074696d65223a747275652c22746f6f6c73223a747275657d"
+  },
+  {
+   "name": "welcome_all_capabilities",
+   "json": {
+    "t": "welcome",
+    "v": 1,
+    "mac": "MacBook Air",
+    "mac_id": "fedcba9876543210fedcba9876543210",
+    "epoch": 7,
+    "delta": true,
+    "push": true,
+    "keep": true,
+    "ptime": true,
+    "tools": true
+   },
+   "framed_hex": "0000009f4a7b2274223a2277656c636f6d65222c2276223a312c226d6163223a224d6163426f6f6b20416972222c226d61635f6964223a226665646362613938373635343332313066656463626139383736353433323130222c2265706f6368223a372c2264656c7461223a747275652c2270757368223a747275652c226b656570223a747275652c227074696d65223a747275652c22746f6f6c73223a747275657d"
+  },
+  {
+   "name": "pointer_motion",
+   "json": {
+    "t": "pointer",
+    "v": 1,
+    "seq": 7,
+    "dx": -1.25,
+    "dy": 9.0,
+    "sx": 0.0,
+    "sy": 0.0,
+    "buttons": 0,
+    "click": 0
+   },
+   "framed_hex": "0000005a4a7b2274223a22706f696e746572222c2276223a312c22736571223a372c226478223a2d312e32352c226479223a392e302c227378223a302e302c227379223a302e302c22627574746f6e73223a302c22636c69636b223a307d"
+  },
+  {
+   "name": "pointer_scroll",
+   "json": {
+    "t": "pointer",
+    "v": 1,
+    "seq": 8,
+    "dx": 0.0,
+    "dy": 0.0,
+    "sx": 2.0,
+    "sy": -8.5,
+    "buttons": 0,
+    "click": 0
+   },
+   "framed_hex": "000000594a7b2274223a22706f696e746572222c2276223a312c22736571223a382c226478223a302e302c226479223a302e302c227378223a322e302c227379223a2d382e352c22627574746f6e73223a302c22636c69636b223a307d"
+  },
+  {
+   "name": "pointer_click",
+   "json": {
+    "t": "pointer",
+    "v": 1,
+    "seq": 9,
+    "dx": 0.0,
+    "dy": 0.0,
+    "sx": 0.0,
+    "sy": 0.0,
+    "buttons": 1,
+    "click": 3
+   },
+   "framed_hex": "000000584a7b2274223a22706f696e746572222c2276223a312c22736571223a392c226478223a302e302c226479223a302e302c227378223a302e302c227379223a302e302c22627574746f6e73223a312c22636c69636b223a337d"
+  },
+  {
+   "name": "pointer_scroll_end",
+   "json": {
+    "t": "pointer",
+    "v": 1,
+    "seq": 10,
+    "dx": 0.0,
+    "dy": 0.0,
+    "sx": 0.0,
+    "sy": 0.0,
+    "buttons": 0,
+    "click": 0,
+    "se": true
+   },
+   "framed_hex": "000000634a7b2274223a22706f696e746572222c2276223a312c22736571223a31302c226478223a302e302c226479223a302e302c227378223a302e302c227379223a302e302c22627574746f6e73223a302c22636c69636b223a302c227365223a747275657d"
+  },
+  {
+   "name": "pointer_stamped",
+   "json": {
+    "t": "pointer",
+    "v": 1,
+    "seq": 11,
+    "dx": 2.0,
+    "dy": 0.0,
+    "sx": 0.0,
+    "sy": 0.0,
+    "buttons": 0,
+    "click": 0,
+    "ts": 123456
+   },
+   "framed_hex": "000000654a7b2274223a22706f696e746572222c2276223a312c22736571223a31312c226478223a322e302c226479223a302e302c227378223a302e302c227379223a302e302c22627574746f6e73223a302c22636c69636b223a302c227473223a3132333435367d"
+  },
+  {
+   "name": "pointermode_on",
+   "json": {
+    "t": "pointermode",
+    "v": 1,
+    "on": true
+   },
+   "framed_hex": "000000244a7b2274223a22706f696e7465726d6f6465222c2276223a312c226f6e223a747275657d"
+  },
+  {
+   "name": "pointermode_off",
+   "json": {
+    "t": "pointermode",
+    "v": 1,
+    "on": false
+   },
+   "framed_hex": "000000254a7b2274223a22706f696e7465726d6f6465222c2276223a312c226f6e223a66616c73657d"
+  },
+  {
+   "name": "pointerstate_unapproved",
+   "json": {
+    "t": "pointerstate",
+    "v": 1,
+    "ready": false,
+    "message": "Allow on Mac"
+   },
+   "framed_hex": "000000424a7b2274223a22706f696e7465727374617465222c2276223a312c227265616479223a66616c73652c226d657373616765223a22416c6c6f77206f6e204d6163227d"
+  },
+  {
+   "name": "pointerstate_ready",
+   "json": {
+    "t": "pointerstate",
+    "v": 1,
+    "ready": true,
+    "message": "Ready"
+   },
+   "framed_hex": "0000003a4a7b2274223a22706f696e7465727374617465222c2276223a312c227265616479223a747275652c226d657373616765223a225265616479227d"
+  },
+  {
+   "name": "padmode_edit",
+   "json": {
+    "t": "padmode",
+    "local": true,
+    "pics": true,
+    "aspect": 2.05,
+    "mode": "edit"
+   },
+   "framed_hex": "000000454a7b2274223a227061646d6f6465222c226c6f63616c223a747275652c2270696373223a747275652c22617370656374223a322e30352c226d6f6465223a2265646974227d"
+  },
+  {
+   "name": "padmode_read",
+   "json": {
+    "t": "padmode",
+    "local": false,
+    "pics": true,
+    "aspect": 1.5,
+    "mode": "read"
+   },
+   "framed_hex": "000000454a7b2274223a227061646d6f6465222c226c6f63616c223a66616c73652c2270696373223a747275652c22617370656374223a312e352c226d6f6465223a2272656164227d"
+  },
+  {
+   "name": "scroll",
+   "json": {
+    "t": "scroll",
+    "dx": -12.5,
+    "dy": 400.0,
+    "zoom": 1.25
+   },
+   "framed_hex": "000000314a7b2274223a227363726f6c6c222c226478223a2d31322e352c226479223a3430302e302c227a6f6f6d223a312e32357d"
+  },
+  {
+   "name": "frame",
+   "json": {
+    "t": "frame",
+    "x": 10.0,
+    "y": 20.5,
+    "w": 300.0,
+    "h": 150.0
+   },
+   "framed_hex": "000000344a7b2274223a226672616d65222c2278223a31302e302c2279223a32302e352c2277223a3330302e302c2268223a3135302e307d"
+  },
+  {
+   "name": "udp",
+   "json": {
+    "t": "udp",
+    "port": 50123,
+    "key": "00ff10aabbccdd01"
+   },
+   "framed_hex": "000000324a7b2274223a22756470222c22706f7274223a35303132332c226b6579223a2230306666313061616262636364643031227d"
+  },
+  {
+   "name": "target_rects_vp",
+   "json": {
+    "t": "target",
+    "note": "01JCN0TE000000000000000009",
+    "sheet": "01JCN0TE000000000000000003",
+    "writable": true,
+    "rev": 9,
+    "frame": {
+     "x": 650.5,
+     "y": 0.0,
+     "w": 1300.0,
+     "h": 634.6
+    },
+    "view": {
+     "x": -598.2,
+     "y": 0.0,
+     "w": 3200.0,
+     "h": 2283.5
+    },
+    "page": {
+     "w": 4800,
+     "h": 2283.5
+    },
+    "vp": [
+     -598.2,
+     0.0,
+     1.5,
+     0.0
+    ]
+   },
+   "framed_hex": "0000010a4a7b2274223a22746172676574222c226e6f7465223a2230314a434e305445303030303030303030303030303030303039222c227368656574223a2230314a434e305445303030303030303030303030303030303033222c227772697461626c65223a747275652c22726576223a392c226672616d65223a7b2278223a3635302e352c2279223a302e302c2277223a313330302e302c2268223a3633342e367d2c2276696577223a7b2278223a2d3539382e322c2279223a302e302c2277223a333230302e302c2268223a323238332e357d2c2270616765223a7b2277223a343830302c2268223a323238332e357d2c227670223a5b2d3539382e322c302e302c312e352c302e305d7d"
+  },
+  {
+   "name": "target_rects",
+   "json": {
+    "t": "target",
+    "note": "01JCN0TE000000000000000009",
+    "sheet": "01JCN0TE000000000000000003",
+    "writable": true,
+    "rev": 9,
+    "frame": {
+     "x": 650.5,
+     "y": 0.0,
+     "w": 1300.0,
+     "h": 634.6
+    },
+    "view": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 3200.0,
+     "h": 2000.0
+    },
+    "page": {
+     "w": 4800,
+     "h": 5200.5
+    }
+   },
+   "framed_hex": "000000ed4a7b2274223a22746172676574222c226e6f7465223a2230314a434e305445303030303030303030303030303030303039222c227368656574223a2230314a434e305445303030303030303030303030303030303033222c227772697461626c65223a747275652c22726576223a392c226672616d65223a7b2278223a3635302e352c2279223a302e302c2277223a313330302e302c2268223a3633342e367d2c2276696577223a7b2278223a302e302c2279223a302e302c2277223a333230302e302c2268223a323030302e307d2c2270616765223a7b2277223a343830302c2268223a353230302e357d7d"
+  },
+  {
+   "name": "stroke_ack_readonly",
+   "json": {
+    "t": "stroke_ack",
+    "id": "01JCN0TE000000000000000009",
+    "ok": false,
+    "why": "readonly"
+   },
+   "framed_hex": "000000514a7b2274223a227374726f6b655f61636b222c226964223a2230314a434e305445303030303030303030303030303030303039222c226f6b223a66616c73652c22776879223a22726561646f6e6c79227d"
+  },
+  {
+   "name": "stroke_ack_unplaceable",
+   "json": {
+    "t": "stroke_ack",
+    "id": "01JCN0TE000000000000000009",
+    "ok": false,
+    "why": "unplaceable"
+   },
+   "framed_hex": "000000544a7b2274223a227374726f6b655f61636b222c226964223a2230314a434e305445303030303030303030303030303030303039222c226f6b223a66616c73652c22776879223a22756e706c61636561626c65227d"
+  },
+  {
+   "name": "stroke_ack_invalid",
+   "json": {
+    "t": "stroke_ack",
+    "id": "01JCN0TE000000000000000009",
+    "ok": false,
+    "why": "invalid"
+   },
+   "framed_hex": "000000504a7b2274223a227374726f6b655f61636b222c226964223a2230314a434e305445303030303030303030303030303030303039222c226f6b223a66616c73652c22776879223a22696e76616c6964227d"
+  },
+  {
+   "name": "notes_no_digest",
+   "json": {
+    "t": "notes",
+    "notes": [
+     {
+      "id": "01JCN0TE000000000000000001",
+      "seq": 1,
+      "title": ""
+     },
+     {
+      "id": "01JCN0TE000000000000000002",
+      "seq": 0,
+      "title": "B"
+     }
+    ]
+   },
+   "framed_hex": "000000874a7b2274223a226e6f746573222c226e6f746573223a5b7b226964223a2230314a434e305445303030303030303030303030303030303031222c22736571223a312c227469746c65223a22227d2c7b226964223a2230314a434e305445303030303030303030303030303030303032222c22736571223a302c227469746c65223a2242227d5d7d"
+  },
+  {
+   "name": "want_many",
+   "json": {
+    "t": "want",
+    "ids": [
+     "01JCN0TE000000000000000001",
+     "01JCN0TE000000000000000002"
+    ]
+   },
+   "framed_hex": "0000004f4a7b2274223a2277616e74222c22696473223a5b2230314a434e305445303030303030303030303030303030303031222c2230314a434e305445303030303030303030303030303030303032225d7d"
   }
  ]
 }

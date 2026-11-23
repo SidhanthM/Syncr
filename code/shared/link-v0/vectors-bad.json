@@ -1,0 +1,868 @@
+{
+ "version": 1,
+ "note": "Deepen-link C.2: one case per rule of the bad-input table, run by the core (wire_tests.rs), the phone (WireTest.kt) and the Mac checks against the generated codec. `body` is the text after the 0x4A kind byte; `body_hex` is the whole message in hex (kind byte included); `body_repeat` is prefix + unit x count + suffix. `outcome`: `error` (the connection closes); `ignored` (decoded as nothing, the caller carries on); `absent:<field>` (decoded, and the message written back has no such key anywhere); `skipped:<n>` (decoded, and n list entries were dropped); `json:<text>` (decoded, and the message written back is exactly this text, so defaults and lowercasing show).",
+ "vectors": [
+  {
+   "name": "unknown_type",
+   "rule": "Unknown t: ignored, never an error",
+   "body": "{\"t\":\"future\",\"x\":[1,2,{\"y\":null}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "empty_type",
+   "rule": "Unknown t: ignored, never an error",
+   "body": "{\"t\":\"\"}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "hello_missing_v",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"hello\",\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}",
+   "outcome": "error"
+  },
+  {
+   "name": "hello_no_phone_id",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"token\":null}",
+   "outcome": "error"
+  },
+  {
+   "name": "hello_token_not_string",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":5}",
+   "outcome": "error"
+  },
+  {
+   "name": "welcome_no_epoch",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "welcome_epoch_over_u32",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":4294967296}",
+   "outcome": "error"
+  },
+  {
+   "name": "welcome_epoch_negative",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":-1}",
+   "outcome": "error"
+  },
+  {
+   "name": "welcome_no_mac_id",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"epoch\":7}",
+   "outcome": "error"
+  },
+  {
+   "name": "ping_id_string",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"ping\",\"id\":\"x\",\"at\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "ping_at_huge",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"ping\",\"id\":1,\"at\":99999999999999999999999}",
+   "outcome": "error"
+  },
+  {
+   "name": "ping_id_fraction",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"ping\",\"id\":1.5,\"at\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "ping_id_negative",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"ping\",\"id\":-1,\"at\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "pad_on_null",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"pad\",\"on\":null}",
+   "outcome": "error"
+  },
+  {
+   "name": "denied_no_left",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"denied\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "target_writable_string",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":\"yes\",\"rev\":9}",
+   "outcome": "error"
+  },
+  {
+   "name": "target_no_sheet",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"writable\":true,\"rev\":9}",
+   "outcome": "error"
+  },
+  {
+   "name": "target_no_rev",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true}",
+   "outcome": "error"
+  },
+  {
+   "name": "stroke_ack_no_ok",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"stroke_ack\",\"id\":\"A1\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "stroke_rev_negative",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"stroke_rev\",\"id\":\"A1\",\"rev\":-1}",
+   "outcome": "error"
+  },
+  {
+   "name": "file_no_sha256",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"chunks\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "file_sha256_short",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"00000000000000000000000000000000000000000000000000000000000000\",\"chunks\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "file_error_no_reason",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"file_error\",\"xfer\":1,\"id\":\"A1\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "notes_not_a_list",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"notes\",\"notes\":\"x\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "want_ids_not_a_list",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"want\",\"ids\":\"x\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "no_type",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"x\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "type_not_a_string",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "body_is_a_list",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "[]",
+   "outcome": "error"
+  },
+  {
+   "name": "body_is_null",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "null",
+   "outcome": "error"
+  },
+  {
+   "name": "body_is_a_string",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "\"hello\"",
+   "outcome": "error"
+  },
+  {
+   "name": "body_truncated",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":",
+   "outcome": "error"
+  },
+  {
+   "name": "body_empty",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "",
+   "outcome": "error"
+  },
+  {
+   "name": "body_trailing_data",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"ping\",\"id\":1,\"at\":2} trailing",
+   "outcome": "error"
+  },
+  {
+   "name": "body_leading_zero",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body": "{\"t\":\"ping\",\"id\":01,\"at\":2}",
+   "outcome": "error"
+  },
+  {
+   "name": "body_not_utf8",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body_hex": "4a7bc3287d",
+   "outcome": "error"
+  },
+  {
+   "name": "not_a_control_message",
+   "rule": "A required field of a known message is missing or the wrong type: error",
+   "body_hex": "5001",
+   "outcome": "error"
+  },
+  {
+   "name": "hello_delta_not_a_boolean",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"delta\":\"yes\"}",
+   "outcome": "absent:delta"
+  },
+  {
+   "name": "hello_ptime_a_number",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"ptime\":1}",
+   "outcome": "absent:ptime"
+  },
+  {
+   "name": "welcome_tools_null",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7,\"tools\":null}",
+   "outcome": "absent:tools"
+  },
+  {
+   "name": "notes_digest_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"t\",\"digest\":\"xyz\"}]}",
+   "outcome": "absent:digest"
+  },
+  {
+   "name": "notes_ops_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"t\",\"ops\":\"x\"}]}",
+   "outcome": "absent:ops"
+  },
+  {
+   "name": "notes_trash_not_a_list",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"notes\",\"notes\":[],\"trash\":\"x\"}",
+   "outcome": "absent:trash"
+  },
+  {
+   "name": "want_base_not_an_object",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"want\",\"ids\":[\"A1\"],\"base\":5}",
+   "outcome": "absent:base"
+  },
+  {
+   "name": "want_base_entries_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"want\",\"ids\":[\"A1\"],\"base\":{\"A1\":\"nope\",\"bad id\":{\"x\":\"y\"},\"A2\":{\"x\":5}}}",
+   "outcome": "absent:base"
+  },
+  {
+   "name": "file_heads_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"chunks\":1,\"heads\":{\"x\":5}}",
+   "outcome": "absent:heads"
+  },
+  {
+   "name": "file_heads_over_64_authors",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"chunks\":1,\"heads\":{\"a0\":\"b\",\"a1\":\"b\",\"a2\":\"b\",\"a3\":\"b\",\"a4\":\"b\",\"a5\":\"b\",\"a6\":\"b\",\"a7\":\"b\",\"a8\":\"b\",\"a9\":\"b\",\"a10\":\"b\",\"a11\":\"b\",\"a12\":\"b\",\"a13\":\"b\",\"a14\":\"b\",\"a15\":\"b\",\"a16\":\"b\",\"a17\":\"b\",\"a18\":\"b\",\"a19\":\"b\",\"a20\":\"b\",\"a21\":\"b\",\"a22\":\"b\",\"a23\":\"b\",\"a24\":\"b\",\"a25\":\"b\",\"a26\":\"b\",\"a27\":\"b\",\"a28\":\"b\",\"a29\":\"b\",\"a30\":\"b\",\"a31\":\"b\",\"a32\":\"b\",\"a33\":\"b\",\"a34\":\"b\",\"a35\":\"b\",\"a36\":\"b\",\"a37\":\"b\",\"a38\":\"b\",\"a39\":\"b\",\"a40\":\"b\",\"a41\":\"b\",\"a42\":\"b\",\"a43\":\"b\",\"a44\":\"b\",\"a45\":\"b\",\"a46\":\"b\",\"a47\":\"b\",\"a48\":\"b\",\"a49\":\"b\",\"a50\":\"b\",\"a51\":\"b\",\"a52\":\"b\",\"a53\":\"b\",\"a54\":\"b\",\"a55\":\"b\",\"a56\":\"b\",\"a57\":\"b\",\"a58\":\"b\",\"a59\":\"b\",\"a60\":\"b\",\"a61\":\"b\",\"a62\":\"b\",\"a63\":\"b\",\"a64\":\"b\"}}",
+   "outcome": "absent:heads"
+  },
+  {
+   "name": "have_digest_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"have\",\"id\":\"A1\",\"seq\":1,\"digest\":\"zz\"}",
+   "outcome": "absent:digest"
+  },
+  {
+   "name": "have_ops_negative",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"have\",\"id\":\"A1\",\"seq\":1,\"ops\":-1}",
+   "outcome": "absent:ops"
+  },
+  {
+   "name": "target_vp_three_numbers",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"vp\":[1,2,3]}",
+   "outcome": "absent:vp"
+  },
+  {
+   "name": "target_vp_not_numbers",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"vp\":[1,2,\"x\",0]}",
+   "outcome": "absent:vp"
+  },
+  {
+   "name": "target_frame_zero_width",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"frame\":{\"x\":0,\"y\":0,\"w\":0,\"h\":10}}",
+   "outcome": "absent:frame"
+  },
+  {
+   "name": "target_frame_not_an_object",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"frame\":\"x\"}",
+   "outcome": "absent:frame"
+  },
+  {
+   "name": "target_view_out_of_range",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"view\":{\"x\":100000000,\"y\":0,\"w\":10,\"h\":10}}",
+   "outcome": "absent:view"
+  },
+  {
+   "name": "target_page_height_not_a_number",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"page\":{\"w\":4800,\"h\":\"x\"}}",
+   "outcome": "absent:page"
+  },
+  {
+   "name": "stroke_rev_vp_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"stroke_rev\",\"id\":\"A1\",\"rev\":7,\"vp\":[1,2]}",
+   "outcome": "absent:vp"
+  },
+  {
+   "name": "stroke_ack_why_too_long",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"stroke_ack\",\"id\":\"A1\",\"ok\":false,\"why\":\"xxxxxxxxxxxxxxxxx\"}",
+   "outcome": "absent:why"
+  },
+  {
+   "name": "stroke_ack_why_not_a_string",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"stroke_ack\",\"id\":\"A1\",\"ok\":false,\"why\":5}",
+   "outcome": "absent:why"
+  },
+  {
+   "name": "pointer_ts_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0,\"ts\":\"x\"}",
+   "outcome": "absent:ts"
+  },
+  {
+   "name": "pointer_se_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0,\"se\":\"yes\"}",
+   "outcome": "absent:se"
+  },
+  {
+   "name": "tool_ack_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":1,\"ack\":\"x\"}",
+   "outcome": "absent:ack"
+  },
+  {
+   "name": "path_rev_malformed",
+   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "body": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"view\",\"pts\":[1,2],\"rev\":\"x\",\"phase\":\"move\"}",
+   "outcome": "absent:rev"
+  },
+  {
+   "name": "notes_entries_skipped",
+   "rule": "One malformed entry of notes, want.ids or trash is skipped and counted; the rest stands",
+   "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"x\"},5,{\"id\":\"bad id!\",\"seq\":1}]}",
+   "outcome": "skipped:2"
+  },
+  {
+   "name": "notes_entry_no_seq",
+   "rule": "One malformed entry of notes, want.ids or trash is skipped and counted; the rest stands",
+   "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"title\":\"x\"},{\"id\":\"A2\",\"seq\":1,\"title\":\"y\"}]}",
+   "outcome": "skipped:1"
+  },
+  {
+   "name": "notes_entry_title_over_cap",
+   "rule": "One malformed entry of notes, want.ids or trash is skipped and counted; the rest stands",
+   "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"id\":\"A2\",\"seq\":1,\"title\":\"y\"}]}",
+   "outcome": "skipped:1"
+  },
+  {
+   "name": "want_ids_skipped",
+   "rule": "One malformed entry of notes, want.ids or trash is skipped and counted; the rest stands",
+   "body": "{\"t\":\"want\",\"ids\":[\"A1\",5,\"bad id!\"]}",
+   "outcome": "skipped:2"
+  },
+  {
+   "name": "trash_skipped",
+   "rule": "One malformed entry of notes, want.ids or trash is skipped and counted; the rest stands",
+   "body": "{\"t\":\"notes\",\"notes\":[],\"trash\":[\"A1\",7]}",
+   "outcome": "skipped:1"
+  },
+  {
+   "name": "id_with_a_space",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"stroke_ack\",\"id\":\"a b\",\"ok\":true}",
+   "outcome": "error"
+  },
+  {
+   "name": "id_of_65_characters",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"stroke_ack\",\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ok\":true}",
+   "outcome": "error"
+  },
+  {
+   "name": "id_of_64_characters",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"stroke_ack\",\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ok\":true}",
+   "outcome": "json:{\"t\":\"stroke_ack\",\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ok\":true}"
+  },
+  {
+   "name": "mac_id_with_a_space",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"mac_id\":\"a b\",\"epoch\":7}",
+   "outcome": "error"
+  },
+  {
+   "name": "target_note_with_a_space",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"target\",\"note\":\"a b\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9}",
+   "outcome": "error"
+  },
+  {
+   "name": "file_error_id_empty",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"file_error\",\"xfer\":1,\"id\":\"\",\"reason\":\"x\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "viewing_id_malformed",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"viewing\",\"id\":\"a b\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "phone_id_31_hex",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcde\",\"token\":null}",
+   "outcome": "error"
+  },
+  {
+   "name": "phone_id_not_hex",
+   "rule": "IDs are 1 to 64 of A-Z a-z 0-9 - _; phone_id is 32 hex",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"gggggggggggggggggggggggggggggggg\",\"token\":null}",
+   "outcome": "error"
+  },
+  {
+   "name": "phone_id_uppercase",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789ABCDEF0123456789ABCDEF\",\"token\":null}",
+   "outcome": "json:{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}"
+  },
+  {
+   "name": "file_sha256_uppercase",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"chunks\":1}",
+   "outcome": "json:{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"chunks\":1}"
+  },
+  {
+   "name": "udp_key_uppercase",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"udp\",\"port\":5000,\"key\":\"00FF10AABBCCDD01\"}",
+   "outcome": "json:{\"t\":\"udp\",\"port\":5000,\"key\":\"00ff10aabbccdd01\"}"
+  },
+  {
+   "name": "have_digest_uppercase",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"have\",\"id\":\"A1\",\"seq\":1,\"digest\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\"}",
+   "outcome": "json:{\"t\":\"have\",\"id\":\"A1\",\"seq\":1,\"digest\":\"abababababababababababababababababababababababababababababababab\"}"
+  },
+  {
+   "name": "udp_key_15_characters",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"udp\",\"port\":5000,\"key\":\"00ff10aabbccdd0\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "udp_key_not_hex",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"udp\",\"port\":5000,\"key\":\"XYZ0000000000000\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "hello_device_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}",
+   "outcome": "error"
+  },
+  {
+   "name": "welcome_mac_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}",
+   "outcome": "error"
+  },
+  {
+   "name": "bye_reason_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"bye\",\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "code_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"code\",\"code\":\"11111111111111111\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "paired_token_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"paired\",\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "file_error_reason_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"file_error\",\"xfer\":1,\"id\":\"A1\",\"reason\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointerstate_message_over_cap",
+   "rule": "String caps: device 256, title and reason 1024, code 16, token 128; over the cap is an error for a required field",
+   "body": "{\"t\":\"pointerstate\",\"v\":1,\"ready\":true,\"message\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "bye_no_reason",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "body": "{\"t\":\"bye\"}",
+   "outcome": "json:{\"t\":\"bye\",\"reason\":\"\"}"
+  },
+  {
+   "name": "hello_no_device",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "body": "{\"t\":\"hello\",\"v\":1,\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}",
+   "outcome": "json:{\"t\":\"hello\",\"v\":1,\"device\":\"\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}"
+  },
+  {
+   "name": "welcome_no_v",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "body": "{\"t\":\"welcome\",\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}",
+   "outcome": "json:{\"t\":\"welcome\",\"v\":0,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}"
+  },
+  {
+   "name": "notes_entry_no_title",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1}]}",
+   "outcome": "json:{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"\"}]}"
+  },
+  {
+   "name": "ping_whole_float_exponent",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"ping\",\"id\":1,\"at\":1e3}",
+   "outcome": "json:{\"t\":\"ping\",\"id\":1,\"at\":1000}"
+  },
+  {
+   "name": "ping_whole_float_point_zero",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"ping\",\"id\":2.0,\"at\":3}",
+   "outcome": "json:{\"t\":\"ping\",\"id\":2,\"at\":3}"
+  },
+  {
+   "name": "pointer_at_the_bound",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":2048,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0}",
+   "outcome": "json:{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":2048.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0}"
+  },
+  {
+   "name": "pointer_dx_over_bound",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":2049,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_dx_not_a_number",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":true,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_dx_overflow",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":1e999,\"dy\":0,\"sx\":0,\"sy\":0,\"buttons\":0,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_seq_zero",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":0,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_buttons_2",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":2,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_buttons_over_u32",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":4294967296,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_click_4",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":4}",
+   "outcome": "error"
+  },
+  {
+   "name": "pointer_version_2",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointer\",\"v\":2,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "udp_port_0",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"udp\",\"port\":0,\"key\":\"00ff10aabbccdd01\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "udp_port_65536",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"udp\",\"port\":65536,\"key\":\"00ff10aabbccdd01\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "padmode_aspect_zero",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":0}",
+   "outcome": "error"
+  },
+  {
+   "name": "padmode_aspect_negative",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":-2}",
+   "outcome": "error"
+  },
+  {
+   "name": "padmode_no_mode_is_edit",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}",
+   "outcome": "json:{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2.0,\"mode\":\"edit\"}"
+  },
+  {
+   "name": "frame_zero_width",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"frame\",\"x\":0,\"y\":0,\"w\":0,\"h\":10}",
+   "outcome": "error"
+  },
+  {
+   "name": "frame_over_the_bound",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"frame\",\"x\":10000001,\"y\":0,\"w\":10,\"h\":10}",
+   "outcome": "error"
+  },
+  {
+   "name": "frame_huge_width",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"frame\",\"x\":0,\"y\":0,\"w\":1e9,\"h\":10}",
+   "outcome": "error"
+  },
+  {
+   "name": "scroll_zoom_11",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"scroll\",\"dx\":1,\"dy\":2,\"zoom\":11}",
+   "outcome": "error"
+  },
+  {
+   "name": "scroll_zoom_under_a_tenth",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"scroll\",\"dx\":1,\"dy\":2,\"zoom\":0.05}",
+   "outcome": "error"
+  },
+  {
+   "name": "scroll_dx_over_a_million",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"scroll\",\"dx\":2000000,\"dy\":2,\"zoom\":1}",
+   "outcome": "error"
+  },
+  {
+   "name": "scroll_no_zoom_is_one",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"scroll\",\"dx\":1,\"dy\":2}",
+   "outcome": "json:{\"t\":\"scroll\",\"dx\":1.0,\"dy\":2.0,\"zoom\":1.0}"
+  },
+  {
+   "name": "scroll_rounds_to_a_tenth",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"scroll\",\"dx\":1.26,\"dy\":-2.46,\"zoom\":1.2345}",
+   "outcome": "json:{\"t\":\"scroll\",\"dx\":1.3,\"dy\":-2.5,\"zoom\":1.2345}"
+  },
+  {
+   "name": "pointermode_version_101",
+   "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
+   "body": "{\"t\":\"pointermode\",\"v\":101,\"on\":true}",
+   "outcome": "error"
+  },
+  {
+   "name": "notes_5001_entries",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "{\"t\":\"notes\",\"notes\":[",
+    "unit": "1,",
+    "count": 5000,
+    "suffix": "1]}"
+   },
+   "outcome": "error"
+  },
+  {
+   "name": "notes_5000_entries",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "{\"t\":\"notes\",\"notes\":[",
+    "unit": "1,",
+    "count": 4999,
+    "suffix": "1]}"
+   },
+   "outcome": "skipped:5000"
+  },
+  {
+   "name": "want_5001_ids",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "{\"t\":\"want\",\"ids\":[",
+    "unit": "1,",
+    "count": 5000,
+    "suffix": "1]}"
+   },
+   "outcome": "error"
+  },
+  {
+   "name": "path_4098_numbers",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"canvas\",\"pts\":[",
+    "unit": "1,",
+    "count": 4097,
+    "suffix": "1],\"phase\":\"move\"}"
+   },
+   "outcome": "ignored"
+  },
+  {
+   "name": "path_4096_numbers",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"canvas\",\"pts\":[",
+    "unit": "1,",
+    "count": 4095,
+    "suffix": "1],\"phase\":\"move\"}"
+   },
+   "outcome": "absent:rev"
+  },
+  {
+   "name": "json_nested_9_deep",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body": "{\"t\":\"ping\",\"id\":1,\"at\":2,\"x\":[[[[[[[[1]]]]]]]]}",
+   "outcome": "error"
+  },
+  {
+   "name": "json_nested_8_deep",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body": "{\"t\":\"ping\",\"id\":1,\"at\":2,\"x\":[[[[[[[1]]]]]]]}",
+   "outcome": "json:{\"t\":\"ping\",\"id\":1,\"at\":2}"
+  },
+  {
+   "name": "json_100_levels",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "",
+    "unit": "{\"a\":",
+    "count": 100,
+    "suffix": "1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+   },
+   "outcome": "error"
+  },
+  {
+   "name": "json_5000_brackets",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "",
+    "unit": "[",
+    "count": 5000,
+    "suffix": ""
+   },
+   "outcome": "error"
+  },
+  {
+   "name": "json_20001_values",
+   "rule": "Limits: 5,000 entries per list, 64 authors per heads map, 4,096 path numbers, JSON depth 8 and 20,000 nodes",
+   "body_repeat": {
+    "prefix": "{\"t\":\"pad\",\"on\":true,\"x\":[",
+    "unit": "1,",
+    "count": 20000,
+    "suffix": "1]}"
+   },
+   "outcome": "error"
+  },
+  {
+   "name": "tool_unknown_tool",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"tool\",\"tool\":\"brush\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":1}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "tool_unknown_pen",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"quill\",\"sizes\":{},\"inks\":{},\"n\":1}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "tool_no_n",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{}}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "tool_unknown_entries_dropped",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{\"fountain\":\"large\",\"laser\":\"small\",\"fineliner\":\"huge\"},\"inks\":{\"fountain\":\"named:RED\",\"x\":\"named:RED\",\"ballpoint\":\"rgb:1\"},\"lassoBox\":true,\"n\":4}",
+   "outcome": "json:{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{\"fountain\":\"large\"},\"inks\":{\"fountain\":\"named:RED\"},\"lassoBox\":true,\"n\":4}"
+  },
+  {
+   "name": "path_unknown_kind",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"path\",\"kind\":\"zoom\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"canvas\",\"pts\":[],\"phase\":\"begin\"}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "path_odd_number_of_points",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"canvas\",\"pts\":[1],\"phase\":\"begin\"}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "path_points_not_numbers",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"canvas\",\"pts\":[\"a\",\"b\"],\"phase\":\"begin\"}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "path_unknown_phase",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"canvas\",\"pts\":[],\"phase\":\"later\"}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "history_no_redo",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"history\"}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "history_redo_not_a_boolean",
+   "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
+   "body": "{\"t\":\"history\",\"redo\":\"yes\"}",
+   "outcome": "ignored"
+  }
+ ]
+}
