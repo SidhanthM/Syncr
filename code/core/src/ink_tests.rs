@@ -1210,7 +1210,7 @@ fn samples_that_came_before_the_mac_decided_are_drawn_with_the_stroke() {
         unbounded: false,
     };
     let c = written(90, (0.0, 0.0));
-    // One datagram brings the Begin and two batches: the Mac answers the Begin only after the call returns.
+    // Datagrams bring the Begin and two batches: the Mac answers the Begin only after the call returns.
     let r = InkIn::new(7);
     r.reset(7, 5);
     let frames = [
@@ -1243,9 +1243,12 @@ fn samples_that_came_before_the_mac_decided_are_drawn_with_the_stroke() {
     let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
     let mut d = vec![];
     assert!(write_datagram(&mut d, 5, 0, &refs[..1]));
-    let mut d2 = vec![];
-    write_datagram(&mut d2, 5, 1, &refs[1..]);
-    r.accept_datagram(d2, 0); // held: frame 0 has not come yet
+    // Frames 1 and 2 together are larger than one datagram: each goes in its own, both held until frame 0 comes.
+    for (n, f) in refs[1..].iter().enumerate() {
+        let mut held = vec![];
+        assert!(write_datagram(&mut held, 5, 1 + n as u32, &[f]));
+        assert!(r.accept_datagram(held, 0).is_empty(), "held: frame 0 has not come yet");
+    }
     let ev = r.accept_datagram(d, 0);
     assert_eq!(ev.len(), 3, "{ev:?}");
     assert!(r.wet_take().is_empty(), "not drawn until the Mac says so");
