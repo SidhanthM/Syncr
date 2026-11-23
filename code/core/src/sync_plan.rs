@@ -310,10 +310,23 @@ impl SyncPlan {
             s.seen_seq.insert(n.id.clone(), n.seq);
             candidates.push(n);
         }
-        if candidates.is_empty() && !first {
-            return Vec::new();
+        // A note the peer can be pushed is pushed at once, with no digest to read first: that path is a typist's latency.
+        if !first && s.push {
+            let st = &mut *s;
+            candidates.retain(|n| {
+                let pushable = st.peer_heads.contains_key(&n.id) && self.push_note(st, &n.id);
+                if pushable {
+                    st.announced.remove(&n.id);
+                }
+                !pushable
+            });
         }
-        self.begin_tell(&mut s, candidates, first)
+        if candidates.is_empty() && !first {
+            return self.pump(&mut s);
+        }
+        let mut out = self.begin_tell(&mut s, candidates, first);
+        out.extend(self.pump(&mut s));
+        out
     }
 
     /// The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.

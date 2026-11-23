@@ -575,6 +575,24 @@ fn a_push_of_nothing_sends_nothing() {
 }
 
 #[test]
+fn a_change_the_peer_can_be_pushed_goes_without_reading_a_digest() {
+    for role in ROLES {
+        let p = plan(role, true, true);
+        tell(&p, vec![note("a", 1, Some("D1"))], true, true, 0);
+        let h = heads("x", "5");
+        let started = p.peer_want(vec!["a".into()], Some(HashMap::from([("a".to_string(), h.clone())])), 1);
+        let (first, ..) = export_ticket(&started).expect("export");
+        p.export_done(first, ready(1, Some("D1"), true, Some(h.clone())), 2);
+        p.peer_have("a".into(), 1, Some("D1".into()), 3);
+        // The list names no digest (the phone's never does): a push needs none, so nothing is read and nothing waits.
+        let changed = p.local_notes(vec![note("a", 2, None)], true, false, 4);
+        assert!(!changed.iter().any(|a| matches!(a, SyncAction::ReadDigests { .. })), "{role:?} {changed:?}");
+        let (_, id, base, pushed) = export_ticket(&changed).expect("the push exports at once");
+        assert_eq!((id.as_str(), base, pushed), ("a", Some(h), true));
+    }
+}
+
+#[test]
 fn a_push_is_announced_the_ordinary_way_when_the_peer_refuses_it() {
     for role in ROLES {
         let p = plan(role, true, true);
