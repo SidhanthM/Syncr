@@ -28,9 +28,9 @@ class LinkStableTest {
     private val notes = NotesFixture()
     private val out = FakeOut()
     private val feed = PenFeed()
-    private val keeper = StrokeKeeper()
+    private val delivery = StrokeDelivery.scratch()
     private val ids = AtomicInteger()
-    private val pool = IdPool({ "stroke-${ids.incrementAndGet()}" })
+    private val pool = IdPool({ dev.syncr.core.newId() })
     private val temp: File = Files.createTempDirectory("syncr-stable-").toFile()
     private val statuses = CopyOnWriteArrayList<Pair<Long, SessionStatus>>()
     private val logs = CopyOnWriteArrayList<String>()
@@ -58,7 +58,7 @@ class LinkStableTest {
     ): LinkClient {
         val config = ClientConfig(
             "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { ByteArray(4) }, { logs += it }, transport = transport, ids = pool,
-            staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, keeper = keeper, linkVersion = version,
+            staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery, linkVersion = version,
         )
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
             override fun onStatus(status: SessionStatus) { statuses += System.nanoTime() / 1_000_000 to status; statusHook(status) }
@@ -249,7 +249,7 @@ class LinkStableTest {
         val c = client()
         pair(c)
         c.setPad(true)
-        mac.send(Control.Target("mac-note", "mac-sheet", true, 5))
+        mac.send(Control.Target(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 5))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         assertTrue("the Mac is told strokes are kept", mac.hellos.last().keep)
         // The link goes; strokes drawn meanwhile are not refused.
@@ -298,6 +298,6 @@ class LinkStableTest {
         val c = client(version = 0)
         pair(c)
         assertFalse(mac.hellos.last().keep)
-        assertFalse(keeper.peerKeeps)
+        assertFalse(delivery.peerKeeps)
     }
 }

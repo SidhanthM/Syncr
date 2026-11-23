@@ -17,7 +17,9 @@ import androidx.lifecycle.LifecycleOwner
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
+import dev.syncr.core.CoreException
 import dev.syncr.core.InkColour
+import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
@@ -43,7 +45,7 @@ import dev.syncr.prototype.link.NoteDigest
 import dev.syncr.prototype.link.NoteMeta
 import dev.syncr.prototype.link.NoteSource
 import dev.syncr.prototype.link.PenFeed
-import dev.syncr.prototype.link.StrokeKeeper
+import dev.syncr.prototype.link.StrokeDelivery
 import dev.syncr.prototype.link.PenDiagnostics
 import dev.syncr.prototype.link.radioLine
 import dev.syncr.prototype.link.Phase
@@ -115,8 +117,26 @@ class LinkController private constructor(private val app: Application) {
     private val ids = IdPool(::newId)
     private val out by lazy { CorePreviewOut() }
 
-    /** Pad strokes the Mac has not confirmed yet: they outlive the client, which is remade whenever the app returns to the front. */
-    private val keeper = StrokeKeeper()
+    /**
+     * Finished pad strokes the Mac has not confirmed yet, kept on disk in the app's own folder (never a cache folder: the system may empty
+     * those). They outlive the client, which is remade whenever the app returns to the front, and the app itself.
+     */
+    private val outboxIo = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "syncr-outbox").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    private val delivery = StrokeDelivery(::openOutbox, outboxIo::execute) { Log.i(TAG, it) }
+
+    private fun openOutbox(): StrokeOutbox {
+        val box = try {
+            StrokeOutbox.open(File(app.filesDir, "link/outbox").path)
+        } catch (e: CoreException) {
+            // The app's folder is unusable: keep strokes in memory-backed scratch space so ink is still sent while the app lives (logged; not durable).
+            Log.w(TAG, "outbox folder unusable (${e.javaClass.simpleName}); strokes are kept for this run only")
+            StrokeOutbox.open(java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "outbox-").toString())
+        }
+        val report = box.openReport()
+        Log.i(TAG, "outbox opened strokes=${report.loaded}")
+        for (line in report.damaged) Log.w(TAG, "outbox damaged file: $line")
+        return box
+    }
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     /** For the note canvas (wifi-link-v0 §3.4). */
@@ -422,7 +442,7 @@ class LinkController private constructor(private val app: Application) {
         }
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
-            encodeSamples = ::encodeSamples, log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, keeper = keeper, transport = TunedTcp,
+            encodeSamples = ::encodeSamples, log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp,
         )
         lateinit var self: LinkClient
         val listener = object : ClientListener {
@@ -430,7 +450,7 @@ class LinkController private constructor(private val app: Application) {
                 if (client !== self) return // a client that was stopped
                 if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                 // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
-                if (status.phase != Phase.CONNECTED && !keeper.peerKeeps) { target = StreamTarget(); picture.value = null }
+                if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget(); picture.value = null }
                 ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
                     pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus()) }
                 updateWifiLock()

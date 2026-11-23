@@ -56,14 +56,30 @@ sealed class Control {
         }
     }
 
-    /** Mac: the stroke [id] is in the note ([ok]), or was refused and never will be: the phone lets go of its copy. */
-    data class StrokeAck(val id: String, val ok: Boolean) : Control() {
-        override fun json() = mapOf("t" to "stroke_ack", "id" to id, "ok" to ok)
+    /**
+     * Mac: the stroke [id] is in the note ([ok]), or it is not and [why] says what the phone should do: `later` (send it again, the Mac
+     * could not take it now), or one of `gone`, `readonly`, `unplaceable`, `invalid` (it never will be taken: the phone parks it).
+     * `ok:false` with no [why] is an older Mac: parked as unknown.
+     */
+    data class StrokeAck(val id: String, val ok: Boolean, val why: String? = null) : Control() {
+        override fun json(): Map<String, Any?> {
+            val m = linkedMapOf<String, Any?>("t" to "stroke_ack", "id" to id, "ok" to ok)
+            why?.let { m["why"] = it }
+            return m
+        }
     }
 
-    /** Phone: the stroke [id] about to be sent again was begun at target revision [rev]; the Mac places it with that view. */
-    data class StrokeRev(val id: String, val rev: Long) : Control() {
-        override fun json() = mapOf("t" to "stroke_rev", "id" to id, "rev" to rev)
+    /**
+     * Phone: the stroke [id] about to be sent again was begun at target revision [rev]; the Mac places it with that view. [vp] is the
+     * placement the Mac echoed in its `target` for that revision (left, top, zoom, unbounded as 0 or 1), kept by the phone and given back
+     * as it came, for a Mac that has forgotten the view.
+     */
+    data class StrokeRev(val id: String, val rev: Long, val vp: List<Double>? = null) : Control() {
+        override fun json(): Map<String, Any?> {
+            val m = linkedMapOf<String, Any?>("t" to "stroke_rev", "id" to id, "rev" to rev)
+            vp?.let { m["vp"] = it }
+            return m
+        }
     }
 
     data object PairRequest : Control() {
@@ -166,6 +182,8 @@ sealed class Control {
     data class Target(
         val note: String?, val sheet: String?, val writable: Boolean, val rev: Long,
         val frame: CanvasRect? = null, val view: CanvasRect? = null, val pageHeight: Double? = null,
+        /** The Mac's viewport for [rev] (left, top, zoom, unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`. */
+        val vp: List<Double>? = null,
     ) : Control() {
         override fun json(): Map<String, Any?> {
             if (note == null) return mapOf("t" to "target", "note" to null)
@@ -173,6 +191,7 @@ sealed class Control {
             frame?.let { m["frame"] = rect(it) }
             view?.let { m["view"] = rect(it) }
             pageHeight?.let { m["page"] = mapOf("w" to 4800L, "h" to it) }
+            vp?.let { m["vp"] = it }
             return m
         }
     }
@@ -277,8 +296,8 @@ sealed class Control {
             return when (m.str("t")) {
                 "hello" -> Hello(m.str("device", 256), m.id("phone_id"), m.optStr("token", 128), m.int("v").toInt(), m.flag("delta"), m.flag("push"), m.flag("keep"), m.flag("ptime"), m.flag("tools"))
                 "welcome" -> Welcome(m.int("v").toInt(), m.str("mac", 256), m.id("mac_id"), m.u32("epoch"), m.flag("delta"), m.flag("push"), m.flag("keep"), m.flag("ptime"), m.flag("tools"))
-                "stroke_ack" -> StrokeAck(m.id("id"), m.bool("ok"))
-                "stroke_rev" -> StrokeRev(m.id("id"), m.u32("rev"))
+                "stroke_ack" -> StrokeAck(m.id("id"), m.bool("ok"), m.optStr("why", 16))
+                "stroke_rev" -> StrokeRev(m.id("id"), m.u32("rev"), m.optPlacement("vp"))
                 "pair" -> PairRequest
                 "code" -> Code(m.str("code", 16))
                 "paired" -> Paired(m.str("token", 128))
@@ -313,7 +332,7 @@ sealed class Control {
                     val note = m.optStr("note", 64)
                     if (note == null) Target(null, null, false, 0)
                     else Target(note, m.optStr("sheet", 64), m.bool("writable"), m.u32("rev"),
-                        m.optRect("frame"), m.optRect("view"), m.optMap("page")?.optNum("h"))
+                        m.optRect("frame"), m.optRect("view"), m.optMap("page")?.optNum("h"), m.optPlacement("vp"))
                 }
                 "padmode" -> PadMode(m.bool("local"), m.bool("pics"), m.num("aspect"), m.optStr("mode", 8) == "read")
                 "frame" -> Frame(m.rect())
@@ -422,6 +441,13 @@ sealed class Control {
             is Long -> v.toDouble()
             is Double -> v.takeIf { it.isFinite() }
             else -> null
+        }
+
+        /** A placement echo: four finite numbers, or null when absent or malformed (a placement is a hint, never a reason to refuse a message). */
+        fun optPlacement(key: String): List<Double>? {
+            val v = map[key] as? List<*> ?: return null
+            if (v.size != 4) return null
+            return v.map { (it as? Long)?.toDouble() ?: (it as? Double)?.takeIf { d -> d.isFinite() } ?: return null }
         }
 
         fun optMap(key: String): Fields? = (map[key] as? Map<*, *>)?.let(::Fields)

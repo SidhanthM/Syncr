@@ -2,7 +2,49 @@ package dev.syncr.prototype.link
 
 import dev.syncr.core.Brush
 import dev.syncr.core.CoordinateSpace
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Samples of a stroke that will be committed and found the ring full (deepen-link S.2.2). Written by the pen thread only on the
+ * overflow path, then handed to the link thread once, with the End slot or through [PenFeed.takeOrphans]. Only this path allocates.
+ * Real samples only, in order: once a stroke spills it keeps spilling to its end.
+ */
+class Spill internal constructor(
+    val noteId: String, val sheetId: String, val strokeId: String, val brush: Brush, val space: CoordinateSpace, val revision: Long,
+    val hasTilt: Boolean, val hasOrientation: Boolean,
+    /** False when no slot was free for the stroke's Begin either: the whole stroke is here. */
+    val beganInRing: Boolean,
+    /** The index of the first sample here. */
+    val firstIndex: Int,
+) {
+    var count = 0
+        private set
+    /** The stroke's sample count at pen-up (ring and spill together); set by the pen thread before the hand-over. */
+    var total = 0
+        internal set
+    /** The stroke passed [PenFeed.MAX_SPILL]: nothing more was kept and it is to be cancelled. */
+    var overflowed = false
+        private set
+    var x = FloatArray(INITIAL); private set
+    var y = FloatArray(INITIAL); private set
+    var pressure = FloatArray(INITIAL); private set
+    var tilt = FloatArray(INITIAL); private set
+    var orientation = FloatArray(INITIAL); private set
+    var elapsedMs = IntArray(INITIAL); private set
+
+    internal fun add(px: Float, py: Float, pr: Float, t: Float, o: Float, e: Int) {
+        if (count >= PenFeed.MAX_SPILL) { overflowed = true; return }
+        if (count == x.size) {
+            val n = count * 2
+            x = x.copyOf(n); y = y.copyOf(n); pressure = pressure.copyOf(n); tilt = tilt.copyOf(n); orientation = orientation.copyOf(n); elapsedMs = elapsedMs.copyOf(n)
+        }
+        x[count] = px; y[count] = py; pressure[count] = pr; tilt[count] = t; orientation[count] = o; elapsedMs[count] = e
+        count++
+    }
+
+    private companion object { const val INITIAL = 256 }
+}
 
 /**
  * The pen thread's only contact with the link (wifi-link-v0 §4). A fixed ring of preallocated slots: the pen thread
@@ -35,6 +77,8 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         var eventMs = 0L
         var hoverX = 0f
         var hoverY = 0f
+        /** END only: what the stroke spilled when the ring was full; null when nothing was. */
+        var spill: Spill? = null
         val x = FloatArray(MAX_BATCH)
         val y = FloatArray(MAX_BATCH)
         val pressure = FloatArray(MAX_BATCH)
@@ -63,6 +107,17 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
     private var sampleIndex = 0
     private var startMs = Long.MIN_VALUE
     private var current: Slot? = null
+    private var commitStroke = false
+    private var spill: Spill? = null
+    private var bNote = ""
+    private var bSheet = ""
+    private var bId = ""
+    private var bBrush: Brush? = null
+    private var bSpace = CoordinateSpace.CANVAS
+    private var bRev = 0L
+
+    /** Strokes whose end could not be put in the ring: they finish here, with their spill. */
+    private val orphans = ConcurrentLinkedQueue<Spill>()
 
     /** True when a stroke is open on the pen side. */
     val isOpen: Boolean get() = open
@@ -85,12 +140,26 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
     ): Boolean {
         if (!enabled) return false
         current = null
-        val s = acquire(reserved = true) ?: return false
+        spill = null
+        val s = acquire(reserved = true)
+        if (s == null) {
+            // No slot even for Begin. A stroke that will be committed still has to be kept: it lives in the spill alone.
+            if (!commit) return false
+            spill = Spill(noteId, sheetId, strokeId, brush, space, revision, hasTilt, hasOrientation, beganInRing = false, firstIndex = 0)
+            open = true
+            commitStroke = true
+            this.hasTilt = hasTilt; this.hasOrientation = hasOrientation
+            sampleIndex = 0
+            startMs = Long.MIN_VALUE
+            return true
+        }
         s.kind = Kind.BEGIN
         s.noteId = noteId; s.sheetId = sheetId; s.strokeId = strokeId
         s.brush = brush; s.space = space; s.revision = revision
         s.commit = commit; s.hasTilt = hasTilt; s.hasOrientation = hasOrientation
         open = true
+        commitStroke = commit
+        bNote = noteId; bSheet = sheetId; bId = strokeId; bBrush = brush; bSpace = space; bRev = revision
         this.hasTilt = hasTilt; this.hasOrientation = hasOrientation
         sampleIndex = 0
         startMs = Long.MIN_VALUE
@@ -101,6 +170,14 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
     /** Adds one measured sample ([timeMs] is the event time, monotonic ms). Units are the stroke's coordinate space. */
     fun sample(x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long) {
         if (!open) return
+        if (startMs == Long.MIN_VALUE) startMs = timeMs
+        val sp = spill
+        if (sp != null) {
+            // Spilling: the rest of the stroke goes here, so the order holds.
+            sp.add(x, y, pressure, tilt, orientation, elapsedSince(timeMs))
+            sampleIndex++
+            return
+        }
         var s = current
         if (s != null && s.count == MAX_BATCH) {
             publishCurrent()
@@ -109,9 +186,16 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         if (s == null) {
             s = acquire(reserved = false)
             if (s == null) {
-                // Counted by index only: the next published batch carries a first_index that skips this one.
                 sampleIndex++
-                dropped.incrementAndGet()
+                if (commitStroke) {
+                    // The only path that allocates: a stroke to be committed never loses a sample to a full ring.
+                    val fresh = Spill(bNote, bSheet, bId, bBrush!!, bSpace, bRev, hasTilt, hasOrientation, beganInRing = true, firstIndex = sampleIndex - 1)
+                    fresh.add(x, y, pressure, tilt, orientation, elapsedSince(timeMs))
+                    spill = fresh
+                } else {
+                    // Counted by index only: the next published batch carries a first_index that skips this one.
+                    dropped.incrementAndGet()
+                }
                 return
             }
             s.kind = Kind.SAMPLES
@@ -119,15 +203,16 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
             s.count = 0
             current = s
         }
-        if (startMs == Long.MIN_VALUE) startMs = timeMs
         val n = s.count
         s.x[n] = x; s.y[n] = y; s.pressure[n] = pressure
         s.tilt[n] = tilt; s.orientation[n] = orientation
-        s.elapsedMs[n] = (timeMs - startMs).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        s.elapsedMs[n] = elapsedSince(timeMs)
         s.eventMs = timeMs
         s.count = n + 1
         sampleIndex++
     }
+
+    private fun elapsedSince(timeMs: Long): Int = (timeMs - startMs).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
     /** End of one input batch: everything added since the last call goes out as one frame. */
     fun flush() {
@@ -146,9 +231,29 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         if (!open) return
         flush()
         open = false
-        val s = acquire(reserved = true) ?: return
+        var sp = spill
+        spill = null
+        sp?.total = sampleIndex
+        if (sp != null && !sp.beganInRing) {
+            // The ring never saw this stroke's Begin: it is finished from the spill alone.
+            orphans.add(sp)
+            wake?.run()
+            return
+        }
+        val s = acquire(reserved = true)
+        if (s == null) {
+            // No slot for End. A stroke to be committed still ends: the link thread finishes it from here.
+            if (commitStroke) {
+                if (sp == null) sp = Spill(bNote, bSheet, bId, bBrush!!, bSpace, bRev, hasTilt, hasOrientation, beganInRing = true, firstIndex = sampleIndex)
+                sp.total = sampleIndex
+                orphans.add(sp)
+                wake?.run()
+            }
+            return
+        }
         s.kind = Kind.END
         s.total = sampleIndex
+        s.spill = sp
         publish()
     }
 
@@ -156,6 +261,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
     fun cancel() {
         if (!open) return
         current = null
+        spill = null
         open = false
         val s = acquire(reserved = true) ?: return
         s.kind = Kind.CANCEL
@@ -184,8 +290,20 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         }
     }
 
+    /**
+     * Link thread: the strokes that ended with no ring slot for End. Call it before [drain]: everything such a stroke put in the ring
+     * was published before it was queued here, so that drain sees all of it.
+     */
+    fun takeOrphans(): List<Spill> {
+        if (orphans.isEmpty()) return emptyList()
+        val out = ArrayList<Spill>()
+        while (true) out += orphans.poll() ?: break
+        return out
+    }
+
     /** Link thread: forgets everything still queued (a reconnect). The pen side's open stroke is unaffected. */
     fun discard() {
+        orphans.clear()
         head.set(tail.get())
     }
 
@@ -194,5 +312,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         const val MAX_BATCH = 64
         const val CAPACITY = 128
         const val RESERVED = 8
+        /** The most samples one stroke may spill (S.2.2); past it the stroke is cancelled and logged. */
+        const val MAX_SPILL = 500_000
     }
 }

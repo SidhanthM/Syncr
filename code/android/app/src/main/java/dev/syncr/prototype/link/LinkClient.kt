@@ -77,8 +77,8 @@ class ClientConfig(
     /** The status shown to the owner changes at most this often. */
     val statusGapMs: Long = 1_000,
     val backoff: Backoff = Backoff(),
-    /** Pad strokes kept until the Mac confirms them; the app shares one across the clients that come and go with the foreground. */
-    val keeper: StrokeKeeper = StrokeKeeper(),
+    /** Finished pad strokes kept (on disk) until the Mac confirms them; the app shares one across the clients that come and go with the foreground. */
+    val delivery: StrokeDelivery = StrokeDelivery.scratch(),
     /** Stroke IDs for the pen side, topped up on the link thread. */
     val ids: IdPool? = null,
     /** Read on the link worker, never the pen thread. */
@@ -189,7 +189,7 @@ class LinkClient(
 
     private val latency = LatencyLog(cfg.latencyContext) { cfg.log(it) }
     private var lastStatusLine: String? = null
-    private val pump = FeedPump(cfg.feed, cfg.out, cfg.clock, cfg.encodeSamples, cfg.log, cfg.keeper)
+    private val pump = FeedPump(cfg.feed, cfg.out, cfg.clock, cfg.encodeSamples, cfg.log, cfg.delivery)
     private val wake = Runnable { thread?.let { LockSupport.unpark(it) } }
 
     val latencyLog: LatencyLog get() = latency
@@ -200,16 +200,16 @@ class LinkClient(
     val feed: PenFeed get() = cfg.feed
 
     /** Pad strokes sent and not yet confirmed by the Mac, for the probe. */
-    val keptStrokes: Int get() = cfg.keeper.size
+    val keptStrokes: Int get() = cfg.delivery.waiting
 
     /** The Mac confirms strokes, so a drop does not lose the pad's ink and the app may keep its pad target through one. */
-    val resumable: Boolean get() = cfg.keeper.peerKeeps
+    val resumable: Boolean get() = cfg.delivery.peerKeeps
 
     fun start() {
         if (running) return
         running = true
         // After a foreground that ended, a stroke drawn while this client finds the Mac again is kept like any other.
-        cfg.feed.enabled = cfg.keeper.peerKeeps
+        cfg.feed.enabled = cfg.delivery.peerKeeps
         cfg.feed.wake = wake
         // The pen's frames leave on this thread: it must not wait behind sync or UI work for a core.
         thread = Thread(::run, "syncr-link").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
@@ -454,7 +454,7 @@ class LinkClient(
         while (running && chosen.get() == null && !kicked) {
             drainInbox()
             gate.tick()
-            if (cfg.keeper.peerKeeps) { cfg.ids?.topUp(); pump.pump() }
+            if (cfg.delivery.peerKeeps) { cfg.ids?.topUp(); pump.pump() }
             val left = until - System.nanoTime()
             if (left <= 0) return
             LockSupport.parkNanos(minOf(left, 100_000_000L))
@@ -596,7 +596,7 @@ class LinkClient(
             // After stop() the ring and the core's queue may already belong to the next client: leave them alone.
             val owner = cfg.feed.wake === wake
             // A Mac that confirms strokes lets the pad go on collecting them while the link is made again.
-            if (owner) cfg.feed.enabled = running && cfg.keeper.peerKeeps
+            if (owner) cfg.feed.enabled = running && cfg.delivery.peerKeeps
             connId++
             closeSocket()
             datagrams?.let { cfg.log("second path closed datagrams=${it.sent}"); it.close() }
@@ -619,7 +619,7 @@ class LinkClient(
         cfg.log(
             "disconnect cause=$why since-inbound=${now - lastInbound}ms up=${now - connectedAt}ms " +
                 "queued=control/${scheduler.queuedControl()} preview/${cfg.out.queuedPreviewBytes()}B file/${scheduler.queuedFileChunks()}chunks " +
-                "kept-strokes=${cfg.keeper.size} ${cfg.latencyContext()}",
+                "kept-strokes=${cfg.delivery.counts().waiting} refused=${cfg.delivery.counts().refused} ${cfg.latencyContext()}",
         )
     }
 

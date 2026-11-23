@@ -135,6 +135,8 @@ data class CanvasRect(val x: Double, val y: Double, val w: Double, val h: Double
 data class StreamTarget(
     val noteId: String? = null, val sheetId: String? = null, val writable: Boolean = false, val rev: Long = 0,
     val frame: CanvasRect? = null, val view: CanvasRect? = null, val pageHeight: Double? = null,
+    /** The Mac's viewport for [rev] as it echoed it (left, top, zoom, unbounded as 0 or 1); kept with each stroke begun at that revision. */
+    val vp: List<Double>? = null,
 ) {
     /** Stream draws only into a writable note with a sheet. */
     val usable get() = noteId != null && sheetId != null && writable

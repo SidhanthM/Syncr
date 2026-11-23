@@ -113,11 +113,12 @@ class LinkSession(
             is Control.File -> if (phase == Phase.CONNECTED) sync.receiver.onFile(c)
             is Control.FileEnd -> if (phase == Phase.CONNECTED) sync.receiver.onFileEnd(c.xfer)
             is Control.FileError -> if (phase == Phase.CONNECTED) sync.onFileError(c.xfer, c.id, c.reason)
-            is Control.StrokeAck -> if (phase == Phase.CONNECTED) pump.onAck(c.id, c.ok)
+            is Control.StrokeAck -> if (phase == Phase.CONNECTED) pump.onAck(c.id, c.ok, c.why)
             is Control.StrokeRev -> Unit
             is Control.Target -> if (phase == Phase.CONNECTED) {
                 if (padOn) c.frame?.let { padFrame = it }
-                events.target(StreamTarget(c.note, c.sheet, c.writable, c.rev, c.frame, c.view, c.pageHeight))
+                c.vp?.let { pump.notePlacement(c.rev, it) }
+                events.target(StreamTarget(c.note, c.sheet, c.writable, c.rev, c.frame, c.view, c.pageHeight, c.vp))
             }
             is Control.Udp -> if (phase == Phase.CONNECTED && version >= 1) {
                 events.datagrams(c.port, java.lang.Long.parseUnsignedLong(c.key, 16))
