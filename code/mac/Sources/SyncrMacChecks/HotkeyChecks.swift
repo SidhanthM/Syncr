@@ -13,7 +13,7 @@ import AppKit
     var defaults: Set<KeyBinding> = []
     for command in HotkeyStore.commands {
         if let binding = store.binding(for: command) {
-            try check(binding.validationError == nil, "valid default for \(command.title)")
+            try check(binding.validationError(for: command) == nil, "valid default for \(command.title)")
             try check(defaults.insert(binding).inserted, "unique defaults")
         }
     }
@@ -42,6 +42,21 @@ import AppKit
     for binding in [KeyBinding("a", []), KeyBinding("m", .shift), KeyBinding("\t", []), KeyBinding("\u{1b}", .control), KeyBinding("q"), KeyBinding("c"), KeyBinding("m"), KeyBinding(" "), KeyBinding("4", [.command, .shift])] {
         try check(binding.validationError != nil, "reserved/typing key rejected: \(binding.display)")
     }
+    // The pad's tool commands (tablet-tools-v1 B.3): bare letters by default, accepted for these five only, rebindable, never in a menu.
+    let tools: [(AppCommand, String)] = [(.toolPen, "p"), (.toolHighlighter, "h"), (.toolEraser, "e"), (.toolLasso, "l"), (.toolTyping, "t")]
+    for (command, key) in tools {
+        try check(store.binding(for: command) == KeyBinding(key, []) && command.padTool != nil, "\(command.title) defaults to bare \(key.uppercased())")
+        try check(KeyBinding(key, []).validationError != nil && KeyBinding(key, []).validationError(for: command) == nil, "a bare \(key) is valid for \(command.title) only")
+        try check(KeyBinding(key, []).validationError(for: .newNote) != nil, "a bare \(key) is refused for another command")
+    }
+    try check(KeyBinding("\r", []).validationError(for: .toolPen) != nil && KeyBinding("\u{1b}", []).validationError(for: .toolPen) != nil && KeyBinding(" ", []).validationError(for: .toolPen) != nil, "no bare Return, Escape or Space even for a tool")
+    try store.set(KeyBinding("1", []), for: .toolPen)
+    try check(HotkeyStore(url: url).binding(for: .toolPen) == KeyBinding("1", []), "a rebound tool key survives restart")
+    try store.set(KeyBinding("p", .option), for: .toolPen)
+    try check(HotkeyStore(url: url).binding(for: .toolPen)?.compact == "⌥P", "a tool rebound to a modified key")
+    try expectError({ try store.set(KeyBinding("h", []), for: .toolEraser) }, "a tool key already taken is refused")
+    try store.reset(.toolPen); try store.reset(.toolEraser)
+    try check(store.binding(for: .toolPen) == KeyBinding("p", []), "tool key reset to its default")
     try check(KeyBinding("m", [.control, .shift, .capsLock, .function]) == custom, "irrelevant event flags ignored")
     try check(KeyBinding.defaultBinding(for: .zoomIn) == KeyBinding("=", [.command, .shift]), "zoom plus has explicit shift")
     try check(KeyBinding(KeyBinding.function(2), []).keycap == "F2", "function keys displayed")

@@ -89,7 +89,9 @@ import UniformTypeIdentifiers
             let handled = MainActor.assumeIsolated {
                 guard let self, event.window === self.window, self.window.isKeyWindow,
                       self.window.attachedSheet == nil,
-                      let command = self.hotkeys.command(for: event), self.workspace.availableCommands().contains(command) else { return false }
+                      let command = self.hotkeys.command(for: event) else { return false }
+                if command.padTool != nil { return self.padToolKey(command, event) }
+                guard self.workspace.availableCommands().contains(command) else { return false }
                 if !event.isARepeat || [.zoomIn, .zoomOut].contains(command) { self.run(command) }
                 return true
             }
@@ -106,6 +108,13 @@ import UniformTypeIdentifiers
             let link = LinkController(model: model, workspace: workspace, live: live)
             self.link = link
             link.onStatus = { [weak self] in self?.linkChanged() }
+            detail.padBar.attach(link.tools)
+            detail.padBar.bindings = { [weak self] in self?.hotkeys.binding(for: $0) }
+            detail.padBar.onUndo = { [weak self] in self?.padHistory(redo: false) }
+            detail.padBar.onRedo = { [weak self] in self?.padHistory(redo: true) }
+            detail.padBar.onMore = { [weak self] in self?.padMoreMenu(at: $0) }
+            link.tools.onChange = { [weak self] in self?.toolsChanged() }
+            link.onPadHistory = { [weak self] in self?.padHistory(redo: $0) }
             link.onPairing = { [weak self] in self?.detail.showPairing($0); self?.pairWindow?.pairingChanged($0) }
             link.onPaired = { [weak self] in self?.pairWindow?.phonePaired($0) }
         }
@@ -244,10 +253,90 @@ import UniformTypeIdentifiers
         case .failed: ("Phone link could not listen", .needsYou)
         }
         statusBar.show(phone: text, state: state)
-        statusBar.show(brush: link.padOn ? link.penBrush : nil)
-        let colour: NSColor = switch state { case .connected: Theme.connected; case .needsYou: Theme.needsYou; default: Theme.muted }
+        showPadTool()
+        detail.padBar.setShown(link.toolsOn, reducedMotion: AppPreferences.shared.reducedMotion)
+        link.log("link: padbar shown=\(link.toolsOn)")
+        if link.toolsOn { refreshPadHistory() }
+        let colour: NSColor = switch state { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
         ribbon.showPhone(colour: colour, tip: link.statusText)
         sidebar.update(workspace.sidebar, active: workspace.active, live: link.liveNote)
+    }
+
+    // MARK: Pad tool bar (tablet-tools-v1 B)
+
+    /// A key that is bound to a pad tool. A bare key acts only while the bar is showing and no text is being edited; a key the user
+    /// rebound to a modified chord works always. Returns whether the key was taken.
+    private func padToolKey(_ command: AppCommand, _ event: NSEvent) -> Bool {
+        guard let link, let tool = command.padTool else { return false }
+        let bare = hotkeys.binding(for: command)?.modifiers == 0
+        if bare && (!link.toolsOn || isEditingText) { return false }
+        if !event.isARepeat { link.tools.choose(tool) }
+        return true
+    }
+
+    /// A field editor or a text view that takes typing holds the first responder.
+    private var isEditingText: Bool { (window.firstResponder as? NSTextView)?.isEditable == true }
+
+    private func toolsChanged() {
+        detail.padBar.refresh()
+        showPadTool()
+    }
+
+    private func showPadTool() {
+        guard let link else { return }
+        if link.toolsOn {
+            let state = link.tools.state
+            statusBar.show(tool: PadToolBarView.art(for: state.tool, pen: state.pen), spoken: "Tool: \(state.tool.title)")
+        } else {
+            statusBar.show(brush: link.padOn ? link.penBrush : nil)
+        }
+    }
+
+    /// The pad's Undo or Redo, or the bar's: one step on the note the pad is writing into.
+    private func padHistory(redo: Bool) {
+        guard let id = workspace.active, workspace.activeIsWritable, !reading else { return }
+        detail.flushText(); notebook.document(note: id).history(redo: redo)
+        refreshPadHistory()
+    }
+
+    private var historyProbe: DispatchWorkItem?
+    /// Dims the bar's Undo and Redo when the note has nothing to take back or put back (read off the main thread, settled a moment).
+    private func refreshPadHistory() {
+        historyProbe?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.link?.toolsOn == true, let id = self.workspace.active else { return }
+                self.model.readNote(id: id, work: { note in
+                    let s = try note.snapshot()
+                    return (s.undoTarget != nil, s.redoTarget != nil)
+                }, completion: { [weak self] result in
+                    guard let self, case .success(let (undo, redo)) = result else { return }
+                    self.detail.padBar.canUndo = undo; self.detail.padBar.canRedo = redo
+                })
+            }
+        }
+        historyProbe = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    /// The pad's own switches, as the phone's pad bar has them. Only the phone can change these today, so they are shown, not
+    /// offered: Trackpad or Pen, Read or Edit, and whether the pad maps onto the pen frame or the whole view.
+    private func padMoreMenu(at view: NSView) {
+        guard let link else { return }
+        let menu = NSMenu()
+        func line(_ title: String) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        line("Pad: " + (link.trackpadOn ? "Trackpad" : "Pen"))
+        if let mode = link.padMode {
+            line("Mode: " + (mode.read ? "Read" : "Edit"))
+            line("View: " + (mode.local ? "Local (pen frame)" : "Whole view"))
+        }
+        menu.addItem(.separator())
+        line("Change these on the phone")
+        menu.popUp(positioning: nil, at: NSPoint(x: view.bounds.width + 6, y: 0), in: view)
     }
 
     /// The phone's controls, from the ribbon or the status bar's pill.
@@ -463,6 +552,7 @@ import UniformTypeIdentifiers
         case .phoneLink: link?.setEnabled(!(link?.enabled ?? true))
         case .followPhone: link?.setFollow(!(link?.follow ?? true))
         case .forgetPhone: pickPhone()
+        case .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: if let tool = command.padTool { link?.tools.choose(tool) }
         case .importExport: importNote()
         case .exportCopy: exportCopy()
         case .chooseFolder: chooseFolder()

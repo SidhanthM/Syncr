@@ -1,0 +1,167 @@
+import Foundation
+import SyncrCore
+
+// The tool state the pad and the Mac share (tablet-tools-v1 B.6). One model: the bar, the hotkeys, the status bar's pen pill and
+// the ink-editing parts read it. It is updated from `tool` messages and from the bar, and tells its owner about local changes only
+// (`onLocalChange`), so a received message is never echoed. No UI and no sockets.
+
+enum PadTool: String, CaseIterable, Sendable {
+    case pen, highlighter, eraser, lasso, typing
+    var title: String {
+        switch self {
+        case .pen: "Pen"
+        case .highlighter: "Highlighter"
+        case .eraser: "Eraser"
+        case .lasso: "Lasso"
+        case .typing: "Type"
+        }
+    }
+}
+
+enum PadPen: String, CaseIterable, Sendable {
+    case fountain, ballpoint, fineliner
+    var title: String { rawValue.capitalized }
+    var look: PenLook {
+        switch self { case .fountain: .fountain; case .ballpoint: .ballpoint; case .fineliner: .fineliner }
+    }
+}
+
+/// The four tools that draw, each with its own ink and size (as the phone's `InkTool`).
+enum PadInkTool: String, CaseIterable, Sendable {
+    case fountain, ballpoint, fineliner, highlighter
+}
+
+/// An ink: one of the five named colours, or an OKLCH colour exactly as it was chosen.
+enum PadInk: Equatable, Sendable {
+    case named(InkColour)
+    case custom(Oklch)
+
+    /// The phone's text for an ink: `named:INK` or `oklch:l,c,h`.
+    var text: String {
+        switch self {
+        case .named(let c): "named:" + Self.name(c)
+        case .custom(let o): "oklch:\(Self.number(o.l)),\(Self.number(o.c)),\(Self.number(o.h))"
+        }
+    }
+
+    init?(text: String) {
+        let parts = text.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        switch parts[0] {
+        case "named":
+            guard let c = InkColour.allNamed.first(where: { Self.name($0) == parts[1] }) else { return nil }
+            self = .named(c)
+        case "oklch":
+            let v = parts[1].split(separator: ",", omittingEmptySubsequences: false).compactMap { Float($0) }
+            guard v.count == 3, v.allSatisfy(\.isFinite), (0...1).contains(v[0]), (0...0.37).contains(v[1]), (0...360).contains(v[2]) else { return nil }
+            self = .custom(Oklch(l: v[0], c: v[1], h: v[2]))
+        default: return nil
+        }
+    }
+
+    static func name(_ c: InkColour) -> String {
+        switch c { case .ink: "INK"; case .red: "RED"; case .green: "GREEN"; case .blue: "BLUE"; case .orange: "ORANGE" }
+    }
+    /// Kotlin's `Float.toString` for the values an OKLCH ink holds: shortest text that reads back as the same float.
+    private static func number(_ v: Float) -> String { "\(v)" }
+}
+
+extension InkColour {
+    static let allNamed: [InkColour] = [.ink, .red, .green, .blue, .orange]
+}
+
+struct PadToolState: Equatable, Sendable {
+    var tool: PadTool = .pen
+    var pen: PadPen = .fountain
+    var sizes: [PadInkTool: BrushSize] = [:]
+    var inks: [PadInkTool: PadInk] = [:]
+    /// Lasso by dragging a box (true) or by drawing a path around things (false).
+    var lassoBox = false
+
+    var inkTool: PadInkTool {
+        tool == .highlighter ? .highlighter : PadInkTool(rawValue: pen.rawValue) ?? .fountain
+    }
+    func size(_ t: PadInkTool) -> BrushSize { sizes[t] ?? .medium }
+    func ink(_ t: PadInkTool) -> PadInk { inks[t] ?? .named(t == .highlighter ? .orange : .ink) }
+    /// What the pen writes with now (the highlighter's while it is the tool; the pen's otherwise, even under another tool).
+    var brush: Brush { brush(for: inkTool) }
+    func brush(for t: PadInkTool) -> Brush {
+        let family: BrushFamily = t == .highlighter ? .highlighter : .pen
+        let look: PenLook? = t == .highlighter || t == .fountain ? nil : (t == .ballpoint ? .ballpoint : .fineliner)
+        switch ink(t) {
+        case .named(let c): return Brush(family: family, size: size(t), colour: c, look: look, customInk: nil, feel: nil)
+        case .custom(let o): return Brush(family: family, size: size(t), colour: .ink, look: look, customInk: o, feel: nil)
+        }
+    }
+}
+
+@MainActor final class PadTools {
+    private(set) var state = PadToolState()
+    /// Custom inks chosen on this Mac, newest first (the phone does not send its recents).
+    private(set) var recentInks: [Oklch] = []
+    static let maxRecentInks = 8
+    /// Rises by one per local change; sent as `n`.
+    private var sent: UInt32 = 0
+    /// The newest `n` taken from the peer; a message not above it is dropped. Reset when a phone connects.
+    private var taken: UInt32 = 0
+    /// Something changed, from either side: redraw.
+    var onChange: (() -> Void)?
+    /// The user changed it here: send this message.
+    var onLocalChange: ((PadToolMessage) -> Void)?
+
+    var tool: PadTool { state.tool }
+
+    func newPeer() { taken = 0 }
+
+    /// A `tool` message from the phone. False when it was stale.
+    @discardableResult func adopt(_ m: PadToolMessage) -> Bool {
+        guard m.n > taken else { return false }
+        taken = m.n
+        var next = state
+        next.tool = PadTool(rawValue: m.tool) ?? next.tool
+        next.pen = PadPen(rawValue: m.pen) ?? next.pen
+        for t in PadInkTool.allCases {
+            if let s = m.sizes[t.rawValue] { next.sizes[t] = Self.size(s) }
+            if let i = m.inks[t.rawValue].flatMap(PadInk.init(text:)) { next.inks[t] = i }
+        }
+        next.lassoBox = m.lassoBox
+        guard next != state else { return true }
+        state = next
+        onChange?()
+        return true
+    }
+
+    var message: PadToolMessage {
+        var sizes: [String: String] = [:], inks: [String: String] = [:]
+        for t in PadInkTool.allCases { sizes[t.rawValue] = Self.sizeName(state.size(t)); inks[t.rawValue] = state.ink(t).text }
+        return PadToolMessage(tool: state.tool.rawValue, pen: state.pen.rawValue, sizes: sizes, inks: inks, lassoBox: state.lassoBox, n: sent)
+    }
+
+    // MARK: Local changes (each sends once)
+
+    func choose(_ tool: PadTool) { change { $0.tool = tool } }
+    func choose(pen: PadPen) { change { $0.pen = pen; $0.tool = .pen } }
+    func set(size: BrushSize) { change { $0.sizes[$0.inkTool] = size } }
+    func set(ink: PadInk) {
+        change { $0.inks[$0.inkTool] = ink }
+        if case .custom(let o) = ink { recentInks = Array(([o] + recentInks.filter { $0 != o }).prefix(Self.maxRecentInks)) }
+    }
+    func set(lassoBox: Bool) { change { $0.lassoBox = lassoBox; $0.tool = .lasso } }
+
+    private func change(_ edit: (inout PadToolState) -> Void) {
+        var next = state
+        edit(&next)
+        guard next != state else { return }
+        state = next
+        sent &+= 1
+        onChange?()
+        onLocalChange?(message)
+    }
+
+    static func size(_ name: String) -> BrushSize {
+        switch name { case "small": .small; case "large": .large; default: .medium }
+    }
+    static func sizeName(_ s: BrushSize) -> String {
+        switch s { case .small: "small"; case .medium: "medium"; case .large: "large" }
+    }
+}

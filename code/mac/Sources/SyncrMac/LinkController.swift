@@ -130,6 +130,9 @@ final class LinkBridge: LinkSessionHost, @unchecked Sendable {
     func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) { main { $0.phonePadMode(local: local, pics: pics, aspect: aspect, read: read) } }
     func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) { main { $0.phoneScroll(dx: dx, dy: dy, zoom: zoom) } }
     func sessionFrame(_ session: LinkSession, rect: CGRect) { main { $0.phoneFrame(rect) } }
+    func sessionTool(_ session: LinkSession, _ message: PadToolMessage) { main { $0.tools.adopt(message) } }
+    func sessionPath(_ session: LinkSession, _ path: PadPath) { main { $0.phonePath(path) } }
+    func sessionHistory(_ session: LinkSession, redo: Bool) { main { $0.phoneHistory(redo: redo) } }
     func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) {
         main { $0.pointerMode(session, version: version, on: on) }
     }
@@ -187,6 +190,17 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private(set) var pairingCode: (phone: String, code: String)?
     private(set) var viewing: String?
     private(set) var padOn = false
+    /// The tool state shared with the phone (tablet-tools-v1): the bar, the hotkeys, the status bar and ink editing read it.
+    let tools = PadTools()
+    /// Every `path` the phone sends while its pad is on and the tool is Eraser, Lasso or Typing (the pad's pen, not ink), in order.
+    /// Ink editing sets this.
+    var onPadPath: ((PadPath) -> Void)?
+    /// The pad's Undo (`redo` false) or Redo. Ink editing sets this.
+    var onPadHistory: ((_ redo: Bool) -> Void)?
+    /// The phone has Trackpad control of the Mac right now (else the pad is the pen).
+    var trackpadOn: Bool { remotePointer.isOn }
+    /// The pad is on and both sides said `tools`: the Mac shows the phone's tool bar and listens for paths and history.
+    var toolsOn: Bool { padOn && registry.sessions.contains { $0.peerTools } }
     /// The pen the phone last began a stroke with (look and ink); nil until it has written something this session.
     private(set) var penBrush: Brush?
     /// What the pad asked for with `padmode`; nil until it does (an older phone never does, and gets no pad additions).
@@ -253,6 +267,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         store = PairedPhoneStore(folder: model.folder.appendingPathComponent(".mac", isDirectory: true))
         if model.readState(LinkSettings.fileName) == nil { saveSettings() }  // this Mac's ID is generated once and kept
         bridge.controller = self
+        tools.onLocalChange = { [weak self] in self?.sendTools($0) }
         pointDisconnectLog()
         publisher.current = { [unowned self] in desiredTarget() }
         publisher.send = { [unowned self] in sendTarget($0) }
@@ -463,6 +478,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         lastPhoneId = id
         penBrush = lastPenBrush
         live.mirrorEnabled = true
+        tools.newPeer()
         clearPad()
         log("link: connected phone=\"\(session.phoneName)\" id=\(id) epoch=\(session.config.epoch)")
         publisher.reset()
@@ -679,6 +695,19 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     // MARK: Tablet Stream
+
+    fileprivate func phonePath(_ path: PadPath) {
+        guard padOn, registry.sessions.contains(where: { $0.peerTools }) else { return }
+        onPadPath?(path)
+    }
+    fileprivate func phoneHistory(redo: Bool) {
+        guard padOn else { return }
+        onPadHistory?(redo)
+    }
+    /// The user changed the tool on the Mac: tell every phone that speaks `tools`.
+    fileprivate func sendTools(_ message: PadToolMessage) {
+        for s in registry.sessions where s.peerTools { let s = s; s.onExecutor { s.send(.tool(message)) } }
+    }
 
     fileprivate func phonePad(_ on: Bool) {
         padOn = on

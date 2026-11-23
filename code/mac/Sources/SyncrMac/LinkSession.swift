@@ -57,6 +57,16 @@ protocol LinkSessionHost: AnyObject {
     /// A delta the Mac pushed unasked was refused: the note must be announced the ordinary way. Called on the session executor.
     func sessionPushRefused(_ session: LinkSession, id: String)
     func sessionLog(_ line: String)
+    /// Tablet tools (only with `tools` on both sides): the phone's tool state, a pen path for the eraser, lasso or typing, and its Undo or Redo.
+    func sessionTool(_ session: LinkSession, _ message: PadToolMessage)
+    func sessionPath(_ session: LinkSession, _ path: PadPath)
+    func sessionHistory(_ session: LinkSession, redo: Bool)
+}
+
+extension LinkSessionHost {
+    func sessionTool(_ session: LinkSession, _ message: PadToolMessage) {}
+    func sessionPath(_ session: LinkSession, _ path: PadPath) {}
+    func sessionHistory(_ session: LinkSession, redo: Bool) {}
 }
 
 extension LinkSessionHost {
@@ -179,6 +189,8 @@ final class LinkSession: @unchecked Sendable {
     private(set) var peerKeep = false
     /// The phone stamps pointer packets with its clock (`ptime`), so the Mac can tell how late one is (remaining-v1 P.2).
     private(set) var peerPointerTime = false
+    /// Both sides speak `tools` (tablet-tools-v1): the phone sent it in hello, so the Mac says it in welcome.
+    private(set) var peerTools = false
     /// Why the session ended, for the one line it leaves in the log.
     private var cause = "io"
     private var lastTickNs: UInt64 = 0
@@ -249,7 +261,7 @@ final class LinkSession: @unchecked Sendable {
 
     private func handle(_ control: LinkControl, at ns: UInt64) {
         switch control {
-        case .hello(let v, let device, let id, let token, let delta, let push, let keep, let ptime): receiveHello(v: v, device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, at: ns)
+        case .hello(let v, let device, let id, let token, let delta, let push, let keep, let ptime, let tools): receiveHello(v: v, device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools, at: ns)
         case .code(let code): receiveCode(code, at: ns)
         case .bye: cause = "bye"; shutdown(bye: nil)
         default:
@@ -274,6 +286,9 @@ final class LinkSession: @unchecked Sendable {
             case .padMode(let local, let pics, let aspect, let read): host?.sessionPadMode(self, local: local, pics: pics, aspect: aspect, read: read)
             case .scroll(let dx, let dy, let zoom): if peerVersion >= 1 { host?.sessionScroll(self, dx: dx, dy: dy, zoom: zoom) }
             case .frame(let rect): host?.sessionFrame(self, rect: rect)
+            case .tool(let message): if peerTools { host?.sessionTool(self, message) }
+            case .path(let path): if peerTools { host?.sessionPath(self, path) }
+            case .history(let redo): if peerTools { host?.sessionHistory(self, redo: redo) }
             default: break  // unknown, or sent in the wrong direction: ignored
             }
         }
@@ -281,7 +296,7 @@ final class LinkSession: @unchecked Sendable {
 
     // MARK: Hello and pairing (3.1)
 
-    private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, delta: Bool, push: Bool, keep: Bool, ptime: Bool, at ns: UInt64) {
+    private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, delta: Bool, push: Bool, keep: Bool, ptime: Bool, tools: Bool = false, at ns: UInt64) {
         guard phase == .awaitingHello else { return }
         guard (LinkLimits.oldestVersion...LinkLimits.version).contains(v) else { cause = "version"; shutdown(bye: "version"); return }
         peerVersion = v
@@ -289,6 +304,7 @@ final class LinkSession: @unchecked Sendable {
         peerPush = peerDelta && push
         peerKeep = keep && v >= 1
         peerPointerTime = ptime && v >= 1
+        peerTools = tools && v >= 1
         guard let id, LinkIds.validHex(id, count: 32) else { log("hello without a valid phone_id"); shutdown(bye: nil); return }
         phoneId = id.lowercased()
         phoneName = Self.cleanName(device)
@@ -332,7 +348,7 @@ final class LinkSession: @unchecked Sendable {
         phase = .ready
         io.liveReset(config.epoch)
         race = PreviewRace()
-        send(.welcome(mac: config.macName, macId: config.macId, epoch: config.epoch, v: min(peerVersion, LinkLimits.version), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime))
+        send(.welcome(mac: config.macName, macId: config.macId, epoch: config.epoch, v: min(peerVersion, LinkLimits.version), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: port, key: String(format: "%016llx", config.udpKey))) }
         nextPingNs = ns
         host?.sessionWelcomed(self)

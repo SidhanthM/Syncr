@@ -62,10 +62,14 @@ struct KeyBinding: Codable, Hashable, Sendable {
         (flags.contains(.shift) ? "⇧" : "") + (flags.contains(.command) ? "⌘" : "") + keycap
     }
 
-    /// Permit modifier chords and bare F-keys, not letters or navigation keys that steal typing.
-    var validationError: String? {
+    var validationError: String? { validationError(for: nil) }
+
+    /// Permit modifier chords and bare F-keys, not letters or navigation keys that steal typing. The pad's tool commands may also
+    /// take a bare letter or digit: they act only while the tool bar is showing and no text is being edited.
+    func validationError(for command: AppCommand?) -> String? {
         guard key.count == 1, key == key.lowercased(), modifiers & ~Self.allowedModifiers.rawValue == 0 else { return "Use a single key with modifiers." }
         if key == "\u{1b}" { return "Escape is reserved for cancelling." }
+        if command?.padTool != nil, modifiers == 0, key.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) }) { return nil }
         if functionNumber == nil && flags.intersection([.command, .control, .option]).isEmpty {
             return "Include Ctrl, Option or Command so typing and navigation keep working."
         }
@@ -112,6 +116,11 @@ struct KeyBinding: Codable, Hashable, Sendable {
         case .addPage: KeyBinding("\r", [.command, .shift])
         case .nextPage: KeyBinding("]", [.command, .option])
         case .previousPage: KeyBinding("[", [.command, .option])
+        case .toolPen: KeyBinding("p", [])
+        case .toolHighlighter: KeyBinding("h", [])
+        case .toolEraser: KeyBinding("e", [])
+        case .toolLasso: KeyBinding("l", [])
+        case .toolTyping: KeyBinding("t", [])
         case .importExport: KeyBinding("i", [.command, .shift])
         case .chooseFolder: KeyBinding("o", [.command, .shift])
         default: nil
@@ -138,7 +147,7 @@ struct KeyBinding: Codable, Hashable, Sendable {
             // Unknown future commands can be retained. Validate known commands as a single transaction.
             for (raw, values) in file.overrides {
                 guard let command = AppCommand(rawValue: raw), !command.isDebug else { continue }
-                guard values.count <= 1, values.allSatisfy({ $0.validationError == nil }) else {
+                guard values.count <= 1, values.allSatisfy({ $0.validationError(for: command) == nil }) else {
                     throw BindingError.message("Invalid saved shortcut for \(command.title).")
                 }
             }
@@ -172,7 +181,7 @@ struct KeyBinding: Codable, Hashable, Sendable {
     }
     func set(_ binding: KeyBinding?, for command: AppCommand) throws {
         if let binding {
-            if let error = binding.validationError { throw BindingError.message(error) }
+            if let error = binding.validationError(for: command) { throw BindingError.message(error) }
             if let other = conflict(for: binding, excluding: command) {
                 throw BindingError.message("Already assigned to “\(other.title)”. Clear or rebind that command first.")
             }

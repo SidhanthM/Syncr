@@ -69,6 +69,8 @@ struct PointerResume {
 @MainActor final class RemotePointer {
     private var resume = PointerResume()
     private weak var owner: LinkSession?
+    /// A phone has Mac control (Trackpad mode) right now.
+    var isOn: Bool { owner != nil }
     private weak var pending: LinkSession?
     private var consent: NSAlert?
     private var consentID = UUID()

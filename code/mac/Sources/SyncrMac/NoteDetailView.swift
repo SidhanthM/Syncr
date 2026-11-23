@@ -36,6 +36,8 @@ import SyncrCore
     private var flipRow = 0
     /// The thumbnail sidebar and the renderer that draws its pictures (apart from the window's, so neither rebuilds the other's targets).
     private let strip = PageStrip()
+    /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on (tablet-tools-v1 B).
+    let padBar = PadToolBarView()
     private var stripShown = false
     private var stripToEdge: NSLayoutConstraint!, stripToStrip: NSLayoutConstraint!
     private var thumbRenderer: MeshRenderer?
@@ -207,7 +209,7 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [tabBar, companionStrip, strip, canvas, textLayer, canvasSession.controls, canvasSession.minimap, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
+        for view in [tabBar, companionStrip, strip, canvas, textLayer, canvasSession.controls, canvasSession.minimap, padBar, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -221,6 +223,8 @@ import SyncrCore
             canvas.trailingAnchor.constraint(equalTo: trailingAnchor), canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
             textLayer.topAnchor.constraint(equalTo: canvas.topAnchor), textLayer.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             textLayer.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), textLayer.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
+            padBar.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 14),
+            padBar.centerYAnchor.constraint(equalTo: canvas.centerYAnchor),
             canvasSession.controls.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 14),
             canvasSession.controls.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -14),
             canvasSession.minimap.trailingAnchor.constraint(equalTo: canvas.trailingAnchor, constant: -CanvasMinimapMap.margin),

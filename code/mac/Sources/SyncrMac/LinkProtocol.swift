@@ -111,10 +111,10 @@ enum LinkControl: Equatable, Sendable {
     /// `delta`: this side can send and merge deltas. Written only when true. `push`: this side also takes a delta nobody
     /// asked for and sends its own as soon as a note changes (latency-v1 T.3); only meaningful with `delta`.
     /// `keep` (link K.4): the phone keeps each pad stroke until `stroke_ack` and may send it again after a reconnect.
-    case hello(v: Int, device: String?, phoneId: String?, token: String?, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false)
+    case hello(v: Int, device: String?, phoneId: String?, token: String?, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false)
     /// `v` is the version this connection runs at: the phone's, when it is older than the Mac's (a v0 phone refuses any other).
     /// `keep`: the Mac saw `keep` in hello and will confirm every pad stroke by ID (`stroke_ack`).
-    case welcome(mac: String, macId: String, epoch: UInt32, v: Int = LinkLimits.version, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false)
+    case welcome(mac: String, macId: String, epoch: UInt32, v: Int = LinkLimits.version, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false)
     case pair
     case code(String)
     case paired(token: String)
@@ -151,25 +151,33 @@ enum LinkControl: Equatable, Sendable {
     case strokeAck(id: String, ok: Bool)
     /// Phone: the stroke it is about to send again was begun at target revision `rev`: the Mac places it with that view.
     case strokeRev(id: String, rev: UInt32)
+    /// Tablet tools (capability `tools`, either direction): the whole tool state; the receiver adopts it and does not echo.
+    case tool(PadToolMessage)
+    /// Phone: what the pen does on the pad under Eraser, Lasso or Typing.
+    case path(PadPath)
+    /// Phone: the pad's Undo (`redo` false) or Redo.
+    case history(redo: Bool)
     case unknown(String)
 
     // MARK: Encoding
 
     var object: [String: Any] {
         switch self {
-        case .hello(let v, let device, let phoneId, let token, let delta, let push, let keep, let ptime):
+        case .hello(let v, let device, let phoneId, let token, let delta, let push, let keep, let ptime, let tools):
             var o: [String: Any] = ["t": "hello", "v": v, "device": device ?? "", "phone_id": phoneId ?? "", "token": token.map { $0 as Any } ?? NSNull()]
             if delta { o["delta"] = true }
             if push { o["push"] = true }
             if keep { o["keep"] = true }
             if ptime { o["ptime"] = true }
+            if tools { o["tools"] = true }
             return o
-        case .welcome(let mac, let macId, let epoch, let v, let delta, let push, let keep, let ptime):
+        case .welcome(let mac, let macId, let epoch, let v, let delta, let push, let keep, let ptime, let tools):
             var o: [String: Any] = ["t": "welcome", "v": v, "mac": mac, "mac_id": macId, "epoch": epoch]
             if delta { o["delta"] = true }
             if push { o["push"] = true }
             if keep { o["keep"] = true }
             if ptime { o["ptime"] = true }
+            if tools { o["tools"] = true }
             return o
         case .pair: return ["t": "pair"]
         case .code(let code): return ["t": "code", "code": code]
@@ -225,6 +233,13 @@ enum LinkControl: Equatable, Sendable {
             return json
         case .strokeAck(let id, let ok): return ["t": "stroke_ack", "id": id, "ok": ok]
         case .strokeRev(let id, let rev): return ["t": "stroke_rev", "id": id, "rev": rev]
+        case .tool(let m):
+            return ["t": "tool", "tool": m.tool, "pen": m.pen, "sizes": m.sizes, "inks": m.inks, "lassoBox": m.lassoBox, "n": m.n]
+        case .path(let p):
+            var o: [String: Any] = ["t": "path", "kind": p.kind, "id": p.id, "note": p.note, "sheet": p.sheet, "space": p.space, "pts": p.pts, "phase": p.phase]
+            if let rev = p.rev { o["rev"] = rev }
+            return o
+        case .history(let redo): return ["t": "history", "redo": redo]
         case .unknown(let t): return ["t": t]
         }
     }
@@ -286,9 +301,9 @@ enum LinkControl: Equatable, Sendable {
         case "hello":
             guard let v = obj["v"].flatMap(integer), let version = Int(exactly: v) else { throw bad("v is not an integer") }
             return .hello(v: version, device: obj["device"] as? String, phoneId: obj["phone_id"] as? String, token: try optionalString("token"),
-                          delta: obj["delta"] as? Bool == true, push: obj["push"] as? Bool == true, keep: obj["keep"] as? Bool == true, ptime: obj["ptime"] as? Bool == true)
+                          delta: obj["delta"] as? Bool == true, push: obj["push"] as? Bool == true, keep: obj["keep"] as? Bool == true, ptime: obj["ptime"] as? Bool == true, tools: obj["tools"] as? Bool == true)
         case "welcome": return .welcome(mac: try string("mac"), macId: try string("mac_id"), epoch: try u32("epoch"), v: obj["v"].flatMap(integer).flatMap { Int(exactly: $0) } ?? 0,
-                                        delta: obj["delta"] as? Bool == true, push: obj["push"] as? Bool == true, keep: obj["keep"] as? Bool == true, ptime: obj["ptime"] as? Bool == true)
+                                        delta: obj["delta"] as? Bool == true, push: obj["push"] as? Bool == true, keep: obj["keep"] as? Bool == true, ptime: obj["ptime"] as? Bool == true, tools: obj["tools"] as? Bool == true)
         case "pair": return .pair
         case "code": return .code(try string("code"))
         case "paired": return .paired(token: try string("token"))
@@ -344,6 +359,16 @@ enum LinkControl: Equatable, Sendable {
         case "stroke_rev":
             guard let id = obj["id"] as? String, LinkIds.valid(id) else { throw bad("id") }
             return .strokeRev(id: id, rev: try u32("rev"))
+        case "tool":
+            // An addition is never worth closing the link for: a message that does not read is ignored.
+            guard let m = PadToolMessage(obj) else { return .unknown(t) }
+            return .tool(m)
+        case "path":
+            guard let p = PadPath(obj) else { return .unknown(t) }
+            return .path(p)
+        case "history":
+            guard let redo = obj["redo"] as? Bool else { return .unknown(t) }
+            return .history(redo: redo)
         case "udp":
             guard let port = UInt16(exactly: try uint("port")), LinkIds.validHex(try string("key"), count: 16) else { throw bad("port or key") }
             return .udp(port: port, key: try string("key"))
@@ -491,4 +516,72 @@ struct LinkFrameDecoder {
         out.append(bytes)
         return out
     }
+}
+
+/// `tool` (tablet-tools-v1 W.1): names as the phone writes them. `PadTools` turns them into typed values.
+struct PadToolMessage: Equatable, Sendable {
+    static let tools = ["pen", "highlighter", "eraser", "lasso", "typing"]
+    static let pens = ["fountain", "ballpoint", "fineliner"]
+    static let drawing = ["fountain", "ballpoint", "fineliner", "highlighter"]
+    var tool: String
+    var pen: String
+    /// Per drawing tool: `small|medium|large`.
+    var sizes: [String: String]
+    /// Per drawing tool: `named:INK|RED|GREEN|BLUE|ORANGE` or `oklch:l,c,h`.
+    var inks: [String: String]
+    var lassoBox: Bool
+    /// Rises by one per change on the sender; a receiver drops one that is not above the last it took.
+    var n: UInt32
+
+    init(tool: String, pen: String, sizes: [String: String], inks: [String: String], lassoBox: Bool, n: UInt32) {
+        self.tool = tool; self.pen = pen; self.sizes = sizes; self.inks = inks; self.lassoBox = lassoBox; self.n = n
+    }
+
+    /// Unknown tool names inside `sizes` and `inks` are dropped (an addition); a bad `tool`, `pen` or `n` rejects the message.
+    init?(_ o: [String: Any]) {
+        guard let tool = o["tool"] as? String, Self.tools.contains(tool), let pen = o["pen"] as? String, Self.pens.contains(pen),
+              let n = LinkControl.unsigned(o["n"]), let n32 = UInt32(exactly: n) else { return nil }
+        func map(_ key: String, _ ok: (String) -> Bool) -> [String: String]? {
+            guard let raw = o[key] as? [String: Any] else { return nil }
+            return raw.reduce(into: [:]) { out, e in if Self.drawing.contains(e.key), let v = e.value as? String, v.utf8.count <= 80, ok(v) { out[e.key] = v } }
+        }
+        guard let sizes = map("sizes", { ["small", "medium", "large"].contains($0) }),
+              let inks = map("inks", { $0.hasPrefix("named:") || $0.hasPrefix("oklch:") }) else { return nil }
+        self.init(tool: tool, pen: pen, sizes: sizes, inks: inks, lassoBox: o["lassoBox"] as? Bool ?? false, n: n32)
+    }
+}
+
+/// `path` (W.2): the pen's trail under Eraser, Lasso or Typing. `space` and `pts` mean what a stroke's samples mean.
+struct PadPath: Equatable, Sendable {
+    static let maxPoints = 4096
+    var kind: String
+    var id: String
+    var note: String
+    var sheet: String
+    /// `canvas` or `view`; with `view`, `rev` is the target revision the points were taken at.
+    var space: String
+    var rev: UInt32?
+    var pts: [Double]
+    var phase: String
+
+    init(kind: String, id: String, note: String, sheet: String, space: String, rev: UInt32? = nil, pts: [Double], phase: String) {
+        self.kind = kind; self.id = id; self.note = note; self.sheet = sheet; self.space = space; self.rev = rev; self.pts = pts; self.phase = phase
+    }
+
+    init?(_ o: [String: Any]) {
+        guard let kind = o["kind"] as? String, ["erase", "select", "tap"].contains(kind),
+              let phase = o["phase"] as? String, ["begin", "move", "end", "cancel"].contains(phase),
+              let space = o["space"] as? String, ["canvas", "view"].contains(space),
+              let id = o["id"] as? String, LinkIds.valid(id), let note = o["note"] as? String, LinkIds.valid(note),
+              let sheet = o["sheet"] as? String, LinkIds.valid(sheet),
+              let raw = o["pts"] as? [Any], raw.count <= Self.maxPoints, raw.count % 2 == 0 else { return nil }
+        let pts = raw.compactMap { LinkControl.finite($0) }
+        guard pts.count == raw.count else { return nil }
+        self.init(kind: kind, id: id, note: note, sheet: sheet, space: space, rev: LinkControl.unsigned(o["rev"]).flatMap { UInt32(exactly: $0) }, pts: pts, phase: phase)
+    }
+}
+
+extension LinkControl {
+    fileprivate static func unsigned(_ any: Any?) -> UInt64? { integer(any) }
+    fileprivate static func finite(_ any: Any?) -> Double? { number(any) }
 }

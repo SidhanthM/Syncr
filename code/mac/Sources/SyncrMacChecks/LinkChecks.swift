@@ -240,10 +240,10 @@ private func watchdogChecks() throws {
 private func latePointerChecks() throws {
     // Negotiated both ways: a phone that asks is told, one that does not ask is not.
     let rig = SessionRig(); try rig.welcome(v: 1, ptime: true)
-    guard case .welcome(_, _, _, _, _, _, _, let told)? = rig.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
+    guard case .welcome(_, _, _, _, _, _, _, let told, _)? = rig.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
     try check(told, "a v1 phone that stamps its pointer packets is told the Mac reads the stamps")
     let plain = SessionRig(); try plain.welcome(v: 1)
-    guard case .welcome(_, _, _, _, _, _, _, let toldPlain)? = plain.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
+    guard case .welcome(_, _, _, _, _, _, _, let toldPlain, _)? = plain.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
     try check(!toldPlain, "a phone that did not ask is not offered it")
     let v0 = SessionRig(); try v0.welcome(v: 0, ptime: true)
     try check(!v0.session.peerPointerTime, "a v0 phone never takes part")
@@ -300,7 +300,7 @@ private func latePointerChecks() throws {
 private func strokeKeepChecks() throws {
     let keep = SessionRig(); keep.feed(.hello(v: 1, device: "Phone", phoneId: keep.phoneId, token: nil, delta: true, push: true, keep: true))
     keep.feed(.code(keep.codes.last?.code ?? ""))
-    guard case .welcome(_, _, _, _, _, _, let kept, _)? = keep.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
+    guard case .welcome(_, _, _, _, _, _, let kept, _, _)? = keep.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
     try check(kept, "a v1 phone that asks to keep strokes is told it may")
     keep.session.sendStrokeAck(id: "S1", ok: true); keep.session.sendStrokeAck(id: "S2", ok: false)
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S1", ok: true), .strokeAck(id: "S2", ok: false)], "the Mac confirms strokes by ID, saved or refused")
@@ -308,7 +308,7 @@ private func strokeKeepChecks() throws {
     try check(keep.resends.count == 1 && keep.resends[0].0 == "S1" && keep.resends[0].1 == 42, "stroke_rev reaches the engine")
 
     let plain = SessionRig(); try plain.welcome(v: 1)
-    guard case .welcome(_, _, _, _, _, _, let keptPlain, _)? = plain.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
+    guard case .welcome(_, _, _, _, _, _, let keptPlain, _, _)? = plain.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
     try check(!keptPlain, "a phone that did not ask is not offered it")
     let before = plain.controls.count
     plain.session.sendStrokeAck(id: "S1", ok: true); plain.feed(.strokeRev(id: "S1", rev: 1))
@@ -369,6 +369,12 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) { padModes.append((local, pics, aspect, read)) }
     func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) { scrolls.append((dx, dy, zoom)) }
     func sessionFrame(_ session: LinkSession, rect: CGRect) { frames.append(rect) }
+    var toolMessages: [PadToolMessage] = []
+    var paths: [PadPath] = []
+    var histories: [Bool] = []
+    func sessionTool(_ session: LinkSession, _ message: PadToolMessage) { toolMessages.append(message) }
+    func sessionPath(_ session: LinkSession, _ path: PadPath) { paths.append(path) }
+    func sessionHistory(_ session: LinkSession, redo: Bool) { histories.append(redo) }
 
     /// Live frames go here too, on whatever thread `run` delivers them (the bulk check times them).
     var onLive: (@Sendable (Data) -> Void)?
@@ -399,15 +405,15 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     func feed(_ c: LinkControl) { session.receive(.control(c), at: now) }
     func feed(_ f: LinkFrame) { session.receive(f, at: now) }
     func tick(after seconds: Double) { now += UInt64(seconds * 1e9); session.tick(atNs: now) }
-    func hello(token: String? = nil, v: Int = 0, device: String? = "Galaxy S23 Ultra", delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false) {
-        feed(.hello(v: v, device: device, phoneId: phoneId, token: token, delta: delta, push: push, keep: keep, ptime: ptime))
+    func hello(token: String? = nil, v: Int = 0, device: String? = "Galaxy S23 Ultra", delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false) {
+        feed(.hello(v: v, device: device, phoneId: phoneId, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools))
     }
     func clearSent() { sent = Data() }
     func controlsOffer() -> FileOffer? { for c in controls { if case .file(let o) = c { return o } }; return nil }
 
     /// Pairs and welcomes through the normal path. Returns the token.
-    @discardableResult func welcome(v: Int = 0, delta: Bool = false, push: Bool = false, ptime: Bool = false) throws -> String {
-        hello(v: v, delta: delta, push: push, ptime: ptime)
+    @discardableResult func welcome(v: Int = 0, delta: Bool = false, push: Bool = false, ptime: Bool = false, tools: Bool = false) throws -> String {
+        hello(v: v, delta: delta, push: push, ptime: ptime, tools: tools)
         let code = codes.last?.code ?? ""
         feed(.code(code))
         guard case .paired(let token)? = controls.first(where: { if case .paired = $0 { true } else { false } }) else {
@@ -1282,7 +1288,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     var token = "", epoch: UInt32 = 0
     try pump("paired and welcome") {
         if case .paired(let t)? = phone.take({ if case .paired = $0 { true } else { false } }) { token = t }
-        if case .welcome(_, _, let e, _, _, _, _, _)? = phone.take({ if case .welcome = $0 { true } else { false } }) { epoch = e }
+        if case .welcome(_, _, let e, _, _, _, _, _, _)? = phone.take({ if case .welcome = $0 { true } else { false } }) { epoch = e }
         return !token.isEmpty && epoch != 0
     }
     try check(shownCode == nil, "the code is hidden once paired")
@@ -1718,5 +1724,64 @@ private func padChecks() throws {
     try mirrorChecks()
     try targetChecks()
     try padChecks()
+    try toolsChecks()
     try loopbackEndToEnd()
+}
+
+// MARK: - Tablet tools (tablet-tools-v1 W, B.6)
+
+private func toolsWelcome(_ rig: SessionRig) -> Bool? {
+    for c in rig.controls { if case .welcome(_, _, _, _, _, _, _, _, let tools) = c { return tools } }
+    return nil
+}
+
+@MainActor private func toolsChecks() throws {
+    // The capability is written only when true, and answered only to a phone that said it.
+    try check(dictionary(.hello(v: 1, device: "x", phoneId: "p", token: nil))["tools"] == nil && dictionary(.welcome(mac: "m", macId: "i", epoch: 1, v: 1))["tools"] == nil, "no tools key unless true")
+    let with = SessionRig(); try with.welcome(v: 1, tools: true)
+    try check(toolsWelcome(with) == true && with.session.peerTools, "welcome says tools to a phone that did")
+    let without = SessionRig(); try without.welcome(v: 1)
+    try check(toolsWelcome(without) == false && !without.session.peerTools, "welcome says no tools to a phone that did not")
+    let v0 = SessionRig(); try v0.welcome(v: 0, tools: true)
+    try check(!v0.session.peerTools, "tools needs link v1")
+
+    // The three messages reach the host only with the capability; anything else is ignored.
+    let path = PadPath(kind: "erase", id: "P1", note: "N1", sheet: "S1", space: "canvas", pts: [1, 2, 3.5, 4], phase: "begin")
+    let tool = PadToolMessage(tool: "eraser", pen: "fineliner", sizes: ["fountain": "small"], inks: ["highlighter": "oklch:0.85,0.12,95.25"], lassoBox: true, n: 3)
+    without.feed(.path(path)); without.feed(.tool(tool)); without.feed(.history(redo: true))
+    try check(without.paths.isEmpty && without.toolMessages.isEmpty && without.histories.isEmpty, "without tools the three messages are ignored")
+    with.feed(.path(path)); with.feed(.tool(tool)); with.feed(.history(redo: true)); with.feed(.history(redo: false))
+    try check(with.paths == [path] && with.toolMessages == [tool] && with.histories == [true, false], "with tools they reach the host, in order")
+
+    // Hostile input: a bad tool or path is ignored, never fatal.
+    for json in ["{\"t\":\"tool\",\"tool\":\"brush\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":1}",
+                 "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"a\",\"note\":\"n\",\"sheet\":\"s\",\"space\":\"canvas\",\"pts\":[1],\"phase\":\"begin\"}",
+                 "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"a\",\"note\":\"n\",\"sheet\":\"s\",\"space\":\"canvas\",\"pts\":[1,\"x\"],\"phase\":\"begin\"}",
+                 "{\"t\":\"history\"}"] {
+        guard case .unknown = try LinkControl.parse(json: Data(json.utf8)) else { throw CheckFailure(description: "hostile message not ignored: \(json)") }
+    }
+    let huge = "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"a\",\"note\":\"n\",\"sheet\":\"s\",\"space\":\"canvas\",\"pts\":[" + Array(repeating: "1", count: 4098).joined(separator: ",") + "],\"phase\":\"move\"}"
+    guard case .unknown = try LinkControl.parse(json: Data(huge.utf8)) else { throw CheckFailure(description: "an oversize path is ignored") }
+    // A tool message drops entries for tools it does not know and keeps the rest.
+    let partial = try LinkControl.parse(json: Data("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"ballpoint\",\"sizes\":{\"fountain\":\"large\",\"quill\":\"small\"},\"inks\":{\"fountain\":\"named:BOGUS\",\"fineliner\":\"named:RED\"},\"n\":2}".utf8))
+    guard case .tool(let kept) = partial else { throw CheckFailure(description: "partial tool message") }
+    try check(kept.sizes == ["fountain": "large"] && kept.inks["fineliner"] == "named:RED", "unknown entries are dropped, known ones kept")
+
+    // PadTools: adopt, stale `n`, no echo, local change sends once.
+    let model = PadTools()
+    var sent: [PadToolMessage] = [], changes = 0
+    model.onLocalChange = { sent.append($0) }; model.onChange = { changes += 1 }
+    try check(model.adopt(PadToolMessage(tool: "lasso", pen: "fineliner", sizes: ["highlighter": "large"], inks: ["ballpoint": "named:BLUE", "fineliner": "oklch:0.62,0.15,25.5"], lassoBox: true, n: 17)), "adopts a tool message")
+    try check(model.state.tool == .lasso && model.state.pen == .fineliner && model.state.lassoBox && model.state.size(.highlighter) == .large
+              && model.state.ink(.ballpoint) == .named(.blue) && model.state.ink(.fineliner) == .custom(Oklch(l: 0.62, c: 0.15, h: 25.5)), "its values are kept")
+    try check(sent.isEmpty && changes == 1, "a received message is not echoed")
+    try check(!model.adopt(PadToolMessage(tool: "pen", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 17)) && model.state.tool == .lasso, "a message whose n is not above the last is dropped")
+    model.newPeer()
+    try check(model.adopt(PadToolMessage(tool: "pen", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 1)) && model.tool == .pen, "a new connection starts counting again")
+    model.choose(.eraser); model.choose(.eraser)
+    try check(sent.count == 1 && sent[0].tool == "eraser" && sent[0].n == 1, "a local change sends once, an unchanged one not at all")
+    model.set(ink: .custom(Oklch(l: 0.5, c: 0.1, h: 10)))
+    try check(sent.count == 2 && sent[1].n == 2 && sent[1].inks["fountain"] == "oklch:0.5,0.1,10.0" && model.recentInks.count == 1, "an ink change sends the custom ink in the phone's text")
+    model.choose(pen: .ballpoint)
+    try check(model.state.tool == .pen && model.state.brush.look == .ballpoint && sent.count == 3, "choosing a pen head selects the Pen")
 }

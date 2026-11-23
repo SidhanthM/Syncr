@@ -116,7 +116,7 @@ import AppKit
         if event.keyCode == 53 { finish(); return }
         guard let binding = KeyBinding(event: event) else { return }
         candidate = binding; preview.binding = binding
-        let error = binding.validationError ?? store.conflict(for: binding, excluding: command).map { "Already assigned to “\($0.title)”. Clear or rebind it first." }
+        let error = binding.validationError(for: command) ?? store.conflict(for: binding, excluding: command).map { "Already assigned to “\($0.title)”. Clear or rebind it first." }
         message.stringValue = error ?? "Ready to save. Press another combination to change it."
         message.textColor = error == nil ? Theme.muted : Theme.needsYou
         save.isEnabled = error == nil

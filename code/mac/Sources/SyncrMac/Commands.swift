@@ -17,6 +17,9 @@ enum AppCommand: String, CaseIterable, Sendable {
     case layoutSingle, layoutDouble, layoutCover, toggleFlip, nextPage, previousPage
     /// The phone link: on/off, Follow phone, and forgetting a paired phone.
     case pairPhone, phoneLink, followPhone, forgetPhone
+    /// The pad's tool bar (tablet-tools-v1 B.3): choose the tool. Bare letters by default, so they act only while the bar is showing
+    /// and no text is being edited; rebound to a modified key they work always.
+    case toolPen, toolHighlighter, toolEraser, toolLasso, toolTyping
     /// Debug-only (launch flag): in-process live-ink replays. Listed only when `Workspace.debugCommands` is set.
     case replayTestStroke, replayHighlighter, replayCancelled, replayViewRelative, simulateDisconnect
 
@@ -84,6 +87,11 @@ enum AppCommand: String, CaseIterable, Sendable {
         case .phoneLink: "Phone Link On/Off"
         case .followPhone: "Follow Phone On/Off"
         case .forgetPhone: "Forget Phone…"
+        case .toolPen: "Tool: Pen"
+        case .toolHighlighter: "Tool: Highlighter"
+        case .toolEraser: "Tool: Eraser"
+        case .toolLasso: "Tool: Lasso"
+        case .toolTyping: "Tool: Typing"
         case .replayTestStroke: "Replay Test Stroke"
         case .replayHighlighter: "Replay Test Highlighter Stroke"
         case .replayCancelled: "Replay Cancelled Stroke"
@@ -99,6 +107,18 @@ enum AppCommand: String, CaseIterable, Sendable {
     static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .renameNote, .moveNote,
                                                .askSyncr, .drawSelection, .askAllReaders, .undoCompanion, .redoCompanion]
 
+    /// The tool a pad-tool command chooses.
+    var padTool: PadTool? {
+        switch self {
+        case .toolPen: .pen
+        case .toolHighlighter: .highlighter
+        case .toolEraser: .eraser
+        case .toolLasso: .lasso
+        case .toolTyping: .typing
+        default: nil
+        }
+    }
+
     var isDebug: Bool {
         switch self {
         case .replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect: true
@@ -113,7 +133,7 @@ enum AppCommand: String, CaseIterable, Sendable {
              .toggleSidebar, .nextTab, .previousTab, .zoomIn, .zoomOut, .fit, .documentView,
              .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .nextPage, .previousPage: "Workspace"
         case .askSyncr, .drawSelection, .askAllReaders, .companionSettings, .lastCompanionRequest, .undoCompanion, .redoCompanion: "Companion"
-        case .pairPhone, .phoneLink, .followPhone, .forgetPhone: "Phone"
+        case .pairPhone, .phoneLink, .followPhone, .forgetPhone, .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: "Phone"
         case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .toggleReading: "Editor"
         default: "Notes"
         }
