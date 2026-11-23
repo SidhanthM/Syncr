@@ -57,6 +57,9 @@ mod text;
 mod text_tests;
 mod types;
 mod validation;
+mod wire;
+#[cfg(test)]
+mod wire_tests;
 
 pub use commit::{StrokeCommit, StrokeReassembler, encode_stroke_commit};
 pub use companion_types::*;
@@ -85,6 +88,10 @@ pub use preview::{
 pub use samples::{decode_samples, encode_samples};
 pub use sync_types::*;
 pub use types::*;
+pub use wire::{
+    DecodedMessage, FileOffer, LinkMessage, NoteEntry, PadPath, PadToolMessage, TargetInfo, WireLimits, WireRect, decode_link_message,
+    encode_link_message, encode_link_message_framed, wire_limits,
+};
 
 uniffi::setup_scaffolding!("syncr_core");
 

@@ -497,6 +497,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -3489,6 +3505,69 @@ public func FfiConverterTypeCreateNoteRequest_lower(_ value: CreateNoteRequest) 
 
 
 /**
+ * What `decode_link_message` found. `message` is None when the message is to be ignored: `ignored` then holds its `t`
+ * (a type this build does not know, or a tool, path or history message that does not read). `skipped` counts list entries
+ * dropped as malformed, for one log line.
+ */
+public struct DecodedMessage: Equatable, Hashable {
+    public var message: LinkMessage?
+    public var ignored: String?
+    public var skipped: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(message: LinkMessage?, ignored: String?, skipped: UInt32) {
+        self.message = message
+        self.ignored = ignored
+        self.skipped = skipped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DecodedMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecodedMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DecodedMessage {
+        return
+            try DecodedMessage(
+                message: FfiConverterOptionTypeLinkMessage.read(from: &buf), 
+                ignored: FfiConverterOptionString.read(from: &buf), 
+                skipped: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DecodedMessage, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeLinkMessage.write(value.message, into: &buf)
+        FfiConverterOptionString.write(value.ignored, into: &buf)
+        FfiConverterUInt32.write(value.skipped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodedMessage_lift(_ buf: RustBuffer) throws -> DecodedMessage {
+    return try FfiConverterTypeDecodedMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecodedMessage_lower(_ value: DecodedMessage) -> RustBuffer {
+    return FfiConverterTypeDecodedMessage.lower(value)
+}
+
+
+/**
  * A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
  */
 public struct DeletedNoteSummary: Equatable, Hashable {
@@ -3901,6 +3980,88 @@ public func FfiConverterTypeExportReceipt_lift(_ buf: RustBuffer) throws -> Expo
 #endif
 public func FfiConverterTypeExportReceipt_lower(_ value: ExportReceipt) -> RustBuffer {
     return FfiConverterTypeExportReceipt.lower(value)
+}
+
+
+/**
+ * A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
+ * the sender held when it made the file (an optional addition).
+ */
+public struct FileOffer: Equatable, Hashable {
+    public var xfer: Int64
+    public var id: String
+    public var seq: Int64
+    public var size: Int64
+    public var sha256: String
+    public var chunks: Int64
+    public var delta: Bool
+    public var heads: [String: String]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(xfer: Int64, id: String, seq: Int64, size: Int64, sha256: String, chunks: Int64, delta: Bool = false, heads: [String: String]? = nil) {
+        self.xfer = xfer
+        self.id = id
+        self.seq = seq
+        self.size = size
+        self.sha256 = sha256
+        self.chunks = chunks
+        self.delta = delta
+        self.heads = heads
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FileOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileOffer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileOffer {
+        return
+            try FileOffer(
+                xfer: FfiConverterInt64.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                seq: FfiConverterInt64.read(from: &buf), 
+                size: FfiConverterInt64.read(from: &buf), 
+                sha256: FfiConverterString.read(from: &buf), 
+                chunks: FfiConverterInt64.read(from: &buf), 
+                delta: FfiConverterBool.read(from: &buf), 
+                heads: FfiConverterOptionDictionaryStringString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FileOffer, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.xfer, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterInt64.write(value.seq, into: &buf)
+        FfiConverterInt64.write(value.size, into: &buf)
+        FfiConverterString.write(value.sha256, into: &buf)
+        FfiConverterInt64.write(value.chunks, into: &buf)
+        FfiConverterBool.write(value.delta, into: &buf)
+        FfiConverterOptionDictionaryStringString.write(value.heads, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileOffer_lift(_ buf: RustBuffer) throws -> FileOffer {
+    return try FfiConverterTypeFileOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileOffer_lower(_ value: FileOffer) -> RustBuffer {
+    return FfiConverterTypeFileOffer.lower(value)
 }
 
 
@@ -4509,6 +4670,76 @@ public func FfiConverterTypeMergeReport_lower(_ value: MergeReport) -> RustBuffe
 }
 
 
+/**
+ * One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are link v1; a note announced
+ * without them is wanted by sequence only.
+ */
+public struct NoteEntry: Equatable, Hashable {
+    public var id: String
+    public var seq: Int64
+    public var title: String
+    public var digest: String?
+    public var ops: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, seq: Int64, title: String, digest: String? = nil, ops: Int64? = nil) {
+        self.id = id
+        self.seq = seq
+        self.title = title
+        self.digest = digest
+        self.ops = ops
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteEntry {
+        return
+            try NoteEntry(
+                id: FfiConverterString.read(from: &buf), 
+                seq: FfiConverterInt64.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                digest: FfiConverterOptionString.read(from: &buf), 
+                ops: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterInt64.write(value.seq, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.digest, into: &buf)
+        FfiConverterOptionInt64.write(value.ops, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteEntry_lift(_ buf: RustBuffer) throws -> NoteEntry {
+    return try FfiConverterTypeNoteEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteEntry_lower(_ value: NoteEntry) -> RustBuffer {
+    return FfiConverterTypeNoteEntry.lower(value)
+}
+
+
 public struct NoteSnapshot: Equatable, Hashable {
     public var noteId: String
     public var title: String
@@ -5023,6 +5254,167 @@ public func FfiConverterTypeOutboxReport_lift(_ buf: RustBuffer) throws -> Outbo
 #endif
 public func FfiConverterTypeOutboxReport_lower(_ value: OutboxReport) -> RustBuffer {
     return FfiConverterTypeOutboxReport.lower(value)
+}
+
+
+/**
+ * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
+ * target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
+ */
+public struct PadPath: Equatable, Hashable {
+    public var kind: String
+    public var id: String
+    public var note: String
+    public var sheet: String
+    public var space: String
+    public var rev: Int64?
+    public var pts: [Double]
+    public var phase: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String, id: String, note: String, sheet: String, space: String, rev: Int64?, pts: [Double], phase: String) {
+        self.kind = kind
+        self.id = id
+        self.note = note
+        self.sheet = sheet
+        self.space = space
+        self.rev = rev
+        self.pts = pts
+        self.phase = phase
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PadPath: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePadPath: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadPath {
+        return
+            try PadPath(
+                kind: FfiConverterString.read(from: &buf), 
+                id: FfiConverterString.read(from: &buf), 
+                note: FfiConverterString.read(from: &buf), 
+                sheet: FfiConverterString.read(from: &buf), 
+                space: FfiConverterString.read(from: &buf), 
+                rev: FfiConverterOptionInt64.read(from: &buf), 
+                pts: FfiConverterSequenceDouble.read(from: &buf), 
+                phase: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PadPath, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.note, into: &buf)
+        FfiConverterString.write(value.sheet, into: &buf)
+        FfiConverterString.write(value.space, into: &buf)
+        FfiConverterOptionInt64.write(value.rev, into: &buf)
+        FfiConverterSequenceDouble.write(value.pts, into: &buf)
+        FfiConverterString.write(value.phase, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPath_lift(_ buf: RustBuffer) throws -> PadPath {
+    return try FfiConverterTypePadPath.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPath_lower(_ value: PadPath) -> RustBuffer {
+    return FfiConverterTypePadPath.lower(value)
+}
+
+
+/**
+ * Either direction: the whole tool state. `tool` is `pen|highlighter|eraser|lasso|typing`, `pen` the pen head, `sizes` per
+ * drawing tool (`small|medium|large`), `inks` per drawing tool (`named:INK`, `oklch:l,c,h`), `n` rises per change on the
+ * sender and `ack` is the newest `n` it had taken from the other side.
+ */
+public struct PadToolMessage: Equatable, Hashable {
+    public var tool: String
+    public var pen: String
+    public var sizes: [String: String]
+    public var inks: [String: String]
+    public var lassoBox: Bool
+    public var n: Int64
+    public var ack: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tool: String, pen: String, sizes: [String: String], inks: [String: String], lassoBox: Bool, n: Int64, ack: Int64? = nil) {
+        self.tool = tool
+        self.pen = pen
+        self.sizes = sizes
+        self.inks = inks
+        self.lassoBox = lassoBox
+        self.n = n
+        self.ack = ack
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PadToolMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePadToolMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadToolMessage {
+        return
+            try PadToolMessage(
+                tool: FfiConverterString.read(from: &buf), 
+                pen: FfiConverterString.read(from: &buf), 
+                sizes: FfiConverterDictionaryStringString.read(from: &buf), 
+                inks: FfiConverterDictionaryStringString.read(from: &buf), 
+                lassoBox: FfiConverterBool.read(from: &buf), 
+                n: FfiConverterInt64.read(from: &buf), 
+                ack: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PadToolMessage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.tool, into: &buf)
+        FfiConverterString.write(value.pen, into: &buf)
+        FfiConverterDictionaryStringString.write(value.sizes, into: &buf)
+        FfiConverterDictionaryStringString.write(value.inks, into: &buf)
+        FfiConverterBool.write(value.lassoBox, into: &buf)
+        FfiConverterInt64.write(value.n, into: &buf)
+        FfiConverterOptionInt64.write(value.ack, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadToolMessage_lift(_ buf: RustBuffer) throws -> PadToolMessage {
+    return try FfiConverterTypePadToolMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadToolMessage_lower(_ value: PadToolMessage) -> RustBuffer {
+    return FfiConverterTypePadToolMessage.lower(value)
 }
 
 
@@ -6942,6 +7334,88 @@ public func FfiConverterTypeSyncDigest_lower(_ value: SyncDigest) -> RustBuffer 
 }
 
 
+/**
+ * The Mac's active note. `frame`, `view` and `page_height` are the pad additions; `vp` is the Mac's viewport for `rev`
+ * (left, top, zoom, unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+ */
+public struct TargetInfo: Equatable, Hashable {
+    public var note: String
+    public var sheet: String
+    public var writable: Bool
+    public var rev: Int64
+    public var frame: WireRect?
+    public var view: WireRect?
+    public var pageHeight: Double?
+    public var vp: [Double]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(note: String, sheet: String, writable: Bool, rev: Int64, frame: WireRect? = nil, view: WireRect? = nil, pageHeight: Double? = nil, vp: [Double]? = nil) {
+        self.note = note
+        self.sheet = sheet
+        self.writable = writable
+        self.rev = rev
+        self.frame = frame
+        self.view = view
+        self.pageHeight = pageHeight
+        self.vp = vp
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TargetInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTargetInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TargetInfo {
+        return
+            try TargetInfo(
+                note: FfiConverterString.read(from: &buf), 
+                sheet: FfiConverterString.read(from: &buf), 
+                writable: FfiConverterBool.read(from: &buf), 
+                rev: FfiConverterInt64.read(from: &buf), 
+                frame: FfiConverterOptionTypeWireRect.read(from: &buf), 
+                view: FfiConverterOptionTypeWireRect.read(from: &buf), 
+                pageHeight: FfiConverterOptionDouble.read(from: &buf), 
+                vp: FfiConverterOptionSequenceDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TargetInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.note, into: &buf)
+        FfiConverterString.write(value.sheet, into: &buf)
+        FfiConverterBool.write(value.writable, into: &buf)
+        FfiConverterInt64.write(value.rev, into: &buf)
+        FfiConverterOptionTypeWireRect.write(value.frame, into: &buf)
+        FfiConverterOptionTypeWireRect.write(value.view, into: &buf)
+        FfiConverterOptionDouble.write(value.pageHeight, into: &buf)
+        FfiConverterOptionSequenceDouble.write(value.vp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTargetInfo_lift(_ buf: RustBuffer) throws -> TargetInfo {
+    return try FfiConverterTypeTargetInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTargetInfo_lower(_ value: TargetInfo) -> RustBuffer {
+    return FfiConverterTypeTargetInfo.lower(value)
+}
+
+
 public struct TextBlockView: Equatable, Hashable {
     public var id: String
     public var sheetId: String
@@ -7209,6 +7683,296 @@ public func FfiConverterTypeWaypointsView_lift(_ buf: RustBuffer) throws -> Wayp
 #endif
 public func FfiConverterTypeWaypointsView_lower(_ value: WaypointsView) -> RustBuffer {
     return FfiConverterTypeWaypointsView.lower(value)
+}
+
+
+/**
+ * Every limit both sides use. Each platform reads it once and keeps it.
+ */
+public struct WireLimits: Equatable, Hashable {
+    /**
+     * Largest message after its 4-byte length prefix.
+     */
+    public var maxMessage: UInt32
+    /**
+     * Data bytes in a file chunk.
+     */
+    public var fileChunkData: UInt32
+    /**
+     * Bytes before the data in a file chunk (kind, transfer, index).
+     */
+    public var fileHeader: UInt32
+    public var maxFileBytes: UInt64
+    /**
+     * Bytes before the JPEG in a picture message.
+     */
+    public var pictureHeader: UInt32
+    /**
+     * Largest datagram of the second path: below the usual Wi-Fi MTU.
+     */
+    public var maxDatagram: UInt32
+    /**
+     * Entries the Mac puts in one `notes` message.
+     */
+    public var notesPerMessage: UInt32
+    /**
+     * Bytes of entries the phone puts in one `notes` message.
+     */
+    public var notesBatchBytes: UInt32
+    /**
+     * Characters of a title the phone announces.
+     */
+    public var maxNoteTitle: UInt32
+    /**
+     * Trash IDs the phone announces.
+     */
+    public var maxTrash: UInt32
+    /**
+     * Entries in any list a message carries.
+     */
+    public var maxListEntries: UInt32
+    /**
+     * Authors in one heads map.
+     */
+    public var maxAuthors: UInt32
+    /**
+     * Numbers in a `path` message.
+     */
+    public var maxPathNumbers: UInt32
+    public var maxJsonDepth: UInt32
+    public var maxJsonNodes: UInt32
+    public var maxString: UInt32
+    public var maxDevice: UInt32
+    public var maxCode: UInt32
+    public var maxToken: UInt32
+    public var maxId: UInt32
+    /**
+     * Pointer dx, dy, sx, sy stay within plus or minus this.
+     */
+    public var pointerBound: Double
+    /**
+     * The Stream reference: view-relative units across and down, and the canvas width.
+     */
+    public var referenceWidth: Double
+    public var referenceHeight: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Largest message after its 4-byte length prefix.
+         */maxMessage: UInt32, 
+        /**
+         * Data bytes in a file chunk.
+         */fileChunkData: UInt32, 
+        /**
+         * Bytes before the data in a file chunk (kind, transfer, index).
+         */fileHeader: UInt32, maxFileBytes: UInt64, 
+        /**
+         * Bytes before the JPEG in a picture message.
+         */pictureHeader: UInt32, 
+        /**
+         * Largest datagram of the second path: below the usual Wi-Fi MTU.
+         */maxDatagram: UInt32, 
+        /**
+         * Entries the Mac puts in one `notes` message.
+         */notesPerMessage: UInt32, 
+        /**
+         * Bytes of entries the phone puts in one `notes` message.
+         */notesBatchBytes: UInt32, 
+        /**
+         * Characters of a title the phone announces.
+         */maxNoteTitle: UInt32, 
+        /**
+         * Trash IDs the phone announces.
+         */maxTrash: UInt32, 
+        /**
+         * Entries in any list a message carries.
+         */maxListEntries: UInt32, 
+        /**
+         * Authors in one heads map.
+         */maxAuthors: UInt32, 
+        /**
+         * Numbers in a `path` message.
+         */maxPathNumbers: UInt32, maxJsonDepth: UInt32, maxJsonNodes: UInt32, maxString: UInt32, maxDevice: UInt32, maxCode: UInt32, maxToken: UInt32, maxId: UInt32, 
+        /**
+         * Pointer dx, dy, sx, sy stay within plus or minus this.
+         */pointerBound: Double, 
+        /**
+         * The Stream reference: view-relative units across and down, and the canvas width.
+         */referenceWidth: Double, referenceHeight: Double) {
+        self.maxMessage = maxMessage
+        self.fileChunkData = fileChunkData
+        self.fileHeader = fileHeader
+        self.maxFileBytes = maxFileBytes
+        self.pictureHeader = pictureHeader
+        self.maxDatagram = maxDatagram
+        self.notesPerMessage = notesPerMessage
+        self.notesBatchBytes = notesBatchBytes
+        self.maxNoteTitle = maxNoteTitle
+        self.maxTrash = maxTrash
+        self.maxListEntries = maxListEntries
+        self.maxAuthors = maxAuthors
+        self.maxPathNumbers = maxPathNumbers
+        self.maxJsonDepth = maxJsonDepth
+        self.maxJsonNodes = maxJsonNodes
+        self.maxString = maxString
+        self.maxDevice = maxDevice
+        self.maxCode = maxCode
+        self.maxToken = maxToken
+        self.maxId = maxId
+        self.pointerBound = pointerBound
+        self.referenceWidth = referenceWidth
+        self.referenceHeight = referenceHeight
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WireLimits: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WireLimits {
+        return
+            try WireLimits(
+                maxMessage: FfiConverterUInt32.read(from: &buf), 
+                fileChunkData: FfiConverterUInt32.read(from: &buf), 
+                fileHeader: FfiConverterUInt32.read(from: &buf), 
+                maxFileBytes: FfiConverterUInt64.read(from: &buf), 
+                pictureHeader: FfiConverterUInt32.read(from: &buf), 
+                maxDatagram: FfiConverterUInt32.read(from: &buf), 
+                notesPerMessage: FfiConverterUInt32.read(from: &buf), 
+                notesBatchBytes: FfiConverterUInt32.read(from: &buf), 
+                maxNoteTitle: FfiConverterUInt32.read(from: &buf), 
+                maxTrash: FfiConverterUInt32.read(from: &buf), 
+                maxListEntries: FfiConverterUInt32.read(from: &buf), 
+                maxAuthors: FfiConverterUInt32.read(from: &buf), 
+                maxPathNumbers: FfiConverterUInt32.read(from: &buf), 
+                maxJsonDepth: FfiConverterUInt32.read(from: &buf), 
+                maxJsonNodes: FfiConverterUInt32.read(from: &buf), 
+                maxString: FfiConverterUInt32.read(from: &buf), 
+                maxDevice: FfiConverterUInt32.read(from: &buf), 
+                maxCode: FfiConverterUInt32.read(from: &buf), 
+                maxToken: FfiConverterUInt32.read(from: &buf), 
+                maxId: FfiConverterUInt32.read(from: &buf), 
+                pointerBound: FfiConverterDouble.read(from: &buf), 
+                referenceWidth: FfiConverterDouble.read(from: &buf), 
+                referenceHeight: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WireLimits, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.maxMessage, into: &buf)
+        FfiConverterUInt32.write(value.fileChunkData, into: &buf)
+        FfiConverterUInt32.write(value.fileHeader, into: &buf)
+        FfiConverterUInt64.write(value.maxFileBytes, into: &buf)
+        FfiConverterUInt32.write(value.pictureHeader, into: &buf)
+        FfiConverterUInt32.write(value.maxDatagram, into: &buf)
+        FfiConverterUInt32.write(value.notesPerMessage, into: &buf)
+        FfiConverterUInt32.write(value.notesBatchBytes, into: &buf)
+        FfiConverterUInt32.write(value.maxNoteTitle, into: &buf)
+        FfiConverterUInt32.write(value.maxTrash, into: &buf)
+        FfiConverterUInt32.write(value.maxListEntries, into: &buf)
+        FfiConverterUInt32.write(value.maxAuthors, into: &buf)
+        FfiConverterUInt32.write(value.maxPathNumbers, into: &buf)
+        FfiConverterUInt32.write(value.maxJsonDepth, into: &buf)
+        FfiConverterUInt32.write(value.maxJsonNodes, into: &buf)
+        FfiConverterUInt32.write(value.maxString, into: &buf)
+        FfiConverterUInt32.write(value.maxDevice, into: &buf)
+        FfiConverterUInt32.write(value.maxCode, into: &buf)
+        FfiConverterUInt32.write(value.maxToken, into: &buf)
+        FfiConverterUInt32.write(value.maxId, into: &buf)
+        FfiConverterDouble.write(value.pointerBound, into: &buf)
+        FfiConverterDouble.write(value.referenceWidth, into: &buf)
+        FfiConverterDouble.write(value.referenceHeight, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWireLimits_lift(_ buf: RustBuffer) throws -> WireLimits {
+    return try FfiConverterTypeWireLimits.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWireLimits_lower(_ value: WireLimits) -> RustBuffer {
+    return FfiConverterTypeWireLimits.lower(value)
+}
+
+
+/**
+ * A rectangle in canvas units.
+ */
+public struct WireRect: Equatable, Hashable {
+    public var x: Double
+    public var y: Double
+    public var w: Double
+    public var h: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Double, y: Double, w: Double, h: Double) {
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WireRect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWireRect: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WireRect {
+        return
+            try WireRect(
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf), 
+                w: FfiConverterDouble.read(from: &buf), 
+                h: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WireRect, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+        FfiConverterDouble.write(value.w, into: &buf)
+        FfiConverterDouble.write(value.h, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWireRect_lift(_ buf: RustBuffer) throws -> WireRect {
+    return try FfiConverterTypeWireRect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWireRect_lower(_ value: WireRect) -> RustBuffer {
+    return FfiConverterTypeWireRect.lower(value)
 }
 
 
@@ -9108,6 +9872,438 @@ public func FfiConverterTypeInkColour_lower(_ value: InkColour) -> RustBuffer {
 
 
 /**
+ * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
+ */
+
+public enum LinkMessage: Equatable, Hashable {
+    
+    /**
+     * `delta`/`push`/`keep`/`ptime`/`tools`: capabilities, written only when true.
+     */
+    case hello(device: String, phoneId: String, token: String?, v: Int32, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false
+    )
+    case welcome(v: Int32, mac: String, macId: String, epoch: Int64, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false
+    )
+    case pairRequest
+    case code(code: String
+    )
+    case paired(token: String
+    )
+    case denied(left: Int32
+    )
+    case bye(reason: String
+    )
+    case ping(id: Int64, at: Int64
+    )
+    case pong(id: Int64, at: Int64, now: Int64
+    )
+    /**
+     * `trash` (phone to Mac): IDs in the phone's Recently deleted.
+     */
+    case notes(notes: [NoteEntry], trash: [String]? = nil
+    )
+    /**
+     * `base` (delta peers): per wanted note, the newest operation ID the asker holds from each author.
+     */
+    case want(ids: [String], base: [String: [String: String]]? = nil
+    )
+    case file(offer: FileOffer
+    )
+    case fileEnd(xfer: Int64
+    )
+    case have(id: String, seq: Int64, digest: String? = nil, ops: Int64? = nil
+    )
+    case fileError(xfer: Int64, id: String, reason: String
+    )
+    case viewing(id: String?
+    )
+    case pad(on: Bool
+    )
+    /**
+     * None: the Mac has no active note.
+     */
+    case target(info: TargetInfo?
+    )
+    /**
+     * Phone: how the pad maps (`local`: onto the pen frame), whether it wants pictures, its width over height, and Read mode.
+     */
+    case padMode(local: Bool, pics: Bool, aspect: Double, read: Bool = false
+    )
+    /**
+     * Phone, Read on the pad: move the Mac's view by `dx`, `dy` canvas units and multiply its zoom by `zoom`.
+     */
+    case scroll(dx: Double, dy: Double, zoom: Double
+    )
+    /**
+     * Phone: asks for this pen frame. The Mac clamps it and answers with `target`.
+     */
+    case frame(rect: WireRect
+    )
+    /**
+     * Mac: preview frames may also go as datagrams to `port`, each starting with `key` (16 hex characters).
+     */
+    case udp(port: Int32, key: String
+    )
+    case pointerMode(v: Int32, on: Bool
+    )
+    case pointerState(v: Int32, ready: Bool, message: String
+    )
+    /**
+     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made (only once the Mac said `ptime`).
+     */
+    case pointer(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool = false, ts: Int64? = nil
+    )
+    /**
+     * Mac: the stroke `id` is in the note (`ok`), or it is not and `why` says what the phone should do.
+     */
+    case strokeAck(id: String, ok: Bool, why: String? = nil
+    )
+    /**
+     * Phone: the stroke about to be sent again was begun at target revision `rev`; `vp` is the placement the Mac echoed.
+     */
+    case strokeRev(id: String, rev: Int64, vp: [Double]? = nil
+    )
+    case tool(tool: PadToolMessage
+    )
+    case path(path: PadPath
+    )
+    case history(redo: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LinkMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
+    typealias SwiftType = LinkMessage
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkMessage {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .hello(device: try FfiConverterString.read(from: &buf), phoneId: try FfiConverterString.read(from: &buf), token: try FfiConverterOptionString.read(from: &buf), v: try FfiConverterInt32.read(from: &buf), delta: try FfiConverterBool.read(from: &buf), push: try FfiConverterBool.read(from: &buf), keep: try FfiConverterBool.read(from: &buf), ptime: try FfiConverterBool.read(from: &buf), tools: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 2: return .welcome(v: try FfiConverterInt32.read(from: &buf), mac: try FfiConverterString.read(from: &buf), macId: try FfiConverterString.read(from: &buf), epoch: try FfiConverterInt64.read(from: &buf), delta: try FfiConverterBool.read(from: &buf), push: try FfiConverterBool.read(from: &buf), keep: try FfiConverterBool.read(from: &buf), ptime: try FfiConverterBool.read(from: &buf), tools: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 3: return .pairRequest
+        
+        case 4: return .code(code: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .paired(token: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .denied(left: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        case 7: return .bye(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .ping(id: try FfiConverterInt64.read(from: &buf), at: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 9: return .pong(id: try FfiConverterInt64.read(from: &buf), at: try FfiConverterInt64.read(from: &buf), now: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 10: return .notes(notes: try FfiConverterSequenceTypeNoteEntry.read(from: &buf), trash: try FfiConverterOptionSequenceString.read(from: &buf)
+        )
+        
+        case 11: return .want(ids: try FfiConverterSequenceString.read(from: &buf), base: try FfiConverterOptionDictionaryStringDictionaryStringString.read(from: &buf)
+        )
+        
+        case 12: return .file(offer: try FfiConverterTypeFileOffer.read(from: &buf)
+        )
+        
+        case 13: return .fileEnd(xfer: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 14: return .have(id: try FfiConverterString.read(from: &buf), seq: try FfiConverterInt64.read(from: &buf), digest: try FfiConverterOptionString.read(from: &buf), ops: try FfiConverterOptionInt64.read(from: &buf)
+        )
+        
+        case 15: return .fileError(xfer: try FfiConverterInt64.read(from: &buf), id: try FfiConverterString.read(from: &buf), reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 16: return .viewing(id: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 17: return .pad(on: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 18: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
+        )
+        
+        case 19: return .padMode(local: try FfiConverterBool.read(from: &buf), pics: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf), read: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 20: return .scroll(dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), zoom: try FfiConverterDouble.read(from: &buf)
+        )
+        
+        case 21: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
+        )
+        
+        case 22: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 23: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 24: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 25: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf)
+        )
+        
+        case 26: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 27: return .strokeRev(id: try FfiConverterString.read(from: &buf), rev: try FfiConverterInt64.read(from: &buf), vp: try FfiConverterOptionSequenceDouble.read(from: &buf)
+        )
+        
+        case 28: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
+        )
+        
+        case 29: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        )
+        
+        case 30: return .history(redo: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LinkMessage, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .hello(device,phoneId,token,v,delta,push,keep,ptime,tools):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(device, into: &buf)
+            FfiConverterString.write(phoneId, into: &buf)
+            FfiConverterOptionString.write(token, into: &buf)
+            FfiConverterInt32.write(v, into: &buf)
+            FfiConverterBool.write(delta, into: &buf)
+            FfiConverterBool.write(push, into: &buf)
+            FfiConverterBool.write(keep, into: &buf)
+            FfiConverterBool.write(ptime, into: &buf)
+            FfiConverterBool.write(tools, into: &buf)
+            
+        
+        case let .welcome(v,mac,macId,epoch,delta,push,keep,ptime,tools):
+            writeInt(&buf, Int32(2))
+            FfiConverterInt32.write(v, into: &buf)
+            FfiConverterString.write(mac, into: &buf)
+            FfiConverterString.write(macId, into: &buf)
+            FfiConverterInt64.write(epoch, into: &buf)
+            FfiConverterBool.write(delta, into: &buf)
+            FfiConverterBool.write(push, into: &buf)
+            FfiConverterBool.write(keep, into: &buf)
+            FfiConverterBool.write(ptime, into: &buf)
+            FfiConverterBool.write(tools, into: &buf)
+            
+        
+        case .pairRequest:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .code(code):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(code, into: &buf)
+            
+        
+        case let .paired(token):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(token, into: &buf)
+            
+        
+        case let .denied(left):
+            writeInt(&buf, Int32(6))
+            FfiConverterInt32.write(left, into: &buf)
+            
+        
+        case let .bye(reason):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .ping(id,at):
+            writeInt(&buf, Int32(8))
+            FfiConverterInt64.write(id, into: &buf)
+            FfiConverterInt64.write(at, into: &buf)
+            
+        
+        case let .pong(id,at,now):
+            writeInt(&buf, Int32(9))
+            FfiConverterInt64.write(id, into: &buf)
+            FfiConverterInt64.write(at, into: &buf)
+            FfiConverterInt64.write(now, into: &buf)
+            
+        
+        case let .notes(notes,trash):
+            writeInt(&buf, Int32(10))
+            FfiConverterSequenceTypeNoteEntry.write(notes, into: &buf)
+            FfiConverterOptionSequenceString.write(trash, into: &buf)
+            
+        
+        case let .want(ids,base):
+            writeInt(&buf, Int32(11))
+            FfiConverterSequenceString.write(ids, into: &buf)
+            FfiConverterOptionDictionaryStringDictionaryStringString.write(base, into: &buf)
+            
+        
+        case let .file(offer):
+            writeInt(&buf, Int32(12))
+            FfiConverterTypeFileOffer.write(offer, into: &buf)
+            
+        
+        case let .fileEnd(xfer):
+            writeInt(&buf, Int32(13))
+            FfiConverterInt64.write(xfer, into: &buf)
+            
+        
+        case let .have(id,seq,digest,ops):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterInt64.write(seq, into: &buf)
+            FfiConverterOptionString.write(digest, into: &buf)
+            FfiConverterOptionInt64.write(ops, into: &buf)
+            
+        
+        case let .fileError(xfer,id,reason):
+            writeInt(&buf, Int32(15))
+            FfiConverterInt64.write(xfer, into: &buf)
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .viewing(id):
+            writeInt(&buf, Int32(16))
+            FfiConverterOptionString.write(id, into: &buf)
+            
+        
+        case let .pad(on):
+            writeInt(&buf, Int32(17))
+            FfiConverterBool.write(on, into: &buf)
+            
+        
+        case let .target(info):
+            writeInt(&buf, Int32(18))
+            FfiConverterOptionTypeTargetInfo.write(info, into: &buf)
+            
+        
+        case let .padMode(local,pics,aspect,read):
+            writeInt(&buf, Int32(19))
+            FfiConverterBool.write(local, into: &buf)
+            FfiConverterBool.write(pics, into: &buf)
+            FfiConverterDouble.write(aspect, into: &buf)
+            FfiConverterBool.write(read, into: &buf)
+            
+        
+        case let .scroll(dx,dy,zoom):
+            writeInt(&buf, Int32(20))
+            FfiConverterDouble.write(dx, into: &buf)
+            FfiConverterDouble.write(dy, into: &buf)
+            FfiConverterDouble.write(zoom, into: &buf)
+            
+        
+        case let .frame(rect):
+            writeInt(&buf, Int32(21))
+            FfiConverterTypeWireRect.write(rect, into: &buf)
+            
+        
+        case let .udp(port,key):
+            writeInt(&buf, Int32(22))
+            FfiConverterInt32.write(port, into: &buf)
+            FfiConverterString.write(key, into: &buf)
+            
+        
+        case let .pointerMode(v,on):
+            writeInt(&buf, Int32(23))
+            FfiConverterInt32.write(v, into: &buf)
+            FfiConverterBool.write(on, into: &buf)
+            
+        
+        case let .pointerState(v,ready,message):
+            writeInt(&buf, Int32(24))
+            FfiConverterInt32.write(v, into: &buf)
+            FfiConverterBool.write(ready, into: &buf)
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .pointer(seq,dx,dy,sx,sy,buttons,click,scrollEnd,ts):
+            writeInt(&buf, Int32(25))
+            FfiConverterInt64.write(seq, into: &buf)
+            FfiConverterDouble.write(dx, into: &buf)
+            FfiConverterDouble.write(dy, into: &buf)
+            FfiConverterDouble.write(sx, into: &buf)
+            FfiConverterDouble.write(sy, into: &buf)
+            FfiConverterInt32.write(buttons, into: &buf)
+            FfiConverterInt32.write(click, into: &buf)
+            FfiConverterBool.write(scrollEnd, into: &buf)
+            FfiConverterOptionInt64.write(ts, into: &buf)
+            
+        
+        case let .strokeAck(id,ok,why):
+            writeInt(&buf, Int32(26))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterBool.write(ok, into: &buf)
+            FfiConverterOptionString.write(why, into: &buf)
+            
+        
+        case let .strokeRev(id,rev,vp):
+            writeInt(&buf, Int32(27))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterInt64.write(rev, into: &buf)
+            FfiConverterOptionSequenceDouble.write(vp, into: &buf)
+            
+        
+        case let .tool(tool):
+            writeInt(&buf, Int32(28))
+            FfiConverterTypePadToolMessage.write(tool, into: &buf)
+            
+        
+        case let .path(path):
+            writeInt(&buf, Int32(29))
+            FfiConverterTypePadPath.write(path, into: &buf)
+            
+        
+        case let .history(redo):
+            writeInt(&buf, Int32(30))
+            FfiConverterBool.write(redo, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkMessage_lift(_ buf: RustBuffer) throws -> LinkMessage {
+    return try FfiConverterTypeLinkMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkMessage_lower(_ value: LinkMessage) -> RustBuffer {
+    return FfiConverterTypeLinkMessage.lower(value)
+}
+
+
+
+/**
  * What an annotation hangs from. Text offsets are in the same unit as [`MarginLine`]
  * offsets; the core never interprets the unit (the platforms pass UTF-16 offsets).
  */
@@ -10991,6 +12187,30 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+    typealias SwiftType = Int64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionFloat: FfiConverterRustBuffer {
     typealias SwiftType = Float?
 
@@ -11007,6 +12227,30 @@ fileprivate struct FfiConverterOptionFloat: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterFloat.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -11279,6 +12523,30 @@ fileprivate struct FfiConverterOptionTypeStrokeCommit: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeTargetInfo: FfiConverterRustBuffer {
+    typealias SwiftType = TargetInfo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTargetInfo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTargetInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeWaypointsView: FfiConverterRustBuffer {
     typealias SwiftType = WaypointsView?
 
@@ -11295,6 +12563,54 @@ fileprivate struct FfiConverterOptionTypeWaypointsView: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeWaypointsView.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeWireRect: FfiConverterRustBuffer {
+    typealias SwiftType = WireRect?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWireRect.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWireRect.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeLinkMessage: FfiConverterRustBuffer {
+    typealias SwiftType = LinkMessage?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLinkMessage.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLinkMessage.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -11367,6 +12683,78 @@ fileprivate struct FfiConverterOptionSequenceDouble: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDictionaryStringString: FfiConverterRustBuffer {
+    typealias SwiftType = [String: String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDictionaryStringString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDictionaryStringString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDictionaryStringDictionaryStringString: FfiConverterRustBuffer {
+    typealias SwiftType = [String: [String: String]]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDictionaryStringDictionaryStringString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDictionaryStringDictionaryStringString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -11925,6 +13313,31 @@ fileprivate struct FfiConverterSequenceTypeMarginPlacement: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNoteEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [NoteEntry]
+
+    public static func write(_ value: [NoteEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNoteEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NoteEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NoteEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNoteEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer {
     typealias SwiftType = [NoteSummary]
 
@@ -12371,6 +13784,58 @@ fileprivate struct FfiConverterSequenceTypePreviewEvent: FfiConverterRustBuffer 
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: String] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: String]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringDictionaryStringString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: [String: String]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterDictionaryStringString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: [String: String]] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: [String: String]]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterDictionaryStringString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
 /**
  * The canvas every note uses: 4800 units wide, a 4800 x 3000 Mac window, a 1600-unit
  * phone column.
@@ -12716,6 +14181,46 @@ public func encodeSamples(channels: SampleChannels)throws  -> Data  {
     )
 })
 }
+/**
+ * Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
+ */
+public func decodeLinkMessage(bytes: Data)throws  -> DecodedMessage  {
+    return try  FfiConverterTypeDecodedMessage_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_decode_link_message(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * The message as bytes for a stream that does its own framing: the kind byte `0x4A`, then the JSON.
+ */
+public func encodeLinkMessage(message: LinkMessage)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_encode_link_message(
+        FfiConverterTypeLinkMessage_lower(message),uniffiCallStatus
+    )
+})
+}
+/**
+ * The message with its 4-byte big-endian length in front, ready for the socket (one allocation, no copy after).
+ */
+public func encodeLinkMessageFramed(message: LinkMessage)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_encode_link_message_framed(
+        FfiConverterTypeLinkMessage_lower(message),uniffiCallStatus
+    )
+})
+}
+public func wireLimits() -> WireLimits  {
+    return try!  FfiConverterTypeWireLimits_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_wire_limits(uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -12826,6 +14331,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_encode_samples() != 13934) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_decode_link_message() != 29622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_encode_link_message() != 1712) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_encode_link_message_framed() != 37400) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_wire_limits() != 31558) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_strokereassembler_accept() != 49493) {

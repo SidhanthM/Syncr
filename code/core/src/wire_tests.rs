@@ -1,0 +1,583 @@
+//! The link codec against the shared vectors (`code/shared/link-v0/`): `vectors.json` and `vectors-v1.json` (good messages,
+//! byte for byte as the phone's writer made them) and `vectors-bad.json` (one case per row of the bad-input rules).
+use crate::wire::*;
+use serde_json::Value;
+use std::{collections::HashMap, path::PathBuf};
+
+fn shared(name: &str) -> Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../shared/link-v0")
+        .join(name);
+    serde_json::from_slice(
+        &std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+    )
+    .unwrap()
+}
+
+fn from_hex(s: &str) -> Vec<u8> {
+    assert!(s.len() % 2 == 0, "odd hex");
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap())
+        .collect()
+}
+
+fn control(json: &str) -> Vec<u8> {
+    let mut v = vec![0x4A];
+    v.extend_from_slice(json.as_bytes());
+    v
+}
+
+fn decoded(json: &str) -> DecodedMessage {
+    decode_link_message(control(json)).unwrap_or_else(|e| panic!("{json}: {e}"))
+}
+
+fn body(bytes: &[u8]) -> &str {
+    std::str::from_utf8(&bytes[1..]).unwrap()
+}
+
+fn hello() -> LinkMessage {
+    LinkMessage::Hello {
+        device: "Galaxy".into(),
+        phone_id: "0123456789abcdef0123456789abcdef".into(),
+        token: None,
+        v: 1,
+        delta: false,
+        push: false,
+        keep: false,
+        ptime: false,
+        tools: false,
+    }
+}
+
+// ---- the good vectors ----
+
+fn run_good(file: &str) -> usize {
+    let root = shared(file);
+    let mut count = 0;
+    for v in root["vectors"].as_array().unwrap() {
+        let name = v["name"].as_str().unwrap();
+        let Some(json) = v.get("json").filter(|j| !j.is_null()) else {
+            continue;
+        };
+        let framed = from_hex(v["framed_hex"].as_str().unwrap());
+        let n = u32::from_be_bytes(framed[..4].try_into().unwrap()) as usize;
+        assert_eq!(n, framed.len() - 4, "{name}: length prefix");
+        let message = &framed[4..];
+        let got = decode_link_message(message.to_vec()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!((got.ignored.as_deref(), got.skipped), (None, 0), "{name}");
+        let parsed = got.message.unwrap_or_else(|| panic!("{name}: ignored"));
+        // Byte for byte what the phone's writer made, with and without the length prefix.
+        assert_eq!(
+            encode_link_message_framed(parsed.clone()).unwrap(),
+            framed,
+            "{name}: framed bytes"
+        );
+        assert_eq!(
+            encode_link_message(parsed.clone()).unwrap(),
+            message,
+            "{name}: bytes"
+        );
+        // The vector's own JSON says the same thing.
+        let written: Value =
+            serde_json::from_slice(&encode_link_message(parsed.clone()).unwrap()[1..]).unwrap();
+        assert_eq!(&written, json, "{name}: json");
+        assert_eq!(
+            decode_link_message(encode_link_message(parsed.clone()).unwrap())
+                .unwrap()
+                .message,
+            Some(parsed),
+            "{name}: round trip"
+        );
+        count += 1;
+    }
+    count
+}
+
+#[test]
+fn v0_vectors_decode_and_reproduce_their_bytes() {
+    assert!(run_good("vectors.json") >= 20);
+}
+
+#[test]
+fn v1_vectors_decode_and_reproduce_their_bytes() {
+    assert!(run_good("vectors-v1.json") >= 30);
+}
+
+#[test]
+fn every_message_type_has_a_vector() {
+    let mut seen = std::collections::HashSet::new();
+    for file in ["vectors.json", "vectors-v1.json"] {
+        for v in shared(file)["vectors"].as_array().unwrap() {
+            if let Some(t) = v["json"]["t"].as_str() {
+                seen.insert(t.to_string());
+            }
+        }
+    }
+    for t in [
+        "hello",
+        "welcome",
+        "pair",
+        "code",
+        "paired",
+        "denied",
+        "bye",
+        "ping",
+        "pong",
+        "notes",
+        "want",
+        "file",
+        "file_end",
+        "have",
+        "file_error",
+        "viewing",
+        "pad",
+        "target",
+        "padmode",
+        "scroll",
+        "frame",
+        "udp",
+        "pointermode",
+        "pointerstate",
+        "pointer",
+        "stroke_ack",
+        "stroke_rev",
+        "tool",
+        "path",
+        "history",
+    ] {
+        assert!(seen.contains(t), "no vector for {t}");
+    }
+}
+
+// ---- the bad-input vectors ----
+
+fn bad_body(v: &Value) -> Vec<u8> {
+    if let Some(h) = v.get("body_hex").and_then(Value::as_str) {
+        return from_hex(h);
+    }
+    if let Some(r) = v.get("body_repeat") {
+        let part = |k: &str| r[k].as_str().unwrap().to_string();
+        let mut s = part("prefix");
+        for _ in 0..r["count"].as_u64().unwrap() {
+            s += &part("unit");
+        }
+        s += &part("suffix");
+        return control(&s);
+    }
+    control(v["body"].as_str().unwrap())
+}
+
+fn has_key(v: &Value, key: &str) -> bool {
+    match v {
+        Value::Object(m) => m.contains_key(key) || m.values().any(|c| has_key(c, key)),
+        Value::Array(a) => a.iter().any(|c| has_key(c, key)),
+        _ => false,
+    }
+}
+
+#[test]
+fn bad_input_vectors_have_the_stated_outcome() {
+    let root = shared("vectors-bad.json");
+    let list = root["vectors"].as_array().unwrap();
+    assert!(list.len() >= 60, "one case per rule");
+    for v in list {
+        let name = v["name"].as_str().unwrap();
+        let outcome = v["outcome"].as_str().unwrap();
+        let bytes = bad_body(v);
+        let result = decode_link_message(bytes);
+        if outcome == "error" {
+            assert!(result.is_err(), "{name}: accepted");
+            continue;
+        }
+        let got = result.unwrap_or_else(|e| panic!("{name}: refused: {e}"));
+        if outcome == "ignored" {
+            assert!(
+                got.message.is_none() && got.ignored.is_some(),
+                "{name}: not ignored"
+            );
+            continue;
+        }
+        let message = got
+            .message
+            .clone()
+            .unwrap_or_else(|| panic!("{name}: ignored"));
+        let written = encode_link_message(message).unwrap();
+        if let Some(field) = outcome.strip_prefix("absent:") {
+            let json: Value = serde_json::from_slice(&written[1..]).unwrap();
+            assert!(
+                !has_key(&json, field),
+                "{name}: {field} was kept: {}",
+                body(&written)
+            );
+        } else if let Some(n) = outcome.strip_prefix("skipped:") {
+            assert_eq!(got.skipped, n.parse::<u32>().unwrap(), "{name}: skipped");
+        } else if let Some(text) = outcome.strip_prefix("json:") {
+            assert_eq!(body(&written), text, "{name}: written");
+        } else {
+            panic!("{name}: unknown outcome {outcome}");
+        }
+    }
+}
+
+// ---- the rules, one by one ----
+
+#[test]
+fn unknown_type_is_ignored_with_its_name() {
+    let d = decoded(r#"{"t":"future","x":[1,2,{"y":null}]}"#);
+    assert_eq!((d.message, d.ignored.as_deref()), (None, Some("future")));
+    assert_eq!(decoded(r#"{"t":""}"#).ignored.as_deref(), Some(""));
+}
+
+#[test]
+fn a_tool_path_or_history_that_does_not_read_is_ignored_not_fatal() {
+    for json in [
+        r#"{"t":"tool","tool":"paintbrush","pen":"fountain","sizes":{},"inks":{},"n":1}"#,
+        r#"{"t":"path","kind":"erase","id":"a","note":"n","sheet":"s","space":"canvas","pts":[1],"phase":"move"}"#,
+        r#"{"t":"history","redo":"yes"}"#,
+    ] {
+        assert!(decoded(json).message.is_none(), "{json}");
+    }
+}
+
+#[test]
+fn tool_keeps_known_entries_and_drops_unknown_ones() {
+    let d = decoded(
+        r#"{"t":"tool","tool":"pen","pen":"ballpoint","sizes":{"fountain":"large","quill":"small","fineliner":"huge"},"inks":{"fountain":"named:BOGUS","fineliner":"named:RED","ballpoint":"red"},"n":2}"#,
+    );
+    let Some(LinkMessage::Tool { tool }) = d.message else {
+        panic!("not a tool")
+    };
+    assert_eq!(
+        tool.sizes,
+        HashMap::from([("fountain".to_string(), "large".to_string())])
+    );
+    assert_eq!(tool.inks.len(), 2);
+    assert_eq!((tool.n, tool.ack, tool.lasso_box), (2, None, false));
+}
+
+#[test]
+fn capabilities_are_written_only_when_true() {
+    let plain = String::from_utf8(encode_link_message(hello()).unwrap()[1..].to_vec()).unwrap();
+    assert_eq!(
+        plain,
+        r#"{"t":"hello","v":1,"device":"Galaxy","phone_id":"0123456789abcdef0123456789abcdef","token":null}"#
+    );
+    let LinkMessage::Hello {
+        device,
+        phone_id,
+        token,
+        v,
+        ..
+    } = hello()
+    else {
+        unreachable!()
+    };
+    let all = LinkMessage::Hello {
+        device,
+        phone_id,
+        token,
+        v,
+        delta: true,
+        push: true,
+        keep: true,
+        ptime: true,
+        tools: true,
+    };
+    assert!(
+        body(&encode_link_message(all).unwrap())
+            .ends_with(r#","delta":true,"push":true,"keep":true,"ptime":true,"tools":true}"#)
+    );
+}
+
+#[test]
+fn rects_scroll_and_page_height_round_to_a_tenth_and_zoom_aspect_and_pointer_values_do_not() {
+    let rect = WireRect {
+        x: 10.04,
+        y: 20.06,
+        w: 300.0,
+        h: 150.25,
+    };
+    let target = LinkMessage::Target {
+        info: Some(TargetInfo {
+            note: "n".into(),
+            sheet: "s".into(),
+            writable: true,
+            rev: 1,
+            frame: Some(rect),
+            view: None,
+            page_height: Some(1234.56),
+            vp: None,
+        }),
+    };
+    let written = String::from_utf8(encode_link_message(target).unwrap()[1..].to_vec()).unwrap();
+    assert!(
+        written.contains(r#""frame":{"x":10.0,"y":20.1,"w":300.0,"h":150.3}"#),
+        "{written}"
+    );
+    assert!(
+        written.contains(r#""page":{"w":4800,"h":1234.6}"#),
+        "{written}"
+    );
+    let scroll = encode_link_message(LinkMessage::Scroll {
+        dx: -12.54,
+        dy: 400.0,
+        zoom: 1.2345,
+    })
+    .unwrap();
+    assert_eq!(
+        body(&scroll),
+        r#"{"t":"scroll","dx":-12.5,"dy":400.0,"zoom":1.2345}"#
+    );
+    let mode = encode_link_message(LinkMessage::PadMode {
+        local: true,
+        pics: false,
+        aspect: 1.77777,
+        read: true,
+    })
+    .unwrap();
+    assert_eq!(
+        body(&mode),
+        r#"{"t":"padmode","local":true,"pics":false,"aspect":1.77777,"mode":"read"}"#
+    );
+    let pointer = encode_link_message(LinkMessage::Pointer {
+        seq: 7,
+        dx: 0.123456,
+        dy: -3.0,
+        sx: 0.0,
+        sy: 2.5,
+        buttons: 1,
+        click: 0,
+        scroll_end: true,
+        ts: Some(99),
+    })
+    .unwrap();
+    assert_eq!(
+        body(&pointer),
+        r#"{"t":"pointer","v":1,"seq":7,"dx":0.123456,"dy":-3.0,"sx":0.0,"sy":2.5,"buttons":1,"click":0,"se":true,"ts":99}"#
+    );
+}
+
+#[test]
+fn maps_are_written_in_a_fixed_order() {
+    let tool = PadToolMessage {
+        tool: "pen".into(),
+        pen: "fountain".into(),
+        sizes: HashMap::from([
+            ("highlighter".into(), "large".into()),
+            ("fountain".into(), "medium".into()),
+            ("fineliner".into(), "small".into()),
+        ]),
+        inks: HashMap::new(),
+        lasso_box: true,
+        n: 3,
+        ack: Some(2),
+    };
+    let written = encode_link_message(LinkMessage::Tool { tool }).unwrap();
+    assert_eq!(
+        body(&written),
+        r#"{"t":"tool","tool":"pen","pen":"fountain","sizes":{"fountain":"medium","fineliner":"small","highlighter":"large"},"inks":{},"lassoBox":true,"n":3,"ack":2}"#
+    );
+    let offer = FileOffer {
+        xfer: 1,
+        id: "a".into(),
+        seq: 2,
+        size: 3,
+        sha256: "0".repeat(64),
+        chunks: 1,
+        delta: true,
+        heads: Some(HashMap::from([
+            ("zed".into(), "1".into()),
+            ("abe".into(), "2".into()),
+        ])),
+    };
+    assert!(
+        body(&encode_link_message(LinkMessage::File { offer }).unwrap())
+            .ends_with(r#""delta":true,"heads":{"abe":"2","zed":"1"}}"#)
+    );
+}
+
+#[test]
+fn framed_and_unframed_agree() {
+    let m = LinkMessage::Ping { id: 1, at: 2 };
+    let plain = encode_link_message(m.clone()).unwrap();
+    let framed = encode_link_message_framed(m).unwrap();
+    assert_eq!(&framed[4..], &plain[..]);
+    assert_eq!(
+        u32::from_be_bytes(framed[..4].try_into().unwrap()) as usize,
+        plain.len()
+    );
+    assert_eq!(plain[0], 0x4A);
+}
+
+#[test]
+fn a_message_over_the_limit_or_with_a_non_finite_number_does_not_encode() {
+    let big = LinkMessage::Bye {
+        reason: "x".repeat(70_000),
+    };
+    assert!(encode_link_message(big.clone()).is_err() && encode_link_message_framed(big).is_err());
+    assert!(
+        encode_link_message(LinkMessage::Scroll {
+            dx: f64::NAN,
+            dy: 0.0,
+            zoom: 1.0
+        })
+        .is_err()
+    );
+    assert!(
+        encode_link_message(LinkMessage::PadMode {
+            local: true,
+            pics: true,
+            aspect: f64::INFINITY,
+            read: false
+        })
+        .is_err()
+    );
+    let at_limit = LinkMessage::Bye {
+        reason: "x".repeat(65_536 - 1 - r#"{"t":"bye","reason":""}"#.len()),
+    };
+    assert_eq!(encode_link_message(at_limit).unwrap().len(), 65_536);
+}
+
+#[test]
+fn strings_round_trip_with_every_escape() {
+    let reason = "Ünïcode “title” \"quoted\" \\ \n tab\t \u{8} \u{c} \u{1f} \u{7f} 😀";
+    let bytes = encode_link_message(LinkMessage::Bye {
+        reason: reason.into(),
+    })
+    .unwrap();
+    assert_eq!(
+        decode_link_message(bytes).unwrap().message,
+        Some(LinkMessage::Bye {
+            reason: reason.into()
+        })
+    );
+}
+
+#[test]
+fn nested_too_deep_or_too_many_values_is_an_error() {
+    assert!(decode_link_message(control(r#"{"t":"pad","on":true,"x":[[[[[[[1]]]]]]]}"#)).is_ok());
+    assert!(
+        decode_link_message(control(r#"{"t":"pad","on":true,"x":[[[[[[[[1]]]]]]]]}"#)).is_err()
+    );
+    let many = format!(r#"{{"t":"pad","on":true,"x":[{}1]}}"#, "1,".repeat(20_000));
+    assert!(decode_link_message(control(&many)).is_err());
+    let fine = format!(r#"{{"t":"pad","on":true,"x":[{}1]}}"#, "1,".repeat(10_000));
+    assert!(decode_link_message(control(&fine)).is_ok());
+}
+
+#[test]
+fn not_a_control_message_is_an_error() {
+    assert!(decode_link_message(vec![]).is_err());
+    assert!(decode_link_message(vec![0x50, 1]).is_err());
+    assert!(decode_link_message(vec![0x4A]).is_err());
+    assert!(decode_link_message(vec![0x4A, b'{', 0xC3, 0x28, b'}']).is_err());
+    assert!(decode_link_message(vec![0x4A; 65_537]).is_err());
+}
+
+#[test]
+fn lists_and_entries() {
+    let d = decoded(
+        r#"{"t":"notes","notes":[{"id":"A1","seq":42,"title":"x","digest":"AB","ops":"n"},5,{"id":"bad id!","seq":1}],"trash":["B2",7]}"#,
+    );
+    assert_eq!(d.skipped, 3);
+    let Some(LinkMessage::Notes { notes, trash }) = d.message else {
+        panic!()
+    };
+    assert_eq!(
+        notes,
+        vec![NoteEntry {
+            id: "A1".into(),
+            seq: 42,
+            title: "x".into(),
+            digest: None,
+            ops: None
+        }]
+    );
+    assert_eq!(trash, Some(vec!["B2".to_string()]));
+    let entries = format!(r#"{{"t":"notes","notes":[{}1]}}"#, "1,".repeat(5_000));
+    assert!(
+        decode_link_message(control(&entries)).is_err(),
+        "5,001 entries"
+    );
+    let at_limit = format!(r#"{{"t":"notes","notes":[{}1]}}"#, "1,".repeat(4_999));
+    assert_eq!(
+        decode_link_message(control(&at_limit)).unwrap().skipped,
+        5_000
+    );
+}
+
+#[test]
+fn want_base_keeps_good_notes_and_authors() {
+    let d = decoded(
+        r#"{"t":"want","ids":["A1"],"base":{"A1":{"x":"5"},"bad id":{"x":"y"},"A2":"nope","A3":{"x":5}}}"#,
+    );
+    let Some(LinkMessage::Want { ids, base }) = d.message else {
+        panic!()
+    };
+    assert_eq!(ids, vec!["A1".to_string()]);
+    assert_eq!(
+        base,
+        Some(HashMap::from([(
+            "A1".to_string(),
+            HashMap::from([("x".to_string(), "5".to_string())])
+        )]))
+    );
+}
+
+#[test]
+fn random_bytes_never_panic_the_reader() {
+    let mut x = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x
+    };
+    for _ in 0..3000 {
+        let len = (next() % 200 + 1) as usize;
+        let mut bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+        bytes[0] = 0x4A;
+        let _ = decode_link_message(bytes);
+    }
+    // Mutations of good messages too: truncated, and a byte flipped.
+    let good = encode_link_message(hello()).unwrap();
+    for cut in 0..good.len() {
+        let _ = decode_link_message(good[..cut].to_vec());
+        let mut flipped = good.clone();
+        flipped[cut.max(1).min(good.len() - 1)] ^= (next() as u8) | 1;
+        let _ = decode_link_message(flipped);
+    }
+}
+
+#[test]
+fn limits_agree_with_what_the_codec_enforces() {
+    let l = wire_limits();
+    assert_eq!(
+        (l.max_message, l.file_chunk_data, l.file_header),
+        (65_536, 65_000, 9)
+    );
+    assert!(l.file_header + l.file_chunk_data <= l.max_message);
+    assert_eq!(
+        (
+            l.max_json_depth,
+            l.max_json_nodes,
+            l.max_list_entries,
+            l.max_authors,
+            l.max_path_numbers
+        ),
+        (8, 20_000, 5_000, 64, 4_096)
+    );
+    assert_eq!(
+        (l.pointer_bound, l.reference_width, l.reference_height),
+        (2048.0, 4800.0, 3000.0)
+    );
+    assert!(l.notes_batch_bytes < l.max_message && l.max_datagram < 1500);
+    // The pointer bound is the one the codec enforces.
+    assert!(
+        decode_link_message(control(
+            r#"{"t":"pointer","v":1,"seq":1,"dx":2048,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#
+        ))
+        .is_ok()
+    );
+    assert!(decode_link_message(control(r#"{"t":"pointer","v":1,"seq":1,"dx":2048.5,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#)).is_err());
+}

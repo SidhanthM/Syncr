@@ -787,6 +787,27 @@ RustBuffer uniffi_syncr_core_fn_func_decode_samples(RustBuffer blob, RustCallSta
 RustBuffer uniffi_syncr_core_fn_func_encode_samples(RustBuffer channels, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_LINK_MESSAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_LINK_MESSAGE
+RustBuffer uniffi_syncr_core_fn_func_decode_link_message(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_LINK_MESSAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_LINK_MESSAGE
+RustBuffer uniffi_syncr_core_fn_func_encode_link_message(RustBuffer message, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_LINK_MESSAGE_FRAMED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_LINK_MESSAGE_FRAMED
+RustBuffer uniffi_syncr_core_fn_func_encode_link_message_framed(RustBuffer message, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
+RustBuffer uniffi_syncr_core_fn_func_wire_limits(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_SYNCR_CORE_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_SYNCR_CORE_RUSTBUFFER_ALLOC
 RustBuffer ffi_syncr_core_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -1236,6 +1257,30 @@ uint16_t uniffi_syncr_core_checksum_func_decode_samples(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_SAMPLES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_SAMPLES
 uint16_t uniffi_syncr_core_checksum_func_encode_samples(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_LINK_MESSAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_LINK_MESSAGE
+uint16_t uniffi_syncr_core_checksum_func_decode_link_message(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_LINK_MESSAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_LINK_MESSAGE
+uint16_t uniffi_syncr_core_checksum_func_encode_link_message(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_LINK_MESSAGE_FRAMED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_LINK_MESSAGE_FRAMED
+uint16_t uniffi_syncr_core_checksum_func_encode_link_message_framed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
+uint16_t uniffi_syncr_core_checksum_func_wire_limits(void
     
 );
 #endif

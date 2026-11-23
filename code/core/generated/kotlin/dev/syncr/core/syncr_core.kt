@@ -739,6 +739,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_samples(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_decode_link_message(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_encode_link_message(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_encode_link_message_framed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_wire_limits(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_strokereassembler_accept(
     ): Int
     external fun uniffi_syncr_core_checksum_method_strokereassembler_in_progress(
@@ -1099,6 +1107,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_samples(`channels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_decode_link_message(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_encode_link_message(`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_encode_link_message_framed(`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_wire_limits(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1312,6 +1328,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 13934) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_decode_link_message() and 0xFFFF) != 29622) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_encode_link_message() and 0xFFFF) != 1712) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_encode_link_message_framed() and 0xFFFF) != 37400) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 31558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_strokereassembler_accept() and 0xFFFF) != 49493) {
@@ -1707,6 +1735,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
     }
 }
 
@@ -5550,6 +5601,54 @@ public object FfiConverterTypeCreateNoteRequest: FfiConverterRustBuffer<CreateNo
 
 
 /**
+ * What `decode_link_message` found. `message` is None when the message is to be ignored: `ignored` then holds its `t`
+ * (a type this build does not know, or a tool, path or history message that does not read). `skipped` counts list entries
+ * dropped as malformed, for one log line.
+ */
+data class DecodedMessage (
+    var `message`: LinkMessage?
+    , 
+    var `ignored`: kotlin.String?
+    , 
+    var `skipped`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDecodedMessage: FfiConverterRustBuffer<DecodedMessage> {
+    override fun read(buf: ByteBuffer): DecodedMessage {
+        return DecodedMessage(
+            FfiConverterOptionalTypeLinkMessage.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DecodedMessage) = (
+            FfiConverterOptionalTypeLinkMessage.allocationSize(value.`message`) +
+            FfiConverterOptionalString.allocationSize(value.`ignored`) +
+            FfiConverterUInt.allocationSize(value.`skipped`)
+    )
+
+    override fun write(value: DecodedMessage, buf: ByteBuffer) {
+            FfiConverterOptionalTypeLinkMessage.write(value.`message`, buf)
+            FfiConverterOptionalString.write(value.`ignored`, buf)
+            FfiConverterUInt.write(value.`skipped`, buf)
+    }
+}
+
+
+
+/**
  * A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
  */
 data class DeletedNoteSummary (
@@ -5847,6 +5946,78 @@ public object FfiConverterTypeExportReceipt: FfiConverterRustBuffer<ExportReceip
     override fun write(value: ExportReceipt, buf: ByteBuffer) {
             FfiConverterString.write(value.`noteId`, buf)
             FfiConverterULong.write(value.`exportedLocalSequence`, buf)
+    }
+}
+
+
+
+/**
+ * A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
+ * the sender held when it made the file (an optional addition).
+ */
+data class FileOffer (
+    var `xfer`: kotlin.Long
+    , 
+    var `id`: kotlin.String
+    , 
+    var `seq`: kotlin.Long
+    , 
+    var `size`: kotlin.Long
+    , 
+    var `sha256`: kotlin.String
+    , 
+    var `chunks`: kotlin.Long
+    , 
+    var `delta`: kotlin.Boolean = false 
+    , 
+    var `heads`: Map<kotlin.String, kotlin.String>? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFileOffer: FfiConverterRustBuffer<FileOffer> {
+    override fun read(buf: ByteBuffer): FileOffer {
+        return FileOffer(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalMapStringString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FileOffer) = (
+            FfiConverterLong.allocationSize(value.`xfer`) +
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterLong.allocationSize(value.`seq`) +
+            FfiConverterLong.allocationSize(value.`size`) +
+            FfiConverterString.allocationSize(value.`sha256`) +
+            FfiConverterLong.allocationSize(value.`chunks`) +
+            FfiConverterBoolean.allocationSize(value.`delta`) +
+            FfiConverterOptionalMapStringString.allocationSize(value.`heads`)
+    )
+
+    override fun write(value: FileOffer, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`xfer`, buf)
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterLong.write(value.`seq`, buf)
+            FfiConverterLong.write(value.`size`, buf)
+            FfiConverterString.write(value.`sha256`, buf)
+            FfiConverterLong.write(value.`chunks`, buf)
+            FfiConverterBoolean.write(value.`delta`, buf)
+            FfiConverterOptionalMapStringString.write(value.`heads`, buf)
     }
 }
 
@@ -6320,6 +6491,63 @@ public object FfiConverterTypeMergeReport: FfiConverterRustBuffer<MergeReport> {
 
 
 
+/**
+ * One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are link v1; a note announced
+ * without them is wanted by sequence only.
+ */
+data class NoteEntry (
+    var `id`: kotlin.String
+    , 
+    var `seq`: kotlin.Long
+    , 
+    var `title`: kotlin.String
+    , 
+    var `digest`: kotlin.String? = null 
+    , 
+    var `ops`: kotlin.Long? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoteEntry: FfiConverterRustBuffer<NoteEntry> {
+    override fun read(buf: ByteBuffer): NoteEntry {
+        return NoteEntry(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoteEntry) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterLong.allocationSize(value.`seq`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`digest`) +
+            FfiConverterOptionalLong.allocationSize(value.`ops`)
+    )
+
+    override fun write(value: NoteEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterLong.write(value.`seq`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`digest`, buf)
+            FfiConverterOptionalLong.write(value.`ops`, buf)
+    }
+}
+
+
+
 data class NoteSnapshot (
     var `noteId`: kotlin.String
     , 
@@ -6730,6 +6958,146 @@ public object FfiConverterTypeOutboxReport: FfiConverterRustBuffer<OutboxReport>
     override fun write(value: OutboxReport, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`loaded`, buf)
             FfiConverterSequenceString.write(value.`damaged`, buf)
+    }
+}
+
+
+
+/**
+ * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
+ * target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
+ */
+data class PadPath (
+    var `kind`: kotlin.String
+    , 
+    var `id`: kotlin.String
+    , 
+    var `note`: kotlin.String
+    , 
+    var `sheet`: kotlin.String
+    , 
+    var `space`: kotlin.String
+    , 
+    var `rev`: kotlin.Long?
+    , 
+    var `pts`: List<kotlin.Double>
+    , 
+    var `phase`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePadPath: FfiConverterRustBuffer<PadPath> {
+    override fun read(buf: ByteBuffer): PadPath {
+        return PadPath(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterSequenceDouble.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PadPath) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`note`) +
+            FfiConverterString.allocationSize(value.`sheet`) +
+            FfiConverterString.allocationSize(value.`space`) +
+            FfiConverterOptionalLong.allocationSize(value.`rev`) +
+            FfiConverterSequenceDouble.allocationSize(value.`pts`) +
+            FfiConverterString.allocationSize(value.`phase`)
+    )
+
+    override fun write(value: PadPath, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`note`, buf)
+            FfiConverterString.write(value.`sheet`, buf)
+            FfiConverterString.write(value.`space`, buf)
+            FfiConverterOptionalLong.write(value.`rev`, buf)
+            FfiConverterSequenceDouble.write(value.`pts`, buf)
+            FfiConverterString.write(value.`phase`, buf)
+    }
+}
+
+
+
+/**
+ * Either direction: the whole tool state. `tool` is `pen|highlighter|eraser|lasso|typing`, `pen` the pen head, `sizes` per
+ * drawing tool (`small|medium|large`), `inks` per drawing tool (`named:INK`, `oklch:l,c,h`), `n` rises per change on the
+ * sender and `ack` is the newest `n` it had taken from the other side.
+ */
+data class PadToolMessage (
+    var `tool`: kotlin.String
+    , 
+    var `pen`: kotlin.String
+    , 
+    var `sizes`: Map<kotlin.String, kotlin.String>
+    , 
+    var `inks`: Map<kotlin.String, kotlin.String>
+    , 
+    var `lassoBox`: kotlin.Boolean
+    , 
+    var `n`: kotlin.Long
+    , 
+    var `ack`: kotlin.Long? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePadToolMessage: FfiConverterRustBuffer<PadToolMessage> {
+    override fun read(buf: ByteBuffer): PadToolMessage {
+        return PadToolMessage(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterMapStringString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PadToolMessage) = (
+            FfiConverterString.allocationSize(value.`tool`) +
+            FfiConverterString.allocationSize(value.`pen`) +
+            FfiConverterMapStringString.allocationSize(value.`sizes`) +
+            FfiConverterMapStringString.allocationSize(value.`inks`) +
+            FfiConverterBoolean.allocationSize(value.`lassoBox`) +
+            FfiConverterLong.allocationSize(value.`n`) +
+            FfiConverterOptionalLong.allocationSize(value.`ack`)
+    )
+
+    override fun write(value: PadToolMessage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`tool`, buf)
+            FfiConverterString.write(value.`pen`, buf)
+            FfiConverterMapStringString.write(value.`sizes`, buf)
+            FfiConverterMapStringString.write(value.`inks`, buf)
+            FfiConverterBoolean.write(value.`lassoBox`, buf)
+            FfiConverterLong.write(value.`n`, buf)
+            FfiConverterOptionalLong.write(value.`ack`, buf)
     }
 }
 
@@ -8273,6 +8641,78 @@ public object FfiConverterTypeSyncDigest: FfiConverterRustBuffer<SyncDigest> {
 
 
 
+/**
+ * The Mac's active note. `frame`, `view` and `page_height` are the pad additions; `vp` is the Mac's viewport for `rev`
+ * (left, top, zoom, unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+ */
+data class TargetInfo (
+    var `note`: kotlin.String
+    , 
+    var `sheet`: kotlin.String
+    , 
+    var `writable`: kotlin.Boolean
+    , 
+    var `rev`: kotlin.Long
+    , 
+    var `frame`: WireRect? = null 
+    , 
+    var `view`: WireRect? = null 
+    , 
+    var `pageHeight`: kotlin.Double? = null 
+    , 
+    var `vp`: List<kotlin.Double>? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
+    override fun read(buf: ByteBuffer): TargetInfo {
+        return TargetInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalTypeWireRect.read(buf),
+            FfiConverterOptionalTypeWireRect.read(buf),
+            FfiConverterOptionalDouble.read(buf),
+            FfiConverterOptionalSequenceDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TargetInfo) = (
+            FfiConverterString.allocationSize(value.`note`) +
+            FfiConverterString.allocationSize(value.`sheet`) +
+            FfiConverterBoolean.allocationSize(value.`writable`) +
+            FfiConverterLong.allocationSize(value.`rev`) +
+            FfiConverterOptionalTypeWireRect.allocationSize(value.`frame`) +
+            FfiConverterOptionalTypeWireRect.allocationSize(value.`view`) +
+            FfiConverterOptionalDouble.allocationSize(value.`pageHeight`) +
+            FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`)
+    )
+
+    override fun write(value: TargetInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`note`, buf)
+            FfiConverterString.write(value.`sheet`, buf)
+            FfiConverterBoolean.write(value.`writable`, buf)
+            FfiConverterLong.write(value.`rev`, buf)
+            FfiConverterOptionalTypeWireRect.write(value.`frame`, buf)
+            FfiConverterOptionalTypeWireRect.write(value.`view`, buf)
+            FfiConverterOptionalDouble.write(value.`pageHeight`, buf)
+            FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
+    }
+}
+
+
+
 data class TextBlockView (
     var `id`: kotlin.String
     , 
@@ -8483,6 +8923,245 @@ public object FfiConverterTypeWaypointsView: FfiConverterRustBuffer<WaypointsVie
     override fun write(value: WaypointsView, buf: ByteBuffer) {
             FfiConverterSequenceTypeWaypoint.write(value.`items`, buf)
             FfiConverterTypeEntityHead.write(value.`head`, buf)
+    }
+}
+
+
+
+/**
+ * Every limit both sides use. Each platform reads it once and keeps it.
+ */
+data class WireLimits (
+    /**
+     * Largest message after its 4-byte length prefix.
+     */
+    var `maxMessage`: kotlin.UInt
+    , 
+    /**
+     * Data bytes in a file chunk.
+     */
+    var `fileChunkData`: kotlin.UInt
+    , 
+    /**
+     * Bytes before the data in a file chunk (kind, transfer, index).
+     */
+    var `fileHeader`: kotlin.UInt
+    , 
+    var `maxFileBytes`: kotlin.ULong
+    , 
+    /**
+     * Bytes before the JPEG in a picture message.
+     */
+    var `pictureHeader`: kotlin.UInt
+    , 
+    /**
+     * Largest datagram of the second path: below the usual Wi-Fi MTU.
+     */
+    var `maxDatagram`: kotlin.UInt
+    , 
+    /**
+     * Entries the Mac puts in one `notes` message.
+     */
+    var `notesPerMessage`: kotlin.UInt
+    , 
+    /**
+     * Bytes of entries the phone puts in one `notes` message.
+     */
+    var `notesBatchBytes`: kotlin.UInt
+    , 
+    /**
+     * Characters of a title the phone announces.
+     */
+    var `maxNoteTitle`: kotlin.UInt
+    , 
+    /**
+     * Trash IDs the phone announces.
+     */
+    var `maxTrash`: kotlin.UInt
+    , 
+    /**
+     * Entries in any list a message carries.
+     */
+    var `maxListEntries`: kotlin.UInt
+    , 
+    /**
+     * Authors in one heads map.
+     */
+    var `maxAuthors`: kotlin.UInt
+    , 
+    /**
+     * Numbers in a `path` message.
+     */
+    var `maxPathNumbers`: kotlin.UInt
+    , 
+    var `maxJsonDepth`: kotlin.UInt
+    , 
+    var `maxJsonNodes`: kotlin.UInt
+    , 
+    var `maxString`: kotlin.UInt
+    , 
+    var `maxDevice`: kotlin.UInt
+    , 
+    var `maxCode`: kotlin.UInt
+    , 
+    var `maxToken`: kotlin.UInt
+    , 
+    var `maxId`: kotlin.UInt
+    , 
+    /**
+     * Pointer dx, dy, sx, sy stay within plus or minus this.
+     */
+    var `pointerBound`: kotlin.Double
+    , 
+    /**
+     * The Stream reference: view-relative units across and down, and the canvas width.
+     */
+    var `referenceWidth`: kotlin.Double
+    , 
+    var `referenceHeight`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
+    override fun read(buf: ByteBuffer): WireLimits {
+        return WireLimits(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WireLimits) = (
+            FfiConverterUInt.allocationSize(value.`maxMessage`) +
+            FfiConverterUInt.allocationSize(value.`fileChunkData`) +
+            FfiConverterUInt.allocationSize(value.`fileHeader`) +
+            FfiConverterULong.allocationSize(value.`maxFileBytes`) +
+            FfiConverterUInt.allocationSize(value.`pictureHeader`) +
+            FfiConverterUInt.allocationSize(value.`maxDatagram`) +
+            FfiConverterUInt.allocationSize(value.`notesPerMessage`) +
+            FfiConverterUInt.allocationSize(value.`notesBatchBytes`) +
+            FfiConverterUInt.allocationSize(value.`maxNoteTitle`) +
+            FfiConverterUInt.allocationSize(value.`maxTrash`) +
+            FfiConverterUInt.allocationSize(value.`maxListEntries`) +
+            FfiConverterUInt.allocationSize(value.`maxAuthors`) +
+            FfiConverterUInt.allocationSize(value.`maxPathNumbers`) +
+            FfiConverterUInt.allocationSize(value.`maxJsonDepth`) +
+            FfiConverterUInt.allocationSize(value.`maxJsonNodes`) +
+            FfiConverterUInt.allocationSize(value.`maxString`) +
+            FfiConverterUInt.allocationSize(value.`maxDevice`) +
+            FfiConverterUInt.allocationSize(value.`maxCode`) +
+            FfiConverterUInt.allocationSize(value.`maxToken`) +
+            FfiConverterUInt.allocationSize(value.`maxId`) +
+            FfiConverterDouble.allocationSize(value.`pointerBound`) +
+            FfiConverterDouble.allocationSize(value.`referenceWidth`) +
+            FfiConverterDouble.allocationSize(value.`referenceHeight`)
+    )
+
+    override fun write(value: WireLimits, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`maxMessage`, buf)
+            FfiConverterUInt.write(value.`fileChunkData`, buf)
+            FfiConverterUInt.write(value.`fileHeader`, buf)
+            FfiConverterULong.write(value.`maxFileBytes`, buf)
+            FfiConverterUInt.write(value.`pictureHeader`, buf)
+            FfiConverterUInt.write(value.`maxDatagram`, buf)
+            FfiConverterUInt.write(value.`notesPerMessage`, buf)
+            FfiConverterUInt.write(value.`notesBatchBytes`, buf)
+            FfiConverterUInt.write(value.`maxNoteTitle`, buf)
+            FfiConverterUInt.write(value.`maxTrash`, buf)
+            FfiConverterUInt.write(value.`maxListEntries`, buf)
+            FfiConverterUInt.write(value.`maxAuthors`, buf)
+            FfiConverterUInt.write(value.`maxPathNumbers`, buf)
+            FfiConverterUInt.write(value.`maxJsonDepth`, buf)
+            FfiConverterUInt.write(value.`maxJsonNodes`, buf)
+            FfiConverterUInt.write(value.`maxString`, buf)
+            FfiConverterUInt.write(value.`maxDevice`, buf)
+            FfiConverterUInt.write(value.`maxCode`, buf)
+            FfiConverterUInt.write(value.`maxToken`, buf)
+            FfiConverterUInt.write(value.`maxId`, buf)
+            FfiConverterDouble.write(value.`pointerBound`, buf)
+            FfiConverterDouble.write(value.`referenceWidth`, buf)
+            FfiConverterDouble.write(value.`referenceHeight`, buf)
+    }
+}
+
+
+
+/**
+ * A rectangle in canvas units.
+ */
+data class WireRect (
+    var `x`: kotlin.Double
+    , 
+    var `y`: kotlin.Double
+    , 
+    var `w`: kotlin.Double
+    , 
+    var `h`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWireRect: FfiConverterRustBuffer<WireRect> {
+    override fun read(buf: ByteBuffer): WireRect {
+        return WireRect(
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WireRect) = (
+            FfiConverterDouble.allocationSize(value.`x`) +
+            FfiConverterDouble.allocationSize(value.`y`) +
+            FfiConverterDouble.allocationSize(value.`w`) +
+            FfiConverterDouble.allocationSize(value.`h`)
+    )
+
+    override fun write(value: WireRect, buf: ByteBuffer) {
+            FfiConverterDouble.write(value.`x`, buf)
+            FfiConverterDouble.write(value.`y`, buf)
+            FfiConverterDouble.write(value.`w`, buf)
+            FfiConverterDouble.write(value.`h`, buf)
     }
 }
 
@@ -10819,6 +11498,975 @@ public object FfiConverterTypeInkColour: FfiConverterRustBuffer<InkColour> {
 
 
 /**
+ * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
+ */
+sealed class LinkMessage {
+    
+    /**
+     * `delta`/`push`/`keep`/`ptime`/`tools`: capabilities, written only when true.
+     */
+    data class Hello(
+        val `device`: kotlin.String, 
+        val `phoneId`: kotlin.String, 
+        val `token`: kotlin.String?, 
+        val `v`: kotlin.Int, 
+        val `delta`: kotlin.Boolean = false , 
+        val `push`: kotlin.Boolean = false , 
+        val `keep`: kotlin.Boolean = false , 
+        val `ptime`: kotlin.Boolean = false , 
+        val `tools`: kotlin.Boolean = false ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Welcome(
+        val `v`: kotlin.Int, 
+        val `mac`: kotlin.String, 
+        val `macId`: kotlin.String, 
+        val `epoch`: kotlin.Long, 
+        val `delta`: kotlin.Boolean = false , 
+        val `push`: kotlin.Boolean = false , 
+        val `keep`: kotlin.Boolean = false , 
+        val `ptime`: kotlin.Boolean = false , 
+        val `tools`: kotlin.Boolean = false ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object PairRequest : LinkMessage()
+    
+    
+    data class Code(
+        val `code`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Paired(
+        val `token`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Denied(
+        val `left`: kotlin.Int) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Bye(
+        val `reason`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Ping(
+        val `id`: kotlin.Long, 
+        val `at`: kotlin.Long) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Pong(
+        val `id`: kotlin.Long, 
+        val `at`: kotlin.Long, 
+        val `now`: kotlin.Long) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `trash` (phone to Mac): IDs in the phone's Recently deleted.
+     */
+    data class Notes(
+        val `notes`: List<dev.syncr.core.NoteEntry>, 
+        val `trash`: List<kotlin.String>? = null ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `base` (delta peers): per wanted note, the newest operation ID the asker holds from each author.
+     */
+    data class Want(
+        val `ids`: List<kotlin.String>, 
+        val `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>? = null ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class File(
+        val `offer`: dev.syncr.core.FileOffer) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class FileEnd(
+        val `xfer`: kotlin.Long) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Have(
+        val `id`: kotlin.String, 
+        val `seq`: kotlin.Long, 
+        val `digest`: kotlin.String? = null , 
+        val `ops`: kotlin.Long? = null ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class FileError(
+        val `xfer`: kotlin.Long, 
+        val `id`: kotlin.String, 
+        val `reason`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Viewing(
+        val `id`: kotlin.String?) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Pad(
+        val `on`: kotlin.Boolean) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * None: the Mac has no active note.
+     */
+    data class Target(
+        val `info`: dev.syncr.core.TargetInfo?) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Phone: how the pad maps (`local`: onto the pen frame), whether it wants pictures, its width over height, and Read mode.
+     */
+    data class PadMode(
+        val `local`: kotlin.Boolean, 
+        val `pics`: kotlin.Boolean, 
+        val `aspect`: kotlin.Double, 
+        val `read`: kotlin.Boolean = false ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Phone, Read on the pad: move the Mac's view by `dx`, `dy` canvas units and multiply its zoom by `zoom`.
+     */
+    data class Scroll(
+        val `dx`: kotlin.Double, 
+        val `dy`: kotlin.Double, 
+        val `zoom`: kotlin.Double) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Phone: asks for this pen frame. The Mac clamps it and answers with `target`.
+     */
+    data class Frame(
+        val `rect`: dev.syncr.core.WireRect) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Mac: preview frames may also go as datagrams to `port`, each starting with `key` (16 hex characters).
+     */
+    data class Udp(
+        val `port`: kotlin.Int, 
+        val `key`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PointerMode(
+        val `v`: kotlin.Int, 
+        val `on`: kotlin.Boolean) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class PointerState(
+        val `v`: kotlin.Int, 
+        val `ready`: kotlin.Boolean, 
+        val `message`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made (only once the Mac said `ptime`).
+     */
+    data class Pointer(
+        val `seq`: kotlin.Long, 
+        val `dx`: kotlin.Double, 
+        val `dy`: kotlin.Double, 
+        val `sx`: kotlin.Double, 
+        val `sy`: kotlin.Double, 
+        val `buttons`: kotlin.Int, 
+        val `click`: kotlin.Int, 
+        val `scrollEnd`: kotlin.Boolean = false , 
+        val `ts`: kotlin.Long? = null ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Mac: the stroke `id` is in the note (`ok`), or it is not and `why` says what the phone should do.
+     */
+    data class StrokeAck(
+        val `id`: kotlin.String, 
+        val `ok`: kotlin.Boolean, 
+        val `why`: kotlin.String? = null ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Phone: the stroke about to be sent again was begun at target revision `rev`; `vp` is the placement the Mac echoed.
+     */
+    data class StrokeRev(
+        val `id`: kotlin.String, 
+        val `rev`: kotlin.Long, 
+        val `vp`: List<kotlin.Double>? = null ) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Tool(
+        val `tool`: dev.syncr.core.PadToolMessage) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Path(
+        val `path`: dev.syncr.core.PadPath) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class History(
+        val `redo`: kotlin.Boolean) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
+    override fun read(buf: ByteBuffer): LinkMessage {
+        return when(buf.getInt()) {
+            1 -> LinkMessage.Hello(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            2 -> LinkMessage.Welcome(
+                FfiConverterInt.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            3 -> LinkMessage.PairRequest
+            4 -> LinkMessage.Code(
+                FfiConverterString.read(buf),
+                )
+            5 -> LinkMessage.Paired(
+                FfiConverterString.read(buf),
+                )
+            6 -> LinkMessage.Denied(
+                FfiConverterInt.read(buf),
+                )
+            7 -> LinkMessage.Bye(
+                FfiConverterString.read(buf),
+                )
+            8 -> LinkMessage.Ping(
+                FfiConverterLong.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            9 -> LinkMessage.Pong(
+                FfiConverterLong.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            10 -> LinkMessage.Notes(
+                FfiConverterSequenceTypeNoteEntry.read(buf),
+                FfiConverterOptionalSequenceString.read(buf),
+                )
+            11 -> LinkMessage.Want(
+                FfiConverterSequenceString.read(buf),
+                FfiConverterOptionalMapStringMapStringString.read(buf),
+                )
+            12 -> LinkMessage.File(
+                FfiConverterTypeFileOffer.read(buf),
+                )
+            13 -> LinkMessage.FileEnd(
+                FfiConverterLong.read(buf),
+                )
+            14 -> LinkMessage.Have(
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterOptionalString.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                )
+            15 -> LinkMessage.FileError(
+                FfiConverterLong.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            16 -> LinkMessage.Viewing(
+                FfiConverterOptionalString.read(buf),
+                )
+            17 -> LinkMessage.Pad(
+                FfiConverterBoolean.read(buf),
+                )
+            18 -> LinkMessage.Target(
+                FfiConverterOptionalTypeTargetInfo.read(buf),
+                )
+            19 -> LinkMessage.PadMode(
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            20 -> LinkMessage.Scroll(
+                FfiConverterDouble.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterDouble.read(buf),
+                )
+            21 -> LinkMessage.Frame(
+                FfiConverterTypeWireRect.read(buf),
+                )
+            22 -> LinkMessage.Udp(
+                FfiConverterInt.read(buf),
+                FfiConverterString.read(buf),
+                )
+            23 -> LinkMessage.PointerMode(
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            24 -> LinkMessage.PointerState(
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterString.read(buf),
+                )
+            25 -> LinkMessage.Pointer(
+                FfiConverterLong.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                )
+            26 -> LinkMessage.StrokeAck(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            27 -> LinkMessage.StrokeRev(
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                FfiConverterOptionalSequenceDouble.read(buf),
+                )
+            28 -> LinkMessage.Tool(
+                FfiConverterTypePadToolMessage.read(buf),
+                )
+            29 -> LinkMessage.Path(
+                FfiConverterTypePadPath.read(buf),
+                )
+            30 -> LinkMessage.History(
+                FfiConverterBoolean.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: LinkMessage): ULong = when(value) {
+        is LinkMessage.Hello -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`device`)
+                + FfiConverterString.allocationSize(value.`phoneId`)
+                + FfiConverterOptionalString.allocationSize(value.`token`)
+                + FfiConverterInt.allocationSize(value.`v`)
+                + FfiConverterBoolean.allocationSize(value.`delta`)
+                + FfiConverterBoolean.allocationSize(value.`push`)
+                + FfiConverterBoolean.allocationSize(value.`keep`)
+                + FfiConverterBoolean.allocationSize(value.`ptime`)
+                + FfiConverterBoolean.allocationSize(value.`tools`)
+            )
+        }
+        is LinkMessage.Welcome -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`v`)
+                + FfiConverterString.allocationSize(value.`mac`)
+                + FfiConverterString.allocationSize(value.`macId`)
+                + FfiConverterLong.allocationSize(value.`epoch`)
+                + FfiConverterBoolean.allocationSize(value.`delta`)
+                + FfiConverterBoolean.allocationSize(value.`push`)
+                + FfiConverterBoolean.allocationSize(value.`keep`)
+                + FfiConverterBoolean.allocationSize(value.`ptime`)
+                + FfiConverterBoolean.allocationSize(value.`tools`)
+            )
+        }
+        is LinkMessage.PairRequest -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is LinkMessage.Code -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+        is LinkMessage.Paired -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`token`)
+            )
+        }
+        is LinkMessage.Denied -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`left`)
+            )
+        }
+        is LinkMessage.Bye -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is LinkMessage.Ping -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterLong.allocationSize(value.`id`)
+                + FfiConverterLong.allocationSize(value.`at`)
+            )
+        }
+        is LinkMessage.Pong -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterLong.allocationSize(value.`id`)
+                + FfiConverterLong.allocationSize(value.`at`)
+                + FfiConverterLong.allocationSize(value.`now`)
+            )
+        }
+        is LinkMessage.Notes -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeNoteEntry.allocationSize(value.`notes`)
+                + FfiConverterOptionalSequenceString.allocationSize(value.`trash`)
+            )
+        }
+        is LinkMessage.Want -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`ids`)
+                + FfiConverterOptionalMapStringMapStringString.allocationSize(value.`base`)
+            )
+        }
+        is LinkMessage.File -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeFileOffer.allocationSize(value.`offer`)
+            )
+        }
+        is LinkMessage.FileEnd -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterLong.allocationSize(value.`xfer`)
+            )
+        }
+        is LinkMessage.Have -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterLong.allocationSize(value.`seq`)
+                + FfiConverterOptionalString.allocationSize(value.`digest`)
+                + FfiConverterOptionalLong.allocationSize(value.`ops`)
+            )
+        }
+        is LinkMessage.FileError -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterLong.allocationSize(value.`xfer`)
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is LinkMessage.Viewing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalString.allocationSize(value.`id`)
+            )
+        }
+        is LinkMessage.Pad -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`on`)
+            )
+        }
+        is LinkMessage.Target -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalTypeTargetInfo.allocationSize(value.`info`)
+            )
+        }
+        is LinkMessage.PadMode -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`local`)
+                + FfiConverterBoolean.allocationSize(value.`pics`)
+                + FfiConverterDouble.allocationSize(value.`aspect`)
+                + FfiConverterBoolean.allocationSize(value.`read`)
+            )
+        }
+        is LinkMessage.Scroll -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterDouble.allocationSize(value.`dx`)
+                + FfiConverterDouble.allocationSize(value.`dy`)
+                + FfiConverterDouble.allocationSize(value.`zoom`)
+            )
+        }
+        is LinkMessage.Frame -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeWireRect.allocationSize(value.`rect`)
+            )
+        }
+        is LinkMessage.Udp -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`port`)
+                + FfiConverterString.allocationSize(value.`key`)
+            )
+        }
+        is LinkMessage.PointerMode -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`v`)
+                + FfiConverterBoolean.allocationSize(value.`on`)
+            )
+        }
+        is LinkMessage.PointerState -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`v`)
+                + FfiConverterBoolean.allocationSize(value.`ready`)
+                + FfiConverterString.allocationSize(value.`message`)
+            )
+        }
+        is LinkMessage.Pointer -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterLong.allocationSize(value.`seq`)
+                + FfiConverterDouble.allocationSize(value.`dx`)
+                + FfiConverterDouble.allocationSize(value.`dy`)
+                + FfiConverterDouble.allocationSize(value.`sx`)
+                + FfiConverterDouble.allocationSize(value.`sy`)
+                + FfiConverterInt.allocationSize(value.`buttons`)
+                + FfiConverterInt.allocationSize(value.`click`)
+                + FfiConverterBoolean.allocationSize(value.`scrollEnd`)
+                + FfiConverterOptionalLong.allocationSize(value.`ts`)
+            )
+        }
+        is LinkMessage.StrokeAck -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterBoolean.allocationSize(value.`ok`)
+                + FfiConverterOptionalString.allocationSize(value.`why`)
+            )
+        }
+        is LinkMessage.StrokeRev -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterLong.allocationSize(value.`rev`)
+                + FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`)
+            )
+        }
+        is LinkMessage.Tool -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePadToolMessage.allocationSize(value.`tool`)
+            )
+        }
+        is LinkMessage.Path -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypePadPath.allocationSize(value.`path`)
+            )
+        }
+        is LinkMessage.History -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`redo`)
+            )
+        }
+    }
+
+    override fun write(value: LinkMessage, buf: ByteBuffer) {
+        when(value) {
+            is LinkMessage.Hello -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`device`, buf)
+                FfiConverterString.write(value.`phoneId`, buf)
+                FfiConverterOptionalString.write(value.`token`, buf)
+                FfiConverterInt.write(value.`v`, buf)
+                FfiConverterBoolean.write(value.`delta`, buf)
+                FfiConverterBoolean.write(value.`push`, buf)
+                FfiConverterBoolean.write(value.`keep`, buf)
+                FfiConverterBoolean.write(value.`ptime`, buf)
+                FfiConverterBoolean.write(value.`tools`, buf)
+                Unit
+            }
+            is LinkMessage.Welcome -> {
+                buf.putInt(2)
+                FfiConverterInt.write(value.`v`, buf)
+                FfiConverterString.write(value.`mac`, buf)
+                FfiConverterString.write(value.`macId`, buf)
+                FfiConverterLong.write(value.`epoch`, buf)
+                FfiConverterBoolean.write(value.`delta`, buf)
+                FfiConverterBoolean.write(value.`push`, buf)
+                FfiConverterBoolean.write(value.`keep`, buf)
+                FfiConverterBoolean.write(value.`ptime`, buf)
+                FfiConverterBoolean.write(value.`tools`, buf)
+                Unit
+            }
+            is LinkMessage.PairRequest -> {
+                buf.putInt(3)
+                Unit
+            }
+            is LinkMessage.Code -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+            is LinkMessage.Paired -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`token`, buf)
+                Unit
+            }
+            is LinkMessage.Denied -> {
+                buf.putInt(6)
+                FfiConverterInt.write(value.`left`, buf)
+                Unit
+            }
+            is LinkMessage.Bye -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is LinkMessage.Ping -> {
+                buf.putInt(8)
+                FfiConverterLong.write(value.`id`, buf)
+                FfiConverterLong.write(value.`at`, buf)
+                Unit
+            }
+            is LinkMessage.Pong -> {
+                buf.putInt(9)
+                FfiConverterLong.write(value.`id`, buf)
+                FfiConverterLong.write(value.`at`, buf)
+                FfiConverterLong.write(value.`now`, buf)
+                Unit
+            }
+            is LinkMessage.Notes -> {
+                buf.putInt(10)
+                FfiConverterSequenceTypeNoteEntry.write(value.`notes`, buf)
+                FfiConverterOptionalSequenceString.write(value.`trash`, buf)
+                Unit
+            }
+            is LinkMessage.Want -> {
+                buf.putInt(11)
+                FfiConverterSequenceString.write(value.`ids`, buf)
+                FfiConverterOptionalMapStringMapStringString.write(value.`base`, buf)
+                Unit
+            }
+            is LinkMessage.File -> {
+                buf.putInt(12)
+                FfiConverterTypeFileOffer.write(value.`offer`, buf)
+                Unit
+            }
+            is LinkMessage.FileEnd -> {
+                buf.putInt(13)
+                FfiConverterLong.write(value.`xfer`, buf)
+                Unit
+            }
+            is LinkMessage.Have -> {
+                buf.putInt(14)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterLong.write(value.`seq`, buf)
+                FfiConverterOptionalString.write(value.`digest`, buf)
+                FfiConverterOptionalLong.write(value.`ops`, buf)
+                Unit
+            }
+            is LinkMessage.FileError -> {
+                buf.putInt(15)
+                FfiConverterLong.write(value.`xfer`, buf)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is LinkMessage.Viewing -> {
+                buf.putInt(16)
+                FfiConverterOptionalString.write(value.`id`, buf)
+                Unit
+            }
+            is LinkMessage.Pad -> {
+                buf.putInt(17)
+                FfiConverterBoolean.write(value.`on`, buf)
+                Unit
+            }
+            is LinkMessage.Target -> {
+                buf.putInt(18)
+                FfiConverterOptionalTypeTargetInfo.write(value.`info`, buf)
+                Unit
+            }
+            is LinkMessage.PadMode -> {
+                buf.putInt(19)
+                FfiConverterBoolean.write(value.`local`, buf)
+                FfiConverterBoolean.write(value.`pics`, buf)
+                FfiConverterDouble.write(value.`aspect`, buf)
+                FfiConverterBoolean.write(value.`read`, buf)
+                Unit
+            }
+            is LinkMessage.Scroll -> {
+                buf.putInt(20)
+                FfiConverterDouble.write(value.`dx`, buf)
+                FfiConverterDouble.write(value.`dy`, buf)
+                FfiConverterDouble.write(value.`zoom`, buf)
+                Unit
+            }
+            is LinkMessage.Frame -> {
+                buf.putInt(21)
+                FfiConverterTypeWireRect.write(value.`rect`, buf)
+                Unit
+            }
+            is LinkMessage.Udp -> {
+                buf.putInt(22)
+                FfiConverterInt.write(value.`port`, buf)
+                FfiConverterString.write(value.`key`, buf)
+                Unit
+            }
+            is LinkMessage.PointerMode -> {
+                buf.putInt(23)
+                FfiConverterInt.write(value.`v`, buf)
+                FfiConverterBoolean.write(value.`on`, buf)
+                Unit
+            }
+            is LinkMessage.PointerState -> {
+                buf.putInt(24)
+                FfiConverterInt.write(value.`v`, buf)
+                FfiConverterBoolean.write(value.`ready`, buf)
+                FfiConverterString.write(value.`message`, buf)
+                Unit
+            }
+            is LinkMessage.Pointer -> {
+                buf.putInt(25)
+                FfiConverterLong.write(value.`seq`, buf)
+                FfiConverterDouble.write(value.`dx`, buf)
+                FfiConverterDouble.write(value.`dy`, buf)
+                FfiConverterDouble.write(value.`sx`, buf)
+                FfiConverterDouble.write(value.`sy`, buf)
+                FfiConverterInt.write(value.`buttons`, buf)
+                FfiConverterInt.write(value.`click`, buf)
+                FfiConverterBoolean.write(value.`scrollEnd`, buf)
+                FfiConverterOptionalLong.write(value.`ts`, buf)
+                Unit
+            }
+            is LinkMessage.StrokeAck -> {
+                buf.putInt(26)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterBoolean.write(value.`ok`, buf)
+                FfiConverterOptionalString.write(value.`why`, buf)
+                Unit
+            }
+            is LinkMessage.StrokeRev -> {
+                buf.putInt(27)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterLong.write(value.`rev`, buf)
+                FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
+                Unit
+            }
+            is LinkMessage.Tool -> {
+                buf.putInt(28)
+                FfiConverterTypePadToolMessage.write(value.`tool`, buf)
+                Unit
+            }
+            is LinkMessage.Path -> {
+                buf.putInt(29)
+                FfiConverterTypePadPath.write(value.`path`, buf)
+                Unit
+            }
+            is LinkMessage.History -> {
+                buf.putInt(30)
+                FfiConverterBoolean.write(value.`redo`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * What an annotation hangs from. Text offsets are in the same unit as [`MarginLine`]
  * offsets; the core never interprets the unit (the platforms pass UTF-16 offsets).
  */
@@ -12860,6 +14508,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalFloat: FfiConverterRustBuffer<kotlin.Float?> {
     override fun read(buf: ByteBuffer): kotlin.Float? {
         if (buf.get().toInt() == 0) {
@@ -12882,6 +14562,38 @@ public object FfiConverterOptionalFloat: FfiConverterRustBuffer<kotlin.Float?> {
         } else {
             buf.put(1)
             FfiConverterFloat.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
+    override fun read(buf: ByteBuffer): kotlin.Double? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterDouble.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Double?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterDouble.write(value, buf)
         }
     }
 }
@@ -13244,6 +14956,38 @@ public object FfiConverterOptionalTypeStrokeCommit: FfiConverterRustBuffer<Strok
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeTargetInfo: FfiConverterRustBuffer<TargetInfo?> {
+    override fun read(buf: ByteBuffer): TargetInfo? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTargetInfo.read(buf)
+    }
+
+    override fun allocationSize(value: TargetInfo?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTargetInfo.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TargetInfo?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTargetInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeWaypointsView: FfiConverterRustBuffer<WaypointsView?> {
     override fun read(buf: ByteBuffer): WaypointsView? {
         if (buf.get().toInt() == 0) {
@@ -13266,6 +15010,70 @@ public object FfiConverterOptionalTypeWaypointsView: FfiConverterRustBuffer<Wayp
         } else {
             buf.put(1)
             FfiConverterTypeWaypointsView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWireRect: FfiConverterRustBuffer<WireRect?> {
+    override fun read(buf: ByteBuffer): WireRect? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWireRect.read(buf)
+    }
+
+    override fun allocationSize(value: WireRect?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWireRect.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WireRect?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWireRect.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeLinkMessage: FfiConverterRustBuffer<LinkMessage?> {
+    override fun read(buf: ByteBuffer): LinkMessage? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLinkMessage.read(buf)
+    }
+
+    override fun allocationSize(value: LinkMessage?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLinkMessage.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LinkMessage?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLinkMessage.write(value, buf)
         }
     }
 }
@@ -13362,6 +15170,102 @@ public object FfiConverterOptionalSequenceDouble: FfiConverterRustBuffer<List<ko
         } else {
             buf.put(1)
             FfiConverterSequenceDouble.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceString: FfiConverterRustBuffer<List<kotlin.String>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.String>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceString.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.String>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.String>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>?> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterMapStringString.read(buf)
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterMapStringString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterMapStringString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalMapStringMapStringString: FfiConverterRustBuffer<Map<kotlin.String, Map<kotlin.String, kotlin.String>>?> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, Map<kotlin.String, kotlin.String>>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterMapStringMapStringString.read(buf)
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterMapStringMapStringString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterMapStringMapStringString.write(value, buf)
         }
     }
 }
@@ -13988,6 +15892,34 @@ public object FfiConverterSequenceTypeMarginPlacement: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeNoteEntry: FfiConverterRustBuffer<List<NoteEntry>> {
+    override fun read(buf: ByteBuffer): List<NoteEntry> {
+        val len = buf.getInt()
+        return List<NoteEntry>(len) {
+            FfiConverterTypeNoteEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NoteEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNoteEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NoteEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNoteEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer<List<NoteSummary>> {
     override fun read(buf: ByteBuffer): List<NoteSummary> {
         val len = buf.getInt()
@@ -14485,6 +16417,84 @@ public object FfiConverterSequenceTypePreviewEvent: FfiConverterRustBuffer<List<
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterString.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<kotlin.String, Map<kotlin.String, kotlin.String>>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, Map<kotlin.String, kotlin.String>> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, Map<kotlin.String, kotlin.String>>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterMapStringString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, Map<kotlin.String, kotlin.String>>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterMapStringString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, Map<kotlin.String, kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterMapStringString.write(v, buf)
+        }
+    }
+}
         /**
          * The canvas every note uses: 4800 units wide, a 4800 x 3000 Mac window, a 1600-unit
          * phone column.
@@ -14931,6 +16941,61 @@ public object FfiConverterSequenceTypePreviewEvent: FfiConverterRustBuffer<List<
     
         
         FfiConverterTypeSampleChannels.lower(`channels`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
+         */
+    @Throws(CoreException::class) fun `decodeLinkMessage`(`bytes`: kotlin.ByteArray): DecodedMessage {
+            return FfiConverterTypeDecodedMessage.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_decode_link_message(
+    
+        
+        FfiConverterByteArray.lower(`bytes`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The message as bytes for a stream that does its own framing: the kind byte `0x4A`, then the JSON.
+         */
+    @Throws(CoreException::class) fun `encodeLinkMessage`(`message`: LinkMessage): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_encode_link_message(
+    
+        
+        FfiConverterTypeLinkMessage.lower(`message`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The message with its 4-byte big-endian length in front, ready for the socket (one allocation, no copy after).
+         */
+    @Throws(CoreException::class) fun `encodeLinkMessageFramed`(`message`: LinkMessage): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_encode_link_message_framed(
+    
+        
+        FfiConverterTypeLinkMessage.lower(`message`),_status)
+}
+    )
+    }
+    
+ fun `wireLimits`(): WireLimits {
+            return FfiConverterTypeWireLimits.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_wire_limits(
+    
+        _status)
 }
     )
     }
