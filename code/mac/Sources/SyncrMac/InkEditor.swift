@@ -142,7 +142,7 @@ struct ThicknessPreview {
     /// Maps a `path`'s points to canvas units with the code that places a stroke's samples: `canvas` points are canvas units, `view` points
     /// are the 4800 x 3000 reference window at the viewport of the revision named.
     func canvasPoints(_ path: PadPath) -> [Pt] {
-        let view = path.space == "view" ? viewForRev(path.rev) : nil
+        let view = path.space == "view" ? viewForRev(path.rev.map { UInt32(clamping: $0) }) : nil
         return stride(from: 0, to: path.pts.count - 1, by: 2).map { i in
             let x = Float(path.pts[i]), y = Float(path.pts[i + 1])
             return view.map { let (px, py) = $0.canvasPoint(x, y); return Pt(px, py) } ?? Pt(x, y)

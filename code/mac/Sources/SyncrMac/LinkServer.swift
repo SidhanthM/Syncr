@@ -51,6 +51,8 @@ final class LinkConnection: @unchecked Sendable {
                 self.decoder.append(data)
                 do {
                     while let frame = try self.decoder.next() {
+                        let skipped = self.decoder.takeSkipped()
+                        if skipped > 0 { self.session.noteSkippedEntries(skipped) }
                         self.session.receive(frame, at: monotonicNs())
                         if self.closing { return }
                     }

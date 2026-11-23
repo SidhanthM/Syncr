@@ -84,7 +84,7 @@ extension LibraryModel {
             let out: [NoteAnnounce] = listed.compactMap { n in
                 guard !excluding.contains(n.id), only.map({ $0.contains(n.id) }) ?? true,
                       let d = try? library.noteSyncDigest(noteId: n.id) else { return nil }
-                return NoteAnnounce(id: n.id, seq: n.localSequence, title: String(n.title.prefix(100)), digest: d.digest, ops: d.operationCount)
+                return NoteAnnounce(id: n.id, seq: Int64(clamping: n.localSequence), title: String(n.title.prefix(100)), digest: d.digest, ops: Int64(clamping: d.operationCount))
             }
             DispatchQueue.main.async { MainActor.assumeIsolated { completion(out) } }
         }

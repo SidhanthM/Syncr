@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// phone asks for a rectangle in canvas units and the Mac answers with the one it settled on.
 struct PadFrame: Equatable, Sendable {
     static let minWidth: CGFloat = 400
-    static let canvasWidth: CGFloat = 4800
+    static let canvasWidth: CGFloat = LinkLimits.referenceWidth
     /// Pad width over height.
     var aspect: CGFloat
     /// Width as a fraction of the view's width (all of it, so panning to or from the paper's edge does not resize it).

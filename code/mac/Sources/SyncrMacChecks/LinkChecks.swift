@@ -42,7 +42,6 @@ private func rawFrame(kind: UInt8, _ body: Data) -> Data {
     return d
 }
 
-private func dictionary(_ c: LinkControl) -> NSDictionary { c.object as NSDictionary }
 
 // MARK: - Framing and hostile input
 
@@ -70,7 +69,7 @@ private func framingChecks() throws {
     try check(decodeError(rawFrame(kind: 0x46, Data(repeating: 1, count: 8 + 65_001))) == .badFileChunk, "file chunk over 65000 data bytes closes")
     try check(try frames(rawFrame(kind: 0x46, Data(repeating: 1, count: 8 + 65_000))).count == 1, "file chunk of exactly 65000 bytes is fine")
     // Unknown control types are ignored, not fatal; extra fields are fine.
-    try check(try frames(rawFrame(kind: 0x4A, Data("{\"t\":\"zzz\",\"extra\":[1,2]}".utf8))) == [.control(.unknown("zzz"))], "unknown t is passed on as unknown")
+    try check(try frames(rawFrame(kind: 0x4A, Data("{\"t\":\"zzz\",\"extra\":[1,2]}".utf8))) == [.ignored("zzz")], "unknown t is ignored, with its name")
     // Largest legal message, preview and commit pass through whole, including the kind byte.
     let big = Data([0x50]) + Data(repeating: 7, count: 65_535)
     let parsed = try frames(LinkFrameDecoder.frame(core: big))
@@ -78,10 +77,10 @@ private func framingChecks() throws {
     try check(try frames(LinkFrameDecoder.frame(core: Data([0x43, 1, 2]))) == [.strokeCommit(Data([0x43, 1, 2]))], "stroke-commit passes through")
 
     // Byte-at-a-time and many-in-one delivery.
-    let a = LinkControl.ping(id: 1, at: 2).framed(), b = LinkControl.pair.framed(), c = LinkFrameDecoder.fileChunk(xfer: 9, index: 3, data: Data([1, 2, 3]))
+    let a = LinkControl.ping(id: 1, at: 2).framed(), b = LinkControl.pairRequest.framed(), c = LinkFrameDecoder.fileChunk(xfer: 9, index: 3, data: Data([1, 2, 3]))
     var slow = LinkFrameDecoder(); var got: [LinkFrame] = []
     for byte in a + b + c { slow.append(Data([byte])); while let f = try slow.next() { got.append(f) } }
-    try check(got == [.control(.ping(id: 1, at: 2)), .control(.pair), .fileChunk(xfer: 9, index: 3, data: Data([1, 2, 3]))], "byte-at-a-time delivery")
+    try check(got == [.control(.ping(id: 1, at: 2)), .control(.pairRequest), .fileChunk(xfer: 9, index: 3, data: Data([1, 2, 3]))], "byte-at-a-time delivery")
     try check(try frames(a + b + c).count == 3, "three messages in one buffer")
     var partial = LinkFrameDecoder(); partial.append(Data([0, 0, 0]))
     try check(try partial.next() == nil, "partial header waits")
@@ -109,52 +108,121 @@ private func framingChecks() throws {
 
 // MARK: - Shared vectors
 
+private func sharedFile(_ name: String) throws -> [String: Any] {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/link-v0/\(name)").standardizedFileURL
+    return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+}
+
 private func vectorChecks() throws {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/link-v0/vectors.json").standardizedFileURL
-    let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-    let vectors = root["vectors"] as! [[String: Any]]
-    try check(vectors.count >= 22, "vectors present (\(vectors.count))")
-    var controlCount = 0
-    for v in vectors {
-        let name = v["name"] as! String
-        guard let framed = Data(hex: v["framed_hex"] as! String) else { throw CheckFailure(description: "\(name): bad hex") }
-        let parsedFrames = try frames(framed)
-        try check(parsedFrames.count == 1, "\(name): exactly one frame")
-        if name == "file_chunk" {
-            let data = Data(hex: v["data_hex"] as! String)!
-            try check(parsedFrames[0] == .fileChunk(xfer: UInt32(v["transfer"] as! Int), index: UInt32(v["index"] as! Int), data: data), "\(name): parsed")
-            try check(LinkFrameDecoder.fileChunk(xfer: 1, index: 2, data: data) == framed, "\(name): produced bytes identical")
-            continue
+    var types = Set<String>()
+    for file in ["vectors.json", "vectors-v1.json"] {
+        let vectors = try sharedFile(file)["vectors"] as! [[String: Any]]
+        try check(vectors.count >= 22, "\(file): vectors present (\(vectors.count))")
+        for v in vectors {
+            let name = v["name"] as! String
+            guard let framed = Data(hex: v["framed_hex"] as! String) else { throw CheckFailure(description: "\(name): bad hex") }
+            let parsedFrames = try frames(framed)
+            try check(parsedFrames.count == 1, "\(name): exactly one frame")
+            if name == "file_chunk" {
+                let data = Data(hex: v["data_hex"] as! String)!
+                try check(parsedFrames[0] == .fileChunk(xfer: UInt32(v["transfer"] as! Int), index: UInt32(v["index"] as! Int), data: data), "\(name): parsed")
+                try check(LinkFrameDecoder.fileChunk(xfer: 1, index: 2, data: data) == framed, "\(name): produced bytes identical")
+                continue
+            }
+            guard case .control(let fromBytes) = parsedFrames[0] else { throw CheckFailure(description: "\(name): not a control frame") }
+            let json = v["json"] as! [String: Any]
+            // The vector's own JSON (key order free) reads as the same message.
+            let fromJSON = try parseControl(String(decoding: JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), as: UTF8.self))
+            try check(fromBytes == fromJSON, "\(name): framed bytes and json agree")
+            // What we write is exactly the phone's writer output, and means the same.
+            try check(fromBytes.framed() == framed, "\(name): produced bytes identical to the vector")
+            try check(try frames(fromBytes.framed()) == [.control(fromBytes)], "\(name): round trip")
+            try check(try writtenJSON(fromBytes).isEqual(to: json), "\(name): produced JSON equals the vector's values")
+            types.insert(json["t"] as! String)
         }
-        guard case .control(let fromBytes) = parsedFrames[0] else { throw CheckFailure(description: "\(name): not a control frame") }
-        let json = v["json"] as! [String: Any]
-        let fromJSON = try LinkControl.parse(json: JSONSerialization.data(withJSONObject: json))
-        try check(fromBytes == fromJSON, "\(name): framed bytes and json agree")
-        if case .unknown = fromBytes { throw CheckFailure(description: "\(name): parsed as unknown") }
-        // What we produce parses to the same values, and carries the same fields and values as the vector.
-        let produced = try frames(fromBytes.framed())
-        try check(produced == [.control(fromBytes)], "\(name): round trip")
-        try check(dictionary(fromBytes).isEqual(to: json), "\(name): produced JSON equals the vector's values")
-        controlCount += 1
     }
-    try check(controlCount == vectors.count - 1, "every control vector checked")
-    // Link v1 vectors (sync-v1.md): the same rules.
-    let v1File = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/link-v0/vectors-v1.json").standardizedFileURL
-    let v1 = (try JSONSerialization.jsonObject(with: Data(contentsOf: v1File)) as! [String: Any])["vectors"] as! [[String: Any]]
-    for v in v1 {
-        let name = v["name"] as! String
-        let parsedFrames = try frames(Data(hex: v["framed_hex"] as! String)!)
-        guard parsedFrames.count == 1, case .control(let c) = parsedFrames[0] else { throw CheckFailure(description: "\(name): one control frame") }
-        try check(try frames(c.framed()) == [.control(c)], "\(name): round trip")
-        try check(dictionary(c).isEqual(to: v["json"] as! [String: Any]), "\(name): produced JSON equals the vector's values")
+    for t in ["hello", "welcome", "pair", "code", "paired", "denied", "bye", "ping", "pong", "notes", "want", "file", "file_end", "have", "file_error", "viewing", "pad", "target",
+              "padmode", "scroll", "frame", "udp", "pointermode", "pointerstate", "pointer", "stroke_ack", "stroke_rev", "tool", "path", "history"] {
+        try check(types.contains(t), "a vector for \(t)")
     }
     // Spot values, so a symmetric mistake in parse and encode cannot hide.
-    let welcome = try LinkControl.parse(json: Data("{\"t\":\"welcome\",\"v\":0,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}".utf8))
-    try check(welcome == .welcome(mac: "MacBook Air", macId: "fedcba9876543210fedcba9876543210", epoch: 7, v: 0), "welcome values")
-    let notes = try LinkControl.parse(json: Data("{\"t\":\"notes\",\"notes\":[{\"id\":\"01JCN0TE000000000000000001\",\"seq\":42,\"title\":\"Ünïcode\"},{\"id\":5},{\"id\":\"bad id!\",\"seq\":1}]}".utf8))
-    try check(notes == .notes([NoteAnnounce(id: "01JCN0TE000000000000000001", seq: 42, title: "Ünïcode")]), "notes keep good entries and skip bad ones")
-    let big = try LinkControl.parse(json: Data("{\"t\":\"have\",\"id\":\"A\",\"seq\":18446744073709551615}".utf8))
-    try check(big == .have(id: "A", seq: UInt64.max), "u64 sequence survives")
+    let welcome = try parseControl("{\"t\":\"welcome\",\"v\":0,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}")
+    try check(welcome == .welcome(v: 0, mac: "MacBook Air", macId: "fedcba9876543210fedcba9876543210", epoch: 7), "welcome values")
+    let notes = try decodeText("{\"t\":\"notes\",\"notes\":[{\"id\":\"01JCN0TE000000000000000001\",\"seq\":42,\"title\":\"Ünïcode\"},{\"id\":5},{\"id\":\"bad id!\",\"seq\":1}]}")
+    try check(notes.message == .notes([NoteAnnounce(id: "01JCN0TE000000000000000001", seq: 42, title: "Ünïcode")]) && notes.skipped == 2, "notes keep good entries and skip (and count) bad ones")
+    try check(refused("{\"t\":\"have\",\"id\":\"A\",\"seq\":18446744073709551615}"), "a sequence above i64 is refused, not wrapped")
+    try check(try parseControl("{\"t\":\"have\",\"id\":\"A\",\"seq\":9223372036854775807}") == .have(id: "A", seq: Int64.max), "the largest sequence survives")
+}
+
+/// The same input, the same answer: every row of the bad-input table, through the codec the app uses.
+private func badInputChecks() throws {
+    func hasKey(_ any: Any, _ key: String) -> Bool {
+        if let d = any as? [String: Any] { return d[key] != nil || d.values.contains { hasKey($0, key) } }
+        if let a = any as? [Any] { return a.contains { hasKey($0, key) } }
+        return false
+    }
+    let list = try sharedFile("vectors-bad.json")["vectors"] as! [[String: Any]]
+    try check(list.count >= 60, "one case per rule (\(list.count))")
+    for v in list {
+        let name = v["name"] as! String, outcome = v["outcome"] as! String
+        let bytes: Data
+        if let hex = v["body_hex"] as? String { bytes = Data(hex: hex)! }
+        else if let r = v["body_repeat"] as? [String: Any] {
+            bytes = Data([0x4A]) + Data(((r["prefix"] as! String) + String(repeating: r["unit"] as! String, count: r["count"] as! Int) + (r["suffix"] as! String)).utf8)
+        } else { bytes = Data([0x4A]) + Data((v["body"] as! String).utf8) }
+        let decoded = try? LinkCodec.decode(bytes)
+        if outcome == "error" { try check(decoded == nil, "\(name): accepted"); continue }
+        guard let got = decoded else { throw CheckFailure(description: "\(name): refused") }
+        if outcome == "ignored" { try check(got.message == nil && got.ignored != nil, "\(name): not ignored"); continue }
+        guard let message = got.message else { throw CheckFailure(description: "\(name): ignored") }
+        let written = Data(try encodeLinkMessage(message: message))
+        if outcome.hasPrefix("absent:") {
+            let field = String(outcome.dropFirst(7))
+            try check(!hasKey(try JSONSerialization.jsonObject(with: written.dropFirst()), field), "\(name): kept \(field)")
+        } else if outcome.hasPrefix("skipped:") {
+            try check(got.skipped == UInt32(outcome.dropFirst(8)), "\(name): skipped \(got.skipped), wanted \(outcome)")
+        } else if outcome.hasPrefix("json:") {
+            try check(String(decoding: written.dropFirst(), as: UTF8.self) == String(outcome.dropFirst(5)), "\(name): wrote \(String(decoding: written.dropFirst(), as: UTF8.self))")
+        } else { throw CheckFailure(description: "\(name): unknown outcome \(outcome)") }
+    }
+}
+
+/// The parts that stay native (file chunk, picture, datagram) against vectors-binary.json.
+private func binaryVectorChecks() throws {
+    let root = try sharedFile("vectors-binary.json")
+    func prefixed(_ message: Data) -> Data {
+        let n = UInt32(message.count)
+        return Data([UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255)]) + message
+    }
+    for v in root["file_chunks"] as! [[String: Any]] {
+        let name = v["name"] as! String
+        let message = Data(hex: v["message_hex"] as! String)!, data = Data(hex: v["data_hex"] as! String)!
+        let xfer = UInt32(v["transfer"] as! UInt64), index = UInt32(v["index"] as! UInt64)
+        try check(LinkFrameDecoder.fileChunk(xfer: xfer, index: index, data: data) == prefixed(message), "\(name): chunk bytes")
+        try check(try frames(prefixed(message)) == [.fileChunk(xfer: xfer, index: index, data: data)], "\(name): chunk fields")
+    }
+    for v in root["bad_chunks"] as! [[String: Any]] {
+        let message = Data(hex: v["message_hex"] as! String)! + Data(count: (v["extra_data_bytes"] as? Int) ?? 0)
+        let read = try? frames(prefixed(message))
+        try check(!(read ?? []).contains { if case .fileChunk = $0 { true } else { false } }, "\(v["name"] as! String): not a chunk")
+    }
+    for v in root["pictures"] as! [[String: Any]] {
+        let name = v["name"] as! String
+        let r = (v["region"] as! [Any]).map { ($0 as! NSNumber).doubleValue }
+        let framed = PadPicture.framed(rev: UInt32(v["rev"] as! UInt64), saved: UInt32(v["saved"] as! UInt64), region: CGRect(x: r[0], y: r[1], width: r[2], height: r[3]),
+                                       image: Data(hex: v["image_hex"] as! String)!, kind: UInt8(v["kind"] as! Int))
+        try check(framed == prefixed(Data(hex: v["message_hex"] as! String)!), "\(name): picture bytes")
+    }
+    for v in root["datagrams"] as! [[String: Any]] {
+        let name = v["name"] as! String
+        let datagram = Data(hex: v["datagram_hex"] as! String)!
+        try check(datagram.prefix(8).hex == v["key_hex"] as! String, "\(name): key")
+        guard let parsed = PreviewRace.parse(datagram.dropFirst(8)) else { throw CheckFailure(description: "\(name): refused") }
+        try check(parsed.first == UInt32(v["first"] as! UInt64) && parsed.frames == (v["frames_hex"] as! [String]).map { Data(hex: $0)! }, "\(name): datagram fields")
+    }
+    for v in root["payload_bad"] as! [[String: Any]] {
+        try check(PreviewRace.parse(Data(hex: v["payload_hex"] as! String)!) == nil, "\(v["name"] as! String): refused")
+    }
 }
 
 // MARK: - Clock
@@ -180,12 +248,12 @@ private func clockChecks() throws {
     // Through a session: the Mac pings on welcome, the answer sets the offset.
     let rig = SessionRig()
     try rig.welcome()
-    guard case .ping(let id, let at) = rig.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pair else {
+    guard case .ping(let id, let at) = rig.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pairRequest else {
         throw CheckFailure(description: "Mac sends a ping when it welcomes")
     }
     // Phone clock = Mac clock + 7000 ms; the pong comes back 12 ms later, answered 6 ms in.
     rig.now += 12_000_000
-    rig.feed(.pong(id: id, at: at, now: UInt64(Double(rig.now) / 1e6 - 6 + 7000)))
+    rig.feed(.pong(id: id, at: at, now: Int64(Double(rig.now) / 1e6 - 6 + 7000)))
     try check(abs((rig.clocks.last?.offsetMs ?? 0) - 7000) < 1.01, "session derives the offset (\(rig.clocks.last?.offsetMs ?? -1))")
     rig.feed(.pong(id: id, at: at, now: 1))
     try check(rig.clocks.count == 1, "a repeated or unknown pong id is ignored")
@@ -247,15 +315,15 @@ private func latePointerChecks() throws {
     try check(!toldPlain, "a phone that did not ask is not offered it")
     let v0 = SessionRig(); try v0.welcome(v: 0, ptime: true)
     try check(!v0.session.peerPointerTime, "a v0 phone never takes part")
-    try check(LinkControl.hello(v: 1, device: "x", phoneId: "p", token: nil).object["ptime"] == nil && LinkControl.welcome(mac: "m", macId: "i", epoch: 1, v: 1).object["ptime"] == nil, "no ptime key unless set")
+    try check(writtenJSON(.hello(device: "x", phoneId: "p", token: nil, v: 1))["ptime"] == nil && writtenJSON(.welcome(v: 1, mac: "m", macId: "i", epoch: 1))["ptime"] == nil, "no ptime key unless set")
     let stamped = PointerPacket(seq: 3, dx: 1, dy: 2, sx: 0, sy: 0, buttons: 1, click: 0, sentMs: 123_456)
-    try check(try LinkControl.parse(json: JSONSerialization.data(withJSONObject: LinkControl.pointer(stamped).object)) == .pointer(stamped), "ts round-trips")
-    try check(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)).object["ts"] == nil, "an unstamped packet writes no ts")
+    try check(try roundTripped(LinkControl.pointer(stamped)) == .pointer(stamped), "ts round-trips")
+    try check(writtenJSON(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))["ts"] == nil, "an unstamped packet writes no ts")
 
     // The offset comes from the ping exchange: phone clock = Mac clock + 7000 ms.
-    guard case .ping(let id, let at) = rig.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pair else { throw CheckFailure(description: "no ping") }
+    guard case .ping(let id, let at) = rig.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pairRequest else { throw CheckFailure(description: "no ping") }
     rig.now += 10_000_000
-    rig.feed(.pong(id: id, at: at, now: UInt64(Double(rig.now) / 1e6 - 5 + 7000)))
+    rig.feed(.pong(id: id, at: at, now: Int64(Double(rig.now) / 1e6 - 5 + 7000)))
     func phoneNow() -> UInt64 { UInt64(Double(rig.now) / 1e6 + 7000) }
     func packet(_ seq: UInt64, dx: Double = 0, sy: Double = 0, buttons: Int = 0, click: Int = 0, ageMs: UInt64, end: Bool = false) -> PointerPacket {
         PointerPacket(seq: seq, dx: dx, dy: 0, sx: 0, sy: sy, buttons: buttons, click: click, scrollEnd: end, sentMs: phoneNow() - ageMs)
@@ -280,7 +348,7 @@ private func latePointerChecks() throws {
     noOffset.feed(.pointer(PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, sentMs: 1)))
     try check(noOffset.pointerPackets.last?.stale == false, "before the first pong there is no offset and nothing is judged")
     let old = SessionRig(); try old.welcome(v: 1)
-    old.feed(.pointerMode(version: 1, on: true))
+    old.feed(.pointerMode(v: 1, on: true))
     old.feed(.pointer(PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, sentMs: 1)))
     try check(old.pointerPackets.last?.stale == false, "a stamp from a phone that did not negotiate is ignored")
 
@@ -298,7 +366,7 @@ private func latePointerChecks() throws {
 
 /// Link K.4: the phone's stroke keeping is negotiated, confirmed by ID and placed by the revision it began at.
 private func strokeKeepChecks() throws {
-    let keep = SessionRig(); keep.feed(.hello(v: 1, device: "Phone", phoneId: keep.phoneId, token: nil, delta: true, push: true, keep: true))
+    let keep = SessionRig(); keep.feed(.hello(device: "Phone", phoneId: keep.phoneId, token: nil, v: 1, delta: true, push: true, keep: true))
     keep.feed(.code(keep.codes.last?.code ?? ""))
     guard case .welcome(_, _, _, _, _, _, let kept, _, _)? = keep.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
     try check(kept, "a v1 phone that asks to keep strokes is told it may")
@@ -324,16 +392,16 @@ private func strokeKeepChecks() throws {
     try check(keep.controls.last == .target(info), "a phone that keeps strokes is told the placement")
     var bare = info; bare.vp = nil
     try check(plain.controls.last == .target(bare), "any other phone gets the target it always got")
-    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_ack\",\"id\":\"ABC\",\"ok\":false,\"why\":\"gone\"}".utf8)) == .strokeAck(id: "ABC", ok: false, why: "gone"), "stroke_ack with why parses")
-    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7,\"vp\":[1,2,3,0]}".utf8)) == .strokeRev(id: "ABC", rev: 7, vp: [1, 2, 3, 0]), "stroke_rev with vp parses")
-    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7,\"vp\":[1,2]}".utf8)) == .strokeRev(id: "ABC", rev: 7), "a malformed placement is ignored, not refused")
+    try check(try parseControl("{\"t\":\"stroke_ack\",\"id\":\"ABC\",\"ok\":false,\"why\":\"gone\"}") == .strokeAck(id: "ABC", ok: false, why: "gone"), "stroke_ack with why parses")
+    try check(try parseControl("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7,\"vp\":[1,2,3,0]}") == .strokeRev(id: "ABC", rev: 7, vp: [1, 2, 3, 0]), "stroke_rev with vp parses")
+    try check(try parseControl("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7,\"vp\":[1,2]}") == .strokeRev(id: "ABC", rev: 7), "a malformed placement is ignored, not refused")
     try check(LiveInk.viewport(echo: [1000, 500, 2, 1]) == Viewport(left: 1000, top: 500, zoom: 2, unbounded: true) && LiveInk.viewport(echo: [0, 0, 0, 0]) == nil, "an echo reads as a viewport, a zero zoom as none")
 
     // The wire forms.
-    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_ack\",\"id\":\"ABC\",\"ok\":true}".utf8)) == .strokeAck(id: "ABC", ok: true), "stroke_ack parses")
-    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7}".utf8)) == .strokeRev(id: "ABC", rev: 7), "stroke_rev parses")
-    try check((try? LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":-1}".utf8))) == nil, "a negative revision is refused")
-    try check((try? LinkControl.parse(json: Data("{\"t\":\"stroke_ack\",\"id\":\"a b\",\"ok\":true}".utf8))) == nil, "a bad stroke ID is refused")
+    try check(try parseControl("{\"t\":\"stroke_ack\",\"id\":\"ABC\",\"ok\":true}") == .strokeAck(id: "ABC", ok: true), "stroke_ack parses")
+    try check(try parseControl("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7}") == .strokeRev(id: "ABC", rev: 7), "stroke_rev parses")
+    try check((try? parseControl("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":-1}")) == nil, "a negative revision is refused")
+    try check((try? parseControl("{\"t\":\"stroke_ack\",\"id\":\"a b\",\"ok\":true}")) == nil, "a bad stroke ID is refused")
 }
 
 // MARK: - Session rig (no socket)
@@ -422,7 +490,7 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     func feed(_ f: LinkFrame) { session.receive(f, at: now) }
     func tick(after seconds: Double) { now += UInt64(seconds * 1e9); session.tick(atNs: now) }
     func hello(token: String? = nil, v: Int = 0, device: String? = "Galaxy S23 Ultra", delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false) {
-        feed(.hello(v: v, device: device, phoneId: phoneId, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools))
+        feed(.hello(device: device ?? "", phoneId: phoneId, token: token, v: Int32(v), delta: delta, push: push, keep: keep, ptime: ptime, tools: tools))
     }
     func clearSent() { sent = Data() }
     func controlsOffer() -> FileOffer? { for c in controls { if case .file(let o) = c { return o } }; return nil }
@@ -466,23 +534,23 @@ private func pairingChecks() throws {
     // Unknown phone: pair, a code, wrong digits, then the right ones.
     let rig = SessionRig()
     rig.hello()
-    try check(rig.controls == [.pair], "an unpaired hello is answered with pair")
+    try check(rig.controls == [.pairRequest], "an unpaired hello is answered with pair")
     try check(rig.codes.count == 1 && rig.codes[0].phone == "Galaxy S23 Ultra", "the phone's name goes with the code")
     let code = rig.codes[0].code
     try check(code.count == 4 && code.allSatisfy(\.isNumber), "four digits (\(code))")
     rig.feed(.ping(id: 1, at: 1)); rig.feed(.notes([NoteAnnounce(id: "A", seq: 1, title: "")])); rig.feed(.viewing("A")); rig.feed(.pad(on: true))
-    try check(rig.controls == [.pair] && rig.notesSeen.isEmpty && rig.viewing.isEmpty && rig.pad.isEmpty, "before welcome only hello and code are accepted")
+    try check(rig.controls == [.pairRequest] && rig.notesSeen.isEmpty && rig.viewing.isEmpty && rig.pad.isEmpty, "before welcome only hello and code are accepted")
     let wrong = code == "0000" ? "0001" : "0000"
     rig.feed(.code(wrong))
     try check(rig.controls.last == .denied(left: 4) && !rig.closed, "a wrong code is denied with 4 left")
     rig.feed(.code(code))
     let kinds = rig.controls.map { c -> String in
-        switch c { case .paired: "paired"; case .welcome: "welcome"; case .pair: "pair"; case .denied: "denied"; case .ping: "ping"; default: "other" }
+        switch c { case .paired: "paired"; case .welcome: "welcome"; case .pairRequest: "pair"; case .denied: "denied"; case .ping: "ping"; default: "other" }
     }
     try check(kinds == ["pair", "denied", "paired", "welcome", "ping"], "right code: paired, then welcome (\(kinds))")
     guard case .paired(let token) = rig.controls[2] else { throw CheckFailure(description: "paired") }
     try check(LinkIds.validHex(token, count: 64), "token is 64 hex characters")
-    try check(rig.controls[3] == .welcome(mac: "Test Mac", macId: rig.macId, epoch: 7, v: 0), "welcome carries the epoch (and the phone's version, 0)")
+    try check(rig.controls[3] == .welcome(v: 0, mac: "Test Mac", macId: rig.macId, epoch: 7), "welcome carries the epoch (and the phone's version, 0)")
     try check(rig.resetEpochs == [7] && rig.events == ["code", "reset", "welcomed"],
               "the live-ink epoch is set before welcome is announced (\(rig.events))")
     try check(rig.codeEnds == 1 && rig.session.isReady, "code hidden once paired")
@@ -496,12 +564,12 @@ private func pairingChecks() throws {
     // The stored token welcomes the same phone straight away, on a new connection.
     let again = SessionRig(store: rig.store, epoch: 8)
     again.hello(token: token)
-    try check(again.controls.first == .welcome(mac: "Test Mac", macId: again.macId, epoch: 8, v: 0) && again.codes.isEmpty, "stored token: welcome, no code")
+    try check(again.controls.first == .welcome(v: 0, mac: "Test Mac", macId: again.macId, epoch: 8) && again.codes.isEmpty, "stored token: welcome, no code")
     // Wrong, empty and other-phone tokens fall back to pairing.
     let wrongToken = SessionRig(store: rig.store); wrongToken.hello(token: String(repeating: "0", count: 64))
-    try check(wrongToken.controls == [.pair], "a wrong token starts pairing")
+    try check(wrongToken.controls == [.pairRequest], "a wrong token starts pairing")
     let none = SessionRig(store: rig.store); none.hello(token: nil)
-    try check(none.controls == [.pair], "a null token starts pairing")
+    try check(none.controls == [.pairRequest], "a null token starts pairing")
     // A code that already paired is worth nothing on the next connection: each connection gets its own, and the old one is refused.
     let reuse = SessionRig(store: rig.store); reuse.hello(token: nil)
     if reuse.codes[0].code != code {
@@ -511,7 +579,7 @@ private func pairingChecks() throws {
     // Forget: the old token no longer works.
     try check(rig.store.forget(id: rig.phoneId) && rig.store.all.isEmpty, "forget removes the phone")
     let forgotten = SessionRig(store: rig.store); forgotten.hello(token: token)
-    try check(forgotten.controls == [.pair], "after forget the old token starts pairing")
+    try check(forgotten.controls == [.pairRequest], "after forget the old token starts pairing")
     try check(PairedPhoneStore(folder: rig.dir.appendingPathComponent("state")).all.isEmpty, "forget is on disk")
 
     // Five tries, then the connection closes, and the right code is too late.
@@ -520,7 +588,7 @@ private func pairingChecks() throws {
     for left in [4, 3, 2, 1, 0] {
         try check(!five.closed, "still open with \(left + 1) tries left")
         five.feed(.code(bad))
-        try check(five.controls.last == .denied(left: left), "denied, \(left) left")
+        try check(five.controls.last == .denied(left: Int32(left)), "denied, \(left) left")
     }
     try check(five.closed && five.codeEnds == 1, "five wrong codes close the connection and hide the code")
     five.feed(.code(good))
@@ -539,7 +607,7 @@ private func pairingChecks() throws {
     // Version, bad identity, silence, hostile order.
     let version = SessionRig(); version.hello(v: 2)
     try check(version.controls == [.bye(reason: "version")] && version.closed, "version mismatch: bye and close")
-    let badId = SessionRig(); badId.feed(.hello(v: 0, device: "x", phoneId: "nope", token: nil))
+    let badId = SessionRig(); badId.feed(.hello(device: "x", phoneId: "nope", token: nil, v: 0))
     try check(badId.closed && badId.controls.isEmpty, "a bad phone_id closes")
     let silent = SessionRig(); silent.tick(after: 11)
     try check(silent.closed, "no hello within 10 s closes")
@@ -548,7 +616,7 @@ private func pairingChecks() throws {
     let earlyChunk = SessionRig(); earlyChunk.feed(.fileChunk(xfer: 1, index: 0, data: Data([1])))
     try check(earlyChunk.closed, "a file chunk before welcome closes")
     let twice = SessionRig(); twice.hello(); twice.hello()
-    try check(twice.codes.count == 1 && twice.controls == [.pair], "a second hello does not restart pairing")
+    try check(twice.codes.count == 1 && twice.controls == [.pairRequest], "a second hello does not restart pairing")
     let hostileName = SessionRig(); hostileName.hello(device: "\u{7}\u{1b}[2J  \(String(repeating: "x", count: 500))")
     try check(hostileName.codes[0].phone.count == 64 && !hostileName.codes[0].phone.unicodeScalars.contains { $0.value < 32 }, "device names are cleaned and bounded")
     let empty = SessionRig(); empty.hello(device: nil)
@@ -560,7 +628,7 @@ private func pairingChecks() throws {
     try check(ready.live == [Data([0x50, 1, 2]), Data([0x43, 9])], "live frames go straight through")
     ready.feed(.viewing("ABC")); ready.feed(.viewing(nil)); ready.feed(.viewing("bad id!")); ready.feed(.pad(on: true)); ready.feed(.pad(on: false))
     try check(ready.viewing == ["ABC", nil] && ready.pad == [true, false], "viewing and pad reach the host (bad IDs do not)")
-    ready.feed(.unknown("future")); ready.feed(.welcome(mac: "x", macId: "y", epoch: 1)); ready.feed(.want(["A"]))
+    ready.session.receive(.ignored("future"), at: ready.now); ready.feed(.welcome(v: 1, mac: "x", macId: "y", epoch: 1)); ready.feed(.want(["A"]))
     try check(!ready.closed, "unknown and misdirected control messages are ignored")
     ready.feed(.bye(reason: "bye")); try check(ready.closed, "bye from the phone closes")
     ready.feed(.preview(Data([0x50]))); try check(ready.live.count == 2, "nothing is read after close")
@@ -587,16 +655,16 @@ private func bytesOf(_ url: URL) -> Int { ((try? FileManager.default.attributesO
 @MainActor private func deltaChecks() throws {
     let heads = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"]
     // The wire: additions are written only when used, and read back.
-    let hello = try LinkControl.parse(json: Data("{\"t\":\"hello\",\"v\":1,\"device\":\"x\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"delta\":true}".utf8))
-    try check(hello == .hello(v: 1, device: "x", phoneId: "0123456789abcdef0123456789abcdef", token: nil, delta: true), "hello reads delta")
-    try check(dictionary(.hello(v: 1, device: "x", phoneId: "p", token: nil))["delta"] == nil, "hello without delta writes no field")
-    try check(dictionary(.welcome(mac: "m", macId: "i", epoch: 1, v: 1))["delta"] == nil, "welcome without delta writes no field")
-    try check(dictionary(.want(["a"]))["base"] == nil && dictionary(.file(FileOffer(xfer: 1, id: "a", seq: 1, size: 1, sha256: "", chunks: 1)))["delta"] == nil, "want and file without additions are the old messages")
+    let hello = try parseControl("{\"t\":\"hello\",\"v\":1,\"device\":\"x\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"delta\":true}")
+    try check(hello == .hello(device: "x", phoneId: "0123456789abcdef0123456789abcdef", token: nil, v: 1, delta: true), "hello reads delta")
+    try check(writtenJSON(.hello(device: "x", phoneId: "p", token: nil, v: 1))["delta"] == nil, "hello without delta writes no field")
+    try check(writtenJSON(.welcome(v: 1, mac: "m", macId: "i", epoch: 1))["delta"] == nil, "welcome without delta writes no field")
+    try check(writtenJSON(.want(["a"]))["base"] == nil && writtenJSON(.file(FileOffer(xfer: 1, id: "a", seq: 1, size: 1, sha256: "", chunks: 1)))["delta"] == nil, "want and file without additions are the old messages")
     for c: LinkControl in [.want(["A1"], base: ["A1": heads]), .file(FileOffer(xfer: 2, id: "A1", seq: 3, size: 756, sha256: String(repeating: "0", count: 64), chunks: 1, delta: true)),
-                           .welcome(mac: "m", macId: "i", epoch: 1, v: 1, delta: true)] {
+                           .welcome(v: 1, mac: "m", macId: "i", epoch: 1, delta: true)] {
         try check(try frames(c.framed()) == [.control(c)], "\(c) round trips")
     }
-    let hostile = try LinkControl.parse(json: Data("{\"t\":\"want\",\"ids\":[\"A1\"],\"base\":{\"A1\":{\"x\":5},\"bad id\":{\"x\":\"y\"},\"A2\":\"nope\"}}".utf8))
+    let hostile = try parseControl("{\"t\":\"want\",\"ids\":[\"A1\"],\"base\":{\"A1\":{\"x\":5},\"bad id\":{\"x\":\"y\"},\"A2\":\"nope\"}}")
     try check(hostile == .want(["A1"], base: nil), "a malformed base is dropped, the want stays")
 
     // The session. A delta phone is asked with what the Mac holds; an old one the old way.
@@ -700,10 +768,10 @@ private func bytesOf(_ url: URL) -> Int { ((try? FileManager.default.attributesO
     let held = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"], exported = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRT0"]
     let digest = String(repeating: "c", count: 64)
     // The wire: push is written only when used and read back, in both messages.
-    let hello = try LinkControl.parse(json: Data("{\"t\":\"hello\",\"v\":1,\"device\":\"x\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"delta\":true,\"push\":true}".utf8))
-    try check(hello == .hello(v: 1, device: "x", phoneId: "0123456789abcdef0123456789abcdef", token: nil, delta: true, push: true), "hello reads push")
-    try check(dictionary(.hello(v: 1, device: "x", phoneId: "p", token: nil, delta: true))["push"] == nil && dictionary(.welcome(mac: "m", macId: "i", epoch: 1, v: 1, delta: true))["push"] == nil, "without push no field is written")
-    try check(try frames(LinkControl.welcome(mac: "m", macId: "i", epoch: 1, v: 1, delta: true, push: true).framed()) == [.control(.welcome(mac: "m", macId: "i", epoch: 1, v: 1, delta: true, push: true))], "welcome with push round trips")
+    let hello = try parseControl("{\"t\":\"hello\",\"v\":1,\"device\":\"x\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"delta\":true,\"push\":true}")
+    try check(hello == .hello(device: "x", phoneId: "0123456789abcdef0123456789abcdef", token: nil, v: 1, delta: true, push: true), "hello reads push")
+    try check(writtenJSON(.hello(device: "x", phoneId: "p", token: nil, v: 1, delta: true))["push"] == nil && writtenJSON(.welcome(v: 1, mac: "m", macId: "i", epoch: 1, delta: true))["push"] == nil, "without push no field is written")
+    try check(try frames(LinkControl.welcome(v: 1, mac: "m", macId: "i", epoch: 1, delta: true, push: true).framed()) == [.control(.welcome(v: 1, mac: "m", macId: "i", epoch: 1, delta: true, push: true))], "welcome with push round trips")
 
     let dir = temp(); defer { try? FileManager.default.removeItem(at: dir) }
     func stage(_ size: Int, to name: String) throws -> (URL, String) {
@@ -727,7 +795,7 @@ private func bytesOf(_ url: URL) -> Int { ((try? FileManager.default.attributesO
     try check(!plain.session.push("A1") && !plain.session.peerPush, "a phone without push is not pushed to")
     let rig = SessionRig(dir: dir.appendingPathComponent("b"))
     try rig.welcome(v: 1, delta: true, push: true)
-    try check(rig.session.peerPush && dictionary(rig.controls.first { if case .welcome = $0 { true } else { false } }!)["push"] as? Bool == true, "the Mac says push back to a phone that said it")
+    try check(rig.session.peerPush && writtenJSON(rig.controls.first { if case .welcome = $0 { true } else { false } }!)["push"] as? Bool == true, "the Mac says push back to a phone that said it")
     rig.clearSent()
     try check(!rig.session.push("A1"), "heads not known: not pushed, the note is announced instead")
 
@@ -843,12 +911,12 @@ private func offer(for file: URL, id: String, seq: UInt64, xfer: UInt32, chunkSi
     let bytes = try Data(contentsOf: file)
     let pieces = stride(from: 0, to: bytes.count, by: chunkSize).map { bytes.subdata(in: $0..<min(bytes.count, $0 + chunkSize)) }
     let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-    return (FileOffer(xfer: xfer, id: id, seq: seq, size: UInt64(bytes.count), sha256: hash, chunks: UInt32(pieces.count)), pieces)
+    return (FileOffer(xfer: Int64(xfer), id: id, seq: Int64(seq), size: Int64(bytes.count), sha256: hash, chunks: Int64(pieces.count)), pieces)
 }
 
 private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: Bool = true) {
     rig.feed(.file(offer))
-    for (i, p) in pieces.enumerated() { rig.feed(.fileChunk(xfer: offer.xfer, index: UInt32(i), data: p)) }
+    for (i, p) in pieces.enumerated() { rig.feed(.fileChunk(xfer: UInt32(offer.xfer), index: UInt32(i), data: p)) }
     if end { rig.feed(.fileEnd(xfer: offer.xfer)) }
 }
 
@@ -888,15 +956,15 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
     try rig.welcome(); rig.clearSent()
 
     // want, then transfer, then have.
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: v1.seq, title: "Phone note")])) 
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "Phone note")])) 
     try check(rig.controls == [.want([phone.noteId])], "an unknown note is wanted")
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: v1.seq, title: "")]))
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "")]))
     try check(rig.controls == [.want([phone.noteId])], "a note already requested is not requested twice")
     let (o1, p1) = try offer(for: v1.file, id: phone.noteId, seq: v1.seq, xfer: 1)
     try check(p1.count >= 2, "fixture spans several chunks (\(p1.count))")
     rig.clearSent()
     send(rig, o1, p1)
-    try check(rig.controls == [.have(id: phone.noteId, seq: v1.seq)], "transfer installs and answers have (\(rig.controls))")
+    try check(rig.controls == [.have(id: phone.noteId, seq: Int64(v1.seq))], "transfer installs and answers have (\(rig.controls))")
     try check(model.notes.map(\.id) == [phone.noteId] && model.isWritable(phone.noteId), "the note is in the library, and writable on the Mac")
     try check(rig.stagingFiles.isEmpty, "the staged file is gone after install")
     try check(rig.installed.first?.1 == Int(o1.size), "the host was handed the whole verified file")
@@ -904,9 +972,9 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
 
     // Nothing wanted when current; wanted again at a higher sequence even though the first request completed.
     rig.clearSent()
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: v1.seq, title: "")]))
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "")]))
     try check(rig.controls.isEmpty, "a current note is not wanted")
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: v2.seq, title: "")]))
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v2.seq), title: "")]))
     try check(rig.controls == [.want([phone.noteId])], "a higher sequence is wanted")
 
     // Hash mismatch: error, nothing left behind, nothing changed; a retry with good bytes works.
@@ -924,10 +992,10 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
     rig.feed(.file(o2)); rig.feed(.fileChunk(xfer: 2, index: 1, data: p2[1]))
     try check(rig.controls == [.fileError(xfer: 2, id: phone.noteId, reason: "chunk")] && rig.stagingFiles.isEmpty && !rig.session.transferInProgress, "an out-of-order chunk aborts and cleans up")
     rig.clearSent()
-    var tooBig = o2; tooBig.size = UInt64(p2[0].count)
+    var tooBig = o2; tooBig.size = Int64(p2[0].count)
     rig.feed(.file(tooBig)); rig.feed(.fileChunk(xfer: 2, index: 0, data: p2[0] + Data([1])))
     try check(rig.controls == [.fileError(xfer: 2, id: phone.noteId, reason: "chunk")] && rig.stagingFiles.isEmpty, "more bytes than the offer: aborted")
-    for (name, bad) in [("oversize", FileOffer(xfer: 3, id: "A", seq: 1, size: LinkLimits.maxFileBytes + 1, sha256: o2.sha256, chunks: 10_000)),
+    for (name, bad) in [("oversize", FileOffer(xfer: 3, id: "A", seq: 1, size: Int64(LinkLimits.maxFileBytes) + 1, sha256: o2.sha256, chunks: 10_000)),
                         ("zero size", FileOffer(xfer: 3, id: "A", seq: 1, size: 0, sha256: o2.sha256, chunks: 1)),
                         ("bad hash", FileOffer(xfer: 3, id: "A", seq: 1, size: 10, sha256: "zz", chunks: 1)),
                         ("too few chunks", FileOffer(xfer: 3, id: "A", seq: 1, size: 200_000, sha256: o2.sha256, chunks: 2)),
@@ -945,13 +1013,13 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
     try check(rig.controls == [.fileError(xfer: 4, id: "Z", reason: "busy")] && rig.session.transferInProgress, "a second offer while busy is refused")
     for (i, p) in p2.enumerated() { rig.feed(.fileChunk(xfer: 2, index: UInt32(i), data: p)) }
     rig.clearSent(); rig.feed(.fileEnd(xfer: 2))
-    try check(rig.controls == [.have(id: phone.noteId, seq: v2.seq)] && model.notes.first?.title == "Renamed on phone", "merge-when-newer: the first transfer still completed")
+    try check(rig.controls == [.have(id: phone.noteId, seq: Int64(v2.seq))] && model.notes.first?.title == "Renamed on phone", "merge-when-newer: the first transfer still completed")
     try check(rig.stagingFiles.isEmpty, "staging empty")
     // An older copy sent anyway: have with the Mac's sequence, library unchanged.
     rig.clearSent()
     let (oOld, pOld) = try offer(for: v1.file, id: phone.noteId, seq: v1.seq, xfer: 5)
     send(rig, oOld, pOld)
-    try check(rig.controls == [.have(id: phone.noteId, seq: v2.seq)] && model.notes.first?.title == "Renamed on phone", "an older copy is merged as all duplicates and answered have with the Mac's sequence")
+    try check(rig.controls == [.have(id: phone.noteId, seq: Int64(v2.seq))] && model.notes.first?.title == "Renamed on phone", "an older copy is merged as all duplicates and answered have with the Mac's sequence")
     // The connection dropping mid-transfer leaves nothing.
     rig.feed(.file(o2)); rig.feed(.fileChunk(xfer: 2, index: 0, data: p2[0]))
     try check(!rig.stagingFiles.isEmpty, "a partial transfer is staged while it runs")
@@ -965,7 +1033,7 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
     let rig2 = SessionRig(epoch: 9, dir: dir.appendingPathComponent("rig2"))
     rig2.installAnswer = rig.installAnswer; rig2.wantAnswer = rig.wantAnswer
     try rig2.welcome(); rig2.clearSent()
-    rig2.feed(.notes([NoteAnnounce(id: macId, seq: imp.seq + 100, title: "")]))
+    rig2.feed(.notes([NoteAnnounce(id: macId, seq: Int64(imp.seq + 100), title: "")]))
     let (oImp, pImp) = try offer(for: imp.file, id: macId, seq: imp.seq, xfer: 1)
     send(rig2, oImp, pImp)
     guard case .fileError(1, macId, let reason)? = rig2.controls.last else { throw CheckFailure(description: "Mac note offer is refused (\(rig2.controls))") }
@@ -1236,7 +1304,7 @@ private final class FakePhone: @unchecked Sendable {
                 decoder.append(data)
                 while let frame = try? decoder.next() {
                     if case .control(let c) = frame {
-                        if case .ping(let id, let at) = c { send(.pong(id: id, at: at, now: UInt64(phoneNowMs))); continue }
+                        if case .ping(let id, let at) = c { send(.pong(id: id, at: at, now: Int64(phoneNowMs))); continue }
                         lock.lock(); inbox.append(c); lock.unlock()
                     }
                 }
@@ -1293,9 +1361,9 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // Pair: wrong code, then the one on the screen.
     let phone = FakePhone(port: port)
     let phoneId = "aabbccddeeff00112233445566778899"
-    phone.send(.hello(v: 0, device: "Test Phone", phoneId: phoneId, token: nil))
+    phone.send(.hello(device: "Test Phone", phoneId: phoneId, token: nil, v: 0))
     var gotPair = false
-    try pump("pair request") { if phone.take({ $0 == .pair }) != nil { gotPair = true }; return gotPair && shownCode != nil }
+    try pump("pair request") { if phone.take({ $0 == .pairRequest }) != nil { gotPair = true }; return gotPair && shownCode != nil }
     try check(shownCode?.phone == "Test Phone" && link.status == .pairing(phone: "Test Phone"), "the Mac shows the code with the phone's name")
     let code = shownCode!.code
     phone.send(.code(code == "0000" ? "0001" : "0000"))
@@ -1304,7 +1372,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     var token = "", epoch: UInt32 = 0
     try pump("paired and welcome") {
         if case .paired(let t)? = phone.take({ if case .paired = $0 { true } else { false } }) { token = t }
-        if case .welcome(_, _, let e, _, _, _, _, _, _)? = phone.take({ if case .welcome = $0 { true } else { false } }) { epoch = e }
+        if case .welcome(_, _, _, let e, _, _, _, _, _)? = phone.take({ if case .welcome = $0 { true } else { false } }) { epoch = UInt32(e) }
         return !token.isEmpty && epoch != 0
     }
     try check(shownCode == nil, "the code is hidden once paired")
@@ -1321,13 +1389,13 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // Sync a fixture note.
     let source = try PhoneNote(dir: rig.dir, title: "Synced note")
     let v1 = try source.export()
-    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: v1.seq, title: "Synced note")]))
+    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: Int64(v1.seq), title: "Synced note")]))
     try pump("want") { phone.take { $0 == .want([source.noteId]) } != nil }
     let (o1, p1) = try offer(for: v1.file, id: source.noteId, seq: v1.seq, xfer: 1)
     phone.send(.file(o1))
     for (i, piece) in p1.enumerated() { phone.sendRaw(LinkFrameDecoder.fileChunk(xfer: 1, index: UInt32(i), data: piece)) }
     phone.send(.fileEnd(xfer: 1))
-    try pump("have") { phone.take { $0 == .have(id: source.noteId, seq: v1.seq) } != nil }
+    try pump("have") { phone.take { $0 == .have(id: source.noteId, seq: Int64(v1.seq)) } != nil }
     try check(model.notes.contains { $0.id == source.noteId } && workspace.sidebar.contains { $0.notes.contains { $0.id == source.noteId } }, "the synced note is in the library and the sidebar")
     try check((try? FileManager.default.contentsOfDirectory(atPath: rig.model.folder.appendingPathComponent(".incoming-link").path))?.isEmpty ?? true, "staging area is empty")
 
@@ -1372,7 +1440,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // The newer copy lands: swap, no doubled ink.
     try source.addStroke(id: strokeId, channels: plan.channels, brush: Brush(family: .pen, size: .medium, colour: .blue))
     let v2 = try source.export()
-    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: v2.seq, title: "")]))
+    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: Int64(v2.seq), title: "")]))
     try pump("want v2") { phone.take { $0 == .want([source.noteId]) } != nil }
     let (o2, p2) = try offer(for: v2.file, id: source.noteId, seq: v2.seq, xfer: 2)
     phone.send(.file(o2))
@@ -1385,7 +1453,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
         return inDrawing && !wet
     }
     try check(both == 0 && model.drawing?.strokes.count == 1, "the copy replaced the preview with no doubled ink")
-    try pump("have v2") { phone.take { $0 == .have(id: source.noteId, seq: v2.seq) } != nil }
+    try pump("have v2") { phone.take { $0 == .have(id: source.noteId, seq: Int64(v2.seq)) } != nil }
 
     // Tablet Stream: the pad opens, the Mac makes a note, the phone draws into it.
     // A phone note is writable on the Mac now, so with it open the pad would write into it: close it so the pad makes a note.
@@ -1402,7 +1470,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     let relative = try ReplayGenerator.plan(kind: .viewRelative, noteId: target.note, sheetId: target.sheet, epoch: epoch, view: known)
     for step in relative.steps {
         if var frame = step.preview {
-            if case .begin(let brush, _, let space) = frame.body { frame.body = .begin(brush: brush, viewportRevision: target.rev, space: space) }
+            if case .begin(let brush, _, let space) = frame.body { frame.body = .begin(brush: brush, viewportRevision: UInt32(target.rev), space: space) }
             frame.sentMs = UInt64(phone.phoneNowMs)
             try queue.pushPreview(frame: frame)
         }
@@ -1419,7 +1487,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
 
     // A second connection from the same phone replaces the first.
     let phone2 = FakePhone(port: port)
-    phone2.send(.hello(v: 0, device: "Test Phone", phoneId: phoneId, token: token))
+    phone2.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 0))
     try pump("replacement welcome") { phone2.take({ if case .welcome = $0 { true } else { false } }) != nil }
     try pump("old connection closed") { phone.closed }
     try check(link.status == .connected(phone: "Test Phone"), "still one connected phone")
@@ -1429,7 +1497,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     rig.engine.waitIdle()
     try check(rig.engine.currentFrame.isEmpty, "disconnect clears the live layer")
     let phone3 = FakePhone(port: port)
-    phone3.send(.hello(v: 0, device: "Test Phone", phoneId: phoneId, token: token))
+    phone3.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 0))
     try pump("reconnect") { phone3.take({ if case .welcome = $0 { true } else { false } }) != nil }
     // A hostile peer: bad length closes it, the others are unaffected.
     let hostile = FakePhone(port: port)
@@ -1442,8 +1510,8 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     try pump("closed after forget") { phone3.closed }
     try check(!link.hasPairedPhones, "forgotten")
     let phone4 = FakePhone(port: port)
-    phone4.send(.hello(v: 0, device: "Test Phone", phoneId: phoneId, token: token))
-    try pump("pair again") { phone4.take { $0 == .pair } != nil }
+    phone4.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 0))
+    try pump("pair again") { phone4.take { $0 == .pairRequest } != nil }
     // Link off: the phone is told and the listener goes away.
     link.setEnabled(false)
     try pump("bye link off") { phone4.take { $0 == .bye(reason: "link off") } != nil || phone4.closed }
@@ -1550,32 +1618,31 @@ private func padChecks() throws {
     // Read on the pad: the mode and the scroll message reach the host; nonsense is refused; an old padmode is Edit.
     rig.feed(.padMode(local: false, pics: true, aspect: 2, read: true)); rig.feed(.scroll(dx: 0, dy: 300, zoom: 1.5))
     try check(rig.padModes.last?.read == true && rig.scrolls.count == 1 && rig.scrolls[0].dy == 300 && rig.scrolls[0].zoom == 1.5, "padmode read and scroll reach the host")
-    if case .padMode(_, _, _, let read) = try LinkControl.parse(json: Data("{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}".utf8)) { try check(!read, "a padmode without a mode is Edit") }
+    if case .padMode(_, _, _, let read) = try parseControl("{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}") { try check(!read, "a padmode without a mode is Edit") }
 
     // Pointer controls cannot reach a host before pairing; v0 remains unchanged.
     let pointerRig = SessionRig()
     let pointerPacket = PointerPacket(seq: 1, dx: 5, dy: -3, sx: 0, sy: 0, buttons: 0, click: 0)
-    pointerRig.feed(.pointerMode(version: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
+    pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.isEmpty && pointerRig.pointerPackets.isEmpty, "pointer input before pairing is ignored")
     try pointerRig.welcome(v: 1)
-    try check(pointerRig.controls.contains(.pointerState(version: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control.")), "pointer capability is advertised only after welcome")
-    pointerRig.feed(.pointerMode(version: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
+    try check(pointerRig.controls.contains(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control.")), "pointer capability is advertised only after welcome")
+    pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.count == 1 && pointerRig.pointerPackets == [pointerPacket], "authenticated pointer request reaches the consent-gated host")
     let oldPointerRig = SessionRig(); try oldPointerRig.welcome(v: 0)
-    oldPointerRig.feed(.pointerMode(version: 1, on: true)); oldPointerRig.feed(.pointer(pointerPacket))
+    oldPointerRig.feed(.pointerMode(v: 1, on: true)); oldPointerRig.feed(.pointer(pointerPacket))
     try check(oldPointerRig.pointerModes.isEmpty && oldPointerRig.pointerPackets.isEmpty, "v0 does not participate in the pointer extension")
 
     // Wire: the target's additions, the phone's two messages, and the picture.
     var info = TargetInfo(note: "N1", sheet: "S1", writable: true, rev: 3)
-    try check(LinkControl.target(info).object.count == 5, "a target without pad additions is the v0 message")
-    info.frame = CGRect(x: 650.5, y: 0, width: 1300, height: 634.6); info.view = view; info.pageHeight = 4000.25
-    let json = try JSONSerialization.data(withJSONObject: LinkControl.target(info).object)
-    guard case .target(let back?) = try LinkControl.parse(json: json) else { throw CheckFailure(description: "target with additions did not parse") }
+    try check(writtenJSON(.target(TargetInfo(note: "N1", sheet: "S1", writable: true, rev: 3))).count == 5, "a target without pad additions is the v0 message")
+    info.frame = WireRect(CGRect(x: 650.5, y: 0, width: 1300, height: 634.6)); info.view = WireRect(view); info.pageHeight = 4000.25
+    guard case .target(let back?) = try roundTripped(.target(info)) else { throw CheckFailure(description: "target with additions did not parse") }
     try check(back.frame == info.frame && back.view == info.view && abs((back.pageHeight ?? 0) - 4000.3) < 0.001, "target additions round-trip to a tenth (\(back))")
     for c in [LinkControl.padMode(local: false, pics: true, aspect: 1.9, read: true), .scroll(dx: -12.5, dy: 400, zoom: 1.25), .frame(CGRect(x: 10, y: 20.5, width: 300, height: 150)), .udp(port: 9, key: "0123456789abcdef"),
-              .pointerMode(version: 1, on: true), .pointerState(version: 1, ready: false, message: "Allow on Mac"),
+              .pointerMode(v: 1, on: true), .pointerState(v: 1, ready: false, message: "Allow on Mac"),
               .pointer(PointerPacket(seq: 7, dx: -1.25, dy: 9, sx: 2, sy: -8.5, buttons: 1, click: 3))] {
-        try check(try LinkControl.parse(json: JSONSerialization.data(withJSONObject: c.object)) == c, "\(c) round-trips")
+        try check(try roundTripped(c) == c, "\(c) round-trips")
     }
     for bad in [#"{"t":"scroll","dx":"a","dy":0}"#, #"{"t":"scroll","dx":0,"dy":1e12}"#, #"{"t":"scroll","dx":0,"dy":0,"zoom":0}"#, #"{"t":"scroll","dx":0,"dy":0,"zoom":100}"#,
                 #"{"t":"frame","x":0,"y":0,"w":0,"h":1}"#, #"{"t":"frame","x":true,"y":0,"w":1,"h":1}"#, #"{"t":"padmode","local":true,"pics":true,"aspect":0}"#,
@@ -1584,9 +1651,9 @@ private func padChecks() throws {
                 #"{"t":"pointer","v":2,"seq":1,"dx":0,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#,
                 #"{"t":"pointer","v":1,"seq":1,"dx":true,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#,
                 #"{"t":"pointer","v":1,"seq":1,"dx":2049,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#] {
-        try check((try? LinkControl.parse(json: Data(bad.utf8))) == nil, "malformed \(bad) is refused")
+        try check(refused(bad), "malformed \(bad) is refused")
     }
-    guard case .target(let lenient?) = try LinkControl.parse(json: Data(#"{"t":"target","note":"N","sheet":"S","writable":true,"rev":1,"frame":{"x":"a"},"view":5}"#.utf8)) else {
+    guard case .target(let lenient?) = try parseControl(#"{"t":"target","note":"N","sheet":"S","writable":true,"rev":1,"frame":{"x":"a"},"view":5}"#) else {
         throw CheckFailure(description: "target with broken additions did not parse")
     }
     try check(lenient.frame == nil && lenient.view == nil, "a broken addition is dropped, the target kept")
@@ -1626,7 +1693,7 @@ private func padChecks() throws {
         let chunks = 40, size = chunks * 65_000
         let data = Data((0..<size).map { UInt8($0 % 251) })
         let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        connection.sync { rig.feed(.control(.file(FileOffer(xfer: 3, id: "01HBULKNOTE0000000000000000", seq: 2, size: UInt64(size), sha256: sha, chunks: UInt32(chunks), delta: false)))) }
+        connection.sync { rig.feed(.control(.file(FileOffer(xfer: 3, id: "01HBULKNOTE0000000000000000", seq: 2, size: Int64(size), sha256: sha, chunks: Int64(chunks), delta: false)))) }
         // Arrivals in time order: chunks at 2.5 MB/s, frames at 60 Hz, each handed to the connection queue when it is due.
         var events: [(at: Double, chunk: Int?, frame: UInt32?)] = (0..<chunks).map { (Double($0) * 26.0, $0, nil) }
         events += (0..<Int(Double(chunks) * 26 / 16.7)).map { (Double($0) * 16.7 + 3, nil, UInt32($0)) }
@@ -1667,7 +1734,7 @@ private func padChecks() throws {
         try rig.welcome(v: 1, delta: true)
         rig.feed(.pad(on: true)) // the 5 s limit
         let chunks = 80, size = 65_000
-        rig.feed(.control(.file(FileOffer(xfer: 3, id: "01HSTUCKDISK000000000000000", seq: 2, size: UInt64(chunks * size), sha256: String(repeating: "0", count: 64), chunks: UInt32(chunks), delta: false))))
+        rig.feed(.control(.file(FileOffer(xfer: 3, id: "01HSTUCKDISK000000000000000", seq: 2, size: Int64(chunks * size), sha256: String(repeating: "0", count: 64), chunks: Int64(chunks), delta: false))))
         for c in 0..<70 { rig.feed(.fileChunk(xfer: 3, index: UInt32(c), data: Data(repeating: 7, count: size))) }
         return (rig, queued)
     }
@@ -1726,6 +1793,8 @@ private func padChecks() throws {
     try check(inkPixels(pixels.flatMap { $0 }) == 4, "pixel counter compares every BGRA channel")
     try framingChecks()
     try vectorChecks()
+    try badInputChecks()
+    try binaryVectorChecks()
     try clockChecks()
     try watchdogChecks()
     try slowDiskWatchdogChecks()
@@ -1753,7 +1822,7 @@ private func toolsWelcome(_ rig: SessionRig) -> Bool? {
 
 @MainActor private func toolsChecks() throws {
     // The capability is written only when true, and answered only to a phone that said it.
-    try check(dictionary(.hello(v: 1, device: "x", phoneId: "p", token: nil))["tools"] == nil && dictionary(.welcome(mac: "m", macId: "i", epoch: 1, v: 1))["tools"] == nil, "no tools key unless true")
+    try check(writtenJSON(.hello(device: "x", phoneId: "p", token: nil, v: 1))["tools"] == nil && writtenJSON(.welcome(v: 1, mac: "m", macId: "i", epoch: 1))["tools"] == nil, "no tools key unless true")
     let with = SessionRig(); try with.welcome(v: 1, tools: true)
     try check(toolsWelcome(with) == true && with.session.peerTools, "welcome says tools to a phone that did")
     let without = SessionRig(); try without.welcome(v: 1)
@@ -1774,12 +1843,12 @@ private func toolsWelcome(_ rig: SessionRig) -> Bool? {
                  "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"a\",\"note\":\"n\",\"sheet\":\"s\",\"space\":\"canvas\",\"pts\":[1],\"phase\":\"begin\"}",
                  "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"a\",\"note\":\"n\",\"sheet\":\"s\",\"space\":\"canvas\",\"pts\":[1,\"x\"],\"phase\":\"begin\"}",
                  "{\"t\":\"history\"}"] {
-        guard case .unknown = try LinkControl.parse(json: Data(json.utf8)) else { throw CheckFailure(description: "hostile message not ignored: \(json)") }
+        guard try decodeText(json).message == nil else { throw CheckFailure(description: "hostile message not ignored: \(json)") }
     }
     let huge = "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"a\",\"note\":\"n\",\"sheet\":\"s\",\"space\":\"canvas\",\"pts\":[" + Array(repeating: "1", count: 4098).joined(separator: ",") + "],\"phase\":\"move\"}"
-    guard case .unknown = try LinkControl.parse(json: Data(huge.utf8)) else { throw CheckFailure(description: "an oversize path is ignored") }
+    guard try decodeText(huge).message == nil else { throw CheckFailure(description: "an oversize path is ignored") }
     // A tool message drops entries for tools it does not know and keeps the rest.
-    let partial = try LinkControl.parse(json: Data("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"ballpoint\",\"sizes\":{\"fountain\":\"large\",\"quill\":\"small\"},\"inks\":{\"fountain\":\"named:BOGUS\",\"fineliner\":\"named:RED\"},\"n\":2}".utf8))
+    let partial = try parseControl("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"ballpoint\",\"sizes\":{\"fountain\":\"large\",\"quill\":\"small\"},\"inks\":{\"fountain\":\"named:BOGUS\",\"fineliner\":\"named:RED\"},\"n\":2}")
     guard case .tool(let kept) = partial else { throw CheckFailure(description: "partial tool message") }
     try check(kept.sizes == ["fountain": "large"] && kept.inks["fineliner"] == "named:RED", "unknown entries are dropped, known ones kept")
 
@@ -1805,7 +1874,7 @@ private func toolsWelcome(_ rig: SessionRig) -> Bool? {
               "a phone change that crossed the Mac's is dropped")
     try check(model.adopt(PadToolMessage(tool: "typing", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 3, ack: 3)) && model.tool == .typing,
               "one made after seeing the Mac's latest is taken")
-    let acked = try LinkControl.parse(json: Data("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":4,\"ack\":3}".utf8))
+    let acked = try parseControl("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":4,\"ack\":3}")
     guard case .tool(let withAck) = acked else { throw CheckFailure(description: "tool with ack") }
-    try check(withAck.ack == 3 && LinkControl.tool(withAck).object["ack"] as? UInt32 == 3, "ack reads and writes")
+    try check(withAck.ack == 3 && writtenJSON(.tool(withAck))["ack"] as? Int == 3, "ack reads and writes")
 }

@@ -53,9 +53,9 @@ import Foundation
 
     // Wire: `se` is optional, round-trips, and a packet without it is an ordinary one.
     let end = PointerPacket(seq: 9, dx: 0, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, scrollEnd: true)
-    try check(try LinkControl.parse(json: JSONSerialization.data(withJSONObject: LinkControl.pointer(end).object)) == .pointer(end), "scroll end round-trips")
-    try check(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)).object["se"] == nil, "ordinary packets carry no se key")
-    guard case .pointer(let old) = try LinkControl.parse(json: Data(#"{"t":"pointer","v":1,"seq":2,"dx":0,"dy":0,"sx":3,"sy":4,"buttons":0,"click":0}"#.utf8)) else { throw CheckFailure(description: "legacy pointer packet did not parse") }
+    try check(try roundTripped(LinkControl.pointer(end)) == .pointer(end), "scroll end round-trips")
+    try check(writtenJSON(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))["se"] == nil, "ordinary packets carry no se key")
+    guard case .pointer(let old) = try parseControl(#"{"t":"pointer","v":1,"seq":2,"dx":0,"dy":0,"sx":3,"sy":4,"buttons":0,"click":0}"#) else { throw CheckFailure(description: "legacy pointer packet did not parse") }
     try check(!old.scrollEnd && old.sy == 4, "a packet from a phone without se is still a plain scroll")
 }
 

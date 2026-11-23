@@ -63,7 +63,7 @@ struct TargetSnapshot: Equatable {
         }
         sent = want; lastSentAt = now()
         send(.target(TargetInfo(note: note, sheet: sheet, writable: want.writable, rev: rev,
-                                frame: want.frame, view: want.visible, pageHeight: want.pageHeight)))
+                                frameRect: want.frame, viewRect: want.visible, pageHeight: want.pageHeight)))
     }
 }
 
@@ -562,7 +562,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                     reply(r.short ? .deltaShort : .installed(seq: r.seq, digest: r.digest, ops: r.ops))
                     return
                 }
-                if session.peerVersion < 1 { seen[phone, default: [:]][offer.id] = offer.seq; saveSeen() }
+                if session.peerVersion < 1 { seen[phone, default: [:]][offer.id] = UInt64(clamping: offer.seq); saveSeen() }
                 if r.installed {
                     workspace.libraryChanged()
                     log("link: note-installed id=\(offer.id) seq=\(r.seq)")
@@ -847,7 +847,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if padMode?.read == true { return live.visibleRect() }
         if let frame = padFrame { return frame.rect(in: live.visibleRect()) }
         let v = live.viewport()
-        return CGRect(x: CGFloat(v.left), y: CGFloat(v.top), width: 4800 / CGFloat(v.zoom), height: 3000 / CGFloat(v.zoom))
+        return CGRect(x: CGFloat(v.left), y: CGFloat(v.top), width: LinkLimits.referenceWidth / CGFloat(v.zoom), height: LinkLimits.referenceHeight / CGFloat(v.zoom))
     }
 
     /// For the debug control: writes the picture the phone would get now to `path` (a JPEG); the region it shows.

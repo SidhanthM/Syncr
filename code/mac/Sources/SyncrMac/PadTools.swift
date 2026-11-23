@@ -103,9 +103,9 @@ struct PadToolState: Equatable, Sendable {
     private(set) var recentInks: [Oklch] = []
     static let maxRecentInks = 8
     /// Rises by one per local change; sent as `n`. Both counts start again when a phone connects.
-    private var sent: UInt32 = 0
+    private var sent: Int64 = 0
     /// The newest `n` taken from the peer; a message not above it is dropped.
-    private var taken: UInt32 = 0
+    private var taken: Int64 = 0
     /// Something changed, from either side: redraw.
     var onChange: (() -> Void)?
     /// The user changed it here: send this message.

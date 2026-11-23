@@ -237,6 +237,6 @@ struct PointerResume {
     }
 
     private func report(_ session: LinkSession, _ ready: Bool, _ message: String) {
-        session.onExecutor { session.send(.pointerState(version: 1, ready: ready, message: message)) }
+        session.onExecutor { session.send(.pointerState(v: 1, ready: ready, message: message)) }
     }
 }

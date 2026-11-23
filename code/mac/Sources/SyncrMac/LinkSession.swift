@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import os
+import SyncrCore
 
 // The protocol logic of one phone connection: hello and pairing (3.1), clock (3.2), note transfer
 // (3.3) and the pass-through of live frames, viewing and pad messages. No sockets and no UI: bytes
@@ -133,7 +134,7 @@ final class LinkSession: @unchecked Sendable {
         /// What the Mac held when it exported this (see `ExportOutcome.file`), and whether the phone did not ask for it.
         var heads: [String: String] = [:]
         var pushed = false
-        var nextIndex: UInt32 = 0
+        var nextIndex: Int64 = 0
         var endedNs: UInt64?
     }
 
@@ -144,8 +145,8 @@ final class LinkSession: @unchecked Sendable {
         let handle: FileHandle
         var hasher = SHA256()
         var failed = false
-        var received: UInt64 = 0
-        var nextIndex: UInt32 = 0
+        var received: Int64 = 0
+        var nextIndex: Int64 = 0
         init(offer: FileOffer, file: URL, handle: FileHandle) { self.offer = offer; self.file = file; self.handle = handle }
     }
 
@@ -177,7 +178,7 @@ final class LinkSession: @unchecked Sendable {
     private var nextPingNs: UInt64 = 0
     private var nextPingId: UInt64 = 1
     private var pendingPings: [UInt64: UInt64] = [:]
-    private var requested: [String: UInt64] = [:]
+    private var requested: [String: Int64] = [:]
     private var transfer: Transfer?
     private var counters = (files: 0, errors: 0)
     private(set) var peerVersion = 0
@@ -219,7 +220,7 @@ final class LinkSession: @unchecked Sendable {
     private var race = PreviewRace()
     private var pictureInFlight = false
     private var pictureWaiting: Data?
-    private var nextXfer: UInt32 = 1
+    private var nextXfer: Int64 = 1
     private var nowNs: UInt64 = 0
     /// Transfer times per "note|operation set", for the loop guard, in each direction.
     private var inStamps: [String: [UInt64]] = [:]
@@ -256,20 +257,21 @@ final class LinkSession: @unchecked Sendable {
             receiveChunk(xfer: xfer, index: index, data: data)
         case .control(let control):
             handle(control, at: ns)
+        case .ignored: break  // a type this build does not know: nothing to do
         }
     }
 
     private func handle(_ control: LinkControl, at ns: UInt64) {
         switch control {
-        case .hello(let v, let device, let id, let token, let delta, let push, let keep, let ptime, let tools): receiveHello(v: v, device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools, at: ns)
+        case .hello(let device, let id, let token, let v, let delta, let push, let keep, let ptime, let tools): receiveHello(v: Int(v), device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools, at: ns)
         case .code(let code): receiveCode(code, at: ns)
         case .bye: cause = "bye"; shutdown(bye: nil)
         default:
             // Before welcome the Mac accepts only hello and code.
             guard phase == .ready else { return }
             switch control {
-            case .ping(let id, let at): send(.pong(id: id, at: at, now: ns / 1_000_000))
-            case .pong(let id, _, let now): receivePong(id: id, remoteNow: now, at: ns)
+            case .ping(let id, let at): send(.pong(id: id, at: at, now: Int64(ns / 1_000_000)))
+            case .pong(let id, _, let now): receivePong(id: UInt64(id), remoteNow: UInt64(now), at: ns)
             case .notes(let list, let trash): receiveNotes(list, trash: trash)
             case .want(let ids, let base): receiveWant(ids, base: base)
             case .have(let id, _, let digest, _): receiveHave(id: id, digest: digest)
@@ -279,13 +281,17 @@ final class LinkSession: @unchecked Sendable {
             case .viewing(let id):
                 if let id, !LinkIds.valid(id) { return }
                 host?.sessionViewing(self, id: id)
-            case .pointerMode(let v, let on): if peerVersion >= 1 { pointerOpen = on; host?.sessionPointerMode(self, version: v, on: on) }
-            case .pointer(let packet): if peerVersion >= 1 { host?.sessionPointer(self, packet: markingLate(packet, at: ns)) }
+            case .pointerMode(let v, let on): if peerVersion >= 1 { pointerOpen = on; host?.sessionPointerMode(self, version: Int(v), on: on) }
+            case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
+                if peerVersion >= 1 {
+                    let packet = PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts)
+                    host?.sessionPointer(self, packet: markingLate(packet, at: ns))
+                }
             case .pad(let on): padOpen = on; host?.sessionPad(self, on: on)
-            case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, rev, vp) }
+            case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, UInt32(clamping: rev), vp) }
             case .padMode(let local, let pics, let aspect, let read): host?.sessionPadMode(self, local: local, pics: pics, aspect: aspect, read: read)
             case .scroll(let dx, let dy, let zoom): if peerVersion >= 1 { host?.sessionScroll(self, dx: dx, dy: dy, zoom: zoom) }
-            case .frame(let rect): host?.sessionFrame(self, rect: rect)
+            case .frame(let rect): host?.sessionFrame(self, rect: CGRect(rect))
             case .tool(let message): if peerTools { host?.sessionTool(self, message) }
             case .path(let path): if peerTools { host?.sessionPath(self, path) }
             case .history(let redo): if peerTools { host?.sessionHistory(self, redo: redo) }
@@ -314,7 +320,7 @@ final class LinkSession: @unchecked Sendable {
         } else {
             pairing = Pairing(code: PairedPhoneStore.newCode(), expiresNs: ns + LinkLimits.codeLifetimeNs)
             phase = .pairing
-            send(.pair)
+            send(.pairRequest)
             host?.sessionNeedsCode(self, phoneName: phoneName, code: pairing!.code)
         }
     }
@@ -333,7 +339,7 @@ final class LinkSession: @unchecked Sendable {
             p.failures += 1
             pairing = p
             let left = max(0, LinkLimits.codeTries - p.failures)
-            send(.denied(left: left))
+            send(.denied(left: Int32(left)))
             if left == 0 { endPairing(); shutdown(bye: nil) }
         }
     }
@@ -348,12 +354,12 @@ final class LinkSession: @unchecked Sendable {
         phase = .ready
         io.liveReset(config.epoch)
         race = PreviewRace()
-        send(.welcome(mac: config.macName, macId: config.macId, epoch: config.epoch, v: min(peerVersion, LinkLimits.version), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
-        if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: port, key: String(format: "%016llx", config.udpKey))) }
+        send(.welcome(v: Int32(min(peerVersion, LinkLimits.version)), mac: config.macName, macId: config.macId, epoch: Int64(config.epoch), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
+        if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
         nextPingNs = ns
         host?.sessionWelcomed(self)
         if peerVersion >= 1 {
-            send(.pointerState(version: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
+            send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
         }
         sendPing(at: ns)
     }
@@ -411,6 +417,9 @@ final class LinkSession: @unchecked Sendable {
     /// Something would be lost or stuck if the link died unnoticed: a pad or pointer is open, or a note is in transit.
     private var isActive: Bool { padOpen || pointerOpen || transfer != nil || outgoing != nil }
 
+    /// The codec dropped list entries of a message as malformed: one line, no content.
+    func noteSkippedEntries(_ count: UInt32) { log("skipped \(count) malformed list entries") }
+
     /// Any bytes at all from the phone, even half a message, are life (a long note copy on a slow link is not a dead one).
     func noteInbound(at ns: UInt64) { if phase != .closed { lastInboundNs = ns } }
 
@@ -423,7 +432,7 @@ final class LinkSession: @unchecked Sendable {
         pendingPings[id] = ns
         if pendingPings.count > 16, let oldest = pendingPings.min(by: { $0.value < $1.value })?.key { pendingPings[oldest] = nil }
         nextPingNs = ns + (isActive ? LinkLimits.activePingIntervalNs : LinkLimits.pingIntervalNs)
-        send(.ping(id: id, at: ns / 1_000_000))
+        send(.ping(id: Int64(id), at: Int64(ns / 1_000_000)))
     }
 
     private func receivePong(id: UInt64, remoteNow: UInt64, at ns: UInt64) {
@@ -537,7 +546,7 @@ final class LinkSession: @unchecked Sendable {
                     guard size >= 1, size <= LinkLimits.maxFileBytes, let handle = try? FileHandle(forReadingFrom: url) else {
                         log("export-unusable id=\(id)"); try? FileManager.default.removeItem(at: url); pumpWanted(); return
                     }
-                    let offer = FileOffer(xfer: nextXfer, id: id, seq: seq, size: size, sha256: sha, chunks: chunks, delta: delta,
+                    let offer = FileOffer(xfer: nextXfer, id: id, seq: Int64(clamping: seq), size: Int64(clamping: size), sha256: sha, chunks: Int64(chunks), delta: delta,
                                           heads: peerDelta && !heads.isEmpty ? heads : nil)
                     nextXfer &+= 1
                     outgoing = Outgoing(offer: offer, file: url, handle: handle, heads: heads, pushed: pushed.remove(id) != nil)
@@ -565,7 +574,7 @@ final class LinkSession: @unchecked Sendable {
             guard let data = try? out.handle.read(upToCount: LinkLimits.maxFileChunk), !data.isEmpty else {
                 log("out-read-failed id=\(out.offer.id)"); finishOutgoing(); pumpWanted(); return
             }
-            let framed = LinkFrameDecoder.fileChunk(xfer: out.offer.xfer, index: out.nextIndex, data: data)
+            let framed = LinkFrameDecoder.fileChunk(xfer: UInt32(truncatingIfNeeded: out.offer.xfer), index: UInt32(truncatingIfNeeded: out.nextIndex), data: data)
             out.nextIndex += 1; outgoing = out
             if let bulk = io.sendBulk {
                 chunkInFlight = true
@@ -602,7 +611,7 @@ final class LinkSession: @unchecked Sendable {
         pumpWanted()
     }
 
-    private func receiveFileError(xfer: UInt32, id: String, reason: String) {
+    private func receiveFileError(xfer: Int64, id: String, reason: String) {
         guard peerVersion >= 1, outgoing?.offer.xfer == xfer else { return }
         log("out-file-error id=\(id) reason=\(reason)")
         let wasPush = outgoing?.pushed == true
@@ -615,9 +624,9 @@ final class LinkSession: @unchecked Sendable {
 
     private func receiveFile(_ offer: FileOffer) {
         guard transfer == nil else { sendFileError(offer.xfer, offer.id, "busy"); return }
-        let minimumChunks = (offer.size + UInt64(LinkLimits.maxFileChunk) - 1) / UInt64(LinkLimits.maxFileChunk)
-        guard LinkIds.valid(offer.id), LinkIds.validHex(offer.sha256, count: 64), offer.size >= 1, offer.size <= LinkLimits.maxFileBytes,
-              UInt64(offer.chunks) >= minimumChunks, UInt64(offer.chunks) <= offer.size else {
+        let minimumChunks = (offer.size + Int64(LinkLimits.maxFileChunk) - 1) / Int64(LinkLimits.maxFileChunk)
+        guard LinkIds.valid(offer.id), LinkIds.validHex(offer.sha256, count: 64), offer.size >= 1, offer.size <= Int64(LinkLimits.maxFileBytes),
+              offer.chunks >= minimumChunks, offer.chunks <= offer.size else {
             sendFileError(offer.xfer, offer.id, "bad offer"); return
         }
         let fm = FileManager.default
@@ -633,11 +642,11 @@ final class LinkSession: @unchecked Sendable {
     }
 
     private func receiveChunk(xfer: UInt32, index: UInt32, data: Data) {
-        guard let t = transfer, t.offer.xfer == xfer else { return }  // late chunk of an abandoned transfer
-        guard index == t.nextIndex, index < t.offer.chunks, t.received + UInt64(data.count) <= t.offer.size else {
+        guard let t = transfer, t.offer.xfer == Int64(xfer) else { return }  // late chunk of an abandoned transfer
+        guard Int64(index) == t.nextIndex, Int64(index) < t.offer.chunks, t.received + Int64(data.count) <= t.offer.size else {
             failTransfer("chunk"); return
         }
-        t.received += UInt64(data.count); t.nextIndex += 1
+        t.received += Int64(data.count); t.nextIndex += 1
         let size = UInt64(data.count), write = io.diskWrite, backlog = backlog
         backlog.withLock { $0 += size }
         onFiles {
@@ -648,7 +657,7 @@ final class LinkSession: @unchecked Sendable {
         }
     }
 
-    private func receiveFileEnd(xfer: UInt32) {
+    private func receiveFileEnd(xfer: Int64) {
         guard let t = transfer, t.offer.xfer == xfer else { return }
         transfer = nil
         guard t.nextIndex == t.offer.chunks, t.received == t.offer.size else { reject(t, "size"); return }
@@ -688,8 +697,8 @@ final class LinkSession: @unchecked Sendable {
                 case .installed(let seq, let digest, let ops):
                     // The phone holds at least what it said it held: the next push leaves that out instead of sending it back.
                     if peerPush, let heads = offer.heads { peerHeads[offer.id] = heads }
-                    send(peerVersion >= 1 ? .have(id: offer.id, seq: seq, digest: digest, ops: ops) : .have(id: offer.id, seq: seq))
-                case .current(let seq): send(.have(id: offer.id, seq: seq))
+                    send(peerVersion >= 1 ? .have(id: offer.id, seq: Int64(clamping: seq), digest: digest, ops: ops.map { Int64(clamping: $0) }) : .have(id: offer.id, seq: Int64(clamping: seq)))
+                case .current(let seq): send(.have(id: offer.id, seq: Int64(clamping: seq)))
                 case .refused(let why):
                     sendFileError(offer.xfer, offer.id, why)
                     if offer.delta { askForWhole(offer.id) }
@@ -715,7 +724,7 @@ final class LinkSession: @unchecked Sendable {
         sendFileError(t.offer.xfer, t.offer.id, reason)
     }
 
-    private func sendFileError(_ xfer: UInt32, _ id: String, _ reason: String) {
+    private func sendFileError(_ xfer: Int64, _ id: String, _ reason: String) {
         counters.errors += 1
         requested[id] = nil
         log("file-error id=\(id) reason=\(reason)")
@@ -818,7 +827,7 @@ enum LinkSync {
         var seen = Set<String>()
         return announced.compactMap { note in
             guard !refused.contains(note.id), seen.insert(note.id).inserted else { return nil }
-            return (merged[note.id] ?? held[note.id]) == note.seq ? nil : note.id
+            return (merged[note.id] ?? held[note.id]).map({ Int64(clamping: $0) }) == note.seq ? nil : note.id
         }
     }
 }
