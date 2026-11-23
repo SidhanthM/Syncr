@@ -72,8 +72,11 @@ fun toolName(brush: Brush, eraser: Boolean, lasso: Boolean = false, typing: Bool
 
 /** The bubble's spoken label: tool, colour and size, then save state. */
 fun bubbleDescription(brush: Brush, eraser: Boolean, lasso: Boolean, status: SaveStatus, typing: Boolean = false) =
+    bubbleDescription(brush, eraser, lasso, status.headline, typing)
+
+fun bubbleDescription(brush: Brush, eraser: Boolean, lasso: Boolean, headline: String, typing: Boolean = false) =
     "${toolName(brush, eraser, lasso, typing)}${if (eraser || lasso || typing) "" else ", ${if (brush.customInk != null) "Custom ink" else brush.colour.label()}, ${brush.size.label()}"}. " +
-        "${status.headline}. Show tools."
+        "$headline. Show tools."
 
 /** The current tool's line-art head; it travels into the open bar. */
 @Composable

@@ -293,16 +293,25 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
 /** The ring is a signal, so a highlighter's ring is stronger than its stroke (still translucent) to read against the surface. */
 private const val RING_HIGHLIGHTER_ALPHA = 0.9f
 
-/** The draggable tool bubble and its bar. Choosing a tool folds the bar; tapping the active tool (or a long press) opens its options. */
+/** The note's bubble: [ToolBubble] with the note's save state on its ring and the note's own Undo, Redo and More. */
 @Composable
 internal fun NoteBubble(state: NotesState, tools: ToolState, actions: NoteActions, temporaryEraser: Boolean, onType: () -> Unit) {
     val snapshot = state.snapshot ?: return
-    val c = Syncr.colors
-    val context = LocalContext.current
     val status = saveStatus(state)
     val canUndo = dev.syncr.prototype.notes.handwritingHistoryAvailable(snapshot, false) && !state.unsaved && !state.busy
     val canRedo = dev.syncr.prototype.notes.handwritingHistoryAvailable(snapshot, true) && !state.unsaved && !state.busy
-    val onTools = actions.onTools
+    ToolBubble(tools, canUndo, canRedo, status.headline, status.ring.kind(), actions.onTools, actions.onUndo, actions.onRedo, actions.onMore, temporaryEraser, onType)
+}
+
+/**
+ * The draggable tool bubble and its bar, the same in a note and on the Tablet pad. Choosing a tool folds the bar; tapping the active
+ * tool (or a long press) opens its options. [headline] and [ring] say what the bubble's ring reports (a note's save state, the pad's link).
+ */
+@Composable
+internal fun ToolBubble(tools: ToolState, canUndo: Boolean, canRedo: Boolean, headline: String, ring: RingKind,
+    onTools: (ToolState) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onMore: () -> Unit, temporaryEraser: Boolean, onType: () -> Unit) {
+    val c = Syncr.colors
+    val context = LocalContext.current
     fun choose(next: ToolState) = onTools(next.folded())
     val ink by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
     val penTool = InkTool.of(ink.penLook)
@@ -323,9 +332,9 @@ internal fun NoteBubble(state: NotesState, tools: ToolState, actions: NoteAction
         else Color(inkColour(displayed.brush, c.dark)).let { if (displayed.brush.family == BrushFamily.HIGHLIGHTER) it.copy(alpha = RING_HIGHLIGHTER_ALPHA) else it }.compositeOver(c.surface2)
     FloatingChrome(open = tools.barOpen, optionsOpen = tools.optionsOpen && !displayed.eraser,
         optionsAnchorDp = if (displayed.lasso && tools.optionsOpen) BarLayout.edges(LocalConfiguration.current.screenWidthDp.toFloat())[3].let { (it.start + it.endInclusive) / 2f } else null,
-        description = bubbleDescription(displayed.brush, displayed.eraser, displayed.lasso, status, displayed.typing), stateDescription = status.headline,
+        description = bubbleDescription(displayed.brush, displayed.eraser, displayed.lasso, headline, displayed.typing), stateDescription = headline,
         onOpen = { onTools(tools.copy(barOpen = true, optionsOpen = false)) },
-        ring = { BubbleRing(status.ring.kind(), ringInk) },
+        ring = { BubbleRing(ring, ringInk) },
         glyph = { TemporaryEraserGlyph(tools, temporaryEraser) },
         bar = { drag, release -> NoteToolBar(displayed.brush, displayed.eraser, displayed.typing,
             canUndo = canUndo, canRedo = canRedo, penHead = penTool.head(),
@@ -335,7 +344,7 @@ internal fun NoteBubble(state: NotesState, tools: ToolState, actions: NoteAction
                 else choose(tools.copy(eraser = false, lasso = false, typing = false, brush = ink.brushFor(InkTool.HIGHLIGHTER))) },
             onEraser = { choose(tools.copy(eraser = true, lasso = false, typing = false)) },
             onTyping = { choose(tools.copy(typing = true)); onType() },
-            onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore,
+            onUndo = onUndo, onRedo = onRedo, onMore = onMore,
             lasso = displayed.lasso, onLasso = {
                 if (tools.lasso && !tools.typing) onTools(tools.copy(optionsOpen = !tools.optionsOpen))
                 else choose(tools.copy(lasso = true, eraser = false, typing = false)) },

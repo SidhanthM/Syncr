@@ -49,7 +49,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val guard = remember(vm) { ClosureGuard(vm) }
     var paper by remember { mutableStateOf<NoteCanvasView?>(null) }
     var filter by remember { mutableStateOf<LibraryFilter>(LibraryFilter.All) }
-    var tools by remember { mutableStateOf(ToolState()) }
+    var tools by rememberSharedTools()
     var overlay by remember { mutableStateOf(Overlay.NONE) }
     var sidebar by remember { mutableStateOf(false) }
     var currentSheet by remember { mutableStateOf<String?>(null) }

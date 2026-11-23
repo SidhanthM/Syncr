@@ -21,6 +21,11 @@ import dev.syncr.core.InkColour
 import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
+import dev.syncr.prototype.link.Control
+import dev.syncr.prototype.tablet.PadTools
+import dev.syncr.prototype.ui.SharedTools
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadWish
 import dev.syncr.prototype.link.Wire
@@ -76,6 +81,8 @@ data class LinkUi(
     val pairedMac: String? = null,
     val target: StreamTarget = StreamTarget(),
     val pointer: PointerStatus = PointerStatus(),
+    /** This connection carries the tool bar's messages (both sides said `tools`, tablet-tools-v1). */
+    val tools: Boolean = false,
     /** The pairing screen's subject while one is open (a scanned code, or a Mac picked from the list); null otherwise. */
     val pairing: PairingTarget? = null,
 ) {
@@ -126,7 +133,19 @@ class LinkController private constructor(private val app: Application) {
         }
     }
 
+    /** The tool state the notes and the pad hold, as the link carries it; handed to every client made. */
+    @Volatile private var toolWire: Control.Tool? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
     init {
+        // The editor's and the pad's tool state, settled for a moment so a change made in two steps goes out whole.
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        scope.launch {
+            combine(InkPreferencesStore.state(app), SharedTools.state) { prefs, tools -> PadTools.toWire(prefs, tools) }
+                .debounce(TOOL_SETTLE_MS).distinctUntilChanged().collect { wire -> toolWire = wire; client?.setTool(wire) }
+        }
+        // The pen the pad writes with follows the tool bar wherever it was chosen (the pad's bar, the Mac's, a note's).
+        scope.launch { SharedTools.state.map { it.brush }.distinctUntilChanged().collect { usePen(it) } }
         scope.launch {
             while (isActive) {
                 penDiagnostics.drain { Log.i(TAG, it) }
@@ -244,6 +263,17 @@ class LinkController private constructor(private val app: Application) {
         padOn = on
         if (!on) padFrame = null
         client?.setPad(on)
+    }
+
+    /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo (tablet-tools-v1). Dropped unless the connection carries `tools`. */
+    fun sendPath(path: Control.Path) { client?.sendPath(path) }
+    fun sendHistory(redo: Boolean) { client?.sendHistory(redo) }
+
+    /** The Mac changed the tool: the notes' preferences and tool choice take it, so a tool chosen there is the tool in the notes. */
+    private fun adoptTool(tool: Control.Tool) = main.post {
+        val (prefs, tools) = PadTools.fromWire(tool, InkPreferencesStore.state(app).value, SharedTools.state.value)
+        InkPreferencesStore.update(app) { prefs }
+        SharedTools.set(tools)
     }
 
     fun pointerOpened(on: Boolean) { pointerOn = on; client?.setPointer(on) }
@@ -401,7 +431,7 @@ class LinkController private constructor(private val app: Application) {
                 if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                 // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
                 if (status.phase != Phase.CONNECTED && !keeper.peerKeeps) { target = StreamTarget(); picture.value = null }
-                ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target,
+                ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
                     pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus()) }
                 updateWifiLock()
             }
@@ -413,6 +443,8 @@ class LinkController private constructor(private val app: Application) {
             override fun onPointer(status: PointerStatus) {
                 if (client === self) ui.update { it.copy(pointer = status) }
             }
+            override fun onTools(on: Boolean) { if (client === self) ui.update { it.copy(tools = on) } }
+            override fun onTool(tool: Control.Tool) { if (client === self) adoptTool(tool) }
             override fun onConnected(endpoint: Endpoint) = store.saveEndpoint(endpoint.host, endpoint.port)
             override fun onPicture(message: ByteArray) = receivePicture(message)
         }
@@ -425,6 +457,7 @@ class LinkController private constructor(private val app: Application) {
         if (padOn) c.resumeFrame(padFrame)
         c.setPadWish(padWish)
         c.setPointer(pointerOn)
+        toolWire?.let { c.setTool(it) }
         c.start()
         pairingEndpoint?.let { c.connect(it) }
     }
@@ -435,7 +468,7 @@ class LinkController private constructor(private val app: Application) {
         c.stop()
         target = StreamTarget()
         picture.value = null
-        ui.update { it.copy(status = SessionStatus(), found = emptyList(), target = target, pointer = PointerStatus()) }
+        ui.update { it.copy(status = SessionStatus(), found = emptyList(), target = target, pointer = PointerStatus(), tools = false) }
     }
 
     /** Where the paired Mac is: seen by discovery, or the address of the last good connection. */
@@ -503,6 +536,8 @@ class LinkController private constructor(private val app: Application) {
         private const val ENABLED = "enabled"
         private const val BRUSH_FAMILY = "brush_family"
         private const val BRUSH_SIZE = "brush_size"
+        /** A change of tool, ink or size made in two steps (a store, then the tool choice) goes out as one. */
+        private const val TOOL_SETTLE_MS = 40L
         private const val BRUSH_COLOUR = "brush_colour"
         private const val BRUSH_CUSTOM = "brush_custom_ink"
 
