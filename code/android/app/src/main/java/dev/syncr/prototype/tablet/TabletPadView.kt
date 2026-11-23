@@ -149,7 +149,6 @@ class TabletPadView(
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     private val mapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val captionPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(140, 255, 255, 255) // white at 55%
         typeface = Typeface.DEFAULT
@@ -670,9 +669,8 @@ class TabletPadView(
     }
 
     /**
-     * One line inside the area's bottom-right corner: a status dot, then e.g. "Mac · Stream · Wi-Fi".
-     * The dot is readable without colour: filled = connected, hollow = not connected, filled amber with the
-     * problem named in the words = needs attention.
+     * One line inside the area's bottom-right corner, e.g. "Mac · Stream · Wi-Fi". Its colour is the link's state (there is
+     * no separate dot): green = connected, red = not connected, amber with the problem named in the words = needs attention.
      */
     private fun drawCaption(canvas: Canvas, a: PadRect) {
         captionPaint.textSize = u(8.5f, 10f, 13f)
@@ -681,16 +679,14 @@ class TabletPadView(
         val visible = android.text.TextUtils.ellipsize(caption, captionPaint,
             (a.width.toFloat() - 2 * pad - dp(16f)).coerceAtLeast(1f), android.text.TextUtils.TruncateAt.MIDDLE).toString()
         val textLeft = a.right.toFloat() - pad - captionPaint.measureText(visible)
-        canvas.drawText(visible, textLeft, baseline, captionPaint)
-        val dot = u(3f, 2.5f, 4f)
-        val cx = textLeft - dot - u(5f, 5f, 8f)
-        val cy = baseline - captionPaint.textSize * 0.34f
-        when (link) {
-            LinkState.CONNECTED -> { statusPaint.style = Paint.Style.FILL; statusPaint.color = ACCENT }
-            LinkState.NOT_CONNECTED -> { statusPaint.style = Paint.Style.STROKE; statusPaint.strokeWidth = dp(1.2f); statusPaint.color = GREY }
-            LinkState.ATTENTION -> { statusPaint.style = Paint.Style.FILL; statusPaint.color = AMBER }
+        val resting = captionPaint.color
+        captionPaint.color = when (link) {
+            LinkState.CONNECTED -> GREEN
+            LinkState.NOT_CONNECTED -> RED
+            LinkState.ATTENTION -> AMBER
         }
-        canvas.drawCircle(cx, cy, dot, statusPaint)
+        canvas.drawText(visible, textLeft, baseline, captionPaint)
+        captionPaint.color = resting
     }
 
     companion object {
@@ -702,7 +698,8 @@ class TabletPadView(
         /** A stroke of the pen's own that no picture has confirmed is dropped after this long. */
         private const val LOCAL_STROKE_MS = 8_000L
         private val ACCENT = Color.rgb(0xd3, 0x99, 0x99) // --accent
-        private val GREY = Color.rgb(0x8f, 0x8e, 0x88) // dark --faint
+        private val GREEN = Color.rgb(0x7a, 0xd1, 0x9c) // dark linked
+        private val RED = Color.rgb(0xee, 0x8a, 0x82) // dark destructive
         private val AMBER = Color.rgb(0xe0, 0xb2, 0x5c) // dark --amber
     }
 }

@@ -219,7 +219,7 @@ private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifi
                 Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(notebook.uppercase(), style = Syncr.type.meta, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            LinkDot()
+            LinkMark()
         }
     } else if (!band.titleOnScreen) {
         Box(modifier.fillMaxWidth().height(top).pointerInput(Unit) { detectTapGestures { onStatusTap() } }

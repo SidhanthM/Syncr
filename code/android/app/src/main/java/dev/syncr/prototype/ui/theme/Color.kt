@@ -66,8 +66,10 @@ data class SyncrColors(
     val attention: Color,
     /** `--amber-soft`: the attention banner's ground. */
     val attentionSoft: Color,
-    /** Text and glyphs for permanent or destructive actions. */
+    /** Text and glyphs for permanent or destructive actions; also the Tablet mark while the Mac link is down. */
     val destructive: Color,
+    /** The Tablet mark while the Mac link is up. */
+    val linked: Color,
     /** Behind sheets and dialogs. */
     val scrim: Color,
     val dark: Boolean,
@@ -91,6 +93,7 @@ internal val LightColors = SyncrColors(
     attention = Color(0xffd4a24c),
     attentionSoft = Color(0x24d4a24c),
     destructive = Color(0xffb3403a),
+    linked = Color(0xff2a7d4f),
     scrim = Color(0x52000000),
     dark = false,
 )
@@ -113,6 +116,7 @@ internal val DarkColors = SyncrColors(
     attention = Color(0xffe0b25c),
     attentionSoft = Color(0x2ee0b25c),
     destructive = Color(0xffee8a82),
+    linked = Color(0xff7ad19c),
     scrim = Color(0x99000000),
     dark = true,
 )

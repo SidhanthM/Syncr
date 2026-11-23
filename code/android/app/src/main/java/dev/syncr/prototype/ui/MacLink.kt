@@ -1,6 +1,7 @@
 package dev.syncr.prototype.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,19 +52,32 @@ internal fun macSectionText(ui: LinkUi): String = when {
 }
 
 /**
- * The small connection mark for the chrome: filled in the accent when connected, hollow and quiet otherwise (the same
- * reading as the pad's caption dot). Nothing is drawn while the link is off.
+ * The Mac link's state is the Tablet mark's colour, everywhere: green while connected, red while not. There is no separate
+ * dot. [linkTint] is that colour, for a control that is the Tablet mark already (the home page's button).
  */
 @Composable
-fun LinkDot(modifier: Modifier = Modifier) {
+internal fun linkTint(): Color {
+    val context = LocalContext.current
+    val ui by remember(context) { LinkController.get(context).state }.collectAsState()
+    return if (ui.connected) Syncr.colors.linked else Syncr.colors.destructive
+}
+
+/** What the Tablet mark's colour means, in words, for a spoken description. */
+@Composable
+internal fun linkSpoken(): String {
+    val context = LocalContext.current
+    val ui by remember(context) { LinkController.get(context).state }.collectAsState()
+    return "Mac link: ${linkSummary(ui)}"
+}
+
+/** The small Tablet mark for chrome that is not the Tablet button: coloured by [linkTint]. Nothing is drawn while the link is off. */
+@Composable
+fun LinkMark(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val ui by remember(context) { LinkController.get(context).state }.collectAsState()
     if (!ui.enabled) return
-    val c = Syncr.colors
-    val connected = ui.connected
-    val description = "Mac link: ${linkSummary(ui)}"
-    Box(modifier.size(8.dp).semantics { contentDescription = description }.then(
-        if (connected) Modifier.background(c.accent, CircleShape) else Modifier.border(1.5.dp, c.faint, CircleShape)))
+    val description = linkSpoken()
+    Box(modifier.semantics { contentDescription = description }) { PenAction(PenArtData.TABLET, linkTint(), size = 20.dp) }
 }
 
 /** Settings, "Mac link": switch, found Macs, manual address, the four-digit code, connected state and forget. */
@@ -88,7 +102,7 @@ fun MacLinkSection() {
     if (!ui.enabled) return
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        LinkDot()
+        LinkMark()
         Text(linkSummary(ui), style = Syncr.type.title, color = c.ink)
     }
 

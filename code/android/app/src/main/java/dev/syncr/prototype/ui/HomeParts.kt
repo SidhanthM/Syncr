@@ -91,8 +91,9 @@ internal fun GlyphMenuItem(title: String, art: PenArt, onClick: () -> Unit, enab
 internal fun HomeTopBand(tabletEnabled: Boolean, onPointer: () -> Unit, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = Space.page, end = Space.s, top = Space.s), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Wordmark() }
-        LinkDot(Modifier.padding(end = Space.xs))
-        GlyphButton(PenArtData.TABLET, "Tablet mode: write on the phone, into the note open on your Mac", onPointer, enabled = tabletEnabled)
+        // The Tablet mark is the link's state too: green while the Mac is connected, red while it is not.
+        GlyphButton(PenArtData.TABLET, "Tablet mode: write on the phone, into the note open on your Mac. ${linkSpoken()}", onPointer,
+            enabled = tabletEnabled, tint = linkTint())
         GlyphButton(PenArtData.SETTINGS, "Settings", onSettings)
     }
 }
