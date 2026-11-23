@@ -2778,6 +2778,12 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt64)  -> [SyncAction]
     
     /**
+     * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
+     * still needs the note).
+     */
+    func outgoingFailed(xfer: Int64, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
      * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
      * "bad offer" when its numbers do not fit.
      */
@@ -3121,6 +3127,21 @@ open func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt
         FfiConverterSequenceTypeNoteEntry.lower(notes),
         FfiConverterBool.lower(replace),
         FfiConverterBool.lower(first),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
+     * still needs the note).
+     */
+open func outgoingFailed(xfer: Int64, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_outgoing_failed(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),
         FfiConverterUInt64.lower(nowMs),uniffiCallStatus
     )
 })
@@ -17481,6 +17502,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 13990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 27507) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_peer_file() != 17571) {

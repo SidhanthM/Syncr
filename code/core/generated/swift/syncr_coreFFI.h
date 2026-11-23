@@ -900,6 +900,11 @@ int8_t uniffi_syncr_core_fn_method_syncplan_is_fruitless(uint64_t ptr, RustBuffe
 RustBuffer uniffi_syncr_core_fn_method_syncplan_local_notes(uint64_t ptr, RustBuffer notes, int8_t replace, int8_t first, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_OUTGOING_FAILED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_OUTGOING_FAILED
+RustBuffer uniffi_syncr_core_fn_method_syncplan_outgoing_failed(uint64_t ptr, int64_t xfer, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE
 RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file(uint64_t ptr, RustBuffer offer, uint64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -2229,6 +2234,12 @@ uint16_t uniffi_syncr_core_checksum_method_syncplan_is_fruitless(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_LOCAL_NOTES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_LOCAL_NOTES
 uint16_t uniffi_syncr_core_checksum_method_syncplan_local_notes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_OUTGOING_FAILED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_OUTGOING_FAILED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_outgoing_failed(void
     
 );
 #endif

@@ -404,6 +404,19 @@ fn a_refused_transfer_is_retried_once_per_connection_per_note_and_a_short_delta_
 }
 
 #[test]
+fn a_file_this_side_cannot_read_ends_the_transfer_without_a_retry() {
+    for role in ROLES {
+        let p = plan(role, false, false);
+        let offer = send_note(&p, "a", 1, "D", 0);
+        p.peer_want(vec!["b".into()], None, 1);
+        let done = p.outgoing_failed(offer.xfer, 2);
+        assert!(done.contains(&SyncAction::EndTransfer { xfer: offer.xfer }));
+        assert_eq!(export_ticket(&done).map(|e| e.1), Some("b".into()), "{role:?} the next note goes out");
+        assert!(p.outgoing_failed(offer.xfer, 3).is_empty(), "once");
+    }
+}
+
+#[test]
 fn no_answer_after_the_last_chunk_ends_the_transfer_after_sixty_seconds() {
     for role in ROLES {
         let p = plan(role, false, false);

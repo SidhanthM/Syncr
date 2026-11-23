@@ -953,6 +953,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_local_notes(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_outgoing_failed(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_peer_file(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_peer_file_error(
@@ -1274,6 +1276,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_syncplan_is_fruitless(`ptr`: Long,`id`: RustBuffer.ByValue,`digest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_method_syncplan_local_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`replace`: Byte,`first`: Byte,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_outgoing_failed(`ptr`: Long,`xfer`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_peer_file(`ptr`: Long,`offer`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1901,6 +1905,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 13990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() and 0xFFFF) != 27507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file() and 0xFFFF) != 17571) {
@@ -5836,6 +5843,12 @@ public interface SyncPlanInterface {
     fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean, `nowMs`: kotlin.ULong): List<SyncAction>
     
     /**
+     * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
+     * still needs the note).
+     */
+    fun `outgoingFailed`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
      * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
      * "bad offer" when its numbers do not fit.
      */
@@ -6276,6 +6289,25 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         FfiConverterSequenceTypeNoteEntry.lower(`notes`),
         FfiConverterBoolean.lower(`replace`),
         FfiConverterBoolean.lower(`first`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
+     * still needs the note).
+     */override fun `outgoingFailed`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_outgoing_failed(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),
         FfiConverterULong.lower(`nowMs`),_status)
 }
     }

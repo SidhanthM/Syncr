@@ -578,6 +578,19 @@ impl SyncPlan {
         out
     }
 
+    /// This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
+    /// still needs the note).
+    pub fn outgoing_failed(&self, xfer: i64, now_ms: u64) -> Vec<SyncAction> {
+        let _ = now_ms;
+        let mut s = lock(&self.state);
+        if s.active.take_if(|a| a.xfer == xfer).is_none() {
+            return Vec::new();
+        }
+        let mut out = vec![SyncAction::EndTransfer { xfer }];
+        out.extend(self.pump(&mut s));
+        out
+    }
+
     // ------------------------------------------------------------------ an incoming file
 
     /// The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
