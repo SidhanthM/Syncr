@@ -110,8 +110,16 @@ class InputBehindBulkTest {
         override fun write(out: OutputStream, data: ByteArray) { Thread.sleep(ms); out.write(data) }
     }
 
-    /** The core's live ink queue, standing in: a Samples frame carries its stroke and first sample index so the Mac can time it. */
+    /**
+     * The core's live ink queue, standing in: a Samples frame carries its stroke and first sample index so the Mac can time it.
+     * What this includes: the link's scheduling, the throttled socket, the slow disk, and the one core call per batch the real
+     * path also makes (`collect`, which the real queue does inside its single `samples` call; the pump needs the collected
+     * samples to build the stroke's commit, so it stays). What it does not include: the core's frame encoding and queue, and
+     * a lookup of the stroke's ID per batch (done once per stroke here, cached).
+     */
     private class TimedOut : PreviewOut {
+        private val ids = java.util.IdentityHashMap<InkStroke, Int>()
+        private fun idOf(stroke: InkStroke) = ids.getOrPut(stroke) { stroke.strokeId().hashCode() }
         private val previews = ArrayDeque<ByteArray>()
         private val durable = ArrayDeque<ByteArray>()
         private fun other(): Boolean { previews += byteArrayOf(Wire.KIND_PREVIEW.toByte(), 1, 1); return true }
@@ -120,7 +128,7 @@ class InputBehindBulkTest {
             if (collect) stroke.collect(batch)
             if (!preview) return false
             previews += java.nio.ByteBuffer.allocate(11).put(Wire.KIND_PREVIEW.toByte()).put(1).put(2)
-                .putInt(stroke.strokeId().hashCode()).putInt(batchFirst(batch)).array()
+                .putInt(idOf(stroke)).putInt(batchFirst(batch)).array()
             return true
         }
         @Synchronized override fun end(stroke: InkStroke, sequence: Long, total: Int, sentMs: Long) = other()
@@ -134,7 +142,7 @@ class InputBehindBulkTest {
         @Synchronized override fun queuedPreviewBytes() = previews.sumOf { it.size }.toLong()
         override fun welcomed() {}
         override fun secondPath(key: Long) {}
-        @Synchronized override fun reset() { previews.clear(); durable.clear() }
+        @Synchronized override fun reset() { previews.clear(); durable.clear(); ids.clear() }
     }
 
     // ---------------------------------------------------------------- one rig: a phone and a Mac
