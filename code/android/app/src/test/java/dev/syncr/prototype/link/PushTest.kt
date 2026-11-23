@@ -14,6 +14,8 @@ class PushTest {
     private val held = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")
     private val exported = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT0")
     private val digest = NoteDigest("c".repeat(64), 4)
+    /** What the note's operation set is after the phone typed once more: a change is told when its digest differs (deepen-link P.4). */
+    private val typedDigest = NoteDigest("d".repeat(64), 5)
 
     private fun connected(push: Boolean = true): SessionHarness {
         val h = SessionHarness()
@@ -60,9 +62,10 @@ class PushTest {
 
     @Test fun theFirstChangeIsAnnouncedBecauseTheMacsHeadsAreNotKnownYet() {
         val h = connected()
+        h.source.digestsOf["a"] = typedDigest
         h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
         h.loop.runPosted()
-        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 6, "A", digest.digest, 4))), h.controls().single())
+        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 6, "A", typedDigest.digest, 5))), h.controls().single())
         assertTrue(h.source.exportedDeltas.isEmpty())
         h.cleanup()
     }
@@ -94,6 +97,7 @@ class PushTest {
     @Test fun aMacThatDidNotSayPushIsOnlyAnnouncedTo() {
         val h = connected(push = false)
         h.teachHeads()
+        h.source.digestsOf["a"] = typedDigest
         h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
         h.loop.runPosted()
         val sent = h.collect()
@@ -124,6 +128,7 @@ class PushTest {
         val sent = h.collect()
         h.mac(LinkMessage.FileError(sent.file!!.xfer, "a", "busy")); h.loop.runPosted()
         assertTrue("the note is announced instead", h.collect().controls.any { it is LinkMessage.Notes })
+        h.source.digestsOf["a"] = typedDigest
         h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
         val next = h.collect()
         assertNull("no heads, so no push", next.file)

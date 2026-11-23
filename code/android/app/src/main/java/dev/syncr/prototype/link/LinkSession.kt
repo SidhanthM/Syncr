@@ -115,7 +115,7 @@ class LinkSession(
             is LinkMessage.Ping -> scheduler.sendControl(LinkMessage.Pong(c.id, c.at, clock.nowMs()))
             is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toULong())?.let { latency.roundTrip.add(it.toLong() * 1000) }
             is LinkMessage.Want -> if (phase == Phase.CONNECTED) sync.onWant(c.ids, c.base)
-            is LinkMessage.Have -> if (phase == Phase.CONNECTED) { sync.onHave(c.id, c.seq, c.digest); sync.receiver.onPeerHave(c.id, c.digest) }
+            is LinkMessage.Have -> if (phase == Phase.CONNECTED) sync.onHave(c.id, c.seq, c.digest)
             is LinkMessage.Notes -> if (phase == Phase.CONNECTED) sync.receiver.onNotes(c.notes)
             is LinkMessage.File -> if (phase == Phase.CONNECTED) sync.receiver.onFile(c.offer)
             is LinkMessage.FileEnd -> if (phase == Phase.CONNECTED) sync.receiver.onFileEnd(c.xfer)

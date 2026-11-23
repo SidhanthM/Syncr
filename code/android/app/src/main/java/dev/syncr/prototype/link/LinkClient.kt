@@ -7,6 +7,7 @@ import dev.syncr.core.LinkTimings
 import dev.syncr.core.LinkWatch
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
+import dev.syncr.core.SyncMemory
 import dev.syncr.core.WatchAction
 import dev.syncr.core.WatchClose
 import dev.syncr.core.WatchPass
@@ -99,6 +100,8 @@ class ClientConfig(
     val disk: BulkDisk = BulkDisk.REAL,
     /** The longest this phone's own slow disk (the reader held, see [LinkClient]) keeps the watchdog from counting the Mac's silence. */
     val diskForgivenMs: Long = LINK_TIMINGS.diskForgiveMs.toLong(),
+    /** What outlives a connection in note sync (operation sets whose copy gained nothing); the app shares one across the clients that come and go. */
+    val syncMemory: SyncMemory = SyncMemory(),
 ) {
     /** The core's timings with this config's overrides (tests shorten them): what the dead-link watch runs on. */
     fun timings(): LinkTimings = LINK_TIMINGS.copy(
@@ -526,7 +529,7 @@ class LinkClient(
         scheduler.wake = wake
         pump.reset()
         pump.control = scheduler::sendControl
-        val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, listener::onDelivered, listener::onWanted, disk = cfg.disk, files = files, applier = applier)
+        val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, listener::onDelivered, listener::onWanted, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
         val events = object : SessionEvents {
             override fun status(status: SessionStatus) {

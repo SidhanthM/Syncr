@@ -122,6 +122,8 @@ class LinkController private constructor(private val app: Application) {
      * those). They outlive the client, which is remade whenever the app returns to the front, and the app itself.
      */
     private val outboxIo = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "syncr-outbox").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    /** What note sync remembers across the clients that come and go with the foreground: copies that gained nothing. */
+    private val syncMemory = dev.syncr.core.SyncMemory()
     private val delivery = StrokeDelivery(::openOutbox, outboxIo::execute) { Log.i(TAG, it) }.also { d ->
         // Read the folder now, off the link thread, so the first welcome does not wait for the disk.
         outboxIo.execute { try { d.box } catch (e: Exception) { Log.w(TAG, "outbox not opened: ${e.javaClass.simpleName}") } }
@@ -445,7 +447,7 @@ class LinkController private constructor(private val app: Application) {
         }
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
-            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp,
+            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory,
         )
         lateinit var self: LinkClient
         val listener = object : ClientListener {
