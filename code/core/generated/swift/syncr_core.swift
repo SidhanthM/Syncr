@@ -1456,6 +1456,279 @@ public func FfiConverterTypePreviewSendQueue_lower(_ value: PreviewSendQueue) ->
 
 
 
+public protocol StrokeOutboxProtocol: AnyObject, Sendable {
+    
+    /**
+     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     */
+    func connected(nowMs: UInt64) 
+    
+    func counts()  -> OutboxCounts
+    
+    /**
+     * The connection ended.
+     */
+    func disconnected() 
+    
+    /**
+     * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
+     * whose time has come, and those with no verdict 30 s after they were handed out.
+     */
+    func due(nowMs: UInt64)  -> [KeptStroke]
+    
+    /**
+     * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
+     */
+    func keep(stroke: KeptStroke) throws  -> Bool
+    
+    /**
+     * What `open` found.
+     */
+    func openReport()  -> OutboxReport
+    
+    /**
+     * Writes every kept stroke not yet on disk, removes the files of resolved ones and parks refused ones. Call it off the
+     * link thread; disk work happens outside the state lock. A write that fails leaves the stroke in memory for the next call.
+     */
+    func persist()  -> PersistReport
+    
+    /**
+     * The folder refused strokes are parked in.
+     */
+    func refusedDir()  -> String
+    
+    /**
+     * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
+     */
+    func resolve(strokeId: String, verdict: StrokeVerdict, nowMs: UInt64)  -> Bool
+    
+}
+open class StrokeOutbox: StrokeOutboxProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_strokeoutbox(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_strokeoutbox(handle, $0) }
+    }
+
+    
+    /**
+     * Creates the folder if needed and loads every stroke kept there. Unreadable files are moved to `damaged/`.
+     */
+public static func `open`(dir: String)throws  -> StrokeOutbox  {
+    return try  FfiConverterTypeStrokeOutbox_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_strokeoutbox_open(
+        FfiConverterString.lower(dir),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     */
+open func connected(nowMs: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_connected(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+open func counts() -> OutboxCounts  {
+    return try!  FfiConverterTypeOutboxCounts_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_counts(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The connection ended.
+     */
+open func disconnected()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_disconnected(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
+     * whose time has come, and those with no verdict 30 s after they were handed out.
+     */
+open func due(nowMs: UInt64) -> [KeptStroke]  {
+    return try!  FfiConverterSequenceTypeKeptStroke.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_due(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
+     */
+open func keep(stroke: KeptStroke)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_keep(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeKeptStroke_lower(stroke),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What `open` found.
+     */
+open func openReport() -> OutboxReport  {
+    return try!  FfiConverterTypeOutboxReport_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_open_report(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Writes every kept stroke not yet on disk, removes the files of resolved ones and parks refused ones. Call it off the
+     * link thread; disk work happens outside the state lock. A write that fails leaves the stroke in memory for the next call.
+     */
+open func persist() -> PersistReport  {
+    return try!  FfiConverterTypePersistReport_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_persist(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The folder refused strokes are parked in.
+     */
+open func refusedDir() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_refused_dir(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
+     */
+open func resolve(strokeId: String, verdict: StrokeVerdict, nowMs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_strokeoutbox_resolve(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(strokeId),
+        FfiConverterTypeStrokeVerdict_lower(verdict),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokeOutbox: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = StrokeOutbox
+
+    public static func lift(_ handle: UInt64) throws -> StrokeOutbox {
+        return StrokeOutbox(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: StrokeOutbox) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeOutbox {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: StrokeOutbox, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeOutbox_lift(_ handle: UInt64) throws -> StrokeOutbox {
+    return try FfiConverterTypeStrokeOutbox.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeOutbox_lower(_ value: StrokeOutbox) -> UInt64 {
+    return FfiConverterTypeStrokeOutbox.lower(value)
+}
+
+
+
+
+
+
 /**
  * Reassembles chunk frames into whole strokes. Yields a stroke only when every chunk has
  * arrived and the CRC matches; never a partial one. One transfer at a time, at most 20 MiB.
@@ -3713,6 +3986,79 @@ public func FfiConverterTypeImageMarkView_lower(_ value: ImageMarkView) -> RustB
 }
 
 
+/**
+ * A finished stroke and what the Mac needs to place it.
+ */
+public struct KeptStroke: Equatable, Hashable {
+    public var commit: StrokeCommit
+    /**
+     * The target revision the stroke began at (view-relative strokes are placed by it).
+     */
+    public var rev: UInt64
+    /**
+     * The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
+     */
+    public var vp: [Double]?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(commit: StrokeCommit, 
+        /**
+         * The target revision the stroke began at (view-relative strokes are placed by it).
+         */rev: UInt64, 
+        /**
+         * The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
+         */vp: [Double]?) {
+        self.commit = commit
+        self.rev = rev
+        self.vp = vp
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KeptStroke: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeptStroke: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeptStroke {
+        return
+            try KeptStroke(
+                commit: FfiConverterTypeStrokeCommit.read(from: &buf), 
+                rev: FfiConverterUInt64.read(from: &buf), 
+                vp: FfiConverterOptionSequenceDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KeptStroke, into buf: inout [UInt8]) {
+        FfiConverterTypeStrokeCommit.write(value.commit, into: &buf)
+        FfiConverterUInt64.write(value.rev, into: &buf)
+        FfiConverterOptionSequenceDouble.write(value.vp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeptStroke_lift(_ buf: RustBuffer) throws -> KeptStroke {
+    return try FfiConverterTypeKeptStroke.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeptStroke_lower(_ value: KeptStroke) -> RustBuffer {
+    return FfiConverterTypeKeptStroke.lower(value)
+}
+
+
 public struct MarginInput: Equatable, Hashable {
     public var policy: MarginPolicy
     /**
@@ -4559,6 +4905,127 @@ public func FfiConverterTypeOklch_lower(_ value: Oklch) -> RustBuffer {
 }
 
 
+public struct OutboxCounts: Equatable, Hashable {
+    public var waiting: UInt32
+    public var refused: UInt32
+    public var bytesWaiting: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(waiting: UInt32, refused: UInt32, bytesWaiting: UInt64) {
+        self.waiting = waiting
+        self.refused = refused
+        self.bytesWaiting = bytesWaiting
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OutboxCounts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOutboxCounts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OutboxCounts {
+        return
+            try OutboxCounts(
+                waiting: FfiConverterUInt32.read(from: &buf), 
+                refused: FfiConverterUInt32.read(from: &buf), 
+                bytesWaiting: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OutboxCounts, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.waiting, into: &buf)
+        FfiConverterUInt32.write(value.refused, into: &buf)
+        FfiConverterUInt64.write(value.bytesWaiting, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOutboxCounts_lift(_ buf: RustBuffer) throws -> OutboxCounts {
+    return try FfiConverterTypeOutboxCounts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOutboxCounts_lower(_ value: OutboxCounts) -> RustBuffer {
+    return FfiConverterTypeOutboxCounts.lower(value)
+}
+
+
+/**
+ * What `open` found.
+ */
+public struct OutboxReport: Equatable, Hashable {
+    public var loaded: UInt32
+    /**
+     * One line per file moved to `damaged/`.
+     */
+    public var damaged: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(loaded: UInt32, 
+        /**
+         * One line per file moved to `damaged/`.
+         */damaged: [String]) {
+        self.loaded = loaded
+        self.damaged = damaged
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OutboxReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOutboxReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OutboxReport {
+        return
+            try OutboxReport(
+                loaded: FfiConverterUInt32.read(from: &buf), 
+                damaged: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OutboxReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.loaded, into: &buf)
+        FfiConverterSequenceString.write(value.damaged, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOutboxReport_lift(_ buf: RustBuffer) throws -> OutboxReport {
+    return try FfiConverterTypeOutboxReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOutboxReport_lower(_ value: OutboxReport) -> RustBuffer {
+    return FfiConverterTypeOutboxReport.lower(value)
+}
+
+
 /**
  * One live page's size. The caller leaves tombstoned pages out.
  */
@@ -5086,6 +5553,87 @@ public func FfiConverterTypePenFeel_lift(_ buf: RustBuffer) throws -> PenFeel {
 #endif
 public func FfiConverterTypePenFeel_lower(_ value: PenFeel) -> RustBuffer {
     return FfiConverterTypePenFeel.lower(value)
+}
+
+
+/**
+ * What one `persist` did.
+ */
+public struct PersistReport: Equatable, Hashable {
+    public var written: UInt32
+    public var removed: UInt32
+    public var parked: UInt32
+    /**
+     * Strokes still not on disk (they stay in memory; the next `persist` tries again).
+     */
+    public var failed: UInt32
+    /**
+     * One line per failure, without paths.
+     */
+    public var errors: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(written: UInt32, removed: UInt32, parked: UInt32, 
+        /**
+         * Strokes still not on disk (they stay in memory; the next `persist` tries again).
+         */failed: UInt32, 
+        /**
+         * One line per failure, without paths.
+         */errors: [String]) {
+        self.written = written
+        self.removed = removed
+        self.parked = parked
+        self.failed = failed
+        self.errors = errors
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PersistReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePersistReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PersistReport {
+        return
+            try PersistReport(
+                written: FfiConverterUInt32.read(from: &buf), 
+                removed: FfiConverterUInt32.read(from: &buf), 
+                parked: FfiConverterUInt32.read(from: &buf), 
+                failed: FfiConverterUInt32.read(from: &buf), 
+                errors: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PersistReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.written, into: &buf)
+        FfiConverterUInt32.write(value.removed, into: &buf)
+        FfiConverterUInt32.write(value.parked, into: &buf)
+        FfiConverterUInt32.write(value.failed, into: &buf)
+        FfiConverterSequenceString.write(value.errors, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePersistReport_lift(_ buf: RustBuffer) throws -> PersistReport {
+    return try FfiConverterTypePersistReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePersistReport_lower(_ value: PersistReport) -> RustBuffer {
+    return FfiConverterTypePersistReport.lower(value)
 }
 
 
@@ -10263,6 +10811,94 @@ public func FfiConverterTypePreviewEvent_lower(_ value: PreviewEvent) -> RustBuf
 
 
 
+/**
+ * The Mac's answer to a stroke.
+ */
+
+public enum StrokeVerdict: Equatable, Hashable {
+    
+    /**
+     * In the note: forget it.
+     */
+    case saved
+    /**
+     * The Mac could not take it now: send it again on this connection after a delay.
+     */
+    case later
+    /**
+     * The Mac will never take it: park it in `refused/`.
+     */
+    case refused(reason: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension StrokeVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokeVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = StrokeVerdict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeVerdict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .saved
+        
+        case 2: return .later
+        
+        case 3: return .refused(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StrokeVerdict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .saved:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .later:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .refused(reason):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeVerdict_lift(_ buf: RustBuffer) throws -> StrokeVerdict {
+    return try FfiConverterTypeStrokeVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeVerdict_lower(_ value: StrokeVerdict) -> RustBuffer {
+    return FfiConverterTypeStrokeVerdict.lower(value)
+}
+
+
+
 
 public enum TextRole: Equatable, Hashable {
     
@@ -10715,6 +11351,30 @@ fileprivate struct FfiConverterOptionSequenceFloat: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
     typealias SwiftType = [UInt32]
 
@@ -10757,6 +11417,31 @@ fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterFloat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double]
+
+    public static func write(_ value: [Double], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterDouble.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Double] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Double]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterDouble.read(from: &buf))
         }
         return seq
     }
@@ -11132,6 +11817,31 @@ fileprivate struct FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeImageMarkView.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeKeptStroke: FfiConverterRustBuffer {
+    typealias SwiftType = [KeptStroke]
+
+    public static func write(_ value: [KeptStroke], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeKeptStroke.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [KeptStroke] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [KeptStroke]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeKeptStroke.read(from: &buf))
         }
         return seq
     }
@@ -12229,6 +12939,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 46031) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 23642) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_counts() != 41469) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() != 63066) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 42910) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 25126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_open_report() != 63437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_persist() != 54339) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() != 20426) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 63654) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_previewreceiver_accept() != 31506) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12269,6 +13006,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_strokereassembler_new() != 56924) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_strokeoutbox_open() != 15931) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_previewreceiver_new() != 30445) {

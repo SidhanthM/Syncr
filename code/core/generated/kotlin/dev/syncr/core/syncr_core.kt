@@ -813,6 +813,24 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_connected(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_counts(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_disconnected(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_due(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_keep(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_open_report(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_persist(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_strokeoutbox_resolve(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_previewreceiver_accept(
     ): Int
     external fun uniffi_syncr_core_checksum_method_previewreceiver_commit(
@@ -840,6 +858,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_previewsendqueue_queued_preview_bytes(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_strokereassembler_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_strokeoutbox_open(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_previewreceiver_new(
     ): Int
@@ -953,6 +973,30 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_restore_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_clone_strokeoutbox(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_strokeoutbox(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_strokeoutbox_open(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_connected(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_counts(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_disconnected(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_due(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_keep(`ptr`: Long,`stroke`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_open_report(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_persist(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_refused_dir(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_resolve(`ptr`: Long,`strokeId`: RustBuffer.ByValue,`verdict`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_syncr_core_fn_clone_previewreceiver(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_free_previewreceiver(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1381,6 +1425,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 46031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 23642) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_counts() and 0xFFFF) != 41469) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() and 0xFFFF) != 63066) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 42910) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_keep() and 0xFFFF) != 25126) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_open_report() and 0xFFFF) != 63437) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_persist() and 0xFFFF) != 54339) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() and 0xFFFF) != 20426) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 63654) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_previewreceiver_accept() and 0xFFFF) != 31506) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1421,6 +1492,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_strokereassembler_new() and 0xFFFF) != 56924) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_strokeoutbox_open() and 0xFFFF) != 15931) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_previewreceiver_new() and 0xFFFF) != 30445) {
@@ -3167,6 +3241,452 @@ public object FfiConverterTypePreviewSendQueue: FfiConverter<PreviewSendQueue, L
     override fun allocationSize(value: PreviewSendQueue) = 8UL
 
     override fun write(value: PreviewSendQueue, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface StrokeOutboxInterface {
+    
+    /**
+     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     */
+    fun `connected`(`nowMs`: kotlin.ULong)
+    
+    fun `counts`(): OutboxCounts
+    
+    /**
+     * The connection ended.
+     */
+    fun `disconnected`()
+    
+    /**
+     * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
+     * whose time has come, and those with no verdict 30 s after they were handed out.
+     */
+    fun `due`(`nowMs`: kotlin.ULong): List<KeptStroke>
+    
+    /**
+     * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
+     */
+    fun `keep`(`stroke`: KeptStroke): kotlin.Boolean
+    
+    /**
+     * What `open` found.
+     */
+    fun `openReport`(): OutboxReport
+    
+    /**
+     * Writes every kept stroke not yet on disk, removes the files of resolved ones and parks refused ones. Call it off the
+     * link thread; disk work happens outside the state lock. A write that fails leaves the stroke in memory for the next call.
+     */
+    fun `persist`(): PersistReport
+    
+    /**
+     * The folder refused strokes are parked in.
+     */
+    fun `refusedDir`(): kotlin.String
+    
+    /**
+     * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
+     */
+    fun `resolve`(`strokeId`: kotlin.String, `verdict`: StrokeVerdict, `nowMs`: kotlin.ULong): kotlin.Boolean
+    
+    companion object
+}
+
+open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_strokeoutbox(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_strokeoutbox(handle, status)
+        }
+    }
+
+    
+    /**
+     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     */override fun `connected`(`nowMs`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_connected(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    override fun `counts`(): OutboxCounts {
+            return FfiConverterTypeOutboxCounts.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_counts(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The connection ended.
+     */override fun `disconnected`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_disconnected(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
+     * whose time has come, and those with no verdict 30 s after they were handed out.
+     */override fun `due`(`nowMs`: kotlin.ULong): List<KeptStroke> {
+            return FfiConverterSequenceTypeKeptStroke.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_due(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
+     */
+    @Throws(CoreException::class)override fun `keep`(`stroke`: KeptStroke): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_keep(
+        it,
+        
+        FfiConverterTypeKeptStroke.lower(`stroke`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What `open` found.
+     */override fun `openReport`(): OutboxReport {
+            return FfiConverterTypeOutboxReport.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_open_report(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Writes every kept stroke not yet on disk, removes the files of resolved ones and parks refused ones. Call it off the
+     * link thread; disk work happens outside the state lock. A write that fails leaves the stroke in memory for the next call.
+     */override fun `persist`(): PersistReport {
+            return FfiConverterTypePersistReport.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_persist(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The folder refused strokes are parked in.
+     */override fun `refusedDir`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_refused_dir(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
+     */override fun `resolve`(`strokeId`: kotlin.String, `verdict`: StrokeVerdict, `nowMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_resolve(
+        it,
+        
+        FfiConverterString.lower(`strokeId`),
+        FfiConverterTypeStrokeVerdict.lower(`verdict`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Creates the folder if needed and loads every stroke kept there. Unreadable files are moved to `damaged/`.
+     */
+    @Throws(CoreException::class) fun `open`(`dir`: kotlin.String): StrokeOutbox {
+            return FfiConverterTypeStrokeOutbox.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_strokeoutbox_open(
+    
+        
+        FfiConverterString.lower(`dir`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokeOutbox: FfiConverter<StrokeOutbox, Long> {
+    override fun lower(value: StrokeOutbox): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): StrokeOutbox {
+        return StrokeOutbox(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): StrokeOutbox {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: StrokeOutbox) = 8UL
+
+    override fun write(value: StrokeOutbox, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -5405,6 +5925,58 @@ public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkVie
 
 
 
+/**
+ * A finished stroke and what the Mac needs to place it.
+ */
+data class KeptStroke (
+    var `commit`: StrokeCommit
+    , 
+    /**
+     * The target revision the stroke began at (view-relative strokes are placed by it).
+     */
+    var `rev`: kotlin.ULong
+    , 
+    /**
+     * The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
+     */
+    var `vp`: List<kotlin.Double>?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKeptStroke: FfiConverterRustBuffer<KeptStroke> {
+    override fun read(buf: ByteBuffer): KeptStroke {
+        return KeptStroke(
+            FfiConverterTypeStrokeCommit.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalSequenceDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KeptStroke) = (
+            FfiConverterTypeStrokeCommit.allocationSize(value.`commit`) +
+            FfiConverterULong.allocationSize(value.`rev`) +
+            FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`)
+    )
+
+    override fun write(value: KeptStroke, buf: ByteBuffer) {
+            FfiConverterTypeStrokeCommit.write(value.`commit`, buf)
+            FfiConverterULong.write(value.`rev`, buf)
+            FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
+    }
+}
+
+
+
 data class MarginInput (
     var `policy`: MarginPolicy
     , 
@@ -6076,6 +6648,93 @@ public object FfiConverterTypeOklch: FfiConverterRustBuffer<Oklch> {
 
 
 
+data class OutboxCounts (
+    var `waiting`: kotlin.UInt
+    , 
+    var `refused`: kotlin.UInt
+    , 
+    var `bytesWaiting`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOutboxCounts: FfiConverterRustBuffer<OutboxCounts> {
+    override fun read(buf: ByteBuffer): OutboxCounts {
+        return OutboxCounts(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OutboxCounts) = (
+            FfiConverterUInt.allocationSize(value.`waiting`) +
+            FfiConverterUInt.allocationSize(value.`refused`) +
+            FfiConverterULong.allocationSize(value.`bytesWaiting`)
+    )
+
+    override fun write(value: OutboxCounts, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`waiting`, buf)
+            FfiConverterUInt.write(value.`refused`, buf)
+            FfiConverterULong.write(value.`bytesWaiting`, buf)
+    }
+}
+
+
+
+/**
+ * What `open` found.
+ */
+data class OutboxReport (
+    var `loaded`: kotlin.UInt
+    , 
+    /**
+     * One line per file moved to `damaged/`.
+     */
+    var `damaged`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOutboxReport: FfiConverterRustBuffer<OutboxReport> {
+    override fun read(buf: ByteBuffer): OutboxReport {
+        return OutboxReport(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OutboxReport) = (
+            FfiConverterUInt.allocationSize(value.`loaded`) +
+            FfiConverterSequenceString.allocationSize(value.`damaged`)
+    )
+
+    override fun write(value: OutboxReport, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`loaded`, buf)
+            FfiConverterSequenceString.write(value.`damaged`, buf)
+    }
+}
+
+
+
 /**
  * One live page's size. The caller leaves tombstoned pages out.
  */
@@ -6480,6 +7139,68 @@ public object FfiConverterTypePenFeel: FfiConverterRustBuffer<PenFeel> {
             FfiConverterUByte.write(value.`pressure`, buf)
             FfiConverterUByte.write(value.`smoothing`, buf)
             FfiConverterBoolean.write(value.`taper`, buf)
+    }
+}
+
+
+
+/**
+ * What one `persist` did.
+ */
+data class PersistReport (
+    var `written`: kotlin.UInt
+    , 
+    var `removed`: kotlin.UInt
+    , 
+    var `parked`: kotlin.UInt
+    , 
+    /**
+     * Strokes still not on disk (they stay in memory; the next `persist` tries again).
+     */
+    var `failed`: kotlin.UInt
+    , 
+    /**
+     * One line per failure, without paths.
+     */
+    var `errors`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePersistReport: FfiConverterRustBuffer<PersistReport> {
+    override fun read(buf: ByteBuffer): PersistReport {
+        return PersistReport(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PersistReport) = (
+            FfiConverterUInt.allocationSize(value.`written`) +
+            FfiConverterUInt.allocationSize(value.`removed`) +
+            FfiConverterUInt.allocationSize(value.`parked`) +
+            FfiConverterUInt.allocationSize(value.`failed`) +
+            FfiConverterSequenceString.allocationSize(value.`errors`)
+    )
+
+    override fun write(value: PersistReport, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`written`, buf)
+            FfiConverterUInt.write(value.`removed`, buf)
+            FfiConverterUInt.write(value.`parked`, buf)
+            FfiConverterUInt.write(value.`failed`, buf)
+            FfiConverterSequenceString.write(value.`errors`, buf)
     }
 }
 
@@ -11970,6 +12691,105 @@ public object FfiConverterTypePreviewEvent : FfiConverterRustBuffer<PreviewEvent
 
 
 
+/**
+ * The Mac's answer to a stroke.
+ */
+sealed class StrokeVerdict {
+    
+    /**
+     * In the note: forget it.
+     */
+    object Saved : StrokeVerdict()
+    
+    
+    /**
+     * The Mac could not take it now: send it again on this connection after a delay.
+     */
+    object Later : StrokeVerdict()
+    
+    
+    /**
+     * The Mac will never take it: park it in `refused/`.
+     */
+    data class Refused(
+        val `reason`: kotlin.String) : StrokeVerdict()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokeVerdict : FfiConverterRustBuffer<StrokeVerdict>{
+    override fun read(buf: ByteBuffer): StrokeVerdict {
+        return when(buf.getInt()) {
+            1 -> StrokeVerdict.Saved
+            2 -> StrokeVerdict.Later
+            3 -> StrokeVerdict.Refused(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: StrokeVerdict): ULong = when(value) {
+        is StrokeVerdict.Saved -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is StrokeVerdict.Later -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is StrokeVerdict.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: StrokeVerdict, buf: ByteBuffer) {
+        when(value) {
+            is StrokeVerdict.Saved -> {
+                buf.putInt(1)
+                Unit
+            }
+            is StrokeVerdict.Later -> {
+                buf.putInt(2)
+                Unit
+            }
+            is StrokeVerdict.Refused -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class TextRole {
     
@@ -12520,6 +13340,38 @@ public object FfiConverterOptionalSequenceFloat: FfiConverterRustBuffer<List<kot
 /**
  * @suppress
  */
+public object FfiConverterOptionalSequenceDouble: FfiConverterRustBuffer<List<kotlin.Double>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.Double>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceDouble.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.Double>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.Double>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceDouble.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
     override fun read(buf: ByteBuffer): List<kotlin.UInt> {
         val len = buf.getInt()
@@ -12566,6 +13418,34 @@ public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Floa
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterFloat.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceDouble: FfiConverterRustBuffer<List<kotlin.Double>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Double> {
+        val len = buf.getInt()
+        return List<kotlin.Double>(len) {
+            FfiConverterDouble.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Double>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterDouble.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Double>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterDouble.write(it, buf)
         }
     }
 }
@@ -12986,6 +13866,34 @@ public object FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeImageMarkView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeKeptStroke: FfiConverterRustBuffer<List<KeptStroke>> {
+    override fun read(buf: ByteBuffer): List<KeptStroke> {
+        val len = buf.getInt()
+        return List<KeptStroke>(len) {
+            FfiConverterTypeKeptStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<KeptStroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeKeptStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<KeptStroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeKeptStroke.write(it, buf)
         }
     }
 }
