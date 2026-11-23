@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it).",
+ "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Deepen-link S.4, all optional and ignored by a peer that does not know them: `stroke_ack` `why` (`later|gone|readonly|unplaceable|invalid`; absent with `ok:false` is an older Mac); `target` `vp` and `stroke_rev` `vp` (the Mac's viewport for the revision as [left, top, zoom, unbounded 0 or 1]: opaque to the phone, sent only to a phone that keeps strokes, handed back as it came; write whole numbers with a decimal point so the phone's encoder reproduces them). Each field has a vector with it and one without (`target_no_vp`, `stroke_ack_refused`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it).",
  "vectors": [
   {
    "name": "hello_v1",
@@ -196,6 +196,69 @@
     "rev": 4294967295
    },
    "framed_hex": "000000464a7b2274223a227374726f6b655f726576222c226964223a2230314a434e305445303030303030303030303030303030303039222c22726576223a343239343936373239357d"
+  },
+  {
+   "name": "target_vp",
+   "json": {
+    "t": "target",
+    "note": "01JCN0TE000000000000000009",
+    "sheet": "01JCN0TE000000000000000008",
+    "writable": true,
+    "rev": 3,
+    "vp": [
+     100.5,
+     200.0,
+     1.5,
+     0.0
+    ]
+   },
+   "framed_hex": "0000008b4a7b2274223a22746172676574222c226e6f7465223a2230314a434e305445303030303030303030303030303030303039222c227368656574223a2230314a434e305445303030303030303030303030303030303038222c227772697461626c65223a747275652c22726576223a332c227670223a5b3130302e352c3230302e302c312e352c302e305d7d"
+  },
+  {
+   "name": "target_no_vp",
+   "json": {
+    "t": "target",
+    "note": "01JCN0TE000000000000000009",
+    "sheet": "01JCN0TE000000000000000008",
+    "writable": true,
+    "rev": 3
+   },
+   "framed_hex": "000000704a7b2274223a22746172676574222c226e6f7465223a2230314a434e305445303030303030303030303030303030303039222c227368656574223a2230314a434e305445303030303030303030303030303030303038222c227772697461626c65223a747275652c22726576223a337d"
+  },
+  {
+   "name": "stroke_ack_later",
+   "json": {
+    "t": "stroke_ack",
+    "id": "01JCN0TE000000000000000009",
+    "ok": false,
+    "why": "later"
+   },
+   "framed_hex": "0000004e4a7b2274223a227374726f6b655f61636b222c226964223a2230314a434e305445303030303030303030303030303030303039222c226f6b223a66616c73652c22776879223a226c61746572227d"
+  },
+  {
+   "name": "stroke_ack_gone",
+   "json": {
+    "t": "stroke_ack",
+    "id": "01JCN0TE000000000000000009",
+    "ok": false,
+    "why": "gone"
+   },
+   "framed_hex": "0000004d4a7b2274223a227374726f6b655f61636b222c226964223a2230314a434e305445303030303030303030303030303030303039222c226f6b223a66616c73652c22776879223a22676f6e65227d"
+  },
+  {
+   "name": "stroke_rev_vp",
+   "json": {
+    "t": "stroke_rev",
+    "id": "01JCN0TE000000000000000009",
+    "rev": 4294967295,
+    "vp": [
+     -120.25,
+     40.5,
+     2.0,
+     1.0
+    ]
+   },
+   "framed_hex": "000000624a7b2274223a227374726f6b655f726576222c226964223a2230314a434e305445303030303030303030303030303030303039222c22726576223a343239343936373239352c227670223a5b2d3132302e32352c34302e352c322e302c312e305d7d"
   },
   {
    "name": "file_heads",

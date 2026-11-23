@@ -6,6 +6,7 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.SampleChannels
+import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import java.io.File
@@ -174,7 +175,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     // ------------------------------------------------------------------ the phone
 
-    private inner class Phone(val store: Probe.FileStore, val version: Int = 1) {
+    /** [outbox]: the folder this phone keeps its finished strokes in (a phone made again on the same folder is the app started again); none: a scratch one. */
+    private inner class Phone(val store: Probe.FileStore, val version: Int = 1, val outbox: File? = null) {
         @Volatile var status = SessionStatus()
         @Volatile var target = StreamTarget()
         /** Every status with the time it arrived. */
@@ -189,7 +191,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
         init {
             val config = ClientConfig("Syncr fault test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
-                ::encodeSamples, { logs += now() to it }, ids = ids, linkVersion = version, transport = Transport.TCP)
+                ::encodeSamples, { logs += now() to it }, ids = ids, linkVersion = version, transport = Transport.TCP,
+                delivery = if (outbox == null) StrokeDelivery.scratch() else StrokeDelivery({ StrokeOutbox.open(outbox.path) }) { logs += now() to it })
             client = LinkClient(config, { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) }, object : ClientListener {
                 override fun onStatus(status: SessionStatus) { this@Phone.status = status; statuses += now() to status }
                 override fun onTarget(target: StreamTarget) { this@Phone.target = target }
@@ -226,7 +229,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     // ------------------------------------------------------------------ pen
 
     /** A pad stroke of [samples] samples at 240 Hz in canvas space (Local mode): down now, up when the samples are played. */
-    private inner class Stroke(val p: Phone, val samples: Int, val y: Float, val x0: Float = 600f) {
+    private inner class Stroke(val p: Phone, val samples: Int, val y: Float, val x0: Float = 600f, val space: CoordinateSpace = CoordinateSpace.CANVAS) {
         @Volatile var started = false
         @Volatile var finished = false
         @Volatile var ended = false
@@ -244,7 +247,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
                     val u = i / (samples - 1f)
                     val x = x0 + 1800f * u; val yy = y + 120f * sin(u * 2 * PI).toFloat(); val pr = 0.25f + 0.6f * sin(u * PI).toFloat()
                     val t = (start + i * 1_000_000_000L / 240) / 1_000_000
-                    if (!started && i == 0) { started = pen.down(x, yy, pr, 0f, 0f, t, false, false, CoordinateSpace.CANVAS); onStart() } else if (started) pen.move(x, yy, pr, 0f, 0f, t)
+                    if (!started && i == 0) { started = pen.down(x, yy, pr, 0f, 0f, t, false, false, space); onStart() } else if (started) pen.move(x, yy, pr, 0f, 0f, t)
                     i++
                 }
                 if (started) pen.flush()
@@ -470,7 +473,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             scenario("Mac app restart", 300,
                 inject = { killMac() },
                 restore = { startMac() },
-                expect = { r -> within("welcomed again (no Bonjour on loopback: the backoff alone)", r.welcomedMs, 5_000) })
+                expect = { r -> lossless(r) ?: within("welcomed again (no Bonjour on loopback: the backoff alone)", r.welcomedMs, 5_000) })
             scenario("Mac stopped 3 s (SIGSTOP)", 3_000,
                 inject = { signal("STOP") },
                 restore = { signal("CONT") },
@@ -484,6 +487,10 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             if (enabled("return-times")) returnTimes(24)
             if (enabled("calm-status")) calmStatus()
             if (enabled("stroke-stages")) strokeStages()
+            if (enabled("outbox-restart")) outboxRestart()
+            if (enabled("tab-change")) tabChangedDuringOutage()
+            if (enabled("view-relative")) viewRelativeThroughFaults()
+            if (enabled("ring-full")) ringFullMidStroke()
             if (enabled("wet-ink")) wetInkAfterCuts(10)
             if (explicit("random-cuts")) randomCuts(o.cuts)
             if (explicit("soak")) soak(o.soakSeconds)
@@ -683,6 +690,150 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             Thread.sleep(800)
             check(macStrokes(note1).size == base + 1) { "a confirmed stroke was sent again and doubled" }
             print("FAULT PASS stroke after the confirmation: not sent again")
+        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        settle()
+    }
+
+
+    // ------------------------------------------------------------------ deepen-link S.5: no finished stroke is lost, whatever happens
+
+    /** What the Mac stores of the first sample of a probe stroke at canvas row 1300 against the row sent: the offset every later row is judged by. */
+    private fun learnOffset(p: Phone, space: CoordinateSpace): Int {
+        val probe = Stroke(p, 120, 1300f, space = space); probe.play()
+        check(probe.ended) { "the probe stroke did not end (${probe.skipReasons})" }
+        check(poll(15_000, 50) { macStrokes(note1).any { Math.abs(it.y - 1300) < 700 } && keptStrokes(p) <= 0 }) { "the probe stroke never arrived" }
+        return 1300 - macStrokes(note1).last().y
+    }
+
+    /** Every row in [rows] is in the Mac's note once and only once (after [base] strokes), at its mapped place, and no ID is doubled. */
+    private fun exactlyOnce(what: String, rows: List<Int>, offset: Int, base: Int) {
+        Thread.sleep(400)
+        val all = macStrokes(note1)
+        val fresh = all.drop(base)
+        check(all.map { it.id }.toSet().size == all.size) { "$what: the Mac holds a stroke ID twice" }
+        for (row in rows) {
+            val here = fresh.count { Math.abs(it.y - (row - offset)) <= 1 }
+            check(here == 1) { "$what: $here strokes at row $row (expected exactly one); the Mac holds ${fresh.size} new for ${rows.size} drawn" }
+        }
+        check(fresh.size == rows.size) { "$what: the Mac holds ${fresh.size} new strokes for ${rows.size} drawn" }
+    }
+
+    /** Waits until the phone has nothing left waiting for a verdict. */
+    private fun confirmed(what: String, p: Phone = phone) = check(poll(40_000, 20) { keptStrokes(p) <= 0 }) { "$what: strokes left unconfirmed (${keptStrokes(p)})" }
+
+    /**
+     * The phone process dies with finished strokes waiting: a phone made again on the same outbox folder (the app started again) sends them
+     * at its first welcome, and the Mac holds each once.
+     */
+    private fun outboxRestart() {
+        val name = "outbox-restart"
+        try {
+            check(settle()) { "not settled" }
+            val dir = File(o.work, "outbox-${now()}")
+            val store = Probe.FileStore(storeFile, phoneId)
+            phone.stop()
+            val first = Phone(store, outbox = dir); sessions += first; phone = first
+            resumeFrame(first, frameBefore)
+            first.start()
+            check(poll(60_000) { first.connected() }) { "the phone with its own outbox never connected" }
+            arm(first)
+            val offset = learnOffset(first, CoordinateSpace.CANVAS)
+            val base = macStrokes(note1).size
+            // The Mac is out of reach while three strokes are finished; each is on disk before the app dies.
+            proxy.setBoth(FaultProxy.Mode.STALL); proxy.accepting = FaultProxy.Accepting.REFUSE
+            val rows = listOf(2250, 2340, 2430)
+            for (row in rows) { val s = Stroke(first, 100, row.toFloat()); s.play(); check(s.ended) { "row $row: the pad did not end the stroke (${s.skipReasons})" } }
+            check(poll(10_000, 20) { dir.listFiles { f -> f.extension == "stroke" }?.size == rows.size }) { "the strokes were not all on disk (${dir.list()?.toList()})" }
+            first.stop() // the app dies here: nothing but the folder is left
+            proxy.heal(); proxy.cut()
+            val second = Phone(store, outbox = dir); sessions += second; phone = second
+            resumeFrame(second, frameBefore)
+            second.start()
+            check(poll(60_000) { second.connected() }) { "the phone made again never connected" }
+            confirmed("after the app started again", second)
+            exactlyOnce("after the app died with strokes waiting", rows, offset, base)
+            check(dir.listFiles { f -> f.extension == "stroke" }?.isEmpty() == true) { "confirmed strokes are still in the outbox folder" }
+            print("FAULT PASS $name: three finished strokes survived the phone app dying in an outage; each is in the Mac's note once")
+            arm(second)
+        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        settle()
+    }
+
+    /** The Mac shows another note when the link comes back: the stroke finished during the outage is saved into the note it was drawn for. */
+    private fun tabChangedDuringOutage() {
+        val name = "tab-change"
+        try {
+            check(settle()) { "not settled" }
+            val offset = learnOffset(phone, CoordinateSpace.CANVAS)
+            val base = macStrokes(note1).size
+            val base2 = macStrokes(note2).size
+            proxy.setBoth(FaultProxy.Mode.STALL); proxy.accepting = FaultProxy.Accepting.REFUSE
+            val row = 2520
+            val s = Stroke(phone, 100, row.toFloat()); s.play()
+            check(s.ended) { "the pad did not end the stroke (${s.skipReasons})" }
+            control("open $note2")
+            check(poll(20_000) { report().let { it.shown == note2 && !it.loading } }) { "the Mac did not show $note2" }
+            proxy.heal(); proxy.cut()
+            confirmed("after the tab changed")
+            exactlyOnce("a stroke finished while the Mac changed tab", listOf(row), offset, base)
+            check(macStrokes(note2).size == base2) { "the stroke landed in the note the Mac was showing instead of its own" }
+            print("FAULT PASS $name: a stroke finished during an outage was saved into its own note although the Mac showed another")
+        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        try { control("open $note1"); poll(20_000) { report().let { it.shown == note1 && !it.loading } }; settle(); arm() } catch (_: Exception) { }
+    }
+
+    /** View-relative pad strokes (the pad as the whole view, not a pen frame) through an outage and through a Mac restart that forgets every view. */
+    private fun viewRelativeThroughFaults() {
+        val name = "view-relative"
+        try {
+            for (restart in listOf(false, true)) {
+                val what = if (restart) "a Mac restart" else "an outage"
+                check(settle()) { "not settled" }
+                // The Mac's view is scrolled, so a stroke placed by the wrong view is visibly off; a restarted Mac starts with its own.
+                control("view 0 400 1")
+                check(poll(15_000) { phone.target.view?.y == 400.0 }) { "the Mac's view did not move (${phone.target.view})" }
+                val offset = learnOffset(phone, CoordinateSpace.VIEW_RELATIVE)
+                val base = macStrokes(note1).size
+                val rows = if (restart) listOf(2790, 2880) else listOf(2610, 2700)
+                if (restart) killMac() else { proxy.setBoth(FaultProxy.Mode.STALL); proxy.accepting = FaultProxy.Accepting.REFUSE }
+                for (row in rows) { val s = Stroke(phone, 100, row.toFloat(), space = CoordinateSpace.VIEW_RELATIVE); s.play(); check(s.ended) { "$what: row $row: the pad did not end the stroke (${s.skipReasons})" } }
+                Thread.sleep(1_000)
+                if (restart) startMac() else { proxy.heal(); proxy.cut() }
+                check(settle(ms = 90_000)) { "$what: the link never came back (${phone.status})" }
+                confirmed("after $what")
+                exactlyOnce("view-relative strokes through $what", rows, offset, base)
+                print("FAULT PASS $name through $what: both strokes are in the Mac's note once, placed by the view they were drawn in")
+            }
+        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        try { control("view 0 0 1"); settle(); arm() } catch (_: Exception) { }
+    }
+
+    /**
+     * The link thread cannot drain the pen ring (it is not woken while the stroke is drawn, as when it is blocked in a socket write): a stroke
+     * far longer than the ring is still committed whole, once. The phone's log says how much of it went through the spill.
+     */
+    private fun ringFullMidStroke() {
+        val name = "ring-full"
+        try {
+            check(settle()) { "not settled" }
+            val offset = learnOffset(phone, CoordinateSpace.CANVAS)
+            val base = macStrokes(note1).size
+            val row = 2970
+            val wake = phone.feed.wake
+            val logsBefore = phone.logs.size
+            val pen = StreamPen(phone.feed, phone.ids, { phone.target }, { brush() })
+            phone.feed.wake = Runnable { } // nobody drains while the pen writes
+            val t0 = now()
+            check(pen.down(600f, row.toFloat(), .5f, 0f, 0f, t0, false, false, CoordinateSpace.CANVAS)) { "the pad refused the stroke" }
+            for (i in 1..2_000) { pen.move(600f + i * 0.9f, row + (i % 9).toFloat(), .5f, 0f, 0f, t0 + i / 4); pen.flush() }
+            check(pen.up()) { "the stroke did not end" }
+            phone.feed.wake = wake
+            wake?.run()
+            confirmed("after the ring overflowed")
+            exactlyOnce("a stroke that overflowed the pen ring", listOf(row), offset, base)
+            val spilled = phone.logs.drop(logsBefore).any { it.second.contains("spilled=") }
+            check(spilled) { "the ring never overflowed: the link thread kept draining, so this run did not test the spill" }
+            print("FAULT PASS $name: a 2000-batch stroke drawn faster than the link thread drained it is in the Mac's note once, whole")
         } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }

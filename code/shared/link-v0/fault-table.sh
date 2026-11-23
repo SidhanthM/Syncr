@@ -8,6 +8,10 @@
 #   code/shared/link-v0/fault-table.sh --only outage,cut     only the scenarios whose names start so
 #   code/shared/link-v0/fault-table.sh --measure-only         print the rows without holding them to the contract (the "before" table)
 #   code/shared/link-v0/fault-table.sh --only stroke-stages  K.4 checks (see FaultTest.kt for the names)
+#   code/shared/link-v0/fault-table.sh --only outbox-restart,tab-change,view-relative,ring-full
+#                                                            deepen-link S.5: a killed phone app, a changed Mac tab, view-relative strokes through an
+#                                                            outage and a Mac restart, a pen ring filled mid-stroke; each asserts every finished stroke
+#                                                            is in the Mac's note exactly once
 #   MAC_BIN=/path/to/SyncrMac NO_MAC_BUILD=1 ...            run another build of the Mac app (for a "before" table)
 #   KEEP=1 ...                                               keep the temp folder (the Mac's log) and print its path
 set -uo pipefail
