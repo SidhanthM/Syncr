@@ -308,15 +308,13 @@ pub(crate) fn chunk_stroke_id(frame: &[u8]) -> Option<Id> {
 }
 
 /// Reassembles chunk frames into whole strokes. Yields a stroke only when every chunk has
-/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 20 MiB.
-#[derive(uniffi::Object)]
+/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 20 MiB. The apps take chunks through
+/// `InkIn`, which holds the same state; this wrapper stays for the reassembler's own tests.
 pub struct StrokeReassembler {
     current: Mutex<Reassembly>,
 }
 
-#[uniffi::export]
 impl StrokeReassembler {
-    #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(StrokeReassembler {
             current: Mutex::new(Reassembly::default()),

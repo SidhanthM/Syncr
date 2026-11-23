@@ -364,7 +364,10 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     let small = try commit(first, firstSheet, line(5, x: 900, y: 900))
     let bigFrames = try encodeStrokeCommit(commit: big)
     try check(bigFrames.count > 1, "the big stroke takes more than one chunk")
-    try check(LiveInk.chunkStrokeId(bigFrames[0]) == big.strokeId, "a chunk's stroke ID is read from its header")
+    let probe = InkIn(epoch: 1)
+    _ = probe.acceptStream(frame: bigFrames[0], nowMs: 0)
+    try check(probe.acceptStream(frame: try encodeStrokeCommit(commit: small)[0], nowMs: 0) == [.commitRefused(strokeId: small.strokeId)],
+              "a refused chunk names its stroke, read from its header")
     rig.engine.receive(bigFrames[0], at: monotonicNs())
     try send(small)
     try check(try answer(small.strokeId, "stroke refused while a transfer is open") == .later, "a stroke whose transfer is refused is answered later")
@@ -464,16 +467,9 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
 @MainActor private func liveInkMalformed() throws {
     let rig = try LiveRig()
     let plan = try rig.plan(.pen)
-    let frames: [Data] = {
-        var out: [Data] = []
-        let queue = PreviewSendQueue()
-        for step in plan.steps {
-            if let f = step.preview { try? queue.pushPreview(frame: f) }
-            if let c = step.commit { try? queue.pushCommit(commit: c) }
-        }
-        while let b = queue.pop() { out.append(b) }
-        return out
-    }()
+    let frames: [Data] = plan.steps.flatMap { step -> [Data] in
+        (step.preview.flatMap { try? encodePreviewFrame(frame: $0) }.map { [$0] } ?? []) + ((step.commit.flatMap { try? encodeStrokeCommit(commit: $0) }) ?? [])
+    }
     var hostile: [Data] = [Data(), Data([0x50]), Data([0x43]), Data([0xff, 1, 2, 3]), Data(repeating: 0x50, count: 200_000),
                            Data(repeating: 0, count: 68), Data(frames[10].dropLast(5)), frames[10] + [0]]
     var wrongVersion = frames[10]; wrongVersion[1] = 9; hostile.append(wrongVersion)

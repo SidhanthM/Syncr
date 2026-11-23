@@ -87,9 +87,8 @@ pub use pages_types::*;
 pub use picture::{filter_picture, picture_display_list};
 pub use picture_types::*;
 pub use preview::{
-    CoordinateSpace, FrameKind, PreviewBody, PreviewDropReason, PreviewEvent, PreviewFrame,
-    PreviewLimits, PreviewReceiver, PreviewSendQueue, decode_preview_frame, encode_preview_frame,
-    frame_kind, preview_limits,
+    CoordinateSpace, PreviewBody, PreviewDropReason, PreviewEvent, PreviewFrame, PreviewReceiver,
+    decode_preview_frame, encode_preview_frame,
 };
 pub use samples::{decode_samples, encode_samples};
 pub use sync_types::*;

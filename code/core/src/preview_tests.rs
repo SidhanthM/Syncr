@@ -172,7 +172,7 @@ fn every_body_round_trips() {
     ];
     for f in frames {
         let bytes = enc(&f);
-        assert_eq!(frame_kind(bytes.clone()).unwrap(), FrameKind::Preview);
+        assert_eq!(bytes[0], 0x50);
         assert_eq!(decode_preview_frame(bytes).unwrap(), f);
     }
 }
@@ -473,8 +473,7 @@ fn hostile_bytes_never_panic() {
         }
         let _ = decode_preview_frame(b.clone());
         let _ = receiver.accept(b.clone(), i);
-        let _ = reasm.accept(b.clone(), i);
-        let _ = frame_kind(b);
+        let _ = reasm.accept(b, i);
     }
     receiver.tick(1_000_000);
 }
@@ -826,195 +825,7 @@ fn receiver_rejects_bad_bytes_without_changing_state() {
     assert_eq!(feed(&r, &samples_frame(&id, 1, 0, 1), 2).len(), 1);
 }
 
-// ------------------------------------------------------------------ sender queue
-
-fn drain(q: &PreviewSendQueue) -> Vec<PreviewFrame> {
-    let mut out = vec![];
-    while let Some(b) = q.pop() {
-        assert!(b.len() <= MAX_FRAME_BYTES);
-        out.push(decode_preview_frame(b).unwrap());
-    }
-    out
-}
-
-#[test]
-fn queue_is_fifo_and_empty_pops_none() {
-    let q = PreviewSendQueue::new();
-    assert!(q.pop().is_none());
-    let id = S1.to_string();
-    q.push_preview(begin(&id, 0)).unwrap();
-    q.push_preview(samples_frame(&id, 1, 0, 2)).unwrap();
-    q.push_preview(end(&id, 2, 2)).unwrap();
-    let out = drain(&q);
-    let kinds: Vec<_> = out.iter().map(|f| f.sequence).collect();
-    assert_eq!(kinds, vec![0, 1, 2]);
-    assert_eq!(q.queued_preview_bytes(), 0);
-    assert!(is_invalid(&q.push_preview(hover(1, f32::NAN)).unwrap_err()));
-}
-
-#[test]
-fn coalescing_keeps_every_sample_in_order() {
-    let q = PreviewSendQueue::new();
-    let a = S1.to_string();
-    let b = stroke(2);
-    q.push_preview(begin(&a, 0)).unwrap();
-    q.push_preview(begin(&b, 0)).unwrap();
-    // Interleave two strokes in many small frames: ~290 KiB queued before merging.
-    let per = 2u32;
-    let frames_per_stroke = 1400u32;
-    for i in 0..frames_per_stroke {
-        q.push_preview(samples_frame(&a, 1 + i, i * per, per))
-            .unwrap();
-        q.push_preview(samples_frame(&b, 1 + i, i * per, per))
-            .unwrap();
-    }
-    q.push_preview(end(&a, 5000, frames_per_stroke * per))
-        .unwrap();
-    q.push_preview(end(&b, 5000, frames_per_stroke * per))
-        .unwrap();
-    assert!(q.queued_preview_bytes() as usize <= MAX_QUEUED_PREVIEW_BYTES);
-    assert_eq!(q.dropped_preview_frames(), 0, "merging alone was enough");
-    let out = drain(&q);
-    // Fewer frames than pushed, every sample present once and in order, frames still valid.
-    assert!(out.len() < 2 + 2 * 1400 + 2);
-    for id in [&a, &b] {
-        let mut next = 0;
-        let mut xs: Vec<f32> = vec![];
-        for f in out.iter().filter(|f| f.stroke_id.as_ref() == Some(id)) {
-            if let PreviewBody::Samples {
-                first_index,
-                channels,
-            } = &f.body
-            {
-                assert_eq!(*first_index, next);
-                next += channels.x.len() as u32;
-                xs.extend(&channels.x);
-            }
-        }
-        assert_eq!(next, frames_per_stroke * per);
-        let expect = chans(0, next, false).x;
-        assert_eq!(xs, expect);
-    }
-    // Per-stroke order: Begin first, End last.
-    for id in [&a, &b] {
-        let mine: Vec<_> = out
-            .iter()
-            .filter(|f| f.stroke_id.as_ref() == Some(id))
-            .collect();
-        assert!(matches!(
-            mine.first().unwrap().body,
-            PreviewBody::Begin { .. }
-        ));
-        assert!(matches!(mine.last().unwrap().body, PreviewBody::End { .. }));
-        assert!(mine.windows(2).all(|w| w[0].sequence < w[1].sequence));
-    }
-    // And the receiver takes the merged stream without a gap.
-    let r = PreviewReceiver::new(7);
-    for f in &out {
-        let ev = feed(&r, f, 0);
-        assert!(
-            !ev.iter().any(|e| matches!(e, PreviewEvent::Dropped { .. })),
-            "{ev:?}"
-        );
-    }
-}
-
-#[test]
-fn coalesced_frames_respect_the_frame_limit_and_channel_sets() {
-    let q = PreviewSendQueue::new();
-    let id = S1.to_string();
-    // Frames with tilt/orientation never merge into core-only frames.
-    for i in 0..2000u32 {
-        q.push_preview(samples_frame(&id, 1 + i * 2, i * 3, 3))
-            .unwrap();
-    }
-    q.push_preview(frame(
-        Some(id.clone()),
-        9000,
-        PreviewBody::Samples {
-            first_index: 6000,
-            channels: chans(6000, 3, true),
-        },
-    ))
-    .unwrap();
-    let out = drain(&q);
-    let total: usize = out
-        .iter()
-        .map(|f| match &f.body {
-            PreviewBody::Samples { channels, .. } => channels.x.len(),
-            _ => 0,
-        })
-        .sum();
-    assert_eq!(total, 6003);
-}
-
-#[test]
-fn queue_never_drops_by_age() {
-    // The queue has no clock: frames wait indefinitely and only the byte budget applies.
-    let q = PreviewSendQueue::new();
-    let id = S1.to_string();
-    q.push_preview(begin(&id, 0)).unwrap();
-    q.push_preview(samples_frame(&id, 1, 0, 10)).unwrap();
-    assert_eq!(q.dropped_preview_frames(), 0);
-    assert_eq!(drain(&q).len(), 2);
-}
-
-#[test]
-fn hover_keeps_only_the_newest() {
-    let q = PreviewSendQueue::new();
-    let id = S1.to_string();
-    q.push_preview(hover(1, 1.0)).unwrap();
-    q.push_preview(begin(&id, 0)).unwrap();
-    q.push_preview(hover(2, 2.0)).unwrap();
-    q.push_preview(hover(3, 3.0)).unwrap();
-    let out = drain(&q);
-    assert_eq!(out.len(), 2);
-    assert!(matches!(out[1].body, PreviewBody::Hover { x, .. } if x == 3.0));
-}
-
-#[test]
-fn overflow_drops_oldest_samples_and_the_receiver_sees_the_gap() {
-    let q = PreviewSendQueue::new();
-    let id = S1.to_string();
-    q.push_preview(begin(&id, 0)).unwrap();
-    // 8 x 4000 samples = 8 x ~64 KB: far over 256 KiB even when merged.
-    for i in 0..8u32 {
-        q.push_preview(samples_frame(&id, 1 + i, i * 4000, 4000))
-            .unwrap();
-        assert!(q.queued_preview_bytes() as usize <= MAX_QUEUED_PREVIEW_BYTES);
-    }
-    q.push_preview(end(&id, 20, 32_000)).unwrap();
-    assert!(q.dropped_preview_frames() > 0);
-    let out = drain(&q);
-    assert!(
-        matches!(out[0].body, PreviewBody::Begin { .. }),
-        "Begin survives"
-    );
-    assert!(
-        matches!(out.last().unwrap().body, PreviewBody::End { .. }),
-        "End survives"
-    );
-    let r = PreviewReceiver::new(7);
-    let mut events = vec![];
-    for f in &out {
-        events.extend(feed(&r, f, 0));
-    }
-    assert!(
-        events.contains(&dropped(&id, PreviewDropReason::Gap)),
-        "{events:?}"
-    );
-    assert_eq!(r.live_count(), 0);
-}
-
-#[test]
-fn overflow_with_only_control_frames_still_stays_bounded() {
-    let q = PreviewSendQueue::new();
-    for i in 0..6000u32 {
-        q.push_preview(begin(&stroke(i), 0)).unwrap();
-        assert!(q.queued_preview_bytes() as usize <= MAX_QUEUED_PREVIEW_BYTES);
-    }
-    assert!(q.dropped_preview_frames() > 0);
-}
+// The sender queue's tests moved to `ink_tests.rs` with the queue (`InkOut`).
 
 fn commit_of(id: &Id, n: u32) -> StrokeCommit {
     StrokeCommit {
@@ -1025,46 +836,6 @@ fn commit_of(id: &Id, n: u32) -> StrokeCommit {
         space: CoordinateSpace::ViewRelative,
         samples: encode_samples(chans(0, n, true)).unwrap(),
     }
-}
-
-#[test]
-fn commit_frames_are_never_dropped_and_yield_to_preview() {
-    let q = PreviewSendQueue::new();
-    let id = S1.to_string();
-    let commit = commit_of(&id, 100_000); // ~2.4 MB: dozens of chunks
-    let chunks = encode_stroke_commit(commit.clone()).unwrap();
-    assert!(chunks.len() > 30);
-    q.push_commit(commit).unwrap();
-    assert_eq!(
-        q.queued_durable_bytes() as usize,
-        chunks.iter().map(Vec::len).sum::<usize>()
-    );
-    // Flood preview far past its budget: durable data is untouched.
-    let live = stroke(2);
-    q.push_preview(begin(&live, 0)).unwrap();
-    for i in 0..20u32 {
-        q.push_preview(samples_frame(&live, 1 + i, i * 4000, 4000))
-            .unwrap();
-    }
-    let mut popped_durable = vec![];
-    let mut saw_durable = false;
-    while let Some(b) = q.pop() {
-        match frame_kind(b.clone()).unwrap() {
-            FrameKind::Preview => assert!(!saw_durable, "preview must come before durable"),
-            FrameKind::StrokeChunk => {
-                saw_durable = true;
-                popped_durable.push(b);
-            }
-        }
-    }
-    assert_eq!(popped_durable, chunks);
-    // Hover and clear_preview do not touch durable frames either.
-    let q = PreviewSendQueue::new();
-    q.push_commit(commit_of(&id, 10)).unwrap();
-    q.push_preview(hover(1, 1.0)).unwrap();
-    q.clear_preview();
-    assert_eq!(q.queued_preview_bytes(), 0);
-    assert!(q.pop().is_some());
 }
 
 // ------------------------------------------------------------------ chunking
@@ -1290,14 +1061,11 @@ fn commit_payload_is_validated() {
 #[test]
 fn frame_kinds_are_distinguishable_by_the_first_byte() {
     let id = S1.to_string();
-    assert_eq!(frame_kind(enc(&hover(1, 1.0))).unwrap(), FrameKind::Preview);
+    assert_eq!(enc(&hover(1, 1.0))[0], 0x50);
     let chunk = encode_stroke_commit(commit_of(&id, 2)).unwrap().remove(0);
-    assert_eq!(frame_kind(chunk.clone()).unwrap(), FrameKind::StrokeChunk);
-    assert!(is_invalid(&frame_kind(vec![]).unwrap_err()));
-    assert!(is_invalid(&frame_kind(vec![0]).unwrap_err()));
+    assert_eq!(chunk[0], 0x43);
     assert!(is_invalid(&decode_preview_frame(chunk).unwrap_err()));
-    let l = preview_limits();
-    assert_eq!(l.max_frame_bytes, 65_536);
-    assert_eq!(l.max_queued_preview_bytes, 262_144);
-    assert_eq!((l.live_idle_expiry_ms, l.ended_hold_ms), (5_000, 10_000));
+    assert_eq!(MAX_FRAME_BYTES, 65_536);
+    assert_eq!(MAX_QUEUED_PREVIEW_BYTES, 262_144);
+    assert_eq!((preview::LIVE_IDLE_EXPIRY_MS, preview::ENDED_HOLD_MS), (5_000, 10_000));
 }

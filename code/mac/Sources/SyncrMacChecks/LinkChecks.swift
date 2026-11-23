@@ -213,16 +213,7 @@ private func binaryVectorChecks() throws {
                                        image: Data(hex: v["image_hex"] as! String)!, kind: UInt8(v["kind"] as! Int))
         try check(framed == prefixed(Data(hex: v["message_hex"] as! String)!), "\(name): picture bytes")
     }
-    for v in root["datagrams"] as! [[String: Any]] {
-        let name = v["name"] as! String
-        let datagram = Data(hex: v["datagram_hex"] as! String)!
-        try check(datagram.prefix(8).hex == v["key_hex"] as! String, "\(name): key")
-        guard let parsed = PreviewRace.parse(datagram.dropFirst(8)) else { throw CheckFailure(description: "\(name): refused") }
-        try check(parsed.first == UInt32(v["first"] as! UInt64) && parsed.frames == (v["frames_hex"] as! [String]).map { Data(hex: $0)! }, "\(name): datagram fields")
-    }
-    for v in root["payload_bad"] as! [[String: Any]] {
-        try check(PreviewRace.parse(Data(hex: v["payload_hex"] as! String)!) == nil, "\(v["name"] as! String): refused")
-    }
+    // `datagrams`, `datagrams_none` and `payload_bad` are built and read by the core now (`InkOut`, `InkIn`): its Rust tests run them.
 }
 
 // MARK: - Clock
@@ -416,6 +407,9 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     var closed = false
     var live: [Data] = []
     var resetEpochs: [UInt32] = []
+    var resetKeys: [UInt64] = []
+    /// Datagrams the session handed to the live ink inbox (key included), as they came.
+    var datagrams: [Data] = []
     var events: [String] = []
     var codes: [(phone: String, code: String)] = []
     var codeEnds = 0
@@ -475,7 +469,8 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
             send: { [unowned self] in sent.append($0) },
             close: { [unowned self] in closed = true },
             liveReceive: { [unowned self] data, _ in live.append(data); onLive?(data) },
-            liveReset: { [unowned self] epoch in resetEpochs.append(epoch); events.append("reset") },
+            liveReset: { [unowned self] epoch, key in resetEpochs.append(epoch); resetKeys.append(key); events.append("reset") },
+            liveDatagram: { [unowned self] data, _ in datagrams.append(data) },
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
             expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) }))
@@ -1419,12 +1414,10 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     let strokeId = newId()
     var view = rig.viewport; view.left = 0
     let plan = try ReplayGenerator.plan(kind: .pen, noteId: source.noteId, sheetId: source.sheetId, epoch: epoch, view: view, strokeId: strokeId)
-    let queue = PreviewSendQueue()
     for step in previewSteps(plan) {
         guard var frame = step.preview else { continue }
         frame.sentMs = UInt64(phone.phoneNowMs)
-        try queue.pushPreview(frame: frame)
-        while let bytes = queue.pop() { phone.sendCore(bytes) }
+        phone.sendCore(try encodePreviewFrame(frame: frame))
         Thread.sleep(forTimeInterval: 0.002)
     }
     try pump("mirrored stroke") { rig.engine.currentFrame.strokes.contains { $0.id == strokeId } }
@@ -1472,10 +1465,9 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
         if var frame = step.preview {
             if case .begin(let brush, _, let space) = frame.body { frame.body = .begin(brush: brush, viewportRevision: UInt32(target.rev), space: space) }
             frame.sentMs = UInt64(phone.phoneNowMs)
-            try queue.pushPreview(frame: frame)
+            phone.sendCore(try encodePreviewFrame(frame: frame))
         }
-        if let commit = step.commit { try queue.pushCommit(commit: commit) }
-        while let bytes = queue.pop() { phone.sendCore(bytes) }
+        if let commit = step.commit { for chunk in try encodeStrokeCommit(commit: commit) { phone.sendCore(chunk) } }
         Thread.sleep(forTimeInterval: 0.002)
     }
     try pump("stream stroke saved") { rig.engine.stats.commitsSaved == 1 }
@@ -1579,37 +1571,42 @@ private func padChecks() throws {
     try check(PadFrame.scroll(toShow: farRect, view: farView, unbounded: true) == .zero, "no scroll for a canvas frame in view")
     try check(PadFrame.scroll(toShow: CGRect(x: -9000, y: -3300, width: 400, height: 200), view: farView, unbounded: true) == CGVector(dx: 0, dy: 300), "canvas scroll toward a frame below the view")
 
-    // Two paths, one ordered run: each frame is handed on once, in order, whichever path brings it first.
+    // Two paths, one ordered run: the ordering is the core's (`InkIn`); its Rust tests run the shared race vectors
+    // (link-v1/datagram-vectors.json). The session only hands both on: stream frames as read, datagrams as they came, key and all.
     func f(_ n: UInt8) -> Data { Data([0x50, n]) }
-    var race = PreviewRace()
-    try check(race.stream(f(0)) == [f(0)], "the connection alone delivers")
-    try check(race.datagram(first: 0, frames: [f(0), f(1)]) == [f(1)], "a datagram brings the next frame early; its repeat of the last is skipped")
-    try check(race.stream(f(1)).isEmpty, "the connection's copy of a frame a datagram brought is skipped")
-    try check(race.datagram(first: 3, frames: [f(3), f(4)]).isEmpty, "frames past a gap wait")
-    try check(race.datagram(first: 3, frames: [f(3), f(4)]).isEmpty, "a repeated datagram changes nothing")
-    try check(race.stream(f(2)) == [f(2), f(3), f(4)], "the connection fills the gap and the waiting frames follow in order")
-    try check(race.stream(f(3)).isEmpty && race.stream(f(4)).isEmpty && race.stream(f(5)) == [f(5)], "then the connection carries on")
-    try check(race.datagram(first: 2, frames: [f(2)]).isEmpty && race.datagram(first: 9_000, frames: [f(9)]).isEmpty, "old and far-future datagrams are ignored")
-    try check(race.stream(f(6)) == [f(6)] && race.fromDatagrams == 3, "nothing lost, nothing doubled (\(race.fromDatagrams) from datagrams)")
-    var flood = PreviewRace()
-    for n in 1...200 { _ = flood.datagram(first: UInt32(n), frames: [f(1)]) }
-    try check(flood.stream(f(0)).count <= 1 + PreviewRace.held, "frames held for a gap are bounded")
-    let parsed = PreviewRace.parse(Data([0, 0, 1, 2, 0, 2, 0x50, 1, 0, 3, 0x50, 2, 3]))
-    try check(parsed?.first == 258 && parsed?.frames == [Data([0x50, 1]), Data([0x50, 2, 3])], "datagram payload parses")
-    for bad in [Data(), Data([0, 0, 0, 1]), Data([0, 0, 0, 1, 0, 0]), Data([0, 0, 0, 1, 0, 9, 1]), Data([0, 0, 0, 1, 0, 1, 1, 0])] {
-        try check(PreviewRace.parse(bad) == nil, "malformed datagram \(bad.hex) is refused")
-    }
-
-    // The session: a v1 phone is told the datagram port; datagrams and the connection deliver each frame once.
     let rig = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01))
     try rig.welcome(v: 1); rig.live = []
     try check(rig.controls.contains(.udp(port: 50_123, key: "00ff10aabbccdd01")), "welcome is followed by the datagram port and key")
+    try check(rig.resetKeys == [0x00ff_10aa_bbcc_dd01], "the live ink engine is told the connection's key with its epoch")
     rig.feed(.preview(f(0)))
-    rig.session.receiveDatagram(Data([0, 0, 0, 0, 0, 2, 0x50, 0, 0, 2, 0x50, 1]), at: rig.now)
+    let datagram = Data([0x00, 0xff, 0x10, 0xaa, 0xbb, 0xcc, 0xdd, 0x01, 0, 0, 0, 0, 0, 2, 0x50, 0, 0, 2, 0x50, 1])
+    rig.session.receiveDatagram(datagram, at: rig.now)
     rig.feed(.preview(f(1))); rig.feed(.preview(f(2)))
-    rig.session.receiveDatagram(Data([0xff]), at: rig.now)
-    rig.session.receiveDatagram(Data([0, 0, 0, 3, 0, 2, 0x43, 9]), at: rig.now)  // not a preview frame: never handed on
-    try check(rig.live == [f(0), f(1), f(2)] && rig.session.datagramFrames == 2, "session delivers once, in order (\(rig.live.map(\.hex)))")
+    try check(rig.live == [f(0), f(1), f(2)] && rig.datagrams == [datagram], "the session hands every frame on as it came (\(rig.live.map(\.hex)))")
+    // The engine puts them in order: a datagram's frames are drawn once, whichever path brings them first.
+    let engine = LiveInk(device: MTLCreateSystemDefaultDevice()!)
+    engine.reset(epoch: 3, key: 9, wait: true)
+    let note = newId(), sheet = newId()
+    engine.setTarget(noteId: note, writable: true)
+    func hover(_ n: UInt32) throws -> Data {
+        try encodePreviewFrame(frame: PreviewFrame(epoch: 3, noteId: note, sheetId: sheet, strokeId: nil, sequence: n + 1, sentMs: 0, body: .hover(x: Float(n), y: 1)))
+    }
+    func dgram(key: UInt64, first: UInt32, _ frames: [Data]) -> Data {
+        var d = Data((0..<8).map { UInt8(key >> (56 - 8 * $0) & 255) })
+        d.append(contentsOf: [UInt8(first >> 24 & 255), UInt8(first >> 16 & 255), UInt8(first >> 8 & 255), UInt8(first & 255)])
+        for frame in frames { d.append(contentsOf: [UInt8(frame.count >> 8), UInt8(frame.count & 255)]); d.append(frame) }
+        return d
+    }
+    engine.receive(datagram: dgram(key: 9, first: 0, [try hover(0)]), at: monotonicNs())
+    engine.receive(datagram: dgram(key: 7, first: 1, [try hover(1)]), at: monotonicNs())  // another connection's key: ignored
+    engine.receive(try hover(0), at: monotonicNs())  // the connection's copy of frame 0: skipped
+    engine.receive(try hover(1), at: monotonicNs())
+    engine.waitIdle()
+    try check(engine.datagramFrames(epoch: 3) == 1, "one frame came first by datagram (\(engine.datagramFrames(epoch: 3)))")
+    try check(engine.currentFrame.hover?.x == 1, "frames drawn in order, each once (hover at \(String(describing: engine.currentFrame.hover)))")
+    try check(engine.stats.malformed == 0, "nothing malformed")
+    engine.reset(epoch: 4, key: 10, wait: true)
+    try check(engine.datagramFrames(epoch: 3) == 1 && engine.datagramFrames(epoch: 4) == 0, "an ended connection's count is kept for its disconnect line")
     let old = SessionRig(udp: (50_123, 7)); try old.welcome()
     try check(!old.controls.contains { if case .udp = $0 { true } else { false } }, "a v0 phone is not told about datagrams")
     // The pad's messages reach the host; an older Mac build's absence of them is the phone's concern.

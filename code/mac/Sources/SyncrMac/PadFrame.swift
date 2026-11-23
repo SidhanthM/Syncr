@@ -72,65 +72,6 @@ struct PadFrame: Equatable, Sendable {
     }
 }
 
-/// One ordered run of preview frames arriving twice: on the connection (always, in order) and as datagrams (sooner
-/// when the connection stalls on a lost packet, but possibly lost, repeated or out of order). Both sides number the
-/// frames the same way, counting from zero at `welcome`. Each frame is handed on once, in order, from whichever path
-/// brings it first; nothing is ever dropped, because the connection delivers every frame eventually.
-struct PreviewRace {
-    static let window: UInt32 = 512
-    static let held = 64
-    /// The next frame to hand on.
-    private(set) var next: UInt32 = 0
-    private var streamed: UInt32 = 0
-    private var early: [UInt32: Data] = [:]
-    private(set) var fromDatagrams = 0
-
-    private mutating func drain(into out: inout [Data]) {
-        while let frame = early.removeValue(forKey: next) { out.append(frame); next &+= 1; fromDatagrams += 1 }
-    }
-
-    /// A frame read from the connection.
-    mutating func stream(_ frame: Data) -> [Data] {
-        let seq = streamed
-        streamed &+= 1
-        guard seq >= next else { return [] }  // a datagram brought it first
-        var out = [frame]
-        next = seq &+ 1
-        early = early.filter { $0.key >= next }
-        drain(into: &out)
-        return out
-    }
-
-    /// Frames from one datagram: `first` is the number of the first of them.
-    mutating func datagram(first: UInt32, frames: [Data]) -> [Data] {
-        var out: [Data] = []
-        for (i, frame) in frames.enumerated() {
-            let seq = first &+ UInt32(i)
-            if seq < next { continue }
-            if seq == next { out.append(frame); next &+= 1; fromDatagrams += 1; drain(into: &out) }
-            else if seq - next <= Self.window, early.count < Self.held { early[seq] = frame }
-        }
-        return out
-    }
-
-    /// Splits a datagram's payload (after its key): first number (u32 BE), then length-prefixed (u16 BE) frames.
-    static func parse(_ payload: Data) -> (first: UInt32, frames: [Data])? {
-        let b = [UInt8](payload)
-        guard b.count >= 6 else { return nil }
-        let first = UInt32(b[0]) << 24 | UInt32(b[1]) << 16 | UInt32(b[2]) << 8 | UInt32(b[3])
-        var at = 4, frames: [Data] = []
-        while at < b.count {
-            guard at + 2 <= b.count else { return nil }
-            let n = Int(b[at]) << 8 | Int(b[at + 1])
-            at += 2
-            guard n >= 1, at + n <= b.count, frames.count < 16 else { return nil }
-            frames.append(Data(b[at..<(at + n)]))
-            at += n
-        }
-        return frames.isEmpty ? nil : (first, frames)
-    }
-}
-
 /// A picture of what the pad covers, for the phone (message kind 0x53): kind, the target `rev` it was drawn at, how
 /// many pad strokes were saved by then (the phone drops its own copy of those), the pictured region in canvas units,
 /// then a JPEG. Never split: an image that would not fit is encoded smaller.

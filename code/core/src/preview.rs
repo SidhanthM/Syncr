@@ -1,6 +1,7 @@
-//! Live pen preview (`mac-api.md` §3, `shared.md` §6): the lossy "preview" frame codec, the
-//! receiver state machine and the sender's bounded queue. Pure and deterministic: no sockets, no
-//! clocks (callers pass `now_ms`), no disk. The durable stroke-commit kind lives in `commit.rs`.
+//! Live pen preview (`mac-api.md` §3, `shared.md` §6): the lossy "preview" frame codec and the
+//! receiver state machine. Pure and deterministic: no sockets, no clocks (callers pass `now_ms`), no
+//! disk. The durable stroke-commit kind lives in `commit.rs`; the phone's queue in `ink_out.rs` and the
+//! Mac's input (both paths, receiver and reassembler) in `ink_in.rs`.
 //!
 //! Preview frames are for pixels, not records. The complete stroke the phone saves is
 //! authoritative; a preview may be dropped at any time, and a receiver never invents geometry.
@@ -30,7 +31,7 @@
 //! hostile: every length is checked before it is used, every float must be finite, and trailing
 //! bytes are an error.
 use crate::{
-    Brush, CoreError, CoreResult, Id, SampleChannels,
+    Brush, CoreResult, Id, SampleChannels,
     error::{invalid, limit, unsupported},
     samples, validation,
 };
@@ -106,55 +107,6 @@ pub struct PreviewFrame {
     pub sequence: u32,
     pub sent_ms: u64,
     pub body: PreviewBody,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum FrameKind {
-    Preview,
-    StrokeChunk,
-}
-
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct PreviewLimits {
-    pub protocol_version: u8,
-    pub max_frame_bytes: u32,
-    pub max_queued_preview_bytes: u32,
-    pub live_idle_expiry_ms: u32,
-    pub ended_hold_ms: u32,
-    pub max_live_previews: u32,
-    pub max_terminal_ids: u32,
-    pub max_preview_samples: u32,
-    pub chunk_data_bytes: u32,
-    pub max_stroke_sample_bytes: u32,
-    pub max_reassembly_bytes: u32,
-}
-
-#[uniffi::export]
-pub fn preview_limits() -> PreviewLimits {
-    PreviewLimits {
-        protocol_version: PREVIEW_PROTOCOL_VERSION,
-        max_frame_bytes: MAX_FRAME_BYTES as u32,
-        max_queued_preview_bytes: MAX_QUEUED_PREVIEW_BYTES as u32,
-        live_idle_expiry_ms: LIVE_IDLE_EXPIRY_MS as u32,
-        ended_hold_ms: ENDED_HOLD_MS as u32,
-        max_live_previews: MAX_LIVE_PREVIEWS as u32,
-        max_terminal_ids: MAX_TERMINAL_IDS as u32,
-        max_preview_samples: MAX_PREVIEW_SAMPLES,
-        chunk_data_bytes: crate::commit::CHUNK_DATA as u32,
-        max_stroke_sample_bytes: samples::MAX_SAMPLE_BYTES as u32,
-        max_reassembly_bytes: crate::commit::MAX_REASSEMBLY_BYTES as u32,
-    }
-}
-
-/// Tells the socket owner which decoder a received frame belongs to, from its first byte.
-#[uniffi::export]
-pub fn frame_kind(bytes: Vec<u8>) -> CoreResult<FrameKind> {
-    match bytes.first() {
-        Some(&KIND_PREVIEW) => Ok(FrameKind::Preview),
-        Some(&crate::commit::KIND_CHUNK) => Ok(FrameKind::StrokeChunk),
-        Some(_) => Err(invalid("Unknown frame kind")),
-        None => Err(invalid("Empty frame")),
-    }
 }
 
 // ---------------------------------------------------------------- shared byte helpers
@@ -519,7 +471,8 @@ pub enum PreviewDropReason {
     LimitExceeded,
 }
 
-#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+/// What the receiver makes of a frame (the Mac's `InkIn` hands these on as `InkEvent`s).
+#[derive(Clone, Debug, PartialEq)]
 pub enum PreviewEvent {
     StrokeStarted {
         stroke_id: Id,
@@ -810,15 +763,13 @@ impl RecvState {
 }
 
 /// Turns received preview frames into renderer events. No I/O; the caller supplies `now_ms`
-/// (any monotonic clock of the receiver, used only for expiry).
-#[derive(uniffi::Object)]
+/// (any monotonic clock of the receiver, used only for expiry). The apps take frames through `InkIn`, which holds the same
+/// state; this wrapper stays for the receiver's own tests.
 pub struct PreviewReceiver {
     state: Mutex<RecvState>,
 }
 
-#[uniffi::export]
 impl PreviewReceiver {
-    #[uniffi::constructor]
     pub fn new(epoch: u32) -> Arc<Self> {
         Arc::new(PreviewReceiver {
             state: Mutex::new(RecvState::new(epoch)),
@@ -855,205 +806,5 @@ impl PreviewReceiver {
 
     pub fn live_count(&self) -> u32 {
         lock(&self.state).live.len() as u32
-    }
-}
-
-// ---------------------------------------------------------------- sender queue
-
-struct Item {
-    frame: PreviewFrame,
-    size: usize,
-}
-
-#[derive(Default)]
-struct QueueState {
-    preview: VecDeque<Item>,
-    preview_bytes: usize,
-    durable: VecDeque<Vec<u8>>,
-    durable_bytes: usize,
-    dropped: u64,
-}
-
-fn can_merge(a: &Item, b: &Item) -> bool {
-    match (&a.frame.body, &b.frame.body) {
-        (
-            PreviewBody::Samples {
-                first_index: ai,
-                channels: ac,
-            },
-            PreviewBody::Samples {
-                first_index: bi,
-                channels: bc,
-            },
-        ) => {
-            a.frame.stroke_id == b.frame.stroke_id
-                && a.frame.epoch == b.frame.epoch
-                && *bi as u64 == *ai as u64 + ac.x.len() as u64
-                && ac.tilt.is_some() == bc.tilt.is_some()
-                && ac.orientation.is_some() == bc.orientation.is_some()
-                && ac.x.len() + bc.x.len() <= usize::from(u16::MAX)
-                && a.size + b.size - HEADER - SAMPLES_FIXED <= MAX_FRAME_BYTES
-        }
-        _ => false,
-    }
-}
-
-fn merge(a: &mut Item, b: Item) {
-    if let (PreviewBody::Samples { channels: ac, .. }, PreviewBody::Samples { channels: bc, .. }) =
-        (&mut a.frame.body, b.frame.body)
-    {
-        ac.x.extend(bc.x);
-        ac.y.extend(bc.y);
-        ac.pressure.extend(bc.pressure);
-        ac.elapsed_ms.extend(bc.elapsed_ms);
-        if let (Some(t), Some(u)) = (&mut ac.tilt, bc.tilt) {
-            t.extend(u);
-        }
-        if let (Some(t), Some(u)) = (&mut ac.orientation, bc.orientation) {
-            t.extend(u);
-        }
-        a.size = HEADER + body_len(&a.frame.body);
-    }
-}
-
-impl QueueState {
-    /// Merges adjacent-in-stroke Samples frames. Lossless: same samples, same order, each result
-    /// frame at most 64 KiB. The merged frame keeps the first frame's sequence and send time.
-    fn coalesce(&mut self) {
-        let old = std::mem::take(&mut self.preview);
-        let mut out: VecDeque<Item> = VecDeque::with_capacity(old.len());
-        let mut last: HashMap<Id, usize> = HashMap::new();
-        for item in old {
-            if matches!(item.frame.body, PreviewBody::Samples { .. })
-                && let Some(id) = item.frame.stroke_id.clone()
-            {
-                if let Some(&i) = last.get(&id)
-                    && can_merge(&out[i], &item)
-                {
-                    merge(&mut out[i], item);
-                    continue;
-                }
-                last.insert(id, out.len());
-            }
-            out.push_back(item);
-        }
-        self.preview = out;
-        self.preview_bytes = self.preview.iter().map(|i| i.size).sum();
-    }
-
-    fn drop_front(&mut self, samples_only: bool) -> bool {
-        let pos = if samples_only {
-            self.preview
-                .iter()
-                .position(|i| matches!(i.frame.body, PreviewBody::Samples { .. }))
-        } else if self.preview.is_empty() {
-            None
-        } else {
-            Some(0)
-        };
-        let Some(pos) = pos else { return false };
-        if let Some(item) = self.preview.remove(pos) {
-            self.preview_bytes -= item.size;
-            self.dropped += 1;
-        }
-        true
-    }
-
-    /// Under pressure: coalesce first; then drop the oldest Samples frames (the receiver sees a
-    /// sample-index gap and drops that preview); only if nothing else is left, the oldest frame.
-    fn relieve(&mut self) {
-        if self.preview_bytes <= MAX_QUEUED_PREVIEW_BYTES {
-            return;
-        }
-        self.coalesce();
-        while self.preview_bytes > MAX_QUEUED_PREVIEW_BYTES && self.drop_front(true) {}
-        while self.preview_bytes > MAX_QUEUED_PREVIEW_BYTES && self.drop_front(false) {}
-    }
-}
-
-/// The pen thread pushes, the socket owner pops. Pushing takes a short lock, never touches disk
-/// or the network, and never waits for the consumer. At most 256 KiB of preview is queued.
-#[derive(uniffi::Object)]
-pub struct PreviewSendQueue {
-    state: Mutex<QueueState>,
-}
-
-#[uniffi::export]
-impl PreviewSendQueue {
-    #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::new(PreviewSendQueue {
-            state: Mutex::new(QueueState::default()),
-        })
-    }
-
-    /// Validates the frame (same rules as encoding) and queues it. A queued Hover replaces any
-    /// older queued Hover. Over budget, older preview data is merged and then dropped.
-    pub fn push_preview(&self, frame: PreviewFrame) -> CoreResult<()> {
-        let size = encode_frame(&frame)?.len();
-        let mut s = lock(&self.state);
-        if matches!(frame.body, PreviewBody::Hover { .. }) {
-            let before = s.preview.len();
-            s.preview
-                .retain(|i| !matches!(i.frame.body, PreviewBody::Hover { .. }));
-            if s.preview.len() != before {
-                s.preview_bytes = s.preview.iter().map(|i| i.size).sum();
-            }
-        }
-        s.preview.push_back(Item { frame, size });
-        s.preview_bytes += size;
-        s.relieve();
-        Ok(())
-    }
-
-    /// Queues every chunk frame of a durable stroke, in order. Never dropped or merged. If the
-    /// durable backlog would exceed its bound, nothing is queued and the error is retryable.
-    pub fn push_commit(&self, commit: crate::commit::StrokeCommit) -> CoreResult<()> {
-        let frames = crate::commit::encode_chunks(&commit)?;
-        let total: usize = frames.iter().map(Vec::len).sum();
-        let mut s = lock(&self.state);
-        if s.durable_bytes + total > MAX_QUEUED_DURABLE_BYTES {
-            return Err(CoreError::ResourceLimit {
-                detail: "Durable send backlog is full".into(),
-                retryable: true,
-            });
-        }
-        s.durable_bytes += total;
-        s.durable.extend(frames);
-        Ok(())
-    }
-
-    /// Next encoded frame to send: preview first (it is perishable), then durable chunks.
-    pub fn pop(&self) -> Option<Vec<u8>> {
-        let mut s = lock(&self.state);
-        while let Some(item) = s.preview.pop_front() {
-            s.preview_bytes -= item.size;
-            if let Ok(bytes) = encode_frame(&item.frame) {
-                return Some(bytes);
-            }
-        }
-        let bytes = s.durable.pop_front()?;
-        s.durable_bytes -= bytes.len();
-        Some(bytes)
-    }
-
-    pub fn queued_preview_bytes(&self) -> u64 {
-        lock(&self.state).preview_bytes as u64
-    }
-
-    pub fn queued_durable_bytes(&self) -> u64 {
-        lock(&self.state).durable_bytes as u64
-    }
-
-    /// Preview frames discarded under pressure since creation (merged frames are not drops).
-    pub fn dropped_preview_frames(&self) -> u64 {
-        lock(&self.state).dropped
-    }
-
-    /// Discards queued preview (disconnect). Durable frames stay queued.
-    pub fn clear_preview(&self) {
-        let mut s = lock(&self.state);
-        s.preview.clear();
-        s.preview_bytes = 0;
     }
 }

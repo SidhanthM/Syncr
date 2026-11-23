@@ -199,36 +199,44 @@ enum LinkFrame: Equatable {
 
 /// Incremental reader of the length-prefixed stream. Feed it whatever arrives; ask for frames until
 /// it returns nil. A throw is fatal for the connection (bad length, unknown kind, malformed control).
+/// Each message is copied out once: what arrives is kept as it is and read from an offset, and only the
+/// unread part of a message cut across two arrivals is moved before more is added.
 struct LinkFrameDecoder {
     private var buffer = Data()
-    var buffered: Int { buffer.count }
+    /// Where the next message starts, counted from `buffer.startIndex`; what is before it has been read.
+    private var head = 0
+    var buffered: Int { buffer.count - head }
     /// List entries the codec dropped as malformed since the last [takeSkipped]; the connection logs them in one line.
     private var skipped: UInt32 = 0
     mutating func takeSkipped() -> UInt32 { defer { skipped = 0 }; return skipped }
 
-    mutating func append(_ bytes: Data) { buffer.append(bytes) }
+    mutating func append(_ bytes: Data) {
+        if head >= buffer.count { buffer = bytes; head = 0; return }
+        if head > 0 { buffer.removeSubrange(buffer.startIndex..<(buffer.startIndex + head)); head = 0 }
+        buffer.append(bytes)
+    }
 
     mutating func next() throws -> LinkFrame? {
-        guard buffer.count >= 4 else { return nil }
-        let s = buffer.startIndex
+        guard buffered >= 4 else { return nil }
+        let s = buffer.startIndex + head
         let n = Int(buffer[s]) << 24 | Int(buffer[s + 1]) << 16 | Int(buffer[s + 2]) << 8 | Int(buffer[s + 3])
         guard n >= 1, n <= LinkLimits.maxMessage else { throw LinkProtocolError.badLength(n) }
-        guard buffer.count >= 4 + n else { return nil }
-        let message = Data(buffer[(s + 4)..<(s + 4 + n)])
-        buffer.removeSubrange(s..<(s + 4 + n))
-        switch message[0] {
-        case 0x50: return .preview(message)
-        case 0x43: return .strokeCommit(message)
+        guard buffered >= 4 + n else { return nil }
+        let m = s + 4
+        head += 4 + n
+        switch buffer[m] {
+        case 0x50: return .preview(Data(buffer[m..<(m + n)]))
+        case 0x43: return .strokeCommit(Data(buffer[m..<(m + n)]))
         case 0x4A:
-            let decoded = try LinkCodec.decode(message)
+            let decoded = try LinkCodec.decode(Data(buffer[m..<(m + n)]))
             skipped &+= decoded.skipped
             if let control = decoded.message { return .control(control) }
             return .ignored(decoded.ignored ?? "")
         case 0x46:
-            guard message.count > 9, message.count - 9 <= LinkLimits.maxFileChunk else { throw LinkProtocolError.badFileChunk }
-            func u32(_ at: Int) -> UInt32 { UInt32(message[at]) << 24 | UInt32(message[at + 1]) << 16 | UInt32(message[at + 2]) << 8 | UInt32(message[at + 3]) }
-            return .fileChunk(xfer: u32(1), index: u32(5), data: Data(message[9...]))
-        default: throw LinkProtocolError.unknownKind(message[0])
+            guard n > 9, n - 9 <= LinkLimits.maxFileChunk else { throw LinkProtocolError.badFileChunk }
+            func u32(_ at: Int) -> UInt32 { UInt32(buffer[at]) << 24 | UInt32(buffer[at + 1]) << 16 | UInt32(buffer[at + 2]) << 8 | UInt32(buffer[at + 3]) }
+            return .fileChunk(xfer: u32(m + 1), index: u32(m + 5), data: Data(buffer[(m + 9)..<(m + n)]))
+        default: throw LinkProtocolError.unknownKind(buffer[m])
         }
     }
 

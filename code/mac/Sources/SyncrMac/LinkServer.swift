@@ -5,7 +5,8 @@ import os
 // The thin Network.framework shell around `LinkSession`: a TCP listener with Bonjour, and one
 // connection object per phone with its own high-priority serial queue. Bytes in go to the frame
 // decoder and from there to the session; live frames reach `LiveInk.receive` from this queue
-// without a hop through the main thread. No protocol decisions are made here.
+// without a hop through the main thread. Datagrams of the second path go from the datagram queue
+// straight to the live ink inbox. No protocol decisions are made here.
 
 final class LinkConnection: @unchecked Sendable {
     let queue: DispatchQueue
@@ -180,13 +181,13 @@ final class LinkServer: @unchecked Sendable {
                 if k != 0 { routes.withLock { $0[k] = nil } }
             }
             connection.queue.async {
-                connection.session = make(connection)
-                let k = connection.session.config.udpKey
-                if k != 0, connection.session.config.udpPort != nil {
+                let session = make(connection)
+                connection.session = session
+                let k = session.config.udpKey
+                if k != 0, session.config.udpPort != nil {
                     key.withLock { $0 = k }
-                    routes.withLock { $0[k] = { [weak connection] payload, ns in
-                        connection?.queue.async { connection?.session.receiveDatagram(payload, at: ns) }
-                    } }
+                    // No hop to the connection's queue: the datagram goes to the live ink inbox from here.
+                    routes.withLock { $0[k] = { [weak session] datagram, ns in session?.receiveDatagram(datagram, at: ns) } }
                 }
                 connection.start()
             }
@@ -230,7 +231,7 @@ final class LinkServer: @unchecked Sendable {
             if let data, data.count > 8, data.count <= 1500 {
                 let key = data.prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
                 let handler = self.routes.withLock { $0[key] }
-                handler?(Data(data.dropFirst(8)), monotonicNs())
+                handler?(data, monotonicNs())
             }
             self.receive(on: flow)
         }

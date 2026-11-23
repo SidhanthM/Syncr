@@ -2,9 +2,8 @@ import Foundation
 import os
 import SyncrCore
 
-/// In-process stand-in for the phone: generates realistic pen strokes, encodes them with the core,
-/// pushes them through a real `PreviewSendQueue`, pops the bytes and feeds the engine as a socket
-/// reader would. This is the only source of live ink until a transport exists. No network code.
+/// In-process stand-in for the phone: generates realistic pen strokes, encodes them with the core's
+/// frame codec and feeds the engine the bytes as a socket reader would. No network code.
 enum ReplayKind: String, CaseIterable, Sendable {
     case pen, highlighter, cancelled, viewRelative
 }
@@ -100,21 +99,20 @@ enum ReplayGenerator {
     }
 }
 
-/// Pushes a plan through a real `PreviewSendQueue` and feeds the engine what comes out.
+/// Encodes a plan's steps with the core and feeds the engine the bytes, as the phone's queue would hand them over when the
+/// link keeps up (one frame each, in order).
 final class ReplayDriver: @unchecked Sendable {
     private let engine: LiveInk
-    private let queue = PreviewSendQueue()
     private let runner = DispatchQueue(label: "dev.syncr.mac.replay", qos: .userInteractive)
     init(engine: LiveInk) { self.engine = engine }
 
-    /// Pushes one step and delivers every frame the queue pops, stamped with `ns`.
+    /// Encodes one step and delivers its frames, stamped with `ns`.
     func feed(_ step: ReplayStep, at ns: UInt64) throws {
         if var frame = step.preview {
             frame.sentMs = ns / 1_000_000
-            try queue.pushPreview(frame: frame)
+            engine.receive(try encodePreviewFrame(frame: frame), at: ns)
         }
-        if let commit = step.commit { try queue.pushCommit(commit: commit) }
-        while let bytes = queue.pop() { engine.receive(bytes, at: ns) }
+        if let commit = step.commit { for chunk in try encodeStrokeCommit(commit: commit) { engine.receive(chunk, at: ns) } }
     }
 
     /// Plays at the plan's own pace on a background queue. `done` runs there with an error text, if any.

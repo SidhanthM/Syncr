@@ -243,37 +243,6 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_STROKEREASSEMBLER
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_STROKEREASSEMBLER
-uint64_t uniffi_syncr_core_fn_clone_strokereassembler(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_STROKEREASSEMBLER
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_STROKEREASSEMBLER
-void uniffi_syncr_core_fn_free_strokereassembler(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_STROKEREASSEMBLER_NEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_STROKEREASSEMBLER_NEW
-uint64_t uniffi_syncr_core_fn_constructor_strokereassembler_new(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEREASSEMBLER_ACCEPT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEREASSEMBLER_ACCEPT
-RustBuffer uniffi_syncr_core_fn_method_strokereassembler_accept(uint64_t ptr, RustBuffer frame, uint64_t now_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEREASSEMBLER_IN_PROGRESS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEREASSEMBLER_IN_PROGRESS
-int8_t uniffi_syncr_core_fn_method_strokereassembler_in_progress(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEREASSEMBLER_RESET
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEREASSEMBLER_RESET
-void uniffi_syncr_core_fn_method_strokereassembler_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_INKIN
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_INKIN
 uint64_t uniffi_syncr_core_fn_clone_inkin(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -720,102 +689,6 @@ RustBuffer uniffi_syncr_core_fn_method_strokeoutbox_refused_dir(uint64_t ptr, Ru
 int8_t uniffi_syncr_core_fn_method_strokeoutbox_resolve(uint64_t ptr, RustBuffer stroke_id, RustBuffer verdict, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_PREVIEWRECEIVER
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_PREVIEWRECEIVER
-uint64_t uniffi_syncr_core_fn_clone_previewreceiver(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_PREVIEWRECEIVER
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_PREVIEWRECEIVER
-void uniffi_syncr_core_fn_free_previewreceiver(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_PREVIEWRECEIVER_NEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_PREVIEWRECEIVER_NEW
-uint64_t uniffi_syncr_core_fn_constructor_previewreceiver_new(uint32_t epoch, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_ACCEPT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_ACCEPT
-RustBuffer uniffi_syncr_core_fn_method_previewreceiver_accept(uint64_t ptr, RustBuffer frame, uint64_t now_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_COMMIT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_COMMIT
-RustBuffer uniffi_syncr_core_fn_method_previewreceiver_commit(uint64_t ptr, RustBuffer stroke_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_EPOCH
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_EPOCH
-uint32_t uniffi_syncr_core_fn_method_previewreceiver_epoch(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_LIVE_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_LIVE_COUNT
-uint32_t uniffi_syncr_core_fn_method_previewreceiver_live_count(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_RESET
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_RESET
-RustBuffer uniffi_syncr_core_fn_method_previewreceiver_reset(uint64_t ptr, uint32_t epoch, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_TICK
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWRECEIVER_TICK
-RustBuffer uniffi_syncr_core_fn_method_previewreceiver_tick(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_PREVIEWSENDQUEUE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_PREVIEWSENDQUEUE
-uint64_t uniffi_syncr_core_fn_clone_previewsendqueue(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_PREVIEWSENDQUEUE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_PREVIEWSENDQUEUE
-void uniffi_syncr_core_fn_free_previewsendqueue(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_PREVIEWSENDQUEUE_NEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_PREVIEWSENDQUEUE_NEW
-uint64_t uniffi_syncr_core_fn_constructor_previewsendqueue_new(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_CLEAR_PREVIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_CLEAR_PREVIEW
-void uniffi_syncr_core_fn_method_previewsendqueue_clear_preview(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_DROPPED_PREVIEW_FRAMES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_DROPPED_PREVIEW_FRAMES
-uint64_t uniffi_syncr_core_fn_method_previewsendqueue_dropped_preview_frames(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_POP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_POP
-RustBuffer uniffi_syncr_core_fn_method_previewsendqueue_pop(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_PUSH_COMMIT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_PUSH_COMMIT
-void uniffi_syncr_core_fn_method_previewsendqueue_push_commit(uint64_t ptr, RustBuffer commit, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_PUSH_PREVIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_PUSH_PREVIEW
-void uniffi_syncr_core_fn_method_previewsendqueue_push_preview(uint64_t ptr, RustBuffer frame, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_QUEUED_DURABLE_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_QUEUED_DURABLE_BYTES
-uint64_t uniffi_syncr_core_fn_method_previewsendqueue_queued_durable_bytes(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_QUEUED_PREVIEW_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_PREVIEWSENDQUEUE_QUEUED_PREVIEW_BYTES
-uint64_t uniffi_syncr_core_fn_method_previewsendqueue_queued_preview_bytes(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CANVAS_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CANVAS_SIZE
 RustBuffer uniffi_syncr_core_fn_func_canvas_size(RustCallStatus *_Nonnull out_status
@@ -960,17 +833,6 @@ RustBuffer uniffi_syncr_core_fn_func_decode_preview_frame(RustBuffer bytes, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_PREVIEW_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_PREVIEW_FRAME
 RustBuffer uniffi_syncr_core_fn_func_encode_preview_frame(RustBuffer frame, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FRAME_KIND
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FRAME_KIND
-RustBuffer uniffi_syncr_core_fn_func_frame_kind(RustBuffer bytes, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PREVIEW_LIMITS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PREVIEW_LIMITS
-RustBuffer uniffi_syncr_core_fn_func_preview_limits(RustCallStatus *_Nonnull out_status
-    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_SAMPLES
@@ -1432,18 +1294,6 @@ uint16_t uniffi_syncr_core_checksum_func_encode_preview_frame(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FRAME_KIND
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FRAME_KIND
-uint16_t uniffi_syncr_core_checksum_func_frame_kind(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PREVIEW_LIMITS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PREVIEW_LIMITS
-uint16_t uniffi_syncr_core_checksum_func_preview_limits(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_SAMPLES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_SAMPLES
 uint16_t uniffi_syncr_core_checksum_func_decode_samples(void
@@ -1477,24 +1327,6 @@ uint16_t uniffi_syncr_core_checksum_func_encode_link_message_framed(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 uint16_t uniffi_syncr_core_checksum_func_wire_limits(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEREASSEMBLER_ACCEPT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEREASSEMBLER_ACCEPT
-uint16_t uniffi_syncr_core_checksum_method_strokereassembler_accept(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEREASSEMBLER_IN_PROGRESS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEREASSEMBLER_IN_PROGRESS
-uint16_t uniffi_syncr_core_checksum_method_strokereassembler_in_progress(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEREASSEMBLER_RESET
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEREASSEMBLER_RESET
-uint16_t uniffi_syncr_core_checksum_method_strokereassembler_reset(void
     
 );
 #endif
@@ -1936,90 +1768,6 @@ uint16_t uniffi_syncr_core_checksum_method_strokeoutbox_resolve(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_ACCEPT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_ACCEPT
-uint16_t uniffi_syncr_core_checksum_method_previewreceiver_accept(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_COMMIT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_COMMIT
-uint16_t uniffi_syncr_core_checksum_method_previewreceiver_commit(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_EPOCH
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_EPOCH
-uint16_t uniffi_syncr_core_checksum_method_previewreceiver_epoch(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_LIVE_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_LIVE_COUNT
-uint16_t uniffi_syncr_core_checksum_method_previewreceiver_live_count(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_RESET
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_RESET
-uint16_t uniffi_syncr_core_checksum_method_previewreceiver_reset(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_TICK
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWRECEIVER_TICK
-uint16_t uniffi_syncr_core_checksum_method_previewreceiver_tick(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_CLEAR_PREVIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_CLEAR_PREVIEW
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_clear_preview(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_DROPPED_PREVIEW_FRAMES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_DROPPED_PREVIEW_FRAMES
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_dropped_preview_frames(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_POP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_POP
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_pop(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_PUSH_COMMIT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_PUSH_COMMIT
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_push_commit(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_PUSH_PREVIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_PUSH_PREVIEW
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_push_preview(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_QUEUED_DURABLE_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_QUEUED_DURABLE_BYTES
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_queued_durable_bytes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_QUEUED_PREVIEW_BYTES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_PREVIEWSENDQUEUE_QUEUED_PREVIEW_BYTES
-uint16_t uniffi_syncr_core_checksum_method_previewsendqueue_queued_preview_bytes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_STROKEREASSEMBLER_NEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_STROKEREASSEMBLER_NEW
-uint16_t uniffi_syncr_core_checksum_constructor_strokereassembler_new(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKIN_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKIN_NEW
 uint16_t uniffi_syncr_core_checksum_constructor_inkin_new(void
@@ -2041,18 +1789,6 @@ uint16_t uniffi_syncr_core_checksum_constructor_inkstroke_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_STROKEOUTBOX_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_STROKEOUTBOX_OPEN
 uint16_t uniffi_syncr_core_checksum_constructor_strokeoutbox_open(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_PREVIEWRECEIVER_NEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_PREVIEWRECEIVER_NEW
-uint16_t uniffi_syncr_core_checksum_constructor_previewreceiver_new(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_PREVIEWSENDQUEUE_NEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_PREVIEWSENDQUEUE_NEW
-uint16_t uniffi_syncr_core_checksum_constructor_previewsendqueue_new(void
     
 );
 #endif

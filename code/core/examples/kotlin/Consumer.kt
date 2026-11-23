@@ -381,39 +381,44 @@ private fun archiveAndRecentlyDeleted() {
 /** Native host smoke: exercises real Rust codec, errors and library identity. */
 private fun previewStream() {
     val noteId = newId(); val sheetId = newId(); val strokeId = newId()
-    fun frame(seq: UInt, body: PreviewBody, stroke: String? = strokeId) =
-        PreviewFrame(epoch = 1u, noteId = noteId, sheetId = sheetId, strokeId = stroke, sequence = seq, sentMs = 5000uL + seq.toULong(), body = body)
     val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
     val channels = SampleChannels(listOf(1f, 2f), listOf(3f, 4f), listOf(0.5f, 0.6f), listOf(0u, 8u), null, null)
-    val frames = listOf(
-        frame(0u, PreviewBody.Begin(brush, 1u, CoordinateSpace.CANVAS)),
-        frame(1u, PreviewBody.Samples(0u, channels)),
-        frame(2u, PreviewBody.End(2u)),
-    )
-    val queue = PreviewSendQueue()
-    queue.pushPreview(frame(9u, PreviewBody.Hover(5f, 6f), null))
-    for (f in frames) queue.pushPreview(f)
-    val receiver = PreviewReceiver(1u)
-    val events = mutableListOf<PreviewEvent>()
+    // The phone: the stroke is given once, a batch goes in packed, frames come out ready for the socket.
+    val stroke = InkStroke(noteId, sheetId, strokeId, brush, CoordinateSpace.CANVAS, 1u, 1u, false, false)
+    val batch = java.nio.ByteBuffer.allocate(7 + 2 * 16).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+        putInt(0); putShort(2); put(0)
+        channels.x.forEach { putFloat(it) }; channels.y.forEach { putFloat(it) }; channels.pressure.forEach { putFloat(it) }
+        channels.elapsedMs.forEach { putInt(it.toInt()) }
+    }.array()
+    val out = InkOut()
+    check(out.hover(1u, noteId, sheetId, 9u, 5f, 6f, 5009uL))
+    check(out.begin(stroke, 0u, 5000uL))
+    check(out.samples(stroke, batch, 1u, 5001uL, true, true))
+    check(out.end(stroke, 2u, 2u, 5002uL))
+    // The Mac: one call per frame.
+    val ink = InkIn(1u)
+    val events = mutableListOf<InkEvent>()
     while (true) {
-        val bytes = queue.pop() ?: break
-        check(frameKind(bytes) == FrameKind.PREVIEW && bytes.size <= previewLimits().maxFrameBytes.toInt())
-        check(decodePreviewFrame(bytes) == decodePreviewFrame(encodePreviewFrame(decodePreviewFrame(bytes))))
-        events += receiver.accept(bytes, 100uL)
+        val sent = out.pop() ?: break
+        val message = sent.bytes.copyOfRange(4, sent.streamLen.toInt())
+        check(sent.datagramLen == 0u && message[0] == 0x50.toByte())
+        check(decodePreviewFrame(message) == decodePreviewFrame(encodePreviewFrame(decodePreviewFrame(message))))
+        events += ink.acceptStream(message, 100uL)
     }
     check(events.size == 4)
-    check(events[0] is PreviewEvent.HoverMoved && events[1] is PreviewEvent.StrokeStarted)
-    check((events[2] as PreviewEvent.SamplesAppended).channels == channels)
-    check(events[3] is PreviewEvent.StrokeEnded)
-    check(receiver.commit(strokeId).single() == PreviewEvent.Dropped(strokeId, PreviewDropReason.COMMITTED))
-    check(receiver.tick(10_000uL).isEmpty())
-    try { receiver.accept(byteArrayOf(1, 2, 3), 0uL); error("garbage accepted") } catch (_: CoreException.InvalidInput) {}
-    val commit = StrokeCommit(noteId, sheetId, strokeId, brush, CoordinateSpace.VIEW_RELATIVE, encodeSamples(channels))
+    check(events[0] is InkEvent.HoverMoved && events[1] is InkEvent.StrokeStarted)
+    check((events[2] as InkEvent.SamplesAppended).channels == channels)
+    check(events[3] is InkEvent.StrokeEnded)
+    check(ink.commit(strokeId).single() == InkEvent.Dropped(strokeId, PreviewDropReason.COMMITTED))
+    check(ink.tick(10_000uL).isEmpty())
+    check(ink.acceptStream(byteArrayOf(1, 2, 3), 0uL) == listOf(InkEvent.Malformed))
+    val commit = stroke.finish().commit!!
+    check(commit.samples.contentEquals(encodeSamples(channels)))
     val chunks = encodeStrokeCommit(commit)
-    check(chunks.size == 1 && frameKind(chunks[0]) == FrameKind.STROKE_CHUNK)
-    val back = StrokeReassembler().accept(chunks[0], 0uL)!! // ByteArray fields compare by identity, so compare the parts
+    check(chunks.size == 1 && chunks[0][0] == 0x43.toByte())
+    val back = (ink.acceptStream(chunks[0], 0uL).single() as InkEvent.CommitReady).commit // ByteArray fields compare by identity
     check(back.copy(samples = commit.samples) == commit && back.samples.contentEquals(commit.samples))
-    println("PASS: preview frames, sender queue, receiver events, commit, stroke chunk reassembly and typed errors")
+    println("PASS: live ink out and in, receiver events, collected commit, stroke chunk reassembly and bad input")
 }
 
 private fun imageSmoke() {

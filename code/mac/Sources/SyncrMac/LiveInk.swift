@@ -217,10 +217,11 @@ final class WetBuilder {
     }
 }
 
-/// The live-ink engine: encoded frame bytes in, a `WetFrame` and committed strokes out. No sockets
-/// and no UI. `receive` may be called from any queue. Everything else of the pipeline (decode,
-/// receiver, reassembly, tessellation, GPU buffer creation) runs on one serial queue, so neither the
-/// main thread nor the display callback ever waits on it. The display side takes the latest frame
+/// The live-ink engine: encoded frame bytes in (from the connection and from the second path's
+/// datagrams), a `WetFrame` and committed strokes out. No sockets and no UI. `receive` may be called
+/// from any queue. Everything else of the pipeline (the core's `InkIn`: ordering of the two paths,
+/// decode, receiver, reassembly; then tessellation and GPU buffer creation) runs on one serial queue,
+/// in arrival order, so neither the main thread nor the display callback ever waits on it. The display side takes the latest frame
 /// with `take()`: frames that arrive faster than the display refreshes are merged, because the
 /// queue drains everything pending and tessellates once per stroke.
 final class LiveInk: @unchecked Sendable {
@@ -244,7 +245,7 @@ final class LiveInk: @unchecked Sendable {
     /// A commit whose stroke ID was already taken (the phone sent it again). The coordinator says whether it was saved. Ingest queue.
     var onCommitDuplicate: (@Sendable (String) -> Void)?
 
-    private struct Item { let bytes: Data; let ns: UInt64; let view: Viewport }
+    private struct Item { let bytes: Data; let ns: UInt64; let view: Viewport; var datagram = false }
     private let ingest = DispatchQueue(label: "dev.syncr.mac.liveink", qos: .userInteractive)
     private let lock = NSLock()
     // Guarded by `lock`.
@@ -273,10 +274,12 @@ final class LiveInk: @unchecked Sendable {
     private var times: [UInt64] = []
     private var removed: [String] = []
     private var epochValue: UInt32 = 1
+    /// Frames the datagrams brought first, per epoch already left (the disconnect line of a connection that has ended).
+    private var datagramCounts: [UInt32: Int] = [:]
     private var workValue = (last: 0, max: 0)
+    /// The core's live ink input. Called on `ingest` only (its own lock makes `datagramFrames` safe from anywhere).
+    private let ink = InkIn(epoch: 1)
     // Confined to `ingest`.
-    private var receiver = PreviewReceiver(epoch: 1)
-    private var reassembler = StrokeReassembler()
     private var builders: [String: WetBuilder] = [:]
     private var order: [String] = []
     private var hover: (x: Float, y: Float, ns: UInt64)?
@@ -372,15 +375,26 @@ final class LiveInk: @unchecked Sendable {
         return viewsByRev[rev] ?? fallback
     }
 
-    /// The only input: one encoded frame and when it arrived (`monotonicNs()` clock).
-    func receive(_ bytes: Data, at ns: UInt64) {
+    /// One encoded frame read from the connection and when it arrived (`monotonicNs()` clock).
+    func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, datagram: false) }
+
+    /// One datagram of the second path, key included, from the datagram queue: no hop on the way.
+    func receive(datagram: Data, at ns: UInt64) { enqueue(datagram, ns, datagram: true) }
+
+    private func enqueue(_ bytes: Data, _ ns: UInt64, datagram: Bool) {
         lock.lock()
         lastReceiveNs = ns
-        inbox.append(Item(bytes: bytes, ns: ns, view: view))
+        inbox.append(Item(bytes: bytes, ns: ns, view: view, datagram: datagram))
         let schedule = !draining
         draining = true
         lock.unlock()
         if schedule { ingest.async { [self] in drain() } }
+    }
+
+    /// Frames the second path brought before the connection did, in the connection of `epoch` (for its disconnect line).
+    func datagramFrames(epoch: UInt32) -> Int {
+        lock.lock(); let current = epochValue, saved = datagramCounts[epoch]; lock.unlock()
+        return current == epoch ? Int(ink.datagramFrames()) : saved ?? 0
     }
 
     /// Simulated disconnect: previews, hover, reassembly and wet ink are cleared; the next epoch is adopted.
@@ -389,13 +403,16 @@ final class LiveInk: @unchecked Sendable {
     /// `onlyIfEpoch`: do nothing unless the engine is still in this epoch, decided on the ingest queue. A connection that ended must
     /// not clear what a newer connection (already welcomed, in a newer epoch) is drawing: the close and the new welcome race when
     /// the phone reconnects at once.
-    func reset(epoch: UInt32? = nil, wait: Bool = false, onlyIfEpoch: UInt32? = nil) {
+    /// `key`: the new connection's datagram key (0: it takes no datagrams).
+    func reset(epoch: UInt32? = nil, key: UInt64 = 0, wait: Bool = false, onlyIfEpoch: UInt32? = nil) {
         let work: @Sendable () -> Void = { [self] in
+            let leaving = ink.datagramFrames()
             lock.lock()
             if let only = onlyIfEpoch, epochValue != only { lock.unlock(); return }
+            datagramCounts[epochValue] = Int(leaving)
+            while datagramCounts.count > 8, let oldest = datagramCounts.keys.min() { datagramCounts[oldest] = nil }
             epochValue = epoch ?? epochValue &+ 1; let next = epochValue; removed.removeAll(); statsValue.resets += 1; lock.unlock()
-            _ = receiver.reset(epoch: next)
-            reassembler.reset()
+            _ = ink.reset(epoch: next, key: key)
             builders.removeAll(); order.removeAll(); hover = nil
             begunViews.removeAll(); begunOrder.removeAll()
             publish(times: [])
@@ -460,7 +477,7 @@ final class LiveInk: @unchecked Sendable {
             guard !dropped.isEmpty || !published.isEmpty else { return }
             lock.lock(); removed.append(contentsOf: dropped); if removed.count > 256 { removed.removeFirst(removed.count - 256) }; lock.unlock()
             for id in dropped { builders.removeValue(forKey: id); order.removeAll { $0 == id } }
-            for id in Set(dropped + published) { _ = try? receiver.commit(strokeId: id) }
+            for id in Set(dropped + published) { _ = ink.commit(strokeId: id) }
             publish(times: [])
         }
     }
@@ -494,7 +511,7 @@ final class LiveInk: @unchecked Sendable {
         ingest.async { [self] in
             if builders.removeValue(forKey: strokeId) != nil { order.removeAll { $0 == strokeId } }
             if outcome != .saved { commitSeen.remove(strokeId) }
-            _ = try? receiver.commit(strokeId: strokeId)
+            _ = ink.commit(strokeId: strokeId)
         }
     }
 
@@ -561,36 +578,23 @@ final class LiveInk: @unchecked Sendable {
         }
     }
 
+    /// One call into the core per frame or datagram; limits, the two paths' order, decoding and reassembly are all inside it.
     private func process(_ item: Item, dirty: inout [String], changed: inout Bool, visible: inout [UInt64]) {
         bump { $0.framesReceived += 1 }
-        let limit = Int(previewLimits().maxFrameBytes)
-        guard item.bytes.count <= limit, let kind = try? frameKind(bytes: item.bytes) else {
-            bump { $0.malformed += 1 }; notifyStatus(); return
-        }
         let ms = item.ns / 1_000_000
-        do {
-            switch kind {
-            case .preview:
-                apply(try receiver.accept(frame: item.bytes, nowMs: ms), item, &dirty, &changed, &visible)
-            case .strokeChunk:
-                do {
-                    if let commit = try reassembler.accept(frame: item.bytes, nowMs: ms) { laterAnswered = nil; handle(commit, item) }
-                } catch let error as CoreError {
-                    // Another stroke's transfer is open: this one is not lost, the phone is told to send it again (once, not per chunk).
-                    if case .ResourceLimit(_, let retryable) = error, retryable, let id = Self.chunkStrokeId(item.bytes) {
-                        if laterAnswered != id { laterAnswered = id; onCommitDropped?(id, "later") }
-                        bump { $0.commitsRefused += 1 }; notifyStatus()
-                    } else { throw error }
-                }
-            }
-        } catch {
-            bump { $0.malformed += 1 }; notifyStatus()
-        }
+        let events = item.datagram ? ink.acceptDatagram(datagram: item.bytes, nowMs: ms) : ink.acceptStream(frame: item.bytes, nowMs: ms)
+        apply(events, item, &dirty, &changed, &visible)
     }
 
-    private func apply(_ events: [PreviewEvent], _ item: Item, _ dirty: inout [String], _ changed: inout Bool, _ visible: inout [UInt64]) {
+    private func apply(_ events: [InkEvent], _ item: Item, _ dirty: inout [String], _ changed: inout Bool, _ visible: inout [UInt64]) {
         for event in events {
             switch event {
+            case .commitReady(let commit): laterAnswered = nil; handle(commit, item)
+            case .commitRefused(let id):
+                // Another stroke's transfer is open: this one is not lost, the phone is told to send it again (once, not per chunk).
+                if laterAnswered != id { laterAnswered = id; onCommitDropped?(id, "later") }
+                bump { $0.commitsRefused += 1 }; notifyStatus()
+            case .malformed: bump { $0.malformed += 1 }; notifyStatus()
             case .strokeStarted(let id, let noteId, _, let brush, let rev, let space):
                 if hover != nil { hover = nil; changed = true }
                 // The viewport the phone was told about as `rev` when it is still known, else the one at Begin.
@@ -632,24 +636,6 @@ final class LiveInk: @unchecked Sendable {
         }
     }
 
-    /// The stroke ID in a chunk frame's header (bytes 4 to 20, a ULID's 16 bytes), as its 26 characters; nil when the frame is too short.
-    static func chunkStrokeId(_ frame: Data) -> String? {
-        guard frame.count >= 20 else { return nil }
-        let bytes = Array(frame[frame.startIndex + 4 ..< frame.startIndex + 20])
-        let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
-        var value = UInt64(0), hi = UInt64(0)
-        for b in bytes[0..<8] { hi = hi << 8 | UInt64(b) }
-        for b in bytes[8..<16] { value = value << 8 | UInt64(b) }
-        // 128 bits as 26 groups of 5 bits, the first of 3.
-        var chars = [Character](repeating: "0", count: 26)
-        var lo = value, high = hi
-        for i in stride(from: 25, through: 0, by: -1) {
-            chars[i] = alphabet[Int(lo & 31)]
-            lo = (lo >> 5) | (high << 59); high >>= 5
-        }
-        return String(chars)
-    }
-
     /// A reassembled commit. The live target does not decide here: it decides only what is drawn as live ink. The coordinator judges the
     /// stroke against the library and answers the phone exactly once, whichever note is on screen.
     private func handle(_ commit: StrokeCommit, _ item: Item) {
@@ -668,7 +654,7 @@ final class LiveInk: @unchecked Sendable {
 
     private func runTick(_ ns: UInt64) {
         var changed = false
-        let events = receiver.tick(nowMs: ns / 1_000_000)
+        let events = ink.tick(nowMs: ns / 1_000_000)
         var dirty: [String] = [], visible: [UInt64] = []
         apply(events, Item(bytes: Data(), ns: ns, view: Viewport()), &dirty, &changed, &visible)
         if let h = hover, ns >= h.ns, ns - h.ns >= Self.hoverIdleNs { hover = nil; changed = true }

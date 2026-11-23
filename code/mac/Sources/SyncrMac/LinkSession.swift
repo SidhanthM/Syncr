@@ -99,10 +99,13 @@ final class LinkSession: @unchecked Sendable {
         var send: (Data) -> Void
         /// Flush what was sent, then close.
         var close: () -> Void
-        /// A preview or stroke-commit message (kind byte included) and its receive time.
+        /// A preview or stroke-commit message read from the connection (kind byte included) and its receive time.
         var liveReceive: (Data, UInt64) -> Void
-        /// A new connection starts: new epoch, nothing left over from before. Must have taken effect when it returns.
-        var liveReset: (UInt32) -> Void
+        /// A new connection starts: new epoch and datagram key, nothing left over from before. Must have taken effect when it returns.
+        var liveReset: (UInt32, UInt64) -> Void
+        /// A datagram of this connection's second path, key included, and its receive time. Called on the datagram queue: it goes
+        /// straight to the live ink inbox, which puts the two paths' frames in order.
+        var liveDatagram: (Data, UInt64) -> Void = { _, _ in }
         /// Runs a block on the session's executor (for replies from other threads).
         var run: (@escaping @Sendable () -> Void) -> Void
         /// Sends one file chunk and calls back when it has left, so control and preview messages queue behind at most one chunk.
@@ -217,7 +220,6 @@ final class LinkSession: @unchecked Sendable {
     private var outgoing: Outgoing?
     private var exporting = false
     private var chunkInFlight = false
-    private var race = PreviewRace()
     private var pictureInFlight = false
     private var pictureWaiting: Data?
     private var nextXfer: Int64 = 1
@@ -246,10 +248,7 @@ final class LinkSession: @unchecked Sendable {
         guard phase != .closed else { return }
         lastInboundNs = ns; nowNs = ns
         switch frame {
-        case .preview(let bytes):
-            guard phase == .ready else { log("live frame before welcome"); shutdown(bye: nil); return }
-            for frame in race.stream(bytes) { io.liveReceive(frame, ns) }
-        case .strokeCommit(let bytes):
+        case .preview(let bytes), .strokeCommit(let bytes):
             guard phase == .ready else { log("live frame before welcome"); shutdown(bye: nil); return }
             io.liveReceive(bytes, ns)
         case .fileChunk(let xfer, let index, let data):
@@ -352,8 +351,7 @@ final class LinkSession: @unchecked Sendable {
 
     private func welcome(at ns: UInt64) {
         phase = .ready
-        io.liveReset(config.epoch)
-        race = PreviewRace()
+        io.liveReset(config.epoch, config.udpKey)
         send(.welcome(v: Int32(min(peerVersion, LinkLimits.version)), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
         nextPingNs = ns
@@ -733,15 +731,9 @@ final class LinkSession: @unchecked Sendable {
 
     // MARK: The pad's second path and its pictures
 
-    /// A datagram for this connection, without its key. Frames the connection has not delivered yet are drawn now;
-    /// the connection's own copies are then skipped. Anything malformed is ignored: the connection still has it all.
-    func receiveDatagram(_ payload: Data, at ns: UInt64) {
-        guard phase == .ready, let parsed = PreviewRace.parse(payload) else { return }
-        for frame in race.datagram(first: parsed.first, frames: parsed.frames) where frame.first == 0x50 { io.liveReceive(frame, ns) }
-    }
-
-    /// Frames the datagrams brought before the connection did, for the latency log.
-    var datagramFrames: Int { race.fromDatagrams }
+    /// A datagram routed to this connection by its key. Safe from the datagram queue: it touches no session state and hands the
+    /// datagram on as it is; the live ink engine checks the key and puts the frames of both paths in order.
+    func receiveDatagram(_ datagram: Data, at ns: UInt64) { io.liveDatagram(datagram, ns) }
 
     /// A framed picture (`PadPicture.framed`). One travels at a time; a newer one replaces one still waiting.
     func sendPicture(_ framed: Data) {

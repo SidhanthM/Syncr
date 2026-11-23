@@ -74,9 +74,11 @@ import SyncrCore
               "strokes without a look or feel keep the Mac's historical style")
     // Phone to Mac: the stroke's wire form carries the look.
     let commit = StrokeCommit(noteId: request.noteId, sheetId: request.firstSheetId, strokeId: newId(), brush: stored, space: .canvas, samples: samples)
-    let reassembler = StrokeReassembler()
+    let ink = InkIn(epoch: 1)
     var arrived: StrokeCommit?
-    for frame in try encodeStrokeCommit(commit: commit) { arrived = try reassembler.accept(frame: frame, nowMs: 1) ?? arrived }
+    for frame in try encodeStrokeCommit(commit: commit) {
+        for case .commitReady(let c) in ink.acceptStream(frame: frame, nowMs: 1) { arrived = c }
+    }
     try check(arrived?.brush == stored, "the commit wire carries look, ink and feel")
     print("Ink checks: OK (oklch vectors, theme rule, custom ink colour, strokes keep their look)")
 }

@@ -29,7 +29,7 @@ Contracts: `tasks/contracts/offline-api.md`, `canvas-amendment.md`, `mac-api.md`
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `mesh.rs` | Deterministic stroke tessellation |
-| `preview.rs` | Live-preview frame codec, `PreviewReceiver` state machine, `PreviewSendQueue` (no I/O; `mac-api.md` §3a) |
+| `preview.rs` | Live-preview frame codec and the receiver state machine (no I/O; `mac-api.md` §3a) |
 | `commit.rs` | Durable stroke-commit chunking, CRC-32, `StrokeReassembler` |
 | `ink_out.rs` | The phone's live ink: `InkStroke` (a stroke given once, its samples collected for the commit) and `InkOut` (frames encoded once, popped ready for the socket and the second path, numbered from `welcome`) |
 | `ink_in.rs` | The Mac's live ink: `InkIn` (stream frames and datagrams in, the two paths' ordering, receiver and reassembler, events out) |

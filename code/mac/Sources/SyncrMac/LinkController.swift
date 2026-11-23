@@ -349,7 +349,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             let io = LinkSession.IO(
                 send: { connection.send($0) }, close: { connection.close() },
                 liveReceive: { engine.receive($0, at: $1) },
-                liveReset: { engine.reset(epoch: $0, wait: true) },
+                liveReset: { engine.reset(epoch: $0, key: $1, wait: true) },
+                liveDatagram: { engine.receive(datagram: $0, at: $1) },
                 run: { block in connection.queue.async(execute: block) },
                 sendBulk: { connection.sendBulk($0, done: $1) },
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
@@ -503,7 +504,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         hideCode(session)
         guard wasRegistered else { return }
         log("link: disconnected phone=\"\(session.phoneName)\"")
-        log("link: second-path frames=\(session.datagramFrames)")
+        log("link: second-path frames=\(live.engine.datagramFrames(epoch: session.config.epoch))")
         logLatency("session end")
         if registry.isEmpty { endMirror(closing: session.config.epoch) }
         onStatus?()

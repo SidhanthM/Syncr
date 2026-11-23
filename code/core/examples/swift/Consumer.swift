@@ -154,23 +154,28 @@ func strokeMesh() throws {
 
 func previewStream() throws {
     let noteId = newId(), sheetId = newId(), strokeId = newId()
-    func frame(_ seq: UInt32, _ body: PreviewBody, stroke: String? = nil, hover: Bool = false) -> PreviewFrame {
-        PreviewFrame(epoch: 1, noteId: noteId, sheetId: sheetId, strokeId: hover ? nil : (stroke ?? strokeId),
-                     sequence: seq, sentMs: 5000 + UInt64(seq), body: body)
-    }
     let brush = Brush(family: .pen, size: .medium, colour: .ink)
     let channels = SampleChannels(x: [1, 2], y: [3, 4], pressure: [0.5, 0.6], elapsedMs: [0, 8], tilt: nil, orientation: nil)
-    let queue = PreviewSendQueue()
-    try queue.pushPreview(frame: frame(9, .hover(x: 5, y: 6), hover: true))
-    try queue.pushPreview(frame: frame(0, .begin(brush: brush, viewportRevision: 1, space: .canvas)))
-    try queue.pushPreview(frame: frame(1, .samples(firstIndex: 0, channels: channels)))
-    try queue.pushPreview(frame: frame(2, .end(totalSamples: 2)))
-    let receiver = PreviewReceiver(epoch: 1)
-    var events: [PreviewEvent] = []
-    while let bytes = queue.pop() {
-        try check(try frameKind(bytes: bytes) == .preview && bytes.count <= Int(previewLimits().maxFrameBytes), "frame kind and size")
-        try check(try decodePreviewFrame(bytes: bytes) == decodePreviewFrame(bytes: encodePreviewFrame(frame: decodePreviewFrame(bytes: bytes))), "frame round trip")
-        events += try receiver.accept(frame: bytes, nowMs: 100)
+    // The phone: the stroke is given once, a batch goes in packed, frames come out ready for the socket.
+    let stroke = InkStroke(noteId: noteId, sheetId: sheetId, strokeId: strokeId, brush: brush, space: .canvas, revision: 1, epoch: 1,
+                           hasTilt: false, hasOrientation: false)
+    var batch: [UInt8] = [0, 0, 0, 0, 2, 0, 0]
+    func le(_ v: UInt32) { batch += [UInt8(v & 255), UInt8(v >> 8 & 255), UInt8(v >> 16 & 255), UInt8(v >> 24 & 255)] }
+    for v in channels.x + channels.y + channels.pressure { le(v.bitPattern) }
+    for v in channels.elapsedMs { le(v) }
+    let out = InkOut()
+    try check(out.hover(epoch: 1, noteId: noteId, sheetId: sheetId, sequence: 9, x: 5, y: 6, sentMs: 5009), "hover queued")
+    try check(out.begin(stroke: stroke, sequence: 0, sentMs: 5000), "begin queued")
+    try check(out.samples(stroke: stroke, batch: Data(batch), sequence: 1, sentMs: 5001, preview: true, collect: true), "samples queued")
+    try check(out.end(stroke: stroke, sequence: 2, total: 2, sentMs: 5002), "end queued")
+    // The Mac: one call per frame.
+    let ink = InkIn(epoch: 1)
+    var events: [InkEvent] = []
+    while let sent = out.pop() {
+        let message = sent.bytes.subdata(in: 4..<Int(sent.streamLen))
+        try check(sent.datagramLen == 0 && message.first == 0x50, "a preview frame with its length in front")
+        try check(try decodePreviewFrame(bytes: message) == decodePreviewFrame(bytes: encodePreviewFrame(frame: decodePreviewFrame(bytes: message))), "frame round trip")
+        events += ink.acceptStream(frame: message, nowMs: 100)
     }
     try check(events.count == 4, "four events")
     guard case .hoverMoved = events[0], case .strokeStarted = events[1],
@@ -178,17 +183,14 @@ func previewStream() throws {
         throw SmokeFailure(description: "unexpected preview events \(events)")
     }
     try check(got == channels, "samples survive")
-    try check(try receiver.commit(strokeId: strokeId) == [.dropped(strokeId: strokeId, reason: .committed)], "commit drops the preview")
-    try check(receiver.tick(nowMs: 10_000).isEmpty, "nothing left to expire")
-    do {
-        _ = try receiver.accept(frame: Data([1, 2, 3]), nowMs: 0)
-        throw SmokeFailure(description: "garbage accepted")
-    } catch CoreError.InvalidInput {}
-    let commit = StrokeCommit(noteId: noteId, sheetId: sheetId, strokeId: strokeId, brush: brush,
-                              space: .viewRelative, samples: try encodeSamples(channels: channels))
+    try check(ink.commit(strokeId: strokeId) == [.dropped(strokeId: strokeId, reason: .committed)], "commit drops the preview")
+    try check(ink.tick(nowMs: 10_000).isEmpty, "nothing left to expire")
+    try check(ink.acceptStream(frame: Data([1, 2, 3]), nowMs: 0) == [.malformed], "garbage is malformed")
+    guard let commit = try stroke.finish().commit else { throw SmokeFailure(description: "no commit") }
+    try check(commit.samples == (try encodeSamples(channels: channels)), "the collected stroke")
     let chunks = try encodeStrokeCommit(commit: commit)
-    try check(chunks.count == 1 && (try frameKind(bytes: chunks[0])) == .strokeChunk, "one chunk")
-    try check(try StrokeReassembler().accept(frame: chunks[0], nowMs: 0) == commit, "stroke reassembles")
+    try check(chunks.count == 1 && chunks[0].first == 0x43, "one chunk")
+    try check(ink.acceptStream(frame: chunks[0], nowMs: 0) == [.commitReady(commit: commit)], "stroke reassembles")
 }
 
 func typedText() throws {
