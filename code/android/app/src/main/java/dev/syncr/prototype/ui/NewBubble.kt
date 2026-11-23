@@ -1,6 +1,7 @@
 package dev.syncr.prototype.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -65,7 +66,7 @@ internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolea
             val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w, minHeight = disc, maxHeight = disc))
             layout(w, disc) { p.place(0, 0) }
         }
-        .floatingSurface(Radius.pill)
+        .floatingSurface(Radius.pill).border(2.dp, c.accent, Radius.pill)
         .onGloballyPositioned { c0 -> centre = c0.localToWindow(Offset(c0.size.width - c0.size.height / 2f, c0.size.height / 2f)); onCentre(centre) }) {
         if (showing) Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
             BubbleItem(0, progress, "New note", "Note", PenArtData.NOTE, enabled) { onOpen(false); onNote(centre) }

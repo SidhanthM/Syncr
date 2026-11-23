@@ -78,37 +78,34 @@ internal val CARD_MIN_WIDTH = 150.dp
  */
 @Composable
 internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, enabled: Boolean, ready: Boolean, contentPadding: PaddingValues,
-    home: HomeState, tile: TileActions, centres: TileCentres, calls: HomeCallbacks, list: Boolean = false) {
+    home: HomeState, tile: TileActions, centres: TileCentres, calls: HomeCallbacks, results: List<NoteSummary>,
+    kind: HomeKind, sort: HomeSort, onKind: (HomeKind) -> Unit, onSort: (HomeSort) -> Unit, list: Boolean = false) {
     val c = Syncr.colors
     val query by home.query
     val focusManager = LocalFocusManager.current
-    val shown = remember(state.notes, filter) { state.notes.filter { filter.accepts(it.notebook, it.archived) } }
+    val shown = remember(state.notes, filter, kind, sort) {
+        HomeView.apply(state.notes.filter { filter.accepts(it.notebook, it.archived) }, kind, sort, { it.kind == NoteKind.CANVAS }, { it.title },
+            { it.modifiedAtMs }, { it.createdAtMs })
+    }
     val showNotebook = filter == LibraryFilter.All || filter == LibraryFilter.Archived
-    val results = remember(state.notes, query) { HomeFind.filter(state.notes, query, { it.title }, { it.modifiedAtMs }) }
     val finding = query.isNotBlank()
     val started = ready && state.notes.isNotEmpty()
     if (started) remember { HomeEntrance.startOnce() }
     val first = androidx.compose.runtime.key(started) { tileEntrance(0) }
-    val flat = filter == LibraryFilter.Archived
-    val feature = if (!finding && !flat && filter != LibraryFilter.Deleted && shown.size >= 3) shown.maxByOrNull { it.modifiedAtMs } else null
+    val flat = filter == LibraryFilter.Archived || sort == HomeSort.TITLE
+    val feature = if (!finding && !flat && sort == HomeSort.RECENT && filter != LibraryFilter.Deleted && shown.size >= 3) shown.maxByOrNull { it.modifiedAtMs } else null
     val shelves = remember(shown, feature, now) {
-        Shelves.group(shown.filter { it !== feature }, { it.modifiedAtMs }, now)
+        Shelves.group(shown.filter { it !== feature }, { if (sort == HomeSort.CREATED) it.createdAtMs else it.modifiedAtMs }, now)
     }
     val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
 
     LazyVerticalGrid(GridCells.Adaptive(CARD_MIN_WIDTH), Modifier.fillMaxSize(), state = home.grid, contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-        item(key = "find", span = full) {
-            FindLine(query, { home.query.value = it }, onGo = {
-                when (val go = HomeFind.go(results.size, query)) {
-                    is HomeFind.Go.Open -> tile.onOpen(results[go.index].id, androidx.compose.ui.geometry.Offset.Zero)
-                    is HomeFind.Go.CreateNote -> calls.onCreateNote(go.title)
-                    HomeFind.Go.Nothing -> focusManager.clearFocus()
-                }
-            }, home.focus, first.progress, calls.onFindFocus)
-        }
-        if (!finding) item(key = "filters", span = full) {
-            FilterRow(state.notebooks, filter, enabled, first.progress, calls.onFilter, calls.onNewNotebook, calls.onRenameNotebook, calls.onDeleteNotebook)
+        if (!finding) item(key = "kinds", span = full) {
+            KindRow(kind, sort, folder = when (filter) {
+                LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"; LibraryFilter.Deleted -> "Recently deleted"
+                is LibraryFilter.Notebook -> filter.name
+            }, enabled, first.progress, onKind, onSort)
         }
         var index = 1
         when {
@@ -137,10 +134,10 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                 EmptyState(icon, title, hint, art = if (state.notes.isEmpty() && filter == LibraryFilter.All) EmptyArtData.library else EmptyArtData.notebook)
             }
             flat -> {
-                if (list) items(shown.sortedByDescending { it.modifiedAtMs }, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
+                if (list) items(shown, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
                     DocRow(note, state.thumbnails[note.id], showNotebook, now, enabled, tile, centres)
                 } else {
-                    val sorted = shown.sortedByDescending { it.modifiedAtMs }
+                    val sorted = shown
                     val start = index
                     index += sorted.size
                     items(sorted.size, key = { sorted[it].id }) { i ->

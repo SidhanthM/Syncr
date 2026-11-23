@@ -99,13 +99,15 @@ private val SheetRadius = 12.dp
  * page, breaking into grain over its outer 14 %). [aspect] 4:5 in a grid, 16:10 for the Continue card.
  */
 @Composable
-internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: TileEntrance, modifier: Modifier = Modifier, aspect: Float = CARD_ASPECT) {
+internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: TileEntrance, modifier: Modifier = Modifier, aspect: Float = CARD_ASPECT,
+    pressable: Boolean = false) {
     val c = Syncr.colors
     val canvas = note.kind == NoteKind.CANVAS
     val image = rememberThumbnail(note.id, thumbnail, c.dark, canvas)
     val seed = remember(note.id) { Strands.seedOf(note.id) }
     val outline = c.ink.copy(alpha = if (c.dark) 0.55f else 0.7f)
     val frame = modifier.fillMaxWidth().aspectRatio(aspect)
+        .pressGrain(if (canvas) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius), enabled = pressable)
     if (canvas) {
         val framed = if (entrance.playing) frame.dissolve(Front.Writing) { entrance.progress() } else frame
         Box(framed) {
@@ -151,7 +153,7 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Boo
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     val press = remember { MutableInteractionSource() }
     Box(modifier) {
-        Column(Modifier.pressGrain(Radius.s, enabled = enabled)
+        Column(Modifier
             .onGloballyPositioned { centres.put(note.id, it) }
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
                 onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
@@ -166,7 +168,7 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Boo
                     add(CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
                 }
             }) {
-            DocPicture(note, thumbnail, entrance)
+            DocPicture(note, thumbnail, entrance, pressable = enabled)
             Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = Space.m, start = Space.xs, end = Space.xs))
             Text((if (showNotebook) "$stamp · $notebook" else stamp).uppercase(), style = Syncr.type.meta, color = c.muted,
@@ -202,7 +204,7 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
     val press = remember { MutableInteractionSource() }
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     Box(modifier) {
-        Column(Modifier.pressGrain(Radius.s, enabled = enabled)
+        Column(Modifier
             .onGloballyPositioned { centres.put(note.id, it) }
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
                 onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
@@ -211,7 +213,7 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
                 if (enabled) customActions = listOf(CustomAccessibilityAction("Rename") { actions.onRename(note); true },
                     CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
             }) {
-            DocPicture(note, thumbnail, entrance, aspect = 1.6f)
+            DocPicture(note, thumbnail, entrance, aspect = 1.6f, pressable = enabled)
             Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = Space.m, start = Space.xs, end = Space.xs))
             Text("Edited ${HomeTime.ago(note.modifiedAtMs, now)} · $notebook", style = Syncr.type.caption, color = c.muted,
@@ -236,7 +238,7 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
     val press = remember { MutableInteractionSource() }
     val still = remember { TileEntrance({ 1f }, false) }
     Box(modifier) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).pressGrain(Radius.s, enabled = enabled)
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .onGloballyPositioned { centres.put(note.id, it) }
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
                 onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
@@ -247,7 +249,7 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
                     CustomAccessibilityAction(if (note.archived) "Unarchive" else "Archive") { actions.onArchive(note); true },
                     CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
             }.padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            DocPicture(note, thumbnail, still, Modifier.width(38.dp))
+            DocPicture(note, thumbnail, still, Modifier.width(38.dp), pressable = enabled)
             Column(Modifier.weight(1f).padding(start = Space.m)) {
                 Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text((if (showNotebook) "$stamp · $notebook" else stamp).uppercase(), style = Syncr.type.meta, color = c.muted, maxLines = 1,

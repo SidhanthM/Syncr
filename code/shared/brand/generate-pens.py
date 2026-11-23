@@ -225,11 +225,9 @@ def more_glyphs(E, line, cubic, arc, spline, dashes):
     def chevron(tip, a, b, **k):
         return [L(a, tip, over=(0.1, 0.7), **k), L(tip, b, over=(0.1, 0.7), **k)]
     g = {}
-    ticks = []
-    for i in range(8):
-        a = math.radians(i * 45 + 22.5)
-        ticks.append(L((12 + 7.9 * math.cos(a), 12 + 7.9 * math.sin(a)), (12 + 10.7 * math.cos(a), 12 + 10.7 * math.sin(a)), n=3, over=(0.0, 0.3)))
-    g["settings"] = flat(ring(12, 12, 5.3), ring(12, 12, 2.1, n=2, w=(0.28, 0.5)), *ticks)
+    # settings: three short sliders, each with one ring knob at a different place
+    g["settings"] = flat(L((3.5, 5.5), (20.5, 5.5)), L((3.5, 12), (20.5, 12)), L((3.5, 18.5), (20.5, 18.5)),
+                         ring(15.5, 5.5, 2.3, n=3), ring(8, 12, 2.3, n=3), ring(13, 18.5, 2.3, n=3))
     g["tablet"] = flat(*box(3.5, 5.5, 20.5, 18.5), L((9.5, 16), (14.5, 16), n=2, over=(0.0, 0.4)))
     nib = lambda pts: [(9.2 + x * 0.76, 13.2 + y * 0.76) for x, y in pts]
     g["nibplus"] = flat(
@@ -264,13 +262,14 @@ def more_glyphs(E, line, cubic, arc, spline, dashes):
     g["style"] = flat(ring(12, 15, 5.2), L((12, 3.2), (7.3, 12.7), n=3, over=(0.0, 0.5)), L((12, 3.2), (16.7, 12.7), n=3, over=(0.0, 0.5)))
     g["paste"] = flat(*box(5, 5.5, 19, 21), L((9, 3), (15, 3)), L((9, 3), (9, 7.4), n=2, over=(0.0, 0.3)), L((15, 3), (15, 7.4), n=2, over=(0.0, 0.3)),
                       L((8.5, 12), (15.5, 12), n=2), L((8.5, 16.2), (13, 16.2), n=2))
+    g["sidebar"] = flat(*box(3.5, 4.5, 20.5, 19.5), L((9.5, 4.5), (9.5, 19.5)), L((5.5, 9), (7.5, 9), n=2), L((5.5, 12), (7.5, 12), n=2))
     return g
 
 
 ORDER = ["fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"]
 ACTIONS = ["undo", "redo", "fit", "more", "grip"]
 HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
-        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste"]
+        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar"]
 GLYPHS = ORDER + ACTIONS + HOME
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}

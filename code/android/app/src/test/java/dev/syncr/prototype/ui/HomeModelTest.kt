@@ -88,4 +88,16 @@ class HomeModelTest {
         assertEquals("Nov 17", HomeTime.stamp(ms(2026, 11, 17, 14, 5), now, zone))
         assertEquals("Mar 9, 2025", HomeTime.stamp(ms(2025, 3, 9, 14, 5), now, zone))
     }
+
+    private data class D(val t: String, val canvas: Boolean, val mod: Long, val made: Long)
+    private val docs = listOf(D("b", false, 5, 1), D("A", true, 9, 2), D("c", false, 7, 9))
+    private fun view(k: HomeKind, s: HomeSort) = HomeView.apply(docs, k, s, { it.canvas }, { it.t }, { it.mod }, { it.made }).map { it.t }
+
+    @Test fun kindAndSortChooseAndOrder() {
+        assertEquals(listOf("A", "c", "b"), view(HomeKind.ALL, HomeSort.RECENT))
+        assertEquals(listOf("c", "b"), view(HomeKind.NOTES, HomeSort.RECENT))
+        assertEquals(listOf("A"), view(HomeKind.CANVASES, HomeSort.TITLE))
+        assertEquals(listOf("A", "b", "c"), view(HomeKind.ALL, HomeSort.TITLE))
+        assertEquals(listOf("c", "A", "b"), view(HomeKind.ALL, HomeSort.CREATED))
+    }
 }

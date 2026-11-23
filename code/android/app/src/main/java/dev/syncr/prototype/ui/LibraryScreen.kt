@@ -23,6 +23,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import dev.syncr.prototype.stipple.Front
 import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,6 +122,20 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val app by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
     val list = app.homeList
+    val query by home.query
+    val results = remember(state.notes, query) { HomeFind.filter(state.notes, query, { it.title }, { it.modifiedAtMs }) }
+    val sidebarOpen = app.homeSidebar
+    var sidebarPresent by remember { mutableStateOf(sidebarOpen) }
+    val sidebar = remember { androidx.compose.animation.core.Animatable(if (sidebarOpen) 1f else 0f) }
+    val reduced = Syncr.reducedMotion
+    androidx.compose.runtime.LaunchedEffect(sidebarOpen, reduced) {
+        if (sidebarOpen) sidebarPresent = true
+        val target = if (sidebarOpen) 1f else 0f
+        if (reduced) sidebar.snapTo(target) else sidebar.animateTo(target, Motion.grain())
+        if (!sidebarOpen) sidebarPresent = false
+    }
+    val setSidebar = { open: Boolean -> AppPreferencesStore.update(context) { it.copy(homeSidebar = open) } }
+    val first = tileEntrance(0)
     val enabled = !state.busy && !state.unsaved && state.libraryTask == null
     var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
     var overlayHeight by remember { mutableIntStateOf(0) }
@@ -153,9 +171,10 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             onRestore = actions.onRestoreNote, onPurge = { dialog = LibraryDialog.Purge(it) }, onFindFocus = { findFocused = it })
     }
     // Back, in order: the New menu, then the typed text, then the line itself.
-    BackHandler(enabled = bubbleOpen || home.query.value.isNotEmpty() || findFocused) {
+    BackHandler(enabled = bubbleOpen || sidebarOpen || home.query.value.isNotEmpty() || findFocused) {
         when {
             bubbleOpen -> bubbleOpen = false
+            sidebarOpen -> setSidebar(false)
             home.query.value.isNotEmpty() -> home.query.value = ""
             else -> focusManager.clearFocus()
         }
@@ -164,8 +183,24 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     Box(Modifier.fillMaxSize().background(c.desk)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             HomeTopBand(tabletEnabled = !state.busy, onPointer = actions.onPointer, onSettings = actions.onSettings)
-            Box(Modifier.weight(1f).pinchToSwitch { toList -> AppPreferencesStore.update(context) { it.copy(homeList = toList) } }) {
-                HomeContent(state, filter, now, enabled, ready, content, home, tile, centres, calls, list)
+            FindLine(query, { home.query.value = it }, onGo = {
+                when (val go = HomeFind.go(results.size, query)) {
+                    is HomeFind.Go.Open -> tile.onOpen(results[go.index].id, Offset.Zero)
+                    is HomeFind.Go.CreateNote -> calls.onCreateNote(go.title)
+                    HomeFind.Go.Nothing -> focusManager.clearFocus()
+                }
+            }, home.focus, first.progress, { findFocused = it }, sidebarOpen) { setSidebar(!sidebarOpen) }
+            Row(Modifier.weight(1f)) {
+                // The folders sit beside the documents, never over them: no scrim, nothing modal, the documents reflow.
+                if (sidebarPresent) Box(Modifier.width(SidebarWidth).fillMaxHeight().dissolve(Front.From(0f, 0.3f)) { sidebar.value }) {
+                    HomeSidebar(state.notebooks, filter, enabled, actions.onFilter, { dialog = LibraryDialog.NewNotebook },
+                        { dialog = LibraryDialog.RenameNotebook(it) }, { dialog = LibraryDialog.DeleteNotebook(it) })
+                }
+                Box(Modifier.weight(1f).pinchToSwitch { toList -> AppPreferencesStore.update(context) { it.copy(homeList = toList) } }) {
+                    HomeContent(state, filter, now, enabled, ready, content, home, tile, centres, calls, results,
+                        app.homeKind, app.homeSort, { k -> AppPreferencesStore.update(context) { it.copy(homeKind = k) } },
+                        { s -> AppPreferencesStore.update(context) { it.copy(homeSort = s) } }, list)
+                }
             }
         }
         if (bubbleOpen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { bubbleOpen = false } })
@@ -249,6 +284,8 @@ private fun UndoDeleteBar(noteId: String?, enabled: Boolean, onUndo: () -> Unit,
         }
     }
 }
+
+private val SidebarWidth = 168.dp
 
 /**
  * A pinch on the page switches between Cards and List (flow-v1 H.11): pinching in goes to List, pinching out to Cards. It only

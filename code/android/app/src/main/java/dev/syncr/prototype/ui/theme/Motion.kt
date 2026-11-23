@@ -135,7 +135,7 @@ object Motion {
     const val STAGGER_LAST_START_MS = ENTRANCE_CAP_MS - WRITTEN_IN_MS
     /** The grain under a finger: spreads over [PRESS_MS], reaches [PRESS_DENSITY] of the cells, and is gone [PRESS_MS] after release. */
     const val PRESS_MS = QUICK_MS
-    const val PRESS_DENSITY = 0.14
+    const val PRESS_DENSITY = 0.04
     /** A touch that turns into a scroll before this has not pressed anything: no grain yet. */
     const val PRESS_HOLD_MS = 40L
     /** Where the item of a first entrance starts, in milliseconds after the screen: [index] in reading order. */

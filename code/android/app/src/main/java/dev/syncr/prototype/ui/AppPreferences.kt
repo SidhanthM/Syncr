@@ -30,6 +30,10 @@ data class AppPreferences(
     val leftHanded: Boolean = false,
     /** The home page shows documents as a list of rows rather than cards (flow-v1 H.11). */
     val homeList: Boolean = false,
+    /** The folders panel on the home page is open (flow-v1 R1.2), and the kind filter and sort under the find line. */
+    val homeSidebar: Boolean = false,
+    val homeKind: HomeKind = HomeKind.ALL,
+    val homeSort: HomeSort = HomeSort.RECENT,
     val bubbleX: Float = Float.NaN,
     val bubbleY: Float = Float.NaN,
 )
@@ -87,6 +91,9 @@ object AppPreferencesStore {
             palmDelay = PalmDelay.entries.firstOrNull { it.name == values.string("pen-palm-delay") } ?: d.palmDelay,
             leftHanded = values.boolean("bubble-left-handed", d.leftHanded),
             homeList = values.boolean("home-list", d.homeList),
+            homeSidebar = values.boolean("home-sidebar", d.homeSidebar),
+            homeKind = HomeKind.entries.firstOrNull { it.name == values.string("home-kind") } ?: d.homeKind,
+            homeSort = HomeSort.entries.firstOrNull { it.name == values.string("home-sort") } ?: d.homeSort,
             bubbleX = values.float(BUBBLE_X, Float.NaN).fraction(),
             bubbleY = values.float(BUBBLE_Y, Float.NaN).fraction(),
         )
@@ -100,6 +107,9 @@ object AppPreferencesStore {
         out.putString("pen-palm-delay", p.palmDelay.name)
         out.putBoolean("bubble-left-handed", p.leftHanded)
         out.putBoolean("home-list", p.homeList)
+        out.putBoolean("home-sidebar", p.homeSidebar)
+        out.putString("home-kind", p.homeKind.name)
+        out.putString("home-sort", p.homeSort.name)
         val x = p.bubbleX.fraction(); val y = p.bubbleY.fraction()
         if (x.isNaN() || y.isNaN()) { out.remove(BUBBLE_X); out.remove(BUBBLE_Y) }
         else { out.putFloat(BUBBLE_X, x); out.putFloat(BUBBLE_Y, y) }

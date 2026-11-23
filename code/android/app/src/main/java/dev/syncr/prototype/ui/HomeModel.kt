@@ -63,6 +63,23 @@ object Shelves {
     }
 }
 
+/** The kind filter under the find line, and how the page orders what it shows (flow-v1 R1.3). Both are remembered. */
+enum class HomeKind(val label: String) { ALL("All"), NOTES("Notes"), CANVASES("Canvases") }
+enum class HomeSort(val label: String) { RECENT("Recent"), TITLE("Title"), CREATED("Created") }
+
+object HomeView {
+    /** [items] of the chosen kind, in the chosen order (Recent and Created newest first, Title A to Z ignoring case). */
+    fun <T> apply(items: List<T>, kind: HomeKind, sort: HomeSort, isCanvas: (T) -> Boolean, title: (T) -> String,
+        modifiedMs: (T) -> Long, createdMs: (T) -> Long): List<T> {
+        val of = when (kind) { HomeKind.ALL -> items; HomeKind.NOTES -> items.filter { !isCanvas(it) }; HomeKind.CANVASES -> items.filter(isCanvas) }
+        return when (sort) {
+            HomeSort.RECENT -> of.sortedByDescending(modifiedMs)
+            HomeSort.CREATED -> of.sortedByDescending(createdMs)
+            HomeSort.TITLE -> of.sortedBy { title(it).lowercase() }
+        }
+    }
+}
+
 object HomeFind {
     /** Titles longest to keep when a document is made from what was typed (the same cap F gives file names). */
     const val TITLE_MAX = 80

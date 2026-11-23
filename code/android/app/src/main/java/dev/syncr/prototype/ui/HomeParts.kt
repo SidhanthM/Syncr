@@ -2,6 +2,7 @@ package dev.syncr.prototype.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -100,13 +103,15 @@ internal fun HomeTopBand(tabletEnabled: Boolean, onPointer: () -> Unit, onSettin
  */
 @Composable
 internal fun FindLine(query: String, onQuery: (String) -> Unit, onGo: () -> Unit, focus: FocusRequester, entrance: () -> Float,
-    onFocus: (Boolean) -> Unit) {
+    onFocus: (Boolean) -> Unit, sidebarOpen: Boolean, onSidebar: () -> Unit) {
     val c = Syncr.colors
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.page)) {
+    Column(Modifier.fillMaxWidth().padding(start = Space.s, end = Space.page)) {
         Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
+            GlyphButton(PenArtData.SIDEBAR, if (sidebarOpen) "Hide folders" else "Show folders", onSidebar, glyphSize = 24.dp,
+                tint = if (sidebarOpen) c.ink else c.muted)
             InkGlyph(PenArtData.SEARCH, if (focused) c.ink else c.muted, size = 24.dp)
-            Box(Modifier.weight(1f).padding(start = Space.m), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).padding(start = Space.s), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text("Find or start a note", style = Syncr.type.body, color = c.muted, maxLines = 1)
                 BasicTextField(query, onQuery, Modifier.fillMaxWidth().focusRequester(focus)
                     .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
@@ -121,31 +126,79 @@ internal fun FindLine(query: String, onQuery: (String) -> Unit, onGo: () -> Unit
 }
 
 /**
- * The filter row: words, not pills. All, Inbox, each notebook, +, then Archived and Recently deleted in the quiet colour.
- * The current word has a written underline; choosing another writes a new one there and the old one leaves as grain.
- * Long-press a notebook: Rename, Delete.
+ * The row under the find line (flow-v1 R1.3): the kind filter as words with the written underline, and at the right end the
+ * sort word, which opens a small menu. The folder's name shows small above the row when it is not All.
  */
 @Composable
-internal fun FilterRow(notebooks: List<NotebookSummary>, filter: LibraryFilter, enabled: Boolean, entrance: () -> Float,
-    onFilter: (LibraryFilter) -> Unit, onNewNotebook: () -> Unit, onRenameNotebook: (String) -> Unit, onDeleteNotebook: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.page - Space.s),
-        verticalAlignment = Alignment.CenterVertically) {
-        FilterWord("All", filter == LibraryFilter.All, entrance = entrance) { onFilter(LibraryFilter.All) }
-        FilterWord("Inbox", filter == LibraryFilter.Inbox, entrance = entrance) { onFilter(LibraryFilter.Inbox) }
+internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: Boolean, entrance: () -> Float,
+    onKind: (HomeKind) -> Unit, onSort: (HomeSort) -> Unit) {
+    val c = Syncr.colors
+    Column(Modifier.fillMaxWidth()) {
+        if (folder != null) Text("In $folder", style = Syncr.type.meta, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = Space.xs))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HomeKind.entries.forEach { k -> FilterWord(k.label, kind == k, entrance = entrance) { onKind(k) } }
+            Box(Modifier.weight(1f))
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                FilterWord(sort.label, false, quiet = true, description = "Sort: ${sort.label}. Opens a menu", enabled = enabled, entrance = entrance) { menu = true }
+                SyncrMenu(menu, { menu = false }) {
+                    HomeSort.entries.forEach { s ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).clickable(role = Role.Button) { menu = false; onSort(s) }
+                            .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                            Box(Modifier.size(22.dp)) { if (s == sort) PenAction(PenArtData.CHECK, c.ink, size = 22.dp) }
+                            Text(s.label, style = Syncr.type.body, color = c.ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One row of the folders panel: the folder's name, a quiet fill when it is the current place; long-press for [onLongClick]. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SideRow(text: String, selected: Boolean, quiet: Boolean = false, enabled: Boolean = true, description: String? = null,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val c = Syncr.colors
+    val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.85f) }
+    val press = remember { MutableInteractionSource() }
+    Box(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).background(if (selected) c.selectedFill else Color.Transparent, Radius.s)
+        .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onLongClickLabel = if (onLongClick != null) "Rename or delete" else null,
+            onLongClick = onLongClick, onClick = onClick)
+        .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected }
+        .padding(horizontal = Space.m), contentAlignment = Alignment.CenterStart) {
+        Text(text, style = Syncr.type.label, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * The folders panel (flow-v1 R1.2), after xnotes' home sidebar: a pane beside the documents, not over them. No scrim, nothing
+ * modal; the documents reflow beside it and stay tappable. All, Inbox, each notebook (long-press: Rename, Delete), New notebook,
+ * then, set apart and quiet, Archived and Recently deleted.
+ */
+@Composable
+internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter, enabled: Boolean, onFilter: (LibraryFilter) -> Unit,
+    onNewNotebook: () -> Unit, onRenameNotebook: (String) -> Unit, onDeleteNotebook: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = Syncr.colors
+    Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = Space.s, end = Space.s, top = Space.xs, bottom = Space.xl)) {
+        SideRow("All", filter == LibraryFilter.All) { onFilter(LibraryFilter.All) }
+        SideRow("Inbox", filter == LibraryFilter.Inbox) { onFilter(LibraryFilter.Inbox) }
         notebooks.forEach { notebook ->
             var menu by remember { mutableStateOf(false) }
             Box {
-                FilterWord(notebook.name, filter == LibraryFilter.Notebook(notebook.name), entrance = entrance,
-                    onLongClickLabel = "Rename or delete", onLongClick = { menu = true }) { onFilter(LibraryFilter.Notebook(notebook.name)) }
+                SideRow(notebook.name, filter == LibraryFilter.Notebook(notebook.name), onLongClick = { menu = true }) { onFilter(LibraryFilter.Notebook(notebook.name)) }
                 SyncrMenu(menu, { menu = false }) {
                     GlyphMenuItem("Rename…", PenArtData.RENAME, { menu = false; onRenameNotebook(notebook.name) }, enabled)
                     GlyphMenuItem("Delete…", PenArtData.BIN, { menu = false; onDeleteNotebook(notebook.name) }, enabled, ActionTone.DESTRUCTIVE)
                 }
             }
         }
-        FilterWord("+", false, description = "New notebook", enabled = enabled, entrance = entrance, onClick = onNewNotebook)
-        FilterWord("Archived", filter == LibraryFilter.Archived, quiet = true, entrance = entrance) { onFilter(LibraryFilter.Archived) }
-        FilterWord("Recently deleted", filter == LibraryFilter.Deleted, quiet = true, entrance = entrance) { onFilter(LibraryFilter.Deleted) }
+        SideRow("+ New notebook", false, quiet = true, enabled = enabled, description = "New notebook", onClick = onNewNotebook)
+        Box(Modifier.fillMaxWidth().padding(vertical = Space.s).height(4.dp).writtenRule(Strands.seedOf("side-set-apart"), c.lineStrong))
+        SideRow("Archived", filter == LibraryFilter.Archived, quiet = true) { onFilter(LibraryFilter.Archived) }
+        SideRow("Recently deleted", filter == LibraryFilter.Deleted, quiet = true) { onFilter(LibraryFilter.Deleted) }
     }
 }
 

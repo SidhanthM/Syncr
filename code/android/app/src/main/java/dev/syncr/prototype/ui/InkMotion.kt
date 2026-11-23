@@ -157,7 +157,7 @@ internal fun Modifier.pressGrain(shape: Shape = RectangleShape, ink: Color = Syn
     val key = if (size.width < 1 || size.height < 1) null else GrainMasks.key(size, cellPx, front, Motion.PRESS_DENSITY)
     var masks by remember(key) { mutableStateOf(key?.let(GrainMasks::peek)) }
     LaunchedEffect(key) { if (key != null && masks == null) masks = withContext(Dispatchers.Default) { GrainMasks.build(key, front) } }
-    val tint = remember(ink) { ColorFilter.tint(ink.copy(alpha = 0.55f), BlendMode.SrcIn) }
+    val tint = remember(ink) { ColorFilter.tint(ink.copy(alpha = 0.3f), BlendMode.SrcIn) }
     val clipHolder = remember(size) { arrayOfNulls<Path>(1) }
     this.onSizeChanged { size = it }
         .pointerInput(enabled) {
