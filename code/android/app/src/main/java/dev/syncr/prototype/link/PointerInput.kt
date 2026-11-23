@@ -1,5 +1,8 @@
 package dev.syncr.prototype.link
 
+/** Pointer values stay within plus or minus this (the core's `wire_limits()`; the Mac refuses a packet outside it). */
+val POINTER_BOUND: Double = Messages.limits.pointerBound
+
 /** Pointer extension v1 is negotiated independently of note-sync/pen link versions. */
 data class PointerStatus(val version: Int = 0, val ready: Boolean = false, val message: String = "Update the Mac app to use Trackpad.")
 
@@ -9,5 +12,5 @@ data class PointerStatus(val version: Int = 0, val ready: Boolean = false, val m
  */
 data class PointerInput(val dx: Double = 0.0, val dy: Double = 0.0, val sx: Double = 0.0, val sy: Double = 0.0,
     val buttons: Int = 0, val click: Int = 0, val scrollEnd: Boolean = false) {
-    fun valid() = listOf(dx, dy, sx, sy).all { it.isFinite() && kotlin.math.abs(it) <= 2048 } && buttons in 0..1 && click in 0..3
+    fun valid() = listOf(dx, dy, sx, sy).all { it.isFinite() && kotlin.math.abs(it) <= POINTER_BOUND } && buttons in 0..1 && click in 0..3
 }

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -26,12 +27,12 @@ class SyncReceiverFilesTest {
 
     @After fun tearDown() { temp.deleteRecursively() }
 
-    private fun sent(): List<Control> = generateSequence { scheduler.next() }.mapNotNull { Control.parse(it) }.toList()
+    private fun sent(): List<LinkMessage> = generateSequence { scheduler.next() }.mapNotNull { Messages.parse(it) }.toList()
 
     private fun offer(data: ByteArray, chunk: Int): List<ByteArray> {
         val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
         val n = (data.size + chunk - 1) / chunk
-        receiver.onFile(Control.File(5, "n1", 2, data.size.toLong(), sha, n.toLong(), false))
+        receiver.onFile(testOffer(5, "n1", 2, data.size.toLong(), sha, n.toLong(), false))
         return (0 until n).map { i -> Wire.fileChunk(5, i.toLong(), data.copyOfRange(i * chunk, minOf(data.size, (i + 1) * chunk))) }
     }
 
@@ -47,7 +48,7 @@ class SyncReceiverFilesTest {
         assertEquals(0L, receiver.backlog.get())
         loop.runPosted()
         assertEquals(listOf("n1"), notes.copiesApplied)
-        assertTrue(sent().any { it is Control.Have && it.id == "n1" })
+        assertTrue(sent().any { it is LinkMessage.Have && it.id == "n1" })
     }
 
     @Test fun aDeltaRefusedWhileTheEditorStoresIsTriedAgainNotFetchedWhole() {
@@ -64,14 +65,14 @@ class SyncReceiverFilesTest {
         r.onWelcome(v1 = true, delta = true)
         val data = ByteArray(300) { 1 }
         val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
-        r.onFile(Control.File(8, "n1", 2, 300, sha, 1, delta = true))
+        r.onFile(testOffer(8, "n1", 2, 300, sha, 1, delta = true))
         r.onChunk(Wire.fileChunk(8, 0, data))
         r.onFileEnd(8)
         loop.runPosted()
         val out = sent()
         assertEquals(2, attempts)
-        assertTrue("applied on the second try: $out", out.any { it is Control.Have && it.id == "n1" })
-        assertTrue("nothing asked for the whole note: $out", out.none { it is Control.Want || it is Control.FileError })
+        assertTrue("applied on the second try: $out", out.any { it is LinkMessage.Have && it.id == "n1" })
+        assertTrue("nothing asked for the whole note: $out", out.none { it is LinkMessage.Want || it is LinkMessage.FileError })
     }
 
     @Test fun aWriteThatFailsRefusesTheFileAtItsEnd() {
@@ -83,7 +84,7 @@ class SyncReceiverFilesTest {
         loop.runPosted()
         while (files.isNotEmpty()) files.removeFirst().run()
         assertTrue(notes.copiesApplied.isEmpty())
-        assertTrue(sent().any { it is Control.FileError && it.reason == "write" })
+        assertTrue(sent().any { it is LinkMessage.FileError && it.reason == "write" })
         assertEquals(0, temp.listFiles()!!.size)
         assertTrue(!receiver.busy)
     }

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,12 +13,12 @@ class SessionTest {
     @Test fun firstConnectionSendsHelloWithNullTokenThenPairs() {
         val h = SessionHarness()
         h.session.start()
-        val hello = h.controls().single() as Control.Hello
+        val hello = h.controls().single() as LinkMessage.Hello
         assertEquals("0123456789abcdef0123456789abcdef", hello.phoneId)
         assertNull(hello.token)
         assertEquals(1, hello.v)
 
-        h.mac(Control.PairRequest)
+        h.mac(LinkMessage.PairRequest)
         assertEquals(Phase.NEEDS_CODE, h.session.phase)
         // Not four digits: nothing is sent.
         assertFalse(h.session.submitCode("12"))
@@ -26,9 +27,9 @@ class SessionTest {
         assertTrue(h.controls().isEmpty())
 
         assertTrue(h.session.submitCode("0427"))
-        assertEquals(Control.Code("0427"), h.controls().single())
+        assertEquals(LinkMessage.Code("0427"), h.controls().single())
 
-        h.mac(Control.Paired(token))
+        h.mac(LinkMessage.Paired(token))
         assertNull(h.store.current) // stored with the Mac's ID, which arrives with welcome
         h.welcome()
         assertEquals(Pairing(MAC_ID, "Test Mac", token), h.store.current)
@@ -40,15 +41,15 @@ class SessionTest {
 
     @Test fun wrongCodeShowsTriesLeftAndFiveWrongClose() {
         val h = SessionHarness()
-        h.session.start(); h.drain(); h.mac(Control.PairRequest)
+        h.session.start(); h.drain(); h.mac(LinkMessage.PairRequest)
         for (left in 4 downTo 1) {
             h.session.submitCode("0000")
-            h.mac(Control.Denied(left))
+            h.mac(LinkMessage.Denied(left))
             assertEquals(left, h.statuses.last().triesLeft)
             assertEquals(Phase.NEEDS_CODE, h.statuses.last().phase)
         }
         assertNull(h.closed)
-        h.mac(Control.Denied(0))
+        h.mac(LinkMessage.Denied(0))
         assertEquals(true, h.closed?.second) // a new code is needed: no automatic retry
         assertNull(h.store.current)
         h.cleanup()
@@ -57,7 +58,7 @@ class SessionTest {
     @Test fun storedTokenIsReusedAndGoesStraightToWelcome() {
         val h = SessionHarness(MemoryStore(current = Pairing(MAC_ID, "Old name", token)))
         h.session.start()
-        val hello = h.controls().single() as Control.Hello
+        val hello = h.controls().single() as LinkMessage.Hello
         assertEquals(token, hello.token)
         h.welcome(epoch = 9)
         assertEquals(Phase.CONNECTED, h.session.phase)
@@ -71,14 +72,14 @@ class SessionTest {
         val other = Pairing("11111111111111111111111111111111", "Other", token)
         val h = SessionHarness(MemoryStore(current = other))
         h.session.start()
-        assertNull((h.controls().single() as Control.Hello).token)
+        assertNull((h.controls().single() as LinkMessage.Hello).token)
         h.cleanup()
     }
 
     @Test fun anUnknownTokenMeansTheMacForgotUsSoWeForgetToo() {
         val h = SessionHarness(MemoryStore(current = Pairing(MAC_ID, "Mac", token)))
         h.session.start(); h.drain()
-        h.mac(Control.PairRequest)
+        h.mac(LinkMessage.PairRequest)
         assertNull(h.store.current)
         assertEquals(Phase.NEEDS_CODE, h.session.phase)
         h.cleanup()
@@ -87,16 +88,16 @@ class SessionTest {
     @Test fun byeUnpairedForgetsAndByeVersionIsFatal() {
         val h = SessionHarness(MemoryStore(current = Pairing(MAC_ID, "Mac", token)))
         h.session.start(); h.drain()
-        h.mac(Control.Bye("unpaired"))
+        h.mac(LinkMessage.Bye("unpaired"))
         assertNull(h.store.current)
         assertEquals(true, h.closed?.second)
 
         val v = SessionHarness()
-        v.session.start(); v.mac(Control.Bye("version"))
+        v.session.start(); v.mac(LinkMessage.Bye("version"))
         assertEquals(true, v.closed?.second)
 
         val off = SessionHarness()
-        off.session.start(); off.mac(Control.Bye("off"))
+        off.session.start(); off.mac(LinkMessage.Bye("off"))
         assertEquals(false, off.closed?.second) // link turned off on the Mac: keep trying
         h.cleanup(); v.cleanup(); off.cleanup()
     }
@@ -104,7 +105,7 @@ class SessionTest {
     @Test fun welcomeWithAnotherVersionIsRefused() {
         val h = SessionHarness()
         h.session.start(); h.drain()
-        h.mac(Control.Welcome(2, "Mac", MAC_ID, 1))
+        h.mac(LinkMessage.Welcome(2, "Mac", MAC_ID, 1))
         assertEquals(true, h.closed?.second)
         assertFalse(h.feed.enabled)
         h.cleanup()
@@ -124,17 +125,17 @@ class SessionTest {
         assertTrue(h.controls().isEmpty())
         h.clock.now += 2_000
         h.session.tick()
-        val ping = h.controls().single() as Control.Ping
+        val ping = h.controls().single() as LinkMessage.Ping
         assertEquals(h.clock.now, ping.at)
         h.clock.now += 6
-        h.mac(Control.Pong(ping.id, ping.at, 5_000))
+        h.mac(LinkMessage.Pong(ping.id, ping.at, 5_000))
         assertEquals(1, h.latency.roundTrip.size())
         assertTrue(h.latency.roundTrip.summary().contains("p50=6.0ms"))
         h.session.tick()
         assertTrue(h.controls().isEmpty())
         h.clock.now += 2_000
         h.session.tick()
-        assertEquals(ping.id + 1, (h.controls().single() as Control.Ping).id)
+        assertEquals(ping.id + 1, (h.controls().single() as LinkMessage.Ping).id)
         h.cleanup()
     }
 
@@ -142,8 +143,8 @@ class SessionTest {
         val h = SessionHarness()
         h.session.start(); h.drain()
         h.clock.now = 5_555
-        h.mac(Control.Ping(8, 123))
-        assertEquals(Control.Pong(8, 123, 5_555), h.controls().single())
+        h.mac(LinkMessage.Ping(8, 123))
+        assertEquals(LinkMessage.Pong(8, 123, 5_555), h.controls().single())
         h.cleanup()
     }
 
@@ -154,23 +155,23 @@ class SessionTest {
         h.session.start(); h.drain()
         h.welcome()
         val sent = h.controls()
-        assertEquals(Control.Notes(listOf(NoteMeta("n1", 3, "One"))), sent[0])
-        assertEquals(Control.Viewing("n1"), sent[1])
-        assertEquals(Control.Pad(true), sent[2])
+        assertEquals(LinkMessage.Notes(listOf(NoteMeta("n1", 3, "One"))), sent[0])
+        assertEquals(LinkMessage.Viewing("n1"), sent[1])
+        assertEquals(LinkMessage.Pad(true), sent[2])
         h.session.setViewing(null)
         h.session.setPad(false)
-        assertEquals(listOf(Control.Viewing(null), Control.Pad(false)), h.controls())
+        assertEquals(listOf(LinkMessage.Viewing(null), LinkMessage.Pad(false)), h.controls())
         h.cleanup()
     }
 
     @Test fun targetIsForwardedOnlyAfterWelcome() {
         val h = SessionHarness()
         h.session.start(); h.drain()
-        h.mac(Control.Target("n", "s", true, 1))
+        h.mac(testTarget("n", "s", true, 1))
         assertTrue(h.targets.isEmpty())
         h.welcome()
-        h.mac(Control.Target("n", "s", true, 2))
-        h.mac(Control.Target(null, null, false, 0))
+        h.mac(testTarget("n", "s", true, 2))
+        h.mac(testTarget(null, null, false, 0))
         assertEquals(listOf(StreamTarget("n", "s", true, 2), StreamTarget()), h.targets)
         h.cleanup()
     }
@@ -178,8 +179,8 @@ class SessionTest {
     @Test fun messagesThatOnlyThePhoneSendsAreIgnoredFromTheMac() {
         val h = SessionHarness()
         h.session.start(); h.drain(); h.welcome(); h.drain()
-        for (c in listOf(Control.Hello("x", "y", null), Control.Code("1234"), Control.Pad(true), Control.Viewing("a"),
-            Control.Notes(emptyList()), Control.File(1, "a", 1, 1, "x", 1), Control.FileEnd(1))) h.mac(c)
+        for (c in listOf(testHello("x", "y", null), LinkMessage.Code("1234"), LinkMessage.Pad(true), LinkMessage.Viewing("a"),
+            LinkMessage.Notes(emptyList()), testFile(1, "a", 1, 1, "x", 1), LinkMessage.FileEnd(1))) h.mac(c)
         assertTrue(h.controls().isEmpty())
         assertEquals(Phase.CONNECTED, h.session.phase)
         h.cleanup()
@@ -189,8 +190,8 @@ class SessionTest {
         val h = SessionHarness()
         h.source.notes += NoteMeta("n1", 3, "One")
         h.session.start(); h.drain()
-        h.mac(Control.Want(listOf("n1")))
-        h.mac(Control.Have("n1", 3))
+        h.mac(LinkMessage.Want(listOf("n1")))
+        h.mac(LinkMessage.Have("n1", 3))
         assertTrue(h.controls().isEmpty())
         h.cleanup()
     }

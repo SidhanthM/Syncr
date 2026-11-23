@@ -5,7 +5,10 @@ import java.io.InputStream
 
 /** The stream framing of wifi-link-v0 §2.1: a 4-byte big-endian length (1..65,536), then the message; its first byte is the kind. */
 object Wire {
-    const val MAX_MESSAGE = 65_536
+    private val limits = Messages.limits
+
+    /** The limits come from the core's `wire_limits()`, read once. */
+    val MAX_MESSAGE = limits.maxMessage.toInt()
     const val KIND_PREVIEW = 0x50
     const val KIND_STROKE = 0x43
     const val KIND_CONTROL = 0x4A
@@ -13,12 +16,12 @@ object Wire {
 
     /** Mac to phone: a picture of what the pad covers (rework-v1 §V.4). */
     const val KIND_PICTURE = 0x53
-    const val PICTURE_HEADER = 26
+    val PICTURE_HEADER = limits.pictureHeader.toInt()
 
     /** Data bytes per file chunk. */
-    const val FILE_CHUNK_DATA = 65_000
-    const val FILE_HEADER = 9
-    const val MAX_FILE_BYTES = 256L * 1024 * 1024
+    val FILE_CHUNK_DATA = limits.fileChunkData.toInt()
+    val FILE_HEADER = limits.fileHeader.toInt()
+    val MAX_FILE_BYTES = limits.maxFileBytes.toLong()
 
     fun isKnownKind(kind: Int) = kind == KIND_PREVIEW || kind == KIND_STROKE || kind == KIND_CONTROL || kind == KIND_FILE || kind == KIND_PICTURE
 
@@ -113,7 +116,7 @@ object Wire {
     }
 
     /** Below the usual Wi-Fi path MTU, so a datagram is never fragmented. */
-    const val MAX_DATAGRAM = 1400
+    val MAX_DATAGRAM = limits.maxDatagram.toInt()
 
     private fun putU32(out: ByteArray, at: Int, v: Long) {
         out[at] = (v ushr 24).toByte(); out[at + 1] = (v ushr 16).toByte(); out[at + 2] = (v ushr 8).toByte(); out[at + 3] = v.toByte()

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -31,7 +32,7 @@ class SchedulerTest {
         scheduler.file = fileOf(3)
         feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 10); feed.flush()
-        scheduler.sendControl(Control.Ping(1, 1))
+        scheduler.sendControl(LinkMessage.Ping(1, 1))
         assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
         assertEquals(Wire.KIND_PREVIEW, kind(scheduler.next())) // Begin
         assertEquals(Wire.KIND_PREVIEW, kind(scheduler.next())) // Samples
@@ -41,6 +42,25 @@ class SchedulerTest {
         assertNull(scheduler.next()) // still within the grace after pen-up
         clock.now += 400
         assertEquals(Wire.KIND_FILE, kind(scheduler.next()))
+    }
+
+    @Test fun theMessageJustEncodedIsHandedBackTypedSoNothingParsesItsOwnOutput() {
+        assertNull(scheduler.lastControl)
+        scheduler.sendControl(LinkMessage.Pad(true))
+        assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
+        assertEquals(LinkMessage.Pad(true), scheduler.lastControl)
+        // Nothing queued: the next call clears it.
+        assertNull(scheduler.next())
+        assertNull(scheduler.lastControl)
+        // A stale pointer queue is stopped with a `pointermode` off, and says so.
+        scheduler.sendControl(LinkMessage.Ping(2, 2))
+        assertEquals(LinkMessage.Ping(2, 2), scheduler.also { it.next() }.lastControl)
+        // A file chunk and the file's own `file_end` are not messages the scheduler made.
+        scheduler.file = fileOf(1)
+        assertEquals(Wire.KIND_FILE, kind(scheduler.next()))
+        assertNull(scheduler.lastControl)
+        assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
+        assertNull(scheduler.lastControl)
     }
 
     @Test fun aSmallFileGoesWhileThePenIsWritingALargeOneWaits() {
@@ -116,14 +136,14 @@ class SchedulerTest {
         assertEquals(Wire.KIND_FILE, kind(s.next()))
         assertEquals(Wire.KIND_FILE, kind(s.next()))
         val end = s.next()!!
-        assertEquals(Control.FileEnd(1), Control.parse(end))
+        assertEquals(LinkMessage.FileEnd(1), Messages.parse(end))
         assertTrue(s.finished)
         assertNull(s.next())
     }
 
     @Test fun pointerMotionHoldsALargeTransferBackAsThePenDoes() {
         scheduler.file = fileOf(3)
-        scheduler.sendControl(Control.Pointer(1, PointerInput(dx = 1.0)))
+        scheduler.sendControl(testPointer(1, PointerInput(dx = 1.0)))
         assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
         assertNull(scheduler.next()) // the trackpad is moving: no chunk
         assertTrue(scheduler.pointerActive())
@@ -150,7 +170,7 @@ class SchedulerTest {
         val sizes = ArrayList<Int>()
         repeat(3) { sizes += Wire.parseFileChunk(s.next() ?: run { files.runAll(); s.next()!! }).data.size }
         assertEquals(listOf(1000, 1000, 500), sizes)
-        assertEquals(Control.FileEnd(4), Control.parse(s.next()!!))
+        assertEquals(LinkMessage.FileEnd(4), Messages.parse(s.next()!!))
         assertTrue(s.finished)
         files.runAll() // the close runs on the files thread too
     }

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -54,11 +55,11 @@ class StrokeKeepTest {
         while (from.scheduler.next() != null) { }
     }
 
-    private fun controls(from: Rig = r): List<Control> {
-        val list = ArrayList<Control>()
+    private fun controls(from: Rig = r): List<LinkMessage> {
+        val list = ArrayList<LinkMessage>()
         while (true) {
             val m = from.scheduler.next() ?: break
-            if (Wire.kind(m) == Wire.KIND_CONTROL) list += Control.parse(m)!!
+            if (Wire.kind(m) == Wire.KIND_CONTROL) list += Messages.parse(m)!!
         }
         return list
     }
@@ -94,7 +95,7 @@ class StrokeKeepTest {
         pump.reset()
         pump.goOnline(keep = true)
         val resent = controls()
-        assertTrue("stroke_rev before the commit: $resent", resent.contains(Control.StrokeRev(s1, 9, listOf(100.0, 200.0, 1.5, 0.0))))
+        assertTrue("stroke_rev before the commit: $resent", resent.contains(LinkMessage.StrokeRev(s1, 9, listOf(100.0, 200.0, 1.5, 0.0))))
         assertEquals(2, pump.commitsQueued)
         // Confirmed: a third connection sends nothing, and the file is gone.
         pump.onAck(s1, true)
@@ -127,7 +128,7 @@ class StrokeKeepTest {
         val firstStroke = kinds.indexOf(Wire.KIND_STROKE)
         assertTrue("the note's chunks did go: $kinds", firstFile >= 0)
         assertTrue("the stroke goes ahead of every chunk: $kinds", firstStroke in 0 until firstFile)
-        val rev = messages.indexOfFirst { Wire.kind(it) == Wire.KIND_CONTROL && (Control.parse(it) as? Control.StrokeRev)?.id == s1 }
+        val rev = messages.indexOfFirst { Wire.kind(it) == Wire.KIND_CONTROL && (Messages.parse(it) as? LinkMessage.StrokeRev)?.id == s1 }
         assertTrue("its revision goes before the stroke: $kinds", rev in 0 until firstStroke)
         assertEquals("the stroke is sent once however long the transfer takes", 1, kinds.count { it == Wire.KIND_STROKE })
         assertEquals(4, kinds.count { it == Wire.KIND_FILE })
@@ -137,7 +138,7 @@ class StrokeKeepTest {
         online()
         draw(newId(), space = CoordinateSpace.CANVAS)
         drain(); pump.reset(); pump.goOnline(keep = true)
-        assertTrue(controls().none { it is Control.StrokeRev })
+        assertTrue(controls().none { it is LinkMessage.StrokeRev })
         assertEquals(2, pump.commitsQueued)
     }
 
@@ -151,7 +152,7 @@ class StrokeKeepTest {
         assertEquals(0, pump.commitsQueued)
         assertEquals(1, delivery.waiting)
         pump.goOnline(keep = true)
-        assertTrue(controls().any { it is Control.StrokeRev && it.id == d1 && it.rev == 4L })
+        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == d1 && it.rev == 4L })
         assertEquals(1, pump.commitsQueued)
     }
 
@@ -169,7 +170,7 @@ class StrokeKeepTest {
         assertEquals("nothing more is previewed on a connection it did not begin on", before, h.out.frames.size)
         assertEquals(1, delivery.waiting)
         pump.goOnline(keep = true)
-        assertTrue(controls().any { it is Control.StrokeRev && it.id == m1 && it.rev == 7L })
+        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == m1 && it.rev == 7L })
         assertEquals(1, pump.commitsQueued)
         // All five samples are in the kept stroke.
         assertEquals(listOf(10f, 11f, 40f, 41f, 42f).size, xs(h.out.commits.single()).size)
@@ -248,7 +249,7 @@ class StrokeKeepTest {
         h.feed.flush(); h.feed.end()
         pump.pump()
         assertEquals(listOf(0f, 1f, 2f, 3f), xs(h.out.commits.single { it.strokeId == id }))
-        assertTrue(controls().any { it is Control.StrokeRev && it.id == id && it.rev == 3L })
+        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == id && it.rev == 3L })
     }
 
     @Test fun aMirrorStrokeStillDropsWhenTheRingIsFull() {
@@ -315,7 +316,7 @@ class StrokeKeepTest {
         h.clock.now += 1_100
         pump.pump()
         assertEquals("sent again, same connection", 2, pump.commitsQueued)
-        assertTrue(controls().any { it is Control.StrokeRev && it.id == id })
+        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == id })
         pump.onAck(id, true)
         assertEquals(0, delivery.waiting)
     }
@@ -366,7 +367,7 @@ class StrokeKeepTest {
         online(on = reborn)
         assertEquals(listOf(a, b), h.out.commits.drop(before).map { it.strokeId })
         assertEquals(listOf(10f, 11f, 12f, 13f, 14f), xs(h.out.commits.last()))
-        assertTrue(controls(reborn).filterIsInstance<Control.StrokeRev>().map { it.rev } == listOf(2L, 3L))
+        assertTrue(controls(reborn).filterIsInstance<LinkMessage.StrokeRev>().map { it.rev } == listOf(2L, 3L))
         reborn.pump.onAck(a, true); reborn.pump.onAck(b, true)
         assertEquals(0, reborn.delivery.waiting)
     }

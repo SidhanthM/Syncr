@@ -1,5 +1,6 @@
 package dev.syncr.prototype.tablet
 
+import dev.syncr.prototype.link.POINTER_BOUND
 import dev.syncr.prototype.link.PointerInput
 import kotlin.math.abs
 import kotlin.math.exp
@@ -84,5 +85,5 @@ internal class TrackpadResponse(tuning: TrackpadTuning = TrackpadTuning()) {
         }
     }
 
-    private companion object { const val LIMIT = 2048.0 }
+    private companion object { val LIMIT = POINTER_BOUND }
 }

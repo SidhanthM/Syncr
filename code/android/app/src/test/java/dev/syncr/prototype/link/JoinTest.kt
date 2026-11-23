@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.PadToolMessage
+import dev.syncr.core.PadPath
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -180,7 +182,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         @Volatile var target = StreamTarget()
         /** tablet-tools-v1: whether the connection carries `tools`, and every `tool` the Mac sent. */
         @Volatile var toolsOn = false
-        val toolsReceived = CopyOnWriteArrayList<Control.Tool>()
+        val toolsReceived = CopyOnWriteArrayList<PadToolMessage>()
         val phases = CopyOnWriteArrayList<Phase>()
         val statuses = CopyOnWriteArrayList<SessionStatus>()
         val wanted = CopyOnWriteArrayList<String>()
@@ -205,7 +207,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 }
                 override fun onTarget(target: StreamTarget) { this@Session.target = target }
                 override fun onTools(on: Boolean) { toolsOn = on }
-                override fun onTool(tool: Control.Tool) { toolsReceived += tool }
+                override fun onTool(tool: PadToolMessage) { toolsReceived += tool }
                 override fun onWanted(ids: List<String>) {
                     wanted += ids
                     if (cutOnWant >= 0) { transport.current?.armIn(cutOnWant); cutOnWant = -1 }
@@ -1154,14 +1156,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             run {
                 val toolSizes = mapOf("fountain" to "medium", "ballpoint" to "small", "fineliner" to "small", "highlighter" to "large")
                 val toolInks = mapOf("fountain" to "named:INK", "ballpoint" to "named:BLUE", "fineliner" to "oklch:0.62,0.15,25.5", "highlighter" to "named:ORANGE")
-                fun wire(tool: String, pen: String = "fountain", lassoBox: Boolean = false) = Control.Tool(tool, pen, toolSizes, toolInks, lassoBox, 0)
+                fun wire(tool: String, pen: String = "fountain", lassoBox: Boolean = false) = PadToolMessage(tool, pen, toolSizes, toolInks, lassoBox, 0)
                 fun inkState(): String { val m = mark(); control("ink-state"); return awaitLog(m, "^link: ink-state ", 10_000).removePrefix("link: ") }
                 fun macTool(): String { val m = mark(); control("padtool"); return awaitLog(m, "^link: pad-tool ", 10_000) }
                 fun sendPath(kind: String, pts: List<Pair<Double, Double>>, id: String, space: String = "canvas") {
                     val t = cur.target
                     val rev = if (space == "view") t.rev else null
                     fun msg(phase: String, p: List<Pair<Double, Double>>) =
-                        Control.Path(kind, id, t.noteId!!, t.sheetId!!, space, rev, p.flatMap { listOf(it.first, it.second) }, phase)
+                        PadPath(kind, id, t.noteId!!, t.sheetId!!, space, rev, p.flatMap { listOf(it.first, it.second) }, phase)
                     cur.client.sendPath(msg("begin", pts.take(1)))
                     pts.drop(1).dropLast(1).chunked(6).forEach { cur.client.sendPath(msg("move", it)); Thread.sleep(20) }
                     cur.client.sendPath(msg("end", pts.takeLast(1)))

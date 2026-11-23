@@ -1,10 +1,8 @@
 package dev.syncr.prototype.link
 
-/** Anything the wire or a message refuses: bad length, unknown kind, malformed JSON or a wrong field type. The connection closes. */
-class LinkProtocolException(message: String) : Exception(message)
-
 /**
- * A small JSON reader and writer, plain JVM, so the link and its host tests need no Android `org.json`.
+ * A small JSON reader and writer for the host tests (they read the shared vectors and look at what the codec wrote), plain JVM,
+ * so they need no Android `org.json`. The link itself uses the core's codec.
  * Values are `Map<String, Any?>`, `List<Any?>`, `String`, `Long`, `Double`, `Boolean` or null. Input is untrusted: depth and
  * size are bounded and every error is a [LinkProtocolException].
  */

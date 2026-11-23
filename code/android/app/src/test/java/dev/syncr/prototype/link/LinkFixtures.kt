@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
+import dev.syncr.core.PadToolMessage
 import dev.syncr.core.PreviewBody
 import dev.syncr.core.PreviewFrame
 import dev.syncr.core.StrokeCommit
@@ -112,36 +114,36 @@ class SessionHarness(
     val targets = ArrayList<StreamTarget>()
     var closed: Pair<String, Boolean>? = null
     var toolsOn: Boolean? = null
-    val toolsReceived = ArrayList<Control.Tool>()
+    val toolsReceived = ArrayList<PadToolMessage>()
     val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, this)
 
     override fun status(status: SessionStatus) { statuses += status }
     override fun target(target: StreamTarget) { targets += target }
     override fun close(reason: String, fatal: Boolean) { closed = reason to fatal }
     override fun tools(on: Boolean) { toolsOn = on }
-    override fun tool(tool: Control.Tool) { toolsReceived += tool }
+    override fun tool(tool: PadToolMessage) { toolsReceived += tool }
 
     /** Everything queued to send, control messages parsed; other kinds are returned raw. */
     fun drain(): List<Any> {
         val list = ArrayList<Any>()
         while (true) {
             val m = scheduler.next() ?: break
-            list += if (Wire.kind(m) == Wire.KIND_CONTROL) Control.parse(m)!! else m
+            list += if (Wire.kind(m) == Wire.KIND_CONTROL) Messages.parse(m)!! else m
         }
         return list
     }
 
-    fun controls() = drain().filterIsInstance<Control>()
+    fun controls() = drain().filterIsInstance<LinkMessage>()
 
-    fun mac(c: Control) = session.onControl(c)
+    fun mac(c: LinkMessage) = session.onControl(c)
 
-    fun welcome(epoch: Long = 7) = mac(Control.Welcome(0, "Test Mac", MAC_ID, epoch))
+    fun welcome(epoch: Long = 7) = mac(LinkMessage.Welcome(0, "Test Mac", MAC_ID, epoch))
 
     /** A Mac at link v1 that understands deltas. */
-    fun welcomeV1(epoch: Long = 7, delta: Boolean = true, push: Boolean = false) = mac(Control.Welcome(1, "Test Mac", MAC_ID, epoch, delta, push))
+    fun welcomeV1(epoch: Long = 7, delta: Boolean = true, push: Boolean = false) = mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, epoch, delta, push))
 
     /** A Mac at link v1 that also carries the tool bar's messages (tablet-tools-v1). */
-    fun welcomeTools(epoch: Long = 7) = mac(Control.Welcome(1, "Test Mac", MAC_ID, epoch, delta = true, tools = true))
+    fun welcomeTools(epoch: Long = 7) = mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, epoch, delta = true, tools = true))
 
     fun cleanup() { temp.deleteRecursively() }
 }

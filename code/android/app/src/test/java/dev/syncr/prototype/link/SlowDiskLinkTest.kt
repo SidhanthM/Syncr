@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -62,17 +63,17 @@ class SlowDiskLinkTest {
         val data = ByteArray(size) { (it % 249).toByte() }
         val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
         val chunks = (size + Wire.FILE_CHUNK_DATA - 1) / Wire.FILE_CHUNK_DATA
-        mac.send(Control.File(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
+        mac.send(testFile(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
         Thread {
             for (i in 0 until chunks) {
                 val n = minOf(Wire.FILE_CHUNK_DATA, size - i * Wire.FILE_CHUNK_DATA)
                 mac.rawWrite(Wire.frame(Wire.fileChunk(77, i.toLong(), data.copyOfRange(i * Wire.FILE_CHUNK_DATA, i * Wire.FILE_CHUNK_DATA + n))))
             }
-            mac.send(Control.FileEnd(77))
+            mac.send(LinkMessage.FileEnd(77))
         }.apply { isDaemon = true; start() }
     }
 
-    private fun pings() = mac.controls.count { it is Control.Ping }
+    private fun pings() = mac.controls.count { it is LinkMessage.Ping }
     private fun watchdogClosed() = logs.any { it.startsWith("disconnect cause=watchdog") }
 
     @Test fun aLiveMacIsNotDeadBecauseThisPhonesDiskIsBehind() {

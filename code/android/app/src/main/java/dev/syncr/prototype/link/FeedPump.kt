@@ -4,6 +4,7 @@ import dev.syncr.core.Brush
 import dev.syncr.core.CoreException
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.KeptStroke
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.PreviewBody
 import dev.syncr.core.PreviewFrame
 import dev.syncr.core.SampleChannels
@@ -35,7 +36,7 @@ class FeedPump(
     var epoch = 0L
 
     /** Where control messages for the current connection go (the scheduler's); set by the client for each connection. */
-    var control: ((Control) -> Unit)? = null
+    var control: ((LinkMessage) -> Unit)? = null
     private var online = false
     private var conn = 0
 
@@ -153,7 +154,7 @@ class FeedPump(
     }
 
     private fun send(k: KeptStroke) {
-        if (k.commit.space == CoordinateSpace.VIEW_RELATIVE) control?.invoke(Control.StrokeRev(k.commit.strokeId, k.rev.toLong(), k.vp))
+        if (k.commit.space == CoordinateSpace.VIEW_RELATIVE) control?.invoke(LinkMessage.StrokeRev(k.commit.strokeId, k.rev.toLong(), k.vp))
         queueCommit(k.commit, kept = true, again = true)
     }
 

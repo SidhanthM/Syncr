@@ -5,7 +5,6 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.Oklch
 import dev.syncr.core.PenLook
-import dev.syncr.prototype.link.Control
 import dev.syncr.prototype.notes.Ink
 import dev.syncr.prototype.notes.InkPreferences
 import dev.syncr.prototype.notes.InkTool

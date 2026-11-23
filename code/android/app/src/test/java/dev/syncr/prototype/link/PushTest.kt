@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
+import dev.syncr.core.FileOffer
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,20 +29,20 @@ class PushTest {
 
     /** The Mac asks for the note with what it holds, takes the delta and says it now holds the phone's operation set. */
     private fun SessionHarness.teachHeads(equal: Boolean = true) {
-        mac(Control.Want(listOf("a"), mapOf("a" to held))); loop.runPosted(); drain()
-        mac(Control.Have("a", 5, if (equal) digest.digest else "f".repeat(64), 4)); loop.runPosted()
+        mac(LinkMessage.Want(listOf("a"), mapOf("a" to held))); loop.runPosted(); drain()
+        mac(LinkMessage.Have("a", 5, if (equal) digest.digest else "f".repeat(64), 4)); loop.runPosted()
         // Then the phone types: its newest operation moves on from what the Mac now holds.
         source.headsOf["a"] = typed
     }
     private val typed = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT1")
 
-    private class Sent { var file: Control.File? = null; val bytes = ByteArrayOutputStream(); val controls = ArrayList<Control>() }
+    private class Sent { var file: FileOffer? = null; val bytes = ByteArrayOutputStream(); val controls = ArrayList<LinkMessage>() }
     private fun SessionHarness.collect(): Sent {
         val s = Sent()
         while (true) {
             val m = scheduler.next() ?: break
             when (Wire.kind(m)) {
-                Wire.KIND_CONTROL -> Control.parse(m)!!.also { c -> s.controls += c; if (c is Control.File) s.file = c }
+                Wire.KIND_CONTROL -> Messages.parse(m)!!.also { c -> s.controls += c; if (c is LinkMessage.File) s.file = c.offer }
                 Wire.KIND_FILE -> s.bytes.write(Wire.parseFileChunk(m).data)
             }
         }
@@ -48,19 +50,19 @@ class PushTest {
     }
 
     @Test fun theMacIsToldAboutPushInHelloAndWelcomeOnlyWhenItIsUsed() {
-        assertFalse(Control.Hello("x", "p".repeat(32), null, 1, delta = true).json().containsKey("push"))
-        assertFalse(Control.Welcome(1, "Mac", MAC_ID, 1, delta = true).json().containsKey("push"))
-        for (c in listOf(Control.Hello("x", "0123456789abcdef0123456789abcdef", null, 1, delta = true, push = true), Control.Welcome(1, "Mac", MAC_ID, 1, delta = true, push = true))) {
-            assertEquals(c, Control.parse(c.encode()))
+        assertFalse(testHello("x", "p".repeat(32), null, 1, delta = true).json().containsKey("push"))
+        assertFalse(LinkMessage.Welcome(1, "Mac", MAC_ID, 1, delta = true).json().containsKey("push"))
+        for (c in listOf(testHello("x", "0123456789abcdef0123456789abcdef", null, 1, delta = true, push = true), LinkMessage.Welcome(1, "Mac", MAC_ID, 1, delta = true, push = true))) {
+            assertEquals(c, Messages.parse(c.encode()))
         }
-        assertTrue((Control.parse(Control.Welcome(1, "Mac", MAC_ID, 1, true, true).encode()) as Control.Welcome).push)
+        assertTrue((Messages.parse(LinkMessage.Welcome(1, "Mac", MAC_ID, 1, true, true).encode()) as LinkMessage.Welcome).push)
     }
 
     @Test fun theFirstChangeIsAnnouncedBecauseTheMacsHeadsAreNotKnownYet() {
         val h = connected()
         h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
         h.loop.runPosted()
-        assertEquals(Control.Notes(listOf(NoteMeta("a", 6, "A", digest.digest, 4))), h.controls().single())
+        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 6, "A", digest.digest, 4))), h.controls().single())
         assertTrue(h.source.exportedDeltas.isEmpty())
         h.cleanup()
     }
@@ -73,7 +75,7 @@ class PushTest {
         val sent = h.collect()
         assertEquals("a", sent.file!!.id)
         assertTrue(sent.file!!.delta)
-        assertTrue("no announcement goes with it: ${sent.controls}", sent.controls.none { it is Control.Notes })
+        assertTrue("no announcement goes with it: ${sent.controls}", sent.controls.none { it is LinkMessage.Notes })
         // The delta is made from what the phone held when it exported last time, not from the older base the Mac gave.
         assertEquals("a" to exported, h.source.exportedDeltas.last())
         h.cleanup()
@@ -96,7 +98,7 @@ class PushTest {
         h.loop.runPosted()
         val sent = h.collect()
         assertNull(sent.file)
-        assertTrue(sent.controls.any { it is Control.Notes })
+        assertTrue(sent.controls.any { it is LinkMessage.Notes })
         h.cleanup()
     }
 
@@ -109,7 +111,7 @@ class PushTest {
         h.source.headsOf["a"] = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT2")
         h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
         assertNull("one transfer at a time", h.collect().file)
-        h.mac(Control.Have("a", 6, digest.digest, 5)); h.loop.runPosted()
+        h.mac(LinkMessage.Have("a", 6, digest.digest, 5)); h.loop.runPosted()
         val second = h.collect()
         assertTrue(second.file!!.delta && second.file!!.xfer > first.file!!.xfer)
         h.cleanup()
@@ -120,12 +122,12 @@ class PushTest {
         h.teachHeads()
         h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
         val sent = h.collect()
-        h.mac(Control.FileError(sent.file!!.xfer, "a", "busy")); h.loop.runPosted()
-        assertTrue("the note is announced instead", h.collect().controls.any { it is Control.Notes })
+        h.mac(LinkMessage.FileError(sent.file!!.xfer, "a", "busy")); h.loop.runPosted()
+        assertTrue("the note is announced instead", h.collect().controls.any { it is LinkMessage.Notes })
         h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
         val next = h.collect()
         assertNull("no heads, so no push", next.file)
-        assertTrue(next.controls.any { it is Control.Notes })
+        assertTrue(next.controls.any { it is LinkMessage.Notes })
         h.cleanup()
     }
 
@@ -134,8 +136,8 @@ class PushTest {
         h.teachHeads()
         h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
         assertEquals(typed, h.collect().file!!.heads)
-        val c = Control.File(4, "a", 6, 756, "0".repeat(64), 1, true, exported)
-        assertEquals(c, Control.parse(c.encode()))
+        val c = testFile(4, "a", 6, 756, "0".repeat(64), 1, true, exported)
+        assertEquals(c, Messages.parse(c.encode()))
         h.cleanup()
     }
 
@@ -146,16 +148,16 @@ class PushTest {
         val mac = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT0", "MACAUTHOR" to "01M7PEC69Z6M1T1WDDDTS8FRT9")
         val bytes = ByteArray(300) { 3 }
         val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        h.mac(Control.File(9, "a", 6, 300, sha, 1, delta = true, heads = mac))
+        h.mac(testFile(9, "a", 6, 300, sha, 1, delta = true, heads = mac))
         h.session.onFileChunk(Wire.fileChunk(9, 0, bytes))
-        h.mac(Control.FileEnd(9)); h.loop.runPosted()
-        assertTrue(h.collect().controls.any { it is Control.Have && it.id == "a" })
+        h.mac(LinkMessage.FileEnd(9)); h.loop.runPosted()
+        assertTrue(h.collect().controls.any { it is LinkMessage.Have && it.id == "a" })
         // The merge leaves the phone holding exactly what the Mac said it held: nothing to push, nothing to announce.
         h.source.headsOf["a"] = mac
         h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
         val sent = h.collect()
         assertNull("no echo", sent.file)
-        assertTrue(sent.controls.none { it is Control.Notes })
+        assertTrue(sent.controls.none { it is LinkMessage.Notes })
         assertTrue(h.source.exportedDeltas.none { it.second == mac })
         // A key typed afterwards goes as a delta from the Mac's heads.
         h.source.headsOf["a"] = mac + ("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRTA")
@@ -176,13 +178,13 @@ class PushTest {
         h.source.headsOf["a"] = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT3")
         h.source.notes[0] = NoteMeta("a", 7, "A")
         h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
-        h.mac(Control.Have("a", 6, "d".repeat(64), 5)); h.loop.runPosted()
+        h.mac(LinkMessage.Have("a", 6, "d".repeat(64), 5)); h.loop.runPosted()
         val sent = h.collect()
-        assertTrue("no want for a note the phone moved on from: ${sent.controls}", sent.controls.none { it is Control.Want })
+        assertTrue("no want for a note the phone moved on from: ${sent.controls}", sent.controls.none { it is LinkMessage.Want })
         assertTrue("the newer text is pushed instead", sent.file!!.delta)
         // Once the phone stands still, a different digest still means the Mac holds something the phone lacks.
-        h.mac(Control.Have("a", 7, "e".repeat(64), 6)); h.loop.runPosted()
-        assertTrue(h.collect().controls.any { it is Control.Want })
+        h.mac(LinkMessage.Have("a", 7, "e".repeat(64), 6)); h.loop.runPosted()
+        assertTrue(h.collect().controls.any { it is LinkMessage.Want })
         h.cleanup()
     }
 

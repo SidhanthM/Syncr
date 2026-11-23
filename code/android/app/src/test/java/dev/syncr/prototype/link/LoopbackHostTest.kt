@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.PreviewEvent
 import dev.syncr.core.PreviewReceiver
@@ -34,7 +35,7 @@ class LoopbackHostTest {
                 events += r.accept(frame, System.nanoTime().toULong() / 1_000_000uL)
             }
             mac.acceptStrokeChunk = { chunk -> reassembler.accept(chunk, System.nanoTime().toULong() / 1_000_000uL)?.let { commits += it } }
-            mac.hook = { c -> if (c is Control.Pad && c.on) mac.send(Control.Target(noteId, sheetId, true, 5)) }
+            mac.hook = { c -> if (c is LinkMessage.Pad && c.on) mac.send(testTarget(noteId, sheetId, true, 5)) }
 
             val lines = CopyOnWriteArrayList<String>()
             val library = File("../../core/fixtures/canvas-v2").canonicalFile

@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
+import dev.syncr.core.FileOffer
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -157,8 +159,8 @@ class InputBehindBulkTest {
                 }
             }
             mac.hook = { c ->
-                if (c is Control.Pointer) {
-                    val k = (c.input.dx * 1000 + c.input.dy).toLong()
+                if (c is LinkMessage.Pointer) {
+                    val k = (c.dx * 1000 + c.dy).toLong()
                     if (!pointerSeen.add(k)) pointerRepeats.incrementAndGet()
                     pointerSent[k]?.let { pointerAges += System.nanoTime() - it }
                 }
@@ -182,7 +184,7 @@ class InputBehindBulkTest {
             assertTrue("connected", mac.await { connected })
             client.setViewing("note-view")
             client.setPointer(true)
-            mac.send(Control.PointerState(1, true, "ready"))
+            mac.send(LinkMessage.PointerState(1, true, "ready"))
             assertTrue("pointer ready", mac.await { pointerReady })
         }
 
@@ -226,7 +228,7 @@ class InputBehindBulkTest {
             val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
             val chunks = (size + Wire.FILE_CHUNK_DATA - 1) / Wire.FILE_CHUNK_DATA
             return Thread {
-                mac.send(Control.File(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
+                mac.send(testFile(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
                 val start = System.nanoTime(); var sent = 0L
                 for (i in 0 until chunks) {
                     val n = minOf(Wire.FILE_CHUNK_DATA, size - i * Wire.FILE_CHUNK_DATA)
@@ -235,7 +237,7 @@ class InputBehindBulkTest {
                     mac.rawWrite(Wire.frame(Wire.fileChunk(77, i.toLong(), data.copyOfRange(i * Wire.FILE_CHUNK_DATA, i * Wire.FILE_CHUNK_DATA + n))))
                     sent += n
                 }
-                mac.send(Control.FileEnd(77))
+                mac.send(LinkMessage.FileEnd(77))
             }.apply { isDaemon = true; start() }
         }
 
@@ -244,7 +246,7 @@ class InputBehindBulkTest {
             notes.notes += NoteMeta("note-out", 2, "Large")
             notes.contents["note-out"] = ByteArray(size) { (it % 251).toByte() }
             client.notesChanged(notes.notes, null)
-            assertTrue("the transfer started", mac.await { mac.controls.any { it is Control.File && it.id == "note-out" } })
+            assertTrue("the transfer started", mac.await { mac.controls.any { it is LinkMessage.File && it.offer.id == "note-out" } })
             Thread.sleep(300)
         }
     }

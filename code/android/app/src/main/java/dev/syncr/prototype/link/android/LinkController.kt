@@ -19,11 +19,12 @@ import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.CoreException
 import dev.syncr.core.InkColour
+import dev.syncr.core.PadPath
+import dev.syncr.core.PadToolMessage
 import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
-import dev.syncr.prototype.link.Control
 import dev.syncr.prototype.tablet.PadTools
 import dev.syncr.prototype.ui.SharedTools
 import kotlinx.coroutines.flow.combine
@@ -157,7 +158,7 @@ class LinkController private constructor(private val app: Application) {
     }
 
     /** The tool state the notes and the pad hold, as the link carries it; handed to every client made. */
-    @Volatile private var toolWire: Control.Tool? = null
+    @Volatile private var toolWire: PadToolMessage? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     init {
@@ -289,11 +290,11 @@ class LinkController private constructor(private val app: Application) {
     }
 
     /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo (tablet-tools-v1). Dropped unless the connection carries `tools`. */
-    fun sendPath(path: Control.Path) { client?.sendPath(path) }
+    fun sendPath(path: PadPath) { client?.sendPath(path) }
     fun sendHistory(redo: Boolean) { client?.sendHistory(redo) }
 
     /** The Mac changed the tool: the notes' preferences and tool choice take it, so a tool chosen there is the tool in the notes. */
-    private fun adoptTool(tool: Control.Tool) = main.post {
+    private fun adoptTool(tool: PadToolMessage) = main.post {
         val (prefs, tools) = PadTools.fromWire(tool, InkPreferencesStore.state(app).value, SharedTools.state.value)
         InkPreferencesStore.update(app) { prefs }
         SharedTools.set(tools)
@@ -467,7 +468,7 @@ class LinkController private constructor(private val app: Application) {
                 if (client === self) ui.update { it.copy(pointer = status) }
             }
             override fun onTools(on: Boolean) { if (client === self) ui.update { it.copy(tools = on) } }
-            override fun onTool(tool: Control.Tool) { if (client === self) adoptTool(tool) }
+            override fun onTool(tool: PadToolMessage) { if (client === self) adoptTool(tool) }
             override fun onConnected(endpoint: Endpoint) = store.saveEndpoint(endpoint.host, endpoint.port)
             override fun onPicture(message: ByteArray) = receivePicture(message)
         }

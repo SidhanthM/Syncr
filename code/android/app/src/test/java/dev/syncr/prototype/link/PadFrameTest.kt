@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import dev.syncr.prototype.tablet.PadRect
 import dev.syncr.prototype.tablet.tabletFrameGestureAllowed
 import org.junit.Assert.*
@@ -12,32 +13,32 @@ class PadFrameTest {
     private val view = CanvasRect(0.0, 0.0, 3200.0, 2000.0)
 
     @Test fun controlMessagesRoundTrip() {
-        val target = Control.Target("N1", "S1", true, 7, frame, view, 5200.5)
-        assertEquals(target, Control.parse(target.encode()))
-        assertEquals(Control.Target("N1", "S1", true, 7), Control.parse(Control.Target("N1", "S1", true, 7).encode()))
-        for (c in listOf(Control.PadMode(true, true, 2.05), Control.Frame(frame), Control.Udp(50123, "00ff10aabbccdd01"))) {
-            assertEquals(c, Control.parse(c.encode()))
+        val target = testTarget("N1", "S1", true, 7, frame, view, 5200.5)
+        assertEquals(target, Messages.parse(target.encode()))
+        assertEquals(testTarget("N1", "S1", true, 7), Messages.parse(testTarget("N1", "S1", true, 7).encode()))
+        for (c in listOf(LinkMessage.PadMode(true, true, 2.05), LinkMessage.Frame(frame.toWire()), LinkMessage.Udp(50123, "00ff10aabbccdd01"))) {
+            assertEquals(c, Messages.parse(c.encode()))
         }
     }
 
     @Test fun macStyleTargetWithWholeNumbersParses() {
         val json = """{"t":"target","note":"N1","sheet":"S1","writable":true,"rev":3,"frame":{"x":650.5,"y":0,"w":1300,"h":634.6},"view":{"x":-598.2,"y":0,"w":3200,"h":2283.5},"page":{"w":4800,"h":2283.5}}"""
-        val t = Control.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()) as Control.Target
-        assertEquals(CanvasRect(650.5, 0.0, 1300.0, 634.6), t.frame)
+        val t = (Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()) as LinkMessage.Target).info!!
+        assertEquals(CanvasRect(650.5, 0.0, 1300.0, 634.6).toWire(), t.frame)
         assertEquals(-598.2, t.view!!.x, 1e-9)
         assertEquals(2283.5, t.pageHeight!!, 1e-9)
     }
 
     @Test fun aBrokenAdditionIsIgnoredNotFatal() {
         val json = """{"t":"target","note":"N1","sheet":"S1","writable":true,"rev":3,"frame":{"x":"a","y":0,"w":-1,"h":0},"view":7}"""
-        val t = Control.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()) as Control.Target
+        val t = (Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()) as LinkMessage.Target).info!!
         assertNull(t.frame); assertNull(t.view); assertNull(t.pageHeight)
     }
 
     @Test fun badFrameAndUdpAreRefused() {
         for (json in listOf("""{"t":"frame","x":0,"y":0,"w":0,"h":10}""", """{"t":"frame","x":0,"y":0,"w":1e9,"h":10}""",
             """{"t":"udp","port":0,"key":"00ff10aabbccdd01"}""", """{"t":"udp","port":5000,"key":"XYZ"}""")) {
-            try { Control.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()); fail(json) } catch (_: LinkProtocolException) { }
+            try { Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()); fail(json) } catch (_: LinkProtocolException) { }
         }
     }
 
@@ -117,12 +118,12 @@ class PadFrameTest {
     }
 
     @Test fun readOnThePadMessagesAndViewPictures() {
-        val read = Control.PadMode(false, true, 2.0, read = true)
-        assertEquals(read, Control.parse(read.encode()))
-        assertEquals(false, (Control.parse(Control.PadMode(true, true, 2.0).encode()) as Control.PadMode).read)
-        assertEquals(mapOf("t" to "scroll", "dx" to -12.5, "dy" to 400.0, "zoom" to 1.25), Control.Scroll(-12.5, 400.0, 1.25).json())
+        val read = LinkMessage.PadMode(false, true, 2.0, read = true)
+        assertEquals(read, Messages.parse(read.encode()))
+        assertEquals(false, (Messages.parse(LinkMessage.PadMode(true, true, 2.0).encode()) as LinkMessage.PadMode).read)
+        assertEquals(mapOf("t" to "scroll", "dx" to -12.5, "dy" to 400.0, "zoom" to 1.25), LinkMessage.Scroll(-12.5, 400.0, 1.25).json())
         // A padmode from an older Mac or phone has no mode: Edit.
-        val old = Control.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + """{"t":"padmode","local":true,"pics":true,"aspect":2}""".toByteArray()) as Control.PadMode
+        val old = Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + """{"t":"padmode","local":true,"pics":true,"aspect":2}""".toByteArray()) as LinkMessage.PadMode
         assertFalse(old.read)
         fun f32(v: Float) = java.nio.ByteBuffer.allocate(4).putFloat(v).array()
         val view = byteArrayOf(Wire.KIND_PICTURE.toByte(), 3, 0, 0, 0, 9, 0, 0, 0, 0) + f32(0f) + f32(100f) + f32(3200f) + f32(2283f) + byteArrayOf(1, 2)

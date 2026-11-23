@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -80,7 +81,7 @@ class LoopbackTest {
         notes.contents["note-a"] = ByteArray(1000) { 9 }
         client.notesChanged(notes.notes, "note-a")
         client.setViewing("note-a")
-        assertTrue(mac.await { mac.controls.contains(Control.Viewing("note-a")) })
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Viewing("note-a")) })
         assertTrue("re-sync", mac.await(6_000) { mac.haveSeq["note-a"] == 4L })
         assertEquals(1000, mac.files["note-a"]!!.size)
 
@@ -96,8 +97,8 @@ class LoopbackTest {
 
         // 5. Stream: the Mac names a target, the pad writes, the stroke arrives as frames and a durable commit.
         client.setPad(true)
-        assertTrue(mac.await { mac.controls.contains(Control.Pad(true)) })
-        mac.send(Control.Target("mac-note", "mac-sheet", true, 3))
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
+        mac.send(testTarget("mac-note", "mac-sheet", true, 3))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         val pen = StreamPen(feed, pool, { targets.last() }, { brush })
         assertNull(pen.problem())
@@ -119,9 +120,9 @@ class LoopbackTest {
         assertTrue("reconnect", mac.await(6_000) { mac.connections.get() > before && lastPhase() == Phase.CONNECTED })
         assertEquals(store.current!!.token, mac.hellos.last().token)
         // The new session carries the pad and viewing state again, and the manifest.
-        assertTrue(mac.await { mac.controls.toList().takeLast(6).containsAll(listOf(Control.Viewing("note-a"), Control.Pad(true))) })
+        assertTrue(mac.await { mac.controls.toList().takeLast(6).containsAll(listOf(LinkMessage.Viewing("note-a"), LinkMessage.Pad(true))) })
         client.setPad(false)
-        assertTrue(mac.await { mac.controls.contains(Control.Pad(false)) && logs.contains("pad off sent") })
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(false)) && logs.contains("pad off sent") })
         // A drop that heals at once is not shown to the owner (no "state disconnected" line); it leaves its own line instead.
         assertTrue(logs.any { it.startsWith("disconnect cause=") })
         assertTrue(logs.none { it.contains(store.current!!.token) })
@@ -130,9 +131,9 @@ class LoopbackTest {
     @Test fun stoppingWhilePadIsOnSendsOffBeforeClosing() {
         pair()
         client.setPad(true)
-        assertTrue(mac.await { mac.controls.contains(Control.Pad(true)) })
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         client.stop(wait = true)
-        assertTrue(mac.await { mac.controls.contains(Control.Pad(false)) })
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(false)) })
         assertTrue(logs.contains("pad off sent"))
     }
 

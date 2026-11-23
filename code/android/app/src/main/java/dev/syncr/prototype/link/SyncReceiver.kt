@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.FileOffer
+import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -39,7 +41,7 @@ class SyncReceiver(
     /** Where Mac files are merged; null uses [LinkLoop.background]. Its own thread, so a merge waiting for the editor never holds up the phone's pushes. */
     private val applier: java.util.concurrent.Executor? = null,
 ) {
-    private class Inbound(val offer: Control.File, val file: File, val out: FileOutputStream) {
+    private class Inbound(val offer: FileOffer, val file: File, val out: FileOutputStream) {
         /** The files thread's. */
         val hash: MessageDigest = MessageDigest.getInstance("SHA-256")
         @Volatile var failed = false
@@ -129,14 +131,14 @@ class SyncReceiver(
         list += now
         held.remove(note.id)
         requested[note.id] = key
-        if (!delta || note.id in fullOnly) return scheduler.sendControl(Control.Want(listOf(note.id)))
+        if (!delta || note.id in fullOnly) return scheduler.sendControl(LinkMessage.Want(listOf(note.id)))
         // Say what the phone already holds so the Mac can send just the rest. No answer (no such note) asks for it whole.
         val mine = generation
         loop.background {
             val heads = try { source.heads(note.id) } catch (e: Exception) { log("heads read failed: ${e.javaClass.simpleName}"); null }
             loop.post {
                 if (mine != generation) return@post
-                scheduler.sendControl(Control.Want(listOf(note.id), heads?.takeIf { it.isNotEmpty() }?.let { mapOf(note.id to it) }))
+                scheduler.sendControl(LinkMessage.Want(listOf(note.id), heads?.takeIf { it.isNotEmpty() }?.let { mapOf(note.id to it) }))
             }
         }
     }
@@ -155,7 +157,7 @@ class SyncReceiver(
 
     // ---- a transfer ----
 
-    fun onFile(offer: Control.File) {
+    fun onFile(offer: FileOffer) {
         if (!active) return
         val minChunks = (offer.size + Wire.FILE_CHUNK_DATA - 1) / Wire.FILE_CHUNK_DATA
         if (inbound != null || applying) return refuse(offer, "busy")
@@ -251,7 +253,7 @@ class SyncReceiver(
                 if (outcome is CopyOutcome.Refused && source.editing(id)) {
                     log("file-busy id=$id reason=editing")
                     requested.remove(id)
-                    scheduler.sendControl(Control.FileError(t.offer.xfer, id, "busy"))
+                    scheduler.sendControl(LinkMessage.FileError(t.offer.xfer, id, "busy"))
                     applied += id to outcome
                     onApplied(id, outcome)
                     return@post
@@ -262,7 +264,7 @@ class SyncReceiver(
                     log("delta-short id=$id outcome=${if (outcome is CopyOutcome.Applied) "${outcome.how} rejected=${outcome.rejected}" else "refused reason=${(outcome as CopyOutcome.Refused).reason.take(80)}"}; asking for the whole note")
                     fullOnly += id
                     // Free the sender's transfer slot, or its queue waits behind this one for the whole-note request.
-                    scheduler.sendControl(Control.FileError(t.offer.xfer, id, SyncSender.DELTA_SHORT))
+                    scheduler.sendControl(LinkMessage.FileError(t.offer.xfer, id, SyncSender.DELTA_SHORT))
                     applied += id to outcome
                     onApplied(id, outcome)
                     return@post request(NoteMeta(id, 0, ""), force = true)
@@ -272,11 +274,11 @@ class SyncReceiver(
                         TextTrace.applied(id)
                         log("copy-${outcome.how} id=$id seq=${outcome.seq} rejected=${outcome.rejected}")
                         if (outcome.rejected == 0) t.offer.heads?.let { onHeads(id, it) }
-                        scheduler.sendControl(Control.Have(id, outcome.seq, outcome.digest.digest, outcome.digest.ops))
+                        scheduler.sendControl(LinkMessage.Have(id, outcome.seq, outcome.digest.digest, outcome.digest.ops))
                     }
                     is CopyOutcome.Refused -> {
                         log("copy-refused id=$id reason=${outcome.reason}")
-                        scheduler.sendControl(Control.FileError(t.offer.xfer, id, "apply: ${outcome.reason}".take(200)))
+                        scheduler.sendControl(LinkMessage.FileError(t.offer.xfer, id, "apply: ${outcome.reason}".take(200)))
                     }
                 }
                 applied += id to outcome
@@ -292,10 +294,10 @@ class SyncReceiver(
         refuse(t.offer, reason)
     }
 
-    private fun refuse(offer: Control.File, reason: String) {
+    private fun refuse(offer: FileOffer, reason: String) {
         requested.remove(offer.id)
         log("file-error id=${offer.id} reason=$reason")
-        scheduler.sendControl(Control.FileError(offer.xfer, offer.id, reason))
+        scheduler.sendControl(LinkMessage.FileError(offer.xfer, offer.id, reason))
     }
 
     /** Closes and deletes the staged file, after any write of it still queued. */

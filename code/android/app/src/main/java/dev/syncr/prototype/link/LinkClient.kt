@@ -1,5 +1,9 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.DecodedMessage
+import dev.syncr.core.LinkMessage
+import dev.syncr.core.PadPath
+import dev.syncr.core.PadToolMessage
 import dev.syncr.core.SampleChannels
 import java.io.File
 import java.io.IOException
@@ -37,7 +41,7 @@ interface ClientListener {
     fun onTools(on: Boolean) {}
 
     /** The Mac changed the tool state. */
-    fun onTool(tool: Control.Tool) {}
+    fun onTool(tool: PadToolMessage) {}
 
     /** A session reached `welcome` on [endpoint]. */
     fun onConnected(endpoint: Endpoint) {}
@@ -84,7 +88,7 @@ class ClientConfig(
     /** Read on the link worker, never the pen thread. */
     val latencyContext: () -> String = { "radio=host/unavailable" },
     /** Link version to speak (0: wifi-link-v0 only, for the joined test's old-phone probe). */
-    val linkVersion: Int = Control.VERSION,
+    val linkVersion: Int = Messages.VERSION,
     /** False keeps every preview frame on the connection alone (tests of the single path). */
     val datagrams: Boolean = true,
     /** Disk reads and writes of note transfers (tests slow them down). */
@@ -175,7 +179,7 @@ class LinkClient(
     // What the app wants, kept across connections.
     @Volatile private var appViewing: String? = null
     @Volatile private var appPad = false
-    @Volatile private var appTool: Control.Tool? = null
+    @Volatile private var appTool: PadToolMessage? = null
     @Volatile private var appPointer = false
     private val pointerQueued = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var appPadWish: PadWish? = null
@@ -304,9 +308,9 @@ class LinkClient(
     fun requestFrame(rect: CanvasRect) = post { session?.requestFrame(rect) }
 
     /** tablet-tools-v1: the tool state this phone holds, and the pad's paths and history. All are dropped unless both sides carry `tools`. */
-    fun setTool(tool: Control.Tool) { appTool = tool; post { session?.setTool(tool) } }
+    fun setTool(tool: PadToolMessage) { appTool = tool; post { session?.setTool(tool) } }
 
-    fun sendPath(path: Control.Path) = post { session?.sendPath(path) }
+    fun sendPath(path: PadPath) = post { session?.sendPath(path) }
 
     fun sendHistory(redo: Boolean) = post { session?.sendHistory(redo) }
 
@@ -528,7 +532,7 @@ class LinkClient(
             override fun target(target: StreamTarget) = this@LinkClient.target(target)
             override fun pointer(status: PointerStatus) = this@LinkClient.pointer(status)
             override fun tools(on: Boolean) = listener.onTools(on)
-            override fun tool(tool: Control.Tool) = listener.onTool(tool)
+            override fun tool(tool: PadToolMessage) = listener.onTool(tool)
             override fun close(reason: String, fatal: Boolean) = this@LinkClient.close(reason, fatal)
             override fun datagrams(port: Int, key: Long) {
                 if (!cfg.datagrams || datagrams != null) return
@@ -565,12 +569,11 @@ class LinkClient(
                 // Preview frames before welcome do not exist, so both ends count them from zero.
                 if (Wire.kind(message) == Wire.KIND_PREVIEW) datagrams?.send(message)
                 writer.write(message)
-                if (Wire.kind(message) == Wire.KIND_CONTROL) {
-                    val control = Control.parse(message)
-                    if (control is Control.Pad) {
-                        padSentOn = control.on
-                        cfg.log("pad ${if (control.on) "on" else "off"} sent")
-                    }
+                // The typed message the scheduler just encoded: nothing parses its own output.
+                val sent = scheduler.lastControl
+                if (sent is LinkMessage.Pad) {
+                    padSentOn = sent.on
+                    cfg.log("pad ${if (sent.on) "on" else "off"} sent")
                 }
                 if (Wire.kind(message) == Wire.KIND_PREVIEW) pump.onFrameWritten(message)?.let { latency.penToWrite.add(it) }
                 if (pump.strokesEnded != loggedStrokes && cfg.out.queuedPreviewBytes() == 0L) {
@@ -588,7 +591,7 @@ class LinkClient(
         } finally {
             if (!running && welcomed && padSentOn && !s.isClosed) {
                 try {
-                    writer.write(Control.Pad(false).encode())
+                    writer.write(LinkMessage.Pad(false).encode())
                     cfg.log("pad off sent")
                 } catch (_: IOException) { cfg.log("pad off not sent reason=connection closed") }
             }
@@ -641,13 +644,14 @@ class LinkClient(
                     continue
                 }
                 if (Wire.kind(message) != Wire.KIND_CONTROL) continue // the Mac sends no preview or stroke-commit frames
-                var parsed: Control? = null
-                try { parsed = Control.parse(message) } catch (e: LinkProtocolException) {
+                var decoded: DecodedMessage? = null
+                try { decoded = Messages.decode(message) } catch (e: LinkProtocolException) {
                     post { if (id == connId) { if (cause.isEmpty()) cause = "protocol"; close("The Mac sent something this phone could not read (${e.message}).", fatal = false) } }
                 }
-                val control = parsed ?: continue
+                if (decoded != null && decoded.skipped > 0u) cfg.log("skipped ${decoded.skipped} malformed list entries in ${decoded.message?.let { it::class.simpleName } ?: decoded.ignored}")
+                val control = decoded?.message ?: continue
                 // A ping is answered here, not on the link thread: a long merge or a busy queue there must not look like a dead phone.
-                if (control is Control.Ping && welcomed && writer.tryWrite(Control.Pong(control.id, control.at, cfg.clock.nowMs()).encode())) continue
+                if (control is LinkMessage.Ping && welcomed && writer.tryWrite(LinkMessage.Pong(control.id, control.at, cfg.clock.nowMs()).encode())) continue
                 post {
                     if (id != connId) return@post // a connection that has since ended
                     sess.onControl(control)
@@ -729,5 +733,5 @@ object LinkTuning {
      */
     const val NOTSENT_LOWAT = 16 * 1024
     /** The most the kernel then holds unsent ahead of a new write: the mark, plus one chunk written just under it. */
-    const val UNSENT_BYTES = NOTSENT_LOWAT + SendScheduler.CHUNK_BYTES + Wire.FILE_HEADER
+    val UNSENT_BYTES = NOTSENT_LOWAT + SendScheduler.CHUNK_BYTES + Wire.FILE_HEADER
 }

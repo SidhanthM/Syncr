@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
+import dev.syncr.core.FileOffer
 import java.io.BufferedOutputStream
 import java.io.IOException
 import java.net.InetAddress
@@ -30,20 +32,20 @@ class FakeMac(
     val endpoint get() = Endpoint("127.0.0.1", port, macName, macId)
 
     /** Every control message the phone sent, in order. */
-    val controls = LinkedBlockingQueue<Control>()
+    val controls = LinkedBlockingQueue<LinkMessage>()
     val previews = LinkedBlockingQueue<ByteArray>()
     val strokeChunks = LinkedBlockingQueue<ByteArray>()
     val files = ConcurrentHashMap<String, ByteArray>()
     val haveSeq = ConcurrentHashMap<String, Long>()
     val tokens: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val connections = AtomicInteger()
-    val hellos = LinkedBlockingQueue<Control.Hello>()
+    val hellos = LinkedBlockingQueue<LinkMessage.Hello>()
 
     @Volatile var epoch = 0L
     @Volatile var corruptNextFile = false
     @Volatile var acceptPreviewFrame: (ByteArray) -> Unit = {}
     @Volatile var acceptStrokeChunk: (ByteArray) -> Unit = {}
-    @Volatile var hook: (Control) -> Unit = {}
+    @Volatile var hook: (LinkMessage) -> Unit = {}
     /** The Mac goes quiet without closing: no pong answers a ping (a link that died without a FIN). */
     @Volatile var mute = false
     /** Answer `hello` as a link v1 Mac that confirms pad strokes by ID (K.4), when the phone asked to be told. */
@@ -52,7 +54,7 @@ class FakeMac(
     private var out: BufferedOutputStream? = null
     private val lock = Any()
     private var tries = 5
-    private var transfer: Triple<Control.File, java.io.ByteArrayOutputStream, IntArray>? = null
+    private var transfer: Triple<FileOffer, java.io.ByteArrayOutputStream, IntArray>? = null
 
     init {
         Thread({ acceptLoop() }, "fake-mac-accept").apply { isDaemon = true; start() }
@@ -69,7 +71,7 @@ class FakeMac(
         }
     }
 
-    fun send(c: Control) = rawWrite(Wire.frame(c.encode()))
+    fun send(c: LinkMessage) = rawWrite(Wire.frame(c.encode()))
 
     /** Writes raw bytes, bypassing framing, to test how the phone handles garbage. */
     fun rawWrite(bytes: ByteArray) {
@@ -101,7 +103,7 @@ class FakeMac(
                     Wire.KIND_PREVIEW -> { previews += m; acceptPreviewFrame(m) }
                     Wire.KIND_STROKE -> { strokeChunks += m; acceptStrokeChunk(m) }
                     Wire.KIND_FILE -> onChunk(Wire.parseFileChunk(m))
-                    Wire.KIND_CONTROL -> Control.parse(m)?.let { controls += it; onControl(it) }
+                    Wire.KIND_CONTROL -> Messages.parse(m)?.let { controls += it; onControl(it) }
                 }
             }
         } catch (_: Exception) {
@@ -112,34 +114,34 @@ class FakeMac(
     private fun welcome() {
         epoch++
         val keep = keepStrokes && hellos.lastOrNull()?.keep == true
-        send(Control.Welcome(if (keepStrokes) maxOf(version, 1) else version, macName, macId, epoch, keep = keep))
+        send(LinkMessage.Welcome(if (keepStrokes) maxOf(version, 1) else version, macName, macId, epoch, keep = keep))
     }
 
-    private fun onControl(c: Control) {
+    private fun onControl(c: LinkMessage) {
         when (c) {
-            is Control.Hello -> {
+            is LinkMessage.Hello -> {
                 hellos += c
-                if (c.token != null && c.token in tokens) welcome() else send(Control.PairRequest)
+                if (c.token != null && c.token in tokens) welcome() else send(LinkMessage.PairRequest)
             }
-            is Control.Code -> {
+            is LinkMessage.Code -> {
                 if (c.code == code) {
                     val token = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
                     tokens += token
-                    send(Control.Paired(token))
+                    send(LinkMessage.Paired(token))
                     welcome()
                 } else {
                     tries--
-                    send(Control.Denied(tries))
+                    send(LinkMessage.Denied(tries))
                     if (tries <= 0) drop()
                 }
             }
-            is Control.Ping -> if (!mute) send(Control.Pong(c.id, c.at, System.nanoTime() / 1_000_000))
-            is Control.Notes -> {
+            is LinkMessage.Ping -> if (!mute) send(LinkMessage.Pong(c.id, c.at, System.nanoTime() / 1_000_000))
+            is LinkMessage.Notes -> {
                 val want = c.notes.filter { (haveSeq[it.id] ?: -1) < it.seq }.map { it.id }
-                if (want.isNotEmpty()) send(Control.Want(want))
+                if (want.isNotEmpty()) send(LinkMessage.Want(want))
             }
-            is Control.File -> transfer = Triple(c, java.io.ByteArrayOutputStream(), intArrayOf(0))
-            is Control.FileEnd -> finishTransfer(c)
+            is LinkMessage.File -> transfer = Triple(c.offer, java.io.ByteArrayOutputStream(), intArrayOf(0))
+            is LinkMessage.FileEnd -> finishTransfer(c)
             else -> Unit
         }
         hook(c)
@@ -152,7 +154,7 @@ class FakeMac(
         bytes.write(chunk.data)
     }
 
-    private fun finishTransfer(end: Control.FileEnd) {
+    private fun finishTransfer(end: LinkMessage.FileEnd) {
         val (file, bytes, next) = transfer ?: return
         transfer = null
         if (end.xfer != file.xfer) return
@@ -160,11 +162,11 @@ class FakeMac(
         val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
         val corrupt = corruptNextFile.also { corruptNextFile = false }
         if (corrupt || data.size.toLong() != file.size || next[0].toLong() != file.chunks || sha != file.sha256) {
-            send(Control.FileError(file.xfer, file.id, "hash"))
+            send(LinkMessage.FileError(file.xfer, file.id, "hash"))
         } else {
             files[file.id] = data
             haveSeq[file.id] = file.seq
-            send(Control.Have(file.id, file.seq))
+            send(LinkMessage.Have(file.id, file.seq))
         }
     }
 

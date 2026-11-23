@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.FileOffer
+import dev.syncr.core.LinkMessage
 import java.io.File
 import java.security.MessageDigest
 
@@ -188,7 +190,7 @@ class SyncSender(
             loop.post {
                 if (mine != generation || !connected) return@post
                 // The trash goes first and alone, so a long list never competes with the notes for the message limit.
-                if (trash != null) scheduler.sendControl(Control.Notes(emptyList(), trash.take(MAX_TRASH)))
+                if (trash != null) scheduler.sendControl(LinkMessage.Notes(emptyList(), trash.take(MAX_TRASH)))
                 sendBatches(notes.map { n -> digests[n.id]?.let { n.copy(digest = it.digest, ops = it.ops) } ?: n })
             }
         }
@@ -202,13 +204,13 @@ class SyncSender(
             val trimmed = if (n.title.length > MAX_TITLE) n.copy(title = n.title.take(MAX_TITLE)) else n
             val cost = 160 + trimmed.id.length + trimmed.title.length * 6 // worst-case JSON escaping, plus a digest
             if (batch.isNotEmpty() && size + cost > BATCH_BYTES) {
-                scheduler.sendControl(Control.Notes(batch))
+                scheduler.sendControl(LinkMessage.Notes(batch))
                 batch = ArrayList(); size = 0
             }
             batch += trimmed
             size += cost
         }
-        if (batch.isNotEmpty()) scheduler.sendControl(Control.Notes(batch))
+        if (batch.isNotEmpty()) scheduler.sendControl(LinkMessage.Notes(batch))
     }
 
     fun onWant(ids: List<String>, base: Map<String, Map<String, String>>? = null) {
@@ -307,7 +309,7 @@ class SyncSender(
         // Small chunks: a pen frame or pointer packet that comes up mid-transfer waits behind one at most (remaining-v1 L.5).
         val chunks = (result.size + SendScheduler.CHUNK_BYTES - 1) / SendScheduler.CHUNK_BYTES
         val stream = FileStream(file, xfer, chunks, disk, SendScheduler.CHUNK_BYTES, files, scheduler.wake)
-        scheduler.sendControl(Control.File(xfer, id, result.seq, result.size, result.sha256, chunks, result.delta, result.heads.takeIf { delta && it.isNotEmpty() }))
+        scheduler.sendControl(LinkMessage.File(FileOffer(xfer, id, result.seq, result.size, result.sha256, chunks, result.delta, result.heads.takeIf { delta && it.isNotEmpty() })))
         scheduler.file = stream
         active = Transfer(xfer, id, result.seq, file, stream, result.delta, result.heads, result.pushed)
         onSent(id, result.size, result.delta)
@@ -336,8 +338,8 @@ class SyncSender(
         /** `file_error` reason: a delta fell short; the sender is released and the whole note is asked for separately. */
         const val DELTA_SHORT = "delta short"
         const val ACK_TIMEOUT_MS = 30_000L
-        private const val MAX_TITLE = 200
-        private const val BATCH_BYTES = 48_000
-        private const val MAX_TRASH = 1_500
+        private val MAX_TITLE = Messages.limits.maxNoteTitle.toInt()
+        private val BATCH_BYTES = Messages.limits.notesBatchBytes.toInt()
+        private val MAX_TRASH = Messages.limits.maxTrash.toInt()
     }
 }

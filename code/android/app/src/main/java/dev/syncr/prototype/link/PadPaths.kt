@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.PadPath
+
 /**
  * The pad's pen under Eraser, Lasso or Typing, as `path` messages (tablet-tools-v1 W.2). Main thread only (the pad view's touch
  * handler); it queues on [send], which hops to the link thread, so nothing here waits on the core, disk or network.
@@ -8,7 +10,7 @@ package dev.syncr.prototype.link
  * as well, so a pen held still does not keep its last points back). A select gesture is held back until the pen leaves the tap slop,
  * so a tap with the Lasso is one `tap` message (a Paste offer) and a drag is a lasso or a move.
  */
-class PadPaths(private val send: (Control.Path) -> Unit, private val now: () -> Long, private val tapSlop: Float) {
+class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long, private val tapSlop: Float) {
     private val session = java.lang.Long.toHexString(now() xor System.nanoTime()).takeLast(8)
     private var counter = 0L
 
@@ -66,7 +68,7 @@ class PadPaths(private val send: (Control.Path) -> Unit, private val now: () -> 
         if (gesture.kind == "tap" && gesture.moved) return // Typing wants a tap, not a drag.
         if (!gesture.begun && !gesture.moved) {
             // A tap: one message, one point, phase end. (Typing's and the Lasso's.)
-            send(Control.Path("tap", gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, listOf(gesture.pts[0], gesture.pts[1]), "end"))
+            send(PadPath("tap", gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, listOf(gesture.pts[0], gesture.pts[1]), "end"))
             return
         }
         if (!gesture.begun) { emit(gesture, "begin"); gesture.begun = true }
@@ -78,7 +80,7 @@ class PadPaths(private val send: (Control.Path) -> Unit, private val now: () -> 
         val gesture = g ?: return
         g = null
         // A gesture the Mac never heard of needs no cancel.
-        if (gesture.begun) send(Control.Path(gesture.kind, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, emptyList(), "cancel"))
+        if (gesture.begun) send(PadPath(gesture.kind, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, emptyList(), "cancel"))
     }
 
     private fun emit(gesture: Gesture, phase: String) {
@@ -86,7 +88,7 @@ class PadPaths(private val send: (Control.Path) -> Unit, private val now: () -> 
         val take = gesture.pts.size.coerceAtMost(MAX_NUMBERS)
         val chunk = ArrayList(gesture.pts.subList(0, take))
         gesture.pts.subList(0, take).clear()
-        send(Control.Path(gesture.kind, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, chunk, phase))
+        send(PadPath(gesture.kind, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, chunk, phase))
     }
 
     /** `end` may carry the last points, but a long wait could hold more than a message may: the rest go as `move` first. */

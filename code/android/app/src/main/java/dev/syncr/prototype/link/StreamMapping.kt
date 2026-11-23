@@ -7,8 +7,8 @@ import dev.syncr.prototype.tablet.TabletMapper
  * Tablet Stream (wifi-link-v0 §3.5): the pad maps onto the Mac's view with one scale: view-relative units 0..4800 across and 0..3000 down, letterboxed on the pad. Pure maths, unit tested.
  */
 object StreamMapping {
-    const val WIDTH = 4800.0
-    const val HEIGHT = 3000.0
+    val WIDTH = Messages.limits.referenceWidth
+    val HEIGHT = Messages.limits.referenceHeight
 
     /** The part of [bounds] the pad uses: the largest 4800:3000 rectangle, centred. */
     fun area(bounds: PadRect): PadRect = TabletMapper.letterbox(bounds, WIDTH, HEIGHT)
@@ -29,7 +29,7 @@ object StreamMapping {
  */
 object FrameMapping {
     const val MIN_WIDTH = 400.0
-    const val CANVAS_WIDTH = 4800.0
+    val CANVAS_WIDTH = Messages.limits.referenceWidth
 
     /** Pad pixel to canvas units. A point outside [area] clamps to the frame's edge. */
     fun toCanvas(area: PadRect, frame: CanvasRect, x: Double, y: Double): Pair<Float, Float> = Pair(

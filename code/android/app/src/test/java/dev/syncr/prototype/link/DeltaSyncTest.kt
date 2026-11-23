@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
+import dev.syncr.core.FileOffer
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
@@ -25,7 +27,7 @@ class DeltaSyncTest {
 
     /** One transfer as the Mac would collect it: the `file`, then its chunks and the bytes behind them. */
     private class Sent {
-        var file: Control.File? = null
+        var file: FileOffer? = null
         val bytes = ByteArrayOutputStream()
         var wire = 0L
     }
@@ -36,7 +38,7 @@ class DeltaSyncTest {
             val m = scheduler.next() ?: break
             s.wire += m.size + 4
             when (Wire.kind(m)) {
-                Wire.KIND_CONTROL -> (Control.parse(m) as? Control.File)?.let { s.file = it }
+                Wire.KIND_CONTROL -> (Messages.parse(m) as? LinkMessage.File)?.let { s.file = it.offer }
                 Wire.KIND_FILE -> s.bytes.write(Wire.parseFileChunk(m).data)
             }
         }
@@ -46,34 +48,34 @@ class DeltaSyncTest {
     // ---- the wire ----
 
     @Test fun deltaAdditionsAreWrittenOnlyWhenUsedAndSurviveARoundTrip() {
-        val plainHello = Control.Hello("Phone", "0123456789abcdef0123456789abcdef", null).json()
+        val plainHello = testHello("Phone", "0123456789abcdef0123456789abcdef", null).json()
         assertFalse(plainHello.containsKey("delta"))
-        val plainWant = Control.Want(listOf("a")).json()
+        val plainWant = LinkMessage.Want(listOf("a")).json()
         assertEquals(setOf("t", "ids"), plainWant.keys)
-        assertFalse(Control.File(1, "a", 1, 1, hex64, 1).json().containsKey("delta"))
-        assertFalse(Control.Welcome(1, "Mac", MAC_ID, 1).json().containsKey("delta"))
+        assertFalse(testFile(1, "a", 1, 1, hex64, 1).json().containsKey("delta"))
+        assertFalse(LinkMessage.Welcome(1, "Mac", MAC_ID, 1).json().containsKey("delta"))
         val all = listOf(
-            Control.Hello("Phone", "0123456789abcdef0123456789abcdef", null, 1, true),
-            Control.Welcome(1, "Mac", MAC_ID, 5, true),
-            Control.Want(listOf("a", "b"), mapOf("a" to heads)),
-            Control.File(2, "a", 7, 700, hex64, 1, true),
+            testHello("Phone", "0123456789abcdef0123456789abcdef", null, 1, true),
+            LinkMessage.Welcome(1, "Mac", MAC_ID, 5, true),
+            LinkMessage.Want(listOf("a", "b"), mapOf("a" to heads)),
+            testFile(2, "a", 7, 700, hex64, 1, true),
         )
-        for (c in all) assertEquals(c, Control.parse(c.encode()))
+        for (c in all) assertEquals(c, Messages.parse(c.encode()))
     }
 
     @Test fun anOldPeersMessagesReadAsNoDelta() {
-        val hello = Control.parse(Control.Hello("Phone", "0123456789abcdef0123456789abcdef", null, 1).encode()) as Control.Hello
+        val hello = Messages.parse(testHello("Phone", "0123456789abcdef0123456789abcdef", null, 1).encode()) as LinkMessage.Hello
         assertFalse(hello.delta)
-        val want = Control.parse(Control.Want(listOf("a")).encode()) as Control.Want
+        val want = Messages.parse(LinkMessage.Want(listOf("a")).encode()) as LinkMessage.Want
         assertNull(want.base)
-        assertFalse((Control.parse(Control.File(1, "a", 1, 1, hex64, 1).encode()) as Control.File).delta)
+        assertFalse((Messages.parse(testFile(1, "a", 1, 1, hex64, 1).encode()) as LinkMessage.File).offer.delta)
     }
 
     @Test fun aMalformedBaseIsDroppedNotFatal() {
-        fun want(base: Any?): Control.Want {
+        fun want(base: Any?): LinkMessage.Want {
             val body = Json.write(mapOf("t" to "want", "ids" to listOf("a"), "base" to base))
             val bytes = ByteArray(1 + body.size).also { it[0] = Wire.KIND_CONTROL.toByte(); System.arraycopy(body, 0, it, 1, body.size) }
-            return Control.parse(bytes) as Control.Want
+            return Messages.parse(bytes) as LinkMessage.Want
         }
         assertNull(want("nope").base)
         assertNull(want(listOf(1, 2)).base)
@@ -88,7 +90,7 @@ class DeltaSyncTest {
         val h = connected(true, NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(10_000_000) { 1 }
         h.source.deltas["a"] = ByteArray(756) { 2 }
-        h.mac(Control.Want(listOf("a"), mapOf("a" to heads)))
+        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
         h.loop.runPosted()
         val sent = h.collect()
         assertEquals(listOf("a" to heads), h.source.exportedDeltas)
@@ -103,7 +105,7 @@ class DeltaSyncTest {
         val h = connected(false, NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(1000) { 1 }
         h.source.deltas["a"] = ByteArray(10)
-        h.mac(Control.Want(listOf("a"), mapOf("a" to heads)))
+        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
         h.loop.runPosted()
         val sent = h.collect()
         assertTrue(h.source.exportedDeltas.isEmpty())
@@ -115,7 +117,7 @@ class DeltaSyncTest {
     @Test fun whenTheCoreWillNotMakeADeltaTheWholeNoteGoes() {
         val h = connected(true, NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(1000) { 1 }
-        h.mac(Control.Want(listOf("a"), mapOf("a" to heads))) // no delta available in the fixture: unanchored or too big
+        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads))) // no delta available in the fixture: unanchored or too big
         h.loop.runPosted()
         val sent = h.collect()
         assertEquals(1, h.source.exportedDeltas.size)
@@ -128,11 +130,11 @@ class DeltaSyncTest {
         val h = connected(true, NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(1000) { 1 }
         h.source.deltas["a"] = ByteArray(10)
-        h.mac(Control.Want(listOf("a"), mapOf("a" to heads)))
+        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
         h.loop.runPosted()
         val first = h.collect().file!!
         assertTrue(first.delta)
-        h.mac(Control.FileError(first.xfer, "a", "apply: no"))
+        h.mac(LinkMessage.FileError(first.xfer, "a", "apply: no"))
         h.loop.runPosted()
         val again = h.collect().file!!
         assertFalse(again.delta) // the base was used up: the retry is a copy
@@ -145,13 +147,13 @@ class DeltaSyncTest {
         val h = connected(true, NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(1000) { 1 }
         h.source.deltas["a"] = ByteArray(10)
-        h.mac(Control.Want(listOf("a"), mapOf("a" to heads)))
+        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
         h.loop.runPosted()
         val first = h.collect().file!!
-        h.mac(Control.FileError(first.xfer, "a", SyncSender.DELTA_SHORT))
+        h.mac(LinkMessage.FileError(first.xfer, "a", SyncSender.DELTA_SHORT))
         h.loop.runPosted()
         assertTrue(h.collect().file == null) // no automatic retry
-        h.mac(Control.Want(listOf("a")))
+        h.mac(LinkMessage.Want(listOf("a")))
         h.loop.runPosted()
         val whole = h.collect().file!!
         assertFalse(whole.delta)
@@ -167,7 +169,7 @@ class DeltaSyncTest {
             val h = connected(true, NoteMeta("a", 5, "A"))
             h.source.contents["a"] = whole
             h.source.deltas["a"] = small
-            h.mac(Control.Want(listOf("a"), if (withBase) mapOf("a" to heads) else null))
+            h.mac(LinkMessage.Want(listOf("a"), if (withBase) mapOf("a" to heads) else null))
             h.loop.runPosted()
             var wire = 0L
             while (true) {
@@ -190,7 +192,7 @@ class DeltaSyncTest {
     // ---- the receiver ----
 
     private fun SessionHarness.announced(id: String = "a", digest: String = hex64) {
-        mac(Control.Notes(listOf(NoteMeta(id, 3, "A", digest, 3))))
+        mac(LinkMessage.Notes(listOf(NoteMeta(id, 3, "A", digest, 3))))
         loop.runPosted(); loop.runPosted()
     }
 
@@ -198,14 +200,14 @@ class DeltaSyncTest {
         val h = connected(true)
         h.source.headsOf["a"] = heads
         h.announced()
-        assertEquals(Control.Want(listOf("a"), mapOf("a" to heads)), h.controls().single())
+        assertEquals(LinkMessage.Want(listOf("a"), mapOf("a" to heads)), h.controls().single())
         h.cleanup()
     }
 
     @Test fun aNoteThePhoneLacksIsWantedWhole() {
         val h = connected(true)
         h.announced()
-        assertEquals(Control.Want(listOf("a")), h.controls().single())
+        assertEquals(LinkMessage.Want(listOf("a")), h.controls().single())
         h.cleanup()
     }
 
@@ -213,12 +215,12 @@ class DeltaSyncTest {
         val h = connected(false)
         h.source.headsOf["a"] = heads
         h.announced()
-        assertEquals(Control.Want(listOf("a")), h.controls().single())
+        assertEquals(LinkMessage.Want(listOf("a")), h.controls().single())
         h.cleanup()
     }
 
     private fun SessionHarness.deliver(xfer: Long, id: String, bytes: ByteArray, delta: Boolean) {
-        sync.receiver.onFile(Control.File(xfer, id, 3, bytes.size.toLong(), sha(bytes), 1, delta))
+        sync.receiver.onFile(testOffer(xfer, id, 3, bytes.size.toLong(), sha(bytes), 1, delta))
         sync.receiver.onChunk(Wire.fileChunk(xfer, 0, bytes))
         sync.receiver.onFileEnd(xfer)
         loop.runPosted()
@@ -231,7 +233,7 @@ class DeltaSyncTest {
         h.deliver(1, "a", ByteArray(40) { 5 }, delta = true)
         assertEquals(listOf("a" to 40L), h.source.deltasApplied)
         assertTrue(h.source.copiesApplied.isEmpty())
-        val have = h.controls().single() as Control.Have
+        val have = h.controls().single() as LinkMessage.Have
         assertEquals("a", have.id)
         h.cleanup()
     }
@@ -245,11 +247,11 @@ class DeltaSyncTest {
         h.loop.runPosted()
         val sent = h.controls()
         // No Have. The sender's transfer slot is freed first (or its queue would wait behind it), then the note is asked for whole.
-        assertEquals(listOf(Control.FileError(1, "a", SyncSender.DELTA_SHORT), Control.Want(listOf("a"))), sent)
+        assertEquals(listOf(LinkMessage.FileError(1, "a", SyncSender.DELTA_SHORT), LinkMessage.Want(listOf("a"))), sent)
         // The whole note then arrives and is applied as a copy.
         h.deliver(2, "a", ByteArray(50) { 6 }, delta = false)
         assertEquals(listOf("a"), h.source.copiesApplied)
-        assertTrue(h.controls().single() is Control.Have)
+        assertTrue(h.controls().single() is LinkMessage.Have)
         h.cleanup()
     }
 
@@ -261,7 +263,7 @@ class DeltaSyncTest {
         h.deliver(1, "a", ByteArray(40) { 5 }, delta = true)
         h.loop.runPosted()
         val sent = h.controls()
-        assertTrue(sent.any { it is Control.Want && it.base == null && it.ids == listOf("a") })
+        assertTrue(sent.any { it is LinkMessage.Want && it.base == null && it.ids == listOf("a") })
         h.cleanup()
     }
 

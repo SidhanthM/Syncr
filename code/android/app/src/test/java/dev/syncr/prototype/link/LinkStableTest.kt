@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -95,7 +96,7 @@ class LinkStableTest {
         Thread.sleep(1_500)
         assertEquals("an idle link silent for 1.5 s stays", before, mac.connections.get())
         c.setPad(true)
-        assertTrue(mac.await { mac.controls.contains(Control.Pad(true)) })
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         // The phone's own pings are answered by the fake Mac, so silence needs the Mac to stop talking: it does not answer from here.
         mac.hook = { }
         mac.mute = true
@@ -106,11 +107,11 @@ class LinkStableTest {
         val c = client(staleMs = 3_000, staleActiveMs = 700)
         pair(c)
         c.setPad(true)
-        assertTrue(mac.await { mac.controls.contains(Control.Pad(true)) })
+        assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         mac.mute = true
         val before = mac.connections.get()
         // A long message arrives a few bytes at a time: no whole message for 2.5 s, but bytes every 300 ms.
-        val message = Wire.frame(Control.Ping(1, 1).encode())
+        val message = Wire.frame(LinkMessage.Ping(1, 1).encode())
         val first = message.copyOfRange(0, 3)
         mac.rawWrite(first)
         for (i in 3 until message.size - 1) { Thread.sleep(300); mac.rawWrite(byteArrayOf(message[i])); if (i > 8) break }
@@ -130,8 +131,8 @@ class LinkStableTest {
         // The listener is now blocking the link thread (it runs the status callback). The Mac pings: the pong comes from the reader.
         Thread.sleep(200)
         val started = System.nanoTime()
-        mac.send(Control.Ping(99, 5))
-        assertTrue("a pong while the link thread was blocked", mac.await(1_000) { mac.controls.any { it is Control.Pong && (it as Control.Pong).id == 99L } })
+        mac.send(LinkMessage.Ping(99, 5))
+        assertTrue("a pong while the link thread was blocked", mac.await(1_000) { mac.controls.any { it is LinkMessage.Pong && (it as LinkMessage.Pong).id == 99L } })
         assertTrue("answered well inside the block", (System.nanoTime() - started) / 1_000_000 < blockedFor)
     }
 
@@ -249,7 +250,7 @@ class LinkStableTest {
         val c = client()
         pair(c)
         c.setPad(true)
-        mac.send(Control.Target(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 5))
+        mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 5))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         assertTrue("the Mac is told strokes are kept", mac.hellos.last().keep)
         // The link goes; strokes drawn meanwhile are not refused.
@@ -263,11 +264,11 @@ class LinkStableTest {
         assertEquals(1, c.keptStrokes)
         transport.down.set(false)
         c.networkChanged()
-        assertTrue("sent again with its revision after the link is back", mac.await(4_000) { mac.controls.any { it is Control.StrokeRev && (it as Control.StrokeRev).rev == 5L } })
+        assertTrue("sent again with its revision after the link is back", mac.await(4_000) { mac.controls.any { it is LinkMessage.StrokeRev && (it as LinkMessage.StrokeRev).rev == 5L } })
         assertTrue(mac.await(4_000) { mac.strokeChunks.isNotEmpty() })
         // The Mac confirms: the phone lets go, and nothing is sent again on the next reconnect.
-        val id = (mac.controls.first { it is Control.StrokeRev } as Control.StrokeRev).id
-        mac.send(Control.StrokeAck(id, true))
+        val id = (mac.controls.first { it is LinkMessage.StrokeRev } as LinkMessage.StrokeRev).id
+        mac.send(LinkMessage.StrokeAck(id, true))
         assertTrue(mac.await { c.keptStrokes == 0 })
         val chunks = mac.strokeChunks.size
         val n = mac.connections.get()
@@ -283,14 +284,14 @@ class LinkStableTest {
         pair(c)
         c.setPad(true)
         c.setPadWish(PadWish(local = true, pics = false, aspect = 1.6))
-        mac.send(Control.Target("mac-note", "mac-sheet", true, 1, frame = CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
+        mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
         assertTrue(mac.await { targets.lastOrNull()?.frame != null })
         val n = mac.connections.get()
         mac.drop()
         assertTrue(mac.await(3_000) { mac.connections.get() > n })
         assertTrue("the pad is opened again with its mode and frame", mac.await(3_000) {
             val tail = mac.controls.toList().takeLast(16)
-            tail.contains(Control.Pad(true)) && tail.any { it is Control.PadMode } && tail.contains(Control.Frame(CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
+            tail.contains(LinkMessage.Pad(true)) && tail.any { it is LinkMessage.PadMode } && tail.contains(LinkMessage.Frame(CanvasRect(900.0, 700.0, 1600.0, 1000.0).toWire()))
         })
     }
 

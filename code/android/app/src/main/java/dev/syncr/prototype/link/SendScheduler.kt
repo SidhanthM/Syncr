@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -55,7 +56,7 @@ class FileStream(
         if (index >= chunks) {
             endSent = true
             close()
-            return Control.FileEnd(xfer).encode()
+            return LinkMessage.FileEnd(xfer).encode()
         }
         if (files == null) return read().also { index++ }
         synchronized(lock) {
@@ -114,7 +115,7 @@ class FileStream(
  * still behind every control and live frame.
  */
 class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
-    private data class Pending(val command: Control, val at: Long = System.nanoTime())
+    private data class Pending(val command: LinkMessage, val at: Long = System.nanoTime())
     private val control = ConcurrentLinkedQueue<Pending>()
 
     /** The transfer in flight, if any; set by the sync sender after its `file` message is queued. */
@@ -128,23 +129,34 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
     /** True while pointer motion is flowing: a large transfer's next chunk waits, as it does for the pen. */
     fun pointerActive(now: Long = System.nanoTime()) = pointerAt != 0L && now - pointerAt < INPUT_GRACE_NS
 
-    fun sendControl(c: Control) {
-        if (c is Control.Pointer) pointerAt = System.nanoTime()
-        if (c is Control.PointerMode && !c.on) control.removeIf { it.command is Control.Pointer }
-        if (c is Control.Pointer && control.count { it.command is Control.Pointer } >= 64) {
-            control.removeIf { it.command is Control.Pointer }
-            control.add(Pending(Control.PointerMode(false))) // Stop rather than replay stale clicks/drags.
+    fun sendControl(c: LinkMessage) {
+        if (c is LinkMessage.Pointer) pointerAt = System.nanoTime()
+        if (c is LinkMessage.PointerMode && !c.on) control.removeIf { it.command is LinkMessage.Pointer }
+        if (c is LinkMessage.Pointer && control.count { it.command is LinkMessage.Pointer } >= 64) {
+            control.removeIf { it.command is LinkMessage.Pointer }
+            control.add(Pending(LinkMessage.PointerMode(1, false))) // Stop rather than replay stale clicks/drags.
         } else control.add(Pending(c))
         wake?.run()
     }
 
+    /**
+     * The control message [next] last returned, as the typed message it was encoded from: null when that message was another
+     * kind, or a `file_end` made by a transfer. Link thread only, read right after [next]; it saves parsing what was just written.
+     */
+    var lastControl: LinkMessage? = null
+        private set
+
     /** The next message, unframed, or null when there is nothing to send. */
     fun next(): ByteArray? {
+        lastControl = null
         control.poll()?.let {
-            if (it.command is Control.Pointer && System.nanoTime() - it.at > 200_000_000L) {
-                control.removeIf { entry -> entry.command is Control.Pointer }
-                return Control.PointerMode(false).encode()
+            if (it.command is LinkMessage.Pointer && System.nanoTime() - it.at > 200_000_000L) {
+                control.removeIf { entry -> entry.command is LinkMessage.Pointer }
+                val stop = LinkMessage.PointerMode(1, false)
+                lastControl = stop
+                return stop.encode()
             }
+            lastControl = it.command
             return it.command.encode()
         }
         pump.pump()

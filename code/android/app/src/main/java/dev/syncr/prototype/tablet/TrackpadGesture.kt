@@ -1,5 +1,6 @@
 package dev.syncr.prototype.tablet
 
+import dev.syncr.prototype.link.POINTER_BOUND
 import dev.syncr.prototype.link.PointerInput
 import kotlin.math.hypot
 
@@ -50,10 +51,10 @@ internal class TrackpadGesture(private val slop: Float, private val doubleTapMs:
         val dy = (points.sumOf { it.y.toDouble() } - previous.sumOf { it.y.toDouble() }) / points.size
         if (points.size == 1 && maxContacts == 1) {
             if (dragCandidate) { if (!moved) { previous = points; return }; startDrag() }
-            if (dx != 0.0 || dy != 0.0) emit(PointerInput(dx = dx.coerceIn(-2048.0, 2048.0), dy = dy.coerceIn(-2048.0, 2048.0), buttons = if (dragging) 1 else 0))
+            if (dx != 0.0 || dy != 0.0) emit(PointerInput(dx = dx.coerceIn(-POINTER_BOUND, POINTER_BOUND), dy = dy.coerceIn(-POINTER_BOUND, POINTER_BOUND), buttons = if (dragging) 1 else 0))
         } else if (points.size == 2 && moved) {
             // A third finger brushing past only pauses this; once back to two it carries on from where it is.
-            if (dx != 0.0 || dy != 0.0) { scrolling = true; emit(PointerInput(sx = dx.coerceIn(-2048.0, 2048.0), sy = dy.coerceIn(-2048.0, 2048.0))) }
+            if (dx != 0.0 || dy != 0.0) { scrolling = true; emit(PointerInput(sx = dx.coerceIn(-POINTER_BOUND, POINTER_BOUND), sy = dy.coerceIn(-POINTER_BOUND, POINTER_BOUND))) }
         }
         previous = points
     }

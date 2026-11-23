@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.PadPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,7 +8,7 @@ import org.junit.Test
 
 class PadPathsTest {
     private var now = 1_000L
-    private val sent = ArrayList<Control.Path>()
+    private val sent = ArrayList<PadPath>()
     private val paths = PadPaths({ sent += it }, { now }, tapSlop = 8f)
 
     private fun begin(kind: String, x: Float = 100f, y: Float = 200f) = paths.begin(kind, "n", "s", "canvas", null, x, y)

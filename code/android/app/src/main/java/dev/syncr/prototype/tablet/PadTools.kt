@@ -1,10 +1,10 @@
 package dev.syncr.prototype.tablet
 
 import dev.syncr.core.BrushSize
-import dev.syncr.prototype.link.Control
 import dev.syncr.prototype.notes.InkCodec
 import dev.syncr.prototype.notes.InkPreferences
 import dev.syncr.prototype.notes.InkTool
+import dev.syncr.core.PadToolMessage
 import dev.syncr.core.PenLook
 import dev.syncr.prototype.ui.ToolState
 
@@ -18,7 +18,7 @@ object PadTools {
     private fun InkTool.key() = name.lowercase()
 
     /** The tool state of [prefs] and [tools] as a `tool` message. */
-    fun toWire(prefs: InkPreferences, tools: ToolState): Control.Tool = Control.Tool(
+    fun toWire(prefs: InkPreferences, tools: ToolState): PadToolMessage = PadToolMessage(
         tool = when {
             tools.typing -> "typing"
             tools.lasso -> "lasso"
@@ -34,7 +34,7 @@ object PadTools {
     )
 
     /** What a received `tool` makes of the preferences and the tool choice (the bar's open state is kept). */
-    fun fromWire(wire: Control.Tool, prefs: InkPreferences, current: ToolState): Pair<InkPreferences, ToolState> {
+    fun fromWire(wire: PadToolMessage, prefs: InkPreferences, current: ToolState): Pair<InkPreferences, ToolState> {
         var next = prefs.copy(
             penLook = PenLook.entries.firstOrNull { it.name.lowercase() == wire.pen } ?: prefs.penLook,
             lassoBox = wire.lassoBox,
