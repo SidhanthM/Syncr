@@ -899,6 +899,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_pass(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_ping_sent(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_pong(
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_welcome(
@@ -1203,7 +1205,9 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_linkwatch_pass(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_linkwatch_pong(`ptr`: Long,`id`: Long,`remoteNowMs`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_linkwatch_ping_sent(`ptr`: Long,`id`: Long,`atMs`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_linkwatch_pong(`ptr`: Long,`id`: Long,`remoteNowMs`: Long,`nowMs`: Double,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_linkwatch_welcome(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1826,7 +1830,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pass() and 0xFFFF) != 29362) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong() and 0xFFFF) != 31083) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_ping_sent() and 0xFFFF) != 21232) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong() and 0xFFFF) != 16997) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 45058) {
@@ -4016,10 +4023,17 @@ public interface LinkWatchInterface {
     fun `pass`(`input`: WatchPass): WatchAction
     
     /**
-     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
-     * into the clock window (32 samples; the lowest round trip gives the offset).
+     * Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
+     * the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
+     * precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
      */
-    fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.ULong): kotlin.ULong?
+    fun `pingSent`(`id`: kotlin.ULong, `atMs`: kotlin.Double)
+    
+    /**
+     * A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
+     * ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+     */
+    fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.Double): kotlin.Double?
     
     /**
      * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
@@ -4285,10 +4299,29 @@ open class LinkWatch: Disposable, AutoCloseable, LinkWatchInterface
 
     
     /**
-     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
-     * into the clock window (32 samples; the lowest round trip gives the offset).
-     */override fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.ULong): kotlin.ULong? {
-            return FfiConverterOptionalULong.lift(
+     * Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
+     * the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
+     * precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
+     */override fun `pingSent`(`id`: kotlin.ULong, `atMs`: kotlin.Double)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_ping_sent(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterDouble.lower(`atMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
+     * ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+     */override fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.Double): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_linkwatch_pong(
@@ -4296,7 +4329,7 @@ open class LinkWatch: Disposable, AutoCloseable, LinkWatchInterface
         
         FfiConverterULong.lower(`id`),
         FfiConverterULong.lower(`remoteNowMs`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterDouble.lower(`nowMs`),_status)
 }
     }
     )

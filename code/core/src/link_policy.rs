@@ -131,7 +131,8 @@ struct WatchState {
     last_pass: u64,
     next_ping: u64,
     next_id: u64,
-    pending: HashMap<u64, u64>,
+    /// Pings in flight: when each left (ms, sub-millisecond when the platform said so with `ping_sent`).
+    pending: HashMap<u64, f64>,
     disk_since: Option<u64>,
     probe_at: Option<u64>,
     /// Round trip and offset (phone minus Mac) of the most recent pongs.
@@ -274,20 +275,29 @@ impl LinkWatch {
         WatchAction::Nothing
     }
 
-    /// A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
-    /// into the clock window (32 samples; the lowest round trip gives the offset).
-    pub fn pong(&self, id: u64, remote_now_ms: u64, now_ms: u64) -> Option<u64> {
+    /// Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
+    /// the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
+    /// precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
+    pub fn ping_sent(&self, id: u64, at_ms: f64) {
+        if let Some(sent) = lock(&self.state).pending.get_mut(&id) {
+            *sent = at_ms;
+        }
+    }
+
+    /// A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
+    /// ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+    pub fn pong(&self, id: u64, remote_now_ms: u64, now_ms: f64) -> Option<f64> {
         let mut s = lock(&self.state);
         let sent = s.pending.remove(&id)?;
         if now_ms < sent {
             return None;
         }
-        let rtt = (now_ms - sent) as f64;
-        s.samples.push_back((rtt, remote_now_ms as f64 - (sent as f64 + rtt / 2.0)));
+        let rtt = now_ms - sent;
+        s.samples.push_back((rtt, remote_now_ms as f64 - (sent + rtt / 2.0)));
         while s.samples.len() > CLOCK_WINDOW {
             s.samples.pop_front();
         }
-        Some(now_ms - sent)
+        Some(rtt)
     }
 
     /// Offset of the peer's clock from this one (peer minus this), from the sample with the lowest round trip.
@@ -323,9 +333,9 @@ impl LinkWatch {
     fn ping(&self, s: &mut WatchState, now: u64, active: bool) -> WatchAction {
         let id = s.next_id;
         s.next_id += 1;
-        s.pending.insert(id, now);
+        s.pending.insert(id, now as f64);
         if s.pending.len() > PENDING_PINGS
-            && let Some(oldest) = s.pending.iter().min_by_key(|(_, at)| **at).map(|(id, _)| *id)
+            && let Some(oldest) = s.pending.iter().min_by(|a, b| a.1.total_cmp(b.1)).map(|(id, _)| *id)
         {
             s.pending.remove(&oldest);
         }

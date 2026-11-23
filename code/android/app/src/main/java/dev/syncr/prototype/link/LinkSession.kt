@@ -113,7 +113,7 @@ class LinkSession(
             }
             is LinkMessage.Bye -> onBye(c)
             is LinkMessage.Ping -> scheduler.sendControl(LinkMessage.Pong(c.id, c.at, clock.nowMs()))
-            is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toULong())?.let { latency.roundTrip.add(it.toLong() * 1000) }
+            is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toDouble())?.let { latency.roundTrip.add((it * 1000).toLong()) }
             is LinkMessage.Want -> if (phase == Phase.CONNECTED) sync.onWant(c.ids, c.base)
             is LinkMessage.Have -> if (phase == Phase.CONNECTED) sync.onHave(c.id, c.seq, c.digest)
             is LinkMessage.Notes -> if (phase == Phase.CONNECTED) sync.receiver.onNotes(c.notes)

@@ -1654,10 +1654,17 @@ public protocol LinkWatchProtocol: AnyObject, Sendable {
     func pass(input: WatchPass)  -> WatchAction
     
     /**
-     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
-     * into the clock window (32 samples; the lowest round trip gives the offset).
+     * Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
+     * the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
+     * precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
      */
-    func pong(id: UInt64, remoteNowMs: UInt64, nowMs: UInt64)  -> UInt64?
+    func pingSent(id: UInt64, atMs: Double) 
+    
+    /**
+     * A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
+     * ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+     */
+    func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double)  -> Double?
     
     /**
      * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
@@ -1850,17 +1857,32 @@ open func pass(input: WatchPass) -> WatchAction  {
 }
     
     /**
-     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
-     * into the clock window (32 samples; the lowest round trip gives the offset).
+     * Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
+     * the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
+     * precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
      */
-open func pong(id: UInt64, remoteNowMs: UInt64, nowMs: UInt64) -> UInt64?  {
-    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+open func pingSent(id: UInt64, atMs: Double)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_ping_sent(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),
+        FfiConverterDouble.lower(atMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
+     * ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+     */
+open func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_linkwatch_pong(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(id),
         FfiConverterUInt64.lower(remoteNowMs),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterDouble.lower(nowMs),uniffiCallStatus
     )
 })
 }
@@ -17423,7 +17445,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_linkwatch_pass() != 29362) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 31083) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_ping_sent() != 21232) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 16997) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 45058) {

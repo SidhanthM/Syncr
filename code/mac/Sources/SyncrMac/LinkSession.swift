@@ -415,10 +415,15 @@ final class LinkSession: @unchecked Sendable {
     /// [why] (when not ok): `later` (send it again), `gone`, `readonly`, `unplaceable` or `invalid` (it never will be taken).
     func sendStrokeAck(id: String, ok: Bool, why: String? = nil) { if peerKeep { send(.strokeAck(id: id, ok: ok, why: ok ? nil : why)) } }
 
-    private func sendPing(_ id: UInt64, at ns: UInt64) { send(.ping(id: Int64(id), at: Int64(ns / 1_000_000))) }
+    /// The watch is told the ping's time in fractions of a ms (and the pong's below): on loopback, where a round trip is well under a
+    /// millisecond, whole ms would bias the clock offset, and with it every phone-to-presented figure, by up to one.
+    private func sendPing(_ id: UInt64, at ns: UInt64) {
+        watch.pingSent(id: id, atMs: Double(ns) / 1e6)
+        send(.ping(id: Int64(id), at: Int64(ns / 1_000_000)))
+    }
 
     private func receivePong(id: UInt64, remoteNow: UInt64, at ns: UInt64) {
-        guard watch.pong(id: id, remoteNowMs: remoteNow, nowMs: ns / 1_000_000) != nil else { return }
+        guard watch.pong(id: id, remoteNowMs: remoteNow, nowMs: Double(ns) / 1e6) != nil else { return }
         clock = ClockSync(watch)
         host?.sessionClock(self, clock: clock)
     }

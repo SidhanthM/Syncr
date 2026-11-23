@@ -162,13 +162,13 @@ fn a_pong_gives_the_round_trip_and_the_clock_window_chooses_the_lowest() {
     assert_eq!(w.clock_offset_ms(), None);
     assert_eq!(w.local_ms_from_peer_ms(1.0), None);
     // Round trip 20 ms; the phone's clock read 6_010 when it answered: offset 6010 - (1000 + 10) = 5000.
-    assert_eq!(w.pong(id, 6_010, 1_020), Some(20));
-    assert_eq!(w.pong(id, 6_010, 1_020), None, "a pong is taken once");
+    assert_eq!(w.pong(id, 6_010, 1_020.0), Some(20.0));
+    assert_eq!(w.pong(id, 6_010, 1_020.0), None, "a pong is taken once");
     assert_eq!(w.clock_offset_ms(), Some(5_000.0));
     assert_eq!(w.local_ms_from_peer_ms(6_000.0), Some(1_000.0));
     // A slower round trip with a different offset does not displace the best.
     let WatchAction::SendPing { id } = w.pass(pass(3_250, 3_250)) else { panic!("a ping is due") };
-    assert_eq!(w.pong(id, 9_000, 3_330), Some(80));
+    assert_eq!(w.pong(id, 9_000, 3_330.0), Some(80.0));
     assert_eq!(w.clock_best_rtt_ms(), Some(20.0));
     assert_eq!(w.clock_latest_rtt_ms(), Some(80.0));
     assert_eq!(w.clock_offset_ms(), Some(5_000.0));
@@ -176,9 +176,25 @@ fn a_pong_gives_the_round_trip_and_the_clock_window_chooses_the_lowest() {
     for i in 0..32u64 {
         let now = 10_000 + i * 2_000;
         let WatchAction::SendPing { id } = w.pass(pass(now, now)) else { panic!("a ping is due at {now}") };
-        w.pong(id, now + 142, now + 4);
+        w.pong(id, now + 142, (now + 4) as f64);
     }
     assert_eq!(w.clock_offset_ms().map(|o| o.round()), Some(140.0));
+}
+
+#[test]
+fn a_ping_timed_finer_than_a_millisecond_keeps_the_offset_exact() {
+    // Loopback: a 0.2 ms round trip. The pass runs at 1_000 ms (the ping really left at 1_000.6); the phone's whole-ms clock reads
+    // 6_000 when it answers at 1_000.7 on ours, so the offset is 6000 - 1000.7 = 4999.3. Whole milliseconds would say 5000.
+    let w = LinkWatch::new(LinkRole::Mac, 0);
+    w.hello_done();
+    let WatchAction::SendPing { id } = w.welcome(1_000) else { panic!("the Mac pings at welcome") };
+    w.ping_sent(id, 1_000.6);
+    let rtt = w.pong(id, 6_000, 1_000.8).expect("a known ping");
+    assert!((rtt - 0.2).abs() < 1e-9, "round trip {rtt}");
+    assert!((w.clock_offset_ms().unwrap() - 4_999.3).abs() < 1e-9, "offset {:?}", w.clock_offset_ms());
+    // An unknown ping's send time is ignored.
+    w.ping_sent(9_999, 1.0);
+    assert_eq!(w.pong(9_999, 1, 2.0), None);
 }
 
 #[test]
