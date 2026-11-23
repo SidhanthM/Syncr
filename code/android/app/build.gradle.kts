@@ -70,11 +70,11 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
-// Opt-in real Rust host gate. Normal unit tests need neither a host core nor a device.
+// The link's codec and limits live in the core, so every link test loads the host core library (built by
+// core/scripts/generate-bindings.sh); no test needs a device. The host-only integration tests stay opt-in.
 tasks.withType<Test>().configureEach {
-    if (providers.gradleProperty("syncrNativeHost").orNull == "true") {
-        systemProperty("jna.library.path", rootProject.file("../core/generated/host").absolutePath)
-    } else {
+    systemProperty("jna.library.path", rootProject.file("../core/generated/host").absolutePath)
+    if (providers.gradleProperty("syncrNativeHost").orNull != "true") {
         exclude("**/HostCoreIntegrationTest.class", "**/*HostTest.class")
     }
 }
