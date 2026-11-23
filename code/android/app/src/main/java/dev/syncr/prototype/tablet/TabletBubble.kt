@@ -70,12 +70,7 @@ fun TabletBubble(state: TabletUiState, open: Boolean, actions: TabletBubbleActio
     val head = Head.valueOf(ink.penLook.name)
     BackHandler(open) { actions.close() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        val cutoutRight = WindowInsets.displayCutout.getRight(density, LayoutDirection.Ltr)
-        val width = constraints.maxWidth.toFloat()
-        val disc = with(density) { 22.dp.toPx() }
-        val center = Offset(((area.right.toFloat() + width - cutoutRight) / 2).coerceAtMost(width - disc * 1.5f),
-            area.bottom.toFloat() - disc)
+        val center = padDock(area, constraints.maxWidth.toFloat())
         if (open) Box(Modifier.fillMaxSize().pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false).consume()
@@ -90,6 +85,15 @@ fun TabletBubble(state: TabletUiState, open: Boolean, actions: TabletBubbleActio
             glyph = { if (state.trackpad) SyncrIcon(SyncrIcons.Trackpad, Syncr.colors.ink, size = 22.dp) else PenGlyph(head) },
             bar = { TabletBar(state, actions) })
     }
+}
+
+/** Where the pad's bubble docks, in window pixels: in the black margin to the right of the active area, near its bottom. */
+@Composable
+internal fun padDock(area: PadRect, width: Float): Offset {
+    val density = LocalDensity.current
+    val cutoutRight = WindowInsets.displayCutout.getRight(density, LayoutDirection.Ltr)
+    val disc = with(density) { 22.dp.toPx() }
+    return Offset(((area.right.toFloat() + width - cutoutRight) / 2).coerceAtMost(width - disc * 1.5f), area.bottom.toFloat() - disc)
 }
 
 @Composable

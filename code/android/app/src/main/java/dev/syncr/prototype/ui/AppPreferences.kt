@@ -36,6 +36,9 @@ data class AppPreferences(
     val homeSort: HomeSort = HomeSort.RECENT,
     val bubbleX: Float = Float.NaN,
     val bubbleY: Float = Float.NaN,
+    /** The Tablet pad's bubble, apart from the notes': NaN until moved, which puts it in the pad's margin. */
+    val padBubbleX: Float = Float.NaN,
+    val padBubbleY: Float = Float.NaN,
 )
 
 /** The few reads and writes the store needs, so it is unit-tested without Android. */
@@ -58,6 +61,8 @@ object AppPreferencesStore {
     // Bubble keys predate this store (FloatingChrome); keep them so a dragged position survives the update.
     private const val BUBBLE_X = "bubble-x"
     private const val BUBBLE_Y = "bubble-y"
+    private const val PAD_BUBBLE_X = "pad-bubble-x"
+    private const val PAD_BUBBLE_Y = "pad-bubble-y"
     private var flow: MutableStateFlow<AppPreferences>? = null
 
     fun state(context: Context): StateFlow<AppPreferences> = synchronized(this) {
@@ -78,8 +83,8 @@ object AppPreferencesStore {
         synchronized(this) { flow!!.value = next }
     }
 
-    /** Back to the handed default corner. */
-    fun resetBubble(context: Context) = update(context) { it.copy(bubbleX = Float.NaN, bubbleY = Float.NaN) }
+    /** Back to the handed default corner (and the pad's bubble back to the pad's margin). */
+    fun resetBubble(context: Context) = update(context) { it.copy(bubbleX = Float.NaN, bubbleY = Float.NaN, padBubbleX = Float.NaN, padBubbleY = Float.NaN) }
 
     fun read(values: PreferenceValues): AppPreferences {
         val d = AppPreferences()
@@ -96,6 +101,8 @@ object AppPreferencesStore {
             homeSort = HomeSort.entries.firstOrNull { it.name == values.string("home-sort") } ?: d.homeSort,
             bubbleX = values.float(BUBBLE_X, Float.NaN).fraction(),
             bubbleY = values.float(BUBBLE_Y, Float.NaN).fraction(),
+            padBubbleX = values.float(PAD_BUBBLE_X, Float.NaN).fraction(),
+            padBubbleY = values.float(PAD_BUBBLE_Y, Float.NaN).fraction(),
         )
     }
 
@@ -110,9 +117,12 @@ object AppPreferencesStore {
         out.putBoolean("home-sidebar", p.homeSidebar)
         out.putString("home-kind", p.homeKind.name)
         out.putString("home-sort", p.homeSort.name)
-        val x = p.bubbleX.fraction(); val y = p.bubbleY.fraction()
-        if (x.isNaN() || y.isNaN()) { out.remove(BUBBLE_X); out.remove(BUBBLE_Y) }
-        else { out.putFloat(BUBBLE_X, x); out.putFloat(BUBBLE_Y, y) }
+        fun position(x: Float, y: Float, keyX: String, keyY: String) {
+            if (x.fraction().isNaN() || y.fraction().isNaN()) { out.remove(keyX); out.remove(keyY) }
+            else { out.putFloat(keyX, x.fraction()); out.putFloat(keyY, y.fraction()) }
+        }
+        position(p.bubbleX, p.bubbleY, BUBBLE_X, BUBBLE_Y)
+        position(p.padBubbleX, p.padBubbleY, PAD_BUBBLE_X, PAD_BUBBLE_Y)
     }
 
     /** A stored fraction outside 0..1 (or not finite) is treated as "not moved". */

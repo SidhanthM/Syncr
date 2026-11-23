@@ -19,7 +19,7 @@ class AppPreferencesTest {
 
     @Test fun emptyStoreGivesDefaults() {
         val p = AppPreferencesStore.read(MapValues())
-        assertEquals(AppPreferences().copy(bubbleX = p.bubbleX, bubbleY = p.bubbleY), p)
+        assertEquals(AppPreferences().copy(bubbleX = p.bubbleX, bubbleY = p.bubbleY, padBubbleX = p.padBubbleX, padBubbleY = p.padBubbleY), p)
         assertEquals(SideButtonAction.ERASE, p.sideButton)
         assertEquals(DoublePressAction.TYPING, p.doublePress)
         assertTrue(p.twoFingerUndo)
@@ -47,6 +47,16 @@ class AppPreferencesTest {
         val p = AppPreferencesStore.read(store)
         assertEquals(SideButtonAction.ERASE, p.sideButton)
         assertEquals(PalmDelay.NORMAL, p.palmDelay)
+    }
+
+    @Test fun thePadsBubbleHasItsOwnPlace() {
+        val store = MapValues()
+        val p = AppPreferences(bubbleX = 0.25f, bubbleY = 0.75f, padBubbleX = 0.9f, padBubbleY = 0.8f)
+        AppPreferencesStore.write(p, store)
+        assertEquals(p, AppPreferencesStore.read(store))
+        assertEquals(0.9f, store.map["pad-bubble-x"])
+        val unmoved = AppPreferencesStore.read(MapValues())
+        assertTrue(unmoved.padBubbleX.isNaN() && unmoved.padBubbleY.isNaN())
     }
 
     @Test fun ownersExistingBubblePositionIsKept() {
