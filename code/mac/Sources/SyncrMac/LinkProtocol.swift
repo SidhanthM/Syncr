@@ -78,6 +78,9 @@ struct TargetInfo: Equatable, Sendable {
     var frame: CGRect? = nil
     var view: CGRect? = nil
     var pageHeight: Double? = nil
+    /// The Mac's viewport for `rev` (left, top, zoom, unbounded as 0 or 1): the phone keeps it with each stroke begun at that revision and
+    /// gives it back in `stroke_rev`, so the stroke can be placed after the Mac forgot the view. Sent only to a phone that keeps strokes.
+    var vp: [Double]? = nil
 }
 
 struct PointerPacket: Equatable, Sendable {
@@ -148,9 +151,9 @@ enum LinkControl: Equatable, Sendable {
     case pointerState(version: Int, ready: Bool, message: String)
     case pointer(PointerPacket)
     /// Mac: the stroke with this ID is in the note (`ok`), or was refused and will never be (not `ok`): the phone lets go of it.
-    case strokeAck(id: String, ok: Bool)
+    case strokeAck(id: String, ok: Bool, why: String? = nil)
     /// Phone: the stroke it is about to send again was begun at target revision `rev`: the Mac places it with that view.
-    case strokeRev(id: String, rev: UInt32)
+    case strokeRev(id: String, rev: UInt32, vp: [Double]? = nil)
     /// Tablet tools (capability `tools`, either direction): the whole tool state; the receiver adopts it and does not echo.
     case tool(PadToolMessage)
     /// Phone: what the pen does on the pad under Eraser, Lasso or Typing.
@@ -219,6 +222,7 @@ enum LinkControl: Equatable, Sendable {
             if let r = info.frame { o["frame"] = Self.rect(r) }
             if let r = info.view { o["view"] = Self.rect(r) }
             if let h = info.pageHeight { o["page"] = ["w": 4800, "h": Self.tenth(h)] }
+            if let vp = info.vp { o["vp"] = vp }
             return o
         case .padMode(let local, let pics, let aspect, let read): return ["t": "padmode", "local": local, "pics": pics, "aspect": aspect, "mode": read ? "read" : "edit"]
         case .scroll(let dx, let dy, let zoom): return ["t": "scroll", "dx": Self.tenth(dx), "dy": Self.tenth(dy), "zoom": zoom]
@@ -231,8 +235,14 @@ enum LinkControl: Equatable, Sendable {
             if p.scrollEnd { json["se"] = true }
             if let ts = p.sentMs { json["ts"] = ts }
             return json
-        case .strokeAck(let id, let ok): return ["t": "stroke_ack", "id": id, "ok": ok]
-        case .strokeRev(let id, let rev): return ["t": "stroke_rev", "id": id, "rev": rev]
+        case .strokeAck(let id, let ok, let why):
+            var o: [String: Any] = ["t": "stroke_ack", "id": id, "ok": ok]
+            if let why { o["why"] = why }
+            return o
+        case .strokeRev(let id, let rev, let vp):
+            var o: [String: Any] = ["t": "stroke_rev", "id": id, "rev": rev]
+            if let vp { o["vp"] = vp }
+            return o
         case .tool(let m):
             var o: [String: Any] = ["t": "tool", "tool": m.tool, "pen": m.pen, "sizes": m.sizes, "inks": m.inks, "lassoBox": m.lassoBox, "n": m.n]
             if let ack = m.ack { o["ack"] = ack }
@@ -343,6 +353,7 @@ enum LinkControl: Equatable, Sendable {
             var info = TargetInfo(note: note, sheet: try string("sheet"), writable: writable, rev: try u32("rev"))
             info.frame = Self.rect(obj["frame"]); info.view = Self.rect(obj["view"])
             info.pageHeight = (obj["page"] as? [String: Any]).flatMap { Self.number($0["h"]) }
+            info.vp = Self.placement(obj["vp"])
             return .target(info)
         case "padmode":
             guard let local = obj["local"] as? Bool, let pics = obj["pics"] as? Bool, let aspect = Self.number(obj["aspect"]), aspect > 0 else { throw bad("local, pics or aspect") }
@@ -357,10 +368,10 @@ enum LinkControl: Equatable, Sendable {
             return .frame(r)
         case "stroke_ack":
             guard let id = obj["id"] as? String, LinkIds.valid(id), let ok = obj["ok"] as? Bool else { throw bad("id or ok") }
-            return .strokeAck(id: id, ok: ok)
+            return .strokeAck(id: id, ok: ok, why: (obj["why"] as? String).map { String($0.prefix(16)) })
         case "stroke_rev":
             guard let id = obj["id"] as? String, LinkIds.valid(id) else { throw bad("id") }
-            return .strokeRev(id: id, rev: try u32("rev"))
+            return .strokeRev(id: id, rev: try u32("rev"), vp: Self.placement(obj["vp"]))
         case "tool":
             // An addition is never worth closing the link for: a message that does not read is ignored.
             guard let m = PadToolMessage(obj) else { return .unknown(t) }
@@ -382,6 +393,13 @@ enum LinkControl: Equatable, Sendable {
     private static func number(_ any: Any?) -> Double? {
         guard let n = any as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { return nil }
         return n.doubleValue
+    }
+
+    /// A placement echo `vp`: four finite numbers (left, top, zoom, unbounded as 0 or 1), else nil. A hint, never a reason to refuse a message.
+    private static func placement(_ any: Any?) -> [Double]? {
+        guard let a = any as? [Any], a.count == 4 else { return nil }
+        let v = a.compactMap(number)
+        return v.count == 4 ? v : nil
     }
 
     /// `{"x":…,"y":…,"w":…,"h":…}` with a positive size and values a canvas could hold, else nil.

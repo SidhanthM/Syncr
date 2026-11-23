@@ -276,7 +276,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         model.onCommit = { [weak self] id in self?.noteCommitted(id) }
         model.onPeerMerge = { [weak self] id in if id == self?.workspace.active { self?.pictureChanged() } }
         if let data = model.readState(Self.seenFile), let loaded = try? JSONDecoder().decode([String: [String: UInt64]].self, from: data) { seen = loaded }
-        live.onStrokeResolved = { [weak self] stroke, ok in self?.ackStroke(stroke, ok: ok) }
+        live.onStrokeResolved = { [weak self] stroke, answer in self?.ackStroke(stroke, answer) }
         live.onStrokeSaved = { [weak self] note, stroke in
             self?.log("link: stroke-saved note=\(note) stroke=\(stroke)")
             self?.padSaved &+= 1
@@ -354,7 +354,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 sendBulk: { connection.sendBulk($0, done: $1) },
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
                 penActive: { engine.penActive(within: 2_500_000_000) },
-                expectResend: { engine.expectResend(strokeId: $0, rev: $1) },
+                expectResend: { engine.expectResend(strokeId: $0, rev: $1, vp: $2) },
                 files: { files.async(execute: $0) })
             let session = LinkSession(config: .init(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
                                                     udpPort: server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max)), store: store, io: io)
@@ -488,8 +488,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     /// Tells the phone (when it asked to be told) that this pad stroke is in the note, or never will be.
-    fileprivate func ackStroke(_ id: String, ok: Bool) {
-        for s in registry.sessions { let s = s; s.onExecutor { s.sendStrokeAck(id: id, ok: ok) } }
+    fileprivate func ackStroke(_ id: String, _ answer: StrokeAnswer) {
+        if case .refused(let why) = answer { log("link: stroke-refused stroke=\(id) why=\(why)") }
+        if case .later = answer { log("link: stroke-later stroke=\(id)") }
+        let ok = answer == .saved, why = answer.why
+        for s in registry.sessions { let s = s; s.onExecutor { s.sendStrokeAck(id: id, ok: ok, why: why) } }
     }
 
     fileprivate func closed(_ session: LinkSession) {
@@ -870,7 +873,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if case .target(let info) = control {
             log("link: target note=\(info?.note ?? "none") sheet=\(info?.sheet ?? "none") writable=\(info?.writable ?? false) rev=\(info?.rev ?? 0) view=\(publisher.sent?.view.left ?? 0),\(publisher.sent?.view.top ?? 0),\(publisher.sent?.view.zoom ?? 1)")
         }
-        for s in registry.sessions { let s = s; s.onExecutor { s.send(control) } }
+        var outgoing = control
+        // The Mac's viewport for this revision goes with it, for a phone to hand back with a stroke it sends again.
+        if case .target(var info?) = control, let v = publisher.sent?.view {
+            info.vp = [Double(v.left), Double(v.top), Double(v.zoom), v.unbounded ? 1 : 0]
+            outgoing = .target(info)
+        }
+        let message = outgoing
+        for s in registry.sessions { let s = s; s.onExecutor { s.send(message) } }
     }
 
     // MARK: Latency log (debug flag)

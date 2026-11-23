@@ -4,6 +4,20 @@ import Metal
 import os
 import SyncrCore
 
+/// What the Mac tells the phone about a pad stroke: it is in the note, send it again later, or it will never be taken (`why`: `gone`,
+/// `readonly`, `unplaceable` or `invalid`).
+enum StrokeAnswer: Equatable, Sendable {
+    case saved, later, refused(String)
+    /// The `why` of a `stroke_ack` that is not ok.
+    var why: String? {
+        switch self {
+        case .saved: nil
+        case .later: "later"
+        case .refused(let why): why
+        }
+    }
+}
+
 /// Main-thread glue between the live-ink engine, the open note and the library: what the target is,
 /// how a commit is written and swapped in, the status line and the debug replay. No window needed.
 @MainActor final class LiveInkCoordinator {
@@ -24,8 +38,8 @@ import SyncrCore
     var onViewport: ((Viewport) -> Void)?
     /// A live stroke was written into a Mac note (main thread).
     var onStrokeSaved: ((_ noteId: String, _ strokeId: String) -> Void)?
-    /// The Mac is done with a pad stroke for good: written (or already in the note), or refused. The phone lets go of it (link K.4).
-    var onStrokeResolved: ((_ strokeId: String, _ ok: Bool) -> Void)?
+    /// The Mac's answer to a pad stroke (link K.4, deepen-link S.3.3): exactly one per reassembled commit, sent once the outcome is known.
+    var onStrokeResolved: ((_ strokeId: String, _ answer: StrokeAnswer) -> Void)?
     /// Pad strokes known to be in a note, newest last, so a stroke sent again is confirmed without a read.
     private var saved: [String] = []
     private var savedSet: Set<String> = []
@@ -60,11 +74,12 @@ import SyncrCore
         engine.onStatus = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.statusChanged() } }
         }
-        engine.onCommitDropped = { [weak self] id in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.onStrokeResolved?(id, false) } }
+        engine.onCommitDropped = { [weak self] id, why in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.onStrokeResolved?(id, why == "later" ? .later : .refused(why)) } }
         }
         engine.onCommitDuplicate = { [weak self] id in
-            DispatchQueue.main.async { MainActor.assumeIsolated { if let self, self.savedSet.contains(id) { self.onStrokeResolved?(id, true) } } }
+            // Saved before: the phone lost the answer, say it again. Still being written: its own answer is coming.
+            DispatchQueue.main.async { MainActor.assumeIsolated { if let self, self.savedSet.contains(id) { self.onStrokeResolved?(id, .saved) } } }
         }
         workspace.debugCommands = debug
         syncTarget()
@@ -80,9 +95,11 @@ import SyncrCore
     // MARK: Commit
 
     private func commit(_ commit: StrokeCommit, _ frozen: Viewport?) {
-        guard workspace.active == commit.noteId, workspace.activeIsWritable else {
+        // The live target decides only what is drawn as live ink. A commit is judged against the library: the note must exist, not be in
+        // the trash and be writable. Then it is written into that note, whichever tab is open.
+        if let why = refusalWhy(for: commit.noteId) {
             engine.finishCommit(strokeId: commit.strokeId, .refused); onWake?()
-            onStrokeResolved?(commit.strokeId, false)
+            onStrokeResolved?(commit.strokeId, .refused(why))
             return
         }
         let generation = model.generation
@@ -91,22 +108,61 @@ import SyncrCore
             switch result {
             case .success(let stroke):
                 // One main-thread block: the committed stroke goes in and the preview comes out, so
-                // no draw can show both or neither. A reload since the write already contains it.
-                if self.model.generation == generation { self.model.insert(stroke) }
+                // no draw can show both or neither. A reload since the write already contains it. A note that is not on screen
+                // has nothing to insert into: opening it reads the stroke from disk.
+                if self.model.shownNote == commit.noteId, self.model.generation == generation { self.model.insert(stroke) }
                 self.engine.finishCommit(strokeId: commit.strokeId, .saved)
                 self.remember(commit.strokeId)
                 self.onStrokeSaved?(commit.noteId, commit.strokeId)
-                self.onStrokeResolved?(commit.strokeId, true)
+                self.onStrokeResolved?(commit.strokeId, .saved)
             case .failure(let error as ViewerError) where error == .alreadySaved:
                 // Sent again after a drop that cost the phone the confirmation: it is in the note, once.
                 self.engine.finishCommit(strokeId: commit.strokeId, .saved)
                 self.remember(commit.strokeId)
-                self.onStrokeResolved?(commit.strokeId, true)
+                self.onStrokeResolved?(commit.strokeId, .saved)
             case .failure(let error):
-                self.engine.finishCommit(strokeId: commit.strokeId, .failed(error.localizedDescription))
+                let answer = self.answer(for: error, noteId: commit.noteId)
+                // Failed or refused: forget the shortcut, so the phone's resend is judged again, not swallowed as a duplicate.
+                self.engine.finishCommit(strokeId: commit.strokeId, answer == .later ? .failed(error.localizedDescription) : .refused)
+                self.forget(commit.strokeId)
+                self.onStrokeResolved?(commit.strokeId, answer)
             }
             self.onWake?()
         }
+    }
+
+    /// Why the library will not take a stroke for this note before even trying: it is in the trash, or not a note here.
+    private func refusalWhy(for noteId: String) -> String? {
+        if model.library == nil { return nil } // unavailable: the write fails and the answer is "later"
+        if model.isWritable(noteId) { return nil }
+        if model.deleted.contains(where: { $0.id == noteId }) { return "gone" }
+        // A read-only copy is one the Mac shows (an open tab) without owning it in its library; anything else is not a note here.
+        return workspace.tabs.contains(noteId) ? "readonly" : "gone"
+    }
+
+    private func answer(for error: Error, noteId: String) -> StrokeAnswer {
+        if let e = error as? ViewerError {
+            switch e {
+            case .readOnly: return .refused(refusalWhy(for: noteId) ?? "gone")
+            case .invalidSource: return .refused("invalid")
+            // The sheet may arrive with the next sync: keep the stroke on the phone and ask again.
+            case .unavailable, .unknownSheet: return .later
+            default: return .later
+            }
+        }
+        if let e = error as? CoreError {
+            switch e {
+            case .NotFound: return .refused("gone")
+            case .InvalidInput, .UnsupportedVersion, .InvalidText, .InvalidTextRange: return .refused("invalid")
+            default: return .later
+            }
+        }
+        return .later
+    }
+
+    private func forget(_ strokeId: String) {
+        guard savedSet.remove(strokeId) != nil else { return }
+        saved.removeAll { $0 == strokeId }
     }
 
     private func remember(_ strokeId: String) {

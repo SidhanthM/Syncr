@@ -757,15 +757,17 @@ private final class LoadToken: @unchecked Sendable {
         guard let library, isWritable(commit.noteId) else {
             completion(.failure(library == nil ? ViewerError.unavailable : ViewerError.readOnly)); return
         }
-        // The page the pen came down on is read now, from the layout on screen.
+        // The page the pen came down on is read now, from the layout on screen. A note that is not shown gets the layout opening it would
+        // give (its stored pages in its saved page view), built from the stored note when it is written.
         let geometry = shownNote == commit.noteId ? drawing?.geometry : nil
+        let pages = pageView(for: commit.noteId)
         worker.async {
-            let result = Result { try Self.write(commit, view: view, library: library, geometry: geometry) }
+            let result = Result { try Self.write(commit, view: view, library: library, geometry: geometry, pageView: pages) }
             DispatchQueue.main.async { MainActor.assumeIsolated { if case .success = result { self.onCommit?(commit.noteId) }; completion(result) } }
         }
     }
 
-    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, geometry: NoteGeometry?) throws -> DrawStroke {
+    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, geometry shown: NoteGeometry?, pageView: NoteGeometry.View) throws -> DrawStroke {
         let note = try library.openNote(noteId: commit.noteId)
         defer { try? note.closeNote() }
         let snapshot = try note.snapshot()
@@ -782,7 +784,8 @@ private final class LoadToken: @unchecked Sendable {
         // and its samples are relative to that page's corner. The old page and a note without pages: the sheet it was sent to.
         var place = CGPoint.zero
         var target = commit.sheetId
-        if let geometry, geometry.drawsPaper, !geometry.hasLegacyPage || geometry.pages.count > 1, let first = canvas.x.first, let y = canvas.y.first,
+        let geometry = shown ?? NoteGeometry(snapshot: snapshot, view: pageView)
+        if geometry.drawsPaper, !geometry.hasLegacyPage || geometry.pages.count > 1, let first = canvas.x.first, let y = canvas.y.first,
            let page = geometry.page(at: CGPoint(x: CGFloat(first), y: CGFloat(y))), snapshot.sheets.contains(where: { $0.id == page.sheetId }) {
             target = page.sheetId; place = page.rect.origin
         }

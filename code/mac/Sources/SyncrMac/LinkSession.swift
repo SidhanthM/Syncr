@@ -110,7 +110,7 @@ final class LinkSession: @unchecked Sendable {
         /// True while the phone's pen is writing or hovering. File chunks wait meanwhile; `tick` resumes them.
         var penActive: (() -> Bool)? = nil
         /// A stroke the phone is sending again was begun at this target revision (`stroke_rev`); the stroke's commit follows.
-        var expectResend: ((String, UInt32) -> Void)? = nil
+        var expectResend: ((String, UInt32, [Double]?) -> Void)? = nil
         /// Where an incoming file's bytes are written and hashed, in order, off the executor that reads live frames
         /// (remaining-v1 L.5). nil: on the executor (checks).
         var files: ((@escaping @Sendable () -> Void) -> Void)? = nil
@@ -282,7 +282,7 @@ final class LinkSession: @unchecked Sendable {
             case .pointerMode(let v, let on): if peerVersion >= 1 { pointerOpen = on; host?.sessionPointerMode(self, version: v, on: on) }
             case .pointer(let packet): if peerVersion >= 1 { host?.sessionPointer(self, packet: markingLate(packet, at: ns)) }
             case .pad(let on): padOpen = on; host?.sessionPad(self, on: on)
-            case .strokeRev(let id, let rev): if peerKeep { io.expectResend?(id, rev) }
+            case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, rev, vp) }
             case .padMode(let local, let pics, let aspect, let read): host?.sessionPadMode(self, local: local, pics: pics, aspect: aspect, read: read)
             case .scroll(let dx, let dy, let zoom): if peerVersion >= 1 { host?.sessionScroll(self, dx: dx, dy: dy, zoom: zoom) }
             case .frame(let rect): host?.sessionFrame(self, rect: rect)
@@ -415,7 +415,8 @@ final class LinkSession: @unchecked Sendable {
     func noteInbound(at ns: UInt64) { if phase != .closed { lastInboundNs = ns } }
 
     /// The Mac says the stroke is in its note, or never will be.
-    func sendStrokeAck(id: String, ok: Bool) { if peerKeep { send(.strokeAck(id: id, ok: ok)) } }
+    /// [why] (when not ok): `later` (send it again), `gone`, `readonly`, `unplaceable` or `invalid` (it never will be taken).
+    func sendStrokeAck(id: String, ok: Bool, why: String? = nil) { if peerKeep { send(.strokeAck(id: id, ok: ok, why: ok ? nil : why)) } }
 
     private func sendPing(at ns: UInt64) {
         let id = nextPingId; nextPingId += 1
@@ -751,7 +752,13 @@ final class LinkSession: @unchecked Sendable {
 
     // MARK: Output and teardown
 
-    func send(_ control: LinkControl) { guard phase != .closed else { return }; io.send(control.framed()) }
+    func send(_ control: LinkControl) {
+        guard phase != .closed else { return }
+        var control = control
+        // The placement echo is for a phone that keeps strokes; any other peer gets the target it always got.
+        if !peerKeep, case .target(var info?) = control, info.vp != nil { info.vp = nil; control = .target(info) }
+        io.send(control.framed())
+    }
 
     /// Closes, telling the phone why when `bye` is given ("link off", "unpaired"). Call on the executor.
     func close(bye: String?) { cause = bye.map { "closed:\($0)" } ?? "closed"; shutdown(bye: bye) }

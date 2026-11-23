@@ -238,9 +238,9 @@ final class LiveInk: @unchecked Sendable {
     var onCommit: (@Sendable (StrokeCommit, Viewport?) -> Void)?
     /// Counters or refusal reasons changed. Called on the ingest queue.
     var onStatus: (@Sendable () -> Void)?
-    /// A commit the engine will never write: the note is not the active writable one, or it was sent again with no view to place
-    /// it by. The phone is told so it lets go of it. Called on the ingest queue.
-    var onCommitDropped: (@Sendable (String) -> Void)?
+    /// A commit the engine will not hand on: it was sent again with no view to place it by (`unplaceable`), or its transfer was refused
+    /// because another stroke's was open (`later`). The stroke ID and why; the phone is told either way. Called on the ingest queue.
+    var onCommitDropped: (@Sendable (String, String) -> Void)?
     /// A commit whose stroke ID was already taken (the phone sent it again). The coordinator says whether it was saved. Ingest queue.
     var onCommitDuplicate: (@Sendable (String) -> Void)?
 
@@ -284,6 +284,8 @@ final class LiveInk: @unchecked Sendable {
     private var begunOrder: [String] = []
     private var commitSeen: Set<String> = []
     private var commitOrder: [String] = []
+    /// The stroke last answered "later" for a refused chunk, so its other chunks do not each get an answer. Cleared when a commit completes.
+    private var laterAnswered: String?
     private var tickScheduled = false
     private var pendingSent: [UInt64] = []
 
@@ -338,12 +340,20 @@ final class LiveInk: @unchecked Sendable {
     func clearRecordedViews() { lock.lock(); viewsByRev = [:]; viewRevOrder = []; resends = [:]; resendOrder = []; lock.unlock() }
 
     /// `stroke_rev`: the stroke `strokeId` is sent again and was begun at target revision `rev`. Callable from the connection's queue; the
-    /// commit that follows is placed with that revision's view, or dropped when a view-relative stroke has no view to be placed by.
-    func expectResend(strokeId: String, rev: UInt32) {
+    /// commit that follows is placed with the view the phone echoed back (`vp`: left, top, zoom, unbounded) or else the one remembered for
+    /// that revision, and is refused as unplaceable when a view-relative stroke has neither.
+    func expectResend(strokeId: String, rev: UInt32, vp: [Double]? = nil) {
         lock.lock()
-        if resends.updateValue(viewsByRev[rev], forKey: strokeId) == nil { resendOrder.append(strokeId) }
+        let echoed = vp.flatMap(Self.viewport(echo:))
+        if resends.updateValue(echoed ?? viewsByRev[rev], forKey: strokeId) == nil { resendOrder.append(strokeId) }
         while resendOrder.count > 64 { resends[resendOrder.removeFirst()] = nil }
         lock.unlock()
+    }
+
+    /// The viewport a placement echo describes; nil for values no viewport has.
+    static func viewport(echo vp: [Double]) -> Viewport? {
+        guard vp.count == 4, vp.allSatisfy(\.isFinite), vp[2] > 0, vp.allSatisfy({ abs($0) < 1e9 }) else { return nil }
+        return Viewport(left: Float(vp[0]), top: Float(vp[1]), zoom: Float(vp[2]), unbounded: vp[3] != 0)
     }
 
     private func takeResend(_ strokeId: String) -> (known: Bool, view: Viewport?) {
@@ -563,7 +573,15 @@ final class LiveInk: @unchecked Sendable {
             case .preview:
                 apply(try receiver.accept(frame: item.bytes, nowMs: ms), item, &dirty, &changed, &visible)
             case .strokeChunk:
-                if let commit = try reassembler.accept(frame: item.bytes, nowMs: ms) { handle(commit, item) }
+                do {
+                    if let commit = try reassembler.accept(frame: item.bytes, nowMs: ms) { laterAnswered = nil; handle(commit, item) }
+                } catch let error as CoreError {
+                    // Another stroke's transfer is open: this one is not lost, the phone is told to send it again (once, not per chunk).
+                    if case .ResourceLimit(_, let retryable) = error, retryable, let id = Self.chunkStrokeId(item.bytes) {
+                        if laterAnswered != id { laterAnswered = id; onCommitDropped?(id, "later") }
+                        bump { $0.commitsRefused += 1 }; notifyStatus()
+                    } else { throw error }
+                }
             }
         } catch {
             bump { $0.malformed += 1 }; notifyStatus()
@@ -614,14 +632,34 @@ final class LiveInk: @unchecked Sendable {
         }
     }
 
+    /// The stroke ID in a chunk frame's header (bytes 4 to 20, a ULID's 16 bytes), as its 26 characters; nil when the frame is too short.
+    static func chunkStrokeId(_ frame: Data) -> String? {
+        guard frame.count >= 20 else { return nil }
+        let bytes = Array(frame[frame.startIndex + 4 ..< frame.startIndex + 20])
+        let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+        var value = UInt64(0), hi = UInt64(0)
+        for b in bytes[0..<8] { hi = hi << 8 | UInt64(b) }
+        for b in bytes[8..<16] { value = value << 8 | UInt64(b) }
+        // 128 bits as 26 groups of 5 bits, the first of 3.
+        var chars = [Character](repeating: "0", count: 26)
+        var lo = value, high = hi
+        for i in stride(from: 25, through: 0, by: -1) {
+            chars[i] = alphabet[Int(lo & 31)]
+            lo = (lo >> 5) | (high << 59); high >>= 5
+        }
+        return String(chars)
+    }
+
+    /// A reassembled commit. The live target does not decide here: it decides only what is drawn as live ink. The coordinator judges the
+    /// stroke against the library and answers the phone exactly once, whichever note is on screen.
     private func handle(_ commit: StrokeCommit, _ item: Item) {
         bump { $0.commitsReassembled += 1 }
         let resend = takeResend(commit.strokeId)
         if commitSeen.contains(commit.strokeId) { bump { $0.duplicateCommits += 1 }; notifyStatus(); onCommitDuplicate?(commit.strokeId); return }
-        if let why = refusal(for: commit.noteId) { refuse(why, commit: true); onCommitDropped?(commit.strokeId); return }
-        // A stroke in the phone's own view units cannot be placed by a view the Mac no longer remembers (it restarted, or it is too old).
+        // A stroke in the phone's own view units is placed by the view frozen at its Begin on this run, else the one the phone echoed back,
+        // else the one remembered for its revision. With none of them it cannot be placed.
         if resend.known, commit.space == .viewRelative, resend.view == nil, begunViews[commit.strokeId] == nil {
-            bump { $0.commitsRefused += 1 }; notifyStatus(); onCommitDropped?(commit.strokeId); return
+            bump { $0.commitsRefused += 1 }; notifyStatus(); onCommitDropped?(commit.strokeId, "unplaceable"); return
         }
         commitSeen.insert(commit.strokeId); commitOrder.append(commit.strokeId)
         while commitOrder.count > 1024 { commitSeen.remove(commitOrder.removeFirst()) }

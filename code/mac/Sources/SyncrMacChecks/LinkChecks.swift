@@ -314,6 +314,21 @@ private func strokeKeepChecks() throws {
     plain.session.sendStrokeAck(id: "S1", ok: true); plain.feed(.strokeRev(id: "S1", rev: 1))
     try check(plain.controls.count == before && plain.resends.isEmpty, "an old phone gets no stroke_ack and its stroke_rev is ignored")
 
+    // Deepen-link S.4: why a stroke was not taken, and the placement echo.
+    keep.session.sendStrokeAck(id: "S3", ok: false, why: "later"); keep.session.sendStrokeAck(id: "S4", ok: true, why: "later")
+    try check(keep.controls.suffix(2) == [.strokeAck(id: "S3", ok: false, why: "later"), .strokeAck(id: "S4", ok: true)], "stroke_ack carries why only when not ok")
+    keep.feed(.strokeRev(id: "S5", rev: 9, vp: [10.5, 20, 2, 1]))
+    try check(keep.resendPlacements.last.flatMap { $0 } == [10.5, 20, 2, 1], "stroke_rev's placement reaches the engine")
+    let info = TargetInfo(note: "N", sheet: "S", writable: true, rev: 3, vp: [100, 200, 1.5, 0])
+    keep.session.send(.target(info)); plain.session.send(.target(info))
+    try check(keep.controls.last == .target(info), "a phone that keeps strokes is told the placement")
+    var bare = info; bare.vp = nil
+    try check(plain.controls.last == .target(bare), "any other phone gets the target it always got")
+    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_ack\",\"id\":\"ABC\",\"ok\":false,\"why\":\"gone\"}".utf8)) == .strokeAck(id: "ABC", ok: false, why: "gone"), "stroke_ack with why parses")
+    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7,\"vp\":[1,2,3,0]}".utf8)) == .strokeRev(id: "ABC", rev: 7, vp: [1, 2, 3, 0]), "stroke_rev with vp parses")
+    try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7,\"vp\":[1,2]}".utf8)) == .strokeRev(id: "ABC", rev: 7), "a malformed placement is ignored, not refused")
+    try check(LiveInk.viewport(echo: [1000, 500, 2, 1]) == Viewport(left: 1000, top: 500, zoom: 2, unbounded: true) && LiveInk.viewport(echo: [0, 0, 0, 0]) == nil, "an echo reads as a viewport, a zero zoom as none")
+
     // The wire forms.
     try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_ack\",\"id\":\"ABC\",\"ok\":true}".utf8)) == .strokeAck(id: "ABC", ok: true), "stroke_ack parses")
     try check(try LinkControl.parse(json: Data("{\"t\":\"stroke_rev\",\"id\":\"ABC\",\"rev\":7}".utf8)) == .strokeRev(id: "ABC", rev: 7), "stroke_rev parses")
@@ -359,6 +374,7 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     var controls: [LinkControl] { controlsList(sent) }
 
     var resends: [(String, UInt32)] = []
+    var resendPlacements: [[Double]?] = []
     var padModes: [(local: Bool, pics: Bool, aspect: Double, read: Bool)] = []
     var scrolls: [(dx: Double, dy: Double, zoom: Double)] = []
     var frames: [CGRect] = []
@@ -393,7 +409,7 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
             liveReceive: { [unowned self] data, _ in live.append(data); onLive?(data) },
             liveReset: { [unowned self] epoch in resetEpochs.append(epoch); events.append("reset") },
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
-            expectResend: { [unowned self] id, rev in resends.append((id, rev)) }, files: files,
+            expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) }))
         session.host = self
         session.start(atNs: now)
