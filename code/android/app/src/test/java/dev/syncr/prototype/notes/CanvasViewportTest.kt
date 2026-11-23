@@ -136,22 +136,90 @@ class PanZoomTrackerTest {
         assertEquals(start.ty + 40f, viewport.mapping!!.ty, 1e-3f)
     }
 
-    @Test fun twoFingersZoomBySpreadAboutThePreviousCentroid() {
+    @Test fun twoFingersZoomBySpreadAboutThePreviousCentroidOnceTheyHavePinched() {
         val viewport = viewport()
         val start = viewport.mapping!!
-        val tracker = PanZoomTracker()
+        val tracker = PanZoomTracker(zoomSlop = 50f)
         tracker.start()
         tracker.secondPointerDown()
         tracker.move(floatArrayOf(400f, 600f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
         assertEquals(start, viewport.mapping) // the first move only anchors
-        tracker.move(floatArrayOf(300f, 700f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
-        assertEquals(start.scale * 2f, viewport.mapping!!.scale, 1e-5f)
+        // Past the slop: the zoom engages from this spread, so nothing jumps.
+        tracker.move(floatArrayOf(350f, 650f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        assertTrue(tracker.zooming)
+        assertEquals(start.scale, viewport.mapping!!.scale, 1e-6f)
+        // Then it follows the spread, smoothed: 300 -> 600 takes 0.6 of the way on the first reading.
+        tracker.move(floatArrayOf(200f, 800f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        assertEquals(start.scale * (480f / 300f), viewport.mapping!!.scale, 1e-4f)
         val focus = start.toSheet(500f, 1000f)
         val after = viewport.mapping!!.toSheet(500f, 1000f)
         assertEquals(focus.first, after.first, 1e-2f)
         assertEquals(focus.second, after.second, 1e-2f)
         assertTrue(tracker.pinched)
+        assertTrue(tracker.zoomed)
         assertEquals(500f to 1000f, tracker.focus)
+    }
+
+    @Test fun twoFingersScrollingNeverZoomWhileTheirSpreadOnlyWobbles() {
+        val viewport = viewport()
+        val start = viewport.mapping!!
+        val tracker = PanZoomTracker(zoomSlop = 50f)
+        tracker.start()
+        tracker.secondPointerDown()
+        var y = 1000f
+        tracker.move(floatArrayOf(400f, 600f), floatArrayOf(y, y), withinTapSlop = false, viewport)
+        // A long drag whose spread wanders by up to 40 px each way, and drifts wider the further it goes.
+        for (i in 1..40) {
+            y -= 10f
+            val wobble = (if (i % 2 == 0) 40f else -40f) / 2f + i * 0.5f
+            tracker.move(floatArrayOf(400f - wobble, 600f + wobble), floatArrayOf(y, y), withinTapSlop = false, viewport)
+        }
+        assertFalse(tracker.zooming)
+        assertFalse(tracker.zoomed)
+        assertEquals(start.scale, viewport.mapping!!.scale, 0f)
+        assertEquals(start.ty - 400f, viewport.mapping!!.ty, 1e-2f)
+    }
+
+    @Test fun aLongDragNeedsABiggerPinchButNeverMoreThanThreeSlops() {
+        val viewport = viewport()
+        val tracker = PanZoomTracker(zoomSlop = 50f)
+        tracker.start()
+        tracker.secondPointerDown()
+        tracker.move(floatArrayOf(400f, 600f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        tracker.move(floatArrayOf(400f, 600f), floatArrayOf(200f, 200f), withinTapSlop = false, viewport) // 800 px together
+        tracker.move(floatArrayOf(340f, 660f), floatArrayOf(200f, 200f), withinTapSlop = false, viewport) // +120: under 150
+        assertFalse(tracker.zooming)
+        tracker.move(floatArrayOf(320f, 680f), floatArrayOf(200f, 200f), withinTapSlop = false, viewport) // +160: over
+        assertTrue(tracker.zooming)
+    }
+
+    @Test fun fingersHeldCloseTogetherZoomGently() {
+        val viewport = viewport()
+        val start = viewport.mapping!!
+        val tracker = PanZoomTracker(zoomSlop = 5f, minSpan = 100f)
+        tracker.start()
+        tracker.secondPointerDown()
+        tracker.move(floatArrayOf(495f, 505f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        tracker.move(floatArrayOf(490f, 510f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport) // engages at 20
+        tracker.move(floatArrayOf(480f, 520f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport) // 20 -> 40, both under 100
+        assertEquals(start.scale, viewport.mapping!!.scale, 1e-6f)
+    }
+
+    @Test fun aLiftedFingerEndsTheZoomUntilTheNextPinch() {
+        val viewport = viewport()
+        val tracker = PanZoomTracker(zoomSlop = 50f)
+        tracker.start()
+        tracker.secondPointerDown()
+        tracker.move(floatArrayOf(400f, 600f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        tracker.move(floatArrayOf(300f, 700f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        assertTrue(tracker.zooming)
+        tracker.reanchor()
+        assertFalse(tracker.zooming)
+        assertTrue(tracker.zoomed) // lifting still settles the zoom
+        val scale = viewport.mapping!!.scale
+        tracker.move(floatArrayOf(300f, 700f), floatArrayOf(1000f, 1000f), withinTapSlop = false, viewport)
+        tracker.move(floatArrayOf(290f, 710f), floatArrayOf(900f, 900f), withinTapSlop = false, viewport)
+        assertEquals(scale, viewport.mapping!!.scale, 0f)
     }
 
     @Test fun reanchoringAfterAPointerChangePreventsAJump() {

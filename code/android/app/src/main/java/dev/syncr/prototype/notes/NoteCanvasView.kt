@@ -304,7 +304,10 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         canvasContentChanged()
         invalidate()
     })
-    private val panZoom = PanZoomTracker()
+    private val panZoom = PanZoomTracker(zoomSlop = ZOOM_SLOP_DP * density, minSpan = MIN_SPAN_DP * density)
+    /** The speed of two fingers scrolling together, taken when the first of them lifts, and when. */
+    private var pairVelocity: Triple<Float, Float, Long>? = null
+    private var zoomAnimator: android.animation.ValueAnimator? = null
     private val pen = PenCapture(scene, lassoStepPx = density)
     private val selection = CanvasSelection(
         scene,
@@ -1116,6 +1119,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             removeCallbacks(startTypingNow); pendingWish = null // a second touch within the double-tap window cancels typing
             onTouchStart()
             scroller.forceFinished(true)
+            zoomAnimator?.cancel()
+            pairVelocity = null
         }
         if (pen.requireLift) {
             // A rejected gesture: ignore everything until all pointers lift.
@@ -1413,6 +1418,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 fingerMode = FingerMode.PAN
                 panZoom.secondPointerDown()
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // Two fingers scrolling lift one after the other: the fling takes the pair's speed, not the straggler's.
+                if (event.pointerCount == 2 && fingerMode == FingerMode.PAN && !panZoom.zoomed) velocity?.let { v ->
+                    v.addMovement(event)
+                    v.computeCurrentVelocity(1000)
+                    val a = event.getPointerId(0); val b = event.getPointerId(1)
+                    pairVelocity = Triple((v.getXVelocity(a) + v.getXVelocity(b)) / 2f, (v.getYVelocity(a) + v.getYVelocity(b)) / 2f, event.eventTime)
+                }
+            }
             MotionEvent.ACTION_MOVE -> {
                 if (minimapDrag) { jumpFromMinimap(event.x, event.y); return }
                 velocity?.addMovement(event)
@@ -1433,15 +1447,19 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 if (fingerMode == FingerMode.SELECTION) {
                     selection.commitGesture()
                 } else if (fingerMode == FingerMode.PAN) {
-                    if (panZoom.pinched) {
+                    if (panZoom.zoomed) {
                         val (fx, fy) = panZoom.focus ?: (width / 2f to height / 2f)
                         viewport.setPull(0f, 0f)
-                        if (canvasMode == null) viewport.snapAfterPinch(fx, fy)
+                        if (canvasMode == null) settleZoom(fx, fy)
                     } else if (!tapCandidate) {
+                        // One finger, or two that only scrolled: the page carries on at the speed it was let go.
                         velocity?.let { v ->
                             v.addMovement(event)
                             v.computeCurrentVelocity(1000)
-                            if (!liftPull(v.xVelocity, event.eventTime)) fling(v.xVelocity, v.yVelocity)
+                            val pair = pairVelocity?.takeIf { event.eventTime - it.third <= PAIR_LIFT_MS }
+                            val vx = pair?.first ?: v.xVelocity
+                            val vy = pair?.second ?: v.yVelocity
+                            if (!liftPull(vx, event.eventTime)) fling(vx, vy)
                         }
                     }
                 }
@@ -1515,6 +1533,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val xs = FloatArray(event.pointerCount) { event.getX(it) }
         val ys = FloatArray(event.pointerCount) { event.getY(it) }
         panZoom.move(xs, ys, withinTapSlop = tapCandidate, viewport)
+    }
+
+    /** Pinch end: glides to the fit (or 100%) when the zoom is close to it, rather than jumping there. */
+    private fun settleZoom(fx: Float, fy: Float) {
+        val from = viewport.mapping?.scale ?: return
+        val to = viewport.snapTarget() ?: return
+        zoomAnimator?.cancel()
+        if (dev.syncr.prototype.ui.theme.Motion.reducedMotion(context)) { viewport.zoomTo(to, fx, fy); invalidate(); return }
+        zoomAnimator = android.animation.ValueAnimator.ofFloat(from, to).apply {
+            duration = dev.syncr.prototype.ui.theme.Motion.QUICK_MS.toLong()
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { viewport.zoomTo(it.animatedValue as Float, fx, fy); invalidate() }
+            start()
+        }
     }
 
     private fun fling(vx: Float, vy: Float) {
@@ -1613,6 +1645,11 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             try { dev.syncr.core.pageSizes().first { it.name == "A4" }.let { it.width to it.height } } catch (_: Throwable) { 1600f to 2262.9f }
         }
         const val PALM_MS = 300L
+        /** How far two fingers' spread must change before they zoom, and the spread below which it is too noisy to trust. */
+        private const val ZOOM_SLOP_DP = 24f
+        private const val MIN_SPAN_DP = 48f
+        /** The second of two scrolling fingers lifts within this long of the first for the pair's speed to count. */
+        private const val PAIR_LIFT_MS = 150L
         /** A moved canvas view is kept on the device this long after it stops changing. */
         private const val SAVE_VIEW_MS = 600L
         /** A new free text block's width in canvas units, at the narrowest and the widest. */

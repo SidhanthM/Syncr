@@ -1,5 +1,6 @@
 package dev.syncr.prototype.notes
 
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -102,12 +103,17 @@ internal class CanvasViewport {
         mapping = clamped
     }
 
-    /** Pinch end: snap to fit-width (and, on a legacy column, 100%) when close. Pages snap to fit-width within 5%. */
-    fun snapAfterPinch(focusX: Float, focusY: Float) {
-        val m = mapping ?: return
+    /** Where a pinch that ends here settles: fit-width (and, on a legacy column, 100%) when close. Pages settle at fit-width within 5%. Null when it stays put. */
+    fun snapTarget(): Float? {
+        val m = mapping ?: return null
         val paged = (geometry as? PagedGeometry)?.spots?.isNotEmpty() == true
         val target = if (paged) PageNav.snapToFit(m.scale, fitScale) else Viewport.snapScale(m.scale, fitScale)
-        if (target != m.scale) zoomTo(target, focusX, focusY)
+        return target.takeIf { it != m.scale }
+    }
+
+    /** Pinch end, at once: see [snapTarget]. */
+    fun snapAfterPinch(focusX: Float, focusY: Float) {
+        snapTarget()?.let { zoomTo(it, focusX, focusY) }
     }
 
     /** Double-tap at fit zooms in to at least 100%. Returns false when not at fit, so the caller fits instead. */
@@ -143,34 +149,52 @@ internal class CanvasViewport {
 data class FlingBounds(val startX: Int, val startY: Int, val minX: Int, val minY: Int, val maxX: Int = 0, val maxY: Int = 0)
 
 /**
- * Finger pan and pinch: each move pans by the change in the pointers' centroid and zooms by the
- * change in their spread, about the previous centroid. Forgetting the focus whenever a pointer goes
- * down or up makes the next move re-anchor instead of jumping.
+ * Finger pan and pinch. One finger pans. Two fingers pan by the movement of the point between them, and zoom only once
+ * they have clearly pinched: their spread has to change by [zoomSlop], and by more the further the pair has travelled, so
+ * two fingers that drift apart while scrolling never zoom. From then on the zoom follows the spread, lightly smoothed,
+ * about that point, until a finger lifts. Forgetting the focus whenever a pointer goes down or up makes the next move
+ * re-anchor instead of jumping.
  */
-internal class PanZoomTracker {
+internal class PanZoomTracker(private val zoomSlop: Float = 0f, private val minSpan: Float = 1f) {
     /** The previous centroid, or null when the next move only re-anchors. */
     var focus: Pt? = null
         private set
 
+    /** The spread the next zoom step is measured from (smoothed while zooming). */
     private var span = 0f
 
-    /** A second finger touched during this sequence: lifting snaps the zoom. */
+    /** The spread when the two fingers settled, and how far the pair has travelled since. */
+    private var restSpan = 0f
+    private var travel = 0f
+
+    /** A second finger touched during this sequence. */
     var pinched = false
+        private set
+
+    /** The spread is driving the zoom right now. */
+    var zooming = false
+        private set
+
+    /** The zoom changed during this sequence: lifting settles it. */
+    var zoomed = false
         private set
 
     /** First finger down. */
     fun start() {
         focus = null
         pinched = false
+        zooming = false
+        zoomed = false
     }
 
     fun secondPointerDown() {
         pinched = true
     }
 
-    /** Any pointer down or up, a pen contact or a cancel. */
+    /** Any pointer down or up, a pen contact or a cancel. The fingers that remain have to pinch afresh to zoom. */
     fun reanchor() {
         focus = null
+        zooming = false
     }
 
     /**
@@ -180,13 +204,38 @@ internal class PanZoomTracker {
     fun move(xs: FloatArray, ys: FloatArray, withinTapSlop: Boolean, viewport: CanvasViewport) {
         val x = xs.average().toFloat()
         val y = ys.average().toFloat()
-        val spread = if (xs.size >= 2) hypot(xs[0] - xs[1], ys[0] - ys[1]) else 0f
+        val two = xs.size >= 2
+        val spread = if (two) hypot(xs[0] - xs[1], ys[0] - ys[1]) else 0f
         val previous = focus
+        if (previous == null || !two) { span = spread; restSpan = spread; travel = 0f }
         if (!(xs.size == 1 && withinTapSlop) && previous != null) {
-            val factor = if (spread > 0 && span > 0) spread / span else 1f
-            viewport.navigate(x - previous.first, y - previous.second, factor, previous.first, previous.second, track = true)
+            val dx = x - previous.first
+            val dy = y - previous.second
+            var factor = 1f
+            if (two && spread > 0f && span > 0f) {
+                if (!zooming) {
+                    travel += hypot(dx, dy)
+                    val need = (zoomSlop + PAN_BIAS * travel).coerceAtMost(zoomSlop * MAX_SLOPS)
+                    // The zoom starts from the spread at this moment, so engaging never jumps.
+                    if (abs(spread - restSpan) > need) { zooming = true; zoomed = true; span = spread }
+                } else {
+                    // Fingers held close together make a noisy ratio: below [minSpan] the spread counts as that.
+                    val next = span + (spread - span) * SMOOTH
+                    factor = maxOf(next, minSpan) / maxOf(span, minSpan)
+                    span = next
+                }
+            }
+            viewport.navigate(dx, dy, factor, previous.first, previous.second, track = true)
         }
         focus = x to y
-        span = spread
+        if (!zooming) span = spread
+    }
+
+    private companion object {
+        /** How much of the pair's travel is added to the spread change a zoom needs, up to [MAX_SLOPS] slops. */
+        const val PAN_BIAS = 0.25f
+        const val MAX_SLOPS = 3f
+        /** The share of each new spread reading the zoom takes: enough to follow the fingers, not their tremor. */
+        const val SMOOTH = 0.6f
     }
 }
