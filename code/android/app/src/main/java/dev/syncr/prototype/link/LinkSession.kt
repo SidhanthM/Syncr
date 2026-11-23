@@ -81,7 +81,7 @@ class LinkSession(
         // A stored token goes only to the Mac it was issued by; a Mac that is not known yet gets a chance to say so.
         val stored = store.pairing()?.takeIf { target.macId == null || it.macId == target.macId }
         sentToken = stored?.token
-        scheduler.sendControl(LinkMessage.Hello(device, store.phoneId(), stored?.token, version, delta = true, push = true, keep = version >= 1, ptime = version >= 1,
+        scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, version, delta = true, push = true, keep = version >= 1, ptime = version >= 1,
             tools = version >= 1))
         events.status(SessionStatus(Phase.CONNECTING, stored?.macName ?: target.name))
     }
