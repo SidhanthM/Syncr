@@ -430,6 +430,11 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     var logs: [String] = []
     var wantAnswer: ([NoteAnnounce]) -> [String] = { $0.map(\.id) }
     var installAnswer: (FileOffer, URL) -> InstallOutcome = { _, _ in .installed(seq: 1) }
+    /// While set, the host does not answer an install (the merge is still running); `releaseInstall` answers it.
+    var holdInstall = false
+    var heldInstall: (@Sendable (InstallOutcome) -> Void)?
+    var heldAnswer: InstallOutcome?
+    func releaseInstall() { if let reply = heldInstall, let answer = heldAnswer { heldInstall = nil; heldAnswer = nil; reply(answer) } }
     var installed: [(FileOffer, Int)] = []
     let phoneId = "0123456789abcdef0123456789abcdef"
     var macId = "fedcba9876543210fedcba9876543210"
@@ -512,6 +517,7 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     func sessionHave(_ session: LinkSession, id: String, digest: String, reply: @escaping @Sendable (Bool) -> Void) { haveSeen.append((id, digest)); reply(haveDiffers) }
     func sessionInstall(_ session: LinkSession, offer: FileOffer, file: URL, reply: @escaping @Sendable (InstallOutcome) -> Void) {
         installed.append((offer, (try? Data(contentsOf: file).count) ?? -1))
+        if holdInstall { heldInstall = reply; heldAnswer = installAnswer(offer, file); return }
         reply(installAnswer(offer, file))
     }
     func sessionViewing(_ session: LinkSession, id: String?) { viewing.append(id) }
@@ -856,6 +862,82 @@ private func bytesOf(_ url: URL) -> Int { ((try? FileManager.default.attributesO
     pen.tick(after: 0.1)
     try check(pen.sent.count > 70_000, "and goes when the pen has rested (\(pen.sent.count) bytes)")
 
+}
+
+// MARK: - One answer where the two sides differed (deepen-link P.4)
+
+@MainActor private func syncPolicyChecks() throws {
+    let dir = temp(); defer { try? FileManager.default.removeItem(at: dir) }
+    let d1 = String(repeating: "a", count: 64), d2 = String(repeating: "b", count: 64)
+    func oneFile(_ r: SessionRig, xfer: UInt32, id: String = "A1", chunk: Int = 40, send chunks: Bool = true) throws {
+        let f = dir.appendingPathComponent("p-\(UUID().uuidString).bin"); try Data(repeating: 1, count: chunk).write(to: f)
+        let (o, pieces) = try offer(for: f, id: id, seq: 3, xfer: xfer)
+        send(r, o, pieces, end: chunks)
+    }
+
+    // A new file offered while one is being merged is refused "busy"; the phone's retry brings it back.
+    let busy = SessionRig(dir: dir.appendingPathComponent("busy"))
+    try busy.welcome(v: 1); busy.clearSent()
+    busy.holdInstall = true
+    busy.installAnswer = { _, _ in .installed(seq: 4, digest: d1, ops: 2) }
+    try oneFile(busy, xfer: 1)
+    try check(busy.heldInstall != nil && busy.session.transferInProgress, "the first file is being merged")
+    busy.clearSent()
+    try oneFile(busy, xfer: 2, id: "A2")
+    try check(busy.controls == [.fileError(xfer: 2, id: "A2", reason: "busy")], "a second file while one is merging is refused busy (\(busy.controls))")
+    busy.clearSent(); busy.releaseInstall()
+    try check(busy.controls == [.have(id: "A1", seq: 4, digest: d1, ops: 2)] && !busy.session.transferInProgress, "the merge's answer is have, and the slot is free (\(busy.controls))")
+    busy.clearSent(); busy.holdInstall = false
+    try oneFile(busy, xfer: 3, id: "A2")
+    try check(busy.controls.contains { if case .have(let id, _, _, _) = $0 { id == "A2" } else { false } }, "the retried file is taken")
+
+    // A chunk that fails to write fails the transfer at once, not at file_end.
+    let bad = SessionRig(dir: dir.appendingPathComponent("bad"), diskWrite: { _, _ in throw CocoaError(.fileWriteUnknown) })
+    try bad.welcome(v: 1); bad.clearSent()
+    try oneFile(bad, xfer: 1, chunk: 40, send: false)
+    try check(bad.controls == [.fileError(xfer: 1, id: "A1", reason: "write")] && !bad.session.transferInProgress, "a failed write answers file_error at the chunk (\(bad.controls))")
+    try check(bad.stagingFiles.isEmpty, "and leaves nothing staged")
+
+    // A copy whose only extra operations were rejected is not asked for again until the phone's digest changes.
+    let gain = SessionRig(dir: dir.appendingPathComponent("gain"))
+    try gain.welcome(v: 1); gain.clearSent()
+    gain.installAnswer = { _, _ in .installed(seq: 1, digest: d2, ops: 1, rejected: 3, nothingNew: true) }
+    gain.feed(.notes([NoteAnnounce(id: "A1", seq: 5, title: "", digest: d1)]))
+    try check(gain.controls == [.want(["A1"])], "asked for the first time")
+    try oneFile(gain, xfer: 1)
+    gain.clearSent()
+    gain.feed(.notes([NoteAnnounce(id: "A1", seq: 5, title: "", digest: d1)]))
+    try check(gain.controls.isEmpty, "the same operation set is not asked for again (\(gain.controls))")
+    gain.feed(.notes([NoteAnnounce(id: "A1", seq: 6, title: "", digest: d2)]))
+    try check(gain.controls == [.want(["A1"])], "another operation set is")
+
+    // The bounce guard, both ways: three in a minute, the fourth held back and tried again when a slot frees.
+    let guardRig = SessionRig(dir: dir.appendingPathComponent("guard"))
+    try guardRig.welcome(v: 1); guardRig.clearSent()
+    guardRig.haveDiffers = true
+    var asked = 0
+    for i in 0..<3 {
+        guardRig.feed(.have(id: "A1", seq: Int64(i), digest: d1, ops: 1))
+        asked += guardRig.controls.filter { $0 == .want(["A1"]) }.count
+        guardRig.clearSent()
+    }
+    try check(asked == 3, "three requests in a minute go")
+    guardRig.feed(.have(id: "A1", seq: 4, digest: d1, ops: 1))
+    try check(guardRig.controls.isEmpty && guardRig.logs.contains { $0.contains("guard id=A1 direction=in held-back") }, "the fourth is held back")
+    for _ in 0..<62 { guardRig.tick(after: 1); guardRig.session.noteInbound(at: guardRig.now) }
+    try check(guardRig.controls.contains(.want(["A1"])), "and goes when a slot frees")
+
+    // No answer after the last chunk: given up after 60 s, on this side too (the phone's retry rule is its own).
+    let wait = SessionRig(dir: dir.appendingPathComponent("wait"))
+    try wait.welcome(v: 1); wait.clearSent()
+    let f = dir.appendingPathComponent("w.bin"), bytes = Data(repeating: 7, count: 200); try bytes.write(to: f)
+    let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    wait.exportAnswer = { _ in .file(url: f, size: 200, sha256: sha, seq: 3, digest: d1, ops: 1, delta: false) }
+    wait.feed(.want(["A1"]))
+    for _ in 0..<58 { wait.tick(after: 1); wait.session.noteInbound(at: wait.now) }
+    try check(!wait.logs.contains { $0.contains("no answer for transfer") }, "still waiting at 58 s")
+    for _ in 0..<5 { wait.tick(after: 1); wait.session.noteInbound(at: wait.now) }
+    try check(wait.logs.contains { $0.contains("no answer for transfer") }, "given up after 60 s")
 }
 
 // MARK: - A phone's note, as the phone would export it
@@ -1803,6 +1885,7 @@ private func padChecks() throws {
     try syncChecks()
     try deltaChecks()
     try pushChecks()
+    try syncPolicyChecks()
     try bulkInputChecks()
     try mirrorChecks()
     try targetChecks()

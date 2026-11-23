@@ -238,16 +238,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The pen the last phone wrote with: it shows again at once when that phone comes back after a drop.
     private var lastPenBrush: Brush?
     private var latencyLog: DispatchWorkItem?
-    /// Link v1: sessions the Mac already sent its full notes list to, and the digest it last announced per note.
-    private var announced: [ObjectIdentifier: [String: String]] = [:]
+    /// Link v1: the sessions the Mac already sent its full notes list to. What each phone has been told is the session's plan's.
+    private var announced: [ObjectIdentifier: Bool] = [:]
+    /// What note sync remembers across connections: operation sets whose copy gained nothing (shared by every session's plan).
+    private let syncMemory = SyncMemory()
     private var dirty: Set<String> = []
     private var announceWork: DispatchWorkItem?
     /// v0 phones: per phone, the last sequence of each note the Mac merged (they announce no digests).
     private var seen: [String: [String: UInt64]] = [:]
-    /// v1 phones: the digest each note was last announced with, and digests whose copy merged nothing new because its
-    /// only extra operations were rejected (saved as conflicts). Asking for those again would loop forever.
-    private var phoneDigests: [String: String] = [:]
-    private var fruitless: [String: String] = [:]
     static let seenFile = "link-seen.json"
     private let epochs = OSAllocatedUnfairLock(initialState: UInt32(0))
     private var macName: String { Host.current().localizedName ?? ProcessInfo.processInfo.hostName }
@@ -341,7 +339,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let name = macName, macId = settings.macId
         let server = LinkServer(config: .init(port: options.port, loopbackOnly: options.loopbackOnly, advertise: options.advertise,
                                               macName: name, macId: macId))
-        let bridge = bridge, store = store, engine = live.engine, staging = stagingDir, epochs = epochs
+        let bridge = bridge, store = store, engine = live.engine, staging = stagingDir, epochs = epochs, memory = syncMemory
         server.makeSession = { [weak server] connection in
             let epoch = epochs.withLock { n -> UInt32 in n &+= 1; if n == 0 { n = 1 }; return n }
             // Incoming note bytes are written and hashed here, never on the queue that reads live frames.
@@ -358,7 +356,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 expectResend: { engine.expectResend(strokeId: $0, rev: $1, vp: $2) },
                 files: { files.async(execute: $0) })
             let session = LinkSession(config: .init(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
-                                                    udpPort: server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max)), store: store, io: io)
+                                                    udpPort: server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max), memory: memory), store: store, io: io)
             session.host = bridge
             bridge.track(session)
             return session
@@ -535,10 +533,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let refused = Set(model.deleted.map(\.id))
         if session.peerVersion >= 1 {
             let ids = notes.map(\.id).filter { model.liveIds.contains($0) }
-            for n in notes { phoneDigests[n.id] = n.digest }
-            let settled = notes.filter { n in n.digest != nil && fruitless[n.id] == n.digest }.map(\.id)
+            // (Operation sets whose copy gained nothing are left out by the session's plan, which remembers them.)
             model.syncDigests(ids) { [self] digests in
-                reply(LinkSync.want(announced: notes, digests: digests.mapValues(\.digest), refused: refused.union(settled)))
+                reply(LinkSync.want(announced: notes, digests: digests.mapValues(\.digest), refused: refused))
                 announceAll(to: session)
             }
         } else {
@@ -560,7 +557,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                     log("link: delta-merged id=\(offer.id) applied=\(r.applied) duplicates=\(r.duplicates) rejected=\(r.rejected) short=\(r.short) seq=\(r.seq) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
                     if r.rejected > 0 { log("link: sync-conflict note=\(offer.id) rejected=\(r.rejected) saved-in=.mac/sync-conflicts/\(offer.id)") }
                     if r.applied > 0 { installed(offer.id) }
-                    reply(r.short ? .deltaShort : .installed(seq: r.seq, digest: r.digest, ops: r.ops))
+                    reply(r.short ? .deltaShort : .installed(seq: r.seq, digest: r.digest, ops: r.ops, rejected: Int(r.rejected)))
                     return
                 }
                 if session.peerVersion < 1 { seen[phone, default: [:]][offer.id] = UInt64(clamping: offer.seq); saveSeen() }
@@ -572,9 +569,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                     log("link: note-installed id=\(offer.id) seq=\(r.seq)")  // the v0 line, kept for old readers of the log
                 }
                 if r.rejected > 0 { log("link: sync-conflict note=\(offer.id) rejected=\(r.rejected) saved-in=.mac/sync-conflicts/\(offer.id)") }
-                if !r.installed, r.applied == 0, r.rejected > 0, let digest = phoneDigests[offer.id] { fruitless[offer.id] = digest }
                 if r.installed || r.applied > 0 { installed(offer.id) }
-                reply(.installed(seq: r.seq, digest: r.digest, ops: r.ops))
+                // Nothing applied and something rejected: asking for this operation set again would change nothing (the plan remembers it).
+                reply(.installed(seq: r.seq, digest: r.digest, ops: r.ops, rejected: Int(r.rejected), nothingNew: !r.installed && r.applied == 0 && r.rejected > 0))
             case .failure(let error):
                 log("link: note-refused id=\(offer.id) reason=\(error.localizedDescription)")
                 reply(.refused("import: \(error.localizedDescription)"))
@@ -600,8 +597,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The phone installed a Mac copy and reports its operation set: ask for it back if it holds something the Mac lacks.
     fileprivate func peerHave(_ id: String, digest: String, reply: @escaping @Sendable (Bool) -> Void) {
         model.syncDigests([id]) { [self] digests in
-            phoneDigests[id] = digest
-            let differs = digests[id].map { $0.digest != digest } ?? false && fruitless[id] != digest
+            let differs = digests[id].map { $0.digest != digest } ?? false
             log("link: phone-have id=\(id) equal=\(!differs)")
             reply(differs)
         }
@@ -611,12 +607,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func announceAll(to session: LinkSession) {
         let key = ObjectIdentifier(session)
         guard announced[key] == nil else { return }
-        announced[key] = [:]
+        announced[key] = true
         model.syncAnnouncements(excluding: session.peerTrash) { [self] list in
-            announced[key] = Dictionary(list.compactMap { n in n.digest.map { (n.id, $0) } }, uniquingKeysWith: { $1 })
             log("link: announce-all count=\(list.count)")
             let s = session
-            s.onExecutor { s.announce(list) }
+            s.onExecutor { s.announce(list, all: true) }
         }
     }
 
@@ -653,14 +648,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     private func announce(ids: Set<String>, pushed: Set<String>, to s: LinkSession) {
         let key = ObjectIdentifier(s)
-        for id in pushed { announced[key]?[id] = nil; log("link: push id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))") }
+        for id in pushed { log("link: push id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))") }
         guard !ids.isEmpty, announced[key] != nil else { return }
         model.syncAnnouncements(only: ids, excluding: []) { [self] list in
-            let fresh = list.filter { !s.peerTrash.contains($0.id) && announced[key]?[$0.id] != $0.digest }
-            guard !fresh.isEmpty else { return }
-            for n in fresh { announced[key]?[n.id] = n.digest }
-            log("link: announce ids=\(fresh.map(\.id).joined(separator: ","))")
-            s.onExecutor { s.announce(fresh) }
+            // The session's plan tells the phone only what it has not been told (a digest that differs, a sequence not gone backwards).
+            let listed = list.filter { !s.peerTrash.contains($0.id) }
+            guard !listed.isEmpty else { return }
+            log("link: announce ids=\(listed.map(\.id).joined(separator: ","))")
+            s.onExecutor { s.announce(listed) }
         }
     }
 

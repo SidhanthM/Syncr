@@ -12,8 +12,10 @@ import SyncrCore
 enum InstallOutcome: Equatable, Sendable {
     /// A delta merged but left the note short of the phone's (rejected operations, or fewer from some author): ask for the whole note.
     case deltaShort
-    /// `digest` and `ops` describe the Mac's operation set afterwards; they go to v1 phones only.
-    case installed(seq: UInt64, digest: String? = nil, ops: UInt64? = nil)
+    /// `digest` and `ops` describe the Mac's operation set afterwards; they go to v1 phones only. `rejected`: operations of the
+    /// phone's that did not apply (saved as conflicts). `nothingNew`: none applied and some were rejected, so asking for this
+    /// operation set again would change nothing.
+    case installed(seq: UInt64, digest: String? = nil, ops: UInt64? = nil, rejected: Int = 0, nothingNew: Bool = false)
     /// The Mac already holds this sequence or a newer one.
     case current(seq: UInt64)
     case refused(String)
@@ -92,6 +94,8 @@ final class LinkSession: @unchecked Sendable {
         /// Where this connection's preview frames may also arrive as datagrams, and the key they start with. nil: none.
         var udpPort: UInt16? = nil
         var udpKey: UInt64 = 0
+        /// What note sync remembers across connections (operation sets whose copy gained nothing); the app shares one.
+        var memory = SyncMemory()
     }
 
     struct IO: @unchecked Sendable {
@@ -122,23 +126,23 @@ final class LinkSession: @unchecked Sendable {
         var diskWrite: @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) }
     }
 
-    /// The same note and operation set is not transferred more than this many times a minute in one direction.
-    static let transferLimit = Int(LinkLimits.timings.bounceLimit)
-    static let transferWindowNs: UInt64 = LinkLimits.timings.bounceWindowMs * 1_000_000
-    static let outgoingTimeoutNs: UInt64 = LinkLimits.timings.answerTimeoutMs * 1_000_000
-
     /// A transfer small enough to go while the pen is writing (latency-v1 T.3); a larger one waits for the pen to rest.
     static let smallTransfer: UInt64 = LinkLimits.timings.macSmallTransferBytes
 
+    /// The file being sent to the phone: its read position and whether `file_end` has gone. Which note, why, and when to give up on
+    /// it is the plan's.
     private struct Outgoing {
         let offer: FileOffer
         let file: URL
         let handle: FileHandle
-        /// What the Mac held when it exported this (see `ExportOutcome.file`), and whether the phone did not ask for it.
-        var heads: [String: String] = [:]
-        var pushed = false
         var nextIndex: Int64 = 0
-        var endedNs: UInt64?
+        var ended = false
+    }
+
+    /// A file staged by an export the plan has not yet offered.
+    private struct Staged {
+        let file: URL
+        let handle: FileHandle
     }
 
     /// An incoming file. The executor keeps the count; `hasher`, `handle` writes and `failed` belong to `IO.files`.
@@ -148,6 +152,8 @@ final class LinkSession: @unchecked Sendable {
         let handle: FileHandle
         var hasher = SHA256()
         var failed = false
+        /// The plan has been told this file failed (executor only).
+        var reported = false
         var received: Int64 = 0
         var nextIndex: Int64 = 0
         init(offer: FileOffer, file: URL, handle: FileHandle) { self.offer = offer; self.file = file; self.handle = handle }
@@ -181,9 +187,12 @@ final class LinkSession: @unchecked Sendable {
     private var lastFileInboundNs: UInt64 = 0
     /// The core's dead-link watch for this connection (pings, silence limits, the clock window): made again at `start`.
     private var watch = LinkWatch(role: .mac, nowMs: 0)
-    private var requested: [String: Int64] = [:]
+    /// The core's plan for note sync: which note to ask for, announce and send, and when to give up. This session carries out what
+    /// it says (see "Note sync" below).
+    private let plan: SyncPlan
+    /// The incoming file whose chunks are arriving, and the one whose chunks are all in (being hashed, then merged).
     private var transfer: Transfer?
-    private var counters = (files: 0, errors: 0)
+    private var verifying: Transfer?
     private(set) var peerVersion = 0
     /// The phone said it can send and merge deltas (link v1 only).
     private(set) var peerDelta = false
@@ -200,39 +209,25 @@ final class LinkSession: @unchecked Sendable {
     /// A pad or pointer session is open: a quiet link is then caught in seconds, not tens of seconds.
     private var padOpen = false
     private var pointerOpen = false
-    /// What the phone is known to hold, per note: the newest operation per author. Learned from a `want`'s base and, once the phone
-    /// confirms a transfer with `have`, from what the Mac held when it exported. Dropped at any refusal; a wrong one only makes a
-    /// push fall short.
-    private var peerHeads: [String: [String: String]] = [:]
-    /// Notes to push whose previous transfer is still in flight (sent when its `have` arrives).
-    private var pushLater: Set<String> = []
-    private var pushed: Set<String> = []
-    /// What the phone said it holds, per note it wants; used once, so a retry always sends a whole copy.
-    private var wantBase: [String: [String: String]] = [:]
-    /// Notes whose next request must be for a whole copy, because a delta fell short.
-    private var fullOnly: Set<String> = []
     /// The phone's Recently deleted, from its last `notes` message (v1).
     private(set) var peerTrash: Set<String> = []
-    private var wantQueue: [String] = []
     private var outgoing: Outgoing?
-    private var exporting = false
+    private var staged: [UInt64: Staged] = [:]
     private var chunkInFlight = false
     private var pictureInFlight = false
     private var pictureWaiting: Data?
-    private var nextXfer: Int64 = 1
     private var nowNs: UInt64 = 0
-    /// Transfer times per "note|operation set", for the loop guard, in each direction.
-    private var inStamps: [String: [UInt64]] = [:]
-    private var outStamps: [String: [UInt64]] = [:]
-    /// Wants the loop guard held back, retried on tick.
-    private var deferred: [String: NoteAnnounce] = [:]
+    /// The `trash` of the `notes` message being handled, handed on with the comparison it starts.
+    private var notesTrash: [String]?
 
     init(config: Config, store: PairedPhoneStore, io: IO) {
         self.config = config; self.store = store; self.io = io
+        plan = SyncPlan(role: .mac, memory: config.memory)
     }
 
     var isReady: Bool { phase == .ready }
-    var transferInProgress: Bool { transfer != nil }
+    /// A phone's file is arriving, being checked or being merged.
+    var transferInProgress: Bool { plan.receiving() }
 
     func start(atNs ns: UInt64) { lastInboundNs = ns; watch = LinkWatch(role: .mac, nowMs: ns / 1_000_000) }
 
@@ -271,7 +266,7 @@ final class LinkSession: @unchecked Sendable {
             case .pong(let id, _, let now): receivePong(id: UInt64(id), remoteNow: UInt64(now), at: ns)
             case .notes(let list, let trash): receiveNotes(list, trash: trash)
             case .want(let ids, let base): receiveWant(ids, base: base)
-            case .have(let id, _, let digest, _): receiveHave(id: id, digest: digest)
+            case .have(let id, let seq, let digest, _): receiveHave(id: id, seq: seq, digest: digest)
             case .fileError(let xfer, let id, let reason): receiveFileError(xfer: xfer, id: id, reason: reason)
             case .file(let offer): receiveFile(offer)
             case .fileEnd(let xfer): receiveFileEnd(xfer: xfer)
@@ -354,6 +349,7 @@ final class LinkSession: @unchecked Sendable {
         send(.welcome(v: Int32(min(peerVersion, LinkLimits.version)), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
         let first = watch.welcome(nowMs: ns / 1_000_000)
+        plan.connected(version: Int32(peerVersion), delta: peerDelta, push: peerPush)
         host?.sessionWelcomed(self)
         if peerVersion >= 1 {
             send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
@@ -393,18 +389,16 @@ final class LinkSession: @unchecked Sendable {
             case .sendPing(let id): sendPing(id, at: ns)
             case .nothing: break
             }
-            retryDeferred(at: ns)
+            // Requests the bounce guard held back, and a transfer nobody answered, are the plan's.
+            run(plan.tick(nowMs: ns / 1_000_000))
             pumpChunks()
-            if let out = outgoing, let ended = out.endedNs, ns &- ended > Self.outgoingTimeoutNs {
-                log("out-timeout id=\(out.offer.id)"); finishOutgoing(); pumpWanted()
-            }
         case .closed: break
         }
     }
 
     private func watchPass(at ns: UInt64) -> WatchAction {
         watch.pass(input: WatchPass(nowMs: ns / 1_000_000, lastInboundMs: lastInboundNs / 1_000_000, lastFileInboundMs: lastFileInboundNs / 1_000_000,
-                                    padOpen: padOpen, pointerOpen: pointerOpen, penActive: false, transfer: transfer != nil || outgoing != nil,
+                                    padOpen: padOpen, pointerOpen: pointerOpen, penActive: false, transfer: plan.receiving() || outgoing != nil || plan.transferOpen(),
                                     diskHeld: fileBacklog > Self.maxFileBacklog))
     }
 
@@ -431,62 +425,86 @@ final class LinkSession: @unchecked Sendable {
 
     // MARK: Note sync (3.3)
 
+    private var nowMs: UInt64 { nowNs / 1_000_000 }
+
+    /// Carries out what the plan decided, in order. The plan never waits and never calls back: what takes time (reading heads,
+    /// exporting, merging) goes to the host, and its answer comes back here as an event on the session's executor.
+    private func run(_ actions: [SyncAction]) {
+        for action in actions { execute(action) }
+    }
+
+    private func execute(_ action: SyncAction) {
+        switch action {
+        case .send(let message): send(message)
+        case .log(let line): log(line)
+        // The Mac's listings carry their digests already.
+        case .readDigests(let ticket, _, _): run(plan.digestsRead(ticket: ticket, digests: [], trash: nil, nowMs: nowMs))
+        case .compare(let ticket, let notes, let fromHave): compare(ticket, notes, fromHave: fromHave)
+        case .readHeads(let ticket, let id): readHeads(ticket, id: id)
+        case .export(let ticket, let id, let base, _): export(ticket, id: id, base: base)
+        case .offer(let ticket, let offer, let pushed): offerFile(ticket, offer, pushed: pushed)
+        case .discard(let ticket): dropStaged(ticket)
+        case .endTransfer(let xfer): if outgoing?.offer.xfer == xfer { finishOutgoing() }
+        case .acceptFile(let offer): accept(offer)
+        case .apply(let ticket, let offer): apply(ticket, offer)
+        case .delivered: break
+        case .pushRefused(let id): host?.sessionPushRefused(self, id: id)
+        }
+    }
+
+    // The phone's notes.
+
     private func receiveNotes(_ list: [NoteAnnounce], trash: [String]?) {
         if peerVersion >= 1, let trash { peerTrash = Set(trash) }
         guard !list.isEmpty || peerVersion >= 1 else { return }
-        host?.sessionNotes(self, notes: list, trash: peerVersion >= 1 ? trash : nil) { [self] ids in
-            io.run { [self] in
-                guard phase == .ready else { return }
-                let by = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-                for id in ids { if let n = by[id] { requestNote(n) } }
+        if peerVersion >= 1 {
+            notesTrash = trash
+            run(plan.peerNotes(notes: list, trash: trash, nowMs: nowMs))
+            notesTrash = nil
+        } else {
+            // A link v0 phone announces sequences only: the host works out which differ, and the plan asks.
+            host?.sessionNotes(self, notes: list, trash: nil) { [self] ids in
+                io.run { [self] in
+                    guard phase == .ready else { return }
+                    let by = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+                    run(plan.askFor(notes: ids.compactMap { by[$0] }, nowMs: nowMs))
+                }
             }
         }
     }
 
-    /// Asks the phone for a note unless one is on its way for this sequence, or the loop guard says this exact state
-    /// was fetched three times in the last minute (then it waits and is retried on tick).
-    private func requestNote(_ note: NoteAnnounce, force: Bool = false) {
-        if !force, let asked = requested[note.id], note.seq <= asked { return }
-        let key = "\(note.id)|\(note.digest ?? String(note.seq))"
-        guard allowed(&inStamps, key, nowNs) else {
-            if deferred[note.id] == nil { log("guard id=\(note.id) direction=in held-back") }
-            deferred[note.id] = note; return
+    /// Which of these notes differ from the Mac's copy (and are not in its Recently deleted)? The host knows; the plan asks.
+    private func compare(_ ticket: UInt64, _ notes: [NoteAnnounce], fromHave: Bool) {
+        guard let host else { return }
+        let answer: @Sendable ([String]) -> Void = { [self] ids in
+            io.run { [self] in
+                guard phase == .ready else { return }
+                run(plan.compared(ticket: ticket, ids: ids, nowMs: nowMs))
+            }
         }
-        deferred[note.id] = nil
-        requested[note.id] = note.seq
-        guard peerDelta, !fullOnly.contains(note.id), let host else { send(.want([note.id])); return }
-        // Say what the Mac already holds so the phone can send just the rest. Nothing held asks for it whole.
-        let id = note.id
+        if fromHave, let note = notes.first, let digest = note.digest {
+            host.sessionHave(self, id: note.id, digest: digest) { differs in answer(differs ? [note.id] : []) }
+        } else {
+            host.sessionNotes(self, notes: notes, trash: notesTrash, reply: answer)
+        }
+    }
+
+    /// Say what the Mac already holds so the phone can send just the rest. Nothing held asks for the note whole.
+    private func readHeads(_ ticket: UInt64, id: String) {
+        guard let host else { run(plan.headsRead(ticket: ticket, heads: nil)); return }
         host.sessionHeads(self, id: id) { [self] heads in
             io.run { [self] in
                 guard phase == .ready else { return }
-                send(.want([id], base: heads.isEmpty ? nil : [id: heads]))
+                run(plan.headsRead(ticket: ticket, heads: heads.isEmpty ? nil : heads))
             }
         }
     }
 
-    private func retryDeferred(at ns: UInt64) {
-        for note in deferred.values.sorted(by: { $0.id < $1.id }) {
-            let key = "\(note.id)|\(note.digest ?? String(note.seq))"
-            if allowed(&inStamps, key, ns, record: false) { deferred[note.id] = nil; requestNote(note, force: true) }
-        }
-    }
-
-    /// True (and records the attempt) when fewer than `transferLimit` transfers of `key` happened in the last minute.
-    private func allowed(_ stamps: inout [String: [UInt64]], _ key: String, _ ns: UInt64, record: Bool = true) -> Bool {
-        var list = (stamps[key] ?? []).filter { ns &- $0 < Self.transferWindowNs }
-        guard list.count < Self.transferLimit else { stamps[key] = list; return false }
-        if record { list.append(ns) }
-        stamps[key] = list
-        return true
-    }
-
-    /// Link v1: the Mac's own notes list (split to fit the message limit). Call on the executor.
-    func announce(_ list: [NoteAnnounce]) {
+    /// Link v1: the Mac's own notes list (split to fit the message limit): the first one of a connection (`all`) or what changed.
+    /// The plan tells the phone the notes it has not been told about. Call on the executor.
+    func announce(_ list: [NoteAnnounce], all: Bool = false) {
         guard phase == .ready, peerVersion >= 1 else { return }
-        for start in stride(from: 0, to: list.count, by: LinkLimits.notesPerMessage) {
-            send(.notes(Array(list[start..<min(list.count, start + LinkLimits.notesPerMessage)])))
-        }
+        run(plan.localNotes(notes: list, replace: false, first: all, nowMs: nowMs))
     }
 
     // MARK: Mac to phone transfers (link v1)
@@ -495,72 +513,73 @@ final class LinkSession: @unchecked Sendable {
     /// phone had asked (latency-v1 T.3). False when it cannot be pushed (no push peer, heads not known): announce instead.
     /// Call on the executor.
     func push(_ id: String) -> Bool {
-        guard phase == .ready, peerPush, LinkIds.valid(id), let heads = peerHeads[id] else { return false }
-        if outgoing?.offer.id == id { pushLater.insert(id); return true }
-        if wantBase[id] == nil { wantBase[id] = heads }
-        pushed.insert(id)
-        if !wantQueue.contains(id) && wantQueue.count < 2000 { wantQueue.append(id) }
-        pumpWanted()
-        return true
+        guard phase == .ready, peerPush else { return false }
+        let outcome = plan.tryPush(id: id, nowMs: nowMs)
+        run(outcome.actions)
+        return outcome.pushed
     }
 
     private func receiveWant(_ ids: [String], base: [String: [String: String]]?) {
         guard peerVersion >= 1 else { return }
-        if peerDelta, let base { for id in ids { if let heads = base[id] { wantBase[id] = heads; peerHeads[id] = heads } } }
-        for id in ids where LinkIds.valid(id) && !wantQueue.contains(id) && outgoing?.offer.id != id && wantQueue.count < 2000 { wantQueue.append(id) }
-        pumpWanted()
+        run(plan.peerWant(ids: ids, base: base, nowMs: nowMs))
     }
 
-    private func pumpWanted() {
-        guard phase == .ready, outgoing == nil, !exporting, !wantQueue.isEmpty, let host else { return }
-        let id = wantQueue.removeFirst()
-        exporting = true
-        host.sessionExport(self, id: id, base: wantBase.removeValue(forKey: id)) { [self] outcome in
+    /// Stages a copy of the note, or just the operations newer than `base`, through the host.
+    private func export(_ ticket: UInt64, id: String, base: [String: String]?) {
+        guard let host else { run(plan.exportDone(ticket: ticket, result: .failed(reason: "no host"), nowMs: nowMs)); return }
+        host.sessionExport(self, id: id, base: base) { [self] outcome in
             io.run { [self] in
-                exporting = false
-                guard phase == .ready else {
-                    if case .file(let url, _, _, _, _, _, _, _) = outcome { try? FileManager.default.removeItem(at: url) }
-                    return
-                }
                 switch outcome {
-                case .refused(let why): log("export-refused id=\(id) reason=\(why)"); pumpWanted()
+                case .refused(let why):
+                    guard phase == .ready else { return }
+                    run(plan.exportDone(ticket: ticket, result: .failed(reason: why), nowMs: nowMs))
                 case .file(let url, let size, let sha, let seq, let digest, _, let delta, let heads):
-                    let key = "\(id)|\(digest)"
-                    guard allowed(&outStamps, key, nowNs) else {
-                        log("guard id=\(id) direction=out refused")
-                        try? FileManager.default.removeItem(at: url); pumpWanted(); return
-                    }
-                    let chunks = UInt32((size + UInt64(LinkLimits.maxFileChunk) - 1) / UInt64(LinkLimits.maxFileChunk))
+                    guard phase == .ready else { try? FileManager.default.removeItem(at: url); return }
                     guard size >= 1, size <= LinkLimits.maxFileBytes, let handle = try? FileHandle(forReadingFrom: url) else {
-                        log("export-unusable id=\(id)"); try? FileManager.default.removeItem(at: url); pumpWanted(); return
+                        log("export-unusable id=\(id)"); try? FileManager.default.removeItem(at: url)
+                        run(plan.exportDone(ticket: ticket, result: .gone, nowMs: nowMs)); return
                     }
-                    let offer = FileOffer(xfer: nextXfer, id: id, seq: Int64(clamping: seq), size: Int64(clamping: size), sha256: sha, chunks: Int64(chunks), delta: delta,
-                                          heads: peerDelta && !heads.isEmpty ? heads : nil)
-                    nextXfer &+= 1
-                    outgoing = Outgoing(offer: offer, file: url, handle: handle, heads: heads, pushed: pushed.remove(id) != nil)
-                    counters.files += 1
-                    log("out-file id=\(id) xfer=\(offer.xfer) size=\(size) chunks=\(chunks) delta=\(delta) pushed=\(pushed.contains(id) || outgoing?.pushed == true) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
-                    send(.file(offer))
-                    pumpChunks()
+                    staged[ticket] = Staged(file: url, handle: handle)
+                    let chunks = (size + UInt64(LinkLimits.maxFileChunk) - 1) / UInt64(LinkLimits.maxFileChunk)
+                    run(plan.exportDone(ticket: ticket, result: .ready(seq: seq, size: size, sha256: sha, chunks: chunks, delta: delta,
+                                                                      heads: heads.isEmpty ? nil : heads, digest: digest), nowMs: nowMs))
                 }
             }
         }
     }
 
+    private func dropStaged(_ ticket: UInt64) {
+        guard let s = staged.removeValue(forKey: ticket) else { return }
+        try? s.handle.close()
+        try? FileManager.default.removeItem(at: s.file)
+    }
+
+    /// The plan offers the export: send the `file` message; the chunks follow.
+    private func offerFile(_ ticket: UInt64, _ offer: FileOffer, pushed: Bool) {
+        guard let s = staged.removeValue(forKey: ticket) else { return }
+        outgoing = Outgoing(offer: offer, file: s.file, handle: s.handle)
+        log("out-file id=\(offer.id) xfer=\(offer.xfer) size=\(offer.size) chunks=\(offer.chunks) delta=\(offer.delta) pushed=\(pushed) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
+        send(.file(offer))
+        pumpChunks()
+    }
+
     /// One chunk at a time when the socket can say it has sent it; then `file_end`.
     private func pumpChunks() {
-        while phase == .ready, var out = outgoing, out.endedNs == nil, !chunkInFlight {
+        while phase == .ready, var out = outgoing, !out.ended, !chunkInFlight {
             // A large note copy must not compete with live ink for the phone's radio; the next tick looks again. A small
             // delta (a few typed words) is cheap and goes at once, behind the live frames, which queue ahead of it.
             if io.penActive?() == true, out.offer.size > Self.smallTransfer { return }
             if out.nextIndex >= out.offer.chunks {
                 send(.fileEnd(xfer: out.offer.xfer))
-                out.endedNs = nowNs; outgoing = out
+                out.ended = true; outgoing = out
                 try? out.handle.close()
+                // The phone's answer is awaited from here.
+                plan.transferSent(xfer: out.offer.xfer, nowMs: nowMs)
                 return
             }
             guard let data = try? out.handle.read(upToCount: LinkLimits.maxFileChunk), !data.isEmpty else {
-                log("out-read-failed id=\(out.offer.id)"); finishOutgoing(); pumpWanted(); return
+                log("out-read-failed id=\(out.offer.id)")
+                run(plan.outgoingFailed(xfer: out.offer.xfer, nowMs: nowMs)); return
             }
             let framed = LinkFrameDecoder.fileChunk(xfer: UInt32(truncatingIfNeeded: out.offer.xfer), index: UInt32(truncatingIfNeeded: out.nextIndex), data: data)
             out.nextIndex += 1; outgoing = out
@@ -580,43 +599,26 @@ final class LinkSession: @unchecked Sendable {
         outgoing = nil
     }
 
-    private func receiveHave(id: String, digest: String?) {
+    private func receiveHave(id: String, seq: Int64, digest: String?) {
         guard peerVersion >= 1 else { return }
         log("have-in id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
-        if let out = outgoing, out.offer.id == id {
-            // The phone applied the whole file, so it holds everything the Mac held when it exported (read in the same step).
-            if !out.heads.isEmpty { peerHeads[id] = out.heads }
-            finishOutgoing()
-        }
-        if pushLater.remove(id) != nil { _ = push(id) }
-        guard let digest, let host else { pumpWanted(); return }
-        host.sessionHave(self, id: id, digest: digest) { [self] differs in
-            io.run { [self] in
-                guard phase == .ready, differs else { return }
-                requestNote(NoteAnnounce(id: id, seq: .max, title: "", digest: digest), force: true)
-            }
-        }
-        pumpWanted()
+        run(plan.peerHave(id: id, seq: seq, digest: digest, nowMs: nowMs))
     }
 
     private func receiveFileError(xfer: Int64, id: String, reason: String) {
-        guard peerVersion >= 1, outgoing?.offer.xfer == xfer else { return }
-        log("out-file-error id=\(id) reason=\(reason)")
-        let wasPush = outgoing?.pushed == true
-        peerHeads[id] = nil
-        finishOutgoing()
-        // The phone never asked for a pushed file and has now said no: tell it the note changed, the ordinary way.
-        if wasPush { host?.sessionPushRefused(self, id: id) }
-        pumpWanted()
+        guard peerVersion >= 1 else { return }
+        if outgoing?.offer.xfer == xfer { log("out-file-error id=\(id) reason=\(reason)") }
+        run(plan.peerFileError(xfer: xfer, id: id, reason: reason, nowMs: nowMs))
     }
 
+    // MARK: Phone to Mac transfers
+
     private func receiveFile(_ offer: FileOffer) {
-        guard transfer == nil else { sendFileError(offer.xfer, offer.id, "busy"); return }
-        let minimumChunks = (offer.size + Int64(LinkLimits.maxFileChunk) - 1) / Int64(LinkLimits.maxFileChunk)
-        guard LinkIds.valid(offer.id), LinkIds.validHex(offer.sha256, count: 64), offer.size >= 1, offer.size <= Int64(LinkLimits.maxFileBytes),
-              offer.chunks >= minimumChunks, offer.chunks <= offer.size else {
-            sendFileError(offer.xfer, offer.id, "bad offer"); return
-        }
+        run(plan.peerFile(offer: offer, nowMs: nowMs))
+    }
+
+    /// The plan accepted the offer: stage the file; chunks follow.
+    private func accept(_ offer: FileOffer) {
         let fm = FileManager.default
         let file = config.stagingDir.appendingPathComponent("xfer-\(offer.xfer)-\(UUID().uuidString).syncr")
         do {
@@ -625,21 +627,25 @@ final class LinkSession: @unchecked Sendable {
             transfer = Transfer(offer: offer, file: file, handle: try FileHandle(forWritingTo: file))
         } catch {
             try? fm.removeItem(at: file)
-            sendFileError(offer.xfer, offer.id, "staging")
+            run(plan.incomingFailed(xfer: offer.xfer, reason: "staging"))
         }
     }
 
     private func receiveChunk(xfer: UInt32, index: UInt32, data: Data) {
         guard let t = transfer, t.offer.xfer == Int64(xfer) else { return }  // late chunk of an abandoned transfer
         guard Int64(index) == t.nextIndex, Int64(index) < t.offer.chunks, t.received + Int64(data.count) <= t.offer.size else {
-            failTransfer("chunk"); return
+            fail(t, "chunk"); return
         }
         t.received += Int64(data.count); t.nextIndex += 1
         let size = UInt64(data.count), write = io.diskWrite, backlog = backlog
         backlog.withLock { $0 += size }
-        onFiles {
+        onFiles { [weak self] in
             if !t.failed {
-                do { try write(t.handle, data); t.hasher.update(data: data) } catch { t.failed = true }
+                do { try write(t.handle, data); t.hasher.update(data: data) } catch {
+                    t.failed = true
+                    // A chunk that cannot be written fails the transfer at once, not at `file_end`.
+                    self?.io.run { [weak self] in self?.fail(t, "write") }
+                }
             }
             backlog.withLock { $0 -= size }
         }
@@ -648,23 +654,30 @@ final class LinkSession: @unchecked Sendable {
     private func receiveFileEnd(xfer: Int64) {
         guard let t = transfer, t.offer.xfer == xfer else { return }
         transfer = nil
-        guard t.nextIndex == t.offer.chunks, t.received == t.offer.size else { reject(t, "size"); return }
+        guard t.nextIndex == t.offer.chunks, t.received == t.offer.size else { fail(t, "size"); return }
+        verifying = t
+        plan.incomingEnded(xfer: xfer)
         // Once every chunk of it is written: the files queue runs in order.
         onFiles { [self] in
             try? t.handle.close()
             let sha = t.failed ? nil : t.hasher.finalize().map({ String(format: "%02x", $0) }).joined()
             io.run { [self] in
                 guard phase == .ready else { try? FileManager.default.removeItem(at: t.file); return }
-                guard let sha else { reject(t, "write"); return }
-                guard sha == t.offer.sha256.lowercased() else { reject(t, "hash"); return }
-                install(t)
+                guard let sha else { fail(t, "write"); return }
+                guard sha == t.offer.sha256.lowercased() else { fail(t, "hash"); return }
+                run(plan.incomingVerified(xfer: xfer))
             }
         }
     }
 
-    private func reject(_ t: Transfer, _ reason: String) {
+    /// The file or a chunk of it failed: it goes, and the plan has the phone told at once.
+    private func fail(_ t: Transfer, _ reason: String) {
+        if transfer === t { transfer = nil }
+        if verifying === t { verifying = nil }
+        guard !t.reported else { return }
+        t.reported = true
         discard(t)
-        sendFileError(t.offer.xfer, t.offer.id, reason)
+        run(plan.incomingFailed(xfer: t.offer.xfer, reason: reason))
     }
 
     /// Closes and deletes an incoming file once any write of it still queued is done.
@@ -672,51 +685,28 @@ final class LinkSession: @unchecked Sendable {
         onFiles { t.failed = true; try? t.handle.close(); try? FileManager.default.removeItem(at: t.file) }
     }
 
-    private func install(_ t: Transfer) {
-        let offer = t.offer, file = t.file
-        guard let host else { try? FileManager.default.removeItem(at: file); return }
-        host.sessionInstall(self, offer: offer, file: file) { [self] outcome in
+    /// A verified file is staged: the host installs or merges it.
+    private func apply(_ ticket: UInt64, _ offer: FileOffer) {
+        guard let t = verifying, t.offer.xfer == offer.xfer else { return }
+        verifying = nil
+        guard let host else { try? FileManager.default.removeItem(at: t.file); return }
+        host.sessionInstall(self, offer: offer, file: t.file) { [self] outcome in
             io.run { [self] in
-                try? FileManager.default.removeItem(at: file)
-                requested[offer.id] = nil
+                try? FileManager.default.removeItem(at: t.file)
                 guard phase == .ready else { return }
-                if !offer.delta { fullOnly.remove(offer.id) }
-                switch outcome {
-                case .installed(let seq, let digest, let ops):
-                    // The phone holds at least what it said it held: the next push leaves that out instead of sending it back.
-                    if peerPush, let heads = offer.heads { peerHeads[offer.id] = heads }
-                    send(peerVersion >= 1 ? .have(id: offer.id, seq: Int64(clamping: seq), digest: digest, ops: ops.map { Int64(clamping: $0) }) : .have(id: offer.id, seq: Int64(clamping: seq)))
-                case .current(let seq): send(.have(id: offer.id, seq: Int64(clamping: seq)))
-                case .refused(let why):
-                    sendFileError(offer.xfer, offer.id, why)
-                    if offer.delta { askForWhole(offer.id) }
-                case .deltaShort:
-                    log("delta-short id=\(offer.id); asking for the whole note")
-                    sendFileError(offer.xfer, offer.id, "delta short")  // frees the phone's transfer slot
-                    askForWhole(offer.id)
-                }
+                run(plan.applied(ticket: ticket, result: Self.result(of: outcome), nowMs: nowMs))
             }
         }
     }
 
-    /// A delta is never trusted past what it proved: the next request for this note carries no base.
-    private func askForWhole(_ id: String) {
-        fullOnly.insert(id)
-        requestNote(NoteAnnounce(id: id, seq: .max, title: "", digest: nil), force: true)
-    }
-
-    private func failTransfer(_ reason: String) {
-        guard let t = transfer else { return }
-        transfer = nil
-        discard(t)
-        sendFileError(t.offer.xfer, t.offer.id, reason)
-    }
-
-    private func sendFileError(_ xfer: Int64, _ id: String, _ reason: String) {
-        counters.errors += 1
-        requested[id] = nil
-        log("file-error id=\(id) reason=\(reason)")
-        send(.fileError(xfer: xfer, id: id, reason: String(reason.prefix(200))))
+    private static func result(of outcome: InstallOutcome) -> ApplyResult {
+        switch outcome {
+        case .installed(let seq, let digest, let ops, let rejected, let nothingNew):
+            .applied(seq: seq, digest: digest, ops: ops, rejected: UInt32(clamping: rejected), nothingNew: nothingNew)
+        case .current(let seq): .current(seq: seq)
+        case .refused(let why): .refused(reason: why)
+        case .deltaShort: .deltaShort
+        }
     }
 
     // MARK: The pad's second path and its pictures
@@ -774,15 +764,17 @@ final class LinkSession: @unchecked Sendable {
             log("disconnect cause=\(cause) since-inbound=\(sinceMs)ms active=\(isActive) queued=control/0 picture/\(pictureWaiting?.count ?? 0) file/\(file)B")
         }
         endPairing()
-        if let t = transfer {
-            transfer = nil
-            nonisolated(unsafe) let host = host  // sessionLog is safe from any thread (the bridge only writes stderr)
+        plan.closed()
+        nonisolated(unsafe) let host = host  // sessionLog is safe from any thread (the bridge only writes stderr)
+        for t in [transfer, verifying].compactMap({ $0 }) {
             // The partial file goes after any write of it still queued; the line says so once it is gone.
             onFiles {
                 t.failed = true; try? t.handle.close(); try? FileManager.default.removeItem(at: t.file)
                 host?.sessionLog("link: transfer-aborted id=\(t.offer.id) received=\(t.received) of=\(t.offer.size) partial-file-removed=\(!FileManager.default.fileExists(atPath: t.file.path))")
             }
         }
+        transfer = nil; verifying = nil
+        for ticket in Array(staged.keys) { dropStaged(ticket) }
         finishOutgoing()
         phase = .closed
         host?.sessionClosed(self)
