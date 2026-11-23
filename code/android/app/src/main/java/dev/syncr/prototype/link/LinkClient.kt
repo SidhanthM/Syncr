@@ -33,6 +33,12 @@ interface ClientListener {
     fun onTarget(target: StreamTarget)
     fun onPointer(status: PointerStatus) {}
 
+    /** Both sides carry `tools` on this connection (tablet-tools-v1). */
+    fun onTools(on: Boolean) {}
+
+    /** The Mac changed the tool state. */
+    fun onTool(tool: Control.Tool) {}
+
     /** A session reached `welcome` on [endpoint]. */
     fun onConnected(endpoint: Endpoint) {}
 
@@ -169,6 +175,7 @@ class LinkClient(
     // What the app wants, kept across connections.
     @Volatile private var appViewing: String? = null
     @Volatile private var appPad = false
+    @Volatile private var appTool: Control.Tool? = null
     @Volatile private var appPointer = false
     private val pointerQueued = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var appPadWish: PadWish? = null
@@ -295,6 +302,13 @@ class LinkClient(
     }
 
     fun requestFrame(rect: CanvasRect) = post { session?.requestFrame(rect) }
+
+    /** tablet-tools-v1: the tool state this phone holds, and the pad's paths and history. All are dropped unless both sides carry `tools`. */
+    fun setTool(tool: Control.Tool) { appTool = tool; post { session?.setTool(tool) } }
+
+    fun sendPath(path: Control.Path) = post { session?.sendPath(path) }
+
+    fun sendHistory(redo: Boolean) = post { session?.sendHistory(redo) }
 
     fun requestScroll(dx: Double, dy: Double, zoom: Double) = post { session?.requestScroll(dx, dy, zoom) }
 
@@ -513,6 +527,8 @@ class LinkClient(
             }
             override fun target(target: StreamTarget) = this@LinkClient.target(target)
             override fun pointer(status: PointerStatus) = this@LinkClient.pointer(status)
+            override fun tools(on: Boolean) = listener.onTools(on)
+            override fun tool(tool: Control.Tool) = listener.onTool(tool)
             override fun close(reason: String, fatal: Boolean) = this@LinkClient.close(reason, fatal)
             override fun datagrams(port: Int, key: Long) {
                 if (!cfg.datagrams || datagrams != null) return
@@ -521,7 +537,7 @@ class LinkClient(
             }
         }
         val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, events, cfg.linkVersion)
-        sess.adopt(appViewing, appPad, appOpen, appPadWish, appPointer, appFrame)
+        sess.adopt(appViewing, appPad, appOpen, appPadWish, appPointer, appFrame, appTool)
         session = sess
         lastInbound = cfg.clock.nowMs()
         val writer = try { Writer(s.getOutputStream()) } catch (e: IOException) { closeSocket(); return false }

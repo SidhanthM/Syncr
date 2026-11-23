@@ -27,7 +27,7 @@ sealed class Control {
      */
     data class Hello(
         val device: String, val phoneId: String, val token: String?, val v: Int = VERSION, val delta: Boolean = false, val push: Boolean = false,
-        val keep: Boolean = false, val ptime: Boolean = false,
+        val keep: Boolean = false, val ptime: Boolean = false, val tools: Boolean = false,
     ) : Control() {
         override fun json(): Map<String, Any?> {
             val m = linkedMapOf<String, Any?>("t" to "hello", "v" to v, "device" to device, "phone_id" to phoneId, "token" to token)
@@ -35,6 +35,7 @@ sealed class Control {
             if (push) m["push"] = true
             if (keep) m["keep"] = true
             if (ptime) m["ptime"] = true
+            if (tools) m["tools"] = true
             return m
         }
     }
@@ -42,7 +43,7 @@ sealed class Control {
     /** [keep]: the Mac saw `keep` in hello and confirms every pad stroke by ID with [StrokeAck]. */
     data class Welcome(
         val v: Int, val mac: String, val macId: String, val epoch: Long, val delta: Boolean = false, val push: Boolean = false, val keep: Boolean = false,
-        val ptime: Boolean = false,
+        val ptime: Boolean = false, val tools: Boolean = false,
     ) : Control() {
         override fun json(): Map<String, Any?> {
             val m = linkedMapOf<String, Any?>("t" to "welcome", "v" to v, "mac" to mac, "mac_id" to macId, "epoch" to epoch)
@@ -50,6 +51,7 @@ sealed class Control {
             if (push) m["push"] = true
             if (keep) m["keep"] = true
             if (ptime) m["ptime"] = true
+            if (tools) m["tools"] = true
             return m
         }
     }
@@ -212,7 +214,46 @@ sealed class Control {
         }
     }
 
+    /**
+     * Either direction (tablet-tools-v1 W.1): the whole tool state. [tool] is `pen|highlighter|eraser|lasso|typing`, [pen] the pen head
+     * (`fountain|ballpoint|fineliner`), [sizes] per drawing tool (`small|medium|large`, keys `fountain|ballpoint|fineliner|highlighter`),
+     * [inks] per drawing tool as [dev.syncr.prototype.notes.InkCodec] writes an ink (`named:INK`, `oklch:l,c,h`). [n] rises per change on the sender.
+     */
+    data class Tool(
+        val tool: String, val pen: String, val sizes: Map<String, String>, val inks: Map<String, String>, val lassoBox: Boolean, val n: Long,
+    ) : Control() {
+        override fun json() = linkedMapOf("t" to "tool", "tool" to tool, "pen" to pen, "sizes" to sizes, "inks" to inks, "lassoBox" to lassoBox, "n" to n)
+    }
+
+    /**
+     * Phone to Mac (W.2): what the pen does on the pad under Eraser, Lasso or Typing. [space] is `canvas` or `view` (a stroke's
+     * view-relative units; then [rev] is the target revision they were taken at). [pts] is x0,y0,x1,y1,...
+     */
+    data class Path(
+        val kind: String, val id: String, val note: String, val sheet: String, val space: String, val rev: Long?, val pts: List<Double>, val phase: String,
+    ) : Control() {
+        override fun json(): Map<String, Any?> {
+            val m = linkedMapOf<String, Any?>("t" to "path", "kind" to kind, "id" to id, "note" to note, "sheet" to sheet, "space" to space)
+            rev?.let { m["rev"] = it }
+            m["pts"] = pts
+            m["phase"] = phase
+            return m
+        }
+    }
+
+    /** Phone to Mac (W.3): the pad's Undo or Redo. */
+    data class History(val redo: Boolean) : Control() {
+        override fun json() = mapOf("t" to "history", "redo" to redo)
+    }
+
     companion object {
+        val TOOL_NAMES = listOf("pen", "highlighter", "eraser", "lasso", "typing")
+        val PEN_NAMES = listOf("fountain", "ballpoint", "fineliner")
+        val SIZE_NAMES = listOf("small", "medium", "large")
+        val INK_TOOLS = listOf("fountain", "ballpoint", "fineliner", "highlighter")
+        val PATH_KINDS = listOf("erase", "select", "tap")
+        val PATH_PHASES = listOf("begin", "move", "end", "cancel")
+        private const val MAX_PTS = 4096
         /** Sent in hello. A Mac that answers `welcome` with version 0 is an older app: the phone then syncs one way only. */
         const val VERSION = 1
         const val OLDEST = 0
@@ -228,8 +269,8 @@ sealed class Control {
             val root = Json.parse(message, 1) as? Map<*, *> ?: throw LinkProtocolException("control message is not an object")
             val m = Fields(root)
             return when (m.str("t")) {
-                "hello" -> Hello(m.str("device", 256), m.id("phone_id"), m.optStr("token", 128), m.int("v").toInt(), m.flag("delta"), m.flag("push"), m.flag("keep"), m.flag("ptime"))
-                "welcome" -> Welcome(m.int("v").toInt(), m.str("mac", 256), m.id("mac_id"), m.u32("epoch"), m.flag("delta"), m.flag("push"), m.flag("keep"), m.flag("ptime"))
+                "hello" -> Hello(m.str("device", 256), m.id("phone_id"), m.optStr("token", 128), m.int("v").toInt(), m.flag("delta"), m.flag("push"), m.flag("keep"), m.flag("ptime"), m.flag("tools"))
+                "welcome" -> Welcome(m.int("v").toInt(), m.str("mac", 256), m.id("mac_id"), m.u32("epoch"), m.flag("delta"), m.flag("push"), m.flag("keep"), m.flag("ptime"), m.flag("tools"))
                 "stroke_ack" -> StrokeAck(m.id("id"), m.bool("ok"))
                 "stroke_rev" -> StrokeRev(m.id("id"), m.u32("rev"))
                 "pair" -> PairRequest
@@ -270,6 +311,14 @@ sealed class Control {
                 }
                 "padmode" -> PadMode(m.bool("local"), m.bool("pics"), m.num("aspect"), m.optStr("mode", 8) == "read")
                 "frame" -> Frame(m.rect())
+                "tool" -> Tool(m.oneOf("tool", TOOL_NAMES), m.oneOf("pen", PEN_NAMES), m.enumMap("sizes", SIZE_NAMES), m.inkMap("inks"), m.optBool("lassoBox"), m.u32("n"))
+                "path" -> {
+                    val space = m.oneOf("space", listOf("canvas", "view"))
+                    val pts = m.list("pts", MAX_PTS).map { (it as? Long)?.toDouble() ?: (it as? Double)?.takeIf { d -> d.isFinite() } ?: throw LinkProtocolException("path point is not a number") }
+                    if (pts.size % 2 != 0) throw LinkProtocolException("path has an odd number of coordinates")
+                    Path(m.oneOf("kind", PATH_KINDS), m.id("id"), m.id("note"), m.id("sheet"), space, m.optInt("rev")?.takeIf { it in 0..0xFFFF_FFFFL }, pts, m.oneOf("phase", PATH_PHASES))
+                }
+                "history" -> History(m.bool("redo"))
                 "udp" -> {
                     val key = m.str("key", 16)
                     val port = m.int("port")
@@ -330,6 +379,30 @@ sealed class Control {
             if (map[key] == null) return null
             val v = str(key, 64)
             if (v.length != 64 || !v.all { it in '0'..'9' || it in 'a'..'f' }) throw LinkProtocolException("field $key is not a digest")
+            return v
+        }
+
+        fun oneOf(key: String, allowed: List<String>): String = str(key, 32).also { if (it !in allowed) throw LinkProtocolException("field $key is not one of $allowed") }
+
+        /** Tool name to one of [allowed]; an entry for a tool this build does not know is dropped (an addition never closes the link). */
+        fun enumMap(key: String, allowed: List<String>): Map<String, String> {
+            val raw = map[key] as? Map<*, *> ?: throw LinkProtocolException("field $key is not an object")
+            val out = LinkedHashMap<String, String>()
+            for ((k, v) in raw) if (k in INK_TOOLS && v is String && v in allowed) out[k as String] = v
+            return out
+        }
+
+        /** Tool name to an ink text (`named:` or `oklch:`); a malformed entry is dropped. */
+        fun inkMap(key: String): Map<String, String> {
+            val raw = map[key] as? Map<*, *> ?: throw LinkProtocolException("field $key is not an object")
+            val out = LinkedHashMap<String, String>()
+            for ((k, v) in raw) if (k in INK_TOOLS && v is String && v.length <= 80 && (v.startsWith("named:") || v.startsWith("oklch:"))) out[k as String] = v
+            return out
+        }
+
+        fun list(key: String, max: Int): List<*> {
+            val v = map[key] as? List<*> ?: throw LinkProtocolException("field $key is not a list")
+            if (v.size > max) throw LinkProtocolException("field $key has too many entries")
             return v
         }
 

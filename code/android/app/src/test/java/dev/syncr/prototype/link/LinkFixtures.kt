@@ -111,11 +111,15 @@ class SessionHarness(
     val statuses = ArrayList<SessionStatus>()
     val targets = ArrayList<StreamTarget>()
     var closed: Pair<String, Boolean>? = null
+    var toolsOn: Boolean? = null
+    val toolsReceived = ArrayList<Control.Tool>()
     val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, this)
 
     override fun status(status: SessionStatus) { statuses += status }
     override fun target(target: StreamTarget) { targets += target }
     override fun close(reason: String, fatal: Boolean) { closed = reason to fatal }
+    override fun tools(on: Boolean) { toolsOn = on }
+    override fun tool(tool: Control.Tool) { toolsReceived += tool }
 
     /** Everything queued to send, control messages parsed; other kinds are returned raw. */
     fun drain(): List<Any> {
@@ -135,6 +139,9 @@ class SessionHarness(
 
     /** A Mac at link v1 that understands deltas. */
     fun welcomeV1(epoch: Long = 7, delta: Boolean = true, push: Boolean = false) = mac(Control.Welcome(1, "Test Mac", MAC_ID, epoch, delta, push))
+
+    /** A Mac at link v1 that also carries the tool bar's messages (tablet-tools-v1). */
+    fun welcomeTools(epoch: Long = 7) = mac(Control.Welcome(1, "Test Mac", MAC_ID, epoch, delta = true, tools = true))
 
     fun cleanup() { temp.deleteRecursively() }
 }

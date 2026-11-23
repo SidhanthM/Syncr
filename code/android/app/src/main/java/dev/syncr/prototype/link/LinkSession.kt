@@ -11,6 +11,12 @@ interface SessionEvents {
 
     /** The Mac also takes preview frames as datagrams on [port], each starting with [key]. */
     fun datagrams(port: Int, key: Long) {}
+
+    /** The Mac's `welcome` settled whether both sides carry the tool bar's messages (`tools`). */
+    fun tools(on: Boolean) {}
+
+    /** The Mac changed the tool state (tablet-tools-v1 W.1): adopt it, do not send it back. */
+    fun tool(tool: Control.Tool) {}
 }
 
 /** What the pad asks of the Mac with `padmode`. */
@@ -52,6 +58,13 @@ class LinkSession(
     /** The Mac reads the phone-clock stamp on pointer packets (it said `ptime` in welcome). */
     private var pointerStamped = false
     private var padWish: PadWish? = null
+    /** Both sides said `tools` (tablet-tools-v1): the tool state and the pad's paths and history may be sent. */
+    private var toolsOn = false
+    /** The newest tool state we hold (n is not used here) and the one the Mac last held (sent by us or received), so a state is never sent back. */
+    private var toolWish: Control.Tool? = null
+    private var toolPeer: Control.Tool? = null
+    private var toolSent = 0L
+    private var toolTaken = -1L
     /** The pen frame the Mac last reported while the pad was open: asked for again after a reconnect, so the pad resumes where it was. */
     private var padFrame: CanvasRect? = null
     private var sentToken: String? = null
@@ -64,7 +77,8 @@ class LinkSession(
         // A stored token goes only to the Mac it was issued by; a Mac that is not known yet gets a chance to say so.
         val stored = store.pairing()?.takeIf { target.macId == null || it.macId == target.macId }
         sentToken = stored?.token
-        scheduler.sendControl(Control.Hello(device, store.phoneId(), stored?.token, version, delta = true, push = true, keep = version >= 1, ptime = version >= 1))
+        scheduler.sendControl(Control.Hello(device, store.phoneId(), stored?.token, version, delta = true, push = true, keep = version >= 1, ptime = version >= 1,
+            tools = version >= 1))
         events.status(SessionStatus(Phase.CONNECTING, stored?.macName ?: target.name))
     }
 
@@ -116,7 +130,12 @@ class LinkSession(
             }
             is Control.PointerMode, is Control.Pointer -> Unit
             // The Mac never sends these; a confused or hostile one is ignored rather than trusted.
-            is Control.Hello, is Control.Code, is Control.Viewing, is Control.Pad, is Control.PadMode, is Control.Frame, is Control.Scroll -> Unit
+            is Control.Tool -> if (phase == Phase.CONNECTED && toolsOn && c.n > toolTaken) {
+                toolTaken = c.n
+                toolPeer = c.copy(n = 0)
+                events.tool(c)
+            }
+            is Control.Hello, is Control.Code, is Control.Viewing, is Control.Pad, is Control.PadMode, is Control.Frame, is Control.Scroll, is Control.Path, is Control.History -> Unit
         }
     }
 
@@ -127,6 +146,8 @@ class LinkSession(
         }
         peerVersion = c.v
         pointerStamped = c.ptime && c.v >= 1 && version >= 1
+        toolsOn = c.tools && c.v >= 1 && version >= 1
+        toolTaken = -1; toolSent = 0; toolPeer = null
         val token = pendingToken
         val existing = store.pairing()
         if (token != null) store.save(Pairing(c.macId, c.mac, token))
@@ -141,10 +162,11 @@ class LinkSession(
         feed.enabled = true
         nextPing = clock.nowMs() + PING_MS
         events.status(SessionStatus(Phase.CONNECTED, c.mac))
+        events.tools(toolsOn)
         sync.onWelcome(source.list(), openId, minOf(c.v, version), c.delta, c.push)
         viewing?.let { scheduler.sendControl(Control.Viewing(it)) }
         if (padOn) {
-            scheduler.sendControl(Control.Pad(true)); sendPadWish()
+            scheduler.sendControl(Control.Pad(true)); sendPadWish(); sendTool(force = true)
             // The same pen frame as before the drop (the Mac's own default would put it back at the start).
             val frame = padFrame
             if (frame != null && version >= 1 && padWish?.local == true) scheduler.sendControl(Control.Frame(frame))
@@ -209,7 +231,33 @@ class LinkSession(
         if (padOn == on) return
         padOn = on
         if (!on) padFrame = null
-        if (phase == Phase.CONNECTED) { scheduler.sendControl(Control.Pad(on)); if (on) sendPadWish() }
+        if (phase == Phase.CONNECTED) { scheduler.sendControl(Control.Pad(on)); if (on) { sendPadWish(); sendTool(force = true) } }
+    }
+
+    /** The tool state this phone holds (the editor's bar, the pad's bar): sent when it differs from what the Mac holds, and first on connect. */
+    fun setTool(tool: Control.Tool) {
+        val held = tool.copy(n = 0)
+        if (toolWish == held) return
+        toolWish = held
+        sendTool(force = false)
+    }
+
+    private fun sendTool(force: Boolean) {
+        val wish = toolWish ?: return
+        if (phase != Phase.CONNECTED || !toolsOn || !padOn) return
+        if (!force && wish == toolPeer) return
+        toolPeer = wish
+        scheduler.sendControl(wish.copy(n = ++toolSent))
+    }
+
+    /** A path of the pad's pen under Eraser, Lasso or Typing (W.2). Dropped unless the pad is open and both sides carry `tools`. */
+    fun sendPath(path: Control.Path) {
+        if (phase == Phase.CONNECTED && toolsOn && padOn) scheduler.sendControl(path)
+    }
+
+    /** The pad's Undo or Redo (W.3). */
+    fun sendHistory(redo: Boolean) {
+        if (phase == Phase.CONNECTED && toolsOn && padOn) scheduler.sendControl(Control.History(redo))
     }
 
     /** How the pad maps and whether it wants pictures; sent while the pad is open, and again after a reconnect. */
@@ -242,7 +290,8 @@ class LinkSession(
     }
 
     /** The app's wishes survive a reconnect: [viewing] and [pad] are re-sent after the next welcome. */
-    fun adopt(viewing: String?, pad: Boolean, open: String?, wish: PadWish? = null, pointer: Boolean = false, frame: CanvasRect? = null) {
+    fun adopt(viewing: String?, pad: Boolean, open: String?, wish: PadWish? = null, pointer: Boolean = false, frame: CanvasRect? = null, tool: Control.Tool? = null) {
+        this.toolWish = tool?.copy(n = 0)
         this.padFrame = if (pad) frame else null
         this.pointerWanted = pointer
         this.viewing = viewing
