@@ -104,6 +104,9 @@ import SyncrCore
     private var companionCards: [(NSView, CGFloat, CGFloat, CGFloat, CGFloat)] = []
     var onCompanionActivity: ((Bool) -> Void)?
     private let textLayer = CanvasTextLayer()
+    /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
+    let inkEdit: InkEditSession
+    private let inkOverlay: InkSelectionOverlay
     /// The pad's pen frame (Local mode), in canvas units; nil hides the outline.
     private var padFrame: CGRect? { didSet { if padFrame != oldValue { positionPadFrame() } } }
     private let padOutline = PadFrameOutline()
@@ -138,6 +141,8 @@ import SyncrCore
         self.device = device
         renderer = device.flatMap { try? MeshRenderer(device: $0) }
         canvas = CanvasView(frame: .zero, device: device)
+        inkEdit = InkEditSession(model: model)
+        inkOverlay = InkSelectionOverlay(session: inkEdit)
         super.init(frame: .zero)
         canvas.colorPixelFormat = .bgra8Unorm
         canvas.framebufferOnly = false
@@ -209,7 +214,7 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [tabBar, companionStrip, strip, canvas, textLayer, canvasSession.controls, canvasSession.minimap, padBar, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
+        for view in [tabBar, companionStrip, strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -223,6 +228,8 @@ import SyncrCore
             canvas.trailingAnchor.constraint(equalTo: trailingAnchor), canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
             textLayer.topAnchor.constraint(equalTo: canvas.topAnchor), textLayer.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             textLayer.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), textLayer.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
+            inkOverlay.topAnchor.constraint(equalTo: canvas.topAnchor), inkOverlay.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
+            inkOverlay.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), inkOverlay.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
             padBar.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 14),
             padBar.centerYAnchor.constraint(equalTo: canvas.centerYAnchor),
             canvasSession.controls.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 14),
@@ -239,6 +246,7 @@ import SyncrCore
             pairingCard.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), pairingCard.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 56),
             pairingCard.widthAnchor.constraint(equalToConstant: 340)
         ])
+        wireInkEdit()
         show(title: nil, readOnly: false)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -264,6 +272,7 @@ import SyncrCore
     }
 
     func noteChanged() {
+        inkEdit.drawingChanged()
         syncCanvas()
         updateLegacyHeight()
         if pendingFit, let drawing = model.drawing, drawing.geometry.drawsPaper {
@@ -506,6 +515,7 @@ import SyncrCore
         }
         let visible = viewport.visibleSize(textLayer.bounds.size)
         let scale = textLayer.bounds.width / CGFloat(visible.x)
+        inkOverlay.mapping = (CGFloat(viewport.left), CGFloat(viewport.top), scale)
         func place(_ editor: DocumentEditor, x: CGFloat, y: CGFloat, width: CGFloat) {
             // A canvas block is as tall as its text: at 6400% a 4000-unit view would be a quarter of a million points.
             let height = isCanvas ? max(60, editor.textView.frame.maxY + 40) : max(4000, editor.textView.frame.maxY + 200)
@@ -547,6 +557,73 @@ import SyncrCore
         }
         positionPadFrame()
     }
+
+    // MARK: Ink editing (tablet-tools-v1 E)
+
+    private func wireInkEdit() {
+        inkEdit.noteId = { [weak self] in self?.model.shownNote }
+        inkEdit.readOnly = { [weak self] in
+            guard let self, let id = self.model.shownNote, self.model.drawing != nil else { return true }
+            return self.reading || !self.model.isWritable(id)
+        }
+        inkEdit.unitsPerPoint = { [weak self] in
+            guard let self, self.canvas.bounds.width > 0 else { return 1 }
+            return Float(CGFloat(self.viewport.visibleSize(self.canvas.bounds.size).x) / self.canvas.bounds.width)
+        }
+        inkEdit.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
+        inkEdit.freeTexts = { [weak self] in self?.freeTextRects() ?? [:] }
+        inkEdit.redraw = { [weak self] in self?.requestRedraw() }
+        inkEdit.typeAt = { [weak self] in self?.padTypeAt($0) }
+        inkEdit.onError = { [weak self] in self?.onError?($0) }
+        inkEdit.banner = { [weak self] text in
+            self?.onLiveStatus?(text)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { self?.onLiveStatus?(nil) } }
+        }
+    }
+
+    /// The free text boxes on screen by block id, in canvas units: the live ones of the shown pages, in the order the editors were made.
+    private func freeTextRects() -> [String: InkBounds] {
+        guard let drawing = model.drawing else { return [:] }
+        let blocks = drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
+        guard blocks.count == freeEditors.count else { return [:] }
+        var out: [String: InkBounds] = [:]
+        for (block, editor) in zip(blocks, freeEditors) {
+            out[block.id] = InkBounds(left: Float(editor.x), top: Float(editor.y), right: Float(editor.x + editor.width), bottom: Float(editor.y + max(40, editor.editor.textView.frame.maxY)))
+        }
+        return out
+    }
+
+    /// A pen tap with the Typing tool: the caret goes where a click there would put it (on a canvas, or on empty paper, a new free text
+    /// block), and the window takes key focus so the keyboard types.
+    private func padTypeAt(_ point: CGPoint) {
+        guard !reading, let window else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        func caret(in editor: DocumentEditor) {
+            let local = editor.textView.convert(canvasToText(point), from: textLayer)
+            window.makeFirstResponder(editor.textView)
+            editor.textView.setSelectedRange(NSRange(location: editor.textView.characterIndexForInsertion(at: local), length: 0))
+        }
+        if let hit = freeEditors.first(where: { CGRect(x: $0.x, y: $0.y, width: $0.width, height: max(40, $0.editor.textView.frame.maxY)).contains(point) }) {
+            caret(in: hit.editor); return
+        }
+        if documentVisible, point.x >= 0, point.x <= documentEditor.pageWidth {
+            caret(in: documentEditor); return
+        }
+        onFreeText?(point.x, point.y)
+    }
+
+    /// A canvas point in the text layer's own points.
+    private func canvasToText(_ p: CGPoint) -> CGPoint {
+        let visible = displayedViewport.visibleSize(textLayer.bounds.size)
+        let scale = textLayer.bounds.width / max(1, CGFloat(visible.x))
+        return CGPoint(x: (p.x - CGFloat(displayedViewport.left)) * scale, y: (p.y - CGFloat(displayedViewport.top)) * scale)
+    }
+
+    func debugOpenStylePanel() { inkOverlay.debugOpenStyle() }
+
+    /// The pad's `path`, in canvas units already or mapped by the engine.
+    func padPath(_ path: PadPath) { inkEdit.pad(path) }
 
     // MARK: The phone's pad (rework-v1 §V)
 
@@ -1125,6 +1202,7 @@ import SyncrCore
             return CGFloat(max(self.model.drawing?.lowestInk ?? 0, self.documentVisible ? Float(self.documentEditor.textView.frame.maxY) : 0))
         }
         live.viewChanged(viewport)
+        inkEdit.viewForRev = { [weak live, weak self] rev in rev.flatMap { live?.engine.recordedView(rev: $0) } ?? self?.viewport ?? Viewport() }
     }
 
     /// Presentation modes, selected with `SYNCR_MAC_PRESENT_MODE` (see README for the measurements).

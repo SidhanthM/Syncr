@@ -13,6 +13,8 @@ import SyncrCore
 ///   newnote                  Cmd-N
 ///   forget-phones            Forget Phone, for every paired phone
 ///   link <on|off>            the Phone link switch
+///   padtool                  `link: pad-tool tool=<t> pen=<p> lassobox=<b>`: the pad's tool state
+///   padtool-set <tool>       choose a pad tool as the bar does (sends `tool`)
 ///
 /// `link: report shown=<id|none> seq=<n|-> loading=<bool> strokes=<n> wet=<n> ink-pixels=<n|-> view=<l>,<t>,<z>
 ///  last-stroke=<minX>,<minY>,<maxX>,<maxY>|none notes=<id>@<seq>[:mac],… connected=<n>`
@@ -91,6 +93,13 @@ import SyncrCore
         case .some(let name) where DebugSync.commands.contains(name): sync.handle(words)
         case "picture-fixture": detail.showStreamPicture(.fixture); say("ack picture-fixture")
         case "picture-clear": detail.clearStream(); say("ack picture-clear")
+        case "padtool":
+            // The pad's tool state as the Mac holds it (joined test, tablet-tools-v1 W.4).
+            let s = link.tools.state
+            say("pad-tool tool=\(s.tool.rawValue) pen=\(s.pen.rawValue) lassobox=\(s.lassoBox)")
+        case "padtool-set":
+            // padtool-set <pen|highlighter|eraser|lasso|typing>: what a click on the bar does, so `tool` goes to the phone
+            if words.count == 2, let tool = PadTool(rawValue: words[1]) { link.tools.choose(tool); say("ack padtool-set") }
         case "pad-local":
             // pad-local <aspect> [x y w h]: what the phone's padmode and frame messages do, without a phone
             let n = words.dropFirst().compactMap { Double($0) }
@@ -168,6 +177,70 @@ import SyncrCore
                 let headings = NotebookIndex.outline(detail.documentEditor.textView.string)
                 if headings.indices.contains(index) { detail.revealText(headings[index].offset); say("ack outline") }
             }
+        case "ink-fixture":
+            // ink-fixture: a few strokes in three inks and two free text blocks on the first page of the shown note (tablet-tools-v1 E)
+            guard let id = workspace.active else { break }
+            let origin = model.drawing?.geometry.pages.first?.rect.origin ?? .zero
+            model.editNote(id: id, work: { handle in
+                let sheet = try handle.snapshot().sheets[0]
+                func curve(_ ox: Float, _ oy: Float, _ length: Float, _ amp: Float) throws -> Data {
+                    var c = SampleChannels(x: [], y: [], pressure: [], elapsedMs: [], tilt: nil, orientation: nil)
+                    for i in 0..<48 {
+                        let u = Float(i) / 47
+                        c.x.append(ox + length * u); c.y.append(oy + amp * sin(u * 7)); c.pressure.append(0.6); c.elapsedMs.append(UInt32(i * 6))
+                    }
+                    return try encodeSamples(channels: c)
+                }
+                var marks: [MarkMutation] = []
+                let inks: [InkColour] = [.ink, .red, .blue, .green, .orange, .ink]
+                for (k, ink) in inks.enumerated() {
+                    let row = Float(k / 2), col = Float(k % 2)
+                    marks.append(.addStroke(markId: newId(), sheetId: sheet.id, samples: try curve(220 + col * 520, 420 + row * 150, 420, 40),
+                                            brush: Brush(family: k == 4 ? .highlighter : .pen, size: k == 3 ? .large : .medium, colour: ink)))
+                }
+                marks.append(.addText(markId: newId(), sheetId: sheet.id, role: .free, originX: 240, originY: 960, width: 520, text: "A free note on the page", style: TextStyle(size: .medium, colour: .ink)))
+                marks.append(.addText(markId: newId(), sheetId: sheet.id, role: .free, originX: 800, originY: 960, width: 520, text: "and another beside it", style: TextStyle(size: .medium, colour: .blue)))
+                _ = try handle.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: marks)))
+            }, completion: { [weak self] result in
+                guard let self else { return }
+                if case .success(let snapshot) = result { self.model.publishText(snapshot); self.model.reloadInPlace(id: id) }
+                self.say("ack ink-fixture page=\(Int(origin.x)),\(Int(origin.y))")
+            })
+        case "ink-path":
+            // ink-path <erase|select|tap> <begin|move|end|cancel> <gesture id> [x,y ...]: a pad `path` in canvas units, as the phone's pen sends it
+            if words.count >= 4 {
+                let n = words.dropFirst(4).flatMap { $0.split(separator: ",").compactMap { Double($0) } }
+                detail.padPath(PadPath(kind: words[1], id: words[3], note: workspace.active ?? "", sheet: "", space: "canvas", pts: n, phase: words[2]))
+                say("ack ink-path")
+            }
+        case "ink-act":
+            // ink-act <copy|cut|duplicate|delete|paste|clear|red|blue|ink|thick|thin|highlighter|fountain>: what the pill and the Style panel do
+            let session = detail.inkEdit
+            switch words.dropFirst().first {
+            case "copy": session.copySelection()
+            case "cut": session.cutSelection()
+            case "duplicate": session.duplicateSelection()
+            case "delete": session.deleteSelection()
+            case "paste": session.paste()
+            case "clear": session.clearSelection()
+            case "red": session.style(.ink(.named(.red)))
+            case "blue": session.style(.ink(.named(.blue)))
+            case "ink": session.style(.ink(.named(.ink)))
+            case "thick": session.style(.scale(2))
+            case "thin": session.style(.scale(0.5))
+            case "highlighter": session.style(.pen(.highlighter))
+            case "fountain": session.style(.pen(.fountain))
+            case "style": detail.debugOpenStylePanel()
+            default: break
+            }
+            say("ack ink-act")
+        case "appearance":
+            // appearance <light|dark|system>: the Colour mode setting, for screenshots in both themes
+            if words.count == 2, let mode = AppPreferenceValues.Appearance(rawValue: words[1]) { try? AppPreferences.shared.update { $0.appearance = mode }; AppPreferences.shared.applyAppearance(); say("ack appearance") }
+        case "ink-state":
+            let s = detail.inkEdit
+            let box = s.box().map { String(format: "%.0f,%.0f,%.0f,%.0f", $0.left, $0.top, $0.right, $0.bottom) } ?? "none"
+            say("ink-state selection=\(s.selection?.ids.count ?? 0) box=\(box) hidden=\(model.drawing?.overlay.hidden.count ?? 0) moving=\(model.drawing?.overlay.moving.count ?? 0) lasso=\(s.lasso.count) paste=\(s.pastePrompt.map { "\($0.x),\($0.y)" } ?? "none") strokes=\(model.drawing?.strokes.count ?? 0) busy=\(s.isBusy)")
         case "front": NSApplication.shared.unhide(nil); detail.window?.makeKeyAndOrderFront(nil); NSApplication.shared.activate(ignoringOtherApps: true); say("ack front")
         case "window": say("window id=\(detail.window?.windowNumber ?? -1)")
         case "typefile":

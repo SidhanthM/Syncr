@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
     let hotkeys = HotkeyStore()
     private lazy var settingsWindow = SettingsWindow(store: hotkeys)
     private var hotkeyMonitor: Any?
+    /// ⌘V on ink: taken only when the pad's selection or clipboard has ink and no text is being edited (or a selection is up).
+    private var inkPasteMonitor: Any?
     let window: NSWindow
     private let sidebar = SidebarView()
     let notebook: NotebookController
@@ -97,6 +99,14 @@ import UniformTypeIdentifiers
             }
             return handled ? nil : event
         }
+        inkPasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let taken = MainActor.assumeIsolated {
+                guard let self, event.window === self.window, self.window.isKeyWindow, self.window.attachedSheet == nil,
+                      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "v" else { return false }
+                return self.detail.inkEdit.pasteFromKeyboard(responder: self.window.firstResponder)
+            }
+            return taken ? nil : event
+        }
         hotkeysChanged()
         NotificationCenter.default.addObserver(self, selector: #selector(presentationChanged), name: AppPreferences.didChange, object: AppPreferences.shared)
 
@@ -115,6 +125,10 @@ import UniformTypeIdentifiers
             detail.padBar.onMore = { [weak self] in self?.padMoreMenu(at: $0) }
             link.tools.onChange = { [weak self] in self?.toolsChanged() }
             link.onPadHistory = { [weak self] in self?.padHistory(redo: $0) }
+            link.onPadPath = { [weak self] in self?.detail.padPath($0) }
+            detail.inkEdit.tool = { [weak link] in link?.tools.state.tool.rawValue ?? "pen" }
+            detail.inkEdit.lassoBox = { [weak link] in link?.tools.state.lassoBox ?? false }
+            detail.inkEdit.runHistory = { [weak self] in self?.padHistory(redo: $0) }
             link.onPairing = { [weak self] in self?.detail.showPairing($0); self?.pairWindow?.pairingChanged($0) }
             link.onPaired = { [weak self] in self?.pairWindow?.phonePaired($0) }
         }
@@ -360,6 +374,7 @@ import UniformTypeIdentifiers
     func quit() {
         link?.stop()
         if let hotkeyMonitor { NSEvent.removeMonitor(hotkeyMonitor); self.hotkeyMonitor = nil }
+        if let inkPasteMonitor { NSEvent.removeMonitor(inkPasteMonitor); self.inkPasteMonitor = nil }
     }
 
     @objc private func presentationChanged() {
