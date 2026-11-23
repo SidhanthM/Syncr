@@ -81,6 +81,14 @@ fn export_ticket(actions: &[SyncAction]) -> Option<(u64, String, Option<HashMap<
     })
 }
 
+/// The comparison a `have` starts is marked as one.
+fn have_compare(actions: &[SyncAction]) -> Option<bool> {
+    actions.iter().find_map(|a| match a {
+        SyncAction::Compare { from_have, .. } => Some(*from_have),
+        _ => None,
+    })
+}
+
 fn compare_ticket(actions: &[SyncAction]) -> Option<u64> {
     actions.iter().find_map(|a| match a {
         SyncAction::Compare { ticket, .. } => Some(*ticket),
@@ -299,6 +307,7 @@ fn the_peers_have_does_not_fetch_while_this_side_holds_newer_changes_or_a_push()
         let confirmed = p.peer_have("a".into(), 5, Some("PEER".into()), 20);
         assert!(confirmed.contains(&SyncAction::EndTransfer { xfer: offer.xfer }));
         assert!(compare_ticket(&confirmed).is_some(), "{role:?} nothing newer here: the digests differ for real");
+        assert_eq!(have_compare(&confirmed), Some(true));
 
         // Typed on since (sequence 6): the digests differ only because this side holds more.
         let p = plan(role, true, true);
@@ -624,8 +633,9 @@ fn trash_and_deleted_notes_are_never_asked_for_or_sent() {
         let p = plan(role, false, false);
         let list = vec![note("keep", 1, Some("D")), note("trashed", 1, Some("D"))];
         let first = p.peer_notes(list, None, 0);
-        let SyncAction::Compare { ticket, notes } = first[0].clone() else { panic!("{first:?}") };
+        let SyncAction::Compare { ticket, notes, from_have } = first[0].clone() else { panic!("{first:?}") };
         assert_eq!(notes.len(), 2);
+        assert!(!from_have);
         assert_eq!(wants(&p.compared(ticket, vec!["keep".into()], 0)), vec!["keep"]);
 
         // Sent: a note the platform no longer has is not offered.

@@ -14402,8 +14402,9 @@ public enum SyncAction: Equatable, Hashable {
     )
     /**
      * Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+     * `from_have`: the one note is the peer's `have`, not a list it announced.
      */
-    case compare(ticket: UInt64, notes: [NoteEntry]
+    case compare(ticket: UInt64, notes: [NoteEntry], fromHave: Bool
     )
     /**
      * Read the newest operation per author this side holds for `id`, then `heads_read`.
@@ -14480,7 +14481,7 @@ public struct FfiConverterTypeSyncAction: FfiConverterRustBuffer {
         case 3: return .readDigests(ticket: try FfiConverterUInt64.read(from: &buf), ids: try FfiConverterSequenceString.read(from: &buf), trash: try FfiConverterBool.read(from: &buf)
         )
         
-        case 4: return .compare(ticket: try FfiConverterUInt64.read(from: &buf), notes: try FfiConverterSequenceTypeNoteEntry.read(from: &buf)
+        case 4: return .compare(ticket: try FfiConverterUInt64.read(from: &buf), notes: try FfiConverterSequenceTypeNoteEntry.read(from: &buf), fromHave: try FfiConverterBool.read(from: &buf)
         )
         
         case 5: return .readHeads(ticket: try FfiConverterUInt64.read(from: &buf), id: try FfiConverterString.read(from: &buf)
@@ -14535,10 +14536,11 @@ public struct FfiConverterTypeSyncAction: FfiConverterRustBuffer {
             FfiConverterBool.write(trash, into: &buf)
             
         
-        case let .compare(ticket,notes):
+        case let .compare(ticket,notes,fromHave):
             writeInt(&buf, Int32(4))
             FfiConverterUInt64.write(ticket, into: &buf)
             FfiConverterSequenceTypeNoteEntry.write(notes, into: &buf)
+            FfiConverterBool.write(fromHave, into: &buf)
             
         
         case let .readHeads(ticket,id):

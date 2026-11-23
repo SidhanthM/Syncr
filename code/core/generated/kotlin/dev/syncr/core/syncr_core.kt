@@ -17813,10 +17813,12 @@ sealed class SyncAction {
     
     /**
      * Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+     * `from_have`: the one note is the peer's `have`, not a list it announced.
      */
     data class Compare(
         val `ticket`: kotlin.ULong, 
-        val `notes`: List<dev.syncr.core.NoteEntry>) : SyncAction()
+        val `notes`: List<dev.syncr.core.NoteEntry>, 
+        val `fromHave`: kotlin.Boolean) : SyncAction()
         
     {
         
@@ -17970,6 +17972,7 @@ public object FfiConverterTypeSyncAction : FfiConverterRustBuffer<SyncAction>{
             4 -> SyncAction.Compare(
                 FfiConverterULong.read(buf),
                 FfiConverterSequenceTypeNoteEntry.read(buf),
+                FfiConverterBoolean.read(buf),
                 )
             5 -> SyncAction.ReadHeads(
                 FfiConverterULong.read(buf),
@@ -18040,6 +18043,7 @@ public object FfiConverterTypeSyncAction : FfiConverterRustBuffer<SyncAction>{
                 4UL
                 + FfiConverterULong.allocationSize(value.`ticket`)
                 + FfiConverterSequenceTypeNoteEntry.allocationSize(value.`notes`)
+                + FfiConverterBoolean.allocationSize(value.`fromHave`)
             )
         }
         is SyncAction.ReadHeads -> {
@@ -18138,6 +18142,7 @@ public object FfiConverterTypeSyncAction : FfiConverterRustBuffer<SyncAction>{
                 buf.putInt(4)
                 FfiConverterULong.write(value.`ticket`, buf)
                 FfiConverterSequenceTypeNoteEntry.write(value.`notes`, buf)
+                FfiConverterBoolean.write(value.`fromHave`, buf)
                 Unit
             }
             is SyncAction.ReadHeads -> {

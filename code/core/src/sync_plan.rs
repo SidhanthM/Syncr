@@ -101,7 +101,8 @@ pub enum SyncAction {
     /// Read the digests of these notes (and, when asked, the Recently deleted list) off the link thread, then `digests_read`.
     ReadDigests { ticket: u64, ids: Vec<String>, trash: bool },
     /// Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
-    Compare { ticket: u64, notes: Vec<NoteEntry> },
+    /// `from_have`: the one note is the peer's `have`, not a list it announced.
+    Compare { ticket: u64, notes: Vec<NoteEntry>, from_have: bool },
     /// Read the newest operation per author this side holds for `id`, then `heads_read`.
     ReadHeads { ticket: u64, id: String },
     /// Stage a copy of `id`, or only what the peer lacks when `base` says what it holds, then `export_done`. `pushed`: unasked.
@@ -388,7 +389,7 @@ impl SyncPlan {
         }
         let ticket = Self::ticket(&mut s);
         s.pending_compare.insert(ticket, (candidates.clone(), false));
-        vec![SyncAction::Compare { ticket, notes: candidates }]
+        vec![SyncAction::Compare { ticket, notes: candidates, from_have: false }]
     }
 
     /// The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
@@ -537,7 +538,7 @@ impl SyncPlan {
                 let note = NoteEntry { id: id.clone(), seq: i64::MAX, title: String::new(), digest: Some(d), ops: None };
                 let ticket = Self::ticket(&mut s);
                 s.pending_compare.insert(ticket, (vec![note.clone()], true));
-                out.push(SyncAction::Compare { ticket, notes: vec![note] });
+                out.push(SyncAction::Compare { ticket, notes: vec![note], from_have: true });
             }
         }
         out.extend(self.pump(&mut s));
