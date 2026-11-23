@@ -130,7 +130,7 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
     var redWords = words; redWords.colour = .red
     try ok(StyleRules.text(words, .ink(.named(.red))) == redWords && StyleRules.text(words, .thicker) == words && StyleRules.text(words, .thinner) == words
            && StyleRules.text(words, .pen(.highlighter)) == words && StyleRules.text(words, .ink(.custom(teal))) == words, "text takes colour only")
-    let converted = OklchFromSrgb.convert(r: 0.2, g: 0.5, b: 0.7)
+    let converted = PadInkColour.oklch(from: NSColor(srgbRed: 0.2, green: 0.5, blue: 0.7, alpha: 1))!
     let back = oklchToSrgb(ink: converted)
     try ok(abs(Int((back >> 16) & 255) - 51) <= 1 && abs(Int((back >> 8) & 255) - 128) <= 1 && abs(Int(back & 255) - 179) <= 1, "a picked colour goes to OKLCH and back")
 
@@ -232,9 +232,10 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         session.lassoBox = { [unowned self] in box }
         session.typeAt = { [unowned self] in typed.append($0) }
         session.runHistory = { [unowned self] in histories.append($0) }
-        let drawing = model.drawing
-        _ = drawing
+        session.groupHistory = { [unowned self] in notebook.groupHistory($0) }
     }
+    /// One for the rig's life, as the window has: it remembers which operations go back as one step.
+    lazy var notebook = NotebookController(model: model, workspace: Workspace(model: model))
     deinit { try? FileManager.default.removeItem(at: dir) }
 
     func snapshot() throws -> NoteSnapshot {
@@ -274,14 +275,12 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         session.drawingChanged()
     }
     func undo() throws {
-        let notebook = NotebookController(model: model, workspace: Workspace(model: model))
         var finished = false
         notebook.history(note: noteId, redo: false) { _ in finished = true }
         try pump("undo") { finished }
         try settle()
     }
     func redo() throws {
-        let notebook = NotebookController(model: model, workspace: Workspace(model: model))
         var finished = false
         notebook.history(note: noteId, redo: true) { _ in finished = true }
         try pump("redo") { finished }
@@ -308,7 +307,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         try r.settle()
         try ok(try r.live() == ["c"], "the erase deleted exactly the strokes it passed")
         try ok(try r.snapshot().localSequence == before + 1, "the whole gesture is one command")
-        try ok(r.hidden == ["a", "b"], "the strokes stay out of the picture after the commit, with no reload")
+        try ok(r.hidden.isEmpty && r.model.drawing?.strokes.contains { r.label($0.markId ?? "") == "a" } == false, "after the commit the view reads the saved note: the strokes are gone, not hidden")
         try r.undo()
         try ok(try r.live() == ["a", "b", "c"], "one undo brings back everything the gesture erased")
         try ok(r.hidden.isEmpty, "and the view shows it")
@@ -492,7 +491,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         r.session.deleteSelection()
         try ok(r.hidden == ["a"] && r.session.selection == nil, "delete takes the marks out of the picture at once and clears")
         try r.settle()
-        try ok(try r.live() == ["b"], "delete is one command")
+        try ok(try r.live() == ["b"] && r.hidden.isEmpty, "delete is one command, and the view reads the saved note")
         try r.undo()
         try ok(try r.live() == ["a", "b"], "and one undo step")
     }
@@ -513,12 +512,19 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         let pasted = afterPaste.strokes.last!
         try ok(pasted.id != "a" && !pasted.tombstone, "(a fresh id)")
         let channels = try r.samples(pasted.id)
-        // The clip's centre (a 25..85 box plus the stroke's 5 move) lands on the point; the samples carry the whole placement.
-        let cx = (channels.x.min()! + channels.x.max()!) / 2, cy = (channels.y.min()! + channels.y.max()!) / 2
+        // The clip's centre (a 25..85 box plus the stroke's 5 move) lands on the point; the samples are the original's and the transform
+        // carries the placement, as on the phone.
+        try ok(channels.x == [20, 80] && channels.y == [20, 80], "a paste keeps the samples as stored")
+        let placed = [InkAffine.apply(pasted.transform, 20, 20), InkAffine.apply(pasted.transform, 80, 80)]
+        let cx = (placed[0].x + placed[1].x) / 2 + r.o.x, cy = (placed[0].y + placed[1].y) / 2 + r.o.y
         try ok(near(cx, 500, 0.6) && near(cy, 400, 0.6), "the paste is centred on the point: (\(cx), \(cy))")
         try ok(r.sel == Set([pasted.id]), "the copy becomes the selection once the note has it")
+        try ok(try r.snapshot().localSequence == afterPaste.localSequence, "(nothing else was written)")
         try r.undo()
-        try ok(try r.snapshot().strokes.filter { !$0.tombstone }.count == strokeCount, "a paste is one undo step")
+        try ok(try r.snapshot().strokes.filter { !$0.tombstone }.count == strokeCount, "a paste (an add and its transform) is one undo step")
+        try r.redo()
+        try ok(try r.snapshot().strokes.filter { !$0.tombstone }.count == strokeCount + 1 && same(try r.stroke(pasted.id).transform, pasted.transform), "and one redo step")
+        try r.undo()
         // duplicate: 24 right and down
         r.gesture("select", [(0, 0), (200, 0), (200, 200), (0, 200), (0, 0)], id: "g9")
         let dupBefore = try r.snapshot().strokes.filter { !$0.tombstone }.count
@@ -526,16 +532,70 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         try pump("duplicate") { (try? r.snapshot().strokes.filter { !$0.tombstone }.count) == dupBefore + 1 }
         try r.settle()
         let dup = try r.snapshot().strokes.last!
-        let dupSamples = try r.samples(dup.id)
-        try ok(near(dupSamples.x[0], 20 + 5 + 24) && near(dupSamples.y[0], 20 + 24), "a duplicate is the copy shifted 24 right and down (\(dupSamples.x[0]), \(dupSamples.y[0]))")
+        let dupStart = InkAffine.apply(dup.transform, 20, 20)
+        try ok(near(dupStart.x, 20 + 5 + 24) && near(dupStart.y, 20 + 24), "a duplicate is the copy shifted 24 right and down (\(dupStart.x), \(dupStart.y))")
         try ok(r.sel == Set([dup.id]), "and becomes the selection")
-        // cut = copy, then delete
+        // cut = copy, then delete: one command and one undo step
         InkClipboard.clip = nil
+        let beforeCut = try r.snapshot().localSequence
         r.session.cutSelection()
+        try ok(r.hidden.contains(dup.id) && r.session.selection == nil, "cut takes the marks out of the picture at once")
         try pump("cut") { InkClipboard.hasContent }
         try r.settle()
         try ok(try r.live().contains(dup.id) == false && InkClipboard.hasContent, "cut copies, then deletes")
+        try ok(try r.snapshot().localSequence == beforeCut + 1, "a cut is one command")
+        try r.undo()
+        try ok(try r.live().contains(dup.id), "and one undo step")
         InkClipboard.clip = nil
+    }
+    do { // a scaled stroke's copy keeps the scaled width: its transform goes with it
+        InkClipboard.clip = nil
+        let r = try rig([FixtureStroke(id: "a", points: [(20, 20), (80, 80)], transform: InkAffine.scaleAbout(2, 0, 0))])
+        r.gesture("select", [(0, 0), (300, 0), (300, 300), (0, 300), (0, 0)])
+        r.session.duplicateSelection()
+        try pump("scaled duplicate") { (try? r.snapshot().strokes.filter { !$0.tombstone }.count) == 2 }
+        try r.settle()
+        let copy = try r.snapshot().strokes.last!
+        try ok(near(copy.transform.a, 2) && near(copy.transform.d, 2) && (try r.samples(copy.id)).x == [20, 80], "the copy is the same samples under the same scale, so it is as wide as the original looks")
+        InkClipboard.clip = nil
+    }
+    do { // the thickness slider previews in place of the strokes and commits once
+        let r = try rig([a, far])
+        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.session.previewThickness(1)
+        try ok(r.session.thicknessPreview.isEmpty && r.hidden.isEmpty, "1x changes no size: nothing to preview")
+        r.session.previewThickness(2.2)
+        try ok(r.labels(Set(r.session.thicknessPreview.keys)) == ["a"] && r.hidden == ["a"], "a stroke whose size would change is drawn as it would be, in place of itself")
+        try ok(near(r.session.thicknessPreview.values.first!.width, 8), "a medium pen at 2.2x previews as large (8 units)")
+        let before = try r.snapshot().localSequence
+        r.session.drawingChanged()
+        try ok(r.sel == Set(["a"]), "a note change meanwhile keeps the selection (the stroke is hidden for the preview, not gone)")
+        r.session.previewThickness(nil)
+        try ok(r.session.thicknessPreview.isEmpty && r.hidden.isEmpty, "let go without a change: the strokes come back")
+        r.session.previewThickness(2.2)
+        r.session.style(.scale(2.2))
+        try r.settle()
+        try ok(try r.stroke("a").brush.size == .large && (try r.snapshot().localSequence) == before + 1 && r.session.thicknessPreview.isEmpty && r.hidden.isEmpty,
+               "letting go commits once, and the saved note replaces the preview")
+    }
+    do { // the pad going away mid-gesture, and a reload mid-erase
+        let r = try rig([FixtureStroke(id: "a", points: line), FixtureStroke(id: "b", points: [(500, 500), (510, 500)])])
+        r.path("erase", "begin", [(0, 50)]); r.path("erase", "move", [(100, 50)])
+        try ok(r.hidden == ["a"], "(erasing)")
+        var reloaded = false
+        r.model.reloadInPlace(id: r.noteId) { _ in reloaded = true }
+        try pump("reload") { reloaded }
+        r.session.drawingChanged()
+        try ok(r.hidden == ["a"], "a reload in the middle of an erase keeps the erased stroke out of the picture")
+        r.session.padEnded()
+        try ok(r.hidden.isEmpty && (try r.live()) == ["a", "b"], "the pad going away puts back what its gesture took and writes nothing")
+        r.path("erase", "end", [(100, 50)])
+        try r.settle()
+        try ok(try r.live() == ["a", "b"], "and a late end for that gesture does nothing")
+        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "s1")
+        r.path("select", "begin", [(500, 500)], gesture: "s2"); r.path("select", "move", [(600, 600)], gesture: "s2")
+        r.session.padEnded()
+        try ok(r.session.lasso.isEmpty && r.session.selection == nil, "a lasso in progress is dropped")
     }
     do { // text: moved and restyled with the strokes; text takes colour only
         let r = try rig([a], texts: [("t1", 200, 10)])
@@ -553,6 +613,20 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         r.session.style(.ink(.named(.red)))
         try r.settle()
         try ok(try r.text("t1").style.colour == .red && (try r.stroke("a")).brush.colour == .red, "a colour reaches both")
+    }
+
+    do { // a canvas takes the same erase, lasso and move
+        let r = try Rig([a, far], canvas: true)
+        r.gesture("erase", [(0, 50), (100, 50)])
+        try r.settle()
+        try ok(try r.live() == ["b"], "on a canvas the eraser takes the stroke it passed")
+        try r.undo()
+        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "c1")
+        try ok(r.sel == Set(["a"]), "a canvas lasso takes it")
+        let took = r.session.mouseDown(r.world(50, 50)); r.session.mouseDragged(r.world(90, 70)); r.session.mouseUp()
+        try r.settle()
+        let t = try r.stroke("a").transform
+        try ok(took && same(t, InkAffine.translation(40, 20)), "a canvas move is one transform")
     }
 
     // E.3 typing, taps and the paste offer
@@ -580,7 +654,8 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         try r.settle()
         let pasted = try r.snapshot().strokes.last!
         let ch = try r.samples(pasted.id)
-        try ok(try r.snapshot().strokes.count == n + 1 && near((ch.x.min()! + ch.x.max()!) / 2, 300 + r.o.x - (r.model.drawing?.geometry.origin(ofSheet: pasted.sheetId).x.f ?? 0), 1), "the Paste pill places the content centred on the tap")
+        let ends = [InkAffine.apply(pasted.transform, ch.x.min()!, 0), InkAffine.apply(pasted.transform, ch.x.max()!, 0)]
+        try ok(try r.snapshot().strokes.count == n + 1 && near((ends[0].x + ends[1].x) / 2, 300 + r.o.x - (r.model.drawing?.geometry.origin(ofSheet: pasted.sheetId).x.f ?? 0), 1), "the Paste pill places the content centred on the tap")
         InkClipboard.clip = nil
     }
 

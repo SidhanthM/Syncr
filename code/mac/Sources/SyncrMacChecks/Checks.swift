@@ -182,6 +182,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
             if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
             if CommandLine.arguments.contains("--ink-edit") { try inkEditChecks(); return }
+            if CommandLine.arguments.contains("--pad-bar") { try padToolBarChecks(); return }
             if CommandLine.arguments.contains("--file-types") { try fileTypeChecks(); print("File type checks: OK"); return }
             try notebookLogicChecks()
             try markdownMappingChecks()
@@ -196,6 +197,7 @@ func viewportAndOffscreenMeshPixels() throws {
             try editorRuleChecks()
             try inkChecks()
             try inkEditChecks()
+            try padToolBarChecks()
             try importMigratesOnlyLocalCopy()
             try fileTypeChecks()
             try asyncImportKeepsMainThreadFree()

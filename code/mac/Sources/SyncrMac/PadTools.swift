@@ -26,13 +26,16 @@ enum PadPen: String, CaseIterable, Sendable {
     }
 }
 
-/// The four tools that draw, each with its own ink and size (as the phone's `InkTool`).
-enum PadInkTool: String, CaseIterable, Sendable {
+/// The four tools that draw, each with its own ink and size (as the phone's `InkTool`); also the Style panel's four pen types.
+enum InkTool: String, CaseIterable, Sendable {
     case fountain, ballpoint, fineliner, highlighter
+    /// The look a brush stores for it: none for the fountain pen (the default look) and the highlighter.
+    var look: PenLook? { switch self { case .ballpoint: .ballpoint; case .fineliner: .fineliner; case .fountain, .highlighter: nil } }
 }
 
-/// An ink: one of the five named colours, or an OKLCH colour exactly as it was chosen.
-enum PadInk: Equatable, Sendable {
+/// An ink: one of the five named colours, or an OKLCH colour exactly as it was chosen. The pad's tools and the selection's Style
+/// panel both speak it.
+enum InkChoice: Equatable, Sendable {
     case named(InkColour)
     case custom(Oklch)
 
@@ -73,24 +76,23 @@ extension InkColour {
 struct PadToolState: Equatable, Sendable {
     var tool: PadTool = .pen
     var pen: PadPen = .fountain
-    var sizes: [PadInkTool: BrushSize] = [:]
-    var inks: [PadInkTool: PadInk] = [:]
+    var sizes: [InkTool: BrushSize] = [:]
+    var inks: [InkTool: InkChoice] = [:]
     /// Lasso by dragging a box (true) or by drawing a path around things (false).
     var lassoBox = false
 
-    var inkTool: PadInkTool {
-        tool == .highlighter ? .highlighter : PadInkTool(rawValue: pen.rawValue) ?? .fountain
+    var inkTool: InkTool {
+        tool == .highlighter ? .highlighter : InkTool(rawValue: pen.rawValue) ?? .fountain
     }
-    func size(_ t: PadInkTool) -> BrushSize { sizes[t] ?? .medium }
-    func ink(_ t: PadInkTool) -> PadInk { inks[t] ?? .named(t == .highlighter ? .orange : .ink) }
+    func size(_ t: InkTool) -> BrushSize { sizes[t] ?? .medium }
+    func ink(_ t: InkTool) -> InkChoice { inks[t] ?? .named(t == .highlighter ? .orange : .ink) }
     /// What the pen writes with now (the highlighter's while it is the tool; the pen's otherwise, even under another tool).
     var brush: Brush { brush(for: inkTool) }
-    func brush(for t: PadInkTool) -> Brush {
+    func brush(for t: InkTool) -> Brush {
         let family: BrushFamily = t == .highlighter ? .highlighter : .pen
-        let look: PenLook? = t == .highlighter || t == .fountain ? nil : (t == .ballpoint ? .ballpoint : .fineliner)
         switch ink(t) {
-        case .named(let c): return Brush(family: family, size: size(t), colour: c, look: look, customInk: nil, feel: nil)
-        case .custom(let o): return Brush(family: family, size: size(t), colour: .ink, look: look, customInk: o, feel: nil)
+        case .named(let c): return Brush(family: family, size: size(t), colour: c, look: t.look, customInk: nil, feel: nil)
+        case .custom(let o): return Brush(family: family, size: size(t), colour: .ink, look: t.look, customInk: o, feel: nil)
         }
     }
 }
@@ -122,9 +124,9 @@ struct PadToolState: Equatable, Sendable {
         var next = state
         next.tool = PadTool(rawValue: m.tool) ?? next.tool
         next.pen = PadPen(rawValue: m.pen) ?? next.pen
-        for t in PadInkTool.allCases {
+        for t in InkTool.allCases {
             if let s = m.sizes[t.rawValue] { next.sizes[t] = Self.size(s) }
-            if let i = m.inks[t.rawValue].flatMap(PadInk.init(text:)) { next.inks[t] = i }
+            if let i = m.inks[t.rawValue].flatMap(InkChoice.init(text:)) { next.inks[t] = i }
         }
         next.lassoBox = m.lassoBox
         guard next != state else { return true }
@@ -135,7 +137,7 @@ struct PadToolState: Equatable, Sendable {
 
     var message: PadToolMessage {
         var sizes: [String: String] = [:], inks: [String: String] = [:]
-        for t in PadInkTool.allCases { sizes[t.rawValue] = Self.sizeName(state.size(t)); inks[t.rawValue] = state.ink(t).text }
+        for t in InkTool.allCases { sizes[t.rawValue] = Self.sizeName(state.size(t)); inks[t.rawValue] = state.ink(t).text }
         return PadToolMessage(tool: state.tool.rawValue, pen: state.pen.rawValue, sizes: sizes, inks: inks, lassoBox: state.lassoBox, n: sent)
     }
 
@@ -144,7 +146,7 @@ struct PadToolState: Equatable, Sendable {
     func choose(_ tool: PadTool) { change { $0.tool = tool } }
     func choose(pen: PadPen) { change { $0.pen = pen; $0.tool = .pen } }
     func set(size: BrushSize) { change { $0.sizes[$0.inkTool] = size } }
-    func set(ink: PadInk) {
+    func set(ink: InkChoice) {
         change { $0.inks[$0.inkTool] = ink }
         if case .custom(let o) = ink { recentInks = Array(([o] + recentInks.filter { $0 != o }).prefix(Self.maxRecentInks)) }
     }

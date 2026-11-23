@@ -66,6 +66,7 @@ import UniformTypeIdentifiers
         // Note and canvas files dropped on the window (sidebar, canvas) or the editor are imported and opened.
         dropView.onDrop = { [weak self] urls in self?.importAndOpen(urls) }
         detail.documentEditor.textView.onDocuments = { [weak self] urls in self?.importAndOpen(urls) }
+        detail.inkEdit.groupHistory = { [weak self] in self?.notebook.groupHistory($0) }
         window.contentViewController = root
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -269,8 +270,7 @@ import UniformTypeIdentifiers
         statusBar.show(phone: text, state: state)
         showPadTool()
         detail.padBar.setShown(link.toolsOn, reducedMotion: AppPreferences.shared.reducedMotion)
-        link.log("link: padbar shown=\(link.toolsOn)")
-        if link.toolsOn { refreshPadHistory() }
+        if link.toolsOn { refreshPadHistory() } else { detail.inkEdit.padEnded() }
         let colour: NSColor = switch state { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
         ribbon.showPhone(colour: colour, tip: link.statusText)
         sidebar.update(workspace.sidebar, active: workspace.active, live: link.liveNote)

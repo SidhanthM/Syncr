@@ -15,6 +15,7 @@ import SyncrCore
 ///   link <on|off>            the Phone link switch
 ///   padtool                  `link: pad-tool tool=<t> pen=<p> lassobox=<b>`: the pad's tool state
 ///   padtool-set <tool>       choose a pad tool as the bar does (sends `tool`)
+///   padbar-press <label>     click the pad bar's cell with that label (Pen, Eraser, Lasso, Undo, More, ...)
 ///
 /// `link: report shown=<id|none> seq=<n|-> loading=<bool> strokes=<n> wet=<n> ink-pixels=<n|-> view=<l>,<t>,<z>
 ///  last-stroke=<minX>,<minY>,<maxX>,<maxY>|none notes=<id>@<seq>[:mac],… connected=<n>`
@@ -100,6 +101,8 @@ import SyncrCore
         case "padtool-set":
             // padtool-set <pen|highlighter|eraser|lasso|typing>: what a click on the bar does, so `tool` goes to the phone
             if words.count == 2, let tool = PadTool(rawValue: words[1]) { link.tools.choose(tool); say("ack padtool-set") }
+        case "padbar-press":
+            if words.count >= 2, detail.padBar.press(words.dropFirst().joined(separator: " ")) { say("ack padbar-press") }
         case "pad-local":
             // pad-local <aspect> [x y w h]: what the phone's padmode and frame messages do, without a phone
             let n = words.dropFirst().compactMap { Double($0) }
@@ -214,7 +217,8 @@ import SyncrCore
                 say("ack ink-path")
             }
         case "ink-act":
-            // ink-act <copy|cut|duplicate|delete|paste|clear|red|blue|ink|thick|thin|highlighter|fountain>: what the pill and the Style panel do
+            // ink-act <copy|cut|duplicate|delete|paste|clear|red|blue|ink|thick|thin|highlighter|fountain|style|preview [factor]>: what the pill and
+            // the Style panel do (`preview` holds the thickness slider at a factor; without one it lets go)
             let session = detail.inkEdit
             switch words.dropFirst().first {
             case "copy": session.copySelection()
@@ -231,6 +235,7 @@ import SyncrCore
             case "highlighter": session.style(.pen(.highlighter))
             case "fountain": session.style(.pen(.fountain))
             case "style": detail.debugOpenStylePanel()
+            case "preview": session.previewThickness(words.count > 2 ? Float(words[2]) : nil)
             default: break
             }
             say("ack ink-act")

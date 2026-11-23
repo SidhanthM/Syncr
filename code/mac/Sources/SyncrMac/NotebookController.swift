@@ -112,18 +112,30 @@ import SyncrCore
         var left = values.count, ok = true
         for session in values { session.flush { success in ok = ok && success; left -= 1; if left == 0 { done?(ok) } } }
     }
-    /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one.
+    /// Operations submitted together as one gesture (a paste of moved ink is two commands), each mapped to the whole set.
+    private var gestures: [String: Set<String>] = [:]
+    /// Makes `operations` one undo (and redo) step.
+    func groupHistory(_ operations: [String]) {
+        let set = Set(operations)
+        guard set.count > 1 else { return }
+        for id in set { gestures[id] = set }
+    }
+
+    /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one; a target
+    /// that went in as part of a gesture (`groupHistory`) takes the rest of that gesture with it.
     func history(note: String, redo: Bool, group: Set<String> = [], done: (@MainActor (Bool) -> Void)? = nil) {
         let matched = Flag()
+        let gestures = gestures
         model.editNote(id: note, work: { handle in
             var snapshot = try handle.snapshot()
             var first = true
+            var run: Set<String> = []
             while let target = redo ? snapshot.redoTarget : snapshot.undoTarget {
-                if first { matched.value = group.contains(target) }
-                else if !group.contains(target) { return }
+                if first { matched.value = group.contains(target); run = matched.value ? group : gestures[target] ?? [] }
+                else if !run.contains(target) { return }
                 _ = try handle.submit(command: Command(operationId: newId(), dependencies: redo ? snapshot.redoDependencies : snapshot.undoDependencies,
                                                         body: redo ? .redo(targetOperationId: target) : .undo(targetOperationId: target)))
-                if !matched.value { return }
+                if run.isEmpty { return }
                 first = false
                 snapshot = try handle.snapshot()
             }

@@ -327,15 +327,6 @@ enum PillPlacement {
 
 // MARK: Style
 
-/// The four pen types of the Style panel.
-enum InkTool: CaseIterable {
-    case fountain, ballpoint, fineliner, highlighter
-    var look: PenLook? { switch self { case .fountain: .fountain; case .ballpoint: .ballpoint; case .fineliner: .fineliner; case .highlighter: nil } }
-}
-
-/// A named ink or an exact OKLCH one.
-enum InkChoice: Equatable { case named(InkColour), custom(Oklch) }
-
 /// One change from the Style panel. Each touches only its own attribute of each mark.
 enum StyleChange: Equatable {
     case ink(InkChoice)
@@ -357,7 +348,7 @@ enum StyleRules {
         case .thinner: out.size = step(b.size, -1)
         case .pen(let tool):
             if tool == .highlighter { out.family = .highlighter; out.look = nil }
-            else { out.family = .pen; out.look = tool.look.flatMap { $0 == .fountain ? nil : $0 } }
+            else { out.family = .pen; out.look = tool.look }
         }
         return out
     }
@@ -426,13 +417,13 @@ struct AddPlan { var commands: [Command]; var skipped: Int }
 
 enum SelectionCommands {
     /// Copies each item of `clip`, moved by `shift`, onto `sheetOf` (the sheet it goes on, or nil to skip it), under `ids` (one fresh id
-    /// per item, in order). `placement` is each sheet's place on the paper. One Marks command: a stroke that was moved, scaled or turned
-    /// has the change baked into its samples (the width stays as it was), so a paste or a duplicate is one command and one undo step.
-    /// `encode` is the core's sample codec.
+    /// per item, in order). `placement` is each sheet's place on the paper. Strokes and text go in one Marks command; strokes that were
+    /// moved, scaled or turned get a second that sets their transform (a mark cannot be added and changed in one command), so a scaled
+    /// copy keeps its scaled width, as on the phone. The caller submits both as one undo step. `encode` is the core's sample codec.
     static func add(note: NoteSnapshot, clip: Clip, shift: Pt, sheetOf: (ClipItem) -> String?, placement: (String) -> CGPoint, ids: [String],
                     operation: () -> String, encode: (SampleChannels) throws -> Data) rethrows -> AddPlan {
         precondition(ids.count == clip.items.count, "One id per item")
-        var adds: [MarkMutation] = []
+        var adds: [MarkMutation] = [], transforms: [(String, Affine)] = []
         var deps = Set<String>()
         var skipped = 0
         for (i, item) in clip.items.enumerated() {
@@ -442,22 +433,20 @@ enum SelectionCommands {
             deps.insert(sheet.creationOperationId)
             switch item {
             case .stroke(let s):
+                adds.append(.addStroke(markId: ids[i], sheetId: sheet.id, samples: try encode(s.samples), brush: s.brush))
                 let local = InkAffine.compose(InkAffine.translation(-ox, -oy), InkAffine.compose(InkAffine.translation(Double(shift.x), Double(shift.y)), s.canvas))
-                var channels = s.samples
-                if !InkAffine.isIdentity(local) {
-                    for k in 0..<channels.x.count {
-                        let p = InkAffine.apply(local, channels.x[k], channels.y[k])
-                        channels.x[k] = p.x; channels.y[k] = p.y
-                    }
-                }
-                adds.append(.addStroke(markId: ids[i], sheetId: sheet.id, samples: try encode(channels), brush: s.brush))
+                if !InkAffine.isIdentity(local) { transforms.append((ids[i], local)) }
             case .text(let t):
                 adds.append(.addText(markId: ids[i], sheetId: sheet.id, role: .free, originX: t.x + shift.x - Float(place.x), originY: t.y + shift.y - Float(place.y),
                                      width: t.width, text: t.text, style: t.style))
             }
         }
         guard !adds.isEmpty else { return AddPlan(commands: [], skipped: skipped) }
-        return AddPlan(commands: [Command(operationId: operation(), dependencies: deps.sorted(), body: .marks(mutations: adds))], skipped: skipped)
+        let first = Command(operationId: operation(), dependencies: deps.sorted(), body: .marks(mutations: adds))
+        guard !transforms.isEmpty else { return AddPlan(commands: [first], skipped: skipped) }
+        let second = Command(operationId: operation(), dependencies: [first.operationId],
+                             body: .marks(mutations: transforms.map { .transformStroke(markId: $0.0, base: .operation(operationId: first.operationId), transform: $0.1) }))
+        return AddPlan(commands: [first, second], skipped: skipped)
     }
 
     /// Ink goes on a live page of a note that has a page list, and on the first sheet of one that has none.

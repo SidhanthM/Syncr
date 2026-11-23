@@ -6,7 +6,7 @@ import SyncrCore
 
 /// An ink as a colour on screen: the named palette or the core's gamut-mapped custom ink, as the Mac draws strokes.
 enum PadInkColour {
-    static func nsColor(_ ink: PadInk, dark: Bool, highlighter: Bool = false) -> NSColor {
+    static func nsColor(_ ink: InkChoice, dark: Bool, highlighter: Bool = false) -> NSColor {
         let rgba: SIMD4<Float>
         switch ink {
         case .named(let c): rgba = MeshRenderer.colour(c, dark: dark, highlighter: false)
@@ -34,10 +34,12 @@ enum PadInkColour {
     }
 }
 
-/// One cell: a 22 pt glyph in a 36 pt cell, the selected look, and the key in the bottom-right corner on a small outlined chip.
+/// One cell: a 22 pt glyph, the selected look, and the key that chooses it set under the glyph at the cell's bottom right, small and
+/// quiet like Excalidraw's shortcut letters, so a chip of any width never touches the glyph.
 @MainActor final class PadToolCell: NSView {
-    static let size: CGFloat = 36
+    static let size: CGFloat = 40
     static let glyph: CGFloat = 22
+    static let chipHeight: CGFloat = 9
     var art: PenArtData.Art? { didSet { needsDisplay = true } }
     var key = "" { didSet { needsDisplay = true } }
     var selected = false { didSet { needsDisplay = true } }
@@ -79,6 +81,17 @@ enum PadInkColour {
         if fire { onClick?() }
     }
 
+    private static var chipFont: NSFont { .systemFont(ofSize: 8.5, weight: .medium) }
+
+    /// Where the glyph and the key's chip go in a cell (flipped): the glyph centred, raised when there is a key so the chip fits under it.
+    static func layout(key: String) -> (glyph: CGRect, chip: CGRect?) {
+        guard !key.isEmpty else { return (CGRect(x: (size - glyph) / 2, y: (size - glyph) / 2, width: glyph, height: glyph), nil) }
+        let textWidth = ceil(NSAttributedString(string: key, attributes: [.font: chipFont]).size().width)
+        let chipWidth = min(size - 6, max(chipHeight, textWidth + 5))
+        let chip = CGRect(x: size - 4.5 - chipWidth, y: size - 4.5 - chipHeight, width: chipWidth, height: chipHeight)
+        return (CGRect(x: (size - glyph) / 2, y: 3, width: glyph, height: glyph), chip)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         NSAppearance.current = effectiveAppearance
         let cell = bounds.insetBy(dx: 1, dy: 1)
@@ -91,26 +104,23 @@ enum PadInkColour {
         } else if hovering && enabled {
             Theme.hover.setFill(); NSBezierPath(roundedRect: cell, xRadius: 10, yRadius: 10).fill()
         }
+        let place = Self.layout(key: key)
         if let art {
-            let side = Self.glyph
-            let rect = NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2 - 1, width: side, height: side)
             (enabled ? Theme.ink : Theme.muted.withAlphaComponent(0.5)).setFill()
-            PenGlyphView.path(art, in: rect).fill()
+            PenGlyphView.path(art, in: place.glyph).fill()
         }
         if pressing { Theme.hover.setFill(); NSBezierPath(roundedRect: cell, xRadius: 10, yRadius: 10).fill() }
-        if !key.isEmpty { drawChip() }
+        if let chip = place.chip { drawChip(chip) }
     }
 
-    private func drawChip() {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 9, weight: .medium), .foregroundColor: enabled ? Theme.muted : Theme.muted.withAlphaComponent(0.5)]
-        let text = NSAttributedString(string: key, attributes: attributes)
-        let size = text.size()
-        let chip = NSRect(x: bounds.width - size.width - 8, y: bounds.height - 13 - 2, width: size.width + 6, height: 12)
-        let shape = NSBezierPath(roundedRect: chip.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
-        (Theme.page.withAlphaComponent(0.85)).setFill(); shape.fill()
+    private func drawChip(_ chip: CGRect) {
+        let colour = enabled ? Theme.muted : Theme.muted.withAlphaComponent(0.5)
+        let text = NSAttributedString(string: key, attributes: [.font: Self.chipFont, .foregroundColor: colour])
+        let shape = NSBezierPath(roundedRect: chip.insetBy(dx: 0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5)
         shape.lineWidth = 1
         Theme.hairlineStrong.setStroke(); shape.stroke()
-        text.draw(at: NSPoint(x: chip.minX + 3, y: chip.minY + (chip.height - size.height) / 2))
+        let size = text.size()
+        text.draw(at: NSPoint(x: chip.midX - size.width / 2, y: chip.midY - size.height / 2))
     }
 }
 
@@ -131,9 +141,11 @@ private final class PadBarRule: NSView {
     var canRedo = false { didSet { refresh() } }
     private var cells: [PadTool: PadToolCell] = [:]
     private let undo = PadToolCell(label: "Undo"), redo = PadToolCell(label: "Redo"), more = PadToolCell(label: "More: the pad's modes")
-    private var popover: NSPopover?
-    private var options: PadToolOptionsView?
-    private let colourPanel = PadInkPanel()
+    /// A tool's options, open beside the bar on the window's own raised surface, and the cell they belong to.
+    private var options: (panel: RaisedSurface, view: PadToolOptionsView, cell: NSView)?
+    private var optionsMonitor: Any?
+    /// A drag in the colour panel sends one `tool`, not hundreds.
+    private let colourPanel = InkColourPanel(settle: 0.12)
 
     private static let order: [(PadTool, AppCommand)] = [(.pen, .toolPen), (.highlighter, .toolHighlighter), (.eraser, .toolEraser), (.lasso, .toolLasso), (.typing, .toolTyping)]
 
@@ -193,7 +205,7 @@ private final class PadBarRule: NSView {
     func setShown(_ shown: Bool, reducedMotion: Bool) {
         guard shown != wanted else { return }
         wanted = shown
-        if !shown { popover?.close() }
+        if !shown { closeOptions() }
         if shown { isHidden = false }
         if reducedMotion { alphaValue = shown ? 1 : 0; isHidden = !shown; return }
         NSAnimationContext.runAnimationGroup({ context in
@@ -216,7 +228,7 @@ private final class PadBarRule: NSView {
             cell.toolTip = bindings(command).map { "\(tool.title) (\($0.compact))" } ?? tool.title
             cell.setAccessibilityValue(cell.selected ? "Selected" : nil)
             switch tool {
-            case .pen: cell.ring = PadInkColour.nsColor(state.ink(PadInkTool(rawValue: state.pen.rawValue) ?? .fountain), dark: dark)
+            case .pen: cell.ring = PadInkColour.nsColor(state.ink(InkTool(rawValue: state.pen.rawValue) ?? .fountain), dark: dark)
             case .highlighter: cell.ring = PadInkColour.nsColor(state.ink(.highlighter), dark: dark, highlighter: true)
             default: cell.ring = nil
             }
@@ -226,7 +238,8 @@ private final class PadBarRule: NSView {
         undo.toolTip = bindings(.undo).map { "Undo (\($0.compact))" } ?? "Undo"
         redo.toolTip = bindings(.redo).map { "Redo (\($0.compact))" } ?? "Redo"
         more.toolTip = "More"
-        options?.reload()
+        // Options for a tool that is no longer the chosen one (the phone changed it) go away.
+        if let options, options.view.tool != state.tool { closeOptions() } else { options?.view.reload() }
     }
 
     static func art(for tool: PadTool, pen: PadPen) -> PenArtData.Art {
@@ -245,23 +258,71 @@ private final class PadBarRule: NSView {
             if [.pen, .highlighter, .lasso].contains(tool), let cell { toggleOptions(for: tool, from: cell) }
             return
         }
-        popover?.close()
+        closeOptions()
         tools.choose(tool)
     }
 
+    var optionsShown: Bool { options != nil }
+
+    /// What a click on the cell named `label` does (the debug control drives the bar with it).
+    func press(_ label: String) -> Bool {
+        guard let cell = ([undo, redo, more] + cells.values).first(where: { $0.accessibilityLabel() == label }) else { return false }
+        return cell.accessibilityPerformPress()
+    }
+
     private func toggleOptions(for tool: PadTool, from cell: NSView) {
-        if let popover, popover.isShown { popover.close(); return }
+        if options != nil { closeOptions(); return }
+        guard let host = superview else { return }
         let view = PadToolOptionsView(tools: tools, tool: tool)
-        view.onSpectrum = { [weak self] in self?.colourPanel.show(starting: self?.tools.state.ink(self?.tools.state.inkTool ?? .fountain)) }
-        let controller = NSViewController()
-        controller.view = view
-        let popover = NSPopover()
-        popover.contentViewController = controller
-        popover.behavior = .transient
-        popover.animates = !AppPreferences.shared.reducedMotion
-        popover.show(relativeTo: cell.bounds, of: cell, preferredEdge: .maxX)
-        self.popover = popover
-        options = view
+        view.onSpectrum = { [weak self] in
+            guard let self else { return }
+            self.colourPanel.show(starting: self.tools.state.ink(self.tools.state.inkTool))
+        }
+        view.onResize = { [weak self] in self?.placeOptions() }
+        let panel = RaisedSurface(radius: 12)
+        panel.addSubview(view)
+        panel.setAccessibilityLabel("\(tool.title) options")
+        host.addSubview(panel, positioned: .above, relativeTo: self)
+        options = (panel, view, cell)
+        placeOptions()
+        if !AppPreferences.shared.reducedMotion {
+            panel.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.standard; context.timingFunction = Motion.easeOut
+                panel.animator().alphaValue = 1
+            }
+        }
+        // A click anywhere but the panel or the bar, or Escape, closes it (as a transient popover would).
+        optionsMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+            let taken = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let options = self.options else { return false }
+                if event.type == .keyDown {
+                    guard event.keyCode == 53 else { return false }
+                    self.closeOptions(); return true
+                }
+                let inPanel = event.window === options.panel.window && options.panel.bounds.contains(options.panel.convert(event.locationInWindow, from: nil))
+                let inBar = event.window === self.window && self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                if !inPanel && !inBar { self.closeOptions() }
+                return false
+            }
+            return taken ? nil : event
+        }
+    }
+
+    /// To the bar's right, centred on the cell it belongs to, kept inside the editor.
+    private func placeOptions() {
+        guard let options, let host = options.panel.superview else { return }
+        let size = options.view.fittingSize
+        options.view.frame = CGRect(origin: .zero, size: size)
+        let bar = convert(bounds, to: host), cell = options.cell.convert(options.cell.bounds, to: host)
+        let y = min(max(host.bounds.minY + 8, cell.midY - size.height / 2), max(host.bounds.minY + 8, host.bounds.maxY - 8 - size.height))
+        options.panel.frame = CGRect(x: bar.maxX + 8, y: y, width: size.width, height: size.height)
+    }
+
+    func closeOptions() {
+        if let monitor = optionsMonitor { NSEvent.removeMonitor(monitor); optionsMonitor = nil }
+        options?.panel.removeFromSuperview()
+        options = nil
     }
 }
 
@@ -270,11 +331,13 @@ extension KeyBinding {
     var keycapCompact: String { modifiers == 0 ? keycap : compact }
 }
 
-/// The phone's options, in a popover: the three pen heads (Pen only), the three sizes, then the ink row; Lasso offers Freeform and Box.
+/// The phone's options, beside the bar: the three pen heads (Pen only), the three sizes, then the ink row; Lasso offers Freeform and Box.
 @MainActor final class PadToolOptionsView: NSView {
     private let tools: PadTools
-    private let tool: PadTool
+    let tool: PadTool
     var onSpectrum: (() -> Void)?
+    /// What it holds changed size (the ink row gained a recent ink, say): the bar places it again.
+    var onResize: (() -> Void)?
     private let stack = NSStackView()
 
     init(tools: PadTools, tool: PadTool) {
@@ -291,6 +354,8 @@ extension KeyBinding {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    /// The samples and swatches hold colours made for one theme: a theme change makes them again.
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); reload() }
 
     func reload() {
         stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
@@ -302,7 +367,7 @@ extension KeyBinding {
             stack.addArrangedSubview(Self.caption(state.lassoBox ? "Box" : "Freeform"))
             fit(); return
         }
-        let inkTool: PadInkTool = tool == .highlighter ? .highlighter : PadInkTool(rawValue: state.pen.rawValue) ?? .fountain
+        let inkTool: InkTool = tool == .highlighter ? .highlighter : InkTool(rawValue: state.pen.rawValue) ?? .fountain
         let ink = state.ink(inkTool)
         let colour = PadInkColour.nsColor(ink, dark: dark)
         if tool == .pen {
@@ -323,22 +388,19 @@ extension KeyBinding {
 
     private func fit() {
         layoutSubtreeIfNeeded()
-        setFrameSize(stack.fittingSize)
-        window?.contentViewController?.preferredContentSize = stack.fittingSize
+        onResize?()
     }
 
     /// The current ink as a ring (the bubble's ring), the recent custom inks, the named presets, and the way into the colour panel.
-    private func inkRow(current: PadInk, colour: NSColor) -> NSView {
-        let state = tools.state
+    private func inkRow(current: InkChoice, colour: NSColor) -> NSView {
         var items: [PadSwatch] = [PadSwatch(kind: .ring, colour: colour, label: "Ink: current")]
-        for recent in tools.recentInks.filter({ PadInk.custom($0) != current }).prefix(2) {
-            let ink = PadInk.custom(recent)
+        for recent in tools.recentInks.filter({ InkChoice.custom($0) != current }).prefix(2) {
+            let ink = InkChoice.custom(recent)
             items.append(PadSwatch(kind: .dot, colour: PadInkColour.nsColor(ink, dark: dark), label: "Ink: recent") { [tools] in tools.set(ink: ink) })
         }
-        let _ = state
-        for named in InkColour.allNamed where PadInk.named(named) != current {
-            let ink = PadInk.named(named)
-            items.append(PadSwatch(kind: .dot, colour: PadInkColour.nsColor(ink, dark: dark), label: "Ink: \(PadInk.name(named).capitalized)") { [tools] in tools.set(ink: ink) })
+        for named in InkColour.allNamed where InkChoice.named(named) != current {
+            let ink = InkChoice.named(named)
+            items.append(PadSwatch(kind: .dot, colour: PadInkColour.nsColor(ink, dark: dark), label: "Ink: \(InkChoice.name(named).capitalized)") { [tools] in tools.set(ink: ink) })
         }
         let spectrum = PadSwatch(kind: .spectrum, colour: Theme.ink, label: "Choose any ink") { [weak self] in self?.onSpectrum?() }
         return Self.row(items + [spectrum], spacing: 2)
@@ -359,7 +421,7 @@ extension KeyBinding {
     }
 }
 
-/// A round option cell of the popover: a glyph or a sample line, the selected one in the soft fill with an accent ring.
+/// A round option cell of the options: a glyph or a sample line, the selected one in the soft fill with an accent ring.
 @MainActor final class PadChoice: NSView {
     let art: PenArtData.Art?
     let side: CGFloat, glyph: CGFloat
@@ -381,6 +443,7 @@ extension KeyBinding {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() } }
     override func accessibilityPerformPress() -> Bool { onClick?(); return true }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
@@ -408,7 +471,7 @@ extension KeyBinding {
     }
 }
 
-/// An ink swatch of the popover: the current ink's ring, a dot, or the ring of colours that opens the colour panel.
+/// An ink swatch of the options: the current ink's ring, a dot, or the ring of colours that opens the colour panel.
 @MainActor final class PadSwatch: NSView {
     enum Kind { case ring, dot, spectrum }
     let kind: Kind
@@ -451,15 +514,19 @@ extension KeyBinding {
     }
 }
 
-/// The system colour panel as the way to a custom ink: each change becomes the nearest OKLCH ink, settled for a moment first so a
-/// drag sends one message, not hundreds.
-@MainActor final class PadInkPanel: NSObject {
+/// The system colour panel as the way to a custom ink (the pad bar's options, the selection's Style panel): each change becomes the
+/// nearest OKLCH ink once the panel has been still for `settle` seconds, so a drag makes one change, not hundreds.
+@MainActor final class InkColourPanel: NSObject {
     var onPick: ((Oklch) -> Void)?
+    private let settle: TimeInterval
     private var pending: DispatchWorkItem?
 
-    func show(starting ink: PadInk?) {
+    init(settle: TimeInterval) { self.settle = settle }
+
+    func show(starting ink: InkChoice?) {
         let panel = NSColorPanel.shared
         panel.setTarget(self); panel.setAction(#selector(changed(_:)))
+        panel.isContinuous = true
         panel.showsAlpha = false
         if let ink { panel.color = PadInkColour.nsColor(ink, dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua) }
         panel.orderFront(nil)
@@ -470,6 +537,6 @@ extension KeyBinding {
         guard let ink = PadInkColour.oklch(from: sender.color) else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.onPick?(ink) } }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + settle, execute: work)
     }
 }

@@ -696,12 +696,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Tablet Stream
 
+    /// The pad in Read mode only scrolls the Mac's view; a path or an Undo from it is refused like any edit in Read mode.
     fileprivate func phonePath(_ path: PadPath) {
-        guard padOn, registry.sessions.contains(where: { $0.peerTools }) else { return }
+        guard toolsOn, padMode?.read != true else { return }
         onPadPath?(path)
     }
     fileprivate func phoneHistory(redo: Bool) {
-        guard padOn else { return }
+        guard toolsOn, padMode?.read != true else { return }
         onPadHistory?(redo)
     }
     /// The user changed the tool on the Mac: tell every phone that speaks `tools`.

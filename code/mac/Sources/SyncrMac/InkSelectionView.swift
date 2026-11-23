@@ -1,42 +1,6 @@
 import AppKit
 import SyncrCore
 
-/// Draws a feathered glyph from `PenArtData` in `rect` (a flipped view's coordinates), in one colour. The same strands and widening as the
-/// pen head in the status bar (`PenGlyphView`), with a tint of the caller's choosing.
-@MainActor func drawInkGlyph(_ art: PenArtData.Art, in rect: CGRect, tint: NSColor) {
-    let k = rect.height / CGFloat(PenArtData.height)
-    let widen = PenGlyphView.hairlineWiden(art, scale: k)
-    let path = NSBezierPath()
-    for strand in art.strands {
-        let points = PenGlyphView.outline(strand, scale: k, widen: widen)
-        guard let first = points.first else { continue }
-        path.move(to: NSPoint(x: first.x + rect.minX, y: first.y + rect.minY))
-        for p in points.dropFirst() { path.line(to: NSPoint(x: p.x + rect.minX, y: p.y + rect.minY)) }
-        path.close()
-    }
-    path.windingRule = .nonZero
-    tint.setFill()
-    path.fill()
-}
-
-/// The colours the selection's controls use, from the shared tokens: the accent when the ink is mixed and the red of a thing that goes.
-@MainActor enum InkUI {
-    static let accent = NSColor(name: nil) { a in NSColor(argb: ThemeTokens.accent(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)) }
-    static let destructive = NSColor(name: nil) { a in NSColor(argb: ThemeTokens.disconnected(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)) }
-    static let accentSoft = NSColor(name: nil) { a in NSColor(argb: ThemeTokens.accentSoft(a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)) }
-
-    /// The ink a selection is drawn in, as a colour on this window.
-    static func colour(_ ink: InkChoice?, dark: Bool) -> NSColor {
-        guard let ink else { return accent }
-        let rgba: SIMD4<Float>
-        switch ink {
-        case .named(let c): rgba = MeshRenderer.colour(c, dark: dark, highlighter: false)
-        case .custom(let o): rgba = MeshRenderer.colour(.ink, custom: o, dark: dark, highlighter: false)
-        }
-        return NSColor(srgbRed: CGFloat(rgba.x), green: CGFloat(rgba.y), blue: CGFloat(rgba.z), alpha: 1)
-    }
-}
-
 /// One glyph button: a feathered glyph in a cell, quiet until hovered.
 @MainActor final class InkGlyphButton: NSView {
     var art: PenArtData.Art { didSet { needsDisplay = true } }
@@ -65,15 +29,17 @@ import SyncrCore
     override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { run?() } }
     override func draw(_ dirtyRect: NSRect) {
         if selected || hovering {
-            (selected ? InkUI.accentSoft : Theme.hover).setFill()
+            (selected ? Theme.accentSoft : Theme.hover).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
         }
-        drawInkGlyph(art, in: CGRect(x: (bounds.width - glyph) / 2, y: (bounds.height - glyph) / 2, width: glyph, height: glyph), tint: tint)
+        tint.setFill()
+        PenGlyphView.path(art, in: CGRect(x: (bounds.width - glyph) / 2, y: (bounds.height - glyph) / 2, width: glyph, height: glyph)).fill()
     }
 }
 
-/// The raised look of the window's own chrome (the canvas controls): panel fill, hairline, a soft shadow.
-@MainActor class InkChrome: NSView {
+/// The raised look of the window's own chrome (the canvas controls): panel fill, hairline, a soft shadow. The selection's pill and
+/// Style panel and the pad bar's options sit on it, in both themes.
+@MainActor class RaisedSurface: NSView {
     init(radius: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true
@@ -84,7 +50,7 @@ import SyncrCore
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.backgroundColor = Theme.panel.withAlphaComponent(0.97).cgColor
+        layer?.backgroundColor = Theme.panel.cgColor
         layer?.borderColor = Theme.muted.withAlphaComponent(0.35).cgColor
         layer?.shadowColor = NSColor.black.cgColor
     }
@@ -92,7 +58,7 @@ import SyncrCore
 }
 
 /// The pill above the box: Style, Copy, Cut, Duplicate, Delete.
-@MainActor final class InkPill: InkChrome {
+@MainActor final class InkPill: RaisedSurface {
     static let cell: CGFloat = 36
     private(set) var style: InkGlyphButton!
     init(session: InkEditSession, openStyle: @escaping () -> Void) {
@@ -103,7 +69,7 @@ import SyncrCore
             InkGlyphButton(PenArtData.copy, label: "Copy", cell: Self.cell) { [weak session] in session?.copySelection() },
             InkGlyphButton(PenArtData.cut, label: "Cut", cell: Self.cell) { [weak session] in session?.cutSelection() },
             InkGlyphButton(PenArtData.duplicate, label: "Duplicate", cell: Self.cell) { [weak session] in session?.duplicateSelection() },
-            InkGlyphButton(PenArtData.bin, label: "Delete", tint: InkUI.destructive, cell: Self.cell) { [weak session] in session?.deleteSelection() },
+            InkGlyphButton(PenArtData.bin, label: "Delete", tint: Theme.disconnected, cell: Self.cell) { [weak session] in session?.deleteSelection() },
         ]
         for (i, b) in buttons.enumerated() { b.frame.origin = NSPoint(x: 4 + CGFloat(i) * Self.cell, y: 4); addSubview(b) }
         setFrameSize(NSSize(width: 8 + CGFloat(buttons.count) * Self.cell, height: 8 + Self.cell))
@@ -113,7 +79,7 @@ import SyncrCore
 }
 
 /// The Paste pill a tap with the Lasso tool offers on empty paper.
-@MainActor final class InkPastePill: InkChrome {
+@MainActor final class InkPastePill: RaisedSurface {
     init(run: @escaping () -> Void) {
         super.init(radius: 12)
         let b = InkGlyphButton(PenArtData.paste, label: "Paste", cell: InkPill.cell, run: run)
@@ -130,28 +96,27 @@ import SyncrCore
 }
 
 /// The Style panel: five colours and the colour panel, the thickness slider (a quarter to four times), the four pen types.
-@MainActor final class InkStylePanel: InkChrome {
+@MainActor final class InkStylePanel: RaisedSurface {
     private weak var session: InkEditSession?
-    private var dots: [(InkColour, NSView)] = []
     private let slider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let factor = NSTextField(labelWithString: "1×")
-    private var colourTimer: Timer?
-    private var picked: NSColor?
+    /// The panel reports every step of a drag; one command is made once it settles.
+    private let colourPanel = InkColourPanel(settle: 0.45)
     static let width: CGFloat = 244, height: CGFloat = 148
 
     init(session: InkEditSession) {
         self.session = session
         super.init(radius: 12)
         setFrameSize(NSSize(width: Self.width, height: Self.height))
-        let ink = InkColour.allCases5
-        for (i, colour) in ink.enumerated() {
+        for (i, colour) in InkColour.allNamed.enumerated() {
             let dot = InkColourDot(colour) { [weak self] in self?.session?.style(.ink(.named(colour))) }
             dot.frame = NSRect(x: 14 + CGFloat(i) * 30, y: 14, width: 24, height: 24)
-            addSubview(dot); dots.append((colour, dot))
+            addSubview(dot)
         }
-        let wheel = InkColourDot(nil) { [weak self] in self?.openColourPanel() }
+        let wheel = InkColourDot(nil) { [weak self] in self?.colourPanel.show(starting: nil) }
         wheel.frame = NSRect(x: 14 + 5 * 30, y: 14, width: 24, height: 24)
         addSubview(wheel)
+        colourPanel.onPick = { [weak self] ink in self?.session?.style(.ink(.custom(ink))) }
         let thin = NSTextField(labelWithString: "–"), thick = NSTextField(labelWithString: "+")
         for l in [thin, thick] { l.font = .systemFont(ofSize: 15, weight: .medium); l.textColor = Theme.muted; l.alignment = .center }
         thin.frame = NSRect(x: 12, y: 54, width: 16, height: 20); thick.frame = NSRect(x: Self.width - 56, y: 54, width: 16, height: 20)
@@ -174,40 +139,17 @@ import SyncrCore
 
     func reset() { slider.floatValue = 0.5; factor.stringValue = "1×" }
 
+    /// While dragged the selected strokes show the thickness they would get; letting go commits it once (one command, one undo step).
     @objc private func sliderMoved(_ sender: NSSlider) {
         let f = Thickness.factor(sender.floatValue)
         factor.stringValue = f >= 1 ? String(format: "%.1f×", f) : String(format: "%.2f×", f)
-        // The thickness is committed once, when the slider is let go: one command, one undo step.
         if NSApp.currentEvent?.type == .leftMouseUp {
             session?.style(.scale(f))
             reset()
+        } else {
+            session?.previewThickness(f)
         }
     }
-
-    private func openColourPanel() {
-        let panel = NSColorPanel.shared
-        panel.setTarget(self); panel.setAction(#selector(colourChosen(_:)))
-        panel.isContinuous = true
-        panel.showsAlpha = false
-        panel.orderFront(nil)
-    }
-
-    @objc private func colourChosen(_ sender: NSColorPanel) {
-        picked = sender.color
-        // The panel reports every step of a drag; one command is made once it settles.
-        colourTimer?.invalidate()
-        colourTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let c = self.picked?.usingColorSpace(.sRGB) else { return }
-                self.session?.style(.ink(.custom(OklchFromSrgb.convert(r: Double(c.redComponent), g: Double(c.greenComponent), b: Double(c.blueComponent)))))
-            }
-        }
-    }
-}
-
-extension InkColour {
-    /// The five named inks, in the order the panels show them.
-    static var allCases5: [InkColour] { [.ink, .red, .green, .blue, .orange] }
 }
 
 /// A colour dot of the Style panel (nil: the system colour panel, drawn as a ring of the five).
@@ -217,7 +159,7 @@ extension InkColour {
     init(_ colour: InkColour?, run: @escaping () -> Void) {
         self.colour = colour; self.run = run
         super.init(frame: .zero)
-        toolTip = colour.map { "\($0)".capitalized } ?? "More colours"
+        toolTip = colour.map { InkChoice.name($0).capitalized } ?? "More colours"
         setAccessibilityRole(.button); setAccessibilityLabel(toolTip ?? "")
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -229,39 +171,21 @@ extension InkColour {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let r = bounds.insetBy(dx: 2, dy: 2)
         if let colour {
-            InkUI.colour(.named(colour), dark: dark).setFill()
+            PadInkColour.nsColor(.named(colour), dark: dark).setFill()
             NSBezierPath(ovalIn: r).fill()
         } else {
             // A ring of the five inks: the colour panel.
-            let all = InkColour.allCases5
+            let all = InkColour.allNamed
             for (i, c) in all.enumerated() {
                 let a0 = CGFloat(i) / 5 * 360, a1 = CGFloat(i + 1) / 5 * 360
                 let p = NSBezierPath()
                 p.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY), radius: r.width / 2 - 1.5, startAngle: a0, endAngle: a1)
                 p.lineWidth = 3
-                InkUI.colour(.named(c), dark: dark).setStroke(); p.stroke()
+                PadInkColour.nsColor(.named(c), dark: dark).setStroke(); p.stroke()
             }
         }
         Theme.muted.withAlphaComponent(0.5).setStroke()
         let ring = NSBezierPath(ovalIn: r); ring.lineWidth = 1; ring.stroke()
-    }
-}
-
-/// OKLCH from sRGB, for a colour picked in the system panel (the core only goes the other way): Ottosson's matrices, then the gamut map.
-enum OklchFromSrgb {
-    static func convert(r: Double, g: Double, b: Double) -> Oklch {
-        func lin(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        let (lr, lg, lb) = (lin(r), lin(g), lin(b))
-        let l = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
-        let m = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
-        let s = cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
-        let L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
-        let A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
-        let B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-        let c = (A * A + B * B).squareRoot()
-        var h = c < 1e-6 ? 0 : atan2(B, A) * 180 / .pi
-        if h < 0 { h += 360 }
-        return Oklch(l: Float(L), c: Float(c), h: Float(h))
     }
 }
 
@@ -309,7 +233,7 @@ enum OklchFromSrgb {
         pill.isHidden = !showPill
         style.isHidden = !(showPill && styleOpen)
         if let frame, showPill {
-            pill.style.tint = InkUI.colour(frame.ink, dark: isDark)
+            pill.style.tint = frame.ink.map { PadInkColour.nsColor($0, dark: isDark) } ?? Theme.accent
             let box = viewRect(frame.resting)
             let screen = InkBounds(left: 0, top: 0, right: Float(bounds.width), bottom: Float(bounds.height))
             // The room the turn handle needs above the box: its offset, its radius and the gap.
@@ -317,10 +241,11 @@ enum OklchFromSrgb {
             let at = PillPlacement.place(box: box, width: Float(pill.frame.width), height: Float(pill.frame.height), screen: screen, gap: 8, margin: 8, gapAbove: above)
             pill.setFrameOrigin(NSPoint(x: CGFloat(at.x), y: CGFloat(at.y)))
             if styleOpen {
-                let below = pill.frame.maxY + 8
-                let y = below + InkStylePanel.height + 8 <= bounds.height ? below : max(8, pill.frame.minY - 8 - InkStylePanel.height)
-                let x = min(max(8, pill.frame.midX - InkStylePanel.width / 2), max(8, bounds.width - 8 - InkStylePanel.width))
-                style.setFrameOrigin(NSPoint(x: x, y: y))
+                // Clear of both the pill and the box (as on the phone), so the strokes stay in view while the slider previews them.
+                let p = pill.frame
+                let both = InkBounds(left: min(Float(p.minX), box.left), top: min(Float(p.minY), box.top), right: max(Float(p.maxX), box.right), bottom: max(Float(p.maxY), box.bottom))
+                let at = PillPlacement.place(box: both, width: Float(InkStylePanel.width), height: Float(InkStylePanel.height), screen: screen, gap: 8, margin: 8)
+                style.setFrameOrigin(NSPoint(x: CGFloat(at.x), y: CGFloat(at.y)))
             }
         }
         if let at = session.pastePrompt, frame == nil {
@@ -332,6 +257,8 @@ enum OklchFromSrgb {
     }
 
     private var isDark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    /// The Style glyph's tint is the selection's ink as this theme shows it.
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); refresh() }
 
     private func viewRect(_ b: InkBounds) -> InkBounds {
         let a = toView(Pt(b.left, b.top)), c = toView(Pt(b.right, b.bottom))
@@ -370,6 +297,19 @@ enum OklchFromSrgb {
 
     override func draw(_ dirtyRect: NSRect) {
         let ink = Theme.ink
+        // The thickness slider's preview: each changed stroke's line at the width it would get, in its own ink.
+        for preview in session.thicknessPreview.values where preview.points.count > 0 {
+            let path = NSBezierPath()
+            let pts = preview.points.map(toView)
+            path.move(to: pts[0])
+            for p in pts.dropFirst() { path.line(to: p) }
+            if pts.count == 1 { path.line(to: pts[0]) }
+            path.lineWidth = CGFloat(preview.width) * mapping.scale
+            path.lineCapStyle = .round; path.lineJoinStyle = .round
+            let rgba = MeshRenderer.colour(preview.colour, custom: preview.custom, dark: isDark, highlighter: preview.highlighter)
+            NSColor(srgbRed: CGFloat(rgba.x), green: CGFloat(rgba.y), blue: CGFloat(rgba.z), alpha: CGFloat(rgba.w)).setStroke()
+            path.stroke()
+        }
         // The lasso as it is drawn: dashed, in the ink colour.
         if session.lasso.count > 1 {
             let path = NSBezierPath()
@@ -401,7 +341,7 @@ enum OklchFromSrgb {
         roundHandle(at: turn, radius: 5.5, fill: handleFill, line: ink)
         if frame.snapped {
             let tick = NSBezierPath(); tick.move(to: NSPoint(x: turn.x - 9, y: turn.y)); tick.line(to: NSPoint(x: turn.x + 9, y: turn.y))
-            InkUI.accent.setStroke(); tick.lineWidth = 2; tick.stroke()
+            Theme.accent.setStroke(); tick.lineWidth = 2; tick.stroke()
         }
     }
 
