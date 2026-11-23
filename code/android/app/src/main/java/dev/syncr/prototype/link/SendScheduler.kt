@@ -195,7 +195,9 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
                 return outgoing.message(stop.encode())
             }
             lastControl = it.command
-            return outgoing.message(it.command.encode())
+            val c = it.command
+            // A trackpad packet is written here, not by the core: a crossing per packet adds work to a live path.
+            return outgoing.message(if (c is LinkMessage.Pointer) PointerWire.encode(c) else c.encode())
         }
         pump.pump()
         out.pop()?.let { return outgoing.ink(it) }

@@ -208,6 +208,53 @@ class WireTest {
             "pointerstate", "pointer", "stroke_ack", "stroke_rev", "tool", "path", "history")))
     }
 
+    // ---- the phone's own writer for `pointer` (PointerWire) ----
+
+    private fun assertPointerSame(seq: Long, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int, click: Int, se: Boolean, ts: Long?) {
+        val core = LinkMessage.Pointer(seq, dx, dy, sx, sy, buttons, click, se, ts)
+        val mine = PointerWire.encode(core)
+        assertArrayEquals("$core", core.encode(), mine)
+        // The decoder refuses a packet outside the bound (the Mac does too); the bytes still have to match the encoder's.
+        if (listOf(dx, dy, sx, sy).all { Math.abs(it) <= 2048.0 }) assertEquals(core, Messages.parse(mine) as LinkMessage.Pointer)
+    }
+
+    @Test fun pointerWriterMatchesTheCore() {
+        val values = listOf(0.0, -0.0, 1.0, -1.0, 0.5, -1.25, 9.0, 2048.0, -2048.0, 2047.999, 0.1, 0.3, 1.0 / 3, 123.456789, 1e-3, 1e-5, 1.5e-5, 1e-6, 1.5e-7, 1e-10,
+            0.30000001192092896, 0.1f.toDouble(), -7.5f.toDouble(), 100.0, 1234567.0, 1e15, 1e16, 1.5e16, 123456789012345678.0)
+        var seq = 0L
+        for (v in values) for (w in listOf(0.0, v, -v)) {
+            assertPointerSame(++seq, v, w, w, v, 0, 0, false, null)
+        }
+        for (buttons in 0..1) for (click in 0..3) for (se in listOf(false, true)) for (ts in listOf(null, 0L, 123456L, 1_700_000_000_123L)) {
+            assertPointerSame(7, -1.25, 9.0, 0.0, 2.5, buttons, click, se, ts)
+        }
+        for (seq2 in listOf(1L, 9L, 10L, 4294967295L, 4294967296L, Long.MAX_VALUE)) assertPointerSame(seq2, 1.0, 2.0, 3.0, 4.0, 1, 3, true, 99L)
+        val rng = java.util.Random(11)
+        repeat(3000) {
+            val scale = Math.pow(10.0, rng.nextInt(14) - 9.0)
+            fun r() = (rng.nextDouble() * 2 - 1) * scale * 2048
+            assertPointerSame((rng.nextLong() ushr 20) + 1, r(), r(), r(), r(), rng.nextInt(2), rng.nextInt(4), rng.nextBoolean(), if (rng.nextBoolean()) rng.nextLong() ushr 20 else null)
+        }
+    }
+
+    @Test fun pointerWriterMatchesTheSharedVectors() {
+        val pointers = (vectors + v1Vectors()).filter { (it["json"] as? Map<*, *>)?.get("t") == "pointer" }
+        assertTrue(pointers.size >= 5)
+        for (v in pointers) {
+            val json = v["json"] as Map<*, *>
+            fun d(k: String) = (json[k] as Number).toDouble()
+            val mine = PointerWire.encode((json["seq"] as Number).toLong(), d("dx"), d("dy"), d("sx"), d("sy"), (json["buttons"] as Number).toLong(),
+                (json["click"] as Number).toLong(), json["se"] == true, (json["ts"] as? Number)?.toLong())
+            val framed = hex(v["framed_hex"] as String)
+            assertArrayEquals(v["name"] as String, framed.copyOfRange(4, framed.size), mine)
+        }
+    }
+
+    @Test fun pointerWriterRefusesANumberThatIsNotFinite() {
+        try { PointerWire.encode(1, Double.NaN, 0.0, 0.0, 0.0, 0, 0, false, null); fail() } catch (_: IllegalArgumentException) { }
+        try { PointerWire.encode(1, 0.0, Double.POSITIVE_INFINITY, 0.0, 0.0, 0, 0, false, null); fail() } catch (_: IllegalArgumentException) { }
+    }
+
     // ---- bad input: one case per rule (vectors-bad.json) ----
 
     private fun hasKey(value: Any?, key: String): Boolean = when (value) {

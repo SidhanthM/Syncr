@@ -12,5 +12,6 @@ data class PointerStatus(val version: Int = 0, val ready: Boolean = false, val m
  */
 data class PointerInput(val dx: Double = 0.0, val dy: Double = 0.0, val sx: Double = 0.0, val sy: Double = 0.0,
     val buttons: Int = 0, val click: Int = 0, val scrollEnd: Boolean = false) {
-    fun valid() = listOf(dx, dy, sx, sy).all { it.isFinite() && kotlin.math.abs(it) <= POINTER_BOUND } && buttons in 0..1 && click in 0..3
+    fun valid() = inBound(dx) && inBound(dy) && inBound(sx) && inBound(sy) && buttons in 0..1 && click in 0..3
+    private fun inBound(v: Double) = v.isFinite() && kotlin.math.abs(v) <= POINTER_BOUND
 }
