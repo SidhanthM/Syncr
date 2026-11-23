@@ -102,6 +102,15 @@ pub fn encode_stroke_commit(commit: StrokeCommit) -> CoreResult<Vec<Vec<u8>>> {
 }
 
 pub(crate) fn encode_chunks(commit: &StrokeCommit) -> CoreResult<Vec<Vec<u8>>> {
+    chunks(commit, false)
+}
+
+/// [`encode_chunks`] with each frame's 4-byte stream length (big-endian) already in front, as the phone's socket takes it.
+pub(crate) fn encode_chunks_framed(commit: &StrokeCommit) -> CoreResult<Vec<Vec<u8>>> {
+    chunks(commit, true)
+}
+
+fn chunks(commit: &StrokeCommit, framed: bool) -> CoreResult<Vec<Vec<u8>>> {
     let note = id_bytes(&commit.note_id)?;
     let sheet = id_bytes(&commit.sheet_id)?;
     let stroke = id_bytes(&commit.stroke_id)?;
@@ -117,7 +126,10 @@ pub(crate) fn encode_chunks(commit: &StrokeCommit) -> CoreResult<Vec<Vec<u8>>> {
     let count = payload.len().div_ceil(CHUNK_DATA);
     let mut frames = Vec::with_capacity(count);
     for (index, data) in payload.chunks(CHUNK_DATA).enumerate() {
-        let mut f = Vec::with_capacity(HEADER + data.len());
+        let mut f = Vec::with_capacity(4 + HEADER + data.len());
+        if framed {
+            f.extend_from_slice(&((HEADER + data.len()) as u32).to_be_bytes());
+        }
         f.extend_from_slice(&[KIND_CHUNK, VERSION, MSG_STROKE_CHUNK, 0]);
         f.extend_from_slice(&stroke);
         f.extend_from_slice(&(payload.len() as u32).to_le_bytes());
@@ -218,35 +230,25 @@ fn parse_payload(stroke_id: Id, payload: &[u8]) -> CoreResult<StrokeCommit> {
     })
 }
 
-/// Reassembles chunk frames into whole strokes. Yields a stroke only when every chunk has
-/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 20 MiB.
-#[derive(uniffi::Object)]
-pub struct StrokeReassembler {
-    current: Mutex<Option<Transfer>>,
+/// The reassembler's state: one transfer at a time. Shared by [`StrokeReassembler`] and the Mac's live ink object.
+#[derive(Default)]
+pub(crate) struct Reassembly {
+    current: Option<Transfer>,
 }
 
-#[uniffi::export]
-impl StrokeReassembler {
-    #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::new(StrokeReassembler {
-            current: Mutex::new(None),
-        })
-    }
-
-    /// `Ok(Some(stroke))` when this chunk completed a verified stroke, `Ok(None)` while more
-    /// are needed. A chunk of another stroke while one is in progress gives a retryable
-    /// `ResourceLimit`. A failed integrity check discards the transfer (`InvalidInput`).
-    pub fn accept(&self, frame: Vec<u8>, now_ms: u64) -> CoreResult<Option<StrokeCommit>> {
-        let chunk = decode_chunk(&frame)?;
-        let mut guard = self.current.lock().unwrap_or_else(|e| e.into_inner());
-        if guard
+impl Reassembly {
+    /// `Ok(Some(stroke))` when this chunk completed a verified stroke, `Ok(None)` while more are needed. A chunk of another
+    /// stroke while one is in progress gives a retryable `ResourceLimit`. A failed integrity check discards the transfer.
+    pub(crate) fn accept(&mut self, frame: &[u8], now_ms: u64) -> CoreResult<Option<StrokeCommit>> {
+        let chunk = decode_chunk(frame)?;
+        if self
+            .current
             .as_ref()
             .is_some_and(|t| now_ms.saturating_sub(t.last_ms) >= REASSEMBLY_IDLE_MS)
         {
-            *guard = None;
+            self.current = None;
         }
-        match guard.as_ref() {
+        match self.current.as_ref() {
             Some(t) if t.stroke_id != chunk.stroke_id => {
                 return Err(limit_retryable("Another stroke transfer is in progress"));
             }
@@ -262,7 +264,7 @@ impl StrokeReassembler {
                 if chunk.payload_len > MAX_REASSEMBLY_BYTES {
                     return Err(limit_retryable("Reassembly exceeds 20 MiB"));
                 }
-                *guard = Some(Transfer {
+                self.current = Some(Transfer {
                     stroke_id: chunk.stroke_id.clone(),
                     crc: chunk.crc,
                     count: chunk.count,
@@ -273,7 +275,7 @@ impl StrokeReassembler {
                 });
             }
         }
-        let t = guard.as_mut().expect("transfer present");
+        let t = self.current.as_mut().expect("transfer present");
         t.last_ms = now_ms;
         if !t.seen[chunk.index] {
             let start = chunk.index * CHUNK_DATA;
@@ -284,22 +286,56 @@ impl StrokeReassembler {
         if t.received < t.count {
             return Ok(None);
         }
-        let done = guard.take().expect("transfer present");
+        let done = self.current.take().expect("transfer present");
         if crc32(&done.buf) != done.crc {
             return Err(invalid("Stroke integrity check failed"));
         }
         parse_payload(done.stroke_id, &done.buf).map(Some)
     }
 
+    pub(crate) fn reset(&mut self) {
+        self.current = None;
+    }
+
+    pub(crate) fn in_progress(&self) -> bool {
+        self.current.is_some()
+    }
+}
+
+/// The stroke ID in a chunk frame's header, without reading the rest; None when the frame is not a chunk or is too short.
+pub(crate) fn chunk_stroke_id(frame: &[u8]) -> Option<Id> {
+    (frame.len() >= 20 && frame[0] == KIND_CHUNK).then(|| bytes_id(&frame[4..20]))
+}
+
+/// Reassembles chunk frames into whole strokes. Yields a stroke only when every chunk has
+/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 20 MiB.
+#[derive(uniffi::Object)]
+pub struct StrokeReassembler {
+    current: Mutex<Reassembly>,
+}
+
+#[uniffi::export]
+impl StrokeReassembler {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(StrokeReassembler {
+            current: Mutex::new(Reassembly::default()),
+        })
+    }
+
+    /// `Ok(Some(stroke))` when this chunk completed a verified stroke, `Ok(None)` while more
+    /// are needed. A chunk of another stroke while one is in progress gives a retryable
+    /// `ResourceLimit`. A failed integrity check discards the transfer (`InvalidInput`).
+    pub fn accept(&self, frame: Vec<u8>, now_ms: u64) -> CoreResult<Option<StrokeCommit>> {
+        self.current.lock().unwrap_or_else(|e| e.into_inner()).accept(&frame, now_ms)
+    }
+
     /// Abandons any transfer in progress (disconnect).
     pub fn reset(&self) {
-        *self.current.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.current.lock().unwrap_or_else(|e| e.into_inner()).reset();
     }
 
     pub fn in_progress(&self) -> bool {
-        self.current
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .is_some()
+        self.current.lock().unwrap_or_else(|e| e.into_inner()).in_progress()
     }
 }

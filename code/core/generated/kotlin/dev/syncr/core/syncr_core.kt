@@ -753,6 +753,66 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_strokereassembler_reset(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_accept_datagram(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_accept_stream(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_commit(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_datagram_frames(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_epoch(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_reset(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_tick(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_begin(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_cancel(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_commit(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_end(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_hover(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_pop(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_reset(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_samples(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_second_path(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_welcomed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_brush(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_collect(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_count(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_epoch(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_finish(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_note_id(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_revision(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_sheet_id(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_space(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkstroke_stroke_id(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_note_agent_author_id(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_agent_snapshot(
@@ -867,6 +927,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_strokereassembler_new(
     ): Int
+    external fun uniffi_syncr_core_checksum_constructor_inkin_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_inkout_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_inkstroke_new(
+    ): Int
     external fun uniffi_syncr_core_checksum_constructor_strokeoutbox_open(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_previewreceiver_new(
@@ -905,6 +971,84 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_syncr_core_fn_method_strokereassembler_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_clone_inkin(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_inkin(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_inkin_new(`epoch`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkin_accept_datagram(`ptr`: Long,`datagram`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkin_accept_stream(`ptr`: Long,`frame`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkin_commit(`ptr`: Long,`strokeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkin_datagram_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkin_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_method_inkin_reset(`ptr`: Long,`epoch`: Int,`key`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkin_tick(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_clone_inkout(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_inkout(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_inkout_new(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkout_begin(`ptr`: Long,`stroke`: Long,`sequence`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_inkout_cancel(`ptr`: Long,`stroke`: Long,`sequence`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_inkout_commit(`ptr`: Long,`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkout_dropped_preview_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkout_end(`ptr`: Long,`stroke`: Long,`sequence`: Int,`total`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_inkout_hover(`ptr`: Long,`epoch`: Int,`noteId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,`sequence`: Int,`x`: Float,`y`: Float,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_inkout_pop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkout_queued_durable_bytes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkout_queued_preview_bytes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkout_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkout_samples(`ptr`: Long,`stroke`: Long,`batch`: RustBuffer.ByValue,`sequence`: Int,`sentMs`: Long,`preview`: Byte,`collect`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_inkout_second_path(`ptr`: Long,`key`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkout_welcomed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_clone_inkstroke(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_inkstroke(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_inkstroke_new(`noteId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,`strokeId`: RustBuffer.ByValue,`brush`: RustBuffer.ByValue,`space`: RustBuffer.ByValue,`revision`: Int,`epoch`: Int,`hasTilt`: Byte,`hasOrientation`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inkstroke_brush(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkstroke_collect(`ptr`: Long,`batch`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_inkstroke_count(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_method_inkstroke_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_method_inkstroke_finish(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkstroke_note_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkstroke_revision(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_method_inkstroke_sheet_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkstroke_space(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkstroke_stroke_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_clone_note(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_free_note(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1351,6 +1495,96 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_strokereassembler_reset() and 0xFFFF) != 39683) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_datagram() and 0xFFFF) != 46703) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_stream() and 0xFFFF) != 5148) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_commit() and 0xFFFF) != 43244) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_datagram_frames() and 0xFFFF) != 16943) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_epoch() and 0xFFFF) != 14520) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 38038) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 40571) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_begin() and 0xFFFF) != 16676) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_cancel() and 0xFFFF) != 23735) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_commit() and 0xFFFF) != 52548) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() and 0xFFFF) != 478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_end() and 0xFFFF) != 57047) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_hover() and 0xFFFF) != 23719) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_pop() and 0xFFFF) != 45823) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() and 0xFFFF) != 40169) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() and 0xFFFF) != 12987) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_reset() and 0xFFFF) != 45847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_samples() and 0xFFFF) != 59191) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_second_path() and 0xFFFF) != 17426) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_welcomed() and 0xFFFF) != 49852) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_brush() and 0xFFFF) != 19442) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_collect() and 0xFFFF) != 40586) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_count() and 0xFFFF) != 49377) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_epoch() and 0xFFFF) != 41702) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_finish() and 0xFFFF) != 42450) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_note_id() and 0xFFFF) != 43182) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_revision() and 0xFFFF) != 28366) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_sheet_id() and 0xFFFF) != 4865) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_space() and 0xFFFF) != 48788) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 22771) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_note_agent_author_id() and 0xFFFF) != 46781) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1520,6 +1754,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_strokereassembler_new() and 0xFFFF) != 56924) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkin_new() and 0xFFFF) != 60517) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkout_new() and 0xFFFF) != 58897) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 36799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_strokeoutbox_open() and 0xFFFF) != 15931) {
@@ -1949,6 +2192,1404 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
     override fun write(value: ByteArray, buf: ByteBuffer) {
         buf.putInt(value.size)
         buf.put(value)
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
+ * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+ * paths.
+ */
+public interface InkInInterface {
+    
+    /**
+     * One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
+     */
+    fun `acceptDatagram`(`datagram`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent>
+    
+    /**
+     * One message read from the connection (preview frame or durable chunk, kind byte first).
+     */
+    fun `acceptStream`(`frame`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent>
+    
+    /**
+     * The durable stroke exists: drop its preview (if any) and ignore its late frames.
+     */
+    fun `commit`(`strokeId`: kotlin.String): List<InkEvent>
+    
+    /**
+     * Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
+     */
+    fun `datagramFrames`(): kotlin.ULong
+    
+    fun `epoch`(): kotlin.UInt
+    
+    /**
+     * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
+     * abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+     */
+    fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong): List<InkEvent>
+    
+    /**
+     * Expires live previews with no frame for 5 s, and ended previews 10 s after End.
+     */
+    fun `tick`(`nowMs`: kotlin.ULong): List<InkEvent>
+    
+    companion object
+}
+
+/**
+ * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
+ * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+ * paths.
+ */
+open class InkIn: Disposable, AutoCloseable, InkInInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`epoch`: kotlin.UInt) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_inkin_new(
+    
+        
+        FfiConverterUInt.lower(`epoch`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_inkin(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_inkin(handle, status)
+        }
+    }
+
+    
+    /**
+     * One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
+     */override fun `acceptDatagram`(`datagram`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent> {
+            return FfiConverterSequenceTypeInkEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_accept_datagram(
+        it,
+        
+        FfiConverterByteArray.lower(`datagram`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One message read from the connection (preview frame or durable chunk, kind byte first).
+     */override fun `acceptStream`(`frame`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent> {
+            return FfiConverterSequenceTypeInkEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_accept_stream(
+        it,
+        
+        FfiConverterByteArray.lower(`frame`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The durable stroke exists: drop its preview (if any) and ignore its late frames.
+     */override fun `commit`(`strokeId`: kotlin.String): List<InkEvent> {
+            return FfiConverterSequenceTypeInkEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_commit(
+        it,
+        
+        FfiConverterString.lower(`strokeId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
+     */override fun `datagramFrames`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_datagram_frames(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `epoch`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_epoch(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
+     * abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+     */override fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong): List<InkEvent> {
+            return FfiConverterSequenceTypeInkEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_reset(
+        it,
+        
+        FfiConverterUInt.lower(`epoch`),
+        FfiConverterULong.lower(`key`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Expires live previews with no frame for 5 s, and ended previews 10 s after End.
+     */override fun `tick`(`nowMs`: kotlin.ULong): List<InkEvent> {
+            return FfiConverterSequenceTypeInkEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_tick(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkIn: FfiConverter<InkIn, Long> {
+    override fun lower(value: InkIn): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): InkIn {
+        return InkIn(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): InkIn {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: InkIn) = 8UL
+
+    override fun write(value: InkIn, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
+ * frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
+ * preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+ */
+public interface InkOutInterface {
+    
+    /**
+     * Queues the stroke's Begin frame. False when it was refused (an ID that is not one).
+     */
+    fun `begin`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean
+    
+    /**
+     * Queues the stroke's Cancel frame: the Mac drops its preview.
+     */
+    fun `cancel`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean
+    
+    /**
+     * Queues every chunk of a durable stroke, in order. Never dropped or merged. If the durable backlog would exceed its
+     * bound, nothing is queued and the error is retryable.
+     */
+    fun `commit`(`commit`: StrokeCommit)
+    
+    /**
+     * Preview frames discarded under pressure since creation (merged frames are not drops).
+     */
+    fun `droppedPreviewFrames`(): kotlin.ULong
+    
+    /**
+     * Queues the stroke's End frame: `total` samples were drawn.
+     */
+    fun `end`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `total`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean
+    
+    /**
+     * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
+     */
+    fun `hover`(`epoch`: kotlin.UInt, `noteId`: kotlin.String, `sheetId`: kotlin.String, `sequence`: kotlin.UInt, `x`: kotlin.Float, `y`: kotlin.Float, `sentMs`: kotlin.ULong): kotlin.Boolean
+    
+    /**
+     * The next thing to send: preview first, then durable chunks; None when nothing is queued.
+     */
+    fun `pop`(): InkSend?
+    
+    fun `queuedDurableBytes`(): kotlin.ULong
+    
+    fun `queuedPreviewBytes`(): kotlin.ULong
+    
+    /**
+     * The connection ended: everything queued goes (a kept stroke is sent again at the next welcome), the numbering and the
+     * second path with it.
+     */
+    fun `reset`()
+    
+    /**
+     * One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
+     * the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
+     * the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+     */
+    fun `samples`(`stroke`: InkStroke, `batch`: kotlin.ByteArray, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong, `preview`: kotlin.Boolean, `collect`: kotlin.Boolean): kotlin.Boolean
+    
+    /**
+     * The Mac takes preview frames as datagrams too, each starting with `key`.
+     */
+    fun `secondPath`(`key`: kotlin.ULong)
+    
+    /**
+     * The connection reached `welcome`: preview frames handed out from now on are numbered from zero, as the Mac counts them.
+     */
+    fun `welcomed`()
+    
+    companion object
+}
+
+/**
+ * The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
+ * frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
+ * preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+ */
+open class InkOut: Disposable, AutoCloseable, InkOutInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_inkout_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_inkout(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_inkout(handle, status)
+        }
+    }
+
+    
+    /**
+     * Queues the stroke's Begin frame. False when it was refused (an ID that is not one).
+     */override fun `begin`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_begin(
+        it,
+        
+        FfiConverterTypeInkStroke.lower(`stroke`),
+        FfiConverterUInt.lower(`sequence`),
+        FfiConverterULong.lower(`sentMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Queues the stroke's Cancel frame: the Mac drops its preview.
+     */override fun `cancel`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_cancel(
+        it,
+        
+        FfiConverterTypeInkStroke.lower(`stroke`),
+        FfiConverterUInt.lower(`sequence`),
+        FfiConverterULong.lower(`sentMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Queues every chunk of a durable stroke, in order. Never dropped or merged. If the durable backlog would exceed its
+     * bound, nothing is queued and the error is retryable.
+     */
+    @Throws(CoreException::class)override fun `commit`(`commit`: StrokeCommit)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_commit(
+        it,
+        
+        FfiConverterTypeStrokeCommit.lower(`commit`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Preview frames discarded under pressure since creation (merged frames are not drops).
+     */override fun `droppedPreviewFrames`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_dropped_preview_frames(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Queues the stroke's End frame: `total` samples were drawn.
+     */override fun `end`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `total`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_end(
+        it,
+        
+        FfiConverterTypeInkStroke.lower(`stroke`),
+        FfiConverterUInt.lower(`sequence`),
+        FfiConverterUInt.lower(`total`),
+        FfiConverterULong.lower(`sentMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
+     */override fun `hover`(`epoch`: kotlin.UInt, `noteId`: kotlin.String, `sheetId`: kotlin.String, `sequence`: kotlin.UInt, `x`: kotlin.Float, `y`: kotlin.Float, `sentMs`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_hover(
+        it,
+        
+        FfiConverterUInt.lower(`epoch`),
+        FfiConverterString.lower(`noteId`),
+        FfiConverterString.lower(`sheetId`),
+        FfiConverterUInt.lower(`sequence`),
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterULong.lower(`sentMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The next thing to send: preview first, then durable chunks; None when nothing is queued.
+     */override fun `pop`(): InkSend? {
+            return FfiConverterOptionalTypeInkSend.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_pop(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `queuedDurableBytes`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_queued_durable_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `queuedPreviewBytes`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_queued_preview_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The connection ended: everything queued goes (a kept stroke is sent again at the next welcome), the numbering and the
+     * second path with it.
+     */override fun `reset`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_reset(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
+     * the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
+     * the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+     */override fun `samples`(`stroke`: InkStroke, `batch`: kotlin.ByteArray, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong, `preview`: kotlin.Boolean, `collect`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_samples(
+        it,
+        
+        FfiConverterTypeInkStroke.lower(`stroke`),
+        FfiConverterByteArray.lower(`batch`),
+        FfiConverterUInt.lower(`sequence`),
+        FfiConverterULong.lower(`sentMs`),
+        FfiConverterBoolean.lower(`preview`),
+        FfiConverterBoolean.lower(`collect`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The Mac takes preview frames as datagrams too, each starting with `key`.
+     */override fun `secondPath`(`key`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_second_path(
+        it,
+        
+        FfiConverterULong.lower(`key`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The connection reached `welcome`: preview frames handed out from now on are numbered from zero, as the Mac counts them.
+     */override fun `welcomed`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_welcomed(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkOut: FfiConverter<InkOut, Long> {
+    override fun lower(value: InkOut): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): InkOut {
+        return InkOut(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): InkOut {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: InkOut) = 8UL
+
+    override fun write(value: InkOut, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * One pen stroke on the phone: what every frame of it says (given once), and, for a stroke that will be committed, its
+ * samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
+ */
+public interface InkStrokeInterface {
+    
+    fun `brush`(): Brush
+    
+    /**
+     * Adds a packed batch to what will be committed. Values are kept as they are (the commit repairs them). False when the
+     * batch does not follow on from the last one or does not read: the stroke is then marked not whole.
+     */
+    fun `collect`(`batch`: kotlin.ByteArray): kotlin.Boolean
+    
+    /**
+     * Samples collected so far.
+     */
+    fun `count`(): kotlin.UInt
+    
+    fun `epoch`(): kotlin.UInt
+    
+    /**
+     * Pen-up: the stroke as a commit, from everything collected (which is handed over: a second call finds nothing). An
+     * error for a stroke that is not whole or too large to store.
+     */
+    fun `finish`(): StrokeFinish
+    
+    fun `noteId`(): kotlin.String
+    
+    fun `revision`(): kotlin.UInt
+    
+    fun `sheetId`(): kotlin.String
+    
+    fun `space`(): CoordinateSpace
+    
+    fun `strokeId`(): kotlin.String
+    
+    companion object
+}
+
+/**
+ * One pen stroke on the phone: what every frame of it says (given once), and, for a stroke that will be committed, its
+ * samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
+ */
+open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`noteId`: kotlin.String, `sheetId`: kotlin.String, `strokeId`: kotlin.String, `brush`: Brush, `space`: CoordinateSpace, `revision`: kotlin.UInt, `epoch`: kotlin.UInt, `hasTilt`: kotlin.Boolean, `hasOrientation`: kotlin.Boolean) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_inkstroke_new(
+    
+        
+        FfiConverterString.lower(`noteId`),
+        FfiConverterString.lower(`sheetId`),
+        FfiConverterString.lower(`strokeId`),
+        FfiConverterTypeBrush.lower(`brush`),
+        FfiConverterTypeCoordinateSpace.lower(`space`),
+        FfiConverterUInt.lower(`revision`),
+        FfiConverterUInt.lower(`epoch`),
+        FfiConverterBoolean.lower(`hasTilt`),
+        FfiConverterBoolean.lower(`hasOrientation`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_inkstroke(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_inkstroke(handle, status)
+        }
+    }
+
+    override fun `brush`(): Brush {
+            return FfiConverterTypeBrush.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_brush(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Adds a packed batch to what will be committed. Values are kept as they are (the commit repairs them). False when the
+     * batch does not follow on from the last one or does not read: the stroke is then marked not whole.
+     */override fun `collect`(`batch`: kotlin.ByteArray): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_collect(
+        it,
+        
+        FfiConverterByteArray.lower(`batch`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Samples collected so far.
+     */override fun `count`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_count(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `epoch`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_epoch(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Pen-up: the stroke as a commit, from everything collected (which is handed over: a second call finds nothing). An
+     * error for a stroke that is not whole or too large to store.
+     */
+    @Throws(CoreException::class)override fun `finish`(): StrokeFinish {
+            return FfiConverterTypeStrokeFinish.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_finish(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `noteId`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_note_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `revision`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_revision(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `sheetId`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_sheet_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `space`(): CoordinateSpace {
+            return FfiConverterTypeCoordinateSpace.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_space(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `strokeId`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_stroke_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkStroke: FfiConverter<InkStroke, Long> {
+    override fun lower(value: InkStroke): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): InkStroke {
+        return InkStroke(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): InkStroke {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: InkStroke) = 8UL
+
+    override fun write(value: InkStroke, buf: ByteBuffer) {
+        buf.putLong(lower(value))
     }
 }
 
@@ -6097,6 +7738,64 @@ public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkVie
 
 
 /**
+ * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
+ * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
+ * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
+ */
+data class InkSend (
+    var `bytes`: kotlin.ByteArray
+    , 
+    var `streamLen`: kotlin.UInt
+    , 
+    var `datagramLen`: kotlin.UInt
+    , 
+    var `body`: kotlin.UByte
+    , 
+    var `queuedPreview`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
+    override fun read(buf: ByteBuffer): InkSend {
+        return InkSend(
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkSend) = (
+            FfiConverterByteArray.allocationSize(value.`bytes`) +
+            FfiConverterUInt.allocationSize(value.`streamLen`) +
+            FfiConverterUInt.allocationSize(value.`datagramLen`) +
+            FfiConverterUByte.allocationSize(value.`body`) +
+            FfiConverterULong.allocationSize(value.`queuedPreview`)
+    )
+
+    override fun write(value: InkSend, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`bytes`, buf)
+            FfiConverterUInt.write(value.`streamLen`, buf)
+            FfiConverterUInt.write(value.`datagramLen`, buf)
+            FfiConverterUByte.write(value.`body`, buf)
+            FfiConverterULong.write(value.`queuedPreview`, buf)
+    }
+}
+
+
+
+/**
  * A finished stroke and what the Mac needs to place it.
  */
 data class KeptStroke (
@@ -8330,6 +10029,53 @@ public object FfiConverterTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit>
             FfiConverterTypeBrush.write(value.`brush`, buf)
             FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
             FfiConverterByteArray.write(value.`samples`, buf)
+    }
+}
+
+
+
+/**
+ * What pen-up gives: the commit, or none when no sample could be used; `kept` of `total` samples are in it (fewer when
+ * some had values the sample format refuses: those are dropped, the rest clamped into range).
+ */
+data class StrokeFinish (
+    var `commit`: StrokeCommit?
+    , 
+    var `kept`: kotlin.UInt
+    , 
+    var `total`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokeFinish: FfiConverterRustBuffer<StrokeFinish> {
+    override fun read(buf: ByteBuffer): StrokeFinish {
+        return StrokeFinish(
+            FfiConverterOptionalTypeStrokeCommit.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StrokeFinish) = (
+            FfiConverterOptionalTypeStrokeCommit.allocationSize(value.`commit`) +
+            FfiConverterUInt.allocationSize(value.`kept`) +
+            FfiConverterUInt.allocationSize(value.`total`)
+    )
+
+    override fun write(value: StrokeFinish, buf: ByteBuffer) {
+            FfiConverterOptionalTypeStrokeCommit.write(value.`commit`, buf)
+            FfiConverterUInt.write(value.`kept`, buf)
+            FfiConverterUInt.write(value.`total`, buf)
     }
 }
 
@@ -11490,6 +13236,295 @@ public object FfiConverterTypeInkColour: FfiConverterRustBuffer<InkColour> {
 
     override fun write(value: InkColour, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class InkEvent {
+    
+    data class StrokeStarted(
+        val `strokeId`: kotlin.String, 
+        val `noteId`: kotlin.String, 
+        val `sheetId`: kotlin.String, 
+        val `brush`: dev.syncr.core.Brush, 
+        val `viewportRevision`: kotlin.UInt, 
+        val `space`: dev.syncr.core.CoordinateSpace) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
+     */
+    data class SamplesAppended(
+        val `strokeId`: kotlin.String, 
+        val `firstIndex`: kotlin.UInt, 
+        val `channels`: dev.syncr.core.SampleChannels, 
+        val `sentMs`: kotlin.ULong) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class StrokeEnded(
+        val `strokeId`: kotlin.String, 
+        val `totalSamples`: kotlin.UInt) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Remove this stroke's preview and never invent its geometry. Once per stroke.
+     */
+    data class Dropped(
+        val `strokeId`: kotlin.String, 
+        val `reason`: dev.syncr.core.PreviewDropReason) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class HoverMoved(
+        val `noteId`: kotlin.String, 
+        val `sheetId`: kotlin.String, 
+        val `x`: kotlin.Float, 
+        val `y`: kotlin.Float, 
+        val `sentMs`: kotlin.ULong) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A durable stroke arrived whole and verified.
+     */
+    data class CommitReady(
+        val `commit`: dev.syncr.core.StrokeCommit) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A chunk of this stroke was refused because another stroke's transfer is open (or it would not fit): the phone is to
+     * send it again later.
+     */
+    data class CommitRefused(
+        val `strokeId`: kotlin.String) : InkEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A frame or chunk that does not read; nothing changed.
+     */
+    object Malformed : InkEvent()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
+    override fun read(buf: ByteBuffer): InkEvent {
+        return when(buf.getInt()) {
+            1 -> InkEvent.StrokeStarted(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterTypeBrush.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterTypeCoordinateSpace.read(buf),
+                )
+            2 -> InkEvent.SamplesAppended(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterTypeSampleChannels.read(buf),
+                FfiConverterULong.read(buf),
+                )
+            3 -> InkEvent.StrokeEnded(
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                )
+            4 -> InkEvent.Dropped(
+                FfiConverterString.read(buf),
+                FfiConverterTypePreviewDropReason.read(buf),
+                )
+            5 -> InkEvent.HoverMoved(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterULong.read(buf),
+                )
+            6 -> InkEvent.CommitReady(
+                FfiConverterTypeStrokeCommit.read(buf),
+                )
+            7 -> InkEvent.CommitRefused(
+                FfiConverterString.read(buf),
+                )
+            8 -> InkEvent.Malformed
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: InkEvent): ULong = when(value) {
+        is InkEvent.StrokeStarted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterString.allocationSize(value.`noteId`)
+                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeBrush.allocationSize(value.`brush`)
+                + FfiConverterUInt.allocationSize(value.`viewportRevision`)
+                + FfiConverterTypeCoordinateSpace.allocationSize(value.`space`)
+            )
+        }
+        is InkEvent.SamplesAppended -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterUInt.allocationSize(value.`firstIndex`)
+                + FfiConverterTypeSampleChannels.allocationSize(value.`channels`)
+                + FfiConverterULong.allocationSize(value.`sentMs`)
+            )
+        }
+        is InkEvent.StrokeEnded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterUInt.allocationSize(value.`totalSamples`)
+            )
+        }
+        is InkEvent.Dropped -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterTypePreviewDropReason.allocationSize(value.`reason`)
+            )
+        }
+        is InkEvent.HoverMoved -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`noteId`)
+                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterFloat.allocationSize(value.`x`)
+                + FfiConverterFloat.allocationSize(value.`y`)
+                + FfiConverterULong.allocationSize(value.`sentMs`)
+            )
+        }
+        is InkEvent.CommitReady -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeStrokeCommit.allocationSize(value.`commit`)
+            )
+        }
+        is InkEvent.CommitRefused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`strokeId`)
+            )
+        }
+        is InkEvent.Malformed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: InkEvent, buf: ByteBuffer) {
+        when(value) {
+            is InkEvent.StrokeStarted -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterString.write(value.`noteId`, buf)
+                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeBrush.write(value.`brush`, buf)
+                FfiConverterUInt.write(value.`viewportRevision`, buf)
+                FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
+                Unit
+            }
+            is InkEvent.SamplesAppended -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterUInt.write(value.`firstIndex`, buf)
+                FfiConverterTypeSampleChannels.write(value.`channels`, buf)
+                FfiConverterULong.write(value.`sentMs`, buf)
+                Unit
+            }
+            is InkEvent.StrokeEnded -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterUInt.write(value.`totalSamples`, buf)
+                Unit
+            }
+            is InkEvent.Dropped -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterTypePreviewDropReason.write(value.`reason`, buf)
+                Unit
+            }
+            is InkEvent.HoverMoved -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`noteId`, buf)
+                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterFloat.write(value.`x`, buf)
+                FfiConverterFloat.write(value.`y`, buf)
+                FfiConverterULong.write(value.`sentMs`, buf)
+                Unit
+            }
+            is InkEvent.CommitReady -> {
+                buf.putInt(6)
+                FfiConverterTypeStrokeCommit.write(value.`commit`, buf)
+                Unit
+            }
+            is InkEvent.CommitRefused -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`strokeId`, buf)
+                Unit
+            }
+            is InkEvent.Malformed -> {
+                buf.putInt(8)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -14732,6 +16767,38 @@ public object FfiConverterOptionalTypeCompanionSettingsView: FfiConverterRustBuf
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeInkSend: FfiConverterRustBuffer<InkSend?> {
+    override fun read(buf: ByteBuffer): InkSend? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeInkSend.read(buf)
+    }
+
+    override fun allocationSize(value: InkSend?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeInkSend.allocationSize(value)
+        }
+    }
+
+    override fun write(value: InkSend?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeInkSend.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeOklch: FfiConverterRustBuffer<Oklch?> {
     override fun read(buf: ByteBuffer): Oklch? {
         if (buf.get().toInt() == 0) {
@@ -16330,6 +18397,34 @@ public object FfiConverterSequenceTypeImageMutation: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeImageMutation.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkEvent: FfiConverterRustBuffer<List<InkEvent>> {
+    override fun read(buf: ByteBuffer): List<InkEvent> {
+        val len = buf.getInt()
+        return List<InkEvent>(len) {
+            FfiConverterTypeInkEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkEvent.write(it, buf)
         }
     }
 }

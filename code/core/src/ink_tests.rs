@@ -1,0 +1,950 @@
+//! Live ink seam (deepen-link I.4): the phone's `InkOut`/`InkStroke` and the Mac's `InkIn`, against today's frame codec and
+//! the shared datagram and race vectors.
+use crate::{
+    ink_in::parse_datagram,
+    ink_out::write_datagram,
+    preview::{MAX_FRAME_BYTES, MAX_QUEUED_PREVIEW_BYTES},
+    *,
+};
+use std::{path::Path, sync::Arc};
+
+const NOTE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const SHEET: &str = "01BX5ZZKBKACTAV9WEVGEMMVRY";
+const S1: &str = "01H8XGJWBWBAQ4Z4V9FQ8Q0K3D";
+
+fn stroke(n: u32) -> Id {
+    ulid::Ulid::from_parts(1_700_000_000_000, u128::from(n)).to_string()
+}
+fn brush() -> Brush {
+    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Blue)
+}
+/// `n` samples starting at logical index `start`; time advances 2 ms per sample.
+fn chans(start: u32, n: u32, extra: bool) -> SampleChannels {
+    let idx = |i: u32| (start + i) as f32;
+    SampleChannels {
+        x: (0..n).map(|i| idx(i) * 0.5).collect(),
+        y: (0..n).map(|i| idx(i) * -0.25 + 3.0).collect(),
+        pressure: (0..n).map(|i| ((start + i) % 100) as f32 / 100.0).collect(),
+        elapsed_ms: (0..n).map(|i| (start + i) * 2).collect(),
+        tilt: extra.then(|| (0..n).map(|i| (i % 10) as f32 * 0.1).collect()),
+        orientation: extra.then(|| (0..n).map(|i| (i % 10) as f32 * 0.2 - 1.0).collect()),
+    }
+}
+
+/// A batch in the Samples body's layout, as the phone packs it from a pen ring slot.
+fn pack(first: u32, c: &SampleChannels) -> Vec<u8> {
+    let n = c.x.len();
+    let mut out = Vec::new();
+    out.extend_from_slice(&first.to_le_bytes());
+    out.extend_from_slice(&(n as u16).to_le_bytes());
+    out.push(u8::from(c.tilt.is_some()) | (u8::from(c.orientation.is_some()) << 1));
+    for ch in [&c.x, &c.y, &c.pressure] {
+        ch.iter()
+            .for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
+    }
+    c.elapsed_ms
+        .iter()
+        .for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
+    for ch in [c.tilt.as_ref(), c.orientation.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        ch.iter()
+            .for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
+    }
+    out
+}
+
+fn ink(id: &Id, extra: bool) -> Arc<InkStroke> {
+    InkStroke::new(
+        NOTE.into(),
+        SHEET.into(),
+        id.clone(),
+        brush(),
+        CoordinateSpace::Canvas,
+        3,
+        7,
+        extra,
+        extra,
+    )
+}
+
+fn frame(stroke_id: Option<Id>, seq: u32, body: PreviewBody) -> PreviewFrame {
+    PreviewFrame {
+        epoch: 7,
+        note_id: NOTE.into(),
+        sheet_id: SHEET.into(),
+        stroke_id,
+        sequence: seq,
+        sent_ms: 1000 + u64::from(seq),
+        body,
+    }
+}
+fn hover(seq: u32, x: f32) -> PreviewFrame {
+    frame(None, seq, PreviewBody::Hover { x, y: 2.0 })
+}
+
+/// Offers `f` to the queue the way the phone's pump does: Begin, packed Samples, End, Cancel, Hover.
+fn offer(q: &InkOut, f: &PreviewFrame) -> bool {
+    let sent = f.sent_ms;
+    match (&f.body, &f.stroke_id) {
+        (PreviewBody::Hover { x, y }, _) => q.hover(
+            f.epoch,
+            f.note_id.clone(),
+            f.sheet_id.clone(),
+            f.sequence,
+            *x,
+            *y,
+            sent,
+        ),
+        (PreviewBody::Begin { .. }, Some(id)) => q.begin(ink(id, false), f.sequence, sent),
+        (
+            PreviewBody::Samples {
+                first_index,
+                channels,
+            },
+            Some(id),
+        ) => q.samples(
+            ink(id, channels.tilt.is_some()),
+            pack(*first_index, channels),
+            f.sequence,
+            sent,
+            true,
+            false,
+        ),
+        (PreviewBody::End { total_samples }, Some(id)) => {
+            q.end(ink(id, false), f.sequence, *total_samples, sent)
+        }
+        (PreviewBody::Cancel, Some(id)) => q.cancel(ink(id, false), f.sequence, sent),
+        _ => false,
+    }
+}
+
+fn stream_part(s: &InkSend) -> &[u8] {
+    &s.bytes[..s.stream_len as usize]
+}
+
+/// The message after its 4-byte length, checking the length.
+fn message(s: &InkSend) -> Vec<u8> {
+    let b = stream_part(s);
+    assert_eq!(
+        u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize,
+        b.len() - 4
+    );
+    b[4..].to_vec()
+}
+
+fn drain(q: &InkOut) -> Vec<PreviewFrame> {
+    let mut out = vec![];
+    while let Some(s) = q.pop() {
+        let m = message(&s);
+        assert!(m.len() <= MAX_FRAME_BYTES);
+        out.push(decode_preview_frame(m).unwrap());
+    }
+    out
+}
+
+fn samples_frame(id: &Id, seq: u32, first: u32, n: u32) -> PreviewFrame {
+    frame(
+        Some(id.clone()),
+        seq,
+        PreviewBody::Samples {
+            first_index: first,
+            channels: chans(first, n, false),
+        },
+    )
+}
+fn begin(id: &Id, seq: u32) -> PreviewFrame {
+    frame(
+        Some(id.clone()),
+        seq,
+        PreviewBody::Begin {
+            brush: brush(),
+            viewport_revision: 3,
+            space: CoordinateSpace::Canvas,
+        },
+    )
+}
+fn end(id: &Id, seq: u32, total: u32) -> PreviewFrame {
+    frame(
+        Some(id.clone()),
+        seq,
+        PreviewBody::End {
+            total_samples: total,
+        },
+    )
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+// ------------------------------------------------------------------ phone: frames
+
+#[test]
+fn a_packed_batch_is_the_frame_encode_preview_frame_makes() {
+    let id = S1.to_string();
+    let frames = vec![
+        begin(&id, 0),
+        samples_frame(&id, 1, 0, 3),
+        frame(
+            Some(id.clone()),
+            2,
+            PreviewBody::Samples {
+                first_index: 3,
+                channels: chans(3, 64, true),
+            },
+        ),
+        end(&id, 3, 67),
+        frame(Some(id.clone()), 4, PreviewBody::Cancel),
+        hover(5, 10.5),
+    ];
+    for f in &frames {
+        let q = InkOut::new();
+        assert!(offer(&q, f), "{f:?}");
+        let sent = q.pop().unwrap();
+        assert_eq!(sent.datagram_len, 0, "no second path");
+        assert_eq!(
+            message(&sent),
+            encode_preview_frame(f.clone()).unwrap(),
+            "{f:?}"
+        );
+        let kind = match f.body {
+            PreviewBody::Begin { .. } => 1,
+            PreviewBody::Samples { .. } => 2,
+            PreviewBody::End { .. } => 3,
+            PreviewBody::Cancel => 4,
+            PreviewBody::Hover { .. } => 5,
+        };
+        assert_eq!(sent.body, kind);
+        assert!(q.pop().is_none());
+    }
+}
+
+#[test]
+fn refused_frames_queue_nothing() {
+    let q = InkOut::new();
+    assert!(!q.hover(7, NOTE.into(), SHEET.into(), 1, f32::NAN, 0.0, 0));
+    assert!(
+        !q.hover(7, "note-1".into(), SHEET.into(), 1, 1.0, 0.0, 0),
+        "an ID that is not one"
+    );
+    let bad = InkStroke::new(
+        "note-1".into(),
+        SHEET.into(),
+        S1.into(),
+        brush(),
+        CoordinateSpace::Canvas,
+        0,
+        7,
+        false,
+        false,
+    );
+    assert!(!q.begin(bad.clone(), 0, 0));
+    let mut c = chans(0, 4, false);
+    c.pressure[2] = 1.5;
+    assert!(
+        !q.samples(ink(&S1.to_string(), false), pack(0, &c), 1, 0, true, false),
+        "pressure out of range"
+    );
+    assert!(
+        !q.samples(
+            ink(&S1.to_string(), false),
+            pack(0, &chans(0, 2, true)),
+            1,
+            0,
+            true,
+            false
+        ),
+        "channels differ from the stroke's"
+    );
+    assert!(q.pop().is_none());
+    assert_eq!(q.queued_preview_bytes(), 0);
+}
+
+#[test]
+fn queue_is_fifo_and_empty_pops_none() {
+    let q = InkOut::new();
+    assert!(q.pop().is_none());
+    let id = S1.to_string();
+    for f in [begin(&id, 0), samples_frame(&id, 1, 0, 2), end(&id, 2, 2)] {
+        assert!(offer(&q, &f));
+    }
+    let seqs: Vec<_> = drain(&q).iter().map(|f| f.sequence).collect();
+    assert_eq!(seqs, vec![0, 1, 2]);
+    assert_eq!(q.queued_preview_bytes(), 0);
+}
+
+#[test]
+fn merging_under_pressure_keeps_every_sample_in_order() {
+    let q = InkOut::new();
+    let a = S1.to_string();
+    let b = stroke(2);
+    offer(&q, &begin(&a, 0));
+    offer(&q, &begin(&b, 0));
+    // Two strokes interleaved in many small frames: about 290 KiB before merging.
+    let per = 2u32;
+    let frames_per_stroke = 1400u32;
+    for i in 0..frames_per_stroke {
+        assert!(offer(&q, &samples_frame(&a, 1 + i, i * per, per)));
+        assert!(offer(&q, &samples_frame(&b, 1 + i, i * per, per)));
+    }
+    offer(&q, &end(&a, 5000, frames_per_stroke * per));
+    offer(&q, &end(&b, 5000, frames_per_stroke * per));
+    assert!(q.queued_preview_bytes() as usize <= MAX_QUEUED_PREVIEW_BYTES);
+    assert_eq!(q.dropped_preview_frames(), 0, "merging alone was enough");
+    let out = drain(&q);
+    assert!(out.len() < 2 + 2 * 1400 + 2);
+    for id in [&a, &b] {
+        let mut next = 0;
+        let mut xs: Vec<f32> = vec![];
+        for f in out.iter().filter(|f| f.stroke_id.as_ref() == Some(id)) {
+            if let PreviewBody::Samples {
+                first_index,
+                channels,
+            } = &f.body
+            {
+                assert_eq!(*first_index, next);
+                next += channels.x.len() as u32;
+                xs.extend(&channels.x);
+                // A merged frame is exactly what encoding its samples whole makes.
+                assert_eq!(
+                    encode_preview_frame(f.clone()).unwrap().len(),
+                    68 + 7 + channels.x.len() * 16
+                );
+            }
+        }
+        assert_eq!(next, frames_per_stroke * per);
+        assert_eq!(xs, chans(0, next, false).x);
+        let mine: Vec<_> = out
+            .iter()
+            .filter(|f| f.stroke_id.as_ref() == Some(id))
+            .collect();
+        assert!(matches!(
+            mine.first().unwrap().body,
+            PreviewBody::Begin { .. }
+        ));
+        assert!(matches!(mine.last().unwrap().body, PreviewBody::End { .. }));
+        assert!(mine.windows(2).all(|w| w[0].sequence < w[1].sequence));
+    }
+    // The Mac takes the merged run without a gap.
+    let r = InkIn::new(7);
+    for f in &out {
+        let ev = r.accept_stream(encode_preview_frame(f.clone()).unwrap(), 0);
+        assert!(
+            !ev.iter()
+                .any(|e| matches!(e, InkEvent::Dropped { .. } | InkEvent::Malformed)),
+            "{ev:?}"
+        );
+    }
+}
+
+#[test]
+fn merged_frames_respect_the_frame_limit_and_channel_sets() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    for i in 0..2000u32 {
+        offer(&q, &samples_frame(&id, 1 + i * 2, i * 3, 3));
+    }
+    // Frames with tilt and orientation never merge into core-only frames.
+    offer(
+        &q,
+        &frame(
+            Some(id.clone()),
+            9000,
+            PreviewBody::Samples {
+                first_index: 6000,
+                channels: chans(6000, 3, true),
+            },
+        ),
+    );
+    let out = drain(&q);
+    let total: usize = out
+        .iter()
+        .map(|f| match &f.body {
+            PreviewBody::Samples { channels, .. } => channels.x.len(),
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(total, 6003);
+    assert!(
+        matches!(&out.last().unwrap().body, PreviewBody::Samples { channels, .. } if channels.tilt.is_some())
+    );
+}
+
+#[test]
+fn hover_keeps_only_the_newest() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    offer(&q, &hover(1, 1.0));
+    offer(&q, &begin(&id, 0));
+    offer(&q, &hover(2, 2.0));
+    offer(&q, &hover(3, 3.0));
+    let out = drain(&q);
+    assert_eq!(out.len(), 2);
+    assert!(matches!(out[1].body, PreviewBody::Hover { x, .. } if x == 3.0));
+}
+
+#[test]
+fn overflow_drops_oldest_samples_and_the_mac_sees_the_gap() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    offer(&q, &begin(&id, 0));
+    for i in 0..8u32 {
+        assert!(offer(&q, &samples_frame(&id, 1 + i, i * 4000, 4000)));
+        assert!(q.queued_preview_bytes() as usize <= MAX_QUEUED_PREVIEW_BYTES);
+    }
+    offer(&q, &end(&id, 20, 32_000));
+    assert!(q.dropped_preview_frames() > 0);
+    let out = drain(&q);
+    assert!(
+        matches!(out[0].body, PreviewBody::Begin { .. }),
+        "Begin survives"
+    );
+    assert!(
+        matches!(out.last().unwrap().body, PreviewBody::End { .. }),
+        "End survives"
+    );
+    let r = InkIn::new(7);
+    let mut events = vec![];
+    for f in &out {
+        events.extend(r.accept_stream(encode_preview_frame(f.clone()).unwrap(), 0));
+    }
+    assert!(
+        events.contains(&InkEvent::Dropped {
+            stroke_id: id,
+            reason: PreviewDropReason::Gap
+        }),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn overflow_with_only_control_frames_still_stays_bounded() {
+    let q = InkOut::new();
+    for i in 0..6000u32 {
+        offer(&q, &begin(&stroke(i), 0));
+        assert!(q.queued_preview_bytes() as usize <= MAX_QUEUED_PREVIEW_BYTES);
+    }
+    assert!(q.dropped_preview_frames() > 0);
+}
+
+fn commit_of(id: &Id, n: u32) -> StrokeCommit {
+    StrokeCommit {
+        note_id: NOTE.into(),
+        sheet_id: SHEET.into(),
+        stroke_id: id.clone(),
+        brush: brush(),
+        space: CoordinateSpace::ViewRelative,
+        samples: encode_samples(chans(0, n, true)).unwrap(),
+    }
+}
+
+#[test]
+fn commit_chunks_are_never_dropped_come_framed_and_yield_to_preview() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    let commit = commit_of(&id, 100_000);
+    let chunks = encode_stroke_commit(commit.clone()).unwrap();
+    assert!(chunks.len() > 30);
+    q.commit(commit).unwrap();
+    assert_eq!(
+        q.queued_durable_bytes() as usize,
+        chunks.iter().map(Vec::len).sum::<usize>()
+    );
+    let live = stroke(2);
+    offer(&q, &begin(&live, 0));
+    for i in 0..20u32 {
+        offer(&q, &samples_frame(&live, 1 + i, i * 4000, 4000));
+    }
+    let mut durable = vec![];
+    while let Some(s) = q.pop() {
+        if s.body == 0 {
+            durable.push(message(&s));
+        } else {
+            assert!(durable.is_empty(), "preview must come before durable");
+        }
+        assert_eq!(s.datagram_len, 0);
+    }
+    assert_eq!(durable, chunks);
+    assert_eq!(q.queued_durable_bytes(), 0);
+    // A reset forgets both.
+    q.commit(commit_of(&id, 10)).unwrap();
+    offer(&q, &hover(1, 1.0));
+    q.reset();
+    assert!(q.pop().is_none());
+    // A full backlog refuses, retryably, and keeps nothing of the refused stroke.
+    let q = InkOut::new();
+    let big = commit_of(&id, 600_000);
+    let mut queued = 0;
+    let err = loop {
+        match q.commit(big.clone()) {
+            Ok(()) => queued += 1,
+            Err(e) => break e,
+        }
+    };
+    assert!(queued > 0);
+    assert!(matches!(
+        err,
+        CoreError::ResourceLimit {
+            retryable: true,
+            ..
+        }
+    ));
+}
+
+// ------------------------------------------------------------------ phone: the collected stroke
+
+#[test]
+fn the_collected_commit_is_encode_samples_of_the_same_samples() {
+    let id = S1.to_string();
+    for extra in [false, true] {
+        let s = ink(&id, extra);
+        let q = InkOut::new();
+        let all = chans(0, 300, extra);
+        let mut at = 0u32;
+        // Pen ring batches (some previewed, some not: a stroke on another connection), then a spill in one piece.
+        for (k, n) in [64u32, 64, 1, 7, 64, 50].into_iter().enumerate() {
+            let part = slice(&all, at, n);
+            q.samples(s.clone(), pack(at, &part), k as u32, 0, k % 2 == 0, true);
+            at += n;
+        }
+        assert!(s.collect(pack(at, &slice(&all, at, 300 - at))));
+        assert_eq!(s.count(), 300);
+        let done = s.finish().unwrap();
+        assert_eq!((done.kept, done.total), (300, 300));
+        let commit = done.commit.unwrap();
+        assert_eq!(commit.samples, encode_samples(all).unwrap());
+        assert_eq!(
+            (
+                commit.note_id.as_str(),
+                commit.sheet_id.as_str(),
+                commit.stroke_id.as_str()
+            ),
+            (NOTE, SHEET, id.as_str())
+        );
+        assert_eq!(commit.space, CoordinateSpace::Canvas);
+        assert_eq!(commit.brush, brush());
+        // Handed over: a second finish has nothing.
+        assert_eq!(s.finish().unwrap().total, 0);
+    }
+}
+
+fn slice(c: &SampleChannels, at: u32, n: u32) -> SampleChannels {
+    let r = at as usize..(at + n) as usize;
+    SampleChannels {
+        x: c.x[r.clone()].to_vec(),
+        y: c.y[r.clone()].to_vec(),
+        pressure: c.pressure[r.clone()].to_vec(),
+        elapsed_ms: c.elapsed_ms[r.clone()].to_vec(),
+        tilt: c.tilt.as_ref().map(|t| t[r.clone()].to_vec()),
+        orientation: c.orientation.as_ref().map(|o| o[r.clone()].to_vec()),
+    }
+}
+
+#[test]
+fn collecting_never_depends_on_the_preview_and_bad_values_are_repaired() {
+    let id = S1.to_string();
+    let s = ink(&id, true);
+    let q = InkOut::new();
+    let mut c = chans(0, 6, true);
+    c.x[1] = f32::NAN;
+    c.pressure[2] = 1.7;
+    c.tilt.as_mut().unwrap()[3] = f32::INFINITY;
+    c.orientation.as_mut().unwrap()[4] = 9.0;
+    c.elapsed_ms[5] = 1; // goes backwards
+    assert!(
+        !q.samples(s.clone(), pack(0, &c), 1, 0, true, true),
+        "the preview refuses it"
+    );
+    assert!(q.pop().is_none());
+    let done = s.finish().unwrap();
+    assert_eq!((done.kept, done.total), (4, 6));
+    let got = decode_samples(done.commit.unwrap().samples).unwrap();
+    assert_eq!(got.x, vec![c.x[0], c.x[2], c.x[4], c.x[5]]);
+    assert_eq!(got.pressure[1], 1.0, "clamped");
+    assert_eq!(
+        got.orientation.as_ref().unwrap()[2],
+        std::f32::consts::PI,
+        "clamped"
+    );
+    assert_eq!(
+        got.elapsed_ms,
+        vec![0, 4, 8, 8],
+        "time never goes backwards"
+    );
+
+    // Nothing usable: no commit, but the count says why.
+    let s = ink(&stroke(3), false);
+    let mut c = chans(0, 2, false);
+    c.y = vec![f32::NAN, f32::INFINITY];
+    assert!(s.collect(pack(0, &c)));
+    let done = s.finish().unwrap();
+    assert_eq!((done.commit, done.kept, done.total), (None, 0, 2));
+}
+
+#[test]
+fn a_stroke_with_a_missing_batch_is_never_committed() {
+    let s = ink(&S1.to_string(), false);
+    assert!(s.collect(pack(0, &chans(0, 4, false))));
+    assert!(!s.collect(pack(9, &chans(9, 4, false))), "skips 4..9");
+    assert!(!s.collect(pack(4, &chans(4, 4, false))), "stays broken");
+    assert!(s.finish().is_err());
+    let empty = ink(&stroke(4), false);
+    assert_eq!(
+        empty.finish().unwrap(),
+        StrokeFinish {
+            commit: None,
+            kept: 0,
+            total: 0
+        }
+    );
+}
+
+// ------------------------------------------------------------------ the second path
+
+fn vectors() -> serde_json::Value {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../shared/link-v1/datagram-vectors.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn key_of(v: &serde_json::Value) -> u64 {
+    u64::from_str_radix(v.as_str().unwrap(), 16).unwrap()
+}
+
+#[test]
+fn datagram_layout_vectors() {
+    let v = vectors();
+    for d in v["datagrams"].as_array().unwrap() {
+        let frames: Vec<Vec<u8>> = d["frames_hex"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| unhex(f.as_str().unwrap()))
+            .collect();
+        let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+        let mut out = vec![];
+        assert!(write_datagram(
+            &mut out,
+            key_of(&d["key_hex"]),
+            d["first"].as_u64().unwrap() as u32,
+            &refs
+        ));
+        assert_eq!(
+            hex(&out),
+            d["datagram_hex"].as_str().unwrap(),
+            "{}",
+            d["name"]
+        );
+        let (first, parsed) = parse_datagram(&out[8..]).unwrap();
+        assert_eq!(u64::from(first), d["first"].as_u64().unwrap());
+        assert_eq!(parsed, refs);
+    }
+    for d in v["datagrams_none"].as_array().unwrap() {
+        let frames: Vec<Vec<u8>> = match d.get("frame_lengths") {
+            Some(lens) => lens
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| vec![0x50; n.as_u64().unwrap() as usize])
+                .collect(),
+            None => d["frames_hex"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| unhex(f.as_str().unwrap()))
+                .collect(),
+        };
+        let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+        let mut out = vec![];
+        assert!(
+            !write_datagram(&mut out, key_of(&d["key_hex"]), 0, &refs),
+            "{}",
+            d["name"]
+        );
+        assert!(out.is_empty());
+    }
+    for d in v["payload_bad"].as_array().unwrap() {
+        assert!(
+            parse_datagram(&unhex(d["payload_hex"].as_str().unwrap())).is_none(),
+            "{}",
+            d["name"]
+        );
+    }
+}
+
+/// Frame `i` of a vector case: a Hover frame with sequence `i` and x = `i`.
+fn numbered(i: u32) -> PreviewFrame {
+    hover(i, i as f32)
+}
+
+#[test]
+fn phone_numbering_vectors() {
+    let v = vectors();
+    let key = key_of(&v["key_hex"]);
+    for case in v["phone"].as_array().unwrap() {
+        let q = InkOut::new();
+        let mut queued = 0u32;
+        let mut pops = vec![];
+        for step in case["steps"].as_array().unwrap() {
+            match step.as_str().unwrap() {
+                "frame" => {
+                    assert!(offer(&q, &numbered(queued)));
+                    queued += 1;
+                    let s = q.pop().unwrap();
+                    assert_eq!(
+                        message(&s),
+                        encode_preview_frame(numbered(queued - 1)).unwrap()
+                    );
+                    pops.push(s);
+                }
+                "welcomed" => q.welcomed(),
+                "second_path" => q.second_path(key),
+                "reset" => q.reset(),
+                other => panic!("unknown step {other}"),
+            }
+        }
+        let expect = case["pops"].as_array().unwrap();
+        assert_eq!(pops.len(), expect.len(), "{}", case["name"]);
+        for (s, e) in pops.iter().zip(expect) {
+            if e.is_null() {
+                assert_eq!(s.datagram_len, 0, "{}", case["name"]);
+                continue;
+            }
+            let first = e[0].as_u64().unwrap() as u32;
+            let frames: Vec<Vec<u8>> = e[1]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| encode_preview_frame(numbered(i.as_u64().unwrap() as u32)).unwrap())
+                .collect();
+            let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+            let mut want = vec![];
+            assert!(write_datagram(&mut want, key, first, &refs));
+            assert_eq!(
+                &s.bytes[s.stream_len as usize..],
+                want.as_slice(),
+                "{}",
+                case["name"]
+            );
+            assert_eq!(s.datagram_len as usize, want.len());
+        }
+    }
+}
+
+#[test]
+fn a_frame_too_large_for_a_datagram_goes_by_the_connection_only() {
+    let q = InkOut::new();
+    q.welcomed();
+    q.second_path(9);
+    let id = S1.to_string();
+    offer(&q, &samples_frame(&id, 1, 0, 2));
+    offer(&q, &samples_frame(&id, 2, 2, 100)); // 1,675 bytes: no datagram at all
+    offer(&q, &samples_frame(&id, 3, 102, 70)); // fits alone, not with the one before
+    let a = q.pop().unwrap();
+    assert!(a.datagram_len > 0);
+    let b = q.pop().unwrap();
+    assert_eq!(b.datagram_len, 0);
+    let c = q.pop().unwrap();
+    let (first, frames) = parse_datagram(&c.bytes[c.stream_len as usize + 8..]).unwrap();
+    assert_eq!(
+        (first, frames.len()),
+        (2, 1),
+        "numbered from welcome: the third frame is number 2"
+    );
+}
+
+/// Frame `n` of a race case: a Hover frame of `epoch` with sequence n + 1 and x = n.
+fn raced(n: u32, epoch: u32) -> Vec<u8> {
+    let mut f = hover(n + 1, n as f32);
+    f.epoch = epoch;
+    encode_preview_frame(f).unwrap()
+}
+
+#[test]
+fn race_vectors() {
+    let v = vectors();
+    let key = key_of(&v["key_hex"]);
+    for case in v["race"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let r = InkIn::new(7);
+        r.reset(7, key);
+        let mut events = vec![];
+        for step in case["steps"].as_array().unwrap() {
+            if let Some(n) = step.get("stream") {
+                events.extend(r.accept_stream(raced(n.as_u64().unwrap() as u32, 7), 5));
+            } else if let Some(n) = step.get("stream_other_epoch") {
+                events.extend(r.accept_stream(raced(n.as_u64().unwrap() as u32, 6), 5));
+            } else {
+                let d = &step["datagram"];
+                let frames: Vec<Vec<u8>> = d[1]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|n| raced(n.as_u64().unwrap() as u32, 7))
+                    .collect();
+                let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+                let k = step.get("key_hex").map_or(key, key_of);
+                let mut datagram = vec![];
+                assert!(
+                    write_datagram(&mut datagram, k, d[0].as_u64().unwrap() as u32, &refs),
+                    "{name}"
+                );
+                events.extend(r.accept_datagram(datagram, 5));
+            }
+        }
+        let delivered: Vec<u64> = events
+            .iter()
+            .map(|e| match e {
+                InkEvent::HoverMoved { x, .. } => *x as u64,
+                other => panic!("{name}: unexpected {other:?}"),
+            })
+            .collect();
+        let want: Vec<u64> = case["delivered"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_u64().unwrap())
+            .collect();
+        assert_eq!(delivered, want, "{name}");
+        assert_eq!(
+            r.datagram_frames(),
+            case["from_datagrams"].as_u64().unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_reset_starts_the_numbering_again_and_drops_previews() {
+    let r = InkIn::new(7);
+    r.reset(7, 1);
+    let id = S1.to_string();
+    assert_eq!(
+        r.accept_stream(encode_preview_frame(begin(&id, 0)).unwrap(), 0)
+            .len(),
+        1
+    );
+    let mut d = vec![];
+    write_datagram(&mut d, 1, 1, &[&raced(1, 7)]);
+    assert_eq!(r.accept_datagram(d.clone(), 0).len(), 1);
+    let ev = r.reset(8, 2);
+    assert_eq!(
+        ev,
+        vec![InkEvent::Dropped {
+            stroke_id: id,
+            reason: PreviewDropReason::Reset
+        }]
+    );
+    assert_eq!((r.epoch(), r.datagram_frames()), (8, 0));
+    assert!(
+        r.accept_datagram(d, 0).is_empty(),
+        "the old key is not taken"
+    );
+    let mut d = vec![];
+    write_datagram(&mut d, 2, 0, &[&raced(0, 8)]);
+    assert_eq!(
+        r.accept_datagram(d, 0).len(),
+        1,
+        "the new connection's frame 0"
+    );
+}
+
+// ------------------------------------------------------------------ the Mac: commits and bad input
+
+#[test]
+fn commits_come_whole_and_a_refused_chunk_names_its_stroke() {
+    let r = InkIn::new(7);
+    let a = S1.to_string();
+    let b = stroke(9);
+    let first = encode_stroke_commit(commit_of(&a, 30_000)).unwrap();
+    let other = encode_stroke_commit(commit_of(&b, 10)).unwrap();
+    assert!(first.len() > 1);
+    assert!(r.accept_stream(first[0].clone(), 0).is_empty());
+    assert_eq!(
+        r.accept_stream(other[0].clone(), 0),
+        vec![InkEvent::CommitRefused {
+            stroke_id: b.clone()
+        }]
+    );
+    let mut done = vec![];
+    for c in &first[1..] {
+        done.extend(r.accept_stream(c.clone(), 0));
+    }
+    assert_eq!(
+        done,
+        vec![InkEvent::CommitReady {
+            commit: commit_of(&a, 30_000)
+        }]
+    );
+    assert_eq!(
+        r.accept_stream(other[0].clone(), 0),
+        vec![InkEvent::CommitReady {
+            commit: commit_of(&b, 10)
+        }]
+    );
+    // A commit drops the live preview and blocks its late frames.
+    r.accept_stream(encode_preview_frame(begin(&stroke(5), 0)).unwrap(), 0);
+    assert_eq!(
+        r.commit(stroke(5)),
+        vec![InkEvent::Dropped {
+            stroke_id: stroke(5),
+            reason: PreviewDropReason::Committed
+        }]
+    );
+    assert!(
+        r.accept_stream(
+            encode_preview_frame(samples_frame(&stroke(5), 1, 0, 2)).unwrap(),
+            0
+        )
+        .is_empty()
+    );
+    assert!(r.commit("not an id".into()).is_empty());
+}
+
+#[test]
+fn hostile_input_is_malformed_and_never_panics() {
+    let r = InkIn::new(7);
+    r.reset(7, 3);
+    for bad in [
+        vec![],
+        vec![0x50],
+        vec![0x43],
+        vec![0xff, 1, 2],
+        vec![0x50; 200_000],
+        vec![0u8; 68],
+    ] {
+        let ev = r.accept_stream(bad, 0);
+        assert!(
+            !ev.is_empty() && ev.iter().all(|e| *e == InkEvent::Malformed),
+            "{ev:?}"
+        );
+    }
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let good = encode_preview_frame(samples_frame(&S1.to_string(), 1, 0, 8)).unwrap();
+    for _ in 0..2000 {
+        let mut f = good.clone();
+        for _ in 0..(next() % 4 + 1) {
+            let i = (next() as usize) % f.len();
+            f[i] = next() as u8;
+        }
+        r.accept_stream(f.clone(), 0);
+        let mut d = 3u64.to_be_bytes().to_vec();
+        d.extend((0..(next() % 64)).map(|_| next() as u8));
+        r.accept_datagram(d, 0);
+    }
+    r.tick(1_000_000);
+}

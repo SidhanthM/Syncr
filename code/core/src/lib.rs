@@ -25,6 +25,10 @@ mod image;
 #[cfg(test)]
 mod image_tests;
 mod image_types;
+mod ink_in;
+#[cfg(test)]
+mod ink_tests;
+mod ink_out;
 mod layout;
 mod library;
 mod mesh;
@@ -66,6 +70,8 @@ pub use companion_types::*;
 pub use error::{CoreError, CoreResult};
 pub use highlight::{CodeSpan, CodeToken, highlight_code, highlight_languages};
 pub use image_types::*;
+pub use ink_in::{InkEvent, InkIn};
+pub use ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};
 pub use mesh::{

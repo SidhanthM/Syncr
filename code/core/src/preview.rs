@@ -55,14 +55,14 @@ pub const MAX_PREVIEW_SAMPLES: u32 = 1_000_000;
 pub const MAX_QUEUED_DURABLE_BYTES: usize = 48 * 1024 * 1024;
 
 pub(crate) const KIND_PREVIEW: u8 = 0x50;
-const HEADER: usize = 68;
-const SAMPLES_FIXED: usize = 7;
+pub(crate) const HEADER: usize = 68;
+pub(crate) const SAMPLES_FIXED: usize = 7;
 
-const BODY_BEGIN: u8 = 1;
-const BODY_SAMPLES: u8 = 2;
-const BODY_END: u8 = 3;
-const BODY_CANCEL: u8 = 4;
-const BODY_HOVER: u8 = 5;
+pub(crate) const BODY_BEGIN: u8 = 1;
+pub(crate) const BODY_SAMPLES: u8 = 2;
+pub(crate) const BODY_END: u8 = 3;
+pub(crate) const BODY_CANCEL: u8 = 4;
+pub(crate) const BODY_HOVER: u8 = 5;
 
 /// Coordinates of a stroke's samples: note canvas units, or units of the Mac's 4800 x 3000
 /// window (view-relative, before the viewport is applied).
@@ -253,7 +253,7 @@ pub(crate) fn read_space(r: &mut Reader) -> CoreResult<CoordinateSpace> {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     // A poisoned lock only means another thread panicked mid-update; the state is plain data.
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -568,7 +568,7 @@ struct Live {
     started_order: u64,
 }
 
-struct RecvState {
+pub(crate) struct RecvState {
     epoch: u32,
     live: HashMap<Id, Live>,
     terminal: HashSet<Id>,
@@ -578,6 +578,17 @@ struct RecvState {
 }
 
 impl RecvState {
+    pub(crate) fn new(epoch: u32) -> Self {
+        RecvState {
+            epoch,
+            live: HashMap::new(),
+            terminal: HashSet::new(),
+            terminal_order: VecDeque::new(),
+            hover_sequence: None,
+            counter: 0,
+        }
+    }
+
     fn remember(&mut self, id: &Id) {
         if self.terminal.insert(id.clone()) {
             self.terminal_order.push_back(id.clone());
@@ -598,7 +609,7 @@ impl RecvState {
         }
     }
 
-    fn clear(&mut self, epoch: u32) -> Vec<PreviewEvent> {
+    pub(crate) fn clear(&mut self, epoch: u32) -> Vec<PreviewEvent> {
         let mut ids: Vec<(u64, Id)> = self
             .live
             .iter()
@@ -618,7 +629,7 @@ impl RecvState {
             .collect()
     }
 
-    fn handle(&mut self, f: PreviewFrame, now_ms: u64) -> Vec<PreviewEvent> {
+    pub(crate) fn handle(&mut self, f: PreviewFrame, now_ms: u64) -> Vec<PreviewEvent> {
         let mut events = vec![];
         if f.epoch < self.epoch {
             return events;
@@ -764,6 +775,40 @@ impl RecvState {
     }
 }
 
+impl RecvState {
+    /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
+    pub(crate) fn tick(&mut self, now_ms: u64) -> Vec<PreviewEvent> {
+        let mut expired: Vec<(u64, Id)> = self
+            .live
+            .iter()
+            .filter(|(_, v)| match v.ended_ms {
+                None => now_ms.saturating_sub(v.last_frame_ms) >= LIVE_IDLE_EXPIRY_MS,
+                Some(e) => now_ms.saturating_sub(e) >= ENDED_HOLD_MS,
+            })
+            .map(|(k, v)| (v.started_order, k.clone()))
+            .collect();
+        expired.sort();
+        expired
+            .into_iter()
+            .map(|(_, id)| self.drop_stroke(&id, PreviewDropReason::Expired))
+            .collect()
+    }
+
+    /// The durable stroke exists: drop its preview (if any) and ignore its late frames. `stroke_id` is a checked ID.
+    pub(crate) fn commit(&mut self, stroke_id: &Id) -> Vec<PreviewEvent> {
+        if self.live.contains_key(stroke_id) {
+            vec![self.drop_stroke(stroke_id, PreviewDropReason::Committed)]
+        } else {
+            self.remember(stroke_id);
+            vec![]
+        }
+    }
+
+    pub(crate) fn epoch(&self) -> u32 {
+        self.epoch
+    }
+}
+
 /// Turns received preview frames into renderer events. No I/O; the caller supplies `now_ms`
 /// (any monotonic clock of the receiver, used only for expiry).
 #[derive(uniffi::Object)]
@@ -776,14 +821,7 @@ impl PreviewReceiver {
     #[uniffi::constructor]
     pub fn new(epoch: u32) -> Arc<Self> {
         Arc::new(PreviewReceiver {
-            state: Mutex::new(RecvState {
-                epoch,
-                live: HashMap::new(),
-                terminal: HashSet::new(),
-                terminal_order: VecDeque::new(),
-                hover_sequence: None,
-                counter: 0,
-            }),
+            state: Mutex::new(RecvState::new(epoch)),
         })
     }
 
@@ -797,33 +835,13 @@ impl PreviewReceiver {
 
     /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
     pub fn tick(&self, now_ms: u64) -> Vec<PreviewEvent> {
-        let mut s = lock(&self.state);
-        let mut expired: Vec<(u64, Id)> = s
-            .live
-            .iter()
-            .filter(|(_, v)| match v.ended_ms {
-                None => now_ms.saturating_sub(v.last_frame_ms) >= LIVE_IDLE_EXPIRY_MS,
-                Some(e) => now_ms.saturating_sub(e) >= ENDED_HOLD_MS,
-            })
-            .map(|(k, v)| (v.started_order, k.clone()))
-            .collect();
-        expired.sort();
-        expired
-            .into_iter()
-            .map(|(_, id)| s.drop_stroke(&id, PreviewDropReason::Expired))
-            .collect()
+        lock(&self.state).tick(now_ms)
     }
 
     /// The durable stroke exists: drop its preview (if any) and ignore its late frames.
     pub fn commit(&self, stroke_id: Id) -> CoreResult<Vec<PreviewEvent>> {
         validation::id(&stroke_id)?;
-        let mut s = lock(&self.state);
-        Ok(if s.live.contains_key(&stroke_id) {
-            vec![s.drop_stroke(&stroke_id, PreviewDropReason::Committed)]
-        } else {
-            s.remember(&stroke_id);
-            vec![]
-        })
+        Ok(lock(&self.state).commit(&stroke_id))
     }
 
     /// Disconnect or new session: drops every preview, forgets terminal IDs and adopts `epoch`.

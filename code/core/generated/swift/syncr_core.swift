@@ -665,6 +665,880 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+/**
+ * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
+ * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+ * paths.
+ */
+public protocol InkInProtocol: AnyObject, Sendable {
+    
+    /**
+     * One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
+     */
+    func acceptDatagram(datagram: Data, nowMs: UInt64)  -> [InkEvent]
+    
+    /**
+     * One message read from the connection (preview frame or durable chunk, kind byte first).
+     */
+    func acceptStream(frame: Data, nowMs: UInt64)  -> [InkEvent]
+    
+    /**
+     * The durable stroke exists: drop its preview (if any) and ignore its late frames.
+     */
+    func commit(strokeId: String)  -> [InkEvent]
+    
+    /**
+     * Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
+     */
+    func datagramFrames()  -> UInt64
+    
+    func epoch()  -> UInt32
+    
+    /**
+     * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
+     * abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+     */
+    func reset(epoch: UInt32, key: UInt64)  -> [InkEvent]
+    
+    /**
+     * Expires live previews with no frame for 5 s, and ended previews 10 s after End.
+     */
+    func tick(nowMs: UInt64)  -> [InkEvent]
+    
+}
+/**
+ * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
+ * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+ * paths.
+ */
+open class InkIn: InkInProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_inkin(self.handle, $0) }
+    }
+public convenience init(epoch: UInt32) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_inkin_new(
+        FfiConverterUInt32.lower(epoch),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_inkin(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
+     */
+open func acceptDatagram(datagram: Data, nowMs: UInt64) -> [InkEvent]  {
+    return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_accept_datagram(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(datagram),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * One message read from the connection (preview frame or durable chunk, kind byte first).
+     */
+open func acceptStream(frame: Data, nowMs: UInt64) -> [InkEvent]  {
+    return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_accept_stream(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(frame),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The durable stroke exists: drop its preview (if any) and ignore its late frames.
+     */
+open func commit(strokeId: String) -> [InkEvent]  {
+    return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_commit(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(strokeId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
+     */
+open func datagramFrames() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_datagram_frames(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func epoch() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_epoch(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
+     * abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+     */
+open func reset(epoch: UInt32, key: UInt64) -> [InkEvent]  {
+    return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_reset(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(epoch),
+        FfiConverterUInt64.lower(key),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Expires live previews with no frame for 5 s, and ended previews 10 s after End.
+     */
+open func tick(nowMs: UInt64) -> [InkEvent]  {
+    return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_tick(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkIn: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = InkIn
+
+    public static func lift(_ handle: UInt64) throws -> InkIn {
+        return InkIn(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: InkIn) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkIn {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: InkIn, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkIn_lift(_ handle: UInt64) throws -> InkIn {
+    return try FfiConverterTypeInkIn.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkIn_lower(_ value: InkIn) -> UInt64 {
+    return FfiConverterTypeInkIn.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
+ * frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
+ * preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+ */
+public protocol InkOutProtocol: AnyObject, Sendable {
+    
+    /**
+     * Queues the stroke's Begin frame. False when it was refused (an ID that is not one).
+     */
+    func begin(stroke: InkStroke, sequence: UInt32, sentMs: UInt64)  -> Bool
+    
+    /**
+     * Queues the stroke's Cancel frame: the Mac drops its preview.
+     */
+    func cancel(stroke: InkStroke, sequence: UInt32, sentMs: UInt64)  -> Bool
+    
+    /**
+     * Queues every chunk of a durable stroke, in order. Never dropped or merged. If the durable backlog would exceed its
+     * bound, nothing is queued and the error is retryable.
+     */
+    func commit(commit: StrokeCommit) throws 
+    
+    /**
+     * Preview frames discarded under pressure since creation (merged frames are not drops).
+     */
+    func droppedPreviewFrames()  -> UInt64
+    
+    /**
+     * Queues the stroke's End frame: `total` samples were drawn.
+     */
+    func end(stroke: InkStroke, sequence: UInt32, total: UInt32, sentMs: UInt64)  -> Bool
+    
+    /**
+     * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
+     */
+    func hover(epoch: UInt32, noteId: String, sheetId: String, sequence: UInt32, x: Float, y: Float, sentMs: UInt64)  -> Bool
+    
+    /**
+     * The next thing to send: preview first, then durable chunks; None when nothing is queued.
+     */
+    func pop()  -> InkSend?
+    
+    func queuedDurableBytes()  -> UInt64
+    
+    func queuedPreviewBytes()  -> UInt64
+    
+    /**
+     * The connection ended: everything queued goes (a kept stroke is sent again at the next welcome), the numbering and the
+     * second path with it.
+     */
+    func reset() 
+    
+    /**
+     * One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
+     * the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
+     * the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+     */
+    func samples(stroke: InkStroke, batch: Data, sequence: UInt32, sentMs: UInt64, preview: Bool, collect: Bool)  -> Bool
+    
+    /**
+     * The Mac takes preview frames as datagrams too, each starting with `key`.
+     */
+    func secondPath(key: UInt64) 
+    
+    /**
+     * The connection reached `welcome`: preview frames handed out from now on are numbered from zero, as the Mac counts them.
+     */
+    func welcomed() 
+    
+}
+/**
+ * The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
+ * frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
+ * preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+ */
+open class InkOut: InkOutProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_inkout(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_inkout_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_inkout(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Queues the stroke's Begin frame. False when it was refused (an ID that is not one).
+     */
+open func begin(stroke: InkStroke, sequence: UInt32, sentMs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_begin(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeInkStroke_lower(stroke),
+        FfiConverterUInt32.lower(sequence),
+        FfiConverterUInt64.lower(sentMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Queues the stroke's Cancel frame: the Mac drops its preview.
+     */
+open func cancel(stroke: InkStroke, sequence: UInt32, sentMs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_cancel(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeInkStroke_lower(stroke),
+        FfiConverterUInt32.lower(sequence),
+        FfiConverterUInt64.lower(sentMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Queues every chunk of a durable stroke, in order. Never dropped or merged. If the durable backlog would exceed its
+     * bound, nothing is queued and the error is retryable.
+     */
+open func commit(commit: StrokeCommit)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_commit(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeStrokeCommit_lower(commit),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Preview frames discarded under pressure since creation (merged frames are not drops).
+     */
+open func droppedPreviewFrames() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_dropped_preview_frames(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Queues the stroke's End frame: `total` samples were drawn.
+     */
+open func end(stroke: InkStroke, sequence: UInt32, total: UInt32, sentMs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_end(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeInkStroke_lower(stroke),
+        FfiConverterUInt32.lower(sequence),
+        FfiConverterUInt32.lower(total),
+        FfiConverterUInt64.lower(sentMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
+     */
+open func hover(epoch: UInt32, noteId: String, sheetId: String, sequence: UInt32, x: Float, y: Float, sentMs: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_hover(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(epoch),
+        FfiConverterString.lower(noteId),
+        FfiConverterString.lower(sheetId),
+        FfiConverterUInt32.lower(sequence),
+        FfiConverterFloat.lower(x),
+        FfiConverterFloat.lower(y),
+        FfiConverterUInt64.lower(sentMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The next thing to send: preview first, then durable chunks; None when nothing is queued.
+     */
+open func pop() -> InkSend?  {
+    return try!  FfiConverterOptionTypeInkSend.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_pop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func queuedDurableBytes() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_queued_durable_bytes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func queuedPreviewBytes() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_queued_preview_bytes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The connection ended: everything queued goes (a kept stroke is sent again at the next welcome), the numbering and the
+     * second path with it.
+     */
+open func reset()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_reset(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
+     * the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
+     * the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+     */
+open func samples(stroke: InkStroke, batch: Data, sequence: UInt32, sentMs: UInt64, preview: Bool, collect: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_samples(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeInkStroke_lower(stroke),
+        FfiConverterData.lower(batch),
+        FfiConverterUInt32.lower(sequence),
+        FfiConverterUInt64.lower(sentMs),
+        FfiConverterBool.lower(preview),
+        FfiConverterBool.lower(collect),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Mac takes preview frames as datagrams too, each starting with `key`.
+     */
+open func secondPath(key: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_second_path(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(key),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The connection reached `welcome`: preview frames handed out from now on are numbered from zero, as the Mac counts them.
+     */
+open func welcomed()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkout_welcomed(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkOut: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = InkOut
+
+    public static func lift(_ handle: UInt64) throws -> InkOut {
+        return InkOut(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: InkOut) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkOut {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: InkOut, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkOut_lift(_ handle: UInt64) throws -> InkOut {
+    return try FfiConverterTypeInkOut.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkOut_lower(_ value: InkOut) -> UInt64 {
+    return FfiConverterTypeInkOut.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One pen stroke on the phone: what every frame of it says (given once), and, for a stroke that will be committed, its
+ * samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
+ */
+public protocol InkStrokeProtocol: AnyObject, Sendable {
+    
+    func brush()  -> Brush
+    
+    /**
+     * Adds a packed batch to what will be committed. Values are kept as they are (the commit repairs them). False when the
+     * batch does not follow on from the last one or does not read: the stroke is then marked not whole.
+     */
+    func collect(batch: Data)  -> Bool
+    
+    /**
+     * Samples collected so far.
+     */
+    func count()  -> UInt32
+    
+    func epoch()  -> UInt32
+    
+    /**
+     * Pen-up: the stroke as a commit, from everything collected (which is handed over: a second call finds nothing). An
+     * error for a stroke that is not whole or too large to store.
+     */
+    func finish() throws  -> StrokeFinish
+    
+    func noteId()  -> String
+    
+    func revision()  -> UInt32
+    
+    func sheetId()  -> String
+    
+    func space()  -> CoordinateSpace
+    
+    func strokeId()  -> String
+    
+}
+/**
+ * One pen stroke on the phone: what every frame of it says (given once), and, for a stroke that will be committed, its
+ * samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
+ */
+open class InkStroke: InkStrokeProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_inkstroke(self.handle, $0) }
+    }
+public convenience init(noteId: String, sheetId: String, strokeId: String, brush: Brush, space: CoordinateSpace, revision: UInt32, epoch: UInt32, hasTilt: Bool, hasOrientation: Bool) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_inkstroke_new(
+        FfiConverterString.lower(noteId),
+        FfiConverterString.lower(sheetId),
+        FfiConverterString.lower(strokeId),
+        FfiConverterTypeBrush_lower(brush),
+        FfiConverterTypeCoordinateSpace_lower(space),
+        FfiConverterUInt32.lower(revision),
+        FfiConverterUInt32.lower(epoch),
+        FfiConverterBool.lower(hasTilt),
+        FfiConverterBool.lower(hasOrientation),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_inkstroke(handle, $0) }
+    }
+
+    
+
+    
+open func brush() -> Brush  {
+    return try!  FfiConverterTypeBrush_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_brush(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Adds a packed batch to what will be committed. Values are kept as they are (the commit repairs them). False when the
+     * batch does not follow on from the last one or does not read: the stroke is then marked not whole.
+     */
+open func collect(batch: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_collect(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(batch),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Samples collected so far.
+     */
+open func count() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func epoch() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_epoch(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pen-up: the stroke as a commit, from everything collected (which is handed over: a second call finds nothing). An
+     * error for a stroke that is not whole or too large to store.
+     */
+open func finish()throws  -> StrokeFinish  {
+    return try  FfiConverterTypeStrokeFinish_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_finish(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func noteId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_note_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func revision() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_revision(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func sheetId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_sheet_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func space() -> CoordinateSpace  {
+    return try!  FfiConverterTypeCoordinateSpace_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_space(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func strokeId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkstroke_stroke_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkStroke: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = InkStroke
+
+    public static func lift(_ handle: UInt64) throws -> InkStroke {
+        return InkStroke(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: InkStroke) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkStroke {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: InkStroke, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkStroke_lift(_ handle: UInt64) throws -> InkStroke {
+    return try FfiConverterTypeInkStroke.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkStroke_lower(_ value: InkStroke) -> UInt64 {
+    return FfiConverterTypeInkStroke.lower(value)
+}
+
+
+
+
+
+
 public protocol NoteProtocol: AnyObject, Sendable {
     
     /**
@@ -4148,6 +5022,77 @@ public func FfiConverterTypeImageMarkView_lower(_ value: ImageMarkView) -> RustB
 
 
 /**
+ * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
+ * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
+ * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
+ */
+public struct InkSend: Equatable, Hashable {
+    public var bytes: Data
+    public var streamLen: UInt32
+    public var datagramLen: UInt32
+    public var body: UInt8
+    public var queuedPreview: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bytes: Data, streamLen: UInt32, datagramLen: UInt32, body: UInt8, queuedPreview: UInt64) {
+        self.bytes = bytes
+        self.streamLen = streamLen
+        self.datagramLen = datagramLen
+        self.body = body
+        self.queuedPreview = queuedPreview
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkSend: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkSend: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkSend {
+        return
+            try InkSend(
+                bytes: FfiConverterData.read(from: &buf), 
+                streamLen: FfiConverterUInt32.read(from: &buf), 
+                datagramLen: FfiConverterUInt32.read(from: &buf), 
+                body: FfiConverterUInt8.read(from: &buf), 
+                queuedPreview: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkSend, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.bytes, into: &buf)
+        FfiConverterUInt32.write(value.streamLen, into: &buf)
+        FfiConverterUInt32.write(value.datagramLen, into: &buf)
+        FfiConverterUInt8.write(value.body, into: &buf)
+        FfiConverterUInt64.write(value.queuedPreview, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkSend_lift(_ buf: RustBuffer) throws -> InkSend {
+    return try FfiConverterTypeInkSend.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkSend_lower(_ value: InkSend) -> RustBuffer {
+    return FfiConverterTypeInkSend.lower(value)
+}
+
+
+/**
  * A finished stroke and what the Mac needs to place it.
  */
 public struct KeptStroke: Equatable, Hashable {
@@ -6986,6 +7931,68 @@ public func FfiConverterTypeStrokeCommit_lift(_ buf: RustBuffer) throws -> Strok
 #endif
 public func FfiConverterTypeStrokeCommit_lower(_ value: StrokeCommit) -> RustBuffer {
     return FfiConverterTypeStrokeCommit.lower(value)
+}
+
+
+/**
+ * What pen-up gives: the commit, or none when no sample could be used; `kept` of `total` samples are in it (fewer when
+ * some had values the sample format refuses: those are dropped, the rest clamped into range).
+ */
+public struct StrokeFinish: Equatable, Hashable {
+    public var commit: StrokeCommit?
+    public var kept: UInt32
+    public var total: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(commit: StrokeCommit?, kept: UInt32, total: UInt32) {
+        self.commit = commit
+        self.kept = kept
+        self.total = total
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StrokeFinish: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokeFinish: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeFinish {
+        return
+            try StrokeFinish(
+                commit: FfiConverterOptionTypeStrokeCommit.read(from: &buf), 
+                kept: FfiConverterUInt32.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StrokeFinish, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeStrokeCommit.write(value.commit, into: &buf)
+        FfiConverterUInt32.write(value.kept, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeFinish_lift(_ buf: RustBuffer) throws -> StrokeFinish {
+    return try FfiConverterTypeStrokeFinish.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeFinish_lower(_ value: StrokeFinish) -> RustBuffer {
+    return FfiConverterTypeStrokeFinish.lower(value)
 }
 
 
@@ -9871,6 +10878,165 @@ public func FfiConverterTypeInkColour_lower(_ value: InkColour) -> RustBuffer {
 
 
 
+
+public enum InkEvent: Equatable, Hashable {
+    
+    case strokeStarted(strokeId: String, noteId: String, sheetId: String, brush: Brush, viewportRevision: UInt32, space: CoordinateSpace
+    )
+    /**
+     * `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
+     */
+    case samplesAppended(strokeId: String, firstIndex: UInt32, channels: SampleChannels, sentMs: UInt64
+    )
+    case strokeEnded(strokeId: String, totalSamples: UInt32
+    )
+    /**
+     * Remove this stroke's preview and never invent its geometry. Once per stroke.
+     */
+    case dropped(strokeId: String, reason: PreviewDropReason
+    )
+    case hoverMoved(noteId: String, sheetId: String, x: Float, y: Float, sentMs: UInt64
+    )
+    /**
+     * A durable stroke arrived whole and verified.
+     */
+    case commitReady(commit: StrokeCommit
+    )
+    /**
+     * A chunk of this stroke was refused because another stroke's transfer is open (or it would not fit): the phone is to
+     * send it again later.
+     */
+    case commitRefused(strokeId: String
+    )
+    /**
+     * A frame or chunk that does not read; nothing changed.
+     */
+    case malformed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension InkEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
+    typealias SwiftType = InkEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .strokeStarted(strokeId: try FfiConverterString.read(from: &buf), noteId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
+        )
+        
+        case 2: return .samplesAppended(strokeId: try FfiConverterString.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), channels: try FfiConverterTypeSampleChannels.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .strokeEnded(strokeId: try FfiConverterString.read(from: &buf), totalSamples: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 4: return .dropped(strokeId: try FfiConverterString.read(from: &buf), reason: try FfiConverterTypePreviewDropReason.read(from: &buf)
+        )
+        
+        case 5: return .hoverMoved(noteId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 6: return .commitReady(commit: try FfiConverterTypeStrokeCommit.read(from: &buf)
+        )
+        
+        case 7: return .commitRefused(strokeId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .malformed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: InkEvent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .strokeStarted(strokeId,noteId,sheetId,brush,viewportRevision,space):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterString.write(noteId, into: &buf)
+            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeBrush.write(brush, into: &buf)
+            FfiConverterUInt32.write(viewportRevision, into: &buf)
+            FfiConverterTypeCoordinateSpace.write(space, into: &buf)
+            
+        
+        case let .samplesAppended(strokeId,firstIndex,channels,sentMs):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterUInt32.write(firstIndex, into: &buf)
+            FfiConverterTypeSampleChannels.write(channels, into: &buf)
+            FfiConverterUInt64.write(sentMs, into: &buf)
+            
+        
+        case let .strokeEnded(strokeId,totalSamples):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterUInt32.write(totalSamples, into: &buf)
+            
+        
+        case let .dropped(strokeId,reason):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterTypePreviewDropReason.write(reason, into: &buf)
+            
+        
+        case let .hoverMoved(noteId,sheetId,x,y,sentMs):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(noteId, into: &buf)
+            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterFloat.write(x, into: &buf)
+            FfiConverterFloat.write(y, into: &buf)
+            FfiConverterUInt64.write(sentMs, into: &buf)
+            
+        
+        case let .commitReady(commit):
+            writeInt(&buf, Int32(6))
+            FfiConverterTypeStrokeCommit.write(commit, into: &buf)
+            
+        
+        case let .commitRefused(strokeId):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(strokeId, into: &buf)
+            
+        
+        case .malformed:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkEvent_lift(_ buf: RustBuffer) throws -> InkEvent {
+    return try FfiConverterTypeInkEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkEvent_lower(_ value: InkEvent) -> RustBuffer {
+    return FfiConverterTypeInkEvent.lower(value)
+}
+
+
+
 /**
  * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
  */
@@ -12355,6 +13521,30 @@ fileprivate struct FfiConverterOptionTypeCompanionSettingsView: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeInkSend: FfiConverterRustBuffer {
+    typealias SwiftType = InkSend?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeInkSend.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeInkSend.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeOklch: FfiConverterRustBuffer {
     typealias SwiftType = Oklch?
 
@@ -13713,6 +14903,31 @@ fileprivate struct FfiConverterSequenceTypeImageMutation: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeInkEvent: FfiConverterRustBuffer {
+    typealias SwiftType = [InkEvent]
+
+    public static func write(_ value: [InkEvent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkEvent.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkEvent] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkEvent]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkEvent.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMarkMutation: FfiConverterRustBuffer {
     typealias SwiftType = [MarkMutation]
 
@@ -14354,6 +15569,96 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokereassembler_reset() != 39683) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_inkin_accept_datagram() != 46703) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_accept_stream() != 5148) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_commit() != 43244) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_datagram_frames() != 16943) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_epoch() != 14520) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_reset() != 38038) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_tick() != 40571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_begin() != 16676) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_cancel() != 23735) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_commit() != 52548) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() != 478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_end() != 57047) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_hover() != 23719) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_pop() != 45823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() != 40169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() != 12987) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_reset() != 45847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_samples() != 59191) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_second_path() != 17426) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkout_welcomed() != 49852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_brush() != 19442) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_collect() != 40586) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_count() != 49377) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_epoch() != 41702) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_finish() != 42450) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_note_id() != 43182) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_revision() != 28366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_sheet_id() != 4865) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_space() != 48788) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 22771) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_note_agent_author_id() != 46781) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14523,6 +15828,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_strokereassembler_new() != 56924) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_inkin_new() != 60517) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_inkout_new() != 58897) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 36799) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_strokeoutbox_open() != 15931) {

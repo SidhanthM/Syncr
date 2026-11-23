@@ -1,0 +1,1577 @@
+{
+ "version": 1,
+ "note": "Deepen-link I.4: the second path for preview frames, now built by the phone's core (`InkOut.pop`) and read by the Mac's (`InkIn.accept_datagram`). `datagrams`, `datagrams_none` and `payload_bad`: the layout (key u64 BE, first frame number u32 BE, then each frame with its u16 BE length; at most 1,400 bytes and 16 frames; `payload_bad` is the part after the key). `phone`: frames queued and popped one at a time (`frame`), with `welcomed`, `second_path` and `reset` between; `pops` lists, per popped frame, the datagram that went with it as [first number, [frame indexes]] or null, frame i being the i-th frame queued in the case. `race`: the Mac's ordering of the two paths; frame n is a Hover frame of the current epoch with sequence n + 1 and x = n, `stream` reads it from the connection, `datagram` [first, [n...]] carries those frames (with the case's key unless `key_hex` says otherwise), `stream_other_epoch` is frame n of an older connection; `delivered` is the frames handed on, in order, and `from_datagrams` how many of them the datagrams brought first.",
+ "key_hex": "00ff10aabbccdd01",
+ "datagrams": [
+  {
+   "name": "one_frame",
+   "key_hex": "00ff10aabbccdd01",
+   "first": 0,
+   "frames_hex": [
+    "50010203"
+   ],
+   "datagram_hex": "00ff10aabbccdd0100000000000450010203"
+  },
+  {
+   "name": "three_frames_from_41",
+   "key_hex": "fedcba9876543210",
+   "first": 41,
+   "frames_hex": [
+    "5001",
+    "50020304",
+    "5050505050505050505050505050505050505050"
+   ],
+   "datagram_hex": "fedcba9876543210000000290002500100045002030400145050505050505050505050505050505050505050"
+  }
+ ],
+ "datagrams_none": [
+  {
+   "name": "no_frames",
+   "key_hex": "00ff10aabbccdd01",
+   "first": 0,
+   "frames_hex": []
+  },
+  {
+   "name": "does_not_fit_one_datagram",
+   "key_hex": "00ff10aabbccdd01",
+   "first": 0,
+   "frame_lengths": [
+    700,
+    700
+   ]
+  },
+  {
+   "name": "empty_frame",
+   "key_hex": "00ff10aabbccdd01",
+   "first": 0,
+   "frames_hex": [
+    ""
+   ]
+  }
+ ],
+ "payload_bad": [
+  {
+   "name": "shorter_than_the_header",
+   "payload_hex": "0000"
+  },
+  {
+   "name": "zero_length_frame",
+   "payload_hex": "00000000000050"
+  },
+  {
+   "name": "frame_runs_past_the_end",
+   "payload_hex": "0000000000055001"
+  },
+  {
+   "name": "length_cut_in_half",
+   "payload_hex": "0000000000015000"
+  },
+  {
+   "name": "no_frames",
+   "payload_hex": "0000000000"
+  },
+  {
+   "name": "seventeen_frames",
+   "payload_hex": "00000000000150000150000150000150000150000150000150000150000150000150000150000150000150000150000150000150000150"
+  }
+ ],
+ "phone": [
+  {
+   "name": "numbered from welcome; each datagram carries the frame before it once the second path is on",
+   "steps": [
+    "frame",
+    "welcomed",
+    "frame",
+    "frame",
+    "second_path",
+    "frame",
+    "frame",
+    "frame"
+   ],
+   "pops": [
+    null,
+    null,
+    null,
+    [
+     2,
+     [
+      3
+     ]
+    ],
+    [
+     2,
+     [
+      3,
+      4
+     ]
+    ],
+    [
+     3,
+     [
+      4,
+      5
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a new welcome numbers from zero again",
+   "steps": [
+    "welcomed",
+    "second_path",
+    "frame",
+    "frame",
+    "reset",
+    "welcomed",
+    "second_path",
+    "frame"
+   ],
+   "pops": [
+    [
+     0,
+     [
+      0
+     ]
+    ],
+    [
+     0,
+     [
+      0,
+      1
+     ]
+    ],
+    [
+     0,
+     [
+      2
+     ]
+    ]
+   ]
+  }
+ ],
+ "race": [
+  {
+   "name": "stream first: the datagrams' copies are skipped",
+   "steps": [
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "delivered": [
+    0,
+    1
+   ],
+   "from_datagrams": 0
+  },
+  {
+   "name": "datagram first: the connection's copies are skipped",
+   "steps": [
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2
+   ],
+   "from_datagrams": 2
+  },
+  {
+   "name": "a lost datagram: the next one carries the frame before it",
+   "steps": [
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      1,
+      [
+       1,
+       2
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "stream": 3
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "from_datagrams": 3
+  },
+  {
+   "name": "lost until the connection fills the gap: the waiting frames follow in order",
+   "steps": [
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      2,
+      [
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "stream": 3
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "from_datagrams": 3
+  },
+  {
+   "name": "a repeated datagram changes nothing",
+   "steps": [
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    }
+   ],
+   "delivered": [
+    0,
+    1
+   ],
+   "from_datagrams": 1
+  },
+  {
+   "name": "reordered datagrams are put back in order",
+   "steps": [
+    {
+     "datagram": [
+      2,
+      [
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      1,
+      [
+       1,
+       2
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "stream": 3
+    },
+    {
+     "stream": 4
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "from_datagrams": 4
+  },
+  {
+   "name": "frames before the second path is on come by the connection; numbering is from welcome",
+   "steps": [
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "datagram": [
+      2,
+      [
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "stream": 3
+    },
+    {
+     "stream": 4
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "from_datagrams": 1
+  },
+  {
+   "name": "a datagram with another key is ignored",
+   "steps": [
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ],
+     "key_hex": "0000000000000007"
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    }
+   ],
+   "delivered": [
+    0,
+    1
+   ],
+   "from_datagrams": 0
+  },
+  {
+   "name": "old and far-future datagrams are ignored",
+   "steps": [
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      9000,
+      [
+       9000
+      ]
+     ]
+    },
+    {
+     "stream": 2
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2
+   ],
+   "from_datagrams": 0
+  },
+  {
+   "name": "a frame of an older connection is not counted",
+   "steps": [
+    {
+     "stream_other_epoch": 0
+    },
+    {
+     "stream": 0
+    },
+    {
+     "datagram": [
+      1,
+      [
+       1
+      ]
+     ]
+    },
+    {
+     "stream": 1
+    }
+   ],
+   "delivered": [
+    0,
+    1
+   ],
+   "from_datagrams": 1
+  },
+  {
+   "name": "frames held for a gap are bounded",
+   "steps": [
+    {
+     "datagram": [
+      2,
+      [
+       2
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      3,
+      [
+       3
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      4,
+      [
+       4
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      5,
+      [
+       5
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      6,
+      [
+       6
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      7,
+      [
+       7
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      8,
+      [
+       8
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      9,
+      [
+       9
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      10,
+      [
+       10
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      11,
+      [
+       11
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      12,
+      [
+       12
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      13,
+      [
+       13
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      14,
+      [
+       14
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      15,
+      [
+       15
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      16,
+      [
+       16
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      17,
+      [
+       17
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      18,
+      [
+       18
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      19,
+      [
+       19
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      20,
+      [
+       20
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      21,
+      [
+       21
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      22,
+      [
+       22
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      23,
+      [
+       23
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      24,
+      [
+       24
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      25,
+      [
+       25
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      26,
+      [
+       26
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      27,
+      [
+       27
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      28,
+      [
+       28
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      29,
+      [
+       29
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      30,
+      [
+       30
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      31,
+      [
+       31
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      32,
+      [
+       32
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      33,
+      [
+       33
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      34,
+      [
+       34
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      35,
+      [
+       35
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      36,
+      [
+       36
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      37,
+      [
+       37
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      38,
+      [
+       38
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      39,
+      [
+       39
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      40,
+      [
+       40
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      41,
+      [
+       41
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      42,
+      [
+       42
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      43,
+      [
+       43
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      44,
+      [
+       44
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      45,
+      [
+       45
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      46,
+      [
+       46
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      47,
+      [
+       47
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      48,
+      [
+       48
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      49,
+      [
+       49
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      50,
+      [
+       50
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      51,
+      [
+       51
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      52,
+      [
+       52
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      53,
+      [
+       53
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      54,
+      [
+       54
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      55,
+      [
+       55
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      56,
+      [
+       56
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      57,
+      [
+       57
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      58,
+      [
+       58
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      59,
+      [
+       59
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      60,
+      [
+       60
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      61,
+      [
+       61
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      62,
+      [
+       62
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      63,
+      [
+       63
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      64,
+      [
+       64
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      65,
+      [
+       65
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      66,
+      [
+       66
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      67,
+      [
+       67
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      68,
+      [
+       68
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      69,
+      [
+       69
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      70,
+      [
+       70
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      71,
+      [
+       71
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      72,
+      [
+       72
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      73,
+      [
+       73
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      74,
+      [
+       74
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      75,
+      [
+       75
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      76,
+      [
+       76
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      77,
+      [
+       77
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      78,
+      [
+       78
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      79,
+      [
+       79
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      80,
+      [
+       80
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      81,
+      [
+       81
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      82,
+      [
+       82
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      83,
+      [
+       83
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      84,
+      [
+       84
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      85,
+      [
+       85
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      86,
+      [
+       86
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      87,
+      [
+       87
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      88,
+      [
+       88
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      89,
+      [
+       89
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      90,
+      [
+       90
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      91,
+      [
+       91
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      92,
+      [
+       92
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      93,
+      [
+       93
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      94,
+      [
+       94
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      95,
+      [
+       95
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      96,
+      [
+       96
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      97,
+      [
+       97
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      98,
+      [
+       98
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      99,
+      [
+       99
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      100,
+      [
+       100
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "stream": 3
+    },
+    {
+     "stream": 4
+    },
+    {
+     "stream": 5
+    },
+    {
+     "stream": 6
+    },
+    {
+     "stream": 7
+    },
+    {
+     "stream": 8
+    },
+    {
+     "stream": 9
+    },
+    {
+     "stream": 10
+    },
+    {
+     "stream": 11
+    },
+    {
+     "stream": 12
+    },
+    {
+     "stream": 13
+    },
+    {
+     "stream": 14
+    },
+    {
+     "stream": 15
+    },
+    {
+     "stream": 16
+    },
+    {
+     "stream": 17
+    },
+    {
+     "stream": 18
+    },
+    {
+     "stream": 19
+    },
+    {
+     "stream": 20
+    },
+    {
+     "stream": 21
+    },
+    {
+     "stream": 22
+    },
+    {
+     "stream": 23
+    },
+    {
+     "stream": 24
+    },
+    {
+     "stream": 25
+    },
+    {
+     "stream": 26
+    },
+    {
+     "stream": 27
+    },
+    {
+     "stream": 28
+    },
+    {
+     "stream": 29
+    },
+    {
+     "stream": 30
+    },
+    {
+     "stream": 31
+    },
+    {
+     "stream": 32
+    },
+    {
+     "stream": 33
+    },
+    {
+     "stream": 34
+    },
+    {
+     "stream": 35
+    },
+    {
+     "stream": 36
+    },
+    {
+     "stream": 37
+    },
+    {
+     "stream": 38
+    },
+    {
+     "stream": 39
+    },
+    {
+     "stream": 40
+    },
+    {
+     "stream": 41
+    },
+    {
+     "stream": 42
+    },
+    {
+     "stream": 43
+    },
+    {
+     "stream": 44
+    },
+    {
+     "stream": 45
+    },
+    {
+     "stream": 46
+    },
+    {
+     "stream": 47
+    },
+    {
+     "stream": 48
+    },
+    {
+     "stream": 49
+    },
+    {
+     "stream": 50
+    },
+    {
+     "stream": 51
+    },
+    {
+     "stream": 52
+    },
+    {
+     "stream": 53
+    },
+    {
+     "stream": 54
+    },
+    {
+     "stream": 55
+    },
+    {
+     "stream": 56
+    },
+    {
+     "stream": 57
+    },
+    {
+     "stream": 58
+    },
+    {
+     "stream": 59
+    },
+    {
+     "stream": 60
+    },
+    {
+     "stream": 61
+    },
+    {
+     "stream": 62
+    },
+    {
+     "stream": 63
+    },
+    {
+     "stream": 64
+    },
+    {
+     "stream": 65
+    },
+    {
+     "stream": 66
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66
+   ],
+   "from_datagrams": 64
+  }
+ ]
+}
