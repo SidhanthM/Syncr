@@ -136,91 +136,38 @@ struct WetFrame: @unchecked Sendable {
     var isEmpty: Bool { strokes.isEmpty && hover == nil }
 }
 
-/// Incremental tessellation of one live stroke. The core tessellates a whole stroke from a blob, so
-/// the stroke is cut into windows: a tail window is re-tessellated when samples arrive, and once it
-/// reaches `maxTail` samples it is frozen as a finished piece and a new tail starts `overlap`
-/// samples back. The overlap spans the start and end tapers, so each piece's tapered ends lie under
-/// its neighbour's full-width body and the union looks like one stroke. Cost per update is bounded
-/// by the window size plus the new samples, not by the stroke length. The committed stroke is later
-/// tessellated whole from disk, as when the note is reopened; the live joins are only a preview.
-final class WetBuilder {
-    static let maxTail = 64
-    static let maxOverlap = 32
+/// One live stroke as drawn: the pieces the core built for it (`InkIn.wetTake`), in GPU buffers made on the ingest queue.
+/// The core keeps the samples and decides the windows; this keeps only what the renderer draws.
+final class WetEntry {
     let id: String
     let brush: Brush
-    let highlighter: Bool
-    private let view: Viewport?
-    private let style: StrokeStyle
-    private let device: MTLDevice
-    private let overlapDistance: Float
-    private var x: [Float] = [], y: [Float] = [], pressure: [Float] = [], elapsed: [UInt32] = []
     private var frozen: [WetPiece] = []
     private var tail: WetPiece?
-    private var anchor = 0
-    private var work = 0
     var ended = false
-    private(set) var lastWork = 0
-    private(set) var totalWork = 0
-    var count: Int { x.count }
 
-    init(id: String, brush: Brush, space: CoordinateSpace, view: Viewport, device: MTLDevice) {
-        self.id = id; self.brush = brush; self.device = device
-        self.view = space == .viewRelative ? view : nil
-        style = defaultStrokeStyle(brush: brush)
-        highlighter = style.discardSelfOverlap
-        overlapDistance = style.size * (style.taperStartSizes + style.taperEndSizes) * 1.5 + style.size * 2
-    }
+    init(id: String, brush: Brush) { self.id = id; self.brush = brush }
 
-    func append(_ c: SampleChannels) {
-        let n = min(c.x.count, c.y.count, c.pressure.count, c.elapsedMs.count)
-        for i in 0..<n {
-            if let view {
-                let (px, py) = view.canvasPoint(c.x[i], c.y[i]); x.append(px); y.append(py)
-            } else { x.append(c.x[i]); y.append(c.y[i]) }
-            pressure.append(c.pressure[i]); elapsed.append(c.elapsedMs[i])
-        }
-    }
-
-    private func tessellate(_ range: Range<Int>) throws -> WetPiece? {
-        let channels = SampleChannels(x: Array(x[range]), y: Array(y[range]), pressure: Array(pressure[range]),
-                                      elapsedMs: Array(elapsed[range]), tilt: nil, orientation: nil)
-        let mesh = try tessellateStroke(samples: encodeSamples(channels: channels), style: style,
-                                        transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
-        work += range.count
-        return WetPiece(mesh: mesh, device: device)
-    }
-
-    private func lookBack(from end: Int) -> Int {
-        var i = end - 1, distance: Float = 0, steps = 0
-        while i > 0, steps < Self.maxOverlap, distance < overlapDistance {
-            distance += hypot(x[i] - x[i - 1], y[i] - y[i - 1]); i -= 1; steps += 1
-        }
-        return max(0, i)
-    }
-
-    /// Tessellates whatever is new. Throws on a core error; the caller drops the stroke.
-    func rebuild() throws {
-        guard !x.isEmpty else { return }
-        work = 0
-        while x.count - anchor > Self.maxTail {
-            let end = anchor + Self.maxTail
-            if let piece = try tessellate(anchor..<end) { frozen.append(piece) }
-            anchor = lookBack(from: end)
-        }
-        tail = try tessellate(anchor..<x.count)
-        lastWork = work; totalWork += work
+    /// Newly frozen pieces join the stroke; the tail is replaced.
+    func apply(_ update: WetUpdate, device: MTLDevice) {
+        frozen += update.frozen.compactMap { WetPiece(mesh: $0, device: device) }
+        if let mesh = update.tail { tail = WetPiece(mesh: mesh, device: device) }
     }
 
     var stroke: WetStroke {
-        WetStroke(id: id, colour: brush.colour, highlighter: highlighter, pieces: frozen + (tail.map { [$0] } ?? []),
+        // A highlighter is the one brush whose style discards self-overlap.
+        WetStroke(id: id, colour: brush.colour, highlighter: brush.family == .highlighter, pieces: frozen + (tail.map { [$0] } ?? []),
                   custom: brush.customInk)
     }
+}
+
+extension WetView {
+    init(_ v: Viewport) { self.init(left: v.left, top: v.top, zoom: v.zoom, unbounded: v.unbounded) }
 }
 
 /// The live-ink engine: encoded frame bytes in (from the connection and from the second path's
 /// datagrams), a `WetFrame` and committed strokes out. No sockets and no UI. `receive` may be called
 /// from any queue. Everything else of the pipeline (the core's `InkIn`: ordering of the two paths,
-/// decode, receiver, reassembly; then tessellation and GPU buffer creation) runs on one serial queue,
+/// decode, receiver, reassembly, wet ink pieces; then GPU buffer creation) runs on one serial queue,
 /// in arrival order, so neither the main thread nor the display callback ever waits on it. The display side takes the latest frame
 /// with `take()`: frames that arrive faster than the display refreshes are merged, because the
 /// queue drains everything pending and tessellates once per stroke.
@@ -280,7 +227,7 @@ final class LiveInk: @unchecked Sendable {
     /// The core's live ink input. Called on `ingest` only (its own lock makes `datagramFrames` safe from anywhere).
     private let ink = InkIn(epoch: 1)
     // Confined to `ingest`.
-    private var builders: [String: WetBuilder] = [:]
+    private var wet: [String: WetEntry] = [:]
     private var order: [String] = []
     private var hover: (x: Float, y: Float, ns: UInt64)?
     private var begunViews: [String: Viewport] = [:]
@@ -315,7 +262,8 @@ final class LiveInk: @unchecked Sendable {
         lock.lock(); let old = target; target = new; lock.unlock()
         guard old.noteId != new.noteId else { return }
         ingest.async { [self] in
-            builders.removeAll(); order.removeAll(); hover = nil
+            wet.removeAll(); order.removeAll(); hover = nil
+            ink.wetClear()
             publish(times: [])
         }
     }
@@ -413,7 +361,7 @@ final class LiveInk: @unchecked Sendable {
             while datagramCounts.count > 8, let oldest = datagramCounts.keys.min() { datagramCounts[oldest] = nil }
             epochValue = epoch ?? epochValue &+ 1; let next = epochValue; removed.removeAll(); statsValue.resets += 1; lock.unlock()
             _ = ink.reset(epoch: next, key: key)
-            builders.removeAll(); order.removeAll(); hover = nil
+            wet.removeAll(); order.removeAll(); hover = nil
             begunViews.removeAll(); begunOrder.removeAll()
             publish(times: [])
             notifyStatus()
@@ -476,7 +424,7 @@ final class LiveInk: @unchecked Sendable {
             for id in order where ids.contains(id) { dropped.append(id) }
             guard !dropped.isEmpty || !published.isEmpty else { return }
             lock.lock(); removed.append(contentsOf: dropped); if removed.count > 256 { removed.removeFirst(removed.count - 256) }; lock.unlock()
-            for id in dropped { builders.removeValue(forKey: id); order.removeAll { $0 == id } }
+            for id in dropped { wet.removeValue(forKey: id); order.removeAll { $0 == id } }
             for id in Set(dropped + published) { _ = ink.commit(strokeId: id) }
             publish(times: [])
         }
@@ -509,7 +457,7 @@ final class LiveInk: @unchecked Sendable {
         lock.unlock()
         notifyStatus()
         ingest.async { [self] in
-            if builders.removeValue(forKey: strokeId) != nil { order.removeAll { $0 == strokeId } }
+            if wet.removeValue(forKey: strokeId) != nil { order.removeAll { $0 == strokeId } }
             if outcome != .saved { commitSeen.remove(strokeId) }
             _ = ink.commit(strokeId: strokeId)
         }
@@ -518,7 +466,7 @@ final class LiveInk: @unchecked Sendable {
     // MARK: Ingest queue
 
     private func syncOpen() {
-        let open = builders.values.reduce(0) { $0 + ($1.ended ? 0 : 1) }
+        let open = wet.values.reduce(0) { $0 + ($1.ended ? 0 : 1) }
         lock.lock(); openStrokes = open; lock.unlock()
     }
 
@@ -557,16 +505,18 @@ final class LiveInk: @unchecked Sendable {
             var dirty: [String] = [], changed = false, visible: [UInt64] = []
             for item in items { process(item, dirty: &dirty, changed: &changed, visible: &visible) }
             var rebuilt = false
-            for id in Set(dirty) {
-                guard let builder = builders[id] else { continue }
-                do {
-                    try builder.rebuild(); rebuilt = true
-                    lock.lock(); workValue.last = builder.lastWork; workValue.max = max(workValue.max, builder.lastWork); lock.unlock()
-                } catch {
-                    builders.removeValue(forKey: id); order.removeAll { $0 == id }
-                    bump { $0.tessellationErrors += 1; $0.lastError = error.localizedDescription }
+            // One call for every stroke that changed: its newly frozen pieces and its tail, built by the core.
+            for update in dirty.isEmpty ? [] : ink.wetTake() {
+                guard let entry = wet[update.strokeId] else { continue }
+                if let error = update.error {
+                    wet.removeValue(forKey: update.strokeId); order.removeAll { $0 == update.strokeId }
+                    bump { $0.tessellationErrors += 1; $0.lastError = error }
                     changed = true
+                    continue
                 }
+                entry.apply(update, device: device); rebuilt = true
+                let work = Int(update.work)
+                lock.lock(); workValue.last = work; workValue.max = max(workValue.max, work); lock.unlock()
             }
             if rebuilt || changed {
                 for t in visible where started >= t { stages["ingest start"]!.record(ms: Double(started - t) / 1e6) }
@@ -601,20 +551,23 @@ final class LiveInk: @unchecked Sendable {
                 let view = space == .viewRelative ? resolvedView(rev: rev, fallback: item.view) : item.view
                 begunViews[id] = view; begunOrder.append(id)
                 while begunOrder.count > 64 { begunViews[begunOrder.removeFirst()] = nil }
-                if let why = refusal(for: noteId, mirrorSpace: space) { refuse(why); continue }
+                if let why = refusal(for: noteId, mirrorSpace: space) { refuse(why); ink.wetDrop(strokeId: id); continue }
                 lock.lock(); let blocked = removed.contains(id); lock.unlock()
-                if blocked || builders[id] != nil { continue }
-                builders[id] = WetBuilder(id: id, brush: brush, space: space, view: view, device: device)
+                if blocked { ink.wetDrop(strokeId: id); continue }
+                if wet[id] != nil { continue }
+                wet[id] = WetEntry(id: id, brush: brush)
+                // The core keeps the samples; it is told once how this stroke is placed.
+                ink.wetBegin(strokeId: id, view: space == .viewRelative ? WetView(view) : nil)
                 order.append(id)
                 onPenSeen?(brush)
-            case .samplesAppended(let id, _, let channels, let sentMs):
-                guard let builder = builders[id] else { continue }
-                builder.append(channels); dirty.append(id); visible.append(item.ns)
+            case .samplesAppended(let id, _, _, let sentMs):
+                guard wet[id] != nil else { continue }
+                dirty.append(id); visible.append(item.ns)
                 lock.lock(); let offset = clockOffsetMs; lock.unlock()
                 if let offset, sentMs > 0 { pendingSent.append(UInt64(max(0, (Double(sentMs) - offset) * 1e6))) }
             case .strokeEnded(let id, _):
-                builders[id]?.ended = true
-                if builders[id] != nil { onStrokeEnded?() }
+                wet[id]?.ended = true
+                if wet[id] != nil { onStrokeEnded?() }
             case .dropped(let id, let reason):
                 bump {
                     switch reason {
@@ -625,9 +578,9 @@ final class LiveInk: @unchecked Sendable {
                     default: $0.droppedOther += 1
                     }
                 }
-                if builders.removeValue(forKey: id) != nil { order.removeAll { $0 == id }; changed = true }
+                if wet.removeValue(forKey: id) != nil { order.removeAll { $0 == id }; changed = true }
             case .hoverMoved(let noteId, _, let x, let y, _):
-                if builders.values.contains(where: { !$0.ended }) { continue }
+                if wet.values.contains(where: { !$0.ended }) { continue }
                 if let why = refusal(for: noteId) { refuse(why); continue }
                 lock.lock(); let canvas = hoverCanvas; lock.unlock()
                 let (cx, cy) = canvas ? (x, y) : item.view.canvasPoint(x, y)
@@ -664,7 +617,7 @@ final class LiveInk: @unchecked Sendable {
 
     /// Only while something is live: no timer runs for an idle view.
     private func scheduleTick() {
-        guard !tickScheduled, !builders.isEmpty || hover != nil else { return }
+        guard !tickScheduled, !wet.isEmpty || hover != nil else { return }
         tickScheduled = true
         ingest.asyncAfter(deadline: .now() + Self.tickNs) { [self] in tickScheduled = false; runTick(monotonicNs()) }
     }
@@ -673,7 +626,7 @@ final class LiveInk: @unchecked Sendable {
         syncOpen()
         lock.lock()
         let blocked = Set(removed)
-        var next = WetFrame(strokes: order.compactMap { id in blocked.contains(id) ? nil : builders[id]?.stroke },
+        var next = WetFrame(strokes: order.compactMap { id in blocked.contains(id) ? nil : wet[id]?.stroke },
                             hover: hover.map { HoverDot(x: $0.x, y: $0.y) }, version: frame.version + 1)
         if next.strokes.isEmpty && next.hover == nil && frame.isEmpty { next.version = frame.version }
         frame = next

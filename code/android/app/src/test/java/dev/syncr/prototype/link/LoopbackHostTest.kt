@@ -56,7 +56,7 @@ class LoopbackHostTest {
             val mirror = started.first { it.space == CoordinateSpace.CANVAS }
             assertTrue(mac.files.keys.contains(mirror.noteId))
             val mirrored = events.filterIsInstance<InkEvent.SamplesAppended>().filter { it.strokeId == mirror.strokeId }
-            assertEquals(240, mirrored.sumOf { it.channels.x.size })
+            assertEquals(240, mirrored.sumOf { it.count.toInt() })
             assertEquals(mirrored.map { it.firstIndex }.sorted(), mirrored.map { it.firstIndex }) // in order
             assertTrue(events.any { it is InkEvent.StrokeEnded && it.strokeId == mirror.strokeId && it.totalSamples == 240u })
 

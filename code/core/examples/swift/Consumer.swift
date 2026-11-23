@@ -179,10 +179,10 @@ func previewStream() throws {
     }
     try check(events.count == 4, "four events")
     guard case .hoverMoved = events[0], case .strokeStarted = events[1],
-          case .samplesAppended(_, _, let got, _) = events[2], case .strokeEnded = events[3] else {
+          case .samplesAppended(_, _, let count, _) = events[2], case .strokeEnded = events[3] else {
         throw SmokeFailure(description: "unexpected preview events \(events)")
     }
-    try check(got == channels, "samples survive")
+    try check(count == 2, "both samples arrived")
     try check(ink.commit(strokeId: strokeId) == [.dropped(strokeId: strokeId, reason: .committed)], "commit drops the preview")
     try check(ink.tick(nowMs: 10_000).isEmpty, "nothing left to expire")
     try check(ink.acceptStream(frame: Data([1, 2, 3]), nowMs: 0) == [.malformed], "garbage is malformed")

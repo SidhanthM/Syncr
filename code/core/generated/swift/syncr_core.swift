@@ -705,6 +705,28 @@ public protocol InkInProtocol: AnyObject, Sendable {
      */
     func tick(nowMs: UInt64)  -> [InkEvent]
     
+    /**
+     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
+     * Samples that came before are kept and drawn with it.
+     */
+    func wetBegin(strokeId: String, view: WetView?) 
+    
+    /**
+     * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
+     */
+    func wetClear() 
+    
+    /**
+     * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
+     */
+    func wetDrop(strokeId: String) 
+    
+    /**
+     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
+     * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+     */
+    func wetTake()  -> [WetUpdate]
+    
 }
 /**
  * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
@@ -859,6 +881,56 @@ open func tick(nowMs: UInt64) -> [InkEvent]  {
     uniffi_syncr_core_fn_method_inkin_tick(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
+     * Samples that came before are kept and drawn with it.
+     */
+open func wetBegin(strokeId: String, view: WetView?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_wet_begin(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(strokeId),
+        FfiConverterOptionTypeWetView.lower(view),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
+     */
+open func wetClear()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_wet_clear(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
+     */
+open func wetDrop(strokeId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_wet_drop(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(strokeId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
+     * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+     */
+open func wetTake() -> [WetUpdate]  {
+    return try!  FfiConverterSequenceTypeWetUpdate.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_wet_take(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -7978,6 +8050,142 @@ public func FfiConverterTypeWaypointsView_lower(_ value: WaypointsView) -> RustB
 
 
 /**
+ * What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
+ * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
+ */
+public struct WetUpdate: Equatable, Hashable {
+    public var strokeId: String
+    public var frozen: [StrokeMesh]
+    public var tail: StrokeMesh?
+    public var work: UInt32
+    public var error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(strokeId: String, frozen: [StrokeMesh], tail: StrokeMesh?, work: UInt32, error: String?) {
+        self.strokeId = strokeId
+        self.frozen = frozen
+        self.tail = tail
+        self.work = work
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WetUpdate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWetUpdate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WetUpdate {
+        return
+            try WetUpdate(
+                strokeId: FfiConverterString.read(from: &buf), 
+                frozen: FfiConverterSequenceTypeStrokeMesh.read(from: &buf), 
+                tail: FfiConverterOptionTypeStrokeMesh.read(from: &buf), 
+                work: FfiConverterUInt32.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WetUpdate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.strokeId, into: &buf)
+        FfiConverterSequenceTypeStrokeMesh.write(value.frozen, into: &buf)
+        FfiConverterOptionTypeStrokeMesh.write(value.tail, into: &buf)
+        FfiConverterUInt32.write(value.work, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWetUpdate_lift(_ buf: RustBuffer) throws -> WetUpdate {
+    return try FfiConverterTypeWetUpdate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWetUpdate_lower(_ value: WetUpdate) -> RustBuffer {
+    return FfiConverterTypeWetUpdate.lower(value)
+}
+
+
+/**
+ * The Mac's viewport a view-relative stroke is placed with: view units are the 4800 x 3000 reference window at `zoom`, from
+ * (`left`, `top`). On a page (`unbounded` false) a point left of the paper lands on its left edge.
+ */
+public struct WetView: Equatable, Hashable {
+    public var left: Float
+    public var top: Float
+    public var zoom: Float
+    public var unbounded: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(left: Float, top: Float, zoom: Float, unbounded: Bool) {
+        self.left = left
+        self.top = top
+        self.zoom = zoom
+        self.unbounded = unbounded
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WetView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWetView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WetView {
+        return
+            try WetView(
+                left: FfiConverterFloat.read(from: &buf), 
+                top: FfiConverterFloat.read(from: &buf), 
+                zoom: FfiConverterFloat.read(from: &buf), 
+                unbounded: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WetView, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.left, into: &buf)
+        FfiConverterFloat.write(value.top, into: &buf)
+        FfiConverterFloat.write(value.zoom, into: &buf)
+        FfiConverterBool.write(value.unbounded, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWetView_lift(_ buf: RustBuffer) throws -> WetView {
+    return try FfiConverterTypeWetView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWetView_lower(_ value: WetView) -> RustBuffer {
+    return FfiConverterTypeWetView.lower(value)
+}
+
+
+/**
  * Every limit both sides use. Each platform reads it once and keeps it.
  */
 public struct WireLimits: Equatable, Hashable {
@@ -10102,9 +10310,10 @@ public enum InkEvent: Equatable, Hashable {
     case strokeStarted(strokeId: String, noteId: String, sheetId: String, brush: Brush, viewportRevision: UInt32, space: CoordinateSpace
     )
     /**
-     * `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
+     * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
+     * monotonic time of the frame (earliest merged frame).
      */
-    case samplesAppended(strokeId: String, firstIndex: UInt32, channels: SampleChannels, sentMs: UInt64
+    case samplesAppended(strokeId: String, firstIndex: UInt32, count: UInt32, sentMs: UInt64
     )
     case strokeEnded(strokeId: String, totalSamples: UInt32
     )
@@ -10154,7 +10363,7 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         case 1: return .strokeStarted(strokeId: try FfiConverterString.read(from: &buf), noteId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
         )
         
-        case 2: return .samplesAppended(strokeId: try FfiConverterString.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), channels: try FfiConverterTypeSampleChannels.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
+        case 2: return .samplesAppended(strokeId: try FfiConverterString.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
         )
         
         case 3: return .strokeEnded(strokeId: try FfiConverterString.read(from: &buf), totalSamples: try FfiConverterUInt32.read(from: &buf)
@@ -10192,11 +10401,11 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
             FfiConverterTypeCoordinateSpace.write(space, into: &buf)
             
         
-        case let .samplesAppended(strokeId,firstIndex,channels,sentMs):
+        case let .samplesAppended(strokeId,firstIndex,count,sentMs):
             writeInt(&buf, Int32(2))
             FfiConverterString.write(strokeId, into: &buf)
             FfiConverterUInt32.write(firstIndex, into: &buf)
-            FfiConverterTypeSampleChannels.write(channels, into: &buf)
+            FfiConverterUInt32.write(count, into: &buf)
             FfiConverterUInt64.write(sentMs, into: &buf)
             
         
@@ -12785,6 +12994,30 @@ fileprivate struct FfiConverterOptionTypeStrokeCommit: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeStrokeMesh: FfiConverterRustBuffer {
+    typealias SwiftType = StrokeMesh?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStrokeMesh.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStrokeMesh.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeTargetInfo: FfiConverterRustBuffer {
     typealias SwiftType = TargetInfo?
 
@@ -12825,6 +13058,30 @@ fileprivate struct FfiConverterOptionTypeWaypointsView: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeWaypointsView.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeWetView: FfiConverterRustBuffer {
+    typealias SwiftType = WetView?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWetView.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWetView.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -13850,6 +14107,31 @@ fileprivate struct FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer {
+    typealias SwiftType = [StrokeMesh]
+
+    public static func write(_ value: [StrokeMesh], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStrokeMesh.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StrokeMesh] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StrokeMesh]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStrokeMesh.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeStrokeView: FfiConverterRustBuffer {
     typealias SwiftType = [StrokeView]
 
@@ -13917,6 +14199,31 @@ fileprivate struct FfiConverterSequenceTypeWaypoint: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeWaypoint.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeWetUpdate: FfiConverterRustBuffer {
+    typealias SwiftType = [WetUpdate]
+
+    public static func write(_ value: [WetUpdate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeWetUpdate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [WetUpdate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [WetUpdate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeWetUpdate.read(from: &buf))
         }
         return seq
     }
@@ -14602,6 +14909,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_tick() != 40571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 37013) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_wet_clear() != 37481) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 39969) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 55545) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_begin() != 16676) {

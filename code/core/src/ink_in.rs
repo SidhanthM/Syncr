@@ -7,11 +7,19 @@
 //!
 //! One call per frame or datagram ([`InkIn::accept_stream`], [`InkIn::accept_datagram`]) returns what happened as
 //! [`InkEvent`]s. Limits are checked inside. No clocks (callers pass `now_ms`), no sockets, no disk.
+//!
+//! Wet ink (deepen-link I.3): the samples of each live stroke stay here, and [`InkIn::wet_take`] turns what changed into mesh
+//! pieces once per drain. The core tessellates a whole stroke from its samples, so a live stroke is cut into windows: the tail
+//! window is tessellated again when samples arrive, and once it reaches 64 samples it is frozen as a finished piece and a new tail
+//! starts up to 32 samples back, far enough to cover the start and end tapers, so each piece's tapered ends lie under its
+//! neighbour's full-width body and the union looks like one stroke. The cost per update is bounded by the window, not the stroke.
+//! The committed stroke is later tessellated whole from disk; the live joins are only a preview.
 use crate::{
-    Brush, CoordinateSpace, Id, PreviewDropReason, SampleChannels,
+    Affine, Brush, CoordinateSpace, Id, PreviewDropReason, SampleChannels, StrokeMesh, StrokeStyle,
     commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
+    mesh::{default_stroke_style, tessellate_channels},
     preview::{KIND_PREVIEW, MAX_FRAME_BYTES, PreviewEvent, RecvState, decode_frame, lock},
-    validation,
+    samples, validation,
 };
 use std::{
     collections::HashMap,
@@ -37,11 +45,12 @@ pub enum InkEvent {
         viewport_revision: u32,
         space: CoordinateSpace,
     },
-    /// `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
+    /// `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
+    /// monotonic time of the frame (earliest merged frame).
     SamplesAppended {
         stroke_id: Id,
         first_index: u32,
-        channels: SampleChannels,
+        count: u32,
         sent_ms: u64,
     },
     StrokeEnded {
@@ -73,55 +82,158 @@ pub enum InkEvent {
     Malformed,
 }
 
-fn event(e: PreviewEvent) -> InkEvent {
-    match e {
-        PreviewEvent::StrokeStarted {
-            stroke_id,
-            note_id,
-            sheet_id,
-            brush,
-            viewport_revision,
-            space,
-        } => InkEvent::StrokeStarted {
-            stroke_id,
-            note_id,
-            sheet_id,
-            brush,
-            viewport_revision,
-            space,
-        },
-        PreviewEvent::SamplesAppended {
-            stroke_id,
-            first_index,
-            channels,
-            sent_ms,
-        } => InkEvent::SamplesAppended {
-            stroke_id,
-            first_index,
-            channels,
-            sent_ms,
-        },
-        PreviewEvent::StrokeEnded {
-            stroke_id,
-            total_samples,
-        } => InkEvent::StrokeEnded {
-            stroke_id,
-            total_samples,
-        },
-        PreviewEvent::Dropped { stroke_id, reason } => InkEvent::Dropped { stroke_id, reason },
-        PreviewEvent::HoverMoved {
-            note_id,
-            sheet_id,
-            x,
-            y,
-            sent_ms,
-        } => InkEvent::HoverMoved {
-            note_id,
-            sheet_id,
-            x,
-            y,
-            sent_ms,
-        },
+/// The window a live stroke is drawn in: the tail is tessellated again until it holds this many samples, then frozen.
+pub(crate) const WET_TAIL: usize = 64;
+/// How far back, at most, a new tail starts behind a frozen piece.
+pub(crate) const WET_OVERLAP: usize = 32;
+
+/// The Mac's viewport a view-relative stroke is placed with: view units are the 4800 x 3000 reference window at `zoom`, from
+/// (`left`, `top`). On a page (`unbounded` false) a point left of the paper lands on its left edge.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct WetView {
+    pub left: f32,
+    pub top: f32,
+    pub zoom: f32,
+    pub unbounded: bool,
+}
+
+impl WetView {
+    /// The same arithmetic as the Mac's `Viewport.canvasPoint`, in f32, so the points are the same bits.
+    fn canvas(&self, x: f32, y: f32) -> (f32, f32) {
+        let cx = self.left + x / self.zoom;
+        (
+            if self.unbounded || cx >= 0.0 { cx } else { 0.0 },
+            self.top + y / self.zoom,
+        )
+    }
+}
+
+/// What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
+/// now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WetUpdate {
+    pub stroke_id: Id,
+    pub frozen: Vec<StrokeMesh>,
+    pub tail: Option<StrokeMesh>,
+    pub work: u32,
+    pub error: Option<String>,
+}
+
+/// One live stroke's samples, in canvas units once it is drawn (until then as they came).
+struct Wet {
+    style: StrokeStyle,
+    overlap: f32,
+    /// None until the Mac says the stroke is drawn ([`InkIn::wet_begin`]); then the view it is placed with, if view-relative.
+    drawn: Option<Option<WetView>>,
+    x: Vec<f32>,
+    y: Vec<f32>,
+    pressure: Vec<f32>,
+    elapsed: Vec<u32>,
+    anchor: usize,
+    dirty: bool,
+}
+
+const IDENTITY: Affine = Affine {
+    a: 1.0,
+    b: 0.0,
+    c: 0.0,
+    d: 1.0,
+    tx: 0.0,
+    ty: 0.0,
+};
+
+impl Wet {
+    fn new(brush: &Brush) -> Wet {
+        let style = default_stroke_style(brush.clone());
+        let overlap =
+            style.size * (style.taper_start_sizes + style.taper_end_sizes) * 1.5 + style.size * 2.0;
+        Wet {
+            style,
+            overlap,
+            drawn: None,
+            x: vec![],
+            y: vec![],
+            pressure: vec![],
+            elapsed: vec![],
+            anchor: 0,
+            dirty: false,
+        }
+    }
+
+    fn append(&mut self, c: &SampleChannels) {
+        let n =
+            c.x.len()
+                .min(c.y.len())
+                .min(c.pressure.len())
+                .min(c.elapsed_ms.len());
+        for i in 0..n {
+            let (x, y) = match self.drawn {
+                Some(Some(v)) => v.canvas(c.x[i], c.y[i]),
+                _ => (c.x[i], c.y[i]),
+            };
+            self.x.push(x);
+            self.y.push(y);
+        }
+        self.pressure.extend_from_slice(&c.pressure[..n]);
+        self.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
+        self.dirty |= n > 0 && self.drawn.is_some();
+    }
+
+    fn begin(&mut self, view: Option<WetView>) {
+        if self.drawn.is_some() {
+            return;
+        }
+        if let Some(v) = view {
+            for i in 0..self.x.len() {
+                (self.x[i], self.y[i]) = v.canvas(self.x[i], self.y[i]);
+            }
+        }
+        self.drawn = Some(view);
+        self.dirty = !self.x.is_empty();
+    }
+
+    fn piece(&self, from: usize, to: usize) -> crate::CoreResult<StrokeMesh> {
+        let channels = SampleChannels {
+            x: self.x[from..to].to_vec(),
+            y: self.y[from..to].to_vec(),
+            pressure: self.pressure[from..to].to_vec(),
+            elapsed_ms: self.elapsed[from..to].to_vec(),
+            tilt: None,
+            orientation: None,
+        };
+        samples::validate(&channels)?;
+        tessellate_channels(&channels, &self.style, &IDENTITY)
+    }
+
+    fn look_back(&self, end: usize) -> usize {
+        let (mut i, mut distance, mut steps) = (end - 1, 0f32, 0);
+        while i > 0 && steps < WET_OVERLAP && distance < self.overlap {
+            distance += (self.x[i] - self.x[i - 1]).hypot(self.y[i] - self.y[i - 1]);
+            i -= 1;
+            steps += 1;
+        }
+        i
+    }
+
+    /// Tessellates whatever is new: pieces frozen on the way, then the tail.
+    fn rebuild(
+        &mut self,
+        frozen: &mut Vec<StrokeMesh>,
+    ) -> crate::CoreResult<(Option<StrokeMesh>, u32)> {
+        self.dirty = false;
+        if self.x.is_empty() {
+            return Ok((None, 0));
+        }
+        let mut work = 0;
+        while self.x.len() - self.anchor > WET_TAIL {
+            let end = self.anchor + WET_TAIL;
+            frozen.push(self.piece(self.anchor, end)?);
+            work += WET_TAIL;
+            self.anchor = self.look_back(end);
+        }
+        let tail = self.piece(self.anchor, self.x.len())?;
+        work += self.x.len() - self.anchor;
+        Ok((Some(tail), work as u32))
     }
 }
 
@@ -162,6 +274,7 @@ struct Race {
 
 struct InState {
     recv: RecvState,
+    wet: HashMap<Id, Wet>,
     reassembly: Reassembly,
     race: Race,
     /// The connection's epoch: only its preview frames take part in the race.
@@ -171,9 +284,78 @@ struct InState {
 }
 
 impl InState {
+    /// The receiver's events, handed on; a live stroke's samples are kept for its wet ink instead of going out.
+    fn absorb(&mut self, events: Vec<PreviewEvent>, out: &mut Vec<InkEvent>) {
+        for e in events {
+            out.push(match e {
+                PreviewEvent::StrokeStarted {
+                    stroke_id,
+                    note_id,
+                    sheet_id,
+                    brush,
+                    viewport_revision,
+                    space,
+                } => {
+                    self.wet.insert(stroke_id.clone(), Wet::new(&brush));
+                    InkEvent::StrokeStarted {
+                        stroke_id,
+                        note_id,
+                        sheet_id,
+                        brush,
+                        viewport_revision,
+                        space,
+                    }
+                }
+                PreviewEvent::SamplesAppended {
+                    stroke_id,
+                    first_index,
+                    channels,
+                    sent_ms,
+                } => {
+                    if let Some(w) = self.wet.get_mut(&stroke_id) {
+                        w.append(&channels);
+                    }
+                    InkEvent::SamplesAppended {
+                        stroke_id,
+                        first_index,
+                        count: channels.x.len() as u32,
+                        sent_ms,
+                    }
+                }
+                PreviewEvent::StrokeEnded {
+                    stroke_id,
+                    total_samples,
+                } => InkEvent::StrokeEnded {
+                    stroke_id,
+                    total_samples,
+                },
+                PreviewEvent::Dropped { stroke_id, reason } => {
+                    self.wet.remove(&stroke_id);
+                    InkEvent::Dropped { stroke_id, reason }
+                }
+                PreviewEvent::HoverMoved {
+                    note_id,
+                    sheet_id,
+                    x,
+                    y,
+                    sent_ms,
+                } => InkEvent::HoverMoved {
+                    note_id,
+                    sheet_id,
+                    x,
+                    y,
+                    sent_ms,
+                },
+            });
+        }
+    }
+
     fn frame(&mut self, bytes: &[u8], now_ms: u64, out: &mut Vec<InkEvent>) {
         match decode_frame(bytes) {
-            Ok(f) => out.extend(self.recv.handle(f, now_ms).into_iter().map(event)),
+            Ok(f) => {
+                let events = self.recv.handle(f, now_ms);
+                self.absorb(events, out);
+            }
             Err(_) => out.push(InkEvent::Malformed),
         }
     }
@@ -280,6 +462,7 @@ impl InkIn {
         Arc::new(InkIn {
             state: Mutex::new(InState {
                 recv: RecvState::new(epoch),
+                wet: HashMap::new(),
                 reassembly: Reassembly::default(),
                 race: Race::default(),
                 epoch,
@@ -300,12 +483,11 @@ impl InkIn {
 
     /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
     pub fn tick(&self, now_ms: u64) -> Vec<InkEvent> {
-        lock(&self.state)
-            .recv
-            .tick(now_ms)
-            .into_iter()
-            .map(event)
-            .collect()
+        let mut s = lock(&self.state);
+        let events = s.recv.tick(now_ms);
+        let mut out = vec![];
+        s.absorb(events, &mut out);
+        out
     }
 
     /// The durable stroke exists: drop its preview (if any) and ignore its late frames.
@@ -313,12 +495,12 @@ impl InkIn {
         if validation::id(&stroke_id).is_err() {
             return vec![];
         }
-        lock(&self.state)
-            .recv
-            .commit(&stroke_id)
-            .into_iter()
-            .map(event)
-            .collect()
+        let mut s = lock(&self.state);
+        let events = s.recv.commit(&stroke_id);
+        let mut out = vec![];
+        s.absorb(events, &mut out);
+        s.wet.remove(&stroke_id);
+        out
     }
 
     /// A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
@@ -329,7 +511,11 @@ impl InkIn {
         s.race = Race::default();
         s.epoch = epoch;
         s.key = key;
-        s.recv.clear(epoch).into_iter().map(event).collect()
+        s.wet.clear();
+        let events = s.recv.clear(epoch);
+        let mut out = vec![];
+        s.absorb(events, &mut out);
+        out
     }
 
     pub fn epoch(&self) -> u32 {
@@ -339,5 +525,61 @@ impl InkIn {
     /// Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
     pub fn datagram_frames(&self) -> u64 {
         lock(&self.state).race.from_datagrams
+    }
+
+    /// The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
+    /// Samples that came before are kept and drawn with it.
+    pub fn wet_begin(&self, stroke_id: Id, view: Option<WetView>) {
+        if let Some(w) = lock(&self.state).wet.get_mut(&stroke_id) {
+            w.begin(view);
+        }
+    }
+
+    /// The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
+    pub fn wet_drop(&self, stroke_id: Id) {
+        lock(&self.state).wet.remove(&stroke_id);
+    }
+
+    /// No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
+    pub fn wet_clear(&self) {
+        lock(&self.state).wet.clear();
+    }
+
+    /// Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
+    /// and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+    pub fn wet_take(&self) -> Vec<WetUpdate> {
+        let mut s = lock(&self.state);
+        let mut out = vec![];
+        let mut failed = vec![];
+        for (id, w) in s
+            .wet
+            .iter_mut()
+            .filter(|(_, w)| w.dirty && w.drawn.is_some())
+        {
+            let mut frozen = vec![];
+            match w.rebuild(&mut frozen) {
+                Ok((tail, work)) => out.push(WetUpdate {
+                    stroke_id: id.clone(),
+                    frozen,
+                    tail,
+                    work,
+                    error: None,
+                }),
+                Err(e) => {
+                    failed.push(id.clone());
+                    out.push(WetUpdate {
+                        stroke_id: id.clone(),
+                        frozen: vec![],
+                        tail: None,
+                        work: 0,
+                        error: Some(e.to_string()),
+                    });
+                }
+            }
+        }
+        for id in failed {
+            s.wet.remove(&id);
+        }
+        out
     }
 }

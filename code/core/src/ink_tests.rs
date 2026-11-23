@@ -948,3 +948,430 @@ fn hostile_input_is_malformed_and_never_panics() {
     }
     r.tick(1_000_000);
 }
+
+// ------------------------------------------------------------------ the Mac: wet ink (I.3)
+
+/// The Mac's wet builder as it was before I.3 (Swift `WetBuilder`), over the public calls it made: each window encoded with
+/// `encode_samples` and tessellated with `tessellate_stroke`. The core's pieces must be these bytes.
+struct OldBuilder {
+    style: StrokeStyle,
+    overlap: f32,
+    view: Option<WetView>,
+    x: Vec<f32>,
+    y: Vec<f32>,
+    pressure: Vec<f32>,
+    elapsed: Vec<u32>,
+    anchor: usize,
+    frozen: Vec<StrokeMesh>,
+    tail: Option<StrokeMesh>,
+}
+
+impl OldBuilder {
+    fn new(brush: &Brush, view: Option<WetView>) -> Self {
+        let style = default_stroke_style(brush.clone());
+        let overlap =
+            style.size * (style.taper_start_sizes + style.taper_end_sizes) * 1.5 + style.size * 2.0;
+        OldBuilder {
+            style,
+            overlap,
+            view,
+            x: vec![],
+            y: vec![],
+            pressure: vec![],
+            elapsed: vec![],
+            anchor: 0,
+            frozen: vec![],
+            tail: None,
+        }
+    }
+    fn append(&mut self, c: &SampleChannels) {
+        for i in 0..c.x.len() {
+            let (x, y) = match self.view {
+                // Swift: `(unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom)`.
+                Some(v) => {
+                    let cx = v.left + c.x[i] / v.zoom;
+                    (
+                        if v.unbounded {
+                            cx
+                        } else if cx >= 0.0 {
+                            cx
+                        } else {
+                            0.0
+                        },
+                        v.top + c.y[i] / v.zoom,
+                    )
+                }
+                None => (c.x[i], c.y[i]),
+            };
+            self.x.push(x);
+            self.y.push(y);
+            self.pressure.push(c.pressure[i]);
+            self.elapsed.push(c.elapsed_ms[i]);
+        }
+    }
+    fn piece(&self, from: usize, to: usize) -> StrokeMesh {
+        let blob = encode_samples(SampleChannels {
+            x: self.x[from..to].to_vec(),
+            y: self.y[from..to].to_vec(),
+            pressure: self.pressure[from..to].to_vec(),
+            elapsed_ms: self.elapsed[from..to].to_vec(),
+            tilt: None,
+            orientation: None,
+        })
+        .unwrap();
+        tessellate_stroke(
+            blob,
+            self.style.clone(),
+            Affine {
+                a: 1.0,
+                b: 0.0,
+                c: 0.0,
+                d: 1.0,
+                tx: 0.0,
+                ty: 0.0,
+            },
+        )
+        .unwrap()
+    }
+    fn rebuild(&mut self) {
+        while self.x.len() - self.anchor > 64 {
+            let end = self.anchor + 64;
+            self.frozen.push(self.piece(self.anchor, end));
+            let (mut i, mut distance, mut steps) = (end - 1, 0f32, 0);
+            while i > 0 && steps < 32 && distance < self.overlap {
+                distance += (self.x[i] - self.x[i - 1]).hypot(self.y[i] - self.y[i - 1]);
+                i -= 1;
+                steps += 1;
+            }
+            self.anchor = i;
+        }
+        self.tail = Some(self.piece(self.anchor, self.x.len()));
+    }
+}
+
+/// A handwriting-like run: loops, pressure rising and falling, 4 ms apart.
+fn written(n: u32, origin: (f32, f32)) -> SampleChannels {
+    let t = |i: u32| i as f32 / n.max(2) as f32;
+    SampleChannels {
+        x: (0..n)
+            .map(|i| origin.0 + 2200.0 * t(i) + 260.0 * (t(i) * 25.0).sin())
+            .collect(),
+        y: (0..n)
+            .map(|i| origin.1 + 500.0 * (t(i) * 9.4).sin() + 140.0 * (t(i) * 44.0).sin())
+            .collect(),
+        pressure: (0..n)
+            .map(|i| (0.12 + 0.8 * (t(i) * std::f32::consts::PI).sin()).clamp(0.0, 1.0))
+            .collect(),
+        elapsed_ms: (0..n).map(|i| i * 4).collect(),
+        tilt: None,
+        orientation: None,
+    }
+}
+
+fn wet_frame(id: &Id, seq: u32, body: PreviewBody) -> Vec<u8> {
+    encode_preview_frame(frame(Some(id.clone()), seq, body)).unwrap()
+}
+
+/// Feeds `c` through the Mac's object in batches, one drain per batch, and through the old builder, and compares every drain.
+fn compare_with_old(
+    brush: Brush,
+    space: CoordinateSpace,
+    view: Option<WetView>,
+    c: &SampleChannels,
+    batches: &[u32],
+) {
+    let id = S1.to_string();
+    let r = InkIn::new(7);
+    let started = r.accept_stream(
+        wet_frame(
+            &id,
+            0,
+            PreviewBody::Begin {
+                brush: brush.clone(),
+                viewport_revision: 1,
+                space,
+            },
+        ),
+        0,
+    );
+    assert!(matches!(
+        started.as_slice(),
+        [InkEvent::StrokeStarted { .. }]
+    ));
+    r.wet_begin(id.clone(), view);
+    assert!(r.wet_take().is_empty(), "nothing to draw before samples");
+    let mut old = OldBuilder::new(&brush, view);
+    let mut frozen: Vec<StrokeMesh> = vec![];
+    let (mut at, mut k, mut seq) = (0u32, 0usize, 1u32);
+    while at < c.x.len() as u32 {
+        let n = batches[k % batches.len()].min(c.x.len() as u32 - at);
+        let part = slice(c, at, n);
+        let ev = r.accept_stream(
+            wet_frame(
+                &id,
+                seq,
+                PreviewBody::Samples {
+                    first_index: at,
+                    channels: part.clone(),
+                },
+            ),
+            0,
+        );
+        assert_eq!(
+            ev,
+            vec![InkEvent::SamplesAppended {
+                stroke_id: id.clone(),
+                first_index: at,
+                count: n,
+                sent_ms: 1000 + u64::from(seq)
+            }]
+        );
+        old.append(&part);
+        old.rebuild();
+        let updates = r.wet_take();
+        assert_eq!(updates.len(), 1);
+        let u = &updates[0];
+        assert_eq!(
+            (u.stroke_id.as_str(), u.error.as_ref()),
+            (id.as_str(), None)
+        );
+        frozen.extend(u.frozen.iter().cloned());
+        assert_eq!(frozen, old.frozen, "frozen pieces after {} samples", at + n);
+        assert_eq!(u.tail, old.tail, "tail after {} samples", at + n);
+        assert!(r.wet_take().is_empty(), "nothing new: nothing to take");
+        at += n;
+        k += 1;
+        seq += 1;
+    }
+    assert!(
+        old.frozen.len() >= 3,
+        "the stroke froze several pieces ({})",
+        old.frozen.len()
+    );
+}
+
+#[test]
+fn wet_pieces_are_the_bytes_the_old_builder_made() {
+    let pen = Brush {
+        look: Some(PenLook::Ballpoint),
+        ..brush()
+    };
+    compare_with_old(
+        pen,
+        CoordinateSpace::Canvas,
+        None,
+        &written(432, (700.0, 1100.0)),
+        &[4, 1, 9, 4, 64, 3],
+    );
+    let marker = Brush::plain(
+        BrushFamily::Highlighter,
+        BrushSize::Large,
+        InkColour::Orange,
+    );
+    compare_with_old(
+        marker,
+        CoordinateSpace::Canvas,
+        None,
+        &written(300, (100.0, 300.0)),
+        &[4],
+    );
+}
+
+#[test]
+fn view_relative_wet_pieces_are_placed_like_the_old_builder() {
+    let c = written(260, (10.0, 1100.0));
+    for view in [
+        WetView {
+            left: -300.0,
+            top: 40.5,
+            zoom: 2.0,
+            unbounded: false,
+        },
+        WetView {
+            left: -300.0,
+            top: 40.5,
+            zoom: 0.75,
+            unbounded: true,
+        },
+    ] {
+        compare_with_old(
+            brush(),
+            CoordinateSpace::ViewRelative,
+            Some(view),
+            &c,
+            &[4, 7],
+        );
+    }
+}
+
+#[test]
+fn samples_that_came_before_the_mac_decided_are_drawn_with_the_stroke() {
+    let id = S1.to_string();
+    let view = WetView {
+        left: 100.0,
+        top: 0.0,
+        zoom: 1.5,
+        unbounded: false,
+    };
+    let c = written(90, (0.0, 0.0));
+    // One datagram brings the Begin and two batches: the Mac answers the Begin only after the call returns.
+    let r = InkIn::new(7);
+    r.reset(7, 5);
+    let frames = [
+        wet_frame(
+            &id,
+            0,
+            PreviewBody::Begin {
+                brush: brush(),
+                viewport_revision: 1,
+                space: CoordinateSpace::ViewRelative,
+            },
+        ),
+        wet_frame(
+            &id,
+            1,
+            PreviewBody::Samples {
+                first_index: 0,
+                channels: slice(&c, 0, 40),
+            },
+        ),
+        wet_frame(
+            &id,
+            2,
+            PreviewBody::Samples {
+                first_index: 40,
+                channels: slice(&c, 40, 50),
+            },
+        ),
+    ];
+    let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+    let mut d = vec![];
+    assert!(write_datagram(&mut d, 5, 0, &refs[..1]));
+    let mut d2 = vec![];
+    write_datagram(&mut d2, 5, 1, &refs[1..]);
+    r.accept_datagram(d2, 0); // held: frame 0 has not come yet
+    let ev = r.accept_datagram(d, 0);
+    assert_eq!(ev.len(), 3, "{ev:?}");
+    assert!(r.wet_take().is_empty(), "not drawn until the Mac says so");
+    r.wet_begin(id.clone(), Some(view));
+    let got = r.wet_take();
+    let mut old = OldBuilder::new(&brush(), Some(view));
+    old.append(&c);
+    old.rebuild();
+    assert_eq!(got[0].frozen, old.frozen);
+    assert_eq!(got[0].tail, old.tail);
+}
+
+#[test]
+fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
+    let r = InkIn::new(7);
+    let (a, b, c) = (stroke(1), stroke(2), stroke(3));
+    for (i, id) in [&a, &b, &c].into_iter().enumerate() {
+        r.accept_stream(
+            wet_frame(
+                id,
+                0,
+                PreviewBody::Begin {
+                    brush: brush(),
+                    viewport_revision: 1,
+                    space: CoordinateSpace::Canvas,
+                },
+            ),
+            0,
+        );
+        if i > 0 {
+            r.wet_begin(id.clone(), None);
+        }
+    }
+    r.wet_drop(b.clone());
+    for id in [&a, &b, &c] {
+        r.accept_stream(
+            wet_frame(
+                id,
+                1,
+                PreviewBody::Samples {
+                    first_index: 0,
+                    channels: chans(0, 5, false),
+                },
+            ),
+            0,
+        );
+    }
+    let got: Vec<Id> = r.wet_take().into_iter().map(|u| u.stroke_id).collect();
+    assert_eq!(got, vec![c.clone()], "only the drawn stroke");
+    // A gap drops the preview, and its wet ink with it.
+    let ev = r.accept_stream(
+        wet_frame(
+            &c,
+            2,
+            PreviewBody::Samples {
+                first_index: 9,
+                channels: chans(9, 2, false),
+            },
+        ),
+        0,
+    );
+    assert_eq!(
+        ev,
+        vec![InkEvent::Dropped {
+            stroke_id: c.clone(),
+            reason: PreviewDropReason::Gap
+        }]
+    );
+    assert!(r.wet_take().is_empty());
+    // A committed stroke stops too, and a cleared view stops everything.
+    let d = stroke(4);
+    r.accept_stream(
+        wet_frame(
+            &d,
+            0,
+            PreviewBody::Begin {
+                brush: brush(),
+                viewport_revision: 1,
+                space: CoordinateSpace::Canvas,
+            },
+        ),
+        0,
+    );
+    r.wet_begin(d.clone(), None);
+    r.commit(d.clone());
+    r.accept_stream(
+        wet_frame(
+            &d,
+            1,
+            PreviewBody::Samples {
+                first_index: 0,
+                channels: chans(0, 5, false),
+            },
+        ),
+        0,
+    );
+    assert!(r.wet_take().is_empty());
+    let e = stroke(5);
+    r.accept_stream(
+        wet_frame(
+            &e,
+            0,
+            PreviewBody::Begin {
+                brush: brush(),
+                viewport_revision: 1,
+                space: CoordinateSpace::Canvas,
+            },
+        ),
+        0,
+    );
+    r.wet_begin(e.clone(), None);
+    r.wet_clear();
+    r.accept_stream(
+        wet_frame(
+            &e,
+            1,
+            PreviewBody::Samples {
+                first_index: 0,
+                channels: chans(0, 5, false),
+            },
+        ),
+        0,
+    );
+    assert!(r.wet_take().is_empty());
+}

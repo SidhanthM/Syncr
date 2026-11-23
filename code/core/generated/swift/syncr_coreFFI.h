@@ -293,6 +293,26 @@ RustBuffer uniffi_syncr_core_fn_method_inkin_reset(uint64_t ptr, uint32_t epoch,
 RustBuffer uniffi_syncr_core_fn_method_inkin_tick(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_BEGIN
+void uniffi_syncr_core_fn_method_inkin_wet_begin(uint64_t ptr, RustBuffer stroke_id, RustBuffer view, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_CLEAR
+void uniffi_syncr_core_fn_method_inkin_wet_clear(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_DROP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_DROP
+void uniffi_syncr_core_fn_method_inkin_wet_drop(uint64_t ptr, RustBuffer stroke_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_TAKE
+RustBuffer uniffi_syncr_core_fn_method_inkin_wet_take(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_INKOUT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_INKOUT
 uint64_t uniffi_syncr_core_fn_clone_inkout(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1369,6 +1389,30 @@ uint16_t uniffi_syncr_core_checksum_method_inkin_reset(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_TICK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_TICK
 uint16_t uniffi_syncr_core_checksum_method_inkin_tick(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_BEGIN
+uint16_t uniffi_syncr_core_checksum_method_inkin_wet_begin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_CLEAR
+uint16_t uniffi_syncr_core_checksum_method_inkin_wet_clear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_DROP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_DROP
+uint16_t uniffi_syncr_core_checksum_method_inkin_wet_drop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_WET_TAKE
+uint16_t uniffi_syncr_core_checksum_method_inkin_wet_take(void
     
 );
 #endif

@@ -407,7 +407,8 @@ private fun previewStream() {
     }
     check(events.size == 4)
     check(events[0] is InkEvent.HoverMoved && events[1] is InkEvent.StrokeStarted)
-    check((events[2] as InkEvent.SamplesAppended).channels == channels)
+    check((events[2] as InkEvent.SamplesAppended).count == 2u)
+    check(ink.wetTake().isEmpty()) // nothing drawn until the Mac says so
     check(events[3] is InkEvent.StrokeEnded)
     check(ink.commit(strokeId).single() == InkEvent.Dropped(strokeId, PreviewDropReason.COMMITTED))
     check(ink.tick(10_000uL).isEmpty())

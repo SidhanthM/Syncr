@@ -70,7 +70,7 @@ pub use companion_types::*;
 pub use error::{CoreError, CoreResult};
 pub use highlight::{CodeSpan, CodeToken, highlight_code, highlight_languages};
 pub use image_types::*;
-pub use ink_in::{InkEvent, InkIn};
+pub use ink_in::{InkEvent, InkIn, WetUpdate, WetView};
 pub use ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};

@@ -333,6 +333,16 @@ fn validate_style(s: &StrokeStyle) -> CoreResult<()> {
 
 fn tessellate(blob: &[u8], style: &StrokeStyle, transform: &Affine) -> CoreResult<StrokeMesh> {
     let channels = samples::decode(blob)?;
+    tessellate_channels(&channels, style, transform)
+}
+
+/// [`tessellate_stroke`] from samples already checked by `samples::validate` (the Mac's live ink builds its pieces from what it
+/// received, with no blob in between): the same arithmetic, so the same bytes.
+pub(crate) fn tessellate_channels(
+    channels: &crate::SampleChannels,
+    style: &StrokeStyle,
+    transform: &Affine,
+) -> CoreResult<StrokeMesh> {
     validate_style(style)?;
     let m = transform;
     if ![m.a, m.b, m.c, m.d, m.tx, m.ty]
@@ -341,7 +351,7 @@ fn tessellate(blob: &[u8], style: &StrokeStyle, transform: &Affine) -> CoreResul
     {
         return Err(invalid("Transform must be finite"));
     }
-    let raw = dedupe(&channels);
+    let raw = dedupe(channels);
     let points = model(&raw, style)?;
     let tip = Tip::new(style, points.iter().map(|p| p.m).fold(0.0, f64::max));
     let kept = simplify(&points, f64::from(style.epsilon), tip.extent);

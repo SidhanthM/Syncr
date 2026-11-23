@@ -757,6 +757,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_tick(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_wet_begin(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_wet_clear(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_wet_drop(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_wet_take(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_begin(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_cancel(
@@ -936,6 +944,14 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_inkin_reset(`ptr`: Long,`epoch`: Int,`key`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkin_tick(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkin_wet_begin(`ptr`: Long,`strokeId`: RustBuffer.ByValue,`view`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkin_wet_clear(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkin_wet_drop(`ptr`: Long,`strokeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkin_wet_take(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_clone_inkout(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1403,6 +1419,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 40571) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 37013) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_clear() and 0xFFFF) != 37481) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 39969) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_take() and 0xFFFF) != 55545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_begin() and 0xFFFF) != 16676) {
@@ -2172,6 +2200,28 @@ public interface InkInInterface {
      */
     fun `tick`(`nowMs`: kotlin.ULong): List<InkEvent>
     
+    /**
+     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
+     * Samples that came before are kept and drawn with it.
+     */
+    fun `wetBegin`(`strokeId`: kotlin.String, `view`: WetView?)
+    
+    /**
+     * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
+     */
+    fun `wetClear`()
+    
+    /**
+     * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
+     */
+    fun `wetDrop`(`strokeId`: kotlin.String)
+    
+    /**
+     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
+     * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+     */
+    fun `wetTake`(): List<WetUpdate>
+    
     companion object
 }
 
@@ -2402,6 +2452,72 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
         it,
         
         FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
+     * Samples that came before are kept and drawn with it.
+     */override fun `wetBegin`(`strokeId`: kotlin.String, `view`: WetView?)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_begin(
+        it,
+        
+        FfiConverterString.lower(`strokeId`),
+        FfiConverterOptionalTypeWetView.lower(`view`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
+     */override fun `wetClear`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_clear(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
+     */override fun `wetDrop`(`strokeId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_drop(
+        it,
+        
+        FfiConverterString.lower(`strokeId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
+     * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+     */override fun `wetTake`(): List<WetUpdate> {
+            return FfiConverterSequenceTypeWetUpdate.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_take(
+        it,
+        _status)
 }
     }
     )
@@ -9336,6 +9452,115 @@ public object FfiConverterTypeWaypointsView: FfiConverterRustBuffer<WaypointsVie
 
 
 /**
+ * What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
+ * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
+ */
+data class WetUpdate (
+    var `strokeId`: kotlin.String
+    , 
+    var `frozen`: List<StrokeMesh>
+    , 
+    var `tail`: StrokeMesh?
+    , 
+    var `work`: kotlin.UInt
+    , 
+    var `error`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
+    override fun read(buf: ByteBuffer): WetUpdate {
+        return WetUpdate(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeStrokeMesh.read(buf),
+            FfiConverterOptionalTypeStrokeMesh.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WetUpdate) = (
+            FfiConverterString.allocationSize(value.`strokeId`) +
+            FfiConverterSequenceTypeStrokeMesh.allocationSize(value.`frozen`) +
+            FfiConverterOptionalTypeStrokeMesh.allocationSize(value.`tail`) +
+            FfiConverterUInt.allocationSize(value.`work`) +
+            FfiConverterOptionalString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: WetUpdate, buf: ByteBuffer) {
+            FfiConverterString.write(value.`strokeId`, buf)
+            FfiConverterSequenceTypeStrokeMesh.write(value.`frozen`, buf)
+            FfiConverterOptionalTypeStrokeMesh.write(value.`tail`, buf)
+            FfiConverterUInt.write(value.`work`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
+    }
+}
+
+
+
+/**
+ * The Mac's viewport a view-relative stroke is placed with: view units are the 4800 x 3000 reference window at `zoom`, from
+ * (`left`, `top`). On a page (`unbounded` false) a point left of the paper lands on its left edge.
+ */
+data class WetView (
+    var `left`: kotlin.Float
+    , 
+    var `top`: kotlin.Float
+    , 
+    var `zoom`: kotlin.Float
+    , 
+    var `unbounded`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWetView: FfiConverterRustBuffer<WetView> {
+    override fun read(buf: ByteBuffer): WetView {
+        return WetView(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WetView) = (
+            FfiConverterFloat.allocationSize(value.`left`) +
+            FfiConverterFloat.allocationSize(value.`top`) +
+            FfiConverterFloat.allocationSize(value.`zoom`) +
+            FfiConverterBoolean.allocationSize(value.`unbounded`)
+    )
+
+    override fun write(value: WetView, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`left`, buf)
+            FfiConverterFloat.write(value.`top`, buf)
+            FfiConverterFloat.write(value.`zoom`, buf)
+            FfiConverterBoolean.write(value.`unbounded`, buf)
+    }
+}
+
+
+
+/**
  * Every limit both sides use. Each platform reads it once and keeps it.
  */
 data class WireLimits (
@@ -11887,12 +12112,13 @@ sealed class InkEvent {
     }
     
     /**
-     * `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
+     * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
+     * monotonic time of the frame (earliest merged frame).
      */
     data class SamplesAppended(
         val `strokeId`: kotlin.String, 
         val `firstIndex`: kotlin.UInt, 
-        val `channels`: dev.syncr.core.SampleChannels, 
+        val `count`: kotlin.UInt, 
         val `sentMs`: kotlin.ULong) : InkEvent()
         
     {
@@ -11995,7 +12221,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             2 -> InkEvent.SamplesAppended(
                 FfiConverterString.read(buf),
                 FfiConverterUInt.read(buf),
-                FfiConverterTypeSampleChannels.read(buf),
+                FfiConverterUInt.read(buf),
                 FfiConverterULong.read(buf),
                 )
             3 -> InkEvent.StrokeEnded(
@@ -12043,7 +12269,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 4UL
                 + FfiConverterString.allocationSize(value.`strokeId`)
                 + FfiConverterUInt.allocationSize(value.`firstIndex`)
-                + FfiConverterTypeSampleChannels.allocationSize(value.`channels`)
+                + FfiConverterUInt.allocationSize(value.`count`)
                 + FfiConverterULong.allocationSize(value.`sentMs`)
             )
         }
@@ -12112,7 +12338,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 buf.putInt(2)
                 FfiConverterString.write(value.`strokeId`, buf)
                 FfiConverterUInt.write(value.`firstIndex`, buf)
-                FfiConverterTypeSampleChannels.write(value.`channels`, buf)
+                FfiConverterUInt.write(value.`count`, buf)
                 FfiConverterULong.write(value.`sentMs`, buf)
                 Unit
             }
@@ -15401,6 +15627,38 @@ public object FfiConverterOptionalTypeStrokeCommit: FfiConverterRustBuffer<Strok
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeStrokeMesh: FfiConverterRustBuffer<StrokeMesh?> {
+    override fun read(buf: ByteBuffer): StrokeMesh? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStrokeMesh.read(buf)
+    }
+
+    override fun allocationSize(value: StrokeMesh?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStrokeMesh.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StrokeMesh?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStrokeMesh.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeTargetInfo: FfiConverterRustBuffer<TargetInfo?> {
     override fun read(buf: ByteBuffer): TargetInfo? {
         if (buf.get().toInt() == 0) {
@@ -15455,6 +15713,38 @@ public object FfiConverterOptionalTypeWaypointsView: FfiConverterRustBuffer<Wayp
         } else {
             buf.put(1)
             FfiConverterTypeWaypointsView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWetView: FfiConverterRustBuffer<WetView?> {
+    override fun read(buf: ByteBuffer): WetView? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWetView.read(buf)
+    }
+
+    override fun allocationSize(value: WetView?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWetView.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WetView?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWetView.write(value, buf)
         }
     }
 }
@@ -16645,6 +16935,34 @@ public object FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer<List<She
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer<List<StrokeMesh>> {
+    override fun read(buf: ByteBuffer): List<StrokeMesh> {
+        val len = buf.getInt()
+        return List<StrokeMesh>(len) {
+            FfiConverterTypeStrokeMesh.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StrokeMesh>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStrokeMesh.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StrokeMesh>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStrokeMesh.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeStrokeView: FfiConverterRustBuffer<List<StrokeView>> {
     override fun read(buf: ByteBuffer): List<StrokeView> {
         val len = buf.getInt()
@@ -16719,6 +17037,34 @@ public object FfiConverterSequenceTypeWaypoint: FfiConverterRustBuffer<List<Wayp
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWaypoint.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWetUpdate: FfiConverterRustBuffer<List<WetUpdate>> {
+    override fun read(buf: ByteBuffer): List<WetUpdate> {
+        val len = buf.getInt()
+        return List<WetUpdate>(len) {
+            FfiConverterTypeWetUpdate.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WetUpdate>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWetUpdate.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WetUpdate>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWetUpdate.write(it, buf)
         }
     }
 }
