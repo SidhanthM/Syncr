@@ -107,7 +107,7 @@ internal object GrainMasks {
  * Shows the content only through the grain at [progress] (0 nothing, 1 everything), spreading from [front] (the top edge down
  * by default: the companion's dissolve). Drawn as one small mask image per step, so a frame costs one draw call, nothing is laid out.
  */
-internal fun Modifier.dissolve(front: Front = Front.Down, progress: () -> Float): Modifier = composed {
+internal fun Modifier.dissolve(front: Front = Front.Down, whole: Boolean = false, progress: () -> Float): Modifier = composed {
     val cellPx = with(LocalDensity.current) { Motion.STIPPLE_CELL_DP.dp.toPx() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val key = if (size.width < 1 || size.height < 1) null else GrainMasks.key(size, cellPx, front)
@@ -121,7 +121,8 @@ internal fun Modifier.dissolve(front: Front = Front.Down, progress: () -> Float)
         val frames = masks
         when {
             p >= 1f -> drawContent()
-            frames == null -> Unit // not built yet: nothing shows rather than everything
+            // Not built yet: nothing shows rather than everything, unless it was all there and is on its way out ([whole]).
+            frames == null -> if (whole) drawContent()
             k >= Motion.STIPPLE_FRAMES -> drawContent()
             else -> {
                 drawContent()

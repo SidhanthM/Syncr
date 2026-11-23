@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -26,6 +27,7 @@ import dev.syncr.prototype.notes.NoteViewStore
 import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NotesState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Which sheet or note dialog is open over the app; one at a time. */
 private enum class Overlay { NONE, SETTINGS, MORE, RENAME, MOVE }
@@ -60,10 +62,19 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val home = rememberHomeState()
     val tileCentres = remember { TileCentres() }
     var openedFrom by remember { mutableStateOf<Pair<String?, Offset?>>(null to null) }
+    val closing = androidx.compose.runtime.rememberCoroutineScope()
+    val grainCellPx = with(androidx.compose.ui.platform.LocalDensity.current) { dev.syncr.prototype.ui.theme.Motion.STIPPLE_CELL_DP.dp.toPx() }
+    val reducedMotion = dev.syncr.prototype.ui.theme.Syncr.reducedMotion
     fun closeNote(after: () -> Unit) {
         paper?.cancelGesture()
-        state.snapshot?.let { openClose.capture(tileCentres.centre(it.noteId) ?: openedFrom.second) }
-        guard.close(state, after)
+        val open = state.snapshot
+        if (open == null || reducedMotion) { guard.close(state, after); return }
+        if (openClose.capturing) return
+        // The picture first, then the leaving: the home page is never seen before the picture covers it.
+        closing.launch {
+            openClose.capture(tileCentres.centre(open.noteId) ?: openedFrom.second, grainCellPx)
+            guard.close(state, after)
+        }
     }
     // File types: Share, Save a copy and Import, and files other apps hand to Syncr. An imported document opens.
     val documentFiles = dev.syncr.prototype.files.rememberDocumentFiles(vm) { id -> closeNote { vm.run { repo.open(id) } } }
@@ -154,7 +165,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
         }
         }
     }
-    LeavingShot(openClose)
+    LeavingShot(openClose, closed = snapshot == null)
     }
 
     when {
