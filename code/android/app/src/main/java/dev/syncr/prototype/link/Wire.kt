@@ -96,28 +96,6 @@ object Wire {
         return PictureHeader(getU32(message, 2), getU32(message, 6), region, message[1].toInt())
     }
 
-    /**
-     * One datagram of the second path for preview frames: the session [key], the number of the first frame (u32 BE),
-     * then each frame with its length (u16 BE). Null when the frames do not fit [MAX_DATAGRAM].
-     */
-    fun datagram(key: Long, first: Long, frames: List<ByteArray>): ByteArray? {
-        val size = 12 + frames.sumOf { 2 + it.size }
-        if (frames.isEmpty() || size > MAX_DATAGRAM || frames.any { it.isEmpty() || it.size > 0xffff }) return null
-        val out = ByteArray(size)
-        for (i in 0 until 8) out[i] = (key ushr (56 - 8 * i)).toByte()
-        putU32(out, 8, first)
-        var at = 12
-        for (f in frames) {
-            out[at] = (f.size ushr 8).toByte(); out[at + 1] = f.size.toByte()
-            System.arraycopy(f, 0, out, at + 2, f.size)
-            at += 2 + f.size
-        }
-        return out
-    }
-
-    /** Below the usual Wi-Fi path MTU, so a datagram is never fragmented. */
-    val MAX_DATAGRAM = limits.maxDatagram.toInt()
-
     private fun putU32(out: ByteArray, at: Int, v: Long) {
         out[at] = (v ushr 24).toByte(); out[at + 1] = (v ushr 16).toByte(); out[at + 2] = (v ushr 8).toByte(); out[at + 3] = v.toByte()
     }

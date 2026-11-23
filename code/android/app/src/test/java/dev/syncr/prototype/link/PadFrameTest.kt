@@ -96,14 +96,6 @@ class PadFrameTest {
         assertNull(Wire.parsePicture(byteArrayOf(Wire.KIND_PICTURE.toByte(), 1, 0, 0, 0, 9, 0, 0, 0, 4) + f32(Float.NaN) + f32(0f) + f32(5f) + f32(10f) + byteArrayOf(1)))
     }
 
-    @Test fun datagramCarriesTheKeyTheFirstNumberAndEachFrameWithItsLength() {
-        val d = Wire.datagram(0x0102030405060708L, 258, listOf(byteArrayOf(0x50, 1), byteArrayOf(0x50, 2, 3)))!!
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 1, 2, 0, 2, 0x50, 1, 0, 3, 0x50, 2, 3), d)
-        assertNull(Wire.datagram(1, 0, emptyList()))
-        assertNull(Wire.datagram(1, 0, listOf(ByteArray(Wire.MAX_DATAGRAM))))
-        assertNotNull(Wire.datagram(1, 0, listOf(ByteArray(Wire.MAX_DATAGRAM - 14) { 0x50 })))
-    }
-
     @Test fun sharedVectorsForPagesAndCanvases() {
         val root = Json.parse(java.io.File("../../shared/link-v1/pad-frame-vectors.json").canonicalFile.readBytes()) as Map<*, *>
         fun nums(v: Any?) = (v as List<*>).map { (it as Number).toDouble() }

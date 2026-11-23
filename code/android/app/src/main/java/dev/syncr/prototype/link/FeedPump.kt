@@ -3,21 +3,20 @@ package dev.syncr.prototype.link
 import dev.syncr.core.Brush
 import dev.syncr.core.CoreException
 import dev.syncr.core.CoordinateSpace
+import dev.syncr.core.InkStroke
 import dev.syncr.core.KeptStroke
 import dev.syncr.core.LinkMessage
-import dev.syncr.core.PreviewBody
-import dev.syncr.core.PreviewFrame
-import dev.syncr.core.SampleChannels
 import dev.syncr.core.StrokeCommit
 import dev.syncr.core.StrokeVerdict
 
 /**
- * Link thread: turns [PenFeed] slots into preview frames and stroke commits and queues them on the core's send queue.
- * One frame per input batch, in the order they were drawn; the send queue pops them for the socket.
+ * Link thread: turns [PenFeed] slots into preview frames and stroke commits on the core's live ink queue ([PreviewOut]). One frame
+ * per input batch, in the order they were drawn, each batch handed to the core once, packed ([BatchPacker]); the queue pops them
+ * ready for the socket.
  *
- * Mirror strokes (Canvas space) are preview only. Stream strokes ([PenFeed.Slot.commit]) also keep their samples so
- * the complete stroke goes out as a durable stroke-commit at pen-up. A full pen ring spills instead of dropping ([Spill]), so the
- * stroke is whole; a refused preview frame ends the preview only, never the stroke (deepen-link S.2).
+ * Mirror strokes (Canvas space) are preview only. Stream strokes ([PenFeed.Slot.commit]) also have their samples collected by the
+ * core, from the same batches, so the complete stroke goes out as a durable stroke-commit at pen-up. A full pen ring spills instead of
+ * dropping ([Spill]), so the stroke is whole; a refused preview frame ends the preview only, never the stroke (deepen-link S.2).
  *
  * With a Mac that confirms strokes ([StrokeDelivery.peerKeeps]) a finished Stream stroke is kept in the core's outbox (on disk)
  * until the Mac's verdict, sent again on every new connection and when the Mac says "later", and a stroke still being drawn when
@@ -28,7 +27,6 @@ class FeedPump(
     private val feed: PenFeed,
     private val out: PreviewOut,
     private val clock: Clock,
-    private val encodeSamples: (SampleChannels) -> ByteArray,
     private val log: (String) -> Unit = {},
     val delivery: StrokeDelivery = StrokeDelivery.scratch(),
 ) {
@@ -44,23 +42,25 @@ class FeedPump(
     val keeping: Boolean get() = delivery.peerKeeps
 
     private class Stroke(
-        val noteId: String, val sheetId: String, val strokeId: String, val brush: Brush, val space: CoordinateSpace,
+        val noteId: String, val sheetId: String, val strokeId: String, brush: Brush, space: CoordinateSpace,
         val commit: Boolean, val hasTilt: Boolean, val hasOrientation: Boolean,
         /** The target revision it began at (Stream); the Mac places a stroke sent again by it. */
         val rev: Long = 0,
         /** The connection it began on; 0 when it began with none. Its preview frames go to that connection only. */
         val conn: Int = 0,
+        epoch: Long = 0,
     ) {
+        /** The stroke in the core: what each of its frames says, and the samples collected for its commit. */
+        val ink = InkStroke(noteId, sheetId, strokeId, brush, space, rev.toUInt(), epoch.toUInt(), hasTilt, hasOrientation)
         var sequence = 0L
         var received = 0
         /** The preview of this stroke ended (refused by the core, or not mirrored); the stroke itself carries on. */
         var previewDead = false
         var lost = false
-        val x = ArrayList<Float>(); val y = ArrayList<Float>(); val pressure = ArrayList<Float>()
-        val elapsed = ArrayList<UInt>(); val tilt = ArrayList<Float>(); val orientation = ArrayList<Float>()
     }
 
     private var stroke: Stroke? = null
+    private val packer = BatchPacker()
     private var hoverSequence = 0L
     private var lastPenMs = Long.MIN_VALUE
 
@@ -116,13 +116,13 @@ class FeedPump(
         hoverSequence = 0
         pending.clear()
         retryCommits.clear()
-        out.clearPreview()
         // An old connection's unsent commit must not land after reconnect (a kept stroke is sent again at the next welcome).
-        while (out.pop() != null) { }
+        out.reset()
         delivery.boxIfOpen?.disconnected()
         if (keeping) return
         feed.discard()
         stroke?.takeIf { it.commit }?.let { log("stream stroke cancel id=${it.strokeId.take(8)} samples=${it.received} reason=connection reset") }
+        stroke?.ink?.destroy()
         stroke = null
         orphans.clear()
     }
@@ -135,6 +135,7 @@ class FeedPump(
     fun goOnline(keep: Boolean) {
         delivery.peerKeeps = keep
         online = true
+        out.welcomed()
         conn = delivery.nextConnection()
         if (!keep) return
         delivery.box.connected(clock.nowMs().toULong())
@@ -176,11 +177,14 @@ class FeedPump(
         }
     }
 
-    /** Called after each preview frame is written; returns microseconds from pen event to this write, if it can tell. */
-    fun onFrameWritten(message: ByteArray): Long? {
-        if (Wire.kind(message) != Wire.KIND_PREVIEW || message.size < 3 || message[2].toInt() != BODY_SAMPLES) return null
+    /**
+     * Called after each live ink frame is written, with its body kind and the preview still queued behind it; returns microseconds
+     * from pen event to this write, if it can tell.
+     */
+    fun onFrameWritten(body: Int, queuedPreview: Long): Long? {
+        if (body != BODY_SAMPLES) return null
         val event = pending.removeFirstOrNull() ?: return null
-        if (out.queuedPreviewBytes() == 0L) pending.clear() // frames may have merged or dropped: don't drift
+        if (queuedPreview == 0L) pending.clear() // frames may have merged or dropped: don't drift
         return (clock.nowMs() - event) * 1000
     }
 
@@ -199,33 +203,29 @@ class FeedPump(
         finishOrphans()
         val brush = slot.brush ?: return
         // A mirror stroke (preview only) has nothing to keep: with no connection it is simply not drawn on the Mac.
+        stroke?.ink?.destroy() // a stroke whose end never came (its connection was not kept)
         val s = Stroke(slot.noteId, slot.sheetId, slot.strokeId, brush, slot.space, slot.commit, slot.hasTilt, slot.hasOrientation,
-            rev = slot.revision, conn = if (online) conn else 0)
+            rev = slot.revision, conn = if (online) conn else 0, epoch = epoch)
         if (keeping && !online && !slot.commit) s.previewDead = true
         stroke = s
         if (s.commit) log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)} rev=${slot.revision}")
-        push(s, PreviewBody.Begin(brush, slot.revision.toUInt(), slot.space))
+        if (!s.previewDead && live(s)) offered(s, out.begin(s.ink, s.sequence, clock.nowMs()))
     }
 
     private fun samples(slot: PenFeed.Slot) {
         val s = stroke ?: return
         if (slot.firstIndex != s.received) s.lost = true
         val n = slot.count
-        val channels = SampleChannels(
-            slot.x.slice(0 until n), slot.y.slice(0 until n), slot.pressure.slice(0 until n),
-            (0 until n).map { slot.elapsedMs[it].toUInt() },
-            if (s.hasTilt) slot.tilt.slice(0 until n) else null,
-            if (s.hasOrientation) slot.orientation.slice(0 until n) else null,
-        )
-        // The durable copy is collected first and whatever happens to the preview (S.2.3).
-        if (s.commit && !s.lost) {
-            s.x += channels.x; s.y += channels.y; s.pressure += channels.pressure; s.elapsed += channels.elapsedMs
-            channels.tilt?.let { s.tilt += it }
-            channels.orientation?.let { s.orientation += it }
-        }
         s.received = slot.firstIndex + n
-        if (s.previewDead) return
-        if (push(s, PreviewBody.Samples(slot.firstIndex.toUInt(), channels)) && live(s)) {
+        // The durable copy is collected in the same call, first and whatever happens to the preview (S.2.3).
+        val collect = s.commit && !s.lost
+        val preview = !s.previewDead && live(s)
+        if (!collect && !preview) return
+        val batch = packer.pack(slot.firstIndex, n, slot.x, slot.y, slot.pressure, slot.elapsedMs,
+            if (s.hasTilt) slot.tilt else null, if (s.hasOrientation) slot.orientation else null)
+        val queued = out.samples(s.ink, batch, s.sequence, clock.nowMs(), preview, collect)
+        if (!preview) return
+        if (offered(s, queued)) {
             pending.addLast(slot.eventMs)
             if (pending.size > MAX_PENDING) pending.removeFirst()
         }
@@ -241,21 +241,19 @@ class FeedPump(
 
     /** The stroke ended: [total] samples were drawn, the last of them possibly in [spill]. */
     private fun finish(s: Stroke, total: Int, spill: Spill?) {
+        try { finishStroke(s, total, spill) } finally { s.ink.destroy() }
+    }
+
+    private fun finishStroke(s: Stroke, total: Int, spill: Spill?) {
         if (spill != null && spill.count > 0) {
             if (spill.firstIndex != s.received) s.lost = true
-            else if (s.commit && !s.lost) {
-                for (i in 0 until spill.count) {
-                    s.x += spill.x[i]; s.y += spill.y[i]; s.pressure += spill.pressure[i]; s.elapsed += spill.elapsedMs[i].toUInt()
-                    if (s.hasTilt) s.tilt += spill.tilt[i]
-                    if (s.hasOrientation) s.orientation += spill.orientation[i]
-                }
-            }
+            else if (s.commit && !s.lost) collectSpill(s, spill)
             s.received = spill.firstIndex + spill.count
         }
         if (!s.commit) {
             if (s.previewDead) return
             if (total != s.received) s.lost = true // the tail was dropped: no gap shows in first_index
-            if (!push(s, PreviewBody.End(total.toUInt()))) return
+            if (!pushEnd(s, total)) return
             strokesEnded++
             return
         }
@@ -264,16 +262,28 @@ class FeedPump(
             // A durable stroke must be whole. Say so on the preview and save nothing; the reason is in the log.
             val why = if (spill?.overflowed == true) "more than ${PenFeed.MAX_SPILL} samples while the link was busy" else "pen queue lost a batch"
             log("stream stroke cancel id=${s.strokeId.take(8)} samples=$total reason=$why; not committed")
-            if (!s.previewDead) push(s, PreviewBody.Cancel)
+            if (!s.previewDead) pushCancel(s)
             return
         }
         if (!s.previewDead) {
             // Spilled samples had no live frames, so the Mac's preview has a gap: it is cancelled and the commit draws the stroke whole.
-            if (spill != null && spill.count > 0) push(s, PreviewBody.Cancel) else push(s, PreviewBody.End(total.toUInt()))
+            if (spill != null && spill.count > 0) pushCancel(s) else pushEnd(s, total)
         }
         strokesEnded++
         log("stream stroke end id=${s.strokeId.take(8)} samples=$total${if (spill != null && spill.count > 0) " spilled=${spill.count}" else ""}")
-        if (s.x.isNotEmpty()) commit(s)
+        commit(s)
+    }
+
+    /** The spill goes to the core in pieces the batch layout can count (a u16), collected only: spilled samples get no live frames. */
+    private fun collectSpill(s: Stroke, spill: Spill) {
+        var at = 0
+        while (at < spill.count) {
+            val n = minOf(SPILL_PIECE, spill.count - at)
+            val batch = packer.pack(spill.firstIndex + at, n, spill.x, spill.y, spill.pressure, spill.elapsedMs,
+                if (s.hasTilt) spill.tilt else null, if (s.hasOrientation) spill.orientation else null, from = at)
+            if (!s.ink.collect(batch)) { s.lost = true; return }
+            at += n
+        }
     }
 
     /**
@@ -287,7 +297,7 @@ class FeedPump(
             val sp = it.next()
             if (!sp.beganInRing) {
                 it.remove()
-                val s = Stroke(sp.noteId, sp.sheetId, sp.strokeId, sp.brush, sp.space, true, sp.hasTilt, sp.hasOrientation, rev = sp.revision, conn = 0)
+                val s = Stroke(sp.noteId, sp.sheetId, sp.strokeId, sp.brush, sp.space, true, sp.hasTilt, sp.hasOrientation, rev = sp.revision, conn = 0, epoch = epoch)
                 s.previewDead = true
                 log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)} rev=${sp.revision} reason=pen queue full; kept without live ink")
                 finish(s, sp.total, sp)
@@ -306,24 +316,18 @@ class FeedPump(
     }
 
     private fun commit(s: Stroke) {
-        val commit = try {
-            StrokeCommit(s.noteId, s.sheetId, s.strokeId, s.brush, s.space, encodeSamples(channelsOf(s)))
-        } catch (e: CoreException) {
-            // Bad values (a NaN from the digitiser, a pressure out of range): drop what cannot be written, clamp the rest, commit what is left.
-            val fixed = repaired(s)
-            if (fixed == null) {
-                log("stroke commit not built id=${s.strokeId.take(8)} reason=${e.javaClass.simpleName}; no usable sample left")
-                return
-            }
-            try {
-                StrokeCommit(s.noteId, s.sheetId, s.strokeId, s.brush, s.space, encodeSamples(fixed)).also {
-                    log("stroke repaired id=${s.strokeId.take(8)} samples=${fixed.x.size} of ${s.x.size} reason=${e.javaClass.simpleName}")
-                }
-            } catch (e2: CoreException) {
-                log("stroke commit not built id=${s.strokeId.take(8)} reason=${e2.javaClass.simpleName}")
-                return
-            }
+        // The core builds the commit from what it collected. Bad values (a NaN from the digitiser, a pressure out of range) are
+        // dropped or clamped there and what is left is committed (S.2.4).
+        val done = try { s.ink.finish() } catch (e: CoreException) {
+            log("stroke commit not built id=${s.strokeId.take(8)} reason=${e.javaClass.simpleName}")
+            return
         }
+        if (done.total == 0u) return
+        val commit = done.commit ?: run {
+            log("stroke commit not built id=${s.strokeId.take(8)} reason=bad values; no usable sample left")
+            return
+        }
+        if (done.kept < done.total) log("stroke repaired id=${s.strokeId.take(8)} samples=${done.kept} of ${done.total} reason=bad values")
         if (!keeping) { queueCommit(commit, kept = false); return }
         val kept = KeptStroke(commit, s.rev.toULong(), placements[s.rev])
         val isNew = try { delivery.box.keep(kept) } catch (e: CoreException) {
@@ -334,29 +338,6 @@ class FeedPump(
         }
         if (isNew) delivery.persistSoon()
         if (online) sendDue() else log("stream stroke kept id=${s.strokeId.take(8)} reason=no connection; it is sent when the link is back")
-    }
-
-    private fun channelsOf(s: Stroke) = SampleChannels(
-        s.x, s.y, s.pressure, s.elapsed, if (s.hasTilt) s.tilt else null, if (s.hasOrientation) s.orientation else null,
-    )
-
-    /** The stroke's samples without any the core would refuse; null when none is left. */
-    private fun repaired(s: Stroke): SampleChannels? {
-        val keep = ArrayList<Int>()
-        for (i in s.x.indices) {
-            if (!s.x[i].isFinite() || !s.y[i].isFinite() || !s.pressure[i].isFinite()) continue
-            if (s.hasTilt && !s.tilt[i].isFinite()) continue
-            if (s.hasOrientation && !s.orientation[i].isFinite()) continue
-            keep += i
-        }
-        if (keep.isEmpty()) return null
-        var last = 0u
-        val elapsed = keep.map { i -> maxOf(last, s.elapsed[i]).also { last = it } }
-        return SampleChannels(
-            keep.map { s.x[it] }, keep.map { s.y[it] }, keep.map { s.pressure[it].coerceIn(0f, 1f) }, elapsed,
-            if (s.hasTilt) keep.map { s.tilt[it].coerceIn(0f, HALF_PI) } else null,
-            if (s.hasOrientation) keep.map { s.orientation[it].coerceIn(-PI_F, PI_F) } else null,
-        )
     }
 
     private fun queueCommit(commit: StrokeCommit, kept: Boolean, again: Boolean = false) {
@@ -401,12 +382,14 @@ class FeedPump(
         val s = stroke ?: return
         stroke = null
         if (s.commit) log("stream stroke cancel id=${s.strokeId.take(8)} samples=${slot.total} reason=input cancelled; not committed")
-        if (!s.previewDead) push(s, PreviewBody.Cancel)
+        if (!s.previewDead) pushCancel(s)
+        s.ink.destroy()
     }
 
     private fun hover(slot: PenFeed.Slot) {
         if (keeping && !online) return
-        frame(slot.noteId, slot.sheetId, null, hoverSequence++, PreviewBody.Hover(slot.hoverX, slot.hoverY))
+        if (out.hover(epoch, slot.noteId, slot.sheetId, hoverSequence++, slot.hoverX, slot.hoverY, clock.nowMs())) framesQueued++
+        else log("preview frame refused: hover")
     }
 
     /**
@@ -415,36 +398,34 @@ class FeedPump(
      */
     private fun live(s: Stroke) = !keeping || (online && s.conn == conn)
 
-    private fun push(s: Stroke, body: PreviewBody): Boolean {
-        if (!live(s)) return true
-        val ok = frame(s.noteId, s.sheetId, s.strokeId, s.sequence, body)
-        if (!ok) {
-            // The core refused the preview (a bad value): the preview is cancelled, the stroke itself carries on and is committed.
+    private fun pushEnd(s: Stroke, total: Int): Boolean = !live(s) || offered(s, out.end(s.ink, s.sequence, total, clock.nowMs()))
+
+    private fun pushCancel(s: Stroke): Boolean = !live(s) || offered(s, out.cancel(s.ink, s.sequence, clock.nowMs()), cancelling = true)
+
+    /**
+     * A preview frame of [s] was offered to the core and [queued] says whether it took it. A refusal (a bad value) cancels the preview;
+     * the stroke itself carries on and is committed.
+     */
+    private fun offered(s: Stroke, queued: Boolean, cancelling: Boolean = false): Boolean {
+        if (queued) framesQueued++
+        else {
+            log("preview frame refused")
             s.previewDead = true
             if (s.commit) log("stream stroke preview stopped id=${s.strokeId.take(8)} reason=preview refused; the stroke is still kept")
-            if (body !is PreviewBody.Cancel) frame(s.noteId, s.sheetId, s.strokeId, s.sequence + 1, PreviewBody.Cancel)
+            if (!cancelling && out.cancel(s.ink, s.sequence + 1, clock.nowMs())) framesQueued++
         }
         s.sequence++
-        return ok
-    }
-
-    private fun frame(noteId: String, sheetId: String, strokeId: String?, sequence: Long, body: PreviewBody): Boolean = try {
-        out.push(PreviewFrame(epoch.toUInt(), noteId, sheetId, strokeId, sequence.toUInt(), clock.nowMs().toULong(), body))
-        framesQueued++
-        true
-    } catch (e: CoreException) {
-        log("preview frame refused: ${e.javaClass.simpleName}")
-        false
+        return queued
     }
 
     private companion object {
         const val BODY_SAMPLES = 2
+        /** Spilled samples handed to the core per call (the batch layout counts in a u16). */
+        const val SPILL_PIECE = 16_384
         const val MAX_PENDING = 512
         const val PEN_GRACE_MS = 400L
         const val OPEN_STROKE_MS = 3_000L
         const val DUE_CHECK_MS = 250L
         const val MAX_PLACEMENTS = 32
-        val HALF_PI = (Math.PI / 2).toFloat()
-        val PI_F = Math.PI.toFloat()
     }
 }

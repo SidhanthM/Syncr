@@ -125,13 +125,12 @@ class WireTest {
         assertEquals(l.fileHeader.toInt(), Wire.FILE_HEADER)
         assertEquals(l.maxFileBytes.toLong(), Wire.MAX_FILE_BYTES)
         assertEquals(l.pictureHeader.toInt(), Wire.PICTURE_HEADER)
-        assertEquals(l.maxDatagram.toInt(), Wire.MAX_DATAGRAM)
         assertEquals(l.referenceWidth, StreamMapping.WIDTH, 0.0)
         assertEquals(l.referenceHeight, StreamMapping.HEIGHT, 0.0)
         assertEquals(l.pointerBound, POINTER_BOUND, 0.0)
         // The numbers the contract fixes.
         assertEquals(65_536, Wire.MAX_MESSAGE); assertEquals(65_000, Wire.FILE_CHUNK_DATA); assertEquals(9, Wire.FILE_HEADER)
-        assertEquals(26, Wire.PICTURE_HEADER); assertEquals(1400, Wire.MAX_DATAGRAM)
+        assertEquals(26, Wire.PICTURE_HEADER); assertEquals(1400, l.maxDatagram.toInt())
         assertEquals(4800.0, StreamMapping.WIDTH, 0.0); assertEquals(3000.0, StreamMapping.HEIGHT, 0.0); assertEquals(2048.0, POINTER_BOUND, 0.0)
     }
 
@@ -287,19 +286,6 @@ class WireTest {
             assertArrayEquals(name, hex(v["image_hex"] as String), message.copyOfRange(Wire.PICTURE_HEADER, message.size))
         }
         for (v in list("bad_pictures")) assertNull(v["name"] as String, Wire.parsePicture(hex(v["message_hex"] as String)))
-    }
-
-    @Test fun datagramsMatchTheBinaryVectors() {
-        for (v in list("datagrams")) {
-            val name = v["name"] as String
-            val frames = (v["frames_hex"] as List<*>).map { hex(it as String) }
-            assertArrayEquals(name, hex(v["datagram_hex"] as String), Wire.datagram(java.lang.Long.parseUnsignedLong(v["key_hex"] as String, 16), v["first"] as Long, frames))
-        }
-        for (v in list("datagrams_none")) {
-            val name = v["name"] as String
-            val frames = (v["frames_hex"] as? List<*>)?.map { hex(it as String) } ?: (v["frame_lengths"] as List<*>).map { ByteArray((it as Long).toInt()) { 0x50 } }
-            assertNull(name, Wire.datagram(java.lang.Long.parseUnsignedLong(v["key_hex"] as String, 16), v["first"] as Long, frames))
-        }
     }
 
     @Test fun everyMessageThePhoneSendsParsesBackToTheSameValues() {

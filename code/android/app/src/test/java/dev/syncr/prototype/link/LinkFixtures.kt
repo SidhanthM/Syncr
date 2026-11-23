@@ -1,9 +1,12 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.InkSend
+import dev.syncr.core.InkStroke
 import dev.syncr.core.LinkMessage
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.PreviewBody
 import dev.syncr.core.PreviewFrame
+import dev.syncr.core.SampleChannels
 import dev.syncr.core.StrokeCommit
 import java.io.File
 import java.nio.file.Files
@@ -28,25 +31,49 @@ class FakeLoop : LinkLoop {
     fun runPosted() { while (posted.isNotEmpty()) posted.removeFirst().run() }
 }
 
-/** A stand-in for the core's send queue: previews pop before durable chunks, like the real one. */
+/**
+ * A stand-in for the core's live ink queue: previews pop before durable chunks, like the real one. Each frame is recorded as the
+ * [PreviewFrame] it is (a batch read back from its packed bytes) and pops as three bytes (kind, version, body kind) behind a length.
+ * A collected batch goes to the real core stroke, so commits are the core's own.
+ */
 class FakeOut : PreviewOut {
     val frames = ArrayList<PreviewFrame>()
     val commits = ArrayList<StrokeCommit>()
     private val previews = ArrayDeque<ByteArray>()
     private val durable = ArrayDeque<ByteArray>()
     var refuseCommits = 0
+    var welcomes = 0
+    var key: Long? = null
 
-    override fun push(frame: PreviewFrame) {
-        frames += frame
-        val body = when (frame.body) {
+    private fun record(epoch: Long, noteId: String, sheetId: String, strokeId: String?, sequence: Long, sentMs: Long, body: PreviewBody): Boolean {
+        frames += PreviewFrame(epoch.toUInt(), noteId, sheetId, strokeId, sequence.toUInt(), sentMs.toULong(), body)
+        val kind = when (body) {
             is PreviewBody.Begin -> 1
             is PreviewBody.Samples -> 2
             is PreviewBody.End -> 3
             PreviewBody.Cancel -> 4
             is PreviewBody.Hover -> 5
         }
-        previews += byteArrayOf(Wire.KIND_PREVIEW.toByte(), 1, body.toByte())
+        previews += byteArrayOf(Wire.KIND_PREVIEW.toByte(), 1, kind.toByte())
+        return true
     }
+
+    private fun record(stroke: InkStroke, sequence: Long, sentMs: Long, body: PreviewBody) =
+        record(stroke.epoch().toLong(), stroke.noteId(), stroke.sheetId(), stroke.strokeId(), sequence, sentMs, body)
+
+    override fun begin(stroke: InkStroke, sequence: Long, sentMs: Long) =
+        record(stroke, sequence, sentMs, PreviewBody.Begin(stroke.brush(), stroke.revision(), stroke.space()))
+
+    override fun samples(stroke: InkStroke, batch: ByteArray, sequence: Long, sentMs: Long, preview: Boolean, collect: Boolean): Boolean {
+        if (collect) stroke.collect(batch)
+        if (!preview) return false
+        return record(stroke, sequence, sentMs, PreviewBody.Samples(batchFirst(batch).toUInt(), unpack(batch)))
+    }
+
+    override fun end(stroke: InkStroke, sequence: Long, total: Int, sentMs: Long) = record(stroke, sequence, sentMs, PreviewBody.End(total.toUInt()))
+    override fun cancel(stroke: InkStroke, sequence: Long, sentMs: Long) = record(stroke, sequence, sentMs, PreviewBody.Cancel)
+    override fun hover(epoch: Long, noteId: String, sheetId: String, sequence: Long, x: Float, y: Float, sentMs: Long) =
+        record(epoch, noteId, sheetId, null, sequence, sentMs, PreviewBody.Hover(x, y))
 
     override fun commit(commit: StrokeCommit) {
         if (refuseCommits > 0) { refuseCommits--; throw dev.syncr.core.CoreException.ResourceLimit("backlog", true) }
@@ -54,10 +81,43 @@ class FakeOut : PreviewOut {
         durable += byteArrayOf(Wire.KIND_STROKE.toByte(), 1, 1)
     }
 
-    override fun pop(): ByteArray? = previews.removeFirstOrNull() ?: durable.removeFirstOrNull()
+    override fun pop(): InkSend? {
+        previews.removeFirstOrNull()?.let { return ink(it, it[2].toUByte(), previews.size.toLong() * 3) }
+        return durable.removeFirstOrNull()?.let { ink(it, 0u, 0) }
+    }
+
     override fun queuedPreviewBytes() = previews.size.toLong() * 3
-    override fun clearPreview() = previews.clear()
+    override fun welcomed() { welcomes++ }
+    override fun secondPath(key: Long) { this.key = key }
+    override fun reset() { previews.clear(); durable.clear(); key = null }
 }
+
+/** [message] as the core hands live ink out: its length in front, no datagram. */
+fun ink(message: ByteArray, body: UByte, queued: Long) =
+    InkSend(Wire.frame(message), (message.size + 4).toUInt(), 0u, body, queued.toULong())
+
+/** The first index of a packed batch. */
+fun batchFirst(batch: ByteArray): Int = java.nio.ByteBuffer.wrap(batch).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(0)
+
+/** A packed batch read back as channels (the inverse of [BatchPacker.pack]). */
+fun unpack(batch: ByteArray): SampleChannels {
+    val b = java.nio.ByteBuffer.wrap(batch).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    val n = b.getShort(4).toInt() and 0xffff
+    val mask = batch[6].toInt()
+    b.position(7)
+    fun floats() = List(n) { b.float }
+    val x = floats(); val y = floats(); val p = floats()
+    val e = List(n) { b.int.toUInt() }
+    val tilt = if (mask and 1 != 0) floats() else null
+    val orientation = if (mask and 2 != 0) floats() else null
+    return SampleChannels(x, y, p, e, tilt, orientation)
+}
+
+/** The message the scheduler hands out, without its length (tests read messages the way the other end does). */
+fun Outgoing.message(): ByteArray = if (framed) bytes.copyOfRange(4, streamLen) else bytes.copyOf(streamLen)
+
+/** The next message, unframed: what the tests read. */
+fun SendScheduler.next(): ByteArray? = poll()?.message()
 
 val MAC_ID = "fedcba9876543210fedcba9876543210"
 
@@ -103,7 +163,7 @@ class SessionHarness(
     val clock = FakeClock()
     val out = FakeOut()
     val feed = PenFeed(clock)
-    val pump = FeedPump(feed, out, clock, { ByteArray(4) })
+    val pump = FeedPump(feed, out, clock)
     val scheduler = SendScheduler(out, pump)
     val loop = FakeLoop()
     val source = NotesFixture()

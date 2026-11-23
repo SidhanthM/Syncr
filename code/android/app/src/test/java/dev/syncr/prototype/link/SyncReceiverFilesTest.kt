@@ -16,7 +16,7 @@ class SyncReceiverFilesTest {
     private val clock = FakeClock()
     private val out = FakeOut()
     private val feed = PenFeed(clock)
-    private val scheduler = SendScheduler(out, FeedPump(feed, out, clock, { ByteArray(1) }))
+    private val scheduler = SendScheduler(out, FeedPump(feed, out, clock))
     private val loop = FakeLoop()
     private val notes = NotesFixture()
     private val files = ArrayDeque<Runnable>()

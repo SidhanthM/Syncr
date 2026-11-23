@@ -58,7 +58,7 @@ class LinkStableTest {
         statusHook: (SessionStatus) -> Unit = {}, version: Int = 1,
     ): LinkClient {
         val config = ClientConfig(
-            "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { ByteArray(4) }, { logs += it }, transport = transport, ids = pool,
+            "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { logs += it }, transport = transport, ids = pool,
             staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery, linkVersion = version,
         )
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {

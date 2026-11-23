@@ -24,7 +24,7 @@ class PairingFlowTest {
     private lateinit var client: LinkClient
 
     private fun start() {
-        val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, FakeOut(), PenFeed(), { ByteArray(4) }, { logs += it },
+        val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, FakeOut(), PenFeed(), { logs += it },
             ids = IdPool({ "s" }))
         client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
             override fun onStatus(status: SessionStatus) { statuses += status }

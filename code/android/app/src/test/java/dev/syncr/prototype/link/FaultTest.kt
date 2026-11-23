@@ -7,7 +7,6 @@ import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.StrokeOutbox
-import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import java.io.File
 import java.io.IOException
@@ -191,7 +190,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
         init {
             val config = ClientConfig("Syncr fault test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
-                ::encodeSamples, { logs += now() to it }, ids = ids, linkVersion = version, transport = Transport.TCP,
+                { logs += now() to it }, ids = ids, linkVersion = version, transport = Transport.TCP,
                 delivery = if (outbox == null) StrokeDelivery.scratch() else StrokeDelivery({ StrokeOutbox.open(outbox.path) }) { logs += now() to it })
             client = LinkClient(config, { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) }, object : ClientListener {
                 override fun onStatus(status: SessionStatus) { this@Phone.status = status; statuses += now() to status }

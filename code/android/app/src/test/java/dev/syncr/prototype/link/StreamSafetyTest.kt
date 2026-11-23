@@ -5,7 +5,7 @@ import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
-import dev.syncr.core.SampleChannels
+import dev.syncr.core.decodeSamples
 import dev.syncr.prototype.tablet.PadRect
 import dev.syncr.prototype.tablet.TabletMapper
 import org.junit.Assert.*
@@ -19,8 +19,7 @@ class StreamSafetyTest {
     private val reasons = ArrayList<String>()
     private val logs = ArrayList<String>()
     private val out = FakeOut()
-    private val encoded = ArrayList<SampleChannels>()
-    private val pump = FeedPump(feed, out, FakeClock(), { encoded += it; byteArrayOf(1) }, logs::add)
+    private val pump = FeedPump(feed, out, FakeClock(), logs::add)
     private val pen = StreamPen(feed, pool, { target }, { brush }, reasons::add)
 
     private fun down() = pen.down(10f, 20f, .5f, 0f, 0f, 100, false, false).also { pen.flush() }
@@ -92,7 +91,7 @@ class StreamSafetyTest {
         pen.flush()
         pen.move(4f, 4f, 0f, .3f, .4f, 116); pen.flush(); pen.up()
         pump.pump()
-        val samples = encoded.single()
+        val samples = decodeSamples(out.commits.single().samples)
         assertEquals(listOf(0f, 1f, 2f, 3f, 4f), samples.x)
         assertEquals(listOf(0u, 4u, 8u, 12u, 16u), samples.elapsedMs)
         assertEquals(listOf(0f, .5f, 1f, 1f, 0f), samples.pressure)

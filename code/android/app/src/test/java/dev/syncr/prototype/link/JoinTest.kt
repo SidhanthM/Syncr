@@ -7,7 +7,6 @@ import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.SampleChannels
-import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import dev.syncr.prototype.notes.GeneratedCoreAdapter
 import java.io.File
@@ -199,7 +198,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
         init {
             val config = ClientConfig("Syncr join test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
-                ::encodeSamples, { logs += it }, transport = transport, ids = ids, linkVersion = version)
+                { logs += it }, transport = transport, ids = ids, linkVersion = version)
             client = LinkClient(config, { p -> endpoint.copy(name = p.macName, macId = p.macId) }, object : ClientListener {
                 override fun onStatus(status: SessionStatus) {
                     this@Session.status = status; statuses += status

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.InkSend
 import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.RandomAccessFile
@@ -107,6 +108,41 @@ class FileStream(
 }
 
 /**
+ * One message for the socket, as [SendScheduler.poll] hands it out (one instance, reused; link thread only). A live ink message
+ * ([framed]) comes from the core ready to write: its 4-byte length is already in front, and the second path's datagram, when there is
+ * one, follows it in the same array. Any other message is unframed: the writer adds the length.
+ */
+class Outgoing internal constructor() {
+    var bytes: ByteArray = ByteArray(0)
+        private set
+    /** The stream message's bytes at the start of [bytes] (with the length in front when [framed]). */
+    var streamLen = 0
+        private set
+    var framed = false
+        private set
+    /** The datagram's bytes right after the stream message; 0 for none. */
+    var datagramLen = 0
+        private set
+    /** A live ink frame's body kind (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover); 0 for a durable chunk or any other message. */
+    var body = 0
+        private set
+    /** Live ink still queued behind this message (live ink only). */
+    var queuedPreview = 0L
+        private set
+
+    internal fun message(message: ByteArray): Outgoing {
+        bytes = message; streamLen = message.size; framed = false; datagramLen = 0; body = 0; queuedPreview = 0
+        return this
+    }
+
+    internal fun ink(send: InkSend): Outgoing {
+        bytes = send.bytes; streamLen = send.streamLen.toInt(); framed = true; datagramLen = send.datagramLen.toInt()
+        body = send.body.toInt(); queuedPreview = send.queuedPreview.toLong()
+        return this
+    }
+}
+
+/**
  * Link thread: picks the next message to write, by wifi-link-v0 §2's priority. Control first, then preview and
  * stroke-commit frames (pumped from the pen's ring into the core's send queue, then popped), then file chunks. Called
  * once per write, so a preview that arrives while a chunk is being written waits for that one chunk and no more.
@@ -140,32 +176,34 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
     }
 
     /**
-     * The control message [next] last returned, as the typed message it was encoded from: null when that message was another
-     * kind, or a `file_end` made by a transfer. Link thread only, read right after [next]; it saves parsing what was just written.
+     * The control message [poll] last returned, as the typed message it was encoded from: null when that message was another
+     * kind, or a `file_end` made by a transfer. Link thread only, read right after [poll]; it saves parsing what was just written.
      */
     var lastControl: LinkMessage? = null
         private set
 
-    /** The next message, unframed, or null when there is nothing to send. */
-    fun next(): ByteArray? {
+    private val outgoing = Outgoing()
+
+    /** The next message, or null when there is nothing to send. The returned holder is reused by the next call. */
+    fun poll(): Outgoing? {
         lastControl = null
         control.poll()?.let {
             if (it.command is LinkMessage.Pointer && System.nanoTime() - it.at > 200_000_000L) {
                 control.removeIf { entry -> entry.command is LinkMessage.Pointer }
                 val stop = LinkMessage.PointerMode(1, false)
                 lastControl = stop
-                return stop.encode()
+                return outgoing.message(stop.encode())
             }
             lastControl = it.command
-            return it.command.encode()
+            return outgoing.message(it.command.encode())
         }
         pump.pump()
-        out.pop()?.let { return it }
+        out.pop()?.let { return outgoing.ink(it) }
         val f = file ?: return null
         if ((pump.penActive() || pointerActive()) && !f.small) return null
         val message = f.next()
         if (f.finished) file = null
-        return message
+        return message?.let(outgoing::message)
     }
 
     fun clearControl() = control.clear()

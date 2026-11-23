@@ -8,11 +8,10 @@ import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.CoreException
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
-import dev.syncr.core.PreviewFrame
+import dev.syncr.core.InkStroke
 import dev.syncr.core.StrokeCommit
 import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.decodeSamples
-import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,7 +38,7 @@ class StrokeKeepTest {
     private class Rig(val pump: FeedPump, val scheduler: SendScheduler, val delivery: StrokeDelivery)
 
     private fun rig(out: PreviewOut = h.out, delivery: StrokeDelivery = deliveryOn()): Rig {
-        val pump = FeedPump(h.feed, out, h.clock, ::encodeSamples, { logs += it }, delivery)
+        val pump = FeedPump(h.feed, out, h.clock, { logs += it }, delivery)
         val scheduler = SendScheduler(out, pump)
         pump.control = scheduler::sendControl
         return Rig(pump, scheduler, delivery)
@@ -176,6 +175,30 @@ class StrokeKeepTest {
         assertEquals(listOf(10f, 11f, 40f, 41f, 42f).size, xs(h.out.commits.single()).size)
     }
 
+    /** Deepen-link I.4: the core collects the stroke from the same batches, across a reconnect, with no copy kept on the phone. */
+    @Test fun aStrokeDrawnAcrossAReconnectIsCollectedWhole() {
+        online()
+        assertEquals("the queue numbers frames from this welcome", 1, h.out.welcomes)
+        val id = newId()
+        draw(id, rev = 5, samples = 3, end = false)
+        val previewed = h.out.frames.filter { it.strokeId == id && it.body is PreviewBody.Samples }
+        assertEquals(listOf(10f, 11f, 12f), previewed.flatMap { (it.body as PreviewBody.Samples).channels.x })
+        drain()
+        pump.reset()
+        pump.goOnline(keep = true) // back before the pen lifts: a new connection
+        assertEquals(2, h.out.welcomes)
+        for (i in 0 until 4) h.feed.sample(30f + i, 21f, .25f, 0f, 0f, 300L + i * 4)
+        h.feed.flush()
+        pump.pump()
+        h.feed.end()
+        pump.pump()
+        assertEquals("no frame of it on a connection it did not begin on", previewed.size, h.out.frames.count { it.strokeId == id && it.body is PreviewBody.Samples })
+        val whole = decodeSamples(h.out.commits.single { it.strokeId == id }.samples)
+        assertEquals(listOf(10f, 11f, 12f, 30f, 31f, 32f, 33f), whole.x)
+        assertEquals(listOf(0u, 4u, 8u, 200u, 204u, 208u, 212u), whole.elapsedMs)
+        assertEquals(listOf(.5f, .5f, .5f, .25f, .25f, .25f, .25f), whole.pressure)
+    }
+
     @Test fun aPeerThatDoesNotConfirmGetsTodaysBehaviour() {
         online(keep = false)
         draw(newId())
@@ -261,8 +284,12 @@ class StrokeKeepTest {
     // ---- S.2.3 and S.2.4: preview trouble and bad values do not cost the stroke
 
     @Test fun aRefusedPreviewFrameStillCommits() {
+        // The core takes the batch for the commit and refuses its preview frame (a value out of range).
         val refusing = object : PreviewOut by h.out {
-            override fun push(frame: PreviewFrame) { throw CoreException.InvalidInput("bad value", false) }
+            override fun samples(stroke: InkStroke, batch: ByteArray, sequence: Long, sentMs: Long, preview: Boolean, collect: Boolean): Boolean {
+                if (collect) stroke.collect(batch)
+                return false
+            }
         }
         val local = rig(refusing)
         online(on = local)
@@ -271,6 +298,7 @@ class StrokeKeepTest {
         assertEquals("the stroke was committed whole", listOf(10f, 11f, 12f, 13f), xs(h.out.commits.single { it.strokeId == id }))
         assertEquals(1, local.delivery.waiting)
         assertTrue(logs.any { "preview stopped" in it })
+        assertEquals("the Mac's preview was cancelled", PreviewBody.Cancel, h.out.frames.last { it.strokeId == id }.body)
     }
 
     @Test fun aStrokeWithANaNSampleCommitsWithoutIt() {

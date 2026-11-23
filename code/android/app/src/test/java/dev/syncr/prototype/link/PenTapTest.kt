@@ -6,7 +6,7 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
-import dev.syncr.core.SampleChannels
+import dev.syncr.core.decodeSamples
 import dev.syncr.prototype.tablet.PadRect
 import dev.syncr.prototype.tablet.TabletMapper
 import org.junit.Assert.assertEquals
@@ -21,8 +21,7 @@ class PenTapTest {
     private val feed = PenFeed(clock).also { it.enabled = true }
     private val ids = ArrayDeque(listOf("stroke-1", "stroke-2", "stroke-3"))
     private val pool = IdPool({ "gen-${ids.size}" }, capacity = 3).also { pool -> pool.topUp() }
-    private val encoded = ArrayList<SampleChannels>()
-    private val pump = FeedPump(feed, out, clock, { encoded += it; byteArrayOf(1, 2, 3) }).also { it.epoch = 7 }
+    private val pump = FeedPump(feed, out, clock).also { it.epoch = 7 }
     private val brush = Brush(BrushFamily.HIGHLIGHTER, BrushSize.LARGE, InkColour.BLUE)
 
     private fun samples(i: Int) = out.frames[i].body as PreviewBody.Samples
@@ -187,8 +186,8 @@ class PenTapTest {
         assertEquals(begin.strokeId, commit.strokeId)
         assertEquals(CoordinateSpace.VIEW_RELATIVE, commit.space)
         assertEquals(brush, commit.brush)
-        assertEquals(listOf(1, 2, 3), commit.samples.take(3).map { it.toInt() })
-        val whole = encoded.single()
+        // The core collected the stroke from the same batches the preview went out in.
+        val whole = decodeSamples(commit.samples)
         assertEquals(listOf(100f, 110f, 120f), whole.x)
         assertEquals(listOf(200f, 210f, 220f), whole.y)
         assertEquals(listOf(0u, 8u, 16u), whole.elapsedMs)

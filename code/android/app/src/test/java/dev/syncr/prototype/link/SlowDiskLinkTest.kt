@@ -41,7 +41,7 @@ class SlowDiskLinkTest {
 
     private fun client(staleMs: Long, staleActiveMs: Long, forgivenMs: Long = 30_000): LinkClient {
         val config = ClientConfig(
-            "Test phone", MemoryStore(), NotesFixture(), Clock.SYSTEM, temp, FakeOut(), PenFeed(), { ByteArray(4) }, { logs += it },
+            "Test phone", MemoryStore(), NotesFixture(), Clock.SYSTEM, temp, FakeOut(), PenFeed(), { logs += it },
             datagrams = false, staleMs = staleMs, staleActiveMs = staleActiveMs, disk = stuckDisk, diskForgivenMs = forgivenMs,
             backoff = Backoff { 0.5 },
         )

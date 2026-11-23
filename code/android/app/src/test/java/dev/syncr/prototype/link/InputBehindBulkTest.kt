@@ -6,8 +6,8 @@ import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
-import dev.syncr.core.PreviewBody
-import dev.syncr.core.PreviewFrame
+import dev.syncr.core.InkSend
+import dev.syncr.core.InkStroke
 import dev.syncr.core.StrokeCommit
 import java.io.File
 import java.io.IOException
@@ -110,21 +110,31 @@ class InputBehindBulkTest {
         override fun write(out: OutputStream, data: ByteArray) { Thread.sleep(ms); out.write(data) }
     }
 
-    /** The core's send queue, standing in: a Samples frame carries its stroke and first sample index so the Mac can time it. */
+    /** The core's live ink queue, standing in: a Samples frame carries its stroke and first sample index so the Mac can time it. */
     private class TimedOut : PreviewOut {
         private val previews = ArrayDeque<ByteArray>()
         private val durable = ArrayDeque<ByteArray>()
-        @Synchronized override fun push(frame: PreviewFrame) {
-            val body = frame.body
-            previews += if (body is PreviewBody.Samples) {
-                java.nio.ByteBuffer.allocate(11).put(Wire.KIND_PREVIEW.toByte()).put(1).put(2)
-                    .putInt(frame.strokeId.hashCode()).putInt(body.firstIndex.toInt()).array()
-            } else byteArrayOf(Wire.KIND_PREVIEW.toByte(), 1, 1)
+        private fun other(): Boolean { previews += byteArrayOf(Wire.KIND_PREVIEW.toByte(), 1, 1); return true }
+        @Synchronized override fun begin(stroke: InkStroke, sequence: Long, sentMs: Long) = other()
+        @Synchronized override fun samples(stroke: InkStroke, batch: ByteArray, sequence: Long, sentMs: Long, preview: Boolean, collect: Boolean): Boolean {
+            if (collect) stroke.collect(batch)
+            if (!preview) return false
+            previews += java.nio.ByteBuffer.allocate(11).put(Wire.KIND_PREVIEW.toByte()).put(1).put(2)
+                .putInt(stroke.strokeId().hashCode()).putInt(batchFirst(batch)).array()
+            return true
         }
+        @Synchronized override fun end(stroke: InkStroke, sequence: Long, total: Int, sentMs: Long) = other()
+        @Synchronized override fun cancel(stroke: InkStroke, sequence: Long, sentMs: Long) = other()
+        @Synchronized override fun hover(epoch: Long, noteId: String, sheetId: String, sequence: Long, x: Float, y: Float, sentMs: Long) = other()
         @Synchronized override fun commit(commit: StrokeCommit) { durable += byteArrayOf(Wire.KIND_STROKE.toByte(), 1, 1) }
-        @Synchronized override fun pop(): ByteArray? = previews.removeFirstOrNull() ?: durable.removeFirstOrNull()
+        @Synchronized override fun pop(): InkSend? {
+            previews.removeFirstOrNull()?.let { return ink(it, it[2].toUByte(), previews.sumOf { p -> p.size }.toLong()) }
+            return durable.removeFirstOrNull()?.let { ink(it, 0u, 0) }
+        }
         @Synchronized override fun queuedPreviewBytes() = previews.sumOf { it.size }.toLong()
-        @Synchronized override fun clearPreview() = previews.clear()
+        override fun welcomed() {}
+        override fun secondPath(key: Long) {}
+        @Synchronized override fun reset() { previews.clear(); durable.clear() }
     }
 
     // ---------------------------------------------------------------- one rig: a phone and a Mac
@@ -169,7 +179,7 @@ class InputBehindBulkTest {
                 ThrottledSocket(RATE, unsentBytes, stalledUntil).apply { tcpNoDelay = true; connect(InetSocketAddress(e.host, e.port), timeout) }
             }
             val config = ClientConfig("Test phone", MemoryStore(), notes, Clock.SYSTEM, File(temp, "out-${macs.size}"), TimedOut(), feed,
-                { ByteArray(4) }, { logs += it }, transport = transport, ids = pool, datagrams = false, disk = SlowDisk(diskMs))
+                { logs += it }, transport = transport, ids = pool, datagrams = false, disk = SlowDisk(diskMs))
             client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
                 override fun onStatus(status: SessionStatus) { connected = status.phase == Phase.CONNECTED }
                 override fun onTarget(target: StreamTarget) {}

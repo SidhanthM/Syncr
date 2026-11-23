@@ -1,7 +1,8 @@
 package dev.syncr.prototype.link
 
-import dev.syncr.core.PreviewFrame
-import dev.syncr.core.PreviewSendQueue
+import dev.syncr.core.InkOut
+import dev.syncr.core.InkSend
+import dev.syncr.core.InkStroke
 import dev.syncr.core.StrokeCommit
 import java.io.File
 
@@ -85,21 +86,78 @@ sealed interface CopyOutcome {
     data class Refused(val reason: String) : CopyOutcome
 }
 
-/** The part of the core's `PreviewSendQueue` the link uses, so schedulers can be tested without the native library. */
+/**
+ * The core's live ink queue (`InkOut`) as the link uses it, so schedulers can be tested with a stand-in. Link thread only. Every
+ * frame of a stroke names the stroke ([InkStroke]: its IDs, brush, space, revision and epoch, given once at Begin); a batch of samples
+ * is one byte array in the Samples body's layout ([BatchPacker]). True from a frame call means the frame was queued; false that it
+ * was refused (a value out of range) or not asked for.
+ */
 interface PreviewOut {
-    fun push(frame: PreviewFrame)
+    fun begin(stroke: InkStroke, sequence: Long, sentMs: Long): Boolean
+    /** With [collect] the batch is added to what the stroke will commit, first and whatever happens to the preview. */
+    fun samples(stroke: InkStroke, batch: ByteArray, sequence: Long, sentMs: Long, preview: Boolean, collect: Boolean): Boolean
+    fun end(stroke: InkStroke, sequence: Long, total: Int, sentMs: Long): Boolean
+    fun cancel(stroke: InkStroke, sequence: Long, sentMs: Long): Boolean
+    fun hover(epoch: Long, noteId: String, sheetId: String, sequence: Long, x: Float, y: Float, sentMs: Long): Boolean
     fun commit(commit: StrokeCommit)
-    fun pop(): ByteArray?
+    /** The next thing to write, ready for the socket (and the second path); null when nothing is queued. */
+    fun pop(): InkSend?
     fun queuedPreviewBytes(): Long
-    fun clearPreview()
+    /** The connection reached `welcome`: preview frames are numbered from here, as the Mac counts them. */
+    fun welcomed()
+    /** The Mac takes preview frames as datagrams too, starting with [key]. */
+    fun secondPath(key: Long)
+    /** The connection ended: everything queued goes, with the numbering and the second path. */
+    fun reset()
 }
 
-class CorePreviewOut(private val queue: PreviewSendQueue = PreviewSendQueue()) : PreviewOut {
-    override fun push(frame: PreviewFrame) = queue.pushPreview(frame)
-    override fun commit(commit: StrokeCommit) = queue.pushCommit(commit)
-    override fun pop(): ByteArray? = queue.pop()
+class CorePreviewOut(private val queue: InkOut = InkOut()) : PreviewOut {
+    override fun begin(stroke: InkStroke, sequence: Long, sentMs: Long) = queue.begin(stroke, sequence.toUInt(), sentMs.toULong())
+    override fun samples(stroke: InkStroke, batch: ByteArray, sequence: Long, sentMs: Long, preview: Boolean, collect: Boolean) =
+        queue.samples(stroke, batch, sequence.toUInt(), sentMs.toULong(), preview, collect)
+    override fun end(stroke: InkStroke, sequence: Long, total: Int, sentMs: Long) = queue.end(stroke, sequence.toUInt(), total.toUInt(), sentMs.toULong())
+    override fun cancel(stroke: InkStroke, sequence: Long, sentMs: Long) = queue.cancel(stroke, sequence.toUInt(), sentMs.toULong())
+    override fun hover(epoch: Long, noteId: String, sheetId: String, sequence: Long, x: Float, y: Float, sentMs: Long) =
+        queue.hover(epoch.toUInt(), noteId, sheetId, sequence.toUInt(), x, y, sentMs.toULong())
+    override fun commit(commit: StrokeCommit) = queue.commit(commit)
+    override fun pop(): InkSend? = queue.pop()
     override fun queuedPreviewBytes(): Long = queue.queuedPreviewBytes().toLong()
-    override fun clearPreview() = queue.clearPreview()
+    override fun welcomed() = queue.welcomed()
+    override fun secondPath(key: Long) = queue.secondPath(key.toULong())
+    override fun reset() = queue.reset()
+}
+
+/**
+ * Packs a pen batch into the Samples body's own layout (first index u32, count u16, channel mask u8, then x, y, pressure, elapsed ms,
+ * tilt, orientation, little-endian, `count` values each), the form the core takes it in. Arrays of a pen ring batch's sizes are made
+ * once and reused (the core copies the bytes when called); a larger batch (a spill) gets its own. Link thread only.
+ */
+class BatchPacker {
+    private val reused = arrayOfNulls<ByteArray>(size(PenFeed.MAX_BATCH, tilt = true, orientation = true) + 1)
+
+    fun pack(first: Int, n: Int, x: FloatArray, y: FloatArray, pressure: FloatArray, elapsedMs: IntArray, tilt: FloatArray?, orientation: FloatArray?, from: Int = 0): ByteArray {
+        val length = size(n, tilt != null, orientation != null)
+        val out = if (length < reused.size) reused[length] ?: ByteArray(length).also { reused[length] = it } else ByteArray(length)
+        putInt(out, 0, first)
+        out[4] = n.toByte(); out[5] = (n ushr 8).toByte()
+        out[6] = ((if (tilt != null) 1 else 0) or (if (orientation != null) 2 else 0)).toByte()
+        var at = 7
+        for (i in from until from + n) { putInt(out, at, x[i].toRawBits()); at += 4 }
+        for (i in from until from + n) { putInt(out, at, y[i].toRawBits()); at += 4 }
+        for (i in from until from + n) { putInt(out, at, pressure[i].toRawBits()); at += 4 }
+        for (i in from until from + n) { putInt(out, at, elapsedMs[i]); at += 4 }
+        if (tilt != null) for (i in from until from + n) { putInt(out, at, tilt[i].toRawBits()); at += 4 }
+        if (orientation != null) for (i in from until from + n) { putInt(out, at, orientation[i].toRawBits()); at += 4 }
+        return out
+    }
+
+    private companion object {
+        fun size(n: Int, tilt: Boolean, orientation: Boolean) = 7 + n * 4 * (4 + (if (tilt) 1 else 0) + (if (orientation) 1 else 0))
+
+        fun putInt(out: ByteArray, at: Int, v: Int) {
+            out[at] = v.toByte(); out[at + 1] = (v ushr 8).toByte(); out[at + 2] = (v ushr 16).toByte(); out[at + 3] = (v ushr 24).toByte()
+        }
+    }
 }
 
 /** Work for the link thread, and for a helper thread that may block (export, hashing). */

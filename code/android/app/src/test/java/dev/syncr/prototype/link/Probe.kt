@@ -237,7 +237,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             val out = CorePreviewOut()
             val feed = PenFeed()
             val ids = IdPool(::newId)
-            val config = ClientConfig("Syncr probe", store, lib, Clock.SYSTEM, File(work, "out"), out, feed, ::encodeSamples,
+            val config = ClientConfig("Syncr probe", store, lib, Clock.SYSTEM, File(work, "out"), out, feed,
                 { line("log $it") }, ids = ids)
             val c = LinkClient(config, { p -> o.endpoint.copy(name = p.macName, macId = p.macId) }, object : ClientListener {
                 override fun onStatus(status: SessionStatus) {

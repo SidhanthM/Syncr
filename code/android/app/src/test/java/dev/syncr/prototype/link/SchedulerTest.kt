@@ -17,7 +17,7 @@ class SchedulerTest {
     private val clock = FakeClock()
     private val out = FakeOut()
     private val feed = PenFeed(clock).also { it.enabled = true }
-    private val pump = FeedPump(feed, out, clock, { ByteArray(1) })
+    private val pump = FeedPump(feed, out, clock)
     private val scheduler = SendScheduler(out, pump)
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
 

@@ -37,7 +37,7 @@ class LoopbackTest {
     @Before fun setUp() {
         notes.notes += NoteMeta("note-a", 3, "Fixture A")
         notes.contents["note-a"] = ByteArray(150_000) { (it % 251).toByte() }
-        val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { ByteArray(4) }, { logs += it }, ids = pool)
+        val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { logs += it }, ids = pool)
         client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
             override fun onStatus(status: SessionStatus) { statuses += status }
             override fun onTarget(target: StreamTarget) { targets += target }

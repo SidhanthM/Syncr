@@ -4,7 +4,6 @@ import dev.syncr.core.DecodedMessage
 import dev.syncr.core.LinkMessage
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
-import dev.syncr.core.SampleChannels
 import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -64,7 +63,6 @@ class ClientConfig(
     val tempDir: File,
     val out: PreviewOut,
     val feed: PenFeed,
-    val encodeSamples: (SampleChannels) -> ByteArray,
     val log: (String) -> Unit,
     val transport: Transport = Transport.TCP,
     val connectTimeoutMs: Int = 1_500,
@@ -98,32 +96,29 @@ class ClientConfig(
 )
 
 /**
- * The second path for preview frames. The connection carries every frame in order and is never skipped; this sends the
- * same frames as datagrams as well, each with the one before it, so the Mac can draw on through a stall of the
- * connection (a lost packet holds everything behind it until it is sent again). The Mac hands each frame on once, from
- * whichever path brings it first. Link thread only. A failure only means the connection carries on alone.
+ * The socket of the second path for preview frames. The connection carries every frame in order and is never skipped; the same
+ * frames go as datagrams as well, each with the one before it, so the Mac can draw on through a stall of the connection (a lost
+ * packet holds everything behind it until it is sent again). The Mac hands each frame on once, from whichever path brings it first.
+ * The core builds and numbers the datagrams ([PreviewOut.secondPath]); this only sends them. Link thread only. A failure only means
+ * the connection carries on alone.
  */
-internal class DatagramPath(host: java.net.InetAddress, port: Int, private val key: Long) {
+internal class DatagramPath(host: java.net.InetAddress, port: Int) {
     private val socket = java.net.DatagramSocket().apply {
         connect(java.net.InetSocketAddress(host, port))
         // Expedited forwarding: Wi-Fi sends it in its voice queue, ahead of ordinary traffic.
         try { trafficClass = 0xB8 } catch (_: java.net.SocketException) { }
     }
-    private var next = 0L
-    private var previous: ByteArray? = null
+    private val packet = java.net.DatagramPacket(ByteArray(0), 0)
     private var failures = 0
     var sent = 0L
         private set
 
-    /** Call once for every preview message, in the order they go to the connection, before the write. */
-    fun send(frame: ByteArray) {
-        val seq = next++
-        val before = previous
-        previous = frame
+    /** Sends [length] bytes of [bytes] from [offset] as one datagram; before the same frame's write to the connection. */
+    fun send(bytes: ByteArray, offset: Int, length: Int) {
         if (failures > 8) return
-        val datagram = before?.let { Wire.datagram(key, seq - 1, listOf(it, frame)) } ?: Wire.datagram(key, seq, listOf(frame)) ?: return
+        packet.setData(bytes, offset, length)
         try {
-            socket.send(java.net.DatagramPacket(datagram, datagram.size))
+            socket.send(packet)
             sent++
             failures = 0
         } catch (_: IOException) { failures++ }
@@ -193,7 +188,7 @@ class LinkClient(
 
     private val latency = LatencyLog(cfg.latencyContext) { cfg.log(it) }
     private var lastStatusLine: String? = null
-    private val pump = FeedPump(cfg.feed, cfg.out, cfg.clock, cfg.encodeSamples, cfg.log, cfg.delivery)
+    private val pump = FeedPump(cfg.feed, cfg.out, cfg.clock, cfg.log, cfg.delivery)
     private val wake = Runnable { thread?.let { LockSupport.unpark(it) } }
 
     val latencyLog: LatencyLog get() = latency
@@ -481,6 +476,13 @@ class LinkClient(
             try { out.write(Wire.frame(message)); out.flush() } finally { lock.unlock() }
         }
 
+        /** Live ink comes framed from the core: its bytes go as they are, with no copy to add the length. */
+        fun write(o: Outgoing) {
+            if (!o.framed) return write(o.bytes)
+            lock.lock()
+            try { out.write(o.bytes, 0, o.streamLen); out.flush() } finally { lock.unlock() }
+        }
+
         /** From another thread, and only when the link thread is not mid-write (a pong must not wait behind a stalled write). */
         fun tryWrite(message: ByteArray): Boolean {
             if (!lock.tryLock()) return false
@@ -536,7 +538,8 @@ class LinkClient(
             override fun close(reason: String, fatal: Boolean) = this@LinkClient.close(reason, fatal)
             override fun datagrams(port: Int, key: Long) {
                 if (!cfg.datagrams || datagrams != null) return
-                datagrams = try { DatagramPath(s.inetAddress, port, key) } catch (e: Exception) { null }
+                datagrams = try { DatagramPath(s.inetAddress, port) } catch (e: Exception) { null }
+                if (datagrams != null) cfg.out.secondPath(key)
                 cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port $port" else "second path unavailable; the connection carries on alone")
             }
         }
@@ -560,14 +563,14 @@ class LinkClient(
                 gate.tick()
                 sess.tick()
                 sync.tick()
-                val message = scheduler.next()
+                val message = scheduler.poll()
                 if (message == null) {
                     cfg.ids?.topUp()
                     LockSupport.parkNanos(50_000_000L)
                     continue
                 }
-                // Preview frames before welcome do not exist, so both ends count them from zero.
-                if (Wire.kind(message) == Wire.KIND_PREVIEW) datagrams?.send(message)
+                // The core numbers preview frames from welcome, as the Mac does, and puts the datagram after the frame's bytes.
+                if (message.datagramLen > 0) datagrams?.send(message.bytes, message.streamLen, message.datagramLen)
                 writer.write(message)
                 // The typed message the scheduler just encoded: nothing parses its own output.
                 val sent = scheduler.lastControl
@@ -575,10 +578,12 @@ class LinkClient(
                     padSentOn = sent.on
                     cfg.log("pad ${if (sent.on) "on" else "off"} sent")
                 }
-                if (Wire.kind(message) == Wire.KIND_PREVIEW) pump.onFrameWritten(message)?.let { latency.penToWrite.add(it) }
-                if (pump.strokesEnded != loggedStrokes && cfg.out.queuedPreviewBytes() == 0L) {
-                    loggedStrokes = pump.strokesEnded
-                    latency.report("stroke $loggedStrokes")
+                if (message.body != 0) {
+                    pump.onFrameWritten(message.body, message.queuedPreview)?.let { latency.penToWrite.add(it) }
+                    if (pump.strokesEnded != loggedStrokes && message.queuedPreview == 0L) {
+                        loggedStrokes = pump.strokesEnded
+                        latency.report("stroke $loggedStrokes")
+                    }
                 }
             }
         } catch (e: IOException) {

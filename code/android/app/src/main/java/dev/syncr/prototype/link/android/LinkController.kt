@@ -22,7 +22,6 @@ import dev.syncr.core.InkColour
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.StrokeOutbox
-import dev.syncr.core.encodeSamples
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
 import dev.syncr.prototype.tablet.PadTools
@@ -446,7 +445,7 @@ class LinkController private constructor(private val app: Application) {
         }
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
-            encodeSamples = ::encodeSamples, log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp,
+            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp,
         )
         lateinit var self: LinkClient
         val listener = object : ClientListener {
