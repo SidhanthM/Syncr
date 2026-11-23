@@ -64,7 +64,7 @@ class SyncReceiver(
     /** Notes whose next request must be for a whole copy, because a delta fell short. */
     private val fullOnly = HashSet<String>()
     private var generation = 0
-    private var inbound: Inbound? = null
+    @Volatile private var inbound: Inbound? = null
     private var applying = false
     private val requested = HashMap<String, String>()
     private val stamps = HashMap<String, ArrayList<Long>>()
@@ -311,13 +311,16 @@ class SyncReceiver(
 
     val busy get() = inbound != null || applying
 
+    /** Chunks of a Mac file are arriving (read by the watchdog thread). */
+    val receiving get() = inbound != null
+
     companion object {
-        const val LIMIT = 3
+        val LIMIT = LINK_TIMINGS.bounceLimit.toInt()
         /** How long a Mac file waits for the editor to store what it has staged, and how often it tries again if refused. */
         const val EDIT_WAIT_MS = 3_000L
         const val EDIT_RETRIES = 5
         /** Chunks the disk may be behind before the reader stops reading (and TCP tells the Mac to slow down). */
-        const val MAX_BACKLOG = 4L * 1024 * 1024
-        const val WINDOW_MS = 60_000L
+        val MAX_BACKLOG = LINK_TIMINGS.receiveBacklogBytes.toLong()
+        val WINDOW_MS = LINK_TIMINGS.bounceWindowMs.toLong()
     }
 }

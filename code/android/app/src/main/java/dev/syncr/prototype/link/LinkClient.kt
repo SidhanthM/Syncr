@@ -2,8 +2,14 @@ package dev.syncr.prototype.link
 
 import dev.syncr.core.DecodedMessage
 import dev.syncr.core.LinkMessage
+import dev.syncr.core.LinkRole
+import dev.syncr.core.LinkTimings
+import dev.syncr.core.LinkWatch
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
+import dev.syncr.core.WatchAction
+import dev.syncr.core.WatchClose
+import dev.syncr.core.WatchPass
 import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -67,13 +73,13 @@ class ClientConfig(
     val transport: Transport = Transport.TCP,
     val connectTimeoutMs: Int = 1_500,
     /** Silence that ends an idle connection (the Mac pings every 2 s). */
-    val staleMs: Long = 12_000,
+    val staleMs: Long = LINK_TIMINGS.deadIdleMs.toLong(),
     /** Silence that ends a connection with a pad, the pointer or a note transfer open: any inbound byte counts as life. */
-    val staleActiveMs: Long = 5_000,
+    val staleActiveMs: Long = LINK_TIMINGS.deadActiveMs.toLong(),
     /** A `hello` the Mac never answers. */
-    val helloAnswerMs: Long = 5_000,
+    val helloAnswerMs: Long = LINK_TIMINGS.helloUnansweredMs.toLong(),
     /** After a network change the Mac gets this long to answer a ping before the connection is called dead. */
-    val probeMs: Long = 2_500,
+    val probeMs: Long = LINK_TIMINGS.probeMs.toLong(),
     /** A dropped connection that comes back within this long changes nothing the owner sees; later it reads "Reconnecting". */
     val statusHoldMs: Long = 2_000,
     /** The status shown to the owner changes at most this often. */
@@ -92,8 +98,14 @@ class ClientConfig(
     /** Disk reads and writes of note transfers (tests slow them down). */
     val disk: BulkDisk = BulkDisk.REAL,
     /** The longest this phone's own slow disk (the reader held, see [LinkClient]) keeps the watchdog from counting the Mac's silence. */
-    val diskForgivenMs: Long = 30_000,
-)
+    val diskForgivenMs: Long = LINK_TIMINGS.diskForgiveMs.toLong(),
+) {
+    /** The core's timings with this config's overrides (tests shorten them): what the dead-link watch runs on. */
+    fun timings(): LinkTimings = LINK_TIMINGS.copy(
+        deadIdleMs = staleMs.toULong(), deadActiveMs = staleActiveMs.toULong(), helloUnansweredMs = helloAnswerMs.toULong(),
+        probeMs = probeMs.toULong(), diskForgiveMs = diskForgivenMs.toULong(),
+    )
+}
 
 /**
  * The socket of the second path for preview frames. The connection carries every frame in order and is never skipped; the same
@@ -152,7 +164,6 @@ class LinkClient(
     private val chosen = AtomicReference<Endpoint?>()
     private val backoff = cfg.backoff
     @Volatile private var kicked = false
-    @Volatile private var probeAt = 0L
     /** Why the connection ended, for the one line it leaves. */
     @Volatile private var cause = ""
     private val gate = StatusGate()
@@ -161,8 +172,7 @@ class LinkClient(
     @Volatile private var socket: Socket? = null
     @Volatile private var session: LinkSession? = null
     @Volatile private var lastInbound = 0L
-    /** Time the reader was held by this phone's own slow disk: not the Mac's silence. */
-    @Volatile private var diskHeldAt = 0L
+    @Volatile private var currentSync: SyncSender? = null
     @Volatile private var welcomed = false
     private var closeReason: String? = null
     private var fatal = false
@@ -248,13 +258,10 @@ class LinkClient(
     /**
      * The network changed under the link (Wi-Fi came back, the address or route changed), or the app came to the front. Waiting
      * out a retry delay is then pointless: connect at once. A connection that is up is asked to prove itself: the Mac gets
-     * [ClientConfig.probeMs] to answer a ping, or the connection is closed and made again.
+     * [ClientConfig.probeMs] to answer a ping, or the connection is closed and made again (the core's watch decides).
      */
     fun networkChanged() {
-        if (welcomed) {
-            probeAt = cfg.clock.nowMs()
-            post { session?.pingNow() }
-        } else kick()
+        if (welcomed) session?.watch?.networkChanged(cfg.clock.nowMs().toULong()) else kick()
     }
 
     /** Retry now, whatever the delay is. */
@@ -504,8 +511,6 @@ class LinkClient(
         closing = false
         welcomed = false
         cause = ""
-        probeAt = 0
-        diskHeldAt = 0
         status(SessionStatus(Phase.CONNECTING, endpoint.name, message = "Connecting to $endpoint…"))
         val s = try {
             cfg.transport.connect(endpoint, cfg.connectTimeoutMs)
@@ -522,6 +527,7 @@ class LinkClient(
         pump.reset()
         pump.control = scheduler::sendControl
         val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, listener::onDelivered, listener::onWanted, disk = cfg.disk, files = files, applier = applier)
+        currentSync = sync
         val events = object : SessionEvents {
             override fun status(status: SessionStatus) {
                 if (status.phase == Phase.CONNECTED && !welcomed) {
@@ -543,7 +549,8 @@ class LinkClient(
                 cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port $port" else "second path unavailable; the connection carries on alone")
             }
         }
-        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, events, cfg.linkVersion)
+        val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())
+        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, events, cfg.linkVersion, watch)
         sess.adopt(appViewing, appPad, appOpen, appPadWish, appPointer, appFrame, appTool)
         session = sess
         lastInbound = cfg.clock.nowMs()
@@ -561,7 +568,6 @@ class LinkClient(
             while (running && !closing && !s.isClosed) {
                 drainInbox()
                 gate.tick()
-                sess.tick()
                 sync.tick()
                 val message = scheduler.poll()
                 if (message == null) {
@@ -611,6 +617,7 @@ class LinkClient(
             datagrams = null
             session = null
             currentScheduler = null
+            currentSync = null
             sync.onClosed()
             scheduler.clearControl()
             if (owner) pump.reset()
@@ -671,20 +678,12 @@ class LinkClient(
 
     /**
      * Holds the reader while the disk is more than [SyncReceiver.MAX_BACKLOG] behind. Not reading is this phone's doing, not the
-     * Mac's, so the watchdog counts none of that stretch (up to [ClientConfig.diskForgivenMs], so a disk that never recovers still
-     * ends the link). The Mac's pings sit unread in the socket meanwhile; the phone's own pings leave from the link thread, which
-     * never waits on this disk, so the Mac sees a live phone.
+     * Mac's: the watchdog passes the hold to the core's watch, which counts none of that stretch (up to [ClientConfig.diskForgivenMs],
+     * so a disk that never recovers still ends the link). The Mac's pings sit unread in the socket meanwhile; the phone's own pings
+     * leave from the watchdog and never wait on this disk, so the Mac sees a live phone.
      */
     private fun waitForDisk(s: Socket, files: SyncReceiver) {
-        if (files.backlog.get() <= SyncReceiver.MAX_BACKLOG) return
-        val since = cfg.clock.nowMs()
-        while (files.backlog.get() > SyncReceiver.MAX_BACKLOG && !s.isClosed && running) {
-            val now = cfg.clock.nowMs()
-            if (now - since < cfg.diskForgivenMs) diskHeldAt = now
-            LockSupport.parkNanos(2_000_000L)
-        }
-        // Back to reading: the Mac gets a full window from here to show a byte.
-        diskHeldAt = cfg.clock.nowMs()
+        while (files.backlog.get() > SyncReceiver.MAX_BACKLOG && !s.isClosed && running) LockSupport.parkNanos(2_000_000L)
     }
 
     private fun closeSocket() {
@@ -694,28 +693,24 @@ class LinkClient(
     }
 
     /**
-     * Closes a connection that has gone quiet. The Mac pings every 2 s (every second while a pad or the pointer is open): with
-     * one of those open, or a note on its way, [ClientConfig.staleActiveMs] of silence is a dead link, otherwise
-     * [ClientConfig.staleMs]. Any byte received counts. A pass of this thread that came late says nothing about the Mac (the
-     * whole app was stalled), so that stretch is forgiven.
+     * Runs the core's watch (deepen-link P.2) every [LinkTimings.watchPassMs]: it says when to ping and when a connection that has
+     * gone quiet is dead. With a pad, the pointer, the pen or a note on its way (either direction) the limit is the short one;
+     * any byte received counts. A pass of this thread that came late says nothing about the Mac (the whole app was stalled), and
+     * the watch forgives that stretch.
      */
     private fun watchdog() {
-        var last = cfg.clock.nowMs()
+        val passMs = LINK_TIMINGS.watchPassMs.toLong()
         while (running) {
-            try { Thread.sleep(WATCH_MS) } catch (_: InterruptedException) { return }
-            val now = cfg.clock.nowMs()
-            val late = now - last > 1_500
-            last = now
-            if (late) { lastInbound = maxOf(lastInbound, now - WATCH_MS); continue }
+            try { Thread.sleep(passMs) } catch (_: InterruptedException) { return }
+            val sess = session ?: continue
             if (socket == null) continue
-            val active = appPad || appPointer || session?.let { cfg.feed.enabled && pump.penActive() } == true || hasTransfer()
-            val limit = if (active) cfg.staleActiveMs else cfg.staleMs
-            val silent = welcomed && now - maxOf(lastInbound, diskHeldAt) > limit
-            val noAnswer = session?.phase == Phase.CONNECTING && now - connectedAt > cfg.helloAnswerMs
-            val probe = probeAt
-            val unproven = probe != 0L && now - probe > cfg.probeMs && lastInbound < probe
-            if (silent || noAnswer || unproven) {
-                cause = if (unproven) "network changed, no answer" else "watchdog"
+            val sync = currentSync
+            val now = cfg.clock.nowMs()
+            val pen = cfg.feed.enabled && pump.penActive()
+            val diskHeld = sync != null && sync.receiver.backlog.get() > SyncReceiver.MAX_BACKLOG
+            val action = sess.watchPass(WatchPass(now.toULong(), lastInbound.toULong(), lastFileInbound.toULong(), appPad, appPointer, pen, hasTransfer(sync), diskHeld))
+            if (action is WatchAction.Close) {
+                cause = if (action.reason == WatchClose.UNPROVEN) "network changed, no answer" else "watchdog"
                 closeReason = "The Mac stopped answering."
                 closeSocket()
             }
@@ -723,11 +718,7 @@ class LinkClient(
     }
 
     /** A note is on its way in either direction: the link has something to lose. */
-    private fun hasTransfer(): Boolean = currentScheduler?.file != null || cfg.clock.nowMs() - lastFileInbound < 3_000
-
-    private companion object {
-        const val WATCH_MS = 250L
-    }
+    private fun hasTransfer(sync: SyncSender?): Boolean = currentScheduler?.file != null || sync?.transferring == true || sync?.receiver?.receiving == true
 }
 
 /** What the link asks of the socket so a pen frame never queues behind much of a note copy (remaining-v1 L.5). */

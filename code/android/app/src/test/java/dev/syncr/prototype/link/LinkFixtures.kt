@@ -177,6 +177,9 @@ class SessionHarness(
     val toolsReceived = ArrayList<PadToolMessage>()
     val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, this)
 
+    /** One watchdog pass at the fake clock's time, with a byte just in (the link is alive) and nothing open. */
+    fun watchPass() = session.watchPass(dev.syncr.core.WatchPass(clock.now.toULong(), clock.now.toULong(), 0UL, false, false, false, false, false))
+
     override fun status(status: SessionStatus) { statuses += status }
     override fun target(target: StreamTarget) { targets += target }
     override fun close(reason: String, fatal: Boolean) { closed = reason to fatal }

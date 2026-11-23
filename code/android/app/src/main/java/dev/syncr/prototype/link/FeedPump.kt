@@ -423,8 +423,8 @@ class FeedPump(
         /** Spilled samples handed to the core per call (the batch layout counts in a u16). */
         const val SPILL_PIECE = 16_384
         const val MAX_PENDING = 512
-        const val PEN_GRACE_MS = 400L
-        const val OPEN_STROKE_MS = 3_000L
+        val PEN_GRACE_MS = LINK_TIMINGS.phoneHoldMs.toLong()
+        val OPEN_STROKE_MS = LINK_TIMINGS.phoneOpenStrokeHoldMs.toLong()
         const val DUE_CHECK_MS = 250L
         const val MAX_PLACEMENTS = 32
     }

@@ -214,7 +214,7 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
 
     companion object {
         /** Bytes of a note in each chunk this phone sends: at 20 Mbit/s one takes 6.5 ms, the most a pen frame waits behind it. */
-        const val CHUNK_BYTES = 16 * 1024
-        const val INPUT_GRACE_NS = 400_000_000L
+        val CHUNK_BYTES = LINK_TIMINGS.phoneSmallTransferBytes.toInt()
+        val INPUT_GRACE_NS = LINK_TIMINGS.phoneHoldMs.toLong() * 1_000_000L
     }
 }

@@ -64,7 +64,7 @@ class SyncSender(
     private var openId: String? = null
     private var connected = false
     private var preparing = false
-    private var active: Transfer? = null
+    @Volatile private var active: Transfer? = null
     private var nextXfer = 1L
     private var generation = 0
     /** The Mac speaks link v1: announcements carry digests and the phone's trash. */
@@ -89,6 +89,9 @@ class SyncSender(
     val delivered = ArrayList<Pair<String, Long>>()
 
     val busy get() = preparing || active != null
+
+    /** A note is on the wire or waiting for the Mac's answer (read by the watchdog thread). */
+    val transferring get() = active != null
 
     /** After `welcome`: a clean slate for this connection, then the whole manifest. */
     fun onWelcome(notes: List<NoteMeta>, open: String?, version: Int = 0, delta: Boolean = false, push: Boolean = false) {
@@ -337,7 +340,8 @@ class SyncSender(
     companion object {
         /** `file_error` reason: a delta fell short; the sender is released and the whole note is asked for separately. */
         const val DELTA_SHORT = "delta short"
-        const val ACK_TIMEOUT_MS = 30_000L
+        /** No answer after the last chunk: the core's one number for both sides. */
+        val ACK_TIMEOUT_MS = LINK_TIMINGS.answerTimeoutMs.toLong()
         private val MAX_TITLE = Messages.limits.maxNoteTitle.toInt()
         private val BATCH_BYTES = Messages.limits.notesBatchBytes.toInt()
         private val MAX_TRASH = Messages.limits.maxTrash.toInt()

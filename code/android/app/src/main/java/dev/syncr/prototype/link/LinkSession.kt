@@ -1,8 +1,12 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
+import dev.syncr.core.LinkRole
+import dev.syncr.core.LinkWatch
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
+import dev.syncr.core.WatchAction
+import dev.syncr.core.WatchPass
 
 /** What a session reports upward. Called on the link thread. */
 interface SessionEvents {
@@ -47,6 +51,8 @@ class LinkSession(
     private val events: SessionEvents,
     /** The link version this phone speaks: sent in `hello`, and the most it will act on. 0 behaves exactly as wifi-link-v0. */
     private val version: Int = Messages.VERSION,
+    /** The core's dead-link watch for this connection (deepen-link P.2): when to ping and when to give up. The client's watchdog drives it. */
+    val watch: LinkWatch = LinkWatch(LinkRole.PHONE, clock.nowMs().toULong()),
 ) {
     @Volatile var phase = Phase.CONNECTING
         private set
@@ -74,13 +80,12 @@ class LinkSession(
     private var sentToken: String? = null
     private var pendingToken: String? = null
     private var macName: String? = null
-    private var pingId = 0L
-    private var nextPing = 0L
 
     fun start() {
         // A stored token goes only to the Mac it was issued by; a Mac that is not known yet gets a chance to say so.
         val stored = store.pairing()?.takeIf { target.macId == null || it.macId == target.macId }
         sentToken = stored?.token
+        watch.helloSent(clock.nowMs().toULong())
         scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, version, delta = true, push = true, keep = version >= 1, ptime = version >= 1,
             tools = version >= 1))
         events.status(SessionStatus(Phase.CONNECTING, stored?.macName ?: target.name))
@@ -91,6 +96,7 @@ class LinkSession(
             is LinkMessage.Welcome -> onWelcome(c)
             LinkMessage.PairRequest -> {
                 if (phase == Phase.CONNECTED) return
+                watch.helloDone()
                 // A token we sent was unknown: the Mac forgot this phone. Ours is useless now.
                 if (sentToken != null) { store.forget(); sentToken = null }
                 phase = Phase.NEEDS_CODE
@@ -107,10 +113,7 @@ class LinkSession(
             }
             is LinkMessage.Bye -> onBye(c)
             is LinkMessage.Ping -> scheduler.sendControl(LinkMessage.Pong(c.id, c.at, clock.nowMs()))
-            is LinkMessage.Pong -> {
-                val rtt = clock.nowMs() - c.at
-                if (rtt >= 0) latency.roundTrip.add(rtt * 1000)
-            }
+            is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toULong())?.let { latency.roundTrip.add(it.toLong() * 1000) }
             is LinkMessage.Want -> if (phase == Phase.CONNECTED) sync.onWant(c.ids, c.base)
             is LinkMessage.Have -> if (phase == Phase.CONNECTED) { sync.onHave(c.id, c.seq, c.digest); sync.receiver.onPeerHave(c.id, c.digest) }
             is LinkMessage.Notes -> if (phase == Phase.CONNECTED) sync.receiver.onNotes(c.notes)
@@ -154,6 +157,7 @@ class LinkSession(
             events.close("This Mac app speaks a different link version.", fatal = true)
             return
         }
+        watch.helloDone()
         peerVersion = c.v
         pointerStamped = c.ptime && c.v >= 1 && version >= 1
         toolsOn = c.tools && c.v >= 1 && version >= 1
@@ -170,7 +174,7 @@ class LinkSession(
         // Strokes the Mac has not confirmed go again; the pen is let in only after that, so a new stroke queues behind them.
         pump.goOnline(keep = c.keep && c.v >= 1 && version >= 1)
         feed.enabled = true
-        nextPing = clock.nowMs() + PING_MS
+        watch.welcome(clock.nowMs().toULong())
         events.status(SessionStatus(Phase.CONNECTED, c.mac))
         events.tools(toolsOn)
         sync.onWelcome(source.list(), openId, minOf(c.v, version), c.delta, c.push)
@@ -206,18 +210,14 @@ class LinkSession(
         return true
     }
 
-    /** Ping at the next [tick]: the network changed, and the Mac is asked to prove the connection still works. */
-    fun pingNow() { nextPing = 0 }
-
-    /** Called often by the link thread: the 2-second ping. */
-    fun tick() {
-        if (phase != Phase.CONNECTED) return
-        val now = clock.nowMs()
-        if (now >= nextPing) {
-            // A second apart with a pad or the pointer open, so a quiet link shows within the watchdog's few seconds.
-            nextPing = now + if (padOn || pointerWanted) PING_ACTIVE_MS else PING_MS
-            scheduler.sendControl(LinkMessage.Ping(++pingId, now))
-        }
+    /**
+     * One watchdog pass (any thread: the client's watchdog). The core's watch decides whether to ping or close; a ping is queued
+     * here, a close is for the caller to carry out.
+     */
+    fun watchPass(input: WatchPass): WatchAction {
+        val action = watch.pass(input)
+        if (action is WatchAction.SendPing) scheduler.sendControl(LinkMessage.Ping(action.id.toLong(), input.nowMs.toLong()))
+        return action
     }
 
     /** A file chunk from the Mac (a note it sends the phone). */
@@ -309,10 +309,5 @@ class LinkSession(
         this.padOn = pad
         this.openId = open
         this.padWish = wish
-    }
-
-    companion object {
-        const val PING_MS = 2_000L
-        const val PING_ACTIVE_MS = 1_000L
     }
 }

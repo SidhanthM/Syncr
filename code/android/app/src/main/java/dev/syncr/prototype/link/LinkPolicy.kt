@@ -1,5 +1,11 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.LinkTimings
+import dev.syncr.core.linkTimings
+
+/** Every link timing, from the core: read once, never typed in again (deepen-link P.1). */
+val LINK_TIMINGS: LinkTimings by lazy { linkTimings() }
+
 /**
  * When the phone's link may touch the network. Plain functions so the rule is tested on the host: the link is off until the
  * user turns it on in Settings, and with it off no socket is opened, no discovery runs and no Wi-Fi lock is taken.

@@ -121,20 +121,20 @@ class SessionTest {
     @Test fun pingsEveryTwoSecondsAndPongsFeedTheRoundTrip() {
         val h = SessionHarness()
         h.session.start(); h.drain(); h.welcome(); h.drain()
-        h.session.tick()
+        h.watchPass()
         assertTrue(h.controls().isEmpty())
         h.clock.now += 2_000
-        h.session.tick()
+        h.watchPass()
         val ping = h.controls().single() as LinkMessage.Ping
         assertEquals(h.clock.now, ping.at)
         h.clock.now += 6
         h.mac(LinkMessage.Pong(ping.id, ping.at, 5_000))
         assertEquals(1, h.latency.roundTrip.size())
         assertTrue(h.latency.roundTrip.summary().contains("p50=6.0ms"))
-        h.session.tick()
+        h.watchPass()
         assertTrue(h.controls().isEmpty())
         h.clock.now += 2_000
-        h.session.tick()
+        h.watchPass()
         assertEquals(ping.id + 1, (h.controls().single() as LinkMessage.Ping).id)
         h.cleanup()
     }
