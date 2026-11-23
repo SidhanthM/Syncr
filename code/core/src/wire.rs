@@ -17,15 +17,15 @@ use std::collections::HashMap;
 pub const KIND_CONTROL: u8 = 0x4A;
 
 const MAX_MESSAGE: usize = 65_536;
-const MAX_FILE_CHUNK_DATA: u32 = 65_000;
+pub(crate) const MAX_FILE_CHUNK_DATA: u32 = 65_000;
 const FILE_HEADER: u32 = 9;
-const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const PICTURE_HEADER: u32 = 26;
 pub(crate) const MAX_DATAGRAM: u32 = 1400;
-const NOTES_PER_MESSAGE: u32 = 80;
-const NOTES_BATCH_BYTES: u32 = 48_000;
-const MAX_NOTE_TITLE: u32 = 200;
-const MAX_TRASH_SENT: u32 = 1_500;
+pub(crate) const NOTES_PER_MESSAGE: u32 = 80;
+pub(crate) const NOTES_BATCH_BYTES: u32 = 48_000;
+pub(crate) const MAX_NOTE_TITLE: u32 = 200;
+pub(crate) const MAX_TRASH_SENT: u32 = 1_500;
 const MAX_LIST: usize = 5_000;
 const MAX_AUTHORS: usize = 64;
 const MAX_PATH_NUMBERS: usize = 4_096;
@@ -982,13 +982,13 @@ fn float_of(v: &Value) -> Option<f64> {
     }
 }
 
-fn valid_id(s: &str) -> bool {
+pub(crate) fn valid_id(s: &str) -> bool {
     (1..=MAX_ID).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn valid_hex(s: &str, len: usize) -> bool {
+pub(crate) fn valid_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 

@@ -784,6 +784,177 @@ RustBuffer uniffi_syncr_core_fn_method_strokeoutbox_refused_dir(uint64_t ptr, Ru
 int8_t uniffi_syncr_core_fn_method_strokeoutbox_resolve(uint64_t ptr, RustBuffer stroke_id, RustBuffer verdict, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_SYNCMEMORY
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_SYNCMEMORY
+uint64_t uniffi_syncr_core_fn_clone_syncmemory(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_SYNCMEMORY
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_SYNCMEMORY
+void uniffi_syncr_core_fn_free_syncmemory(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_SYNCMEMORY_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_SYNCMEMORY_NEW
+uint64_t uniffi_syncr_core_fn_constructor_syncmemory_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCMEMORY_FRUITLESS_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCMEMORY_FRUITLESS_COUNT
+uint32_t uniffi_syncr_core_fn_method_syncmemory_fruitless_count(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_SYNCPLAN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_SYNCPLAN
+uint64_t uniffi_syncr_core_fn_clone_syncplan(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_SYNCPLAN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_SYNCPLAN
+void uniffi_syncr_core_fn_free_syncplan(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_SYNCPLAN_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_SYNCPLAN_NEW
+uint64_t uniffi_syncr_core_fn_constructor_syncplan_new(RustBuffer role, uint64_t memory, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_SYNCPLAN_WITH_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_SYNCPLAN_WITH_TIMINGS
+uint64_t uniffi_syncr_core_fn_constructor_syncplan_with_timings(RustBuffer role, uint64_t memory, RustBuffer timings, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_APPLIED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_APPLIED
+RustBuffer uniffi_syncr_core_fn_method_syncplan_applied(uint64_t ptr, uint64_t ticket, RustBuffer result, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_ASK_FOR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_ASK_FOR
+RustBuffer uniffi_syncr_core_fn_method_syncplan_ask_for(uint64_t ptr, RustBuffer notes, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CHUNKS_EXPECTED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CHUNKS_EXPECTED
+int8_t uniffi_syncr_core_fn_method_syncplan_chunks_expected(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CLOSED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CLOSED
+void uniffi_syncr_core_fn_method_syncplan_closed(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_COMPARED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_COMPARED
+RustBuffer uniffi_syncr_core_fn_method_syncplan_compared(uint64_t ptr, uint64_t ticket, RustBuffer ids, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CONNECTED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CONNECTED
+void uniffi_syncr_core_fn_method_syncplan_connected(uint64_t ptr, int32_t version, int8_t delta, int8_t push, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_DIGESTS_READ
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_DIGESTS_READ
+RustBuffer uniffi_syncr_core_fn_method_syncplan_digests_read(uint64_t ptr, uint64_t ticket, RustBuffer digests, RustBuffer trash, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_EXPORT_DONE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_EXPORT_DONE
+RustBuffer uniffi_syncr_core_fn_method_syncplan_export_done(uint64_t ptr, uint64_t ticket, RustBuffer result, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_HEADS_READ
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_HEADS_READ
+RustBuffer uniffi_syncr_core_fn_method_syncplan_heads_read(uint64_t ptr, uint64_t ticket, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_HELD_BACK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_HELD_BACK
+uint32_t uniffi_syncr_core_fn_method_syncplan_held_back(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_ENDED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_ENDED
+void uniffi_syncr_core_fn_method_syncplan_incoming_ended(uint64_t ptr, int64_t xfer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_FAILED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_FAILED
+RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_failed(uint64_t ptr, int64_t xfer, RustBuffer reason, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_VERIFIED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_VERIFIED
+RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_verified(uint64_t ptr, int64_t xfer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_IS_FRUITLESS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_IS_FRUITLESS
+int8_t uniffi_syncr_core_fn_method_syncplan_is_fruitless(uint64_t ptr, RustBuffer id, RustBuffer digest, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_NOTES
+RustBuffer uniffi_syncr_core_fn_method_syncplan_local_notes(uint64_t ptr, RustBuffer notes, int8_t replace, int8_t first, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file(uint64_t ptr, RustBuffer offer, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE_ERROR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE_ERROR
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file_error(uint64_t ptr, int64_t xfer, RustBuffer id, RustBuffer reason, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_HAVE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_HAVE
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_have(uint64_t ptr, RustBuffer id, int64_t seq, RustBuffer digest, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_NOTES
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_notes(uint64_t ptr, RustBuffer notes, RustBuffer trash, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_WANT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_WANT
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_want(uint64_t ptr, RustBuffer ids, RustBuffer base, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_RECEIVING
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_RECEIVING
+int8_t uniffi_syncr_core_fn_method_syncplan_receiving(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_SENDING
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_SENDING
+int8_t uniffi_syncr_core_fn_method_syncplan_sending(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TICK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TICK
+RustBuffer uniffi_syncr_core_fn_method_syncplan_tick(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRANSFER_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRANSFER_OPEN
+int8_t uniffi_syncr_core_fn_method_syncplan_transfer_open(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRANSFER_SENT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRANSFER_SENT
+void uniffi_syncr_core_fn_method_syncplan_transfer_sent(uint64_t ptr, int64_t xfer, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRY_PUSH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRY_PUSH
+RustBuffer uniffi_syncr_core_fn_method_syncplan_try_push(uint64_t ptr, RustBuffer id, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CANVAS_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CANVAS_SIZE
 RustBuffer uniffi_syncr_core_fn_func_canvas_size(RustCallStatus *_Nonnull out_status
@@ -1965,6 +2136,168 @@ uint16_t uniffi_syncr_core_checksum_method_strokeoutbox_resolve(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCMEMORY_FRUITLESS_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCMEMORY_FRUITLESS_COUNT
+uint16_t uniffi_syncr_core_checksum_method_syncmemory_fruitless_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_APPLIED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_APPLIED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_applied(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_ASK_FOR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_ASK_FOR
+uint16_t uniffi_syncr_core_checksum_method_syncplan_ask_for(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CHUNKS_EXPECTED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CHUNKS_EXPECTED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_chunks_expected(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CLOSED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CLOSED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_closed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_COMPARED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_COMPARED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_compared(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CONNECTED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CONNECTED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_connected(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_DIGESTS_READ
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_DIGESTS_READ
+uint16_t uniffi_syncr_core_checksum_method_syncplan_digests_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_EXPORT_DONE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_EXPORT_DONE
+uint16_t uniffi_syncr_core_checksum_method_syncplan_export_done(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_HEADS_READ
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_HEADS_READ
+uint16_t uniffi_syncr_core_checksum_method_syncplan_heads_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_HELD_BACK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_HELD_BACK
+uint16_t uniffi_syncr_core_checksum_method_syncplan_held_back(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_ENDED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_ENDED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_ended(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_FAILED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_FAILED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_failed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_VERIFIED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_VERIFIED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_verified(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_IS_FRUITLESS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_IS_FRUITLESS
+uint16_t uniffi_syncr_core_checksum_method_syncplan_is_fruitless(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_LOCAL_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_LOCAL_NOTES
+uint16_t uniffi_syncr_core_checksum_method_syncplan_local_notes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_FILE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_FILE
+uint16_t uniffi_syncr_core_checksum_method_syncplan_peer_file(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_FILE_ERROR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_FILE_ERROR
+uint16_t uniffi_syncr_core_checksum_method_syncplan_peer_file_error(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_HAVE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_HAVE
+uint16_t uniffi_syncr_core_checksum_method_syncplan_peer_have(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_NOTES
+uint16_t uniffi_syncr_core_checksum_method_syncplan_peer_notes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_WANT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_PEER_WANT
+uint16_t uniffi_syncr_core_checksum_method_syncplan_peer_want(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_RECEIVING
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_RECEIVING
+uint16_t uniffi_syncr_core_checksum_method_syncplan_receiving(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_SENDING
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_SENDING
+uint16_t uniffi_syncr_core_checksum_method_syncplan_sending(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TICK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TICK
+uint16_t uniffi_syncr_core_checksum_method_syncplan_tick(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TRANSFER_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TRANSFER_OPEN
+uint16_t uniffi_syncr_core_checksum_method_syncplan_transfer_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TRANSFER_SENT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TRANSFER_SENT
+uint16_t uniffi_syncr_core_checksum_method_syncplan_transfer_sent(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TRY_PUSH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_TRY_PUSH
+uint16_t uniffi_syncr_core_checksum_method_syncplan_try_push(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKIN_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKIN_NEW
 uint16_t uniffi_syncr_core_checksum_constructor_inkin_new(void
@@ -1998,6 +2331,24 @@ uint16_t uniffi_syncr_core_checksum_constructor_linkwatch_with_timings(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_STROKEOUTBOX_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_STROKEOUTBOX_OPEN
 uint16_t uniffi_syncr_core_checksum_constructor_strokeoutbox_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_SYNCMEMORY_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_SYNCMEMORY_NEW
+uint16_t uniffi_syncr_core_checksum_constructor_syncmemory_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_SYNCPLAN_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_SYNCPLAN_NEW
+uint16_t uniffi_syncr_core_checksum_constructor_syncplan_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_SYNCPLAN_WITH_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_SYNCPLAN_WITH_TIMINGS
+uint16_t uniffi_syncr_core_checksum_constructor_syncplan_with_timings(void
     
 );
 #endif

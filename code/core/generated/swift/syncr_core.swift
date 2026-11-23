@@ -2554,6 +2554,782 @@ public func FfiConverterTypeStrokeOutbox_lower(_ value: StrokeOutbox) -> UInt64 
 
 
 
+/**
+ * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
+ * made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+ */
+public protocol SyncMemoryProtocol: AnyObject, Sendable {
+    
+    /**
+     * How many notes are settled.
+     */
+    func fruitlessCount()  -> UInt32
+    
+}
+/**
+ * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
+ * made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+ */
+open class SyncMemory: SyncMemoryProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_syncmemory(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_syncmemory_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_syncmemory(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * How many notes are settled.
+     */
+open func fruitlessCount() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncmemory_fruitless_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncMemory: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = SyncMemory
+
+    public static func lift(_ handle: UInt64) throws -> SyncMemory {
+        return SyncMemory(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: SyncMemory) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncMemory {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SyncMemory, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncMemory_lift(_ handle: UInt64) throws -> SyncMemory {
+    return try FfiConverterTypeSyncMemory.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncMemory_lower(_ value: SyncMemory) -> UInt64 {
+    return FfiConverterTypeSyncMemory.lower(value)
+}
+
+
+
+
+
+
+public protocol SyncPlanProtocol: AnyObject, Sendable {
+    
+    /**
+     * The result of an `Apply`.
+     */
+    func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
+     */
+    func askFor(notes: [NoteEntry], nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * Chunks of an incoming file are still to come (not yet verifying).
+     */
+    func chunksExpected()  -> Bool
+    
+    /**
+     * The connection ended. Late results of work started on it are dropped.
+     */
+    func closed() 
+    
+    /**
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     */
+    func compared(ticket: UInt64, ids: [String], nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
+     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
+     * "nothing to gain" set stay.
+     */
+    func connected(version: Int32, delta: Bool, push: Bool) 
+    
+    /**
+     * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
+     */
+    func digestsRead(ticket: UInt64, digests: [OwnDigest], trash: [String]?, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The result of an `Export`.
+     */
+    func exportDone(ticket: UInt64, result: ExportResult, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The heads a `ReadHeads` read: what this side holds of the note. None, or none, asks for the note whole.
+     */
+    func headsRead(ticket: UInt64, heads: [String: String]?)  -> [SyncAction]
+    
+    /**
+     * Notes the bounce guard is holding back, both ways.
+     */
+    func heldBack()  -> UInt32
+    
+    /**
+     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     */
+    func incomingEnded(xfer: Int64) 
+    
+    /**
+     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     */
+    func incomingFailed(xfer: Int64, reason: String)  -> [SyncAction]
+    
+    /**
+     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     */
+    func incomingVerified(xfer: Int64)  -> [SyncAction]
+    
+    /**
+     * The peer's operation set for `id` is one whose copy merged nothing new.
+     */
+    func isFruitless(id: String, digest: String)  -> Bool
+    
+    /**
+     * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
+     * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
+     * push when it can take one, else as an announcement.
+     *
+     * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
+     * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+     */
+    func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
+     * "bad offer" when its numbers do not fit.
+     */
+    func peerFile(offer: FileOffer, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The peer refused an outgoing transfer (`file_error`).
+     */
+    func peerFileError(xfer: Int64, id: String, reason: String, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     */
+    func peerHave(id: String, seq: Int64, digest: String?, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     */
+    func peerNotes(notes: [NoteEntry], trash: [String]?, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * The peer asked for notes (`want`); `base`: per note, what it already holds.
+     */
+    func peerWant(ids: [String], base: [String: [String: String]]?, nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * A file is arriving, being verified or being merged.
+     */
+    func receiving()  -> Bool
+    
+    /**
+     * A note is on its way out, or an export for one is being made.
+     */
+    func sending()  -> Bool
+    
+    /**
+     * A pass of the clock: requests the bounce guard held back are tried again once a slot frees, and a transfer nobody answered ends.
+     */
+    func tick(nowMs: UInt64)  -> [SyncAction]
+    
+    /**
+     * A note is being sent and not yet answered (the transfer slot is taken).
+     */
+    func transferOpen()  -> Bool
+    
+    /**
+     * The last chunk and `file_end` of outgoing transfer `xfer` are written: the peer's answer is awaited from now.
+     */
+    func transferSent(xfer: Int64, nowMs: UInt64) 
+    
+    /**
+     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Not pushed: the note is for the platform to announce the ordinary way.
+     */
+    func tryPush(id: String, nowMs: UInt64)  -> PushOutcome
+    
+}
+open class SyncPlan: SyncPlanProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_syncplan(self.handle, $0) }
+    }
+    /**
+     * A plan with the standard timings. `memory` is shared by the plans of successive connections.
+     */
+public convenience init(role: LinkRole, memory: SyncMemory) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_syncplan_new(
+        FfiConverterTypeLinkRole_lower(role),
+        FfiConverterTypeSyncMemory_lower(memory),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_syncplan(handle, $0) }
+    }
+
+    
+public static func withTimings(role: LinkRole, memory: SyncMemory, timings: LinkTimings) -> SyncPlan  {
+    return try!  FfiConverterTypeSyncPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_syncplan_with_timings(
+        FfiConverterTypeLinkRole_lower(role),
+        FfiConverterTypeSyncMemory_lower(memory),
+        FfiConverterTypeLinkTimings_lower(timings),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * The result of an `Apply`.
+     */
+open func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_applied(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(ticket),
+        FfiConverterTypeApplyResult_lower(result),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
+     */
+open func askFor(notes: [NoteEntry], nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_ask_for(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeNoteEntry.lower(notes),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Chunks of an incoming file are still to come (not yet verifying).
+     */
+open func chunksExpected() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_chunks_expected(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The connection ended. Late results of work started on it are dropped.
+     */
+open func closed()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_closed(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     */
+open func compared(ticket: UInt64, ids: [String], nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_compared(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(ticket),
+        FfiConverterSequenceString.lower(ids),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
+     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
+     * "nothing to gain" set stay.
+     */
+open func connected(version: Int32, delta: Bool, push: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_connected(
+            self.uniffiCloneHandle(),
+        FfiConverterInt32.lower(version),
+        FfiConverterBool.lower(delta),
+        FfiConverterBool.lower(push),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
+     */
+open func digestsRead(ticket: UInt64, digests: [OwnDigest], trash: [String]?, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_digests_read(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(ticket),
+        FfiConverterSequenceTypeOwnDigest.lower(digests),
+        FfiConverterOptionSequenceString.lower(trash),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The result of an `Export`.
+     */
+open func exportDone(ticket: UInt64, result: ExportResult, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_export_done(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(ticket),
+        FfiConverterTypeExportResult_lower(result),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The heads a `ReadHeads` read: what this side holds of the note. None, or none, asks for the note whole.
+     */
+open func headsRead(ticket: UInt64, heads: [String: String]?) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_heads_read(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(ticket),
+        FfiConverterOptionDictionaryStringString.lower(heads),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Notes the bounce guard is holding back, both ways.
+     */
+open func heldBack() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_held_back(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     */
+open func incomingEnded(xfer: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_incoming_ended(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     */
+open func incomingFailed(xfer: Int64, reason: String) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_incoming_failed(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),
+        FfiConverterString.lower(reason),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     */
+open func incomingVerified(xfer: Int64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_incoming_verified(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer's operation set for `id` is one whose copy merged nothing new.
+     */
+open func isFruitless(id: String, digest: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_is_fruitless(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(digest),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
+     * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
+     * push when it can take one, else as an announcement.
+     *
+     * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
+     * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+     */
+open func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_local_notes(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeNoteEntry.lower(notes),
+        FfiConverterBool.lower(replace),
+        FfiConverterBool.lower(first),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
+     * "bad offer" when its numbers do not fit.
+     */
+open func peerFile(offer: FileOffer, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_peer_file(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileOffer_lower(offer),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer refused an outgoing transfer (`file_error`).
+     */
+open func peerFileError(xfer: Int64, id: String, reason: String, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_peer_file_error(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(reason),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     */
+open func peerHave(id: String, seq: Int64, digest: String?, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_peer_have(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterInt64.lower(seq),
+        FfiConverterOptionString.lower(digest),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     */
+open func peerNotes(notes: [NoteEntry], trash: [String]?, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_peer_notes(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeNoteEntry.lower(notes),
+        FfiConverterOptionSequenceString.lower(trash),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer asked for notes (`want`); `base`: per note, what it already holds.
+     */
+open func peerWant(ids: [String], base: [String: [String: String]]?, nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_peer_want(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),
+        FfiConverterOptionDictionaryStringDictionaryStringString.lower(base),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A file is arriving, being verified or being merged.
+     */
+open func receiving() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_receiving(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A note is on its way out, or an export for one is being made.
+     */
+open func sending() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_sending(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A pass of the clock: requests the bounce guard held back are tried again once a slot frees, and a transfer nobody answered ends.
+     */
+open func tick(nowMs: UInt64) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_tick(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A note is being sent and not yet answered (the transfer slot is taken).
+     */
+open func transferOpen() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_transfer_open(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The last chunk and `file_end` of outgoing transfer `xfer` are written: the peer's answer is awaited from now.
+     */
+open func transferSent(xfer: Int64, nowMs: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_transfer_sent(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Not pushed: the note is for the platform to announce the ordinary way.
+     */
+open func tryPush(id: String, nowMs: UInt64) -> PushOutcome  {
+    return try!  FfiConverterTypePushOutcome_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_try_push(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncPlan: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = SyncPlan
+
+    public static func lift(_ handle: UInt64) throws -> SyncPlan {
+        return SyncPlan(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: SyncPlan) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncPlan {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SyncPlan, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncPlan_lift(_ handle: UInt64) throws -> SyncPlan {
+    return try FfiConverterTypeSyncPlan.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncPlan_lower(_ value: SyncPlan) -> UInt64 {
+    return FfiConverterTypeSyncPlan.lower(value)
+}
+
+
+
+
+
+
 public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     
     func authorId()  -> String
@@ -6177,6 +6953,67 @@ public func FfiConverterTypeOutboxReport_lower(_ value: OutboxReport) -> RustBuf
 
 
 /**
+ * One of this side's own digests, as the platform read it.
+ */
+public struct OwnDigest: Equatable, Hashable {
+    public var id: String
+    public var digest: String
+    public var ops: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, digest: String, ops: UInt64) {
+        self.id = id
+        self.digest = digest
+        self.ops = ops
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OwnDigest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnDigest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnDigest {
+        return
+            try OwnDigest(
+                id: FfiConverterString.read(from: &buf), 
+                digest: FfiConverterString.read(from: &buf), 
+                ops: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OwnDigest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.digest, into: &buf)
+        FfiConverterUInt64.write(value.ops, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnDigest_lift(_ buf: RustBuffer) throws -> OwnDigest {
+    return try FfiConverterTypeOwnDigest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnDigest_lower(_ value: OwnDigest) -> RustBuffer {
+    return FfiConverterTypeOwnDigest.lower(value)
+}
+
+
+/**
  * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
  * target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
  */
@@ -7268,6 +8105,63 @@ public func FfiConverterTypePreviewFrame_lift(_ buf: RustBuffer) throws -> Previ
 #endif
 public func FfiConverterTypePreviewFrame_lower(_ value: PreviewFrame) -> RustBuffer {
     return FfiConverterTypePreviewFrame.lower(value)
+}
+
+
+/**
+ * The result of an attempt to push.
+ */
+public struct PushOutcome: Equatable, Hashable {
+    public var pushed: Bool
+    public var actions: [SyncAction]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pushed: Bool, actions: [SyncAction]) {
+        self.pushed = pushed
+        self.actions = actions
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PushOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePushOutcome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PushOutcome {
+        return
+            try PushOutcome(
+                pushed: FfiConverterBool.read(from: &buf), 
+                actions: FfiConverterSequenceTypeSyncAction.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PushOutcome, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.pushed, into: &buf)
+        FfiConverterSequenceTypeSyncAction.write(value.actions, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePushOutcome_lift(_ buf: RustBuffer) throws -> PushOutcome {
+    return try FfiConverterTypePushOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePushOutcome_lower(_ value: PushOutcome) -> RustBuffer {
+    return FfiConverterTypePushOutcome.lower(value)
 }
 
 
@@ -9187,6 +10081,122 @@ public func FfiConverterTypeAnchorTarget_lower(_ value: AnchorTarget) -> RustBuf
 
 
 
+/**
+ * What putting a verified incoming file into the library came to.
+ */
+
+public enum ApplyResult: Equatable, Hashable {
+    
+    /**
+     * Installed or merged. `rejected`: operations of the peer's that did not apply. `nothing_new`: nothing applied and something
+     * was rejected, so asking for this operation set again would change nothing.
+     */
+    case applied(seq: UInt64, digest: String?, ops: UInt64?, rejected: UInt32, nothingNew: Bool
+    )
+    /**
+     * This side already holds that sequence or a newer one (a link v0 answer).
+     */
+    case current(seq: UInt64
+    )
+    /**
+     * A delta merged but left the note short of the peer's, or could not be applied: ask for the whole note.
+     */
+    case deltaShort
+    /**
+     * The editor never went quiet: not a delta that fell short.
+     */
+    case editorBusy
+    case refused(reason: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ApplyResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeApplyResult: FfiConverterRustBuffer {
+    typealias SwiftType = ApplyResult
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ApplyResult {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .applied(seq: try FfiConverterUInt64.read(from: &buf), digest: try FfiConverterOptionString.read(from: &buf), ops: try FfiConverterOptionUInt64.read(from: &buf), rejected: try FfiConverterUInt32.read(from: &buf), nothingNew: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 2: return .current(seq: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .deltaShort
+        
+        case 4: return .editorBusy
+        
+        case 5: return .refused(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ApplyResult, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .applied(seq,digest,ops,rejected,nothingNew):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt64.write(seq, into: &buf)
+            FfiConverterOptionString.write(digest, into: &buf)
+            FfiConverterOptionUInt64.write(ops, into: &buf)
+            FfiConverterUInt32.write(rejected, into: &buf)
+            FfiConverterBool.write(nothingNew, into: &buf)
+            
+        
+        case let .current(seq):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(seq, into: &buf)
+            
+        
+        case .deltaShort:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .editorBusy:
+            writeInt(&buf, Int32(4))
+        
+        
+        case let .refused(reason):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplyResult_lift(_ buf: RustBuffer) throws -> ApplyResult {
+    return try FfiConverterTypeApplyResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeApplyResult_lower(_ value: ApplyResult) -> RustBuffer {
+    return FfiConverterTypeApplyResult.lower(value)
+}
+
+
+
 
 public enum Base: Equatable, Hashable {
     
@@ -10581,6 +11591,110 @@ public func FfiConverterTypeDrawingPrimitive_lift(_ buf: RustBuffer) throws -> D
 #endif
 public func FfiConverterTypeDrawingPrimitive_lower(_ value: DrawingPrimitive) -> RustBuffer {
     return FfiConverterTypeDrawingPrimitive.lower(value)
+}
+
+
+
+/**
+ * What exporting a note for the peer came to.
+ */
+
+public enum ExportResult: Equatable, Hashable {
+    
+    /**
+     * A staged file, `chunks` of the platform's chunk size. `heads`: what this side held per author when it exported.
+     */
+    case ready(seq: UInt64, size: UInt64, sha256: String, chunks: UInt64, delta: Bool, heads: [String: String]?, digest: String?
+    )
+    /**
+     * A push of nothing: the peer already holds every operation.
+     */
+    case nothing
+    /**
+     * There is no such note.
+     */
+    case gone
+    case failed(reason: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ExportResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeExportResult: FfiConverterRustBuffer {
+    typealias SwiftType = ExportResult
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportResult {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ready(seq: try FfiConverterUInt64.read(from: &buf), size: try FfiConverterUInt64.read(from: &buf), sha256: try FfiConverterString.read(from: &buf), chunks: try FfiConverterUInt64.read(from: &buf), delta: try FfiConverterBool.read(from: &buf), heads: try FfiConverterOptionDictionaryStringString.read(from: &buf), digest: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 2: return .nothing
+        
+        case 3: return .gone
+        
+        case 4: return .failed(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ExportResult, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .ready(seq,size,sha256,chunks,delta,heads,digest):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt64.write(seq, into: &buf)
+            FfiConverterUInt64.write(size, into: &buf)
+            FfiConverterString.write(sha256, into: &buf)
+            FfiConverterUInt64.write(chunks, into: &buf)
+            FfiConverterBool.write(delta, into: &buf)
+            FfiConverterOptionDictionaryStringString.write(heads, into: &buf)
+            FfiConverterOptionString.write(digest, into: &buf)
+            
+        
+        case .nothing:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .gone:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .failed(reason):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportResult_lift(_ buf: RustBuffer) throws -> ExportResult {
+    return try FfiConverterTypeExportResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeExportResult_lower(_ value: ExportResult) -> RustBuffer {
+    return FfiConverterTypeExportResult.lower(value)
 }
 
 
@@ -13265,6 +14379,241 @@ public func FfiConverterTypeStrokeVerdict_lower(_ value: StrokeVerdict) -> RustB
 
 
 
+/**
+ * What the platform is to do next.
+ */
+
+public enum SyncAction: Equatable, Hashable {
+    
+    /**
+     * Queue a control message.
+     */
+    case send(message: LinkMessage
+    )
+    /**
+     * One log line (the platform adds its own prefix).
+     */
+    case log(line: String
+    )
+    /**
+     * Read the digests of these notes (and, when asked, the Recently deleted list) off the link thread, then `digests_read`.
+     */
+    case readDigests(ticket: UInt64, ids: [String], trash: Bool
+    )
+    /**
+     * Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+     */
+    case compare(ticket: UInt64, notes: [NoteEntry]
+    )
+    /**
+     * Read the newest operation per author this side holds for `id`, then `heads_read`.
+     */
+    case readHeads(ticket: UInt64, id: String
+    )
+    /**
+     * Stage a copy of `id`, or only what the peer lacks when `base` says what it holds, then `export_done`. `pushed`: unasked.
+     */
+    case export(ticket: UInt64, id: String, base: [String: String]?, pushed: Bool
+    )
+    /**
+     * Send the `file` message for the export of `ticket` and start streaming its chunks, then `transfer_sent`.
+     */
+    case offer(ticket: UInt64, offer: FileOffer, pushed: Bool
+    )
+    /**
+     * The export of `ticket` will not be sent: delete its file.
+     */
+    case discard(ticket: UInt64
+    )
+    /**
+     * The outgoing transfer `xfer` is over (confirmed, refused or timed out): stop streaming and delete its file.
+     */
+    case endTransfer(xfer: Int64
+    )
+    /**
+     * Stage the incoming file `offer`; chunks follow. Failing to, call `incoming_failed`.
+     */
+    case acceptFile(offer: FileOffer
+    )
+    /**
+     * Merge the verified incoming file for `offer`, then `applied`.
+     */
+    case apply(ticket: UInt64, offer: FileOffer
+    )
+    /**
+     * The peer confirmed a note with `have`.
+     */
+    case delivered(id: String, seq: Int64
+    )
+    /**
+     * A delta pushed unasked was refused: this note must be announced the ordinary way.
+     */
+    case pushRefused(id: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SyncAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncAction: FfiConverterRustBuffer {
+    typealias SwiftType = SyncAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .send(message: try FfiConverterTypeLinkMessage.read(from: &buf)
+        )
+        
+        case 2: return .log(line: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .readDigests(ticket: try FfiConverterUInt64.read(from: &buf), ids: try FfiConverterSequenceString.read(from: &buf), trash: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 4: return .compare(ticket: try FfiConverterUInt64.read(from: &buf), notes: try FfiConverterSequenceTypeNoteEntry.read(from: &buf)
+        )
+        
+        case 5: return .readHeads(ticket: try FfiConverterUInt64.read(from: &buf), id: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .export(ticket: try FfiConverterUInt64.read(from: &buf), id: try FfiConverterString.read(from: &buf), base: try FfiConverterOptionDictionaryStringString.read(from: &buf), pushed: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 7: return .offer(ticket: try FfiConverterUInt64.read(from: &buf), offer: try FfiConverterTypeFileOffer.read(from: &buf), pushed: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 8: return .discard(ticket: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 9: return .endTransfer(xfer: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 10: return .acceptFile(offer: try FfiConverterTypeFileOffer.read(from: &buf)
+        )
+        
+        case 11: return .apply(ticket: try FfiConverterUInt64.read(from: &buf), offer: try FfiConverterTypeFileOffer.read(from: &buf)
+        )
+        
+        case 12: return .delivered(id: try FfiConverterString.read(from: &buf), seq: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 13: return .pushRefused(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SyncAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .send(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeLinkMessage.write(message, into: &buf)
+            
+        
+        case let .log(line):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(line, into: &buf)
+            
+        
+        case let .readDigests(ticket,ids,trash):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            FfiConverterSequenceString.write(ids, into: &buf)
+            FfiConverterBool.write(trash, into: &buf)
+            
+        
+        case let .compare(ticket,notes):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            FfiConverterSequenceTypeNoteEntry.write(notes, into: &buf)
+            
+        
+        case let .readHeads(ticket,id):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            FfiConverterString.write(id, into: &buf)
+            
+        
+        case let .export(ticket,id,base,pushed):
+            writeInt(&buf, Int32(6))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterOptionDictionaryStringString.write(base, into: &buf)
+            FfiConverterBool.write(pushed, into: &buf)
+            
+        
+        case let .offer(ticket,offer,pushed):
+            writeInt(&buf, Int32(7))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            FfiConverterTypeFileOffer.write(offer, into: &buf)
+            FfiConverterBool.write(pushed, into: &buf)
+            
+        
+        case let .discard(ticket):
+            writeInt(&buf, Int32(8))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            
+        
+        case let .endTransfer(xfer):
+            writeInt(&buf, Int32(9))
+            FfiConverterInt64.write(xfer, into: &buf)
+            
+        
+        case let .acceptFile(offer):
+            writeInt(&buf, Int32(10))
+            FfiConverterTypeFileOffer.write(offer, into: &buf)
+            
+        
+        case let .apply(ticket,offer):
+            writeInt(&buf, Int32(11))
+            FfiConverterUInt64.write(ticket, into: &buf)
+            FfiConverterTypeFileOffer.write(offer, into: &buf)
+            
+        
+        case let .delivered(id,seq):
+            writeInt(&buf, Int32(12))
+            FfiConverterString.write(id, into: &buf)
+            FfiConverterInt64.write(seq, into: &buf)
+            
+        
+        case let .pushRefused(id):
+            writeInt(&buf, Int32(13))
+            FfiConverterString.write(id, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncAction_lift(_ buf: RustBuffer) throws -> SyncAction {
+    return try FfiConverterTypeSyncAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncAction_lower(_ value: SyncAction) -> RustBuffer {
+    return FfiConverterTypeSyncAction.lower(value)
+}
+
+
+
 
 public enum TextRole: Equatable, Hashable {
     
@@ -14777,6 +16126,31 @@ fileprivate struct FfiConverterSequenceTypeNotebookSummary: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOwnDigest: FfiConverterRustBuffer {
+    typealias SwiftType = [OwnDigest]
+
+    public static func write(_ value: [OwnDigest], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOwnDigest.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OwnDigest] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OwnDigest]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOwnDigest.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePageExtent: FfiConverterRustBuffer {
     typealias SwiftType = [PageExtent]
 
@@ -15219,6 +16593,31 @@ fileprivate struct FfiConverterSequenceTypePictureItem: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePictureItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer {
+    typealias SwiftType = [SyncAction]
+
+    public static func write(_ value: [SyncAction], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSyncAction.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SyncAction] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SyncAction]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSyncAction.read(from: &buf))
         }
         return seq
     }
@@ -16034,6 +17433,87 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 63654) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() != 56737) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_applied() != 59284) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_ask_for() != 56674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_chunks_expected() != 20092) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_closed() != 25891) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_compared() != 64438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_connected() != 50484) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_digests_read() != 62390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_export_done() != 4621) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_heads_read() != 48169) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_held_back() != 8793) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_ended() != 143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 21233) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_verified() != 20675) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 10254) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 13990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_file() != 17571) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_file_error() != 64965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 34143) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 1614) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_want() != 65108) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_receiving() != 15174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_sending() != 37960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_tick() != 45477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_transfer_open() != 64145) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_transfer_sent() != 49334) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 41688) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_constructor_inkin_new() != 60517) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16050,6 +17530,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_strokeoutbox_open() != 15931) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_syncmemory_new() != 47654) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_syncplan_new() != 50714) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_syncplan_with_timings() != 16553) {
         return InitializationResult.apiChecksumMismatch
     }
 

@@ -56,6 +56,9 @@ mod preview_tests;
 mod reducer;
 mod samples;
 mod store;
+mod sync_plan;
+#[cfg(test)]
+mod sync_plan_tests;
 #[cfg(test)]
 mod sync_tests;
 mod sync_types;
@@ -95,6 +98,7 @@ pub use preview::{
     decode_preview_frame, encode_preview_frame,
 };
 pub use samples::{decode_samples, encode_samples};
+pub use sync_plan::{ApplyResult, ExportResult, OwnDigest, PushOutcome, SyncAction, SyncMemory, SyncPlan};
 pub use sync_types::*;
 pub use types::*;
 pub use wire::{

@@ -921,6 +921,60 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_strokeoutbox_resolve(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_syncmemory_fruitless_count(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_applied(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_ask_for(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_chunks_expected(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_closed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_compared(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_connected(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_digests_read(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_export_done(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_heads_read(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_held_back(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_ended(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_failed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_verified(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_is_fruitless(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_local_notes(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_peer_file(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_peer_file_error(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_peer_have(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_peer_notes(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_peer_want(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_receiving(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_sending(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_tick(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_transfer_open(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_transfer_sent(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_try_push(
+    ): Int
     external fun uniffi_syncr_core_checksum_constructor_inkin_new(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_inkout_new(
@@ -932,6 +986,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_constructor_linkwatch_with_timings(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_strokeoutbox_open(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_syncmemory_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_syncplan_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_syncplan_with_timings(
     ): Int
     external fun ffi_syncr_core_uniffi_contract_version(
     ): Int
@@ -1169,6 +1229,74 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_strokeoutbox_resolve(`ptr`: Long,`strokeId`: RustBuffer.ByValue,`verdict`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_syncr_core_fn_clone_syncmemory(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_syncmemory(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_syncmemory_new(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_syncmemory_fruitless_count(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_clone_syncplan(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_syncplan(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_syncplan_new(`role`: RustBuffer.ByValue,`memory`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_constructor_syncplan_with_timings(`role`: RustBuffer.ByValue,`memory`: Long,`timings`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_syncplan_applied(`ptr`: Long,`ticket`: Long,`result`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_ask_for(`ptr`: Long,`notes`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_chunks_expected(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_syncplan_closed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncplan_compared(`ptr`: Long,`ticket`: Long,`ids`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_connected(`ptr`: Long,`version`: Int,`delta`: Byte,`push`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncplan_digests_read(`ptr`: Long,`ticket`: Long,`digests`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_export_done(`ptr`: Long,`ticket`: Long,`result`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_heads_read(`ptr`: Long,`ticket`: Long,`heads`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_held_back(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_method_syncplan_incoming_ended(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncplan_incoming_failed(`ptr`: Long,`xfer`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_incoming_verified(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_is_fruitless(`ptr`: Long,`id`: RustBuffer.ByValue,`digest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_syncplan_local_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`replace`: Byte,`first`: Byte,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_file(`ptr`: Long,`offer`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_file_error(`ptr`: Long,`xfer`: Long,`id`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_have(`ptr`: Long,`id`: RustBuffer.ByValue,`seq`: Long,`digest`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_want(`ptr`: Long,`ids`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_receiving(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_syncplan_sending(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_syncplan_tick(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_transfer_open(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_method_syncplan_transfer_sent(`ptr`: Long,`xfer`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncplan_try_push(`ptr`: Long,`id`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_canvas_size(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_document_extension(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1727,6 +1855,87 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 63654) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() and 0xFFFF) != 56737) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_applied() and 0xFFFF) != 59284) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_ask_for() and 0xFFFF) != 56674) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_chunks_expected() and 0xFFFF) != 20092) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_closed() and 0xFFFF) != 25891) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_compared() and 0xFFFF) != 64438) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 50484) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_digests_read() and 0xFFFF) != 62390) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_export_done() and 0xFFFF) != 4621) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_heads_read() and 0xFFFF) != 48169) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_held_back() and 0xFFFF) != 8793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_ended() and 0xFFFF) != 143) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_failed() and 0xFFFF) != 21233) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_verified() and 0xFFFF) != 20675) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 10254) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 13990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file() and 0xFFFF) != 17571) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file_error() and 0xFFFF) != 64965) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 34143) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 1614) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_want() and 0xFFFF) != 65108) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_receiving() and 0xFFFF) != 15174) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_sending() and 0xFFFF) != 37960) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_tick() and 0xFFFF) != 45477) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_open() and 0xFFFF) != 64145) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_sent() and 0xFFFF) != 49334) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 41688) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_constructor_inkin_new() and 0xFFFF) != 60517) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1743,6 +1952,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_strokeoutbox_open() and 0xFFFF) != 15931) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_syncmemory_new() and 0xFFFF) != 47654) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_syncplan_new() and 0xFFFF) != 50714) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_syncplan_with_timings() and 0xFFFF) != 16553) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -5256,6 +5474,1159 @@ public object FfiConverterTypeStrokeOutbox: FfiConverter<StrokeOutbox, Long> {
 //
 
 
+/**
+ * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
+ * made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+ */
+public interface SyncMemoryInterface {
+    
+    /**
+     * How many notes are settled.
+     */
+    fun `fruitlessCount`(): kotlin.UInt
+    
+    companion object
+}
+
+/**
+ * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
+ * made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+ */
+open class SyncMemory: Disposable, AutoCloseable, SyncMemoryInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_syncmemory_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_syncmemory(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_syncmemory(handle, status)
+        }
+    }
+
+    
+    /**
+     * How many notes are settled.
+     */override fun `fruitlessCount`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncmemory_fruitless_count(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncMemory: FfiConverter<SyncMemory, Long> {
+    override fun lower(value: SyncMemory): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): SyncMemory {
+        return SyncMemory(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): SyncMemory {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SyncMemory) = 8UL
+
+    override fun write(value: SyncMemory, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface SyncPlanInterface {
+    
+    /**
+     * The result of an `Apply`.
+     */
+    fun `applied`(`ticket`: kotlin.ULong, `result`: ApplyResult, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
+     */
+    fun `askFor`(`notes`: List<NoteEntry>, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * Chunks of an incoming file are still to come (not yet verifying).
+     */
+    fun `chunksExpected`(): kotlin.Boolean
+    
+    /**
+     * The connection ended. Late results of work started on it are dropped.
+     */
+    fun `closed`()
+    
+    /**
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     */
+    fun `compared`(`ticket`: kotlin.ULong, `ids`: List<kotlin.String>, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
+     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
+     * "nothing to gain" set stay.
+     */
+    fun `connected`(`version`: kotlin.Int, `delta`: kotlin.Boolean, `push`: kotlin.Boolean)
+    
+    /**
+     * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
+     */
+    fun `digestsRead`(`ticket`: kotlin.ULong, `digests`: List<OwnDigest>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The result of an `Export`.
+     */
+    fun `exportDone`(`ticket`: kotlin.ULong, `result`: ExportResult, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The heads a `ReadHeads` read: what this side holds of the note. None, or none, asks for the note whole.
+     */
+    fun `headsRead`(`ticket`: kotlin.ULong, `heads`: Map<kotlin.String, kotlin.String>?): List<SyncAction>
+    
+    /**
+     * Notes the bounce guard is holding back, both ways.
+     */
+    fun `heldBack`(): kotlin.UInt
+    
+    /**
+     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     */
+    fun `incomingEnded`(`xfer`: kotlin.Long)
+    
+    /**
+     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     */
+    fun `incomingFailed`(`xfer`: kotlin.Long, `reason`: kotlin.String): List<SyncAction>
+    
+    /**
+     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     */
+    fun `incomingVerified`(`xfer`: kotlin.Long): List<SyncAction>
+    
+    /**
+     * The peer's operation set for `id` is one whose copy merged nothing new.
+     */
+    fun `isFruitless`(`id`: kotlin.String, `digest`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
+     * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
+     * push when it can take one, else as an announcement.
+     *
+     * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
+     * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+     */
+    fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
+     * "bad offer" when its numbers do not fit.
+     */
+    fun `peerFile`(`offer`: FileOffer, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The peer refused an outgoing transfer (`file_error`).
+     */
+    fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     */
+    fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     */
+    fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * The peer asked for notes (`want`); `base`: per note, what it already holds.
+     */
+    fun `peerWant`(`ids`: List<kotlin.String>, `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?, `nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * A file is arriving, being verified or being merged.
+     */
+    fun `receiving`(): kotlin.Boolean
+    
+    /**
+     * A note is on its way out, or an export for one is being made.
+     */
+    fun `sending`(): kotlin.Boolean
+    
+    /**
+     * A pass of the clock: requests the bounce guard held back are tried again once a slot frees, and a transfer nobody answered ends.
+     */
+    fun `tick`(`nowMs`: kotlin.ULong): List<SyncAction>
+    
+    /**
+     * A note is being sent and not yet answered (the transfer slot is taken).
+     */
+    fun `transferOpen`(): kotlin.Boolean
+    
+    /**
+     * The last chunk and `file_end` of outgoing transfer `xfer` are written: the peer's answer is awaited from now.
+     */
+    fun `transferSent`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong)
+    
+    /**
+     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Not pushed: the note is for the platform to announce the ordinary way.
+     */
+    fun `tryPush`(`id`: kotlin.String, `nowMs`: kotlin.ULong): PushOutcome
+    
+    companion object
+}
+
+open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * A plan with the standard timings. `memory` is shared by the plans of successive connections.
+     */
+    constructor(`role`: LinkRole, `memory`: SyncMemory) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_syncplan_new(
+    
+        
+        FfiConverterTypeLinkRole.lower(`role`),
+        FfiConverterTypeSyncMemory.lower(`memory`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_syncplan(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_syncplan(handle, status)
+        }
+    }
+
+    
+    /**
+     * The result of an `Apply`.
+     */override fun `applied`(`ticket`: kotlin.ULong, `result`: ApplyResult, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_applied(
+        it,
+        
+        FfiConverterULong.lower(`ticket`),
+        FfiConverterTypeApplyResult.lower(`result`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
+     */override fun `askFor`(`notes`: List<NoteEntry>, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_ask_for(
+        it,
+        
+        FfiConverterSequenceTypeNoteEntry.lower(`notes`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Chunks of an incoming file are still to come (not yet verifying).
+     */override fun `chunksExpected`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_chunks_expected(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The connection ended. Late results of work started on it are dropped.
+     */override fun `closed`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_closed(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     */override fun `compared`(`ticket`: kotlin.ULong, `ids`: List<kotlin.String>, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_compared(
+        it,
+        
+        FfiConverterULong.lower(`ticket`),
+        FfiConverterSequenceString.lower(`ids`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
+     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
+     * "nothing to gain" set stay.
+     */override fun `connected`(`version`: kotlin.Int, `delta`: kotlin.Boolean, `push`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_connected(
+        it,
+        
+        FfiConverterInt.lower(`version`),
+        FfiConverterBoolean.lower(`delta`),
+        FfiConverterBoolean.lower(`push`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
+     */override fun `digestsRead`(`ticket`: kotlin.ULong, `digests`: List<OwnDigest>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_digests_read(
+        it,
+        
+        FfiConverterULong.lower(`ticket`),
+        FfiConverterSequenceTypeOwnDigest.lower(`digests`),
+        FfiConverterOptionalSequenceString.lower(`trash`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The result of an `Export`.
+     */override fun `exportDone`(`ticket`: kotlin.ULong, `result`: ExportResult, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_export_done(
+        it,
+        
+        FfiConverterULong.lower(`ticket`),
+        FfiConverterTypeExportResult.lower(`result`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The heads a `ReadHeads` read: what this side holds of the note. None, or none, asks for the note whole.
+     */override fun `headsRead`(`ticket`: kotlin.ULong, `heads`: Map<kotlin.String, kotlin.String>?): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_heads_read(
+        it,
+        
+        FfiConverterULong.lower(`ticket`),
+        FfiConverterOptionalMapStringString.lower(`heads`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes the bounce guard is holding back, both ways.
+     */override fun `heldBack`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_held_back(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     */override fun `incomingEnded`(`xfer`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_ended(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     */override fun `incomingFailed`(`xfer`: kotlin.Long, `reason`: kotlin.String): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_failed(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),
+        FfiConverterString.lower(`reason`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     */override fun `incomingVerified`(`xfer`: kotlin.Long): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_verified(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer's operation set for `id` is one whose copy merged nothing new.
+     */override fun `isFruitless`(`id`: kotlin.String, `digest`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_is_fruitless(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`digest`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
+     * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
+     * push when it can take one, else as an announcement.
+     *
+     * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
+     * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+     */override fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_local_notes(
+        it,
+        
+        FfiConverterSequenceTypeNoteEntry.lower(`notes`),
+        FfiConverterBoolean.lower(`replace`),
+        FfiConverterBoolean.lower(`first`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
+     * "bad offer" when its numbers do not fit.
+     */override fun `peerFile`(`offer`: FileOffer, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_peer_file(
+        it,
+        
+        FfiConverterTypeFileOffer.lower(`offer`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer refused an outgoing transfer (`file_error`).
+     */override fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_peer_file_error(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`reason`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     */override fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_peer_have(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterLong.lower(`seq`),
+        FfiConverterOptionalString.lower(`digest`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     */override fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_peer_notes(
+        it,
+        
+        FfiConverterSequenceTypeNoteEntry.lower(`notes`),
+        FfiConverterOptionalSequenceString.lower(`trash`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer asked for notes (`want`); `base`: per note, what it already holds.
+     */override fun `peerWant`(`ids`: List<kotlin.String>, `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?, `nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_peer_want(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),
+        FfiConverterOptionalMapStringMapStringString.lower(`base`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A file is arriving, being verified or being merged.
+     */override fun `receiving`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_receiving(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A note is on its way out, or an export for one is being made.
+     */override fun `sending`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_sending(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A pass of the clock: requests the bounce guard held back are tried again once a slot frees, and a transfer nobody answered ends.
+     */override fun `tick`(`nowMs`: kotlin.ULong): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_tick(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A note is being sent and not yet answered (the transfer slot is taken).
+     */override fun `transferOpen`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_transfer_open(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The last chunk and `file_end` of outgoing transfer `xfer` are written: the peer's answer is awaited from now.
+     */override fun `transferSent`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_transfer_sent(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Not pushed: the note is for the platform to announce the ordinary way.
+     */override fun `tryPush`(`id`: kotlin.String, `nowMs`: kotlin.ULong): PushOutcome {
+            return FfiConverterTypePushOutcome.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_try_push(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+         fun `withTimings`(`role`: LinkRole, `memory`: SyncMemory, `timings`: LinkTimings): SyncPlan {
+            return FfiConverterTypeSyncPlan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_syncplan_with_timings(
+    
+        
+        FfiConverterTypeLinkRole.lower(`role`),
+        FfiConverterTypeSyncMemory.lower(`memory`),
+        FfiConverterTypeLinkTimings.lower(`timings`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncPlan: FfiConverter<SyncPlan, Long> {
+    override fun lower(value: SyncPlan): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): SyncPlan {
+        return SyncPlan(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): SyncPlan {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SyncPlan) = 8UL
+
+    override fun write(value: SyncPlan, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 public interface SyncrLibraryInterface {
     
     fun `authorId`(): kotlin.String
@@ -8293,6 +9664,52 @@ public object FfiConverterTypeOutboxReport: FfiConverterRustBuffer<OutboxReport>
 
 
 /**
+ * One of this side's own digests, as the platform read it.
+ */
+data class OwnDigest (
+    var `id`: kotlin.String
+    , 
+    var `digest`: kotlin.String
+    , 
+    var `ops`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOwnDigest: FfiConverterRustBuffer<OwnDigest> {
+    override fun read(buf: ByteBuffer): OwnDigest {
+        return OwnDigest(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OwnDigest) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`digest`) +
+            FfiConverterULong.allocationSize(value.`ops`)
+    )
+
+    override fun write(value: OwnDigest, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`digest`, buf)
+            FfiConverterULong.write(value.`ops`, buf)
+    }
+}
+
+
+
+/**
  * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
  * target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
  */
@@ -9153,6 +10570,47 @@ public object FfiConverterTypePreviewFrame: FfiConverterRustBuffer<PreviewFrame>
             FfiConverterUInt.write(value.`sequence`, buf)
             FfiConverterULong.write(value.`sentMs`, buf)
             FfiConverterTypePreviewBody.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
+ * The result of an attempt to push.
+ */
+data class PushOutcome (
+    var `pushed`: kotlin.Boolean
+    , 
+    var `actions`: List<SyncAction>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePushOutcome: FfiConverterRustBuffer<PushOutcome> {
+    override fun read(buf: ByteBuffer): PushOutcome {
+        return PushOutcome(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeSyncAction.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PushOutcome) = (
+            FfiConverterBoolean.allocationSize(value.`pushed`) +
+            FfiConverterSequenceTypeSyncAction.allocationSize(value.`actions`)
+    )
+
+    override fun write(value: PushOutcome, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`pushed`, buf)
+            FfiConverterSequenceTypeSyncAction.write(value.`actions`, buf)
     }
 }
 
@@ -10753,6 +12211,173 @@ public object FfiConverterTypeAnchorTarget : FfiConverterRustBuffer<AnchorTarget
                 FfiConverterDouble.write(value.`y`, buf)
                 FfiConverterDouble.write(value.`width`, buf)
                 FfiConverterDouble.write(value.`height`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What putting a verified incoming file into the library came to.
+ */
+sealed class ApplyResult {
+    
+    /**
+     * Installed or merged. `rejected`: operations of the peer's that did not apply. `nothing_new`: nothing applied and something
+     * was rejected, so asking for this operation set again would change nothing.
+     */
+    data class Applied(
+        val `seq`: kotlin.ULong, 
+        val `digest`: kotlin.String?, 
+        val `ops`: kotlin.ULong?, 
+        val `rejected`: kotlin.UInt, 
+        val `nothingNew`: kotlin.Boolean) : ApplyResult()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * This side already holds that sequence or a newer one (a link v0 answer).
+     */
+    data class Current(
+        val `seq`: kotlin.ULong) : ApplyResult()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A delta merged but left the note short of the peer's, or could not be applied: ask for the whole note.
+     */
+    object DeltaShort : ApplyResult()
+    
+    
+    /**
+     * The editor never went quiet: not a delta that fell short.
+     */
+    object EditorBusy : ApplyResult()
+    
+    
+    data class Refused(
+        val `reason`: kotlin.String) : ApplyResult()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeApplyResult : FfiConverterRustBuffer<ApplyResult>{
+    override fun read(buf: ByteBuffer): ApplyResult {
+        return when(buf.getInt()) {
+            1 -> ApplyResult.Applied(
+                FfiConverterULong.read(buf),
+                FfiConverterOptionalString.read(buf),
+                FfiConverterOptionalULong.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            2 -> ApplyResult.Current(
+                FfiConverterULong.read(buf),
+                )
+            3 -> ApplyResult.DeltaShort
+            4 -> ApplyResult.EditorBusy
+            5 -> ApplyResult.Refused(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ApplyResult): ULong = when(value) {
+        is ApplyResult.Applied -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`seq`)
+                + FfiConverterOptionalString.allocationSize(value.`digest`)
+                + FfiConverterOptionalULong.allocationSize(value.`ops`)
+                + FfiConverterUInt.allocationSize(value.`rejected`)
+                + FfiConverterBoolean.allocationSize(value.`nothingNew`)
+            )
+        }
+        is ApplyResult.Current -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`seq`)
+            )
+        }
+        is ApplyResult.DeltaShort -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ApplyResult.EditorBusy -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ApplyResult.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: ApplyResult, buf: ByteBuffer) {
+        when(value) {
+            is ApplyResult.Applied -> {
+                buf.putInt(1)
+                FfiConverterULong.write(value.`seq`, buf)
+                FfiConverterOptionalString.write(value.`digest`, buf)
+                FfiConverterOptionalULong.write(value.`ops`, buf)
+                FfiConverterUInt.write(value.`rejected`, buf)
+                FfiConverterBoolean.write(value.`nothingNew`, buf)
+                Unit
+            }
+            is ApplyResult.Current -> {
+                buf.putInt(2)
+                FfiConverterULong.write(value.`seq`, buf)
+                Unit
+            }
+            is ApplyResult.DeltaShort -> {
+                buf.putInt(3)
+                Unit
+            }
+            is ApplyResult.EditorBusy -> {
+                buf.putInt(4)
+                Unit
+            }
+            is ApplyResult.Refused -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -12556,6 +14181,153 @@ public object FfiConverterTypeDrawingPrimitive : FfiConverterRustBuffer<DrawingP
                 FfiConverterDouble.write(value.`y`, buf)
                 FfiConverterString.write(value.`text`, buf)
                 FfiConverterDouble.write(value.`size`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What exporting a note for the peer came to.
+ */
+sealed class ExportResult {
+    
+    /**
+     * A staged file, `chunks` of the platform's chunk size. `heads`: what this side held per author when it exported.
+     */
+    data class Ready(
+        val `seq`: kotlin.ULong, 
+        val `size`: kotlin.ULong, 
+        val `sha256`: kotlin.String, 
+        val `chunks`: kotlin.ULong, 
+        val `delta`: kotlin.Boolean, 
+        val `heads`: Map<kotlin.String, kotlin.String>?, 
+        val `digest`: kotlin.String?) : ExportResult()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A push of nothing: the peer already holds every operation.
+     */
+    object Nothing : ExportResult()
+    
+    
+    /**
+     * There is no such note.
+     */
+    object Gone : ExportResult()
+    
+    
+    data class Failed(
+        val `reason`: kotlin.String) : ExportResult()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeExportResult : FfiConverterRustBuffer<ExportResult>{
+    override fun read(buf: ByteBuffer): ExportResult {
+        return when(buf.getInt()) {
+            1 -> ExportResult.Ready(
+                FfiConverterULong.read(buf),
+                FfiConverterULong.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterULong.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterOptionalMapStringString.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            2 -> ExportResult.Nothing
+            3 -> ExportResult.Gone
+            4 -> ExportResult.Failed(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: ExportResult): ULong = when(value) {
+        is ExportResult.Ready -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`seq`)
+                + FfiConverterULong.allocationSize(value.`size`)
+                + FfiConverterString.allocationSize(value.`sha256`)
+                + FfiConverterULong.allocationSize(value.`chunks`)
+                + FfiConverterBoolean.allocationSize(value.`delta`)
+                + FfiConverterOptionalMapStringString.allocationSize(value.`heads`)
+                + FfiConverterOptionalString.allocationSize(value.`digest`)
+            )
+        }
+        is ExportResult.Nothing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ExportResult.Gone -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is ExportResult.Failed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: ExportResult, buf: ByteBuffer) {
+        when(value) {
+            is ExportResult.Ready -> {
+                buf.putInt(1)
+                FfiConverterULong.write(value.`seq`, buf)
+                FfiConverterULong.write(value.`size`, buf)
+                FfiConverterString.write(value.`sha256`, buf)
+                FfiConverterULong.write(value.`chunks`, buf)
+                FfiConverterBoolean.write(value.`delta`, buf)
+                FfiConverterOptionalMapStringString.write(value.`heads`, buf)
+                FfiConverterOptionalString.write(value.`digest`, buf)
+                Unit
+            }
+            is ExportResult.Nothing -> {
+                buf.putInt(2)
+                Unit
+            }
+            is ExportResult.Gone -> {
+                buf.putInt(3)
+                Unit
+            }
+            is ExportResult.Failed -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -15996,6 +17768,439 @@ public object FfiConverterTypeStrokeVerdict : FfiConverterRustBuffer<StrokeVerdi
 
 
 
+/**
+ * What the platform is to do next.
+ */
+sealed class SyncAction {
+    
+    /**
+     * Queue a control message.
+     */
+    data class Send(
+        val `message`: dev.syncr.core.LinkMessage) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * One log line (the platform adds its own prefix).
+     */
+    data class Log(
+        val `line`: kotlin.String) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Read the digests of these notes (and, when asked, the Recently deleted list) off the link thread, then `digests_read`.
+     */
+    data class ReadDigests(
+        val `ticket`: kotlin.ULong, 
+        val `ids`: List<kotlin.String>, 
+        val `trash`: kotlin.Boolean) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+     */
+    data class Compare(
+        val `ticket`: kotlin.ULong, 
+        val `notes`: List<dev.syncr.core.NoteEntry>) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Read the newest operation per author this side holds for `id`, then `heads_read`.
+     */
+    data class ReadHeads(
+        val `ticket`: kotlin.ULong, 
+        val `id`: kotlin.String) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Stage a copy of `id`, or only what the peer lacks when `base` says what it holds, then `export_done`. `pushed`: unasked.
+     */
+    data class Export(
+        val `ticket`: kotlin.ULong, 
+        val `id`: kotlin.String, 
+        val `base`: Map<kotlin.String, kotlin.String>?, 
+        val `pushed`: kotlin.Boolean) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Send the `file` message for the export of `ticket` and start streaming its chunks, then `transfer_sent`.
+     */
+    data class Offer(
+        val `ticket`: kotlin.ULong, 
+        val `offer`: dev.syncr.core.FileOffer, 
+        val `pushed`: kotlin.Boolean) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The export of `ticket` will not be sent: delete its file.
+     */
+    data class Discard(
+        val `ticket`: kotlin.ULong) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The outgoing transfer `xfer` is over (confirmed, refused or timed out): stop streaming and delete its file.
+     */
+    data class EndTransfer(
+        val `xfer`: kotlin.Long) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Stage the incoming file `offer`; chunks follow. Failing to, call `incoming_failed`.
+     */
+    data class AcceptFile(
+        val `offer`: dev.syncr.core.FileOffer) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Merge the verified incoming file for `offer`, then `applied`.
+     */
+    data class Apply(
+        val `ticket`: kotlin.ULong, 
+        val `offer`: dev.syncr.core.FileOffer) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The peer confirmed a note with `have`.
+     */
+    data class Delivered(
+        val `id`: kotlin.String, 
+        val `seq`: kotlin.Long) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A delta pushed unasked was refused: this note must be announced the ordinary way.
+     */
+    data class PushRefused(
+        val `id`: kotlin.String) : SyncAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncAction : FfiConverterRustBuffer<SyncAction>{
+    override fun read(buf: ByteBuffer): SyncAction {
+        return when(buf.getInt()) {
+            1 -> SyncAction.Send(
+                FfiConverterTypeLinkMessage.read(buf),
+                )
+            2 -> SyncAction.Log(
+                FfiConverterString.read(buf),
+                )
+            3 -> SyncAction.ReadDigests(
+                FfiConverterULong.read(buf),
+                FfiConverterSequenceString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            4 -> SyncAction.Compare(
+                FfiConverterULong.read(buf),
+                FfiConverterSequenceTypeNoteEntry.read(buf),
+                )
+            5 -> SyncAction.ReadHeads(
+                FfiConverterULong.read(buf),
+                FfiConverterString.read(buf),
+                )
+            6 -> SyncAction.Export(
+                FfiConverterULong.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalMapStringString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            7 -> SyncAction.Offer(
+                FfiConverterULong.read(buf),
+                FfiConverterTypeFileOffer.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            8 -> SyncAction.Discard(
+                FfiConverterULong.read(buf),
+                )
+            9 -> SyncAction.EndTransfer(
+                FfiConverterLong.read(buf),
+                )
+            10 -> SyncAction.AcceptFile(
+                FfiConverterTypeFileOffer.read(buf),
+                )
+            11 -> SyncAction.Apply(
+                FfiConverterULong.read(buf),
+                FfiConverterTypeFileOffer.read(buf),
+                )
+            12 -> SyncAction.Delivered(
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            13 -> SyncAction.PushRefused(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SyncAction): ULong = when(value) {
+        is SyncAction.Send -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeLinkMessage.allocationSize(value.`message`)
+            )
+        }
+        is SyncAction.Log -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`line`)
+            )
+        }
+        is SyncAction.ReadDigests -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+                + FfiConverterSequenceString.allocationSize(value.`ids`)
+                + FfiConverterBoolean.allocationSize(value.`trash`)
+            )
+        }
+        is SyncAction.Compare -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+                + FfiConverterSequenceTypeNoteEntry.allocationSize(value.`notes`)
+            )
+        }
+        is SyncAction.ReadHeads -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is SyncAction.Export -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterOptionalMapStringString.allocationSize(value.`base`)
+                + FfiConverterBoolean.allocationSize(value.`pushed`)
+            )
+        }
+        is SyncAction.Offer -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+                + FfiConverterTypeFileOffer.allocationSize(value.`offer`)
+                + FfiConverterBoolean.allocationSize(value.`pushed`)
+            )
+        }
+        is SyncAction.Discard -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+            )
+        }
+        is SyncAction.EndTransfer -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterLong.allocationSize(value.`xfer`)
+            )
+        }
+        is SyncAction.AcceptFile -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeFileOffer.allocationSize(value.`offer`)
+            )
+        }
+        is SyncAction.Apply -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`ticket`)
+                + FfiConverterTypeFileOffer.allocationSize(value.`offer`)
+            )
+        }
+        is SyncAction.Delivered -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+                + FfiConverterLong.allocationSize(value.`seq`)
+            )
+        }
+        is SyncAction.PushRefused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+    }
+
+    override fun write(value: SyncAction, buf: ByteBuffer) {
+        when(value) {
+            is SyncAction.Send -> {
+                buf.putInt(1)
+                FfiConverterTypeLinkMessage.write(value.`message`, buf)
+                Unit
+            }
+            is SyncAction.Log -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`line`, buf)
+                Unit
+            }
+            is SyncAction.ReadDigests -> {
+                buf.putInt(3)
+                FfiConverterULong.write(value.`ticket`, buf)
+                FfiConverterSequenceString.write(value.`ids`, buf)
+                FfiConverterBoolean.write(value.`trash`, buf)
+                Unit
+            }
+            is SyncAction.Compare -> {
+                buf.putInt(4)
+                FfiConverterULong.write(value.`ticket`, buf)
+                FfiConverterSequenceTypeNoteEntry.write(value.`notes`, buf)
+                Unit
+            }
+            is SyncAction.ReadHeads -> {
+                buf.putInt(5)
+                FfiConverterULong.write(value.`ticket`, buf)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is SyncAction.Export -> {
+                buf.putInt(6)
+                FfiConverterULong.write(value.`ticket`, buf)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterOptionalMapStringString.write(value.`base`, buf)
+                FfiConverterBoolean.write(value.`pushed`, buf)
+                Unit
+            }
+            is SyncAction.Offer -> {
+                buf.putInt(7)
+                FfiConverterULong.write(value.`ticket`, buf)
+                FfiConverterTypeFileOffer.write(value.`offer`, buf)
+                FfiConverterBoolean.write(value.`pushed`, buf)
+                Unit
+            }
+            is SyncAction.Discard -> {
+                buf.putInt(8)
+                FfiConverterULong.write(value.`ticket`, buf)
+                Unit
+            }
+            is SyncAction.EndTransfer -> {
+                buf.putInt(9)
+                FfiConverterLong.write(value.`xfer`, buf)
+                Unit
+            }
+            is SyncAction.AcceptFile -> {
+                buf.putInt(10)
+                FfiConverterTypeFileOffer.write(value.`offer`, buf)
+                Unit
+            }
+            is SyncAction.Apply -> {
+                buf.putInt(11)
+                FfiConverterULong.write(value.`ticket`, buf)
+                FfiConverterTypeFileOffer.write(value.`offer`, buf)
+                Unit
+            }
+            is SyncAction.Delivered -> {
+                buf.putInt(12)
+                FfiConverterString.write(value.`id`, buf)
+                FfiConverterLong.write(value.`seq`, buf)
+                Unit
+            }
+            is SyncAction.PushRefused -> {
+                buf.putInt(13)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class TextRole {
     
@@ -17743,6 +19948,34 @@ public object FfiConverterSequenceTypeNotebookSummary: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeOwnDigest: FfiConverterRustBuffer<List<OwnDigest>> {
+    override fun read(buf: ByteBuffer): List<OwnDigest> {
+        val len = buf.getInt()
+        return List<OwnDigest>(len) {
+            FfiConverterTypeOwnDigest.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<OwnDigest>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeOwnDigest.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<OwnDigest>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeOwnDigest.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePageExtent: FfiConverterRustBuffer<List<PageExtent>> {
     override fun read(buf: ByteBuffer): List<PageExtent> {
         val len = buf.getInt()
@@ -18237,6 +20470,34 @@ public object FfiConverterSequenceTypePictureItem: FfiConverterRustBuffer<List<P
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePictureItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer<List<SyncAction>> {
+    override fun read(buf: ByteBuffer): List<SyncAction> {
+        val len = buf.getInt()
+        return List<SyncAction>(len) {
+            FfiConverterTypeSyncAction.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SyncAction>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSyncAction.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SyncAction>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSyncAction.write(it, buf)
         }
     }
 }
