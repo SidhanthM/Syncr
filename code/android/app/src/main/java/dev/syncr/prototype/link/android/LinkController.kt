@@ -122,7 +122,10 @@ class LinkController private constructor(private val app: Application) {
      * those). They outlive the client, which is remade whenever the app returns to the front, and the app itself.
      */
     private val outboxIo = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "syncr-outbox").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
-    private val delivery = StrokeDelivery(::openOutbox, outboxIo::execute) { Log.i(TAG, it) }
+    private val delivery = StrokeDelivery(::openOutbox, outboxIo::execute) { Log.i(TAG, it) }.also { d ->
+        // Read the folder now, off the link thread, so the first welcome does not wait for the disk.
+        outboxIo.execute { try { d.box } catch (e: Exception) { Log.w(TAG, "outbox not opened: ${e.javaClass.simpleName}") } }
+    }
 
     private fun openOutbox(): StrokeOutbox {
         val box = try {
