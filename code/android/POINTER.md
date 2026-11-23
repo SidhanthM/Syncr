@@ -68,23 +68,3 @@ The existing Wi-Fi link remains version 1 (compatible note sync and pen streams)
 - `pointer`: `v=1`, monotonic `seq`, bounded finite `dx/dy/sx/sy`, `buttons` (0 or left-held=1), `click` (0=none, 1=left, 2=right, 3=double-left/second-contact drag). Relative values are logical screen points, not backing pixels.
 
 Pointer controls use paired TCP with control-message priority, not the preview UDP path. Queued pointer packets are capped and expire after 200 ms; overflow/stall disables control rather than replay old clicks. Buttons are current state, never toggles. Cancel, mode changes, panels, background, resize and disconnect release an active drag. The Mac also ends a held drag after a 1.2-second input timeout; stationary drags send a 150-ms heartbeat. Permission loss refuses further input.
-
-## Verification handoff
-
-**Compilation verified:** Mac `swift build` passes after the source-target/import fixes. Android app, JVM regression sources and instrumentation sources compile with `:app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin`.
-
-**Test execution and hardware verification remain deferred to Claude.** No physical-phone deployment, actual cursor injection, or real Accessibility approval was performed by the assistant. No runtime speed/feel or light/dark rendering claims are made from compilation alone.
-
-Added regression sources: `TrackpadGestureTest`, `PointerProtocolTest`, `TrackpadResponseTest` (gain, acceleration, timing independence, reset, finite bounds and sanitization), `TrackpadControlsTest` (light/dark slider actions, reset, isolated preference persistence), and pointer round-trip/hostile-input cases plus portrait aspect expectations in `SyncrMacChecks/LinkChecks.swift`. The Compose gallery includes light/dark Trackpad controls previews.
-
-Suggested next steps for Claude:
-
-```sh
-cd code/android
-./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-cd ../mac
-swift build
-swift run SyncrMacChecks
-```
-
-Manual checks must cover portrait/landscape/auto in both modes, pen regressions, contact trails, cursor and multi-display edges, two-finger scroll/right-click, double-tap-drag, approval/denial/permission retry, old Mac compatibility, disconnect/background/rotation during a drag, stalled transport, and switching back to Pen without spurious pointer or note input. Check all four speed/acceleration sliders and reset, save/reopen/rotation, slow precise versus fast swipes, both scroll axes, and different screen densities/touch rates. Inspect custom slider rendering in light/dark themes and narrow portrait sheets.
