@@ -388,42 +388,64 @@ impl Queued {
     }
 }
 
-fn can_merge(a: &Queued, b: &Queued) -> bool {
-    a.body == BODY_SAMPLES
-        && b.body == BODY_SAMPLES
-        && a.stroke == b.stroke
-        && a.epoch == b.epoch
-        && u64::from(b.first) == u64::from(a.first) + a.count as u64
-        && a.mask == b.mask
-        && a.count + b.count <= usize::from(u16::MAX)
-        && a.size() + b.size() - HEADER - SAMPLES_FIXED <= MAX_FRAME_BYTES
+/// A run of Samples frames of one stroke that follow on from each other, to become one frame: the samples so far and its size.
+struct Run {
+    first: Queued,
+    /// The frames that follow on (no allocation while there are none).
+    rest: Vec<Queued>,
+    count: usize,
+    size: usize,
 }
 
-/// One frame holding `a`'s samples then `b`'s, channel by channel; `a`'s header (sequence, send time) is kept.
-fn merge(a: &Queued, b: &Queued) -> Queued {
-    let body_at = PREFIX + HEADER;
-    let count = a.count + b.count;
-    let size = HEADER + SAMPLES_FIXED + count * 4 * channels_of(a.mask);
-    let mut bytes = Vec::with_capacity(PREFIX + size);
-    bytes.extend_from_slice(&(size as u32).to_be_bytes());
-    bytes.extend_from_slice(&a.bytes[PREFIX..body_at]);
-    bytes.extend_from_slice(&a.first.to_le_bytes());
-    bytes.extend_from_slice(&(count as u16).to_le_bytes());
-    bytes.push(a.mask);
-    for c in 0..channels_of(a.mask) {
-        for (q, n) in [(a, a.count), (b, b.count)] {
-            let at = body_at + SAMPLES_FIXED + c * n * 4;
-            bytes.extend_from_slice(&q.bytes[at..at + n * 4]);
-        }
+impl Run {
+    fn takes(&self, b: &Queued) -> bool {
+        let (a, last) = (&self.first, self.rest.last().unwrap_or(&self.first));
+        a.body == BODY_SAMPLES
+            && b.body == BODY_SAMPLES
+            && a.stroke == b.stroke
+            && a.epoch == b.epoch
+            && u64::from(b.first) == u64::from(last.first) + last.count as u64
+            && a.mask == b.mask
+            && self.count + b.count <= usize::from(u16::MAX)
+            && self.size + b.size() - HEADER - SAMPLES_FIXED <= MAX_FRAME_BYTES
     }
-    Queued {
-        bytes,
-        body: BODY_SAMPLES,
-        stroke: a.stroke,
-        epoch: a.epoch,
-        first: a.first,
-        count,
-        mask: a.mask,
+
+    fn add(&mut self, b: Queued) {
+        self.count += b.count;
+        self.size += b.size() - HEADER - SAMPLES_FIXED;
+        self.rest.push(b);
+    }
+
+    /// One frame holding every item's samples in order, channel by channel, written in one pass; the first item's header
+    /// (sequence, send time) is kept.
+    fn into_frame(self) -> Queued {
+        if self.rest.is_empty() {
+            return self.first;
+        }
+        let a = &self.first;
+        let body_at = PREFIX + HEADER;
+        let mut bytes = Vec::with_capacity(PREFIX + self.size);
+        bytes.extend_from_slice(&(self.size as u32).to_be_bytes());
+        bytes.extend_from_slice(&a.bytes[PREFIX..body_at]);
+        bytes.extend_from_slice(&a.first.to_le_bytes());
+        bytes.extend_from_slice(&(self.count as u16).to_le_bytes());
+        bytes.push(a.mask);
+        for c in 0..channels_of(a.mask) {
+            for q in std::iter::once(&self.first).chain(&self.rest) {
+                let at = body_at + SAMPLES_FIXED + c * q.count * 4;
+                bytes.extend_from_slice(&q.bytes[at..at + q.count * 4]);
+            }
+        }
+        debug_assert_eq!(bytes.len(), PREFIX + self.size);
+        Queued {
+            bytes,
+            body: BODY_SAMPLES,
+            stroke: a.stroke,
+            epoch: a.epoch,
+            first: a.first,
+            count: self.count,
+            mask: a.mask,
+        }
     }
 }
 
@@ -458,24 +480,31 @@ struct OutState {
 }
 
 impl OutState {
-    /// Merges adjacent-in-stroke Samples frames. Lossless: same samples, same order, each frame at most 64 KiB.
+    /// Merges adjacent-in-stroke Samples frames. Lossless: same samples, same order, each frame at most 64 KiB. Each merged
+    /// frame is written once, from all the frames it takes.
     fn coalesce(&mut self) {
         let old = std::mem::take(&mut self.preview);
-        let mut out: VecDeque<Queued> = VecDeque::with_capacity(old.len());
+        let mut runs: Vec<Run> = Vec::with_capacity(old.len());
         let mut last: HashMap<[u8; 16], usize> = HashMap::new();
         for item in old {
             if item.body == BODY_SAMPLES {
                 if let Some(&i) = last.get(&item.stroke)
-                    && can_merge(&out[i], &item)
+                    && runs[i].takes(&item)
                 {
-                    out[i] = merge(&out[i], &item);
+                    runs[i].add(item);
                     continue;
                 }
-                last.insert(item.stroke, out.len());
+                last.insert(item.stroke, runs.len());
             }
-            out.push_back(item);
+            let (count, size) = (item.count, item.size());
+            runs.push(Run {
+                first: item,
+                rest: Vec::new(),
+                count,
+                size,
+            });
         }
-        self.preview = out;
+        self.preview = runs.into_iter().map(Run::into_frame).collect();
         self.preview_bytes = self.preview.iter().map(Queued::size).sum();
     }
 
