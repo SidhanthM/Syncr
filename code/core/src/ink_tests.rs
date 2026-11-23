@@ -990,14 +990,10 @@ impl OldBuilder {
                 // Swift: `(unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom)`.
                 Some(v) => {
                     let cx = v.left + c.x[i] / v.zoom;
+                    // Swift's `max(0, v)` is `v >= 0 ? v : 0`.
+                    let bounded = if cx >= 0.0 { cx } else { 0.0 };
                     (
-                        if v.unbounded {
-                            cx
-                        } else if cx >= 0.0 {
-                            cx
-                        } else {
-                            0.0
-                        },
+                        if v.unbounded { cx } else { bounded },
                         v.top + c.y[i] / v.zoom,
                     )
                 }
