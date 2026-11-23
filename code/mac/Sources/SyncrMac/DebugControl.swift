@@ -359,7 +359,15 @@ import SyncrCore
             let s = live.engine.phoneLatency.summary()
             // Frames whose drawable never reported a presented time (display asleep, screen locked, window hidden): timed at the handler.
             let fallback = live.engine.stages["presented (handler time)"]?.summary().count ?? 0
-            say(String(format: "latency-report phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback))
+            // Then the Mac's own stages, timed from its receive time (no clock offset in them), and the offset in use: the parts the
+            // figure splits into. A shift in the figure that the stages do not show is the offset's.
+            let stages = ["ingest start", "published", "gpu done", "presented", "presented (handler time)"].compactMap { name -> String? in
+                guard let t = live.engine.stages[name]?.summary(), t.count > 0 else { return nil }
+                return name.replacingOccurrences(of: " ", with: "-") + String(format: " %.2f/%.2f", t.p50, t.p95)
+            }
+            let offset = live.engine.clockOffset.map { String(format: "%.3f", $0) } ?? "none"
+            say(String(format: "latency-report phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback)
+                + " | from-receive (p50/p95 ms) \(stages.joined(separator: ", ")) | clock-offset=\(offset) ms")
         case "quit": NSApplication.shared.terminate(nil)
         case "report": report()
         case "open": if words.count == 2 { workspace.open(words[1]); say("ack open \(words[1])") }
