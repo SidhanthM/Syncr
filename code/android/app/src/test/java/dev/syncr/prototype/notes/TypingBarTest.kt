@@ -52,4 +52,11 @@ class TypingBarTest {
     @Test fun withNothingOpenBackLeaves() = assertEquals(BackStep.LEAVE, BackLadder.next(BackState()))
     @Test fun anEditingSessionWithoutAKeyboardEndsOnTheFirstBack() =
         assertEquals(BackStep.END_EDITING, BackLadder.next(BackState(editing = true)))
+
+    @Test fun theBubbleShowsWheneverTheBarIsAway() {
+        assertTrue(TypingBar.bubbleVisible(editing = false, barShown = false))
+        assertTrue(TypingBar.bubbleVisible(editing = false, barShown = true))
+        assertFalse(TypingBar.bubbleVisible(editing = true, barShown = true))
+        assertTrue(TypingBar.bubbleVisible(editing = true, barShown = false)) // keyboard hidden, session alive
+    }
 }

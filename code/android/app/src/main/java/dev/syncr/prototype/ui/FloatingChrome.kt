@@ -36,7 +36,7 @@ fun FloatingChrome(open: Boolean, optionsOpen: Boolean, description: String, sta
     ring: @Composable () -> Unit,
     glyph: @Composable () -> Unit,
     bar: @Composable BubbleBarScope.(onDrag: (Offset) -> Unit, onRelease: (Offset) -> Unit) -> Unit,
-    options: @Composable () -> Unit) {
+    options: @Composable () -> Unit, optionsAnchorDp: Float? = null) {
     val context = LocalContext.current
     val prefs by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
     var position by remember { mutableStateOf(Offset(prefs.bubbleX, prefs.bubbleY)) }
@@ -83,6 +83,6 @@ fun FloatingChrome(open: Boolean, optionsOpen: Boolean, description: String, sta
         if (width < radius * 2 + margin * 2 || height < radius * 2 + margin * 2) return@Box
         MorphingBubble(open, centerOf(position), description, stateDescription, onOpen, ring, glyph,
             bar = { this.bar(::move, ::release) }, optionsOpen = optionsOpen, options = options,
-            onDrag = ::move, onRelease = ::release)
+            onDrag = ::move, onRelease = ::release, optionsAnchorDp = optionsAnchorDp)
     }
 }

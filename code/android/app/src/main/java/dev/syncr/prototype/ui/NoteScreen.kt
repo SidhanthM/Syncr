@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +62,7 @@ import dev.syncr.prototype.notes.strokeArgb
 import dev.syncr.core.Oklch
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.NoteCanvasView
+import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.notes.TapCommand
@@ -83,6 +85,9 @@ data class ToolState(
     val highlighter get() = !typing && !eraser && !lasso && brush.family == BrushFamily.HIGHLIGHTER
     /** The pen went into (true) or came out of (false) its holster. */
     fun holster(inserted: Boolean) = copy(typing = inserted, optionsOpen = optionsOpen && !inserted)
+    /** Whether [other] is the same tool (a bar or options change does not count). */
+    fun sameTool(other: ToolState) = typing == other.typing && eraser == other.eraser && lasso == other.lasso &&
+        brush.family == other.brush.family && brush.look == other.brush.look
     /** Folds the bar and its options back into the bubble. */
     fun folded() = copy(barOpen = false, optionsOpen = false)
 }
@@ -114,7 +119,9 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
     var selected by remember(snapshot.noteId) { mutableIntStateOf(0) }
     var box by remember(snapshot.noteId) { mutableStateOf<android.graphics.RectF?>(null) }
     var dragging by remember(snapshot.noteId) { mutableStateOf(false) }
+    var ink by remember(snapshot.noteId) { mutableStateOf<Brush?>(null) }
     var styleOpen by remember(snapshot.noteId) { mutableStateOf(false) }
+    var barShown by remember(snapshot.noteId) { mutableStateOf(false) }
     var paste by remember(snapshot.noteId) { mutableStateOf<Pair<Float, Float>?>(null) }
     LaunchedEffect(selected) { if (selected == 0) styleOpen = false }
     var temporaryEraser by remember(snapshot.noteId) { mutableStateOf(false) }
@@ -138,7 +145,7 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
     }
     Box(Modifier.fillMaxSize().background(c.desk).imePadding()) {
         NoteCanvas(vm, state, dark, tools, viewSettings, actions, reading = reading, onView = { view = it }, onSelection = { selected = it },
-            onBox = { r, d -> box = r; dragging = d }, onPasteOffer = { paste = it },
+            onBox = { r, d, i -> box = r; dragging = d; ink = i }, onPasteOffer = { paste = it },
             onTitle = { band = band.masthead(it) }, onUnderTop = { underTop = it },
             onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
             onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), view?.lastWriteY.underBand(bandBottom)) },
@@ -151,7 +158,7 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
             .padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             banner()
         }
-        SelectionOverlay(view, box, dragging, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
+        SelectionOverlay(view, box, dragging, ink, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
 
         StickyTitle(band, snapshot.title, snapshot.notebook ?: "Inbox", Modifier.align(Alignment.TopCenter)) { band = band.statusTapped() }
 
@@ -163,11 +170,18 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
         } else if (contentId != null && !response) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
                 androidx.compose.runtime.key(snapshot.noteId, contentId) {
-                    MobileTextEditor(vm.repository, contentId?.ifEmpty { null }, view) { contentId = null }
+                    MobileTextEditor(vm.repository, contentId?.ifEmpty { null }, view, onBarShown = { barShown = it }) { contentId = null }
                 }
             }
-        } else {
-            NoteBubble(state, tools, actions, temporaryEraser, onType = { view?.startTyping() })
+        }
+        // The bubble is back whenever the typing bar is away, even with the editing session alive; choosing another tool from it ends the session.
+        val editing = contentId != null && !response
+        if (!reading && TypingBar.bubbleVisible(editing, barShown)) {
+            val bubbleActions = remember(actions, tools, editing) {
+                NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) contentId = null; actions.onTools(next) },
+                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onFit = actions.onFit, onMore = actions.onMore, onPage = actions.onPage)
+            }
+            NoteBubble(state, tools, bubbleActions, temporaryEraser, onType = { view?.startTyping() })
         }
         EditorInput(tools, actions, view, reading, selected > 0, style = styleOpen, onCloseStyle = { styleOpen = false }, onEndEditing = { contentId = null })
     }
@@ -217,7 +231,7 @@ private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifi
 @Composable
 internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings, actions: NoteActions,
     reading: Boolean = false,
-    onView: (NoteCanvasView) -> Unit, onSelection: (Int) -> Unit, onBox: (android.graphics.RectF?, Boolean) -> Unit = { _, _ -> },
+    onView: (NoteCanvasView) -> Unit, onSelection: (Int) -> Unit, onBox: (android.graphics.RectF?, Boolean, Brush?) -> Unit = { _, _, _ -> },
     onPasteOffer: (Pair<Float, Float>?) -> Unit = {}, onTitle: (Boolean) -> Unit, onUnderTop: (Boolean) -> Unit,
     onScrolled: (Float) -> Unit, onPenContact: (Boolean) -> Unit, onTemporaryEraser: (Boolean) -> Unit,
     onContent: (dev.syncr.prototype.notes.ContentTarget) -> Unit,
@@ -308,6 +322,7 @@ internal fun NoteBubble(state: NotesState, tools: ToolState, actions: NoteAction
     val ringInk = if (displayed.eraser || displayed.lasso || displayed.typing) c.lineStrong
         else Color(inkColour(displayed.brush, c.dark)).let { if (displayed.brush.family == BrushFamily.HIGHLIGHTER) it.copy(alpha = RING_HIGHLIGHTER_ALPHA) else it }.compositeOver(c.surface2)
     FloatingChrome(open = tools.barOpen, optionsOpen = tools.optionsOpen && !displayed.eraser,
+        optionsAnchorDp = if (displayed.lasso && tools.optionsOpen) BarLayout.edges(LocalConfiguration.current.screenWidthDp.toFloat())[3].let { (it.start + it.endInclusive) / 2f } else null,
         description = bubbleDescription(displayed.brush, displayed.eraser, displayed.lasso, status, displayed.typing), stateDescription = status.headline,
         onOpen = { onTools(tools.copy(barOpen = true, optionsOpen = false)) },
         ring = { BubbleRing(status.ring.kind(), ringInk) },

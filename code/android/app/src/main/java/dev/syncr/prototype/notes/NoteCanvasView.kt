@@ -319,10 +319,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val boxScratch = RectF()
     private var reportedBox: RectF? = null
     private var reportedDragging = false
+    private var reportedInk: dev.syncr.core.Brush? = null
+    /** Strokes drawn thicker or thinner while the Style panel's slider is held, by id; empty otherwise. Never stored until released. */
+    private var thicknessPreview: Map<String, InkPreview> = emptyMap()
     /** The Lasso tool selects by dragging a rectangle instead of drawing a path (remembered by the tool's options). */
     var lassoBox = false
     /** Hears the selection box's place on screen (null when nothing is selected) and whether a gesture is moving it. */
-    var onSelectionBox: (RectF?, Boolean) -> Unit = { _, _ -> }
+    var onSelectionBox: (RectF?, Boolean, dev.syncr.core.Brush?) -> Unit = { _, _, _ -> }
     /** Hears where the Paste pill should appear (screen pixels), or null when it should go. */
     var onPasteOffer: (Pair<Float, Float>?) -> Unit = {}
 
@@ -676,7 +679,21 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    fun styleSelection(change: StyleChange) { selection.style(change); invalidate() }
+    fun styleSelection(change: StyleChange) { thicknessPreview = emptyMap(); selection.style(change); invalidate() }
+
+    /** Shows the selected strokes at [factor] times their size while the slider is held; null puts them back. Nothing is stored. */
+    fun previewThickness(factor: Float?) {
+        if (factor == null) { if (thicknessPreview.isNotEmpty()) { thicknessPreview = emptyMap(); invalidate() }; return }
+        val ids = selection.ids
+        val byId = scene.previews.filter { it.id in ids }
+        val next = HashMap<String, InkPreview>(byId.size)
+        for (p in byId) {
+            val size = Thickness.sizeFor(p.brush.size, factor)
+            if (size == p.brush.size) continue
+            next[p.id] = thicknessPreview[p.id]?.takeIf { it.brush.size == size && it.channels === p.channels } ?: p.copy(brush = p.brush.copy(size = size))
+        }
+        if (next.keys != thicknessPreview.keys || next.any { (k, v) -> thicknessPreview[k] !== v }) { thicknessPreview = next; invalidate() }
+    }
     fun copySelection() { selection.copy() }
     fun cutSelection() { selection.cut(); invalidate() }
     fun duplicateSelection() { selection.duplicate { dev.syncr.core.newId() }; invalidate() }
@@ -989,8 +1006,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         mode.drawMinimap(canvas, width, height, m, dark)
     }
 
-    private fun drawStroke(canvas: Canvas, preview: InkPreview, scale: Float) {
-        val id = preview.id
+    private fun drawStroke(canvas: Canvas, drawn: InkPreview, scale: Float) {
+        val id = drawn.id
+        val preview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[id] ?: drawn
         // Erased (staged, handed off or under the eraser now), or still on the wet layer.
         if (scene.isHidden(id) || id in pen.erased || wetBridge.isFinishing(id) || pad.isFinishing(id)) return
         var affine = scene.canvasTransformOf(id, preview.sheetId)
@@ -1013,19 +1031,19 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             else canvas.drawPath(screenPath(pen.lassoPoints, pen.frozen, close = false), dottedPaint)
         }
         val frame = selection.frame(m)
-        if (frame == null) { reportBox(null, false); return }
+        if (frame == null) { reportBox(null, false, null); return }
         selectionPaint.draw(canvas, frame, contentDark)
-        reportBox(selectionPaint.bounds(frame, boxScratch), frame.dragging)
+        reportBox(selectionPaint.bounds(frame, boxScratch), frame.dragging, selection.ink)
     }
 
     /** Tells the screen where the box is, once per change and after this draw (it is Compose state). */
-    private fun reportBox(box: RectF?, dragging: Boolean) {
+    private fun reportBox(box: RectF?, dragging: Boolean, ink: dev.syncr.core.Brush?) {
         val before = reportedBox
         val same = if (box == null) before == null else before != null && before == box
-        if (same && reportedDragging == dragging) return
-        reportedBox = box?.let { RectF(it) }; reportedDragging = dragging
+        if (same && reportedDragging == dragging && reportedInk == ink) return
+        reportedBox = box?.let { RectF(it) }; reportedDragging = dragging; reportedInk = ink
         val sent = reportedBox
-        post { onSelectionBox(sent, dragging) }
+        post { onSelectionBox(sent, dragging, ink) }
     }
 
     private fun screenPath(points: List<Pt>, mapping: SheetMapping, close: Boolean): Path = outlinePath.apply {

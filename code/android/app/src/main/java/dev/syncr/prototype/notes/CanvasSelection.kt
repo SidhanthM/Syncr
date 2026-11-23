@@ -1,6 +1,9 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.Affine
+import dev.syncr.core.Brush
+import dev.syncr.core.BrushFamily
+import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import kotlin.math.hypot
 
@@ -20,7 +23,7 @@ internal class CanvasSelection(
     private val onSnap: () -> Unit = {},
 ) {
     /** What is selected: the marks' ids, the upright bounds of their content, and where each text block's box is. */
-    private class Selected(val ids: Set<String>, val content: Bounds, val texts: Map<String, Bounds>, val revision: Long = 0L)
+    private class Selected(val ids: Set<String>, val content: Bounds, val texts: Map<String, Bounds>, val revision: Long = 0L, val ink: Brush? = null)
 
     private var selected: Selected? = null
     /** Copies that were just staged and are selected as soon as the saved note has them. */
@@ -64,7 +67,7 @@ internal class CanvasSelection(
         if (gesture == null && current.revision != scene.revision) {
             val rects = words()
             val texts = current.ids.mapNotNull { id -> (rects[id] ?: current.texts[id])?.let { id to it } }.toMap()
-            contentBounds(current.ids, texts)?.let { selected = Selected(current.ids, it, texts, scene.revision) }
+            contentBounds(current.ids, texts)?.let { selected = Selected(current.ids, it, texts, scene.revision, inkOf(current.ids)) }
         }
     }
 
@@ -96,7 +99,7 @@ internal class CanvasSelection(
         val rects = words()
         val texts = ids.mapNotNull { id -> rects[id]?.let { id to it } }.toMap()
         val content = contentBounds(ids, texts) ?: run { clear(); return }
-        selected = Selected(ids, content, texts, scene.revision)
+        selected = Selected(ids, content, texts, scene.revision, inkOf(ids))
         onCount(ids.size)
     }
 
@@ -121,6 +124,20 @@ internal class CanvasSelection(
         }
         return Bounds.of(boxes)
     }
+
+    /** The one ink everything selected is written in (a pen brush carrying it), or null when the selection is mixed. */
+    private fun inkOf(ids: Set<String>): Brush? {
+        var found: Brush? = null
+        for (id in ids) {
+            val b = scene.stroke(id)?.brush?.let { Brush(BrushFamily.PEN, BrushSize.MEDIUM, it.colour, customInk = it.customInk) }
+                ?: scene.text(id)?.style?.let { Brush(BrushFamily.PEN, BrushSize.MEDIUM, it.colour) } ?: continue
+            if (found == null) found = b else if (found != b) return null
+        }
+        return found
+    }
+
+    /** The selection's single ink (see [inkOf]), or null when mixed or nothing is selected. */
+    val ink: Brush? get() = selected?.ink
 
     private fun pad(m: SheetMapping) = 8f * density / m.scale
     private fun reach(m: SheetMapping) = 20f * density / m.scale
@@ -175,7 +192,7 @@ internal class CanvasSelection(
                 Bounds(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy)
             }
             val content = contentBounds(selection.ids, texts) ?: return
-            selected = Selected(selection.ids, content, texts, scene.revision)
+            selected = Selected(selection.ids, content, texts, scene.revision, selection.ink)
         }
     }
 

@@ -2,7 +2,16 @@ package dev.syncr.prototype.ui
 
 import android.graphics.RectF
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import dev.syncr.prototype.notes.Thickness
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +69,7 @@ import dev.syncr.prototype.ui.theme.TouchTarget
 import dev.syncr.prototype.ui.theme.floatingSurface
 
 /** One action of the pill: a feathered glyph and what it is called. */
-private class PillAction(val art: PenArt, val label: String, val on: Boolean = false, val onClick: () -> Unit)
+private class PillAction(val art: PenArt, val label: String, val on: Boolean = false, val tint: Color? = null, val onClick: () -> Unit)
 
 /** A pill's surface: arrives and leaves as grain (flow-v1 A.1), is not composed once gone, and stands still at rest. */
 @Composable
@@ -79,7 +88,7 @@ private fun GrainSurface(visible: Boolean, modifier: Modifier, content: @Composa
  * moves it), the Style panel, and the Paste pill offered after a tap on empty paper. Screen pixels, in the canvas's own frame.
  */
 @Composable
-internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Boolean, styleOpen: Boolean, onStyleOpen: (Boolean) -> Unit,
+internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Boolean, ink: Brush?, styleOpen: Boolean, onStyleOpen: (Boolean) -> Unit,
     paste: Pair<Float, Float>?, onPasted: () -> Unit, dark: Boolean) {
     val density = LocalDensity.current
     var screen by remember { mutableStateOf(IntSize.Zero) }
@@ -98,18 +107,20 @@ internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Bool
             GrainSurface(visible, Modifier.offset { IntOffset(pillAt.first.toInt(), pillAt.second.toInt()) }.onSizeChanged { pill = it }) {
                 SelectionPill(
                     listOf(
-                        PillAction(PenArtData.STYLE, "Style", styleOpen) { onStyleOpen(!styleOpen) },
+                        PillAction(PenArtData.STYLE, "Style", styleOpen, tint = ink?.let { Color(inkColour(it, dark)) } ?: Syncr.colors.accent) { onStyleOpen(!styleOpen) },
                         PillAction(PenArtData.COPY, "Copy") { view?.copySelection() },
                         PillAction(PenArtData.CUT, "Cut") { onStyleOpen(false); view?.cutSelection() },
                         PillAction(PenArtData.DUPLICATE, "Duplicate") { onStyleOpen(false); view?.duplicateSelection() },
-                        PillAction(PenArtData.BIN, "Delete") { onStyleOpen(false); view?.deleteSelection() },
+                        PillAction(PenArtData.BIN, "Delete", tint = Syncr.colors.destructive) { onStyleOpen(false); view?.deleteSelection() },
                     ))
             }
             if (styleOpen && visible) {
-                val pillBox = Bounds(pillAt.first, pillAt.second, pillAt.first + pill.width, pillAt.second + pill.height)
+                // Clear of both the pill and the box, so the strokes stay in view while the panel's slider previews them.
+                val pillBox = Bounds(minOf(pillAt.first, rect.left), minOf(pillAt.second, rect.top),
+                    maxOf(pillAt.first + pill.width, rect.right), maxOf(pillAt.second + pill.height, rect.bottom))
                 val at = PillPlacement.place(pillBox, panel.width.toFloat(), panel.height.toFloat(), frame, gap, inset)
                 Box(Modifier.offset { IntOffset(at.first.toInt(), at.second.toInt()) }.onSizeChanged { panel = it }) {
-                    StylePanel(dark, onChange = { view?.styleSelection(it) })
+                    StylePanel(dark, onChange = { view?.styleSelection(it) }, onPreview = { view?.previewThickness(it) })
                 }
             }
         }
@@ -133,7 +144,7 @@ private fun SelectionPill(actions: List<PillAction>, label: String? = null) {
             Box(Modifier.heightIn(min = TouchTarget).width(if (label == null) TouchTarget else 96.dp).clickable(role = Role.Button, onClickLabel = action.label, onClick = action.onClick)
                 .semantics { contentDescription = action.label }, contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    PenAction(action.art, if (action.on) c.accent else c.ink, size = 26.dp)
+                    PenAction(action.art, action.tint ?: if (action.on) c.accent else c.ink, size = 26.dp)
                     if (label != null) Text(label, style = Syncr.type.label, color = c.ink, maxLines = 1)
                 }
             }
@@ -146,7 +157,7 @@ private fun SelectionPill(actions: List<PillAction>, label: String? = null) {
  * ballpoint, fineliner, highlighter). Each tap changes only that attribute of each stroke, and text takes colour only.
  */
 @Composable
-private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit) {
+private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit, onPreview: (Float?) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     val ink by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
@@ -171,10 +182,7 @@ private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit) {
             .semantics { contentDescription = "More colours" }, verticalAlignment = Alignment.CenterVertically) {
             Text("More colours", style = Syncr.type.label, color = c.muted, modifier = Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            StyleChip("Thinner", Modifier.weight(1f)) { onChange(StyleChange.Thinner) }
-            StyleChip("Thicker", Modifier.weight(1f)) { onChange(StyleChange.Thicker) }
-        }
+        ThicknessSlider(onPreview = onPreview, onCommit = { onPreview(null); onChange(StyleChange.Scale(it)) })
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             for (tool in InkTool.entries) {
                 val head = when (tool) {
@@ -190,12 +198,43 @@ private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit) {
     }
 }
 
+/**
+ * The thickness slider: a thin mark at the left end, a thick one at the right, the thumb at 1x in the middle. Dragging scales the
+ * selected strokes live ([onPreview], 0.25x to 4x by ratio); releasing commits once ([onCommit]), which is one undo step.
+ */
 @Composable
-private fun StyleChip(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ThicknessSlider(onPreview: (Float?) -> Unit, onCommit: (Float) -> Unit) {
     val c = Syncr.colors
-    Box(modifier.heightIn(min = 40.dp).background(c.selectedFill, Radius.pill).clickable(role = Role.Button, onClick = onClick)
-        .semantics { contentDescription = "Make strokes ${label.lowercase()}" }, contentAlignment = Alignment.Center) {
-        Text(label, style = Syncr.type.label, color = c.ink, maxLines = 1)
+    var t by remember { mutableStateOf(0.5f) }
+    var width by remember { mutableStateOf(1f) }
+    val latestPreview by androidx.compose.runtime.rememberUpdatedState(onPreview)
+    val latestCommit by androidx.compose.runtime.rememberUpdatedState(onCommit)
+    Box(Modifier.fillMaxWidth().height(TouchTarget).onSizeChanged { width = it.width.toFloat() }
+        .pointerInput(Unit) {
+            fun at(x: Float) = ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx())).coerceIn(0f, 1f)
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                t = at(down.position.x); latestPreview(Thickness.factor(t))
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: break
+                    if (!change.pressed) { change.consume(); break }
+                    t = at(change.position.x); latestPreview(Thickness.factor(t)); change.consume()
+                }
+                latestCommit(Thickness.factor(t)); t = 0.5f
+            }
+        }
+        .semantics { contentDescription = "Stroke thickness, ${"%.2f".format(Thickness.factor(t))} times" }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val pad = 12.dp.toPx(); val y = size.height / 2
+            drawLine(c.lineStrong, Offset(pad, y), Offset(size.width - pad, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            // The two ends: a thin mark and a thick one.
+            drawLine(c.muted, Offset(pad, y - 7.dp.toPx()), Offset(pad, y + 7.dp.toPx()), strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(c.muted, Offset(size.width - pad, y - 7.dp.toPx()), Offset(size.width - pad, y + 7.dp.toPx()), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+            val x = pad + (size.width - 2 * pad) * t
+            drawCircle(c.surface2, 10.dp.toPx(), Offset(x, y)); drawCircle(c.accent, 10.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
+        }
     }
 }
 

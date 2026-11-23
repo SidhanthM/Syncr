@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NoteCanvasView
+import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Space
@@ -58,7 +59,9 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
     var selected by remember(snapshot.noteId) { mutableIntStateOf(0) }
     var box by remember(snapshot.noteId) { mutableStateOf<android.graphics.RectF?>(null) }
     var dragging by remember(snapshot.noteId) { mutableStateOf(false) }
+    var ink by remember(snapshot.noteId) { mutableStateOf<dev.syncr.core.Brush?>(null) }
     var styleOpen by remember(snapshot.noteId) { mutableStateOf(false) }
+    var barShown by remember(snapshot.noteId) { mutableStateOf(false) }
     var paste by remember(snapshot.noteId) { mutableStateOf<Pair<Float, Float>?>(null) }
     androidx.compose.runtime.LaunchedEffect(selected) { if (selected == 0) styleOpen = false }
     var temporaryEraser by remember(snapshot.noteId) { mutableStateOf(false) }
@@ -70,7 +73,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
 
     Box(Modifier.fillMaxSize().background(c.desk).imePadding()) {
         NoteCanvas(vm, state, dark, tools, PageViewSettings(), actions, onView = { view = it }, onSelection = { selected = it },
-            onBox = { r, d -> box = r; dragging = d }, onPasteOffer = { paste = it },
+            onBox = { r, d, i -> box = r; dragging = d; ink = i }, onPasteOffer = { paste = it },
             onTitle = {}, onUnderTop = {}, onScrolled = {}, onPenContact = {},
             onTemporaryEraser = { temporaryEraser = it },
             onContent = { if (contentId == null) { contentId = it.id; response = it.response } },
@@ -86,16 +89,23 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
                 modifier = Modifier.align(Alignment.End))
         }
 
-        SelectionOverlay(view, box, dragging, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
+        SelectionOverlay(view, box, dragging, ink, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
 
         if (contentId != null && !response) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
                 androidx.compose.runtime.key(snapshot.noteId, contentId) {
-                    MobileTextEditor(vm.repository, contentId?.ifEmpty { null }, view) { contentId = null }
+                    MobileTextEditor(vm.repository, contentId?.ifEmpty { null }, view, onBarShown = { barShown = it }) { contentId = null }
                 }
             }
-        } else {
-            NoteBubble(state, tools, actions, temporaryEraser, onType = { view?.startTyping() })
+        }
+        // The bubble is back whenever the typing bar is away, even with the editing session alive; choosing another tool from it ends the session.
+        val editing = contentId != null && !response
+        if (TypingBar.bubbleVisible(editing, barShown)) {
+            val bubbleActions = remember(actions, tools, editing) {
+                NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) contentId = null; actions.onTools(next) },
+                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onFit = actions.onFit, onMore = actions.onMore, onPage = actions.onPage)
+            }
+            NoteBubble(state, tools, bubbleActions, temporaryEraser, onType = { view?.startTyping() })
         }
         EditorInput(tools, actions, view, false, selected > 0, style = styleOpen, onCloseStyle = { styleOpen = false }, onEndEditing = { contentId = null })
     }

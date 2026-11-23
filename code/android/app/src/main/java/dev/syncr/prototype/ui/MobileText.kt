@@ -47,7 +47,7 @@ private val draftSaver = listSaver<TextDraft, String>(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: NoteCanvasView?, dismiss: () -> Unit) {
+internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: NoteCanvasView?, onBarShown: (Boolean) -> Unit = {}, dismiss: () -> Unit) {
     val context = LocalContext.current
     val initial = rememberSaveable(saver = draftSaver) { repo.textDraft(block, canvas?.takeFreePlace()) }
     var draft by remember { mutableStateOf(initial) }
@@ -211,9 +211,15 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     var imeMax by remember { mutableIntStateOf(0) }
     if (imeBottom > imeMax) imeMax = imeBottom
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val hardware = configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS &&
+    // On an emulator a debug switch (`settings put global syncr_soft_keyboard_only 1`) pretends there is no hardware keyboard.
+    val softOnly = remember { debugHooksAllowed(context) && runCatching {
+        android.provider.Settings.Global.getInt(context.contentResolver, "syncr_soft_keyboard_only", 0) == 1 }.getOrDefault(false) }
+    val hardware = !softOnly && configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS &&
         configuration.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
     val barShown = TypingBar.visible(true, imeVisible, hardware)
+    val reportBar by rememberUpdatedState(onBarShown)
+    LaunchedEffect(barShown) { reportBar(barShown) }
+    DisposableEffect(Unit) { onDispose { reportBar(false) } }
     val lift = TypingBar.lift(imeBottom, imeMax, hardware)
     var wasVisible by remember { mutableStateOf(false) }
     LaunchedEffect(imeVisible) {

@@ -85,17 +85,19 @@ fun MorphingBubble(
     options: @Composable () -> Unit = {},
     onDrag: ((Offset) -> Unit)? = null,
     onRelease: (Offset) -> Unit = {},
+    /** Centres the options over this x, in dp from the bar's left edge, instead of at the bar's far end. */
+    optionsAnchorDp: Float? = null,
 ) {
     if (Syncr.reducedMotion) {
         Crossfade(expanded, modifier.fillMaxSize(), animationSpec = Motion.fade(true), label = "bubble") { open ->
             MorphBody(open, { if (open) 1f else 0f }, center, description, stateDescription, onOpen, ring, glyph, bar,
-                optionsOpen, options, onDrag, onRelease, reduced = true)
+                optionsOpen, options, onDrag, onRelease, reduced = true, optionsAnchorDp = optionsAnchorDp)
         }
     } else {
         val progress = remember { Animatable(if (expanded) 1f else 0f) }
         LaunchedEffect(expanded) { progress.animateTo(if (expanded) 1f else 0f, Motion.shape()) }
         MorphBody(expanded, { progress.value }, center, description, stateDescription, onOpen, ring, glyph, bar,
-            optionsOpen, options, onDrag, onRelease, reduced = false, modifier = modifier)
+            optionsOpen, options, onDrag, onRelease, reduced = false, modifier = modifier, optionsAnchorDp = optionsAnchorDp)
     }
 }
 
@@ -116,6 +118,7 @@ private fun MorphBody(
     onRelease: (Offset) -> Unit,
     reduced: Boolean,
     modifier: Modifier = Modifier,
+    optionsAnchorDp: Float? = null,
 ) {
     val c = Syncr.colors
     val progress by rememberUpdatedState(progressSource)
@@ -225,7 +228,8 @@ private fun MorphBody(
             touch?.place((center.x - touch.width / 2f).roundToInt(), (center.y - touch.height / 2f).roundToInt())
             if (optionsP != null && placement != null) {
                 val gap = 8.dp.toPx()
-                val ox = (if (placement.growsRight) endL else endR - optionsP.width)
+                val ox = (if (optionsAnchorDp != null) endL + optionsAnchorDp.dp.toPx() - optionsP.width / 2f
+                    else if (placement.growsRight) endL else endR - optionsP.width)
                     .coerceIn(margin, max(margin, w - margin - optionsP.width))
                 val oy = if (above) endT - gap - optionsP.height else endB + gap
                 optionsP.place(ox.roundToInt(), oy.roundToInt())

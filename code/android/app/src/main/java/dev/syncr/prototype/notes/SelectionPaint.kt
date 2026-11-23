@@ -1,28 +1,21 @@
 package dev.syncr.prototype.notes
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Shader
 import androidx.compose.ui.graphics.asAndroidPath
 import dev.syncr.prototype.stipple.Strands
 import dev.syncr.prototype.ui.PenShapes
 
 /**
- * Draws the selection box in the "ink and grain" style (flow-v1 S.2, A.1): its outline is a dashed line written in ink out of
- * feathered strands, its inside a still 4 % grain (a dithered tile, never a flat tint), its handles round. The dashes are built
+ * Draws the selection box (flow-v1 S.2, R1.8): its outline is a dashed line written in ink out of feathered strands, its handles round,
+ * and nothing inside it. The dashes are built
  * once for the resting box and only moved by a gesture in progress, so nothing is allocated per frame while one runs.
  */
 internal class SelectionPaint(private val density: Float) {
-    private val grainPaint = Paint().apply { isAntiAlias = false; isFilterBitmap = false }
-    private var grainDark: Boolean? = null
     private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handleLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.3f * density; strokeCap = Paint.Cap.ROUND }
     private val inkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val quadPath = Path()
     private val toScreen = Matrix()
     private val toCanvas = Matrix()
     private val gestureMatrix = Matrix()
@@ -36,16 +29,6 @@ internal class SelectionPaint(private val density: Float) {
         val m = frame.mapping
         val ink = if (dark) 0xfff0efea.toInt() else 0xff1b1b1b.toInt()
         val paper = if (dark) 0xff1e1e1e.toInt() else 0xffffffff.toInt()
-        // The grain inside: the turned box filled with the tile.
-        quadPath.rewind()
-        frame.quad.forEachIndexed { i, (x, y) ->
-            val (sx, sy) = m.toScreen(x, y)
-            if (i == 0) quadPath.moveTo(sx, sy) else quadPath.lineTo(sx, sy)
-        }
-        quadPath.close()
-        grain(dark)
-        canvas.drawPath(quadPath, grainPaint)
-
         // The written outline: strands for the resting box, carried by the gesture's transform.
         val (l, t) = m.toScreen(frame.resting.left, frame.resting.top)
         val w = frame.resting.width * m.scale; val h = frame.resting.height * m.scale
@@ -96,18 +79,6 @@ internal class SelectionPaint(private val density: Float) {
         return PenShapes(dashedBox(w, h, density)).also { shapes = it; shapesKey = key }
     }
 
-    /** A 16 x 16 tile with 4 % of its cells set (Bayer order), repeated at 1.5 dp a cell. */
-    private fun grain(dark: Boolean) {
-        if (grainDark == dark && grainPaint.shader != null) return
-        grainDark = dark
-        val tile = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-        val dot = if (dark) 0xfff0efea.toInt() else 0xff1b1b1b.toInt()
-        for (y in 0 until 16) for (x in 0 until 16) if (bayer16(x, y) < GRAIN_CELLS) tile.setPixel(x, y, dot)
-        val shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-        shader.setLocalMatrix(Matrix().apply { setScale(1.5f * density, 1.5f * density) })
-        grainPaint.shader = shader
-    }
-
     companion object {
         /** Strands cover a stretch of line this long in one go (the recipe samples at most 90 points a call). */
         private const val STRETCH_DP = 90f
@@ -132,20 +103,6 @@ internal class SelectionPaint(private val density: Float) {
             }
             side(0f, 0f, w, 0f); side(w, 0f, w, h); side(w, h, 0f, h); side(0f, h, 0f, 0f)
             return out
-        }
-
-        /** 4 % of 256 cells. */
-        const val GRAIN_CELLS = 10
-
-        /** The 16 x 16 Bayer threshold at a cell: 0 to 255, each value once, in the dispersed order. */
-        fun bayer16(x: Int, y: Int): Int {
-            var v = 0
-            var xx = x; var yy = y
-            for (bit in 0 until 4) {
-                v = v shl 2 or (((xx xor yy) and 1) shl 1) or (yy and 1)
-                xx = xx shr 1; yy = yy shr 1
-            }
-            return v
         }
     }
 }

@@ -124,12 +124,6 @@ class SelectionBoxTest {
         assertEquals(8f to 8f, PillPlacement.pasteAt(0f to 0f, 300f, 50f, screen, 8f))
     }
 
-    @Test fun theGrainTileSetsFourPercentOfItsCellsEachOnce() {
-        val values = (0 until 16).flatMap { y -> (0 until 16).map { x -> dev.syncr.prototype.notes.SelectionPaint.bayer16(x, y) } }
-        assertEquals((0 until 256).toList(), values.sorted())
-        assertEquals(10, values.count { it < dev.syncr.prototype.notes.SelectionPaint.GRAIN_CELLS })
-    }
-
     private fun Float.round() = Math.round(this * 10f) / 10f
 }
 
