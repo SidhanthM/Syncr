@@ -240,12 +240,9 @@ internal fun InkUnderline(shown: Boolean, seed: Long, modifier: Modifier = Modif
     Box(modifier.dissolve(Front.Writing) { keep.value }.writtenRule(seed, color, { write.value }))
 }
 
-/** A shelf's small label over a written rule. */
+/** A shelf's small label. No rule under it: the find line's is the only one the page draws across its width. */
 @Composable
-internal fun ShelfLabel(text: String, seed: String, entrance: () -> Float, modifier: Modifier = Modifier) {
-    val c = Syncr.colors
-    Column(modifier.fillMaxWidth().padding(top = Space.m)) {
-        Text(text, style = Syncr.type.meta, color = c.muted, modifier = Modifier.semantics { heading() }.padding(bottom = 2.dp), maxLines = 1)
-        Box(Modifier.fillMaxWidth().height(4.dp).writtenRule(Strands.seedOf("shelf-$seed"), c.lineStrong, entrance))
-    }
+internal fun ShelfLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = Syncr.type.meta, color = Syncr.colors.muted, maxLines = 1,
+        modifier = modifier.fillMaxWidth().semantics { heading() }.padding(top = Space.m, start = Space.xs, bottom = Space.xs))
 }

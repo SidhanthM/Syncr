@@ -68,11 +68,11 @@ internal class HomeCallbacks(
     val onFindFocus: (Boolean) -> Unit,
 )
 
-/** Minimum card width: two columns on a phone, more on wide or landscape screens (flow-v1 H.5). */
-internal val CARD_MIN_WIDTH = 150.dp
+/** Minimum card width: three columns on a phone (one beside the open folders panel), more on wide or landscape screens. */
+internal val CARD_MIN_WIDTH = 96.dp
 
 /**
- * The page's body (flow-v1 H): the find line, the filter words, Continue and shelves by time, or, with something typed, the
+ * The page's body (flow-v1 H): the filter words, a Continue row and shelves by time, or, with something typed, the
  * flat list of what matches and the two create rows. Archived and Recently deleted are flat by date. It is one lazy grid, so a
  * library of 200 documents composes only what is on screen.
  */
@@ -100,7 +100,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
     val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
 
     LazyVerticalGrid(GridCells.Adaptive(CARD_MIN_WIDTH), Modifier.fillMaxSize(), state = home.grid, contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         if (!finding) item(key = "kinds", span = full) {
             KindRow(kind, sort, folder = when (filter) {
                 LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"; LibraryFilter.Deleted -> "Recently deleted"
@@ -147,13 +147,12 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
             }
             else -> {
                 if (feature != null) {
-                    item(key = "continue-label", span = full) { ShelfLabel("Continue", "continue", first.progress) }
                     item(key = "continue", span = full) { ContinueCard(feature, state.thumbnails[feature.id], now, enabled, tile, centres) }
                     index++
                 }
                 shelves.forEach { shelf ->
                     val notes = shelf.of<NoteSummary>()
-                    item(key = "label-${shelf.key}", span = full) { ShelfLabel(shelf.label, shelf.key, first.progress) }
+                    item(key = "label-${shelf.key}", span = full) { ShelfLabel(shelf.label) }
                     if (list) items(notes, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
                         DocRow(note, state.thumbnails[note.id], showNotebook, now, enabled, tile, centres)
                     } else {

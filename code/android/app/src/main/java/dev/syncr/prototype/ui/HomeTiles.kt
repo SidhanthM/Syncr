@@ -92,11 +92,13 @@ internal fun tileEntrance(index: Int): TileEntrance {
     return TileEntrance({ anim.value }, playing)
 }
 
-private val SheetRadius = 12.dp
+private val SheetRadius = 8.dp
+/** The written outline of a sheet: lighter than a rule, so a page of sheets stays quiet. */
+private const val SHEET_LINE = 1f
 
 /**
  * The picture of a document: a sheet (a note: its own paper, a written outline) or a plane with no edge (a canvas: ink on the
- * page, breaking into grain over its outer 14 %). [aspect] 4:5 in a grid, 16:10 for the Continue card.
+ * page, breaking into grain over its outer 14 %), 4:5.
  */
 @Composable
 internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: TileEntrance, modifier: Modifier = Modifier, aspect: Float = CARD_ASPECT,
@@ -105,7 +107,7 @@ internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: Tile
     val canvas = note.kind == NoteKind.CANVAS
     val image = rememberThumbnail(note.id, thumbnail, c.dark, canvas)
     val seed = remember(note.id) { Strands.seedOf(note.id) }
-    val outline = c.ink.copy(alpha = if (c.dark) 0.55f else 0.7f)
+    val outline = c.ink.copy(alpha = if (c.dark) 0.45f else 0.55f)
     val frame = modifier.fillMaxWidth().aspectRatio(aspect)
         .pressGrain(if (canvas) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius), enabled = pressable)
     if (canvas) {
@@ -113,13 +115,18 @@ internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: Tile
         Box(framed) {
             Box(Modifier.fillMaxSize().grainsInWhenReady(image != null)) {
                 if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-                else rememberCanvasGrain(c.dark)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+            // Nothing drawn yet: a quiet plate with the canvas mark, so the card is not a hole in the row. Still no edge.
+            if (image == null && (thumbnail == null || thumbnail.strokes.isEmpty())) {
+                Box(Modifier.fillMaxSize().background(c.tint, androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius)), contentAlignment = Alignment.Center) {
+                    PenAction(PenArtData.CANVAS, c.faint, size = 28.dp)
+                }
             }
         }
     } else {
         val shape = androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius)
-        val framed = if (entrance.playing) frame.writtenIn({ entrance.progress() }, seed, SheetRadius, outline)
-            else frame.writtenOutline(seed, SheetRadius, outline)
+        val framed = if (entrance.playing) frame.writtenIn({ entrance.progress() }, seed, SheetRadius, outline, weight = SHEET_LINE)
+            else frame.writtenOutline(seed, SheetRadius, outline, weight = SHEET_LINE)
         Box(framed.sheetShadow(shape).background(c.paper, shape).clip(shape)) {
             Box(Modifier.fillMaxSize().grainsInWhenReady(image != null)) {
                 if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
@@ -169,10 +176,11 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Boo
                 }
             }) {
             DocPicture(note, thumbnail, entrance, pressable = enabled)
-            Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = Space.m, start = Space.xs, end = Space.xs))
-            Text((if (showNotebook) "$stamp · $notebook" else stamp).uppercase(), style = Syncr.type.meta, color = c.muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = Space.xs, end = Space.xs, top = 2.dp, bottom = Space.xs))
+            // Three to a row: the title and when, nothing else. The notebook is in the spoken description and the list rows.
+            Text(shown, style = Syncr.type.label, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = Space.s, start = 2.dp, end = 2.dp))
+            Text(stamp, style = Syncr.type.caption, color = c.muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = Space.s))
         }
         DocMenu(menu, { menu = false }, note, enabled, actions)
     }
@@ -191,7 +199,7 @@ internal fun DocMenu(open: Boolean, onDismiss: () -> Unit, note: NoteSummary, en
     }
 }
 
-/** The wide card of the Continue shelf: the top of the most recently changed document, its title and "Edited 2 h ago · Notebook". */
+/** The Continue row at the top of the page: the most recently changed document, small, with its title and "Continue · edited 2 h ago". */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enabled: Boolean, actions: TileActions,
@@ -204,20 +212,22 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
     val press = remember { MutableInteractionSource() }
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     Box(modifier) {
-        Column(Modifier
+        Row(Modifier.fillMaxWidth().padding(top = Space.xs)
             .onGloballyPositioned { centres.put(note.id, it) }
+            .clip(Radius.m).background(c.tint, Radius.m)
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
                 onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
             .semantics(mergeDescendants = true) {
                 contentDescription = "Continue: $shown, $kind. Edited ${HomeTime.ago(note.modifiedAtMs, now)}, in $notebook"
                 if (enabled) customActions = listOf(CustomAccessibilityAction("Rename") { actions.onRename(note); true },
                     CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
-            }) {
-            DocPicture(note, thumbnail, entrance, aspect = 1.6f, pressable = enabled)
-            Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = Space.m, start = Space.xs, end = Space.xs))
-            Text("Edited ${HomeTime.ago(note.modifiedAtMs, now)} · $notebook", style = Syncr.type.caption, color = c.muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = Space.xs, end = Space.xs, top = 2.dp, bottom = Space.xs))
+            }.padding(Space.s), verticalAlignment = Alignment.CenterVertically) {
+            DocPicture(note, thumbnail, entrance, Modifier.width(44.dp), pressable = enabled)
+            Column(Modifier.weight(1f).padding(start = Space.m)) {
+                Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Continue · edited ${HomeTime.ago(note.modifiedAtMs, now)}", style = Syncr.type.caption, color = c.muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            }
         }
         DocMenu(menu, { menu = false }, note, enabled, actions)
     }
@@ -252,7 +262,7 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
             DocPicture(note, thumbnail, still, Modifier.width(38.dp), pressable = enabled)
             Column(Modifier.weight(1f).padding(start = Space.m)) {
                 Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text((if (showNotebook) "$stamp · $notebook" else stamp).uppercase(), style = Syncr.type.meta, color = c.muted, maxLines = 1,
+                Text(if (showNotebook) "$stamp · $notebook" else stamp, style = Syncr.type.caption, color = c.muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
@@ -291,14 +301,6 @@ internal fun rememberThumbnail(id: String, thumbnail: Thumbnail?, dark: Boolean,
     }.value
 }
 
-/** The stipple an empty canvas card shows: the paper's grain, thinning to nothing at the edges. */
-@Composable
-internal fun rememberCanvasGrain(dark: Boolean): ImageBitmap? {
-    val c = Syncr.colors
-    val ink = c.lineStrong.copy(alpha = c.lineStrong.alpha * 0.55f)
-    return produceState<ImageBitmap?>(null, dark, ink) { value = withContext(Dispatchers.Default) { renderCanvasGrain(ink.toArgb()).asImageBitmap() } }.value
-}
-
 internal fun renderThumbnail(t: Thumbnail, dark: Boolean, grainEdges: Boolean = false): Bitmap {
     val bitmap = createBitmap(THUMB_W, THUMB_H)
     val canvas = android.graphics.Canvas(bitmap)
@@ -325,18 +327,4 @@ internal fun breakEdges(bitmap: Bitmap) {
         for (y in cy * cell until minOf(h, cy * cell + cell)) for (x in cx * cell until minOf(w, cx * cell + cell)) pixels[y * w + x] = 0
     }
     bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
-}
-
-private fun renderCanvasGrain(argb: Int): Bitmap {
-    val bitmap = createBitmap(THUMB_W, THUMB_H)
-    val cell = 8
-    val columns = (THUMB_W + cell - 1) / cell; val rows = (THUMB_H + cell - 1) / cell
-    val canvas = android.graphics.Canvas(bitmap)
-    val paint = android.graphics.Paint().apply { color = argb; isAntiAlias = false }
-    for (y in 0 until rows) {
-        val density = 0.04 + 0.16 * (y.toDouble() / rows)
-        for (x in 0 until columns) if (Stipple.threshold(x, y) < density) canvas.drawRect(x * cell + 2f, y * cell + 2f, x * cell + cell - 2f, y * cell + cell - 2f, paint)
-    }
-    breakEdges(bitmap)
-    return bitmap
 }
