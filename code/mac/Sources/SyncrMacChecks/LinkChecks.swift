@@ -199,6 +199,9 @@ private func binaryVectorChecks() throws {
         let message = Data(hex: v["message_hex"] as! String)!, data = Data(hex: v["data_hex"] as! String)!
         let xfer = UInt32(v["transfer"] as! UInt64), index = UInt32(v["index"] as! UInt64)
         try check(LinkFrameDecoder.fileChunk(xfer: xfer, index: index, data: data) == prefixed(message), "\(name): chunk bytes")
+        // The Mac refuses a chunk with no data (see "file chunk with no data closes"); the phone's parser takes it.
+        if data.isEmpty { var refused: LinkProtocolError?; do { _ = try frames(prefixed(message)) } catch { refused = error as? LinkProtocolError }
+            try check(refused == .badFileChunk, "\(name): the Mac refuses an empty chunk"); continue }
         try check(try frames(prefixed(message)) == [.fileChunk(xfer: xfer, index: index, data: data)], "\(name): chunk fields")
     }
     for v in root["bad_chunks"] as! [[String: Any]] {
@@ -1077,11 +1080,12 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
                         ("zero size", FileOffer(xfer: 3, id: "A", seq: 1, size: 0, sha256: o2.sha256, chunks: 1)),
                         ("bad hash", FileOffer(xfer: 3, id: "A", seq: 1, size: 10, sha256: "zz", chunks: 1)),
                         ("too few chunks", FileOffer(xfer: 3, id: "A", seq: 1, size: 200_000, sha256: o2.sha256, chunks: 2)),
-                        ("more chunks than bytes", FileOffer(xfer: 3, id: "A", seq: 1, size: 3, sha256: o2.sha256, chunks: 4)),
-                        ("bad id", FileOffer(xfer: 3, id: "../x", seq: 1, size: 3, sha256: o2.sha256, chunks: 1))] {
+                        ("more chunks than bytes", FileOffer(xfer: 3, id: "A", seq: 1, size: 3, sha256: o2.sha256, chunks: 4))] {
         rig.clearSent(); rig.feed(.file(bad))
         try check(rig.controls == [.fileError(xfer: 3, id: bad.id, reason: "bad offer")] && !rig.session.transferInProgress, "\(name): offer refused")
     }
+    // An offer whose ID is not an ID never reaches the session: the codec refuses the message and the connection closes (C.2).
+    try check(refused("{\"t\":\"file\",\"xfer\":3,\"id\":\"../x\",\"seq\":1,\"size\":3,\"sha256\":\"\(o2.sha256)\",\"chunks\":1}"), "bad id: the codec refuses the offer")
     // A stale chunk or file_end for nothing is ignored; a second offer while busy is refused without disturbing the first.
     rig.clearSent()
     rig.feed(.fileChunk(xfer: 99, index: 0, data: Data([1]))); rig.feed(.fileEnd(xfer: 99))
