@@ -85,6 +85,16 @@ class CanvasViewportTest {
         assertEquals(1.5f, viewport.mapping!!.scale, 1e-6f)
     }
 
+    @Test fun aCanvasSettlesAtAHundredPercentOnlyWhenWithinThreePercent() {
+        val viewport = CanvasViewport().apply { resize(1080, 1920, oldWidth = 0); setGeometry(CanvasGeometry) }
+        viewport.zoomTo(Xn.scaleOf(1.02f), 0f, 0f)
+        assertEquals(Xn.scaleOf(1f), viewport.snapTarget()!!, 1e-6f)
+        viewport.zoomTo(Xn.scaleOf(1.2f), 0f, 0f)
+        assertNull(viewport.snapTarget())
+        viewport.zoomTo(Xn.scaleOf(1f), 0f, 0f)
+        assertNull(viewport.snapTarget())
+    }
+
     @Test fun doubleTapZoomsInFromFitOtherwiseTheCallerFits() {
         val viewport = portrait()
         assertTrue(viewport.zoomInFromFit(100f, 100f))

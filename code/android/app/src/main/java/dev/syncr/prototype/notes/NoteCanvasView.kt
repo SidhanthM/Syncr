@@ -1450,7 +1450,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                     if (panZoom.zoomed) {
                         val (fx, fy) = panZoom.focus ?: (width / 2f to height / 2f)
                         viewport.setPull(0f, 0f)
-                        if (canvasMode == null) settleZoom(fx, fy)
+                        settleZoom(fx, fy)
                     } else if (!tapCandidate) {
                         // One finger, or two that only scrolled: the page carries on at the speed it was let go.
                         velocity?.let { v ->

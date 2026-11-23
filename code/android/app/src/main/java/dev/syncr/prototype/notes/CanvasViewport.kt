@@ -103,9 +103,17 @@ internal class CanvasViewport {
         mapping = clamped
     }
 
-    /** Where a pinch that ends here settles: fit-width (and, on a legacy column, 100%) when close. Pages settle at fit-width within 5%. Null when it stays put. */
+    /**
+     * Where a pinch that ends here settles: fit-width (and, on a legacy column, 100%) when close. Pages settle at fit-width
+     * within 5%; a canvas, which has no fit, at 100% within 3%. Null when it stays put.
+     */
     fun snapTarget(): Float? {
         val m = mapping ?: return null
+        if (geometry === CanvasGeometry) {
+            val whole = Xn.scaleOf(1f)
+            val off = abs(Xn.zoomOf(m.scale) - 1f)
+            return whole.takeIf { off > 1e-4f && off <= CANVAS_SNAP }
+        }
         val paged = (geometry as? PagedGeometry)?.spots?.isNotEmpty() == true
         val target = if (paged) PageNav.snapToFit(m.scale, fitScale) else Viewport.snapScale(m.scale, fitScale)
         return target.takeIf { it != m.scale }
@@ -144,6 +152,8 @@ internal class CanvasViewport {
     }
 
     private fun clamp(m: SheetMapping) = geometry.clamp(m, width, height)
+
+    private companion object { const val CANVAS_SNAP = 0.03f }
 }
 
 data class FlingBounds(val startX: Int, val startY: Int, val minX: Int, val minY: Int, val maxX: Int = 0, val maxY: Int = 0)
