@@ -39,17 +39,21 @@ struct MeshUniforms {
     var viewport: SIMD2<Float>
     var size: SIMD2<Float>
     var colour: SIMD4<Float>
+    /// A canvas-space affine applied to the placed points (a, b, c, d, then tx, ty): identity unless ink is being moved.
+    var linear: SIMD4<Float> = SIMD4(1, 0, 0, 1)
+    var shift: SIMD2<Float> = SIMD2(0, 0)
 }
 
 private let shader = """
 #include <metal_stdlib>
 using namespace metal;
-struct Uniforms { float2 origin; float2 viewport; float2 size; float4 colour; };
+struct Uniforms { float2 origin; float2 viewport; float2 size; float4 colour; float4 linear; float2 shift; };
 struct VertexOut { float4 position [[position]]; float4 colour; };
 vertex VertexOut stroke_vertex(const device float2 *positions [[buffer(0)]],
                                const device uint *indices [[buffer(1)]],
                                constant Uniforms &u [[buffer(2)]], uint id [[vertex_id]]) {
-    float2 point = positions[indices[id]] + u.origin - u.viewport;
+    float2 placed = positions[indices[id]] + u.origin;
+    float2 point = float2(u.linear.x * placed.x + u.linear.z * placed.y, u.linear.y * placed.x + u.linear.w * placed.y) + u.shift - u.viewport;
     VertexOut out;
     out.position = float4(point.x / u.size.x * 2.0 - 1.0,
                           1.0 - point.y / u.size.y * 2.0, 0.0, 1.0);
@@ -100,7 +104,7 @@ final class MeshRenderer {
 
     /// The committed ink, rendered once and resolved, so a wet frame only has to copy it and draw the live strokes
     /// (`render(... cacheDry:)`). `SYNCR_MAC_DRY_CACHE=0` turns it off and every frame draws as it always did.
-    private struct DryKey: Equatable { var drawing: UUID?; var strokes: Int; var width: Int; var height: Int; var viewport: Viewport; var dark: Bool; var geometry: NoteGeometry; var paper: Bool }
+    private struct DryKey: Equatable { var drawing: UUID?; var strokes: Int; var width: Int; var height: Int; var viewport: Viewport; var dark: Bool; var geometry: NoteGeometry; var paper: Bool; var overlay: Int }
     let dryCacheEnabled: Bool
     private var dryTexture: MTLTexture?
     private var dryKey: DryKey?
@@ -238,6 +242,7 @@ final class MeshRenderer {
         let pageColour = NotePalette.rgba(ThemeTokens.page(dark))
         // With pages the window behind them is the desk; without (a drawing with no snapshot) the whole view is paper.
         let paper = showPaper ? NotePalette.rgba(ThemeTokens.well(dark)) : pageColour
+        let overlay = drawing?.overlay ?? InkOverlay()
         let origins = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
         let target0 = SIMD2<Float>(Float(target.width), Float(target.height))
         func passDescriptor(resolving resolve: MTLTexture, clearing: Bool) -> MTLRenderPassDescriptor {
@@ -278,8 +283,11 @@ final class MeshRenderer {
                 } else { encoder.setDepthStencilState(unmasked) }
                 encoder.setRenderPipelineState(highlighter ? translucent : ordinary)
             }
-            func draw(_ vertices: MTLBuffer, _ indices: MTLBuffer, count: Int, origin: SIMD2<Float>, colour: SIMD4<Float>) {
+            func draw(_ vertices: MTLBuffer, _ indices: MTLBuffer, count: Int, origin: SIMD2<Float>, colour: SIMD4<Float>, moved: Affine? = nil) {
                 var uniforms = MeshUniforms(origin: origin, viewport: SIMD2(viewport.left, viewport.top), size: visible, colour: colour)
+                if let m = moved {
+                    uniforms.linear = SIMD4(Float(m.a), Float(m.b), Float(m.c), Float(m.d)); uniforms.shift = SIMD2(Float(m.tx), Float(m.ty))
+                }
                 encoder.setVertexBuffer(vertices, offset: 0, index: 0)
                 encoder.setVertexBuffer(indices, offset: 0, index: 1)
                 encoder.setVertexBytes(&uniforms, length: MemoryLayout<MeshUniforms>.stride, index: 2)
@@ -335,19 +343,23 @@ final class MeshRenderer {
                 func drawUpload(_ upload: Upload) {
                     let stroke = upload.stroke, mesh = stroke.mesh
                     if showPaper && geometry.hidden.contains(stroke.sheetId) { return }
+                    let marked = stroke.markId.map { overlay.hidden.contains($0) ? 1 : overlay.moving.contains($0) ? 2 : 0 } ?? 0
+                    if marked == 1 { return }
                     let place = origins[stroke.sheetId] ?? origins[geometry.pages.first?.sheetId ?? ""] ?? .zero
                     let ox = stroke.originX + place.x, oy = stroke.originY + place.y
-                    guard visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
+                    // Ink being moved is drawn through the gesture's transform, so it is not culled by its stored place.
+                    guard marked == 2 || visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
                     // A page clips its ink; the old auto-height page and the sheets inside it never did.
                     if showPaper { guard clip(to: geometry.page(forSheet: stroke.sheetId).flatMap { $0.autoHeight ? nil : $0.rect }) else { return } }
                     bind(stroke.highlighter)
                     draw(upload.vertices, upload.indices, count: mesh.indices.count / 4, origin: SIMD2(ox, oy),
-                         colour: MeshRenderer.colour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter))
+                         colour: MeshRenderer.colour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter),
+                         moved: marked == 2 ? overlay.affine : nil)
                 }
                 // The grid's candidates come back in drawing order, so stacking and the highlighter's stencil are unchanged.
                 // When the view holds most of the strokes anyway, the straight pass is cheaper than building the list.
                 let view = CGRect(x: CGFloat(viewport.left), y: CGFloat(viewport.top), width: CGFloat(visible.x), height: CGFloat(visible.y))
-                if viewport.unbounded, gridCulling, uploads.count >= Self.gridThreshold, !uploadExtent.isNull,
+                if viewport.unbounded, gridCulling, overlay.moving.isEmpty, uploads.count >= Self.gridThreshold, !uploadExtent.isNull,
                    view.width * view.height < uploadExtent.width * uploadExtent.height / 3 {
                     for i in index.query(view) { drawUpload(uploads[Int(i)]) }
                 } else {
@@ -392,7 +404,7 @@ final class MeshRenderer {
         if cacheDry && dryCacheEnabled {
             // Still view: the committed ink comes from the cache, rebuilt (in this same command buffer) only when the
             // drawing, viewport, size or theme changed. The wet pass starts by copying the cache into its 4x target.
-            let key = DryKey(drawing: drawingID, strokes: uploads.count, width: target.width, height: target.height, viewport: viewport, dark: dark, geometry: geometry, paper: showPaper)
+            let key = DryKey(drawing: drawingID, strokes: uploads.count, width: target.width, height: target.height, viewport: viewport, dark: dark, geometry: geometry, paper: showPaper, overlay: drawing?.overlay.revision ?? 0)
             if dryKey != key || dryTexture == nil {
                 if dryTexture?.width != target.width || dryTexture?.height != target.height {
                     let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: target.width, height: target.height, mipmapped: false)

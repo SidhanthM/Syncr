@@ -332,6 +332,9 @@ final class LiveInk: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// The viewport the phone was told about as `rev` (a `path` taken view-relative is placed with it), nil when it is no longer known.
+    func recordedView(rev: UInt32) -> Viewport? { lock.lock(); defer { lock.unlock() }; return viewsByRev[rev] }
+
     func clearRecordedViews() { lock.lock(); viewsByRev = [:]; viewRevOrder = []; resends = [:]; resendOrder = []; lock.unlock() }
 
     /// `stroke_rev`: the stroke `strokeId` is sent again and was begun at target revision `rev`. Callable from the connection's queue; the

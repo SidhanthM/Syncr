@@ -1,0 +1,820 @@
+import AppKit
+import SyncrCore
+
+/// What goes wrong with an ink edit, in words the window can show.
+enum InkEditError: Error, LocalizedError {
+    case tooMany, stale, badTransform
+    var errorDescription: String? {
+        switch self {
+        case .tooMany: "That's too many marks at once (1,024 at most). Nothing changed."
+        case .stale: "Some of those marks changed or are gone. Nothing changed."
+        case .badTransform: "That move couldn't be applied, so nothing changed."
+        }
+    }
+}
+
+/// The two inputs of part E that arrive from outside, as the link hands them over (tablet-tools W.2 and W.3): the pad's pen under the
+/// Eraser, Lasso and Typing tools, and its Undo and Redo. A small protocol of its own so the link, the checks and the window all feed
+/// the same engine the same way.
+@MainActor protocol InkEditing: AnyObject {
+    /// One `path` message; `points` are its points in canvas units already (see `pad(_:view:)`).
+    func pad(_ path: PadPath, points: [Pt])
+    func padHistory(redo: Bool)
+}
+
+/// What is selected: the marks' ids, the upright bounds of their content, where each text block's box is, and the one ink they are
+/// written in (nil when mixed).
+struct InkSelectionState: Equatable {
+    var ids: Set<String>
+    var strokes: Set<String>
+    var content: InkBounds
+    var texts: [String: InkBounds]
+    var ink: InkChoice?
+}
+
+/// What the overlay draws: the resting box and the transform a gesture in progress puts on it.
+struct InkSelectionFrame {
+    var resting: InkBounds
+    var affine: Affine
+    var quad: [Pt]
+    var texts: [[Pt]]
+    var rotateOffset: Float
+    var dragging: Bool
+    var snapped: Bool
+    var ink: InkChoice?
+    var count: Int
+}
+
+/// Erasing, selecting, moving and restyling ink on the Mac, from the pad's pen (`path`) and the mouse (part E of tablet-tools-v1).
+/// The pure rules are in `InkSelection.swift`; this holds the state (view state only: it is never sent to the phone), reads what it
+/// tests from the strokes already in memory, shows each change at once through the drawing's overlay, and makes every finished
+/// gesture one command (one undo step) through `LibraryModel.editNote`, the path page actions already use.
+@MainActor final class InkEditSession: InkEditing {
+    weak var model: LibraryModel?
+
+    // MARK: Wiring (the note view and the window set these)
+    var noteId: () -> String? = { nil }
+    /// Read mode, or a note that is not the Mac's to change: every edit is refused.
+    var readOnly: () -> Bool = { true }
+    /// Canvas units per view point at the zoom on screen.
+    var unitsPerPoint: () -> Float = { 1 }
+    var visibleRect: () -> CGRect = { .zero }
+    /// Free text boxes on screen, by block id, in canvas units.
+    var freeTexts: () -> [String: InkBounds] = { [:] }
+    /// The viewport a view-relative path was taken at (the revision the phone was told about), or the current one.
+    var viewForRev: (UInt32?) -> Viewport = { _ in Viewport() }
+    var redraw: () -> Void = {}
+    /// The selection, the lasso or a pill changed: the overlay draws again.
+    var changed: () -> Void = {}
+    var banner: (String) -> Void = { _ in }
+    var onError: (Error) -> Void = { _ in }
+    /// The pad's tool (`pen`, `highlighter`, `eraser`, `lasso`, `typing`) and whether the lasso is a rectangle.
+    var tool: () -> String = { "pen" }
+    var lassoBox: () -> Bool = { false }
+    /// A pen tap with the Typing tool: the Mac puts its text caret there.
+    var typeAt: (CGPoint) -> Void = { _ in }
+    /// The pad's Undo and Redo, as the window runs its own.
+    var runHistory: (Bool) -> Void = { _ in }
+
+    // MARK: State
+    private(set) var selection: InkSelectionState? { didSet { if (selection == nil) != (oldValue == nil) { updateMonitors() } } }
+    /// The lasso in progress, in canvas units, and whether it is a dragged rectangle.
+    private(set) var lasso: [Pt] = []
+    private(set) var lassoIsBox = false
+    /// A tap on empty paper offered Paste here (canvas units).
+    private(set) var pastePrompt: Pt?
+    private var drag: Drag?
+    private var erase: Erase?
+    private var padGesture: String?
+    /// Copies just added: they are selected as soon as the note shows them.
+    private var waiting: Set<String> = []
+    private var waitingNote: String?
+    private var selectionNote: String?
+    /// An edit is saving and the note is being read again: a new gesture waits for it, as on the phone.
+    private var busy = false
+    private var keyMonitor: Any?, mouseMonitor: Any?
+    /// Set by the overlay: whether a point in the window (the pill, the Style panel) belongs to the selection's own controls.
+    var ownsWindowPoint: (NSEvent) -> Bool = { _ in false }
+    var onSelectionChanged: (() -> Void)?
+
+    static let pad: Float = 8, reach: Float = 20, rotateOffset: Float = 28, slop: Float = 3, duplicateShift: Float = 24
+
+    private struct Drag {
+        var handle: BoxHandle
+        var rect: InkBounds
+        var start: Pt
+        var startPoint: Pt
+        var affine = InkAffine.identity
+        var snapped = false
+        var moved = false
+        var unit: Float
+    }
+
+    private struct Erase {
+        var id: String
+        var targets: [EraseTarget]
+        var hit: [String] = []
+        var last: Pt?
+    }
+    private struct EraseTarget { let id: String; let samples: InkSamples; let affine: Affine; let reach: Float; let box: InkBounds }
+
+    init(model: LibraryModel? = nil) { self.model = model }
+
+    private var drawing: Drawing? { model?.drawing }
+
+    // MARK: Input from the link
+
+    func pad(_ path: PadPath, points: [Pt]) {
+        guard let note = noteId(), path.note == note else { return }
+        switch path.kind {
+        case "erase": padErase(path, points)
+        case "select": padSelect(path, points)
+        case "tap": if path.phase == "end", let p = points.first { padTap(p) }
+        default: break
+        }
+    }
+
+    /// Maps a `path`'s points to canvas units with the code that places a stroke's samples: `canvas` points are canvas units, `view` points
+    /// are the 4800 x 3000 reference window at the viewport of the revision named.
+    func canvasPoints(_ path: PadPath) -> [Pt] {
+        let view = path.space == "view" ? viewForRev(path.rev) : nil
+        return stride(from: 0, to: path.pts.count - 1, by: 2).map { i in
+            let x = Float(path.pts[i]), y = Float(path.pts[i + 1])
+            return view.map { let (px, py) = $0.canvasPoint(x, y); return Pt(px, py) } ?? Pt(x, y)
+        }
+    }
+
+    func pad(_ path: PadPath) { pad(path, points: canvasPoints(path)) }
+
+    func padHistory(redo: Bool) { runHistory(redo) }
+
+    // MARK: Erase (E.1)
+
+    private func padErase(_ path: PadPath, _ points: [Pt]) {
+        switch path.phase {
+        case "begin":
+            if erase != nil { cancelErase() }
+            guard !readOnly(), let drawing else { return }
+            erase = Erase(id: path.id, targets: eraseTargets(drawing))
+            feedErase(points)
+        case "move":
+            guard erase?.id == path.id else { return }
+            feedErase(points)
+        case "end":
+            guard erase?.id == path.id else { return }
+            feedErase(points)
+            finishErase()
+        case "cancel":
+            if erase?.id == path.id { cancelErase() }
+        default: break
+        }
+    }
+
+    private func eraseTargets(_ drawing: Drawing) -> [EraseTarget] {
+        let geometry = drawing.geometry
+        var out: [EraseTarget] = []
+        out.reserveCapacity(drawing.strokes.count)
+        for s in drawing.strokes {
+            guard let id = s.markId, let samples = s.samples, let local = samples.bounds, !drawing.overlay.hidden.contains(id),
+                  !geometry.hidden.contains(s.sheetId) else { continue }
+            let origin = geometry.origin(ofSheet: s.sheetId)
+            let affine = InkAffine.canvas(stroke: s.transform, origin: (Double(s.originX) + Double(origin.x), Double(s.originY) + Double(origin.y)))
+            let reach = InkGeometry.eraserRadius + s.brush.map(InkGeometry.brushWidth)! / 2
+            out.append(EraseTarget(id: id, samples: samples, affine: affine, reach: reach, box: Self.placed(local, affine)))
+        }
+        return out
+    }
+
+    /// The smallest upright rectangle holding `local` after `affine`.
+    static func placed(_ local: InkBounds, _ affine: Affine) -> InkBounds {
+        InkBounds.of(local.corners.map { InkAffine.apply(affine, $0) }) ?? local
+    }
+
+    private func feedErase(_ points: [Pt]) {
+        guard var e = erase, let drawing else { return }
+        var fresh: [String] = []
+        for p in points {
+            let from = e.last ?? p
+            e.last = p
+            let sweep = InkBounds(left: min(from.x, p.x), top: min(from.y, p.y), right: max(from.x, p.x), bottom: max(from.y, p.y))
+            for t in e.targets where !e.hit.contains(t.id) && !fresh.contains(t.id) {
+                let box = t.box.inflated(t.reach)
+                if box.right < sweep.left || box.left > sweep.right || box.bottom < sweep.top || box.top > sweep.bottom { continue }
+                if InkGeometry.hitsSweep(from, p, radius: t.reach, t.samples, t.affine) { fresh.append(t.id) }
+            }
+        }
+        e.hit += fresh
+        erase = e
+        if !fresh.isEmpty {
+            // The stroke leaves the picture as the point arrives; nothing here waits for the core.
+            drawing.setOverlay { $0.hidden.formUnion(fresh) }
+            redraw()
+        }
+    }
+
+    private func finishErase() {
+        guard let e = erase, let note = noteId() else { erase = nil; return }
+        erase = nil
+        guard !e.hit.isEmpty else { return }
+        if e.hit.count > InkGeometry.maxItemsPerGesture { unhide(e.hit); banner(InkEditError.tooMany.localizedDescription); return }
+        // A selected stroke that was erased leaves the selection.
+        if let s = selection, !s.ids.isDisjoint(with: e.hit) { clearSelection() }
+        commitDelete(note: note, ids: Set(e.hit), alreadyHidden: true)
+    }
+
+    private func cancelErase() {
+        guard let e = erase else { return }
+        erase = nil
+        unhide(e.hit)
+    }
+
+    private func unhide(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        drawing?.setOverlay { $0.hidden.subtract(ids) }
+        redraw()
+    }
+
+    // MARK: Select (E.2)
+
+    private func padSelect(_ path: PadPath, _ points: [Pt]) {
+        switch path.phase {
+        case "begin":
+            if padGesture != nil { cancelGesture() }
+            guard !readOnly(), drawing != nil, !busy else { return }
+            padGesture = path.id
+            beginSelect(points.first, rest: points.dropFirst())
+        case "move":
+            guard padGesture == path.id else { return }
+            continueSelect(points)
+        case "end":
+            guard padGesture == path.id else { return }
+            continueSelect(points)
+            padGesture = nil
+            endSelect()
+        case "cancel":
+            if padGesture == path.id { padGesture = nil; cancelGesture() }
+        default: break
+        }
+    }
+
+    private func beginSelect(_ first: Pt?, rest: ArraySlice<Pt>) {
+        guard let first else { return }
+        pastePrompt = nil
+        if selection != nil, boxBegin(first) {
+            continueSelect(Array(rest))
+            return
+        }
+        // Outside any selection: that ends it and starts a lasso.
+        clearSelection()
+        lasso = [first]
+        lassoIsBox = lassoBox()
+        continueSelect(Array(rest))
+        changed()
+    }
+
+    private func continueSelect(_ points: [Pt]) {
+        if drag != nil { if let p = points.last { boxMove(p) }; return }
+        guard !lasso.isEmpty, !points.isEmpty else { return }
+        lasso += points
+        changed()
+    }
+
+    private func endSelect() {
+        if drag != nil { boxEnd(); return }
+        guard !lasso.isEmpty else { return }
+        let path = lasso
+        let wasBox = lassoIsBox
+        lasso = []
+        let polygon: [Pt]
+        if wasBox, let a = path.first, let b = path.last {
+            polygon = [Pt(a.x, a.y), Pt(b.x, a.y), Pt(b.x, b.y), Pt(a.x, b.y)]
+        } else { polygon = path }
+        selectLasso(polygon)
+        changed()
+    }
+
+    private func cancelGesture() {
+        if drag != nil { drag = nil; drawing?.setOverlay { $0.moving = []; $0.affine = InkAffine.identity }; redraw() }
+        lasso = []
+        changed()
+    }
+
+    /// Selects what the lasso `polygon` encloses, or clears: strokes with at least half their points inside, and free text whose centre is.
+    func selectLasso(_ polygon: [Pt]) {
+        guard let drawing, polygon.count >= 3, let note = noteId() else { clearSelection(); return }
+        let geometry = drawing.geometry
+        let around = InkBounds.of(polygon)!
+        var strokes = Set<String>()
+        for s in drawing.strokes {
+            guard let id = s.markId, let samples = s.samples, let local = samples.bounds, !drawing.overlay.hidden.contains(id),
+                  !geometry.hidden.contains(s.sheetId) else { continue }
+            let affine = canvasAffine(s, geometry)
+            guard InkGeometry.intersects(local, affine, around), InkGeometry.lassoSelects(samples, affine, polygon) else { continue }
+            strokes.insert(id)
+        }
+        let rects = freeTexts()
+        var texts = Set<String>()
+        for block in liveFree(drawing) {
+            guard let r = rects[block.id], InkGeometry.pointInPolygon(r.centre.x, r.centre.y, polygon) else { continue }
+            texts.insert(block.id)
+        }
+        if strokes.count + texts.count > InkGeometry.maxItemsPerGesture {
+            banner(InkEditError.tooMany.localizedDescription); clearSelection(); return
+        }
+        select(strokes.union(texts), note: note)
+    }
+
+    private func liveFree(_ drawing: Drawing) -> [TextBlockView] {
+        drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
+    }
+
+    private func canvasAffine(_ s: DrawStroke, _ geometry: NoteGeometry) -> Affine {
+        let o = geometry.origin(ofSheet: s.sheetId)
+        return InkAffine.canvas(stroke: s.transform, origin: (Double(s.originX) + Double(o.x), Double(s.originY) + Double(o.y)))
+    }
+
+    private func select(_ ids: Set<String>, note: String) {
+        guard !ids.isEmpty, let drawing else { clearSelection(); return }
+        let rects = freeTexts()
+        let texts = ids.reduce(into: [String: InkBounds]()) { if let r = rects[$1] { $0[$1] = r } }
+        let strokes = ids.filter { id in drawing.strokes.contains { $0.markId == id } }
+        guard let content = contentBounds(ids, texts: texts, transform: InkAffine.identity) else { clearSelection(); return }
+        selectionNote = note
+        selection = InkSelectionState(ids: ids, strokes: Set(strokes), content: content, texts: texts, ink: inkOf(ids))
+        onSelectionChanged?()
+        changed()
+    }
+
+    /// The upright bounds of the marks (a stroke's brush radius included) after `transform`.
+    private func contentBounds(_ ids: Set<String>, texts: [String: InkBounds], transform: Affine) -> InkBounds? {
+        guard let drawing else { return nil }
+        let geometry = drawing.geometry
+        var boxes: [Pt] = []
+        for s in drawing.strokes {
+            guard let id = s.markId, ids.contains(id), let samples = s.samples else { continue }
+            let affine = InkAffine.compose(transform, canvasAffine(s, geometry))
+            guard let b = InkBounds.of(InkGeometry.strokePoints(samples, affine)) else { continue }
+            let radius = (s.brush.map(InkGeometry.brushWidth) ?? 4) / 2 * Float(hypot(affine.b, affine.d))
+            boxes += b.inflated(radius).corners
+        }
+        for (id, r) in texts where ids.contains(id) {
+            let moved = InkAffine.apply(transform, r.left, r.top)
+            let dx = moved.x - r.left, dy = moved.y - r.top
+            boxes += InkBounds(left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy).corners
+        }
+        return InkBounds.of(boxes)
+    }
+
+    /// The one ink everything selected is written in, or nil when the selection is mixed.
+    private func inkOf(_ ids: Set<String>) -> InkChoice? {
+        guard let drawing else { return nil }
+        var found: InkChoice?
+        var first = true
+        func take(_ ink: InkChoice) -> Bool {
+            if first { found = ink; first = false; return true }
+            return found == ink
+        }
+        for s in drawing.strokes {
+            guard let id = s.markId, ids.contains(id), let brush = s.brush else { continue }
+            if !take(brush.customInk.map(InkChoice.custom) ?? .named(brush.colour)) { return nil }
+        }
+        for b in drawing.textBlocks where ids.contains(b.id) && !b.tombstone { if !take(.named(b.style.colour)) { return nil } }
+        return found
+    }
+
+    func clearSelection() {
+        let had = selection != nil
+        selection = nil
+        selectionNote = nil
+        waiting = []
+        if drag != nil { drag = nil; drawing?.setOverlay { $0.moving = []; $0.affine = InkAffine.identity }; redraw() }
+        if had { onSelectionChanged?() }
+        changed()
+    }
+
+    /// Back to nothing: the note changed.
+    func reset() {
+        erase = nil; padGesture = nil; lasso = []; pastePrompt = nil; busy = false
+        clearSelection()
+    }
+
+    // MARK: The box, for the pad's pen and the mouse (E.2)
+
+    /// The resting box (content padded), in canvas units.
+    func box() -> InkBounds? { selection.map { SelectionBox.around($0.content, pad: Self.pad * unitsPerPoint()) } }
+
+    /// What a point takes hold of (a handle, the inside), or nil.
+    func hit(_ p: Pt) -> BoxHandle? {
+        guard let rect = box() else { return nil }
+        let unit = drag?.unit ?? unitsPerPoint()
+        return SelectionBox.hit(rect, p.x, p.y, reach: Self.reach * unit, rotateOffset: Self.rotateOffset * unit)
+    }
+
+    /// Starts a gesture on a handle or inside the box. False (and nothing started) when the point is not on the box.
+    @discardableResult func boxBegin(_ p: Pt) -> Bool {
+        guard selection != nil, !readOnly(), !busy, let handle = hit(p), let rect = box() else { return false }
+        pastePrompt = nil
+        drag = Drag(handle: handle, rect: rect, start: p, startPoint: p, unit: unitsPerPoint())
+        changed()
+        return true
+    }
+
+    func boxMove(_ p: Pt) {
+        guard var d = drag else { return }
+        if !d.moved && hypot(p.x - d.startPoint.x, p.y - d.startPoint.y) < Self.slop * d.unit { return }
+        let g = SelectionBox.gesture(d.rect, d.handle, start: d.start, now: p)
+        d.moved = true; d.snapped = g.snapped; d.affine = g.affine
+        drag = d
+        if let s = selection {
+            drawing?.setOverlay { $0.moving = s.strokes; $0.affine = g.affine }
+            redraw()
+        }
+        changed()
+    }
+
+    /// Ends the gesture with one atomic command, or nothing if it did not move.
+    func boxEnd() {
+        guard let d = drag else { return }
+        drag = nil
+        guard d.moved, !InkAffine.isIdentity(d.affine), let s = selection, let note = noteId() else {
+            drawing?.setOverlay { $0.moving = []; $0.affine = InkAffine.identity }
+            redraw(); changed(); return
+        }
+        commitTransform(note: note, selection: s, gesture: d.affine)
+    }
+
+    /// The box and what a gesture in progress does to it, for the overlay.
+    func frame() -> InkSelectionFrame? {
+        guard let s = selection, let rest = box() else { return nil }
+        let affine = drag?.affine ?? InkAffine.identity
+        let unit = drag?.unit ?? unitsPerPoint()
+        return InkSelectionFrame(resting: rest, affine: affine, quad: SelectionBox.quad(rest, affine), texts: s.texts.values.map { SelectionBox.quad($0, affine) },
+                                 rotateOffset: Self.rotateOffset * unit, dragging: drag != nil, snapped: drag?.snapped ?? false, ink: s.ink, count: s.ids.count)
+    }
+    var isDragging: Bool { drag != nil }
+    var isBusy: Bool { busy }
+
+    // MARK: Mouse
+
+    /// A click or drag start at a point in canvas units: true when the selection takes it (a handle or the inside).
+    func mouseDown(_ p: Pt) -> Bool { boxBegin(p) }
+    func mouseDragged(_ p: Pt) { boxMove(p) }
+    func mouseUp() { boxEnd() }
+
+    // MARK: Taps
+
+    private func padTap(_ p: Pt) {
+        guard !readOnly() else { return }
+        let overStroke = strokeAt(p) != nil
+        let inside = selection != nil && hit(p) != nil
+        switch PadTap.route(tool: tool(), selection: selection != nil && !inside, pill: pastePrompt != nil, onStroke: overStroke, clipboard: InkClipboard.hasContent) {
+        case .dismiss:
+            clearSelection(); pastePrompt = nil; changed()
+        case .paste:
+            pastePrompt = p; changed()
+        case .type:
+            clearSelection(); pastePrompt = nil
+            typeAt(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)))
+        case .none: break
+        }
+    }
+
+    /// The topmost stroke within the eraser's reach of a canvas point.
+    private func strokeAt(_ p: Pt) -> String? {
+        guard let drawing else { return nil }
+        let geometry = drawing.geometry
+        for s in drawing.strokes.reversed() {
+            guard let id = s.markId, let samples = s.samples, !drawing.overlay.hidden.contains(id), !geometry.hidden.contains(s.sheetId) else { continue }
+            if InkGeometry.hitsStroke(p.x, p.y, radius: 6 * unitsPerPoint(), samples, canvasAffine(s, geometry)) { return id }
+        }
+        return nil
+    }
+
+    func dismissPastePrompt() { if pastePrompt != nil { pastePrompt = nil; changed() } }
+
+    // MARK: The note changed under the selection
+
+    /// Call whenever the shown note or its marks may have changed (a reload, a merge, an undo).
+    func drawingChanged() {
+        if let n = noteId() { if (selectionNote ?? waitingNote).map({ $0 != n }) == true { reset(); return } } else if selection != nil || !waiting.isEmpty { reset(); return }
+        guard let drawing else { return }
+        if busy, !drawing.overlay.isEmpty { return }
+        if busy { busy = false }
+        if !waiting.isEmpty {
+            let live = liveIds(drawing)
+            if waiting.isSubset(of: live), let note = noteId() { let ids = waiting; waiting = []; select(ids, note: note) }
+            return
+        }
+        guard let s = selection, drag == nil else { return }
+        let live = liveIds(drawing)
+        if !s.ids.isSubset(of: live) { clearSelection(); return }
+        // The saved note has caught up with a move: fit the box to what is there now.
+        let rects = freeTexts()
+        let texts = s.texts.reduce(into: [String: InkBounds]()) { $0[$1.key] = rects[$1.key] ?? $1.value }
+        if let content = contentBounds(s.ids, texts: texts, transform: InkAffine.identity), content != s.content || texts != s.texts {
+            selection = InkSelectionState(ids: s.ids, strokes: s.strokes, content: content, texts: texts, ink: inkOf(s.ids))
+            changed()
+        }
+    }
+
+    private func liveIds(_ drawing: Drawing) -> Set<String> {
+        var ids = Set<String>()
+        for s in drawing.strokes { if let id = s.markId, !drawing.overlay.hidden.contains(id) { ids.insert(id) } }
+        for b in drawing.textBlocks where !b.tombstone { ids.insert(b.id) }
+        return ids
+    }
+
+    // MARK: Commands (each one a single command, so one undo step)
+
+    private final class Box<T>: @unchecked Sendable { var value: T; init(_ value: T) { self.value = value } }
+
+    /// Runs `work` on the library's worker against the note's fresh snapshot, submits the one command it makes, then publishes the
+    /// snapshot (text) and, when marks moved or changed, reads the note again (`reload`).
+    private func submit(note: String, reload: Bool, work: @escaping @Sendable (NoteSnapshot) throws -> Command?,
+                        failed: @escaping @MainActor () -> Void = {}, done: @escaping @MainActor () -> Void = {}) {
+        guard let model else { failed(); return }
+        if reload { busy = true }
+        model.editNote(id: note, work: { handle in
+            let snapshot = try handle.snapshot()
+            guard let command = try work(snapshot) else { return }
+            _ = try handle.submit(command: command)
+        }, completion: { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let snapshot):
+                model.publishText(snapshot)
+                if reload { model.reloadInPlace(id: note) { [weak self] _ in self?.busy = false; self?.drawingChanged() } }
+                done()
+            case .failure(let error):
+                self.busy = false
+                failed()
+                self.onError(error)
+            }
+        })
+        if reload { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in MainActor.assumeIsolated { self?.busy = false } } }
+    }
+
+    private func placement(_ drawing: Drawing) -> [String: CGPoint] {
+        var out: [String: CGPoint] = [:]
+        for page in drawing.geometry.pages { out[page.sheetId] = page.rect.origin }
+        return out
+    }
+
+    private func commitTransform(note: String, selection s: InkSelectionState, gesture: Affine) {
+        guard let drawing else { return }
+        let ids = s.ids
+        let place = placement(drawing)
+        let first = CGPoint.zero
+        // What the box will be once saved, so it does not jump while the note is read again.
+        let rects = s.texts
+        if let content = contentBounds(ids, texts: rects, transform: gesture) {
+            let moved = rects.mapValues { r -> InkBounds in
+                let p = InkAffine.apply(gesture, r.left, r.top)
+                return InkBounds(left: p.x, top: p.y, right: p.x + r.width, bottom: p.y + r.height)
+            }
+            selection = InkSelectionState(ids: ids, strokes: s.strokes, content: content, texts: moved, ink: s.ink)
+        }
+        changed()
+        submit(note: note, reload: true, work: { snapshot in
+            let strokes = snapshot.strokes.filter { ids.contains($0.id) && !$0.tombstone }
+            let texts = snapshot.textBlocks.filter { ids.contains($0.id) && !$0.tombstone }
+            guard strokes.count + texts.count == ids.count else { throw InkEditError.stale }
+            var mutations: [MarkMutation] = [], deps = Set<String>()
+            for stroke in strokes {
+                guard let sheet = snapshot.sheets.first(where: { $0.id == stroke.sheetId }) else { throw InkEditError.stale }
+                let p = place[sheet.id] ?? first
+                let local = InkAffine.local(gesture: gesture, origin: (Double(sheet.originX) + Double(p.x), Double(sheet.originY) + Double(p.y)))
+                let next = InkAffine.compose(local, stroke.transform)
+                guard InkAffine.isValid(next) else { throw InkEditError.badTransform }
+                mutations.append(.transformStroke(markId: stroke.id, base: NotebookController.base(stroke.head), transform: next))
+                deps.insert(stroke.head.operationId)
+            }
+            for block in texts {
+                // Free text is drawn upright at its corner: the corner follows the gesture, the words stay as they are.
+                let p = place[block.sheetId] ?? first
+                let x = Double(block.originX) + block.transform.tx + Double(p.x), y = Double(block.originY) + block.transform.ty + Double(p.y)
+                let moved = InkAffine.apply(gesture, Float(x), Float(y))
+                let next = InkAffine.compose(InkAffine.translation(Double(moved.x) - x, Double(moved.y) - y), block.transform)
+                guard InkAffine.isValid(next) else { continue }
+                mutations.append(.transformText(markId: block.id, base: NotebookController.base(block.head), transform: next))
+                deps.insert(block.head.operationId)
+            }
+            guard !mutations.isEmpty else { return nil }
+            return Command(operationId: newId(), dependencies: deps.sorted(), body: .marks(mutations: mutations))
+        }, failed: { [weak self] in
+            self?.drawing?.setOverlay { $0.moving = []; $0.affine = InkAffine.identity }
+            self?.redraw(); self?.drawingChanged()
+        })
+    }
+
+    /// One Style-panel change on everything selected: one command, one undo step.
+    func style(_ change: StyleChange) {
+        guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
+        let ids = s.ids
+        submit(note: note, reload: true, work: { snapshot in
+            var mutations: [MarkMutation] = [], deps = Set<String>()
+            for stroke in snapshot.strokes where ids.contains(stroke.id) && !stroke.tombstone {
+                let brush = StyleRules.brush(stroke.brush, change)
+                if brush == stroke.brush { continue }
+                mutations.append(.restyleStroke(markId: stroke.id, base: NotebookController.base(stroke.head), brush: brush))
+                deps.insert(stroke.head.operationId)
+            }
+            for block in snapshot.textBlocks where ids.contains(block.id) && !block.tombstone {
+                let style = StyleRules.text(block.style, change)
+                if style == block.style { continue }
+                mutations.append(.restyleText(markId: block.id, base: NotebookController.base(block.head), style: style))
+                deps.insert(block.head.operationId)
+            }
+            guard !mutations.isEmpty else { return nil }
+            return Command(operationId: newId(), dependencies: deps.sorted(), body: .marks(mutations: mutations))
+        })
+    }
+
+    /// Delete: as one command; the marks leave the picture at once.
+    func deleteSelection() {
+        guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
+        let ids = s.ids
+        clearSelection()
+        commitDelete(note: note, ids: ids, alreadyHidden: false)
+    }
+
+    private func commitDelete(note: String, ids: Set<String>, alreadyHidden: Bool) {
+        let strokeIds = Set(ids.filter { id in drawing?.strokes.contains { $0.markId == id } == true })
+        if !alreadyHidden && !strokeIds.isEmpty { drawing?.setOverlay { $0.hidden.formUnion(strokeIds) }; redraw() }
+        submit(note: note, reload: false, work: { snapshot in
+            var mutations: [MarkMutation] = [], deps = Set<String>()
+            for stroke in snapshot.strokes where ids.contains(stroke.id) && !stroke.tombstone {
+                mutations.append(.deleteStroke(markId: stroke.id, base: NotebookController.base(stroke.head)))
+                deps.insert(stroke.head.operationId)
+            }
+            for block in snapshot.textBlocks where ids.contains(block.id) && !block.tombstone {
+                mutations.append(.deleteText(markId: block.id, base: NotebookController.base(block.head)))
+                deps.insert(block.head.operationId)
+            }
+            guard !mutations.isEmpty else { return nil }
+            return Command(operationId: newId(), dependencies: deps.sorted(), body: .marks(mutations: mutations))
+        }, failed: { [weak self] in
+            self?.drawing?.setOverlay { $0.hidden.subtract(strokeIds) }
+            self?.redraw()
+        })
+    }
+
+    // MARK: Clipboard (E.2)
+
+    /// The selection's marks as a clip: samples, brush, transform and text, in canvas units. Reads the samples on the worker.
+    private func makeClip(_ s: InkSelectionState, note: String, done: @escaping @MainActor (Clip?) -> Void) {
+        guard let model, let drawing else { done(nil); return }
+        let ids = s.ids, texts = s.texts, place = placement(drawing)
+        model.readNote(id: note, work: { handle -> Clip in
+            let snapshot = try handle.snapshot()
+            return try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, textRects: texts,
+                                              samples: { try decodeSamples(blob: handle.getSamples(markId: $0)) })
+        }, completion: { [weak self] result in
+            switch result {
+            case .success(let clip): done(clip.isEmpty ? nil : clip)
+            case .failure(let error): self?.onError(error); done(nil)
+            }
+        })
+    }
+
+    func copySelection() {
+        guard let s = selection, let note = noteId() else { return }
+        makeClip(s, note: note) { clip in if let clip { InkClipboard.clip = clip } }
+    }
+
+    func cutSelection() {
+        guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
+        makeClip(s, note: note) { [weak self] clip in
+            guard let self, let clip else { return }
+            InkClipboard.clip = clip
+            self.deleteSelection()
+        }
+    }
+
+    /// A copy 24 units right and down, which becomes the selection.
+    func duplicateSelection() {
+        guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
+        makeClip(s, note: note) { [weak self] clip in
+            guard let self, let clip else { return }
+            self.add(clip, shift: Pt(Self.duplicateShift, Self.duplicateShift), sheet: nil, note: note)
+        }
+    }
+
+    /// Pastes the clipboard centred at `at` (canvas units), or at the middle of the view; kept on the page that was tapped when it fits.
+    func paste(at point: Pt? = nil) {
+        guard !readOnly(), !busy, let note = noteId(), let clip = InkClipboard.clip, !clip.isEmpty, let bounds = clip.bounds, let drawing else { return }
+        let rect = visibleRect()
+        let at = point ?? Pt(Float(rect.midX), Float(rect.midY))
+        var dx = at.x - (bounds.left + bounds.right) / 2, dy = at.y - (bounds.top + bounds.bottom) / 2
+        var sheet: String?
+        let geometry = drawing.geometry
+        if geometry.drawsPaper, let page = geometry.page(at: CGPoint(x: CGFloat(at.x), y: CGFloat(at.y))) ?? geometry.pages.first {
+            sheet = page.sheetId
+            let clamp = InkBounds(page.rect)
+            if bounds.width <= clamp.width { dx = min(max(dx, clamp.left - bounds.left), clamp.right - bounds.right) }
+            if bounds.height <= clamp.height { dy = min(max(dy, clamp.top - bounds.top), clamp.bottom - bounds.bottom) }
+        }
+        pastePrompt = nil
+        add(clip, shift: Pt(dx, dy), sheet: sheet, note: note)
+    }
+
+    private func add(_ clip: Clip, shift: Pt, sheet: String?, note: String) {
+        guard let drawing else { return }
+        if clip.items.count > InkGeometry.maxItemsPerGesture { banner(InkEditError.tooMany.localizedDescription); return }
+        let ids = clip.items.map { _ in newId() }
+        let place = placement(drawing)
+        let skipped = Box(0)
+        waiting = Set(ids); waitingNote = note
+        submit(note: note, reload: true, work: { snapshot in
+            let plan = try SelectionCommands.add(note: snapshot, clip: clip, shift: shift, sheetOf: { item in
+                sheet ?? (snapshot.sheets.contains { $0.id == item.sheetId } ? item.sheetId : snapshot.sheets.first?.id)
+            }, placement: { place[$0] ?? .zero }, ids: ids, operation: { newId() }, encode: { try encodeSamples(channels: $0) })
+            skipped.value = plan.skipped
+            return plan.commands.first
+        }, failed: { [weak self] in self?.waiting = [] }, done: { [weak self] in
+            if skipped.value > 0 { self?.banner(skipped.value == 1 ? "One item could not be placed here and was left out." : "\(skipped.value) items could not be placed here and were left out.") }
+        })
+        clearSelectionKeepingWaiting()
+    }
+
+    private func clearSelectionKeepingWaiting() {
+        let keep = waiting, noteKept = waitingNote
+        clearSelection()
+        waiting = keep; waitingNote = noteKept
+    }
+
+    // MARK: Keys and clicks that end a selection
+
+    private func updateMonitors() {
+        if selection != nil {
+            guard keyMonitor == nil else { return }
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let used = MainActor.assumeIsolated { self?.key(event) == true }
+                return used ? nil : event
+            }
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    // A click anywhere else ends the selection and goes on to whatever it was aimed at.
+                    if let self, self.selection != nil, !self.ownsWindowPoint(event) { self.clearSelection() }
+                }
+                return event
+            }
+        } else {
+            if let m = keyMonitor { NSEvent.removeMonitor(m) }
+            if let m = mouseMonitor { NSEvent.removeMonitor(m) }
+            keyMonitor = nil; mouseMonitor = nil
+        }
+    }
+
+    /// Escape and Delete while a box is up, unless text is being edited.
+    private func key(_ event: NSEvent) -> Bool {
+        guard selection != nil, let window = event.window, window.isKeyWindow else { return false }
+        let typing = (window.firstResponder as? NSTextView)?.isEditable == true
+        switch event.keyCode {
+        case 53: clearSelection(); return true
+        case 51, 117 where !typing: deleteSelection(); return true
+        default: break
+        }
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let chars = event.charactersIgnoringModifiers else { return false }
+        switch chars {
+        case "c": copySelection(); return true
+        case "x": cutSelection(); return true
+        case "d" where !typing: duplicateSelection(); return true
+        default: return false
+        }
+    }
+
+    /// ⌘V on ink: the first responder is not text being edited, or a selection is up.
+    func pasteFromKeyboard(responder: NSResponder?) -> Bool {
+        guard InkClipboard.hasContent, !readOnly() else { return false }
+        if (responder as? NSTextView)?.isEditable == true && selection == nil { return false }
+        paste()
+        return true
+    }
+
+}
+
+extension SelectionCommands {
+    /// The selection as a clip (copy, cut, duplicate): each stroke's samples as stored with its brush and its transform to canvas
+    /// space, each free text block with its words, style, corner and the box it fills. `samples` reads a stroke's saved samples.
+    static func clip(snapshot: NoteSnapshot, ids: Set<String>, placement: (String) -> CGPoint, textRects: [String: InkBounds],
+                     samples: (String) throws -> SampleChannels) throws -> Clip {
+        var items: [ClipItem] = []
+        for stroke in snapshot.strokes where ids.contains(stroke.id) && !stroke.tombstone {
+            guard let sheet = snapshot.sheets.first(where: { $0.id == stroke.sheetId }) else { continue }
+            let p = placement(sheet.id)
+            let canvas = InkAffine.canvas(stroke: stroke.transform, origin: (Double(sheet.originX) + Double(p.x), Double(sheet.originY) + Double(p.y)))
+            let channels = try samples(stroke.id)
+            guard let b = InkBounds.of(InkGeometry.strokePoints(InkSamples(channels), canvas)) else { continue }
+            let radius = InkGeometry.brushWidth(stroke.brush) / 2 * Float(hypot(canvas.b, canvas.d))
+            items.append(.stroke(ClipStroke(sheetId: stroke.sheetId, samples: channels, brush: stroke.brush, canvas: canvas, bounds: b.inflated(radius))))
+        }
+        for block in snapshot.textBlocks where ids.contains(block.id) && !block.tombstone && block.role == .free {
+            guard let rect = textRects[block.id] else { continue }
+            let p = placement(block.sheetId)
+            items.append(.text(ClipText(sheetId: block.sheetId, text: block.text, width: block.width, style: block.style,
+                                        x: block.originX + Float(block.transform.tx) + Float(p.x), y: block.originY + Float(block.transform.ty) + Float(p.y), bounds: rect)))
+        }
+        return Clip(items: items)
+    }
+}

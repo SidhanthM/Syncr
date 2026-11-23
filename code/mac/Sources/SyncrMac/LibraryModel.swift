@@ -15,6 +15,22 @@ struct DrawStroke: Sendable {
     var head: String? = nil
     /// The sheet (page) it is drawn on; the renderer places it by that page's rectangle.
     var sheetId: String = ""
+    /// What the eraser and the lasso test against, held with the mesh so a pen never waits on the core: the saved samples, the stroke's
+    /// own transform and its brush (tablet-tools E).
+    var samples: InkSamples? = nil
+    var transform: Affine = InkAffine.identity
+    var brush: Brush? = nil
+}
+
+/// What the note view shows differently from what is stored, while an edit is in flight: strokes hidden (erased, or deleted and not yet
+/// reloaded) and strokes drawn through a canvas-space transform (a move, scale or turn being dragged or just committed). A reload replaces
+/// the whole `Drawing`, and this with it. `revision` rises on every change so the renderer's dry cache knows.
+struct InkOverlay: Equatable {
+    var hidden: Set<String> = []
+    var moving: Set<String> = []
+    var affine: Affine = InkAffine.identity
+    var revision = 0
+    var isEmpty: Bool { hidden.isEmpty && moving.isEmpty }
 }
 
 /// Mutated only on the main thread; stable ID allows progressive GPU uploads.
@@ -53,6 +69,14 @@ final class Drawing {
     }
     var pageViews: [PageView] { pages }
     var textBlocks: [TextBlockView] = []
+    private(set) var overlay = InkOverlay()
+    func setOverlay(_ change: (inout InkOverlay) -> Void) {
+        var next = overlay
+        change(&next)
+        guard next != overlay else { return }
+        next.revision = overlay.revision + 1
+        overlay = next
+    }
     init(title: String, strokes: [DrawStroke], lowestInk: Float) {
         self.title = title; self.strokes = strokes; self.lowestInk = lowestInk
     }
@@ -515,12 +539,13 @@ private final class LoadToken: @unchecked Sendable {
 
     nonisolated private static func stroke(_ mark: StrokeView, note: Note, sheets: [String: SheetView]) throws -> DrawStroke {
         guard let sheet = sheets[mark.sheetId] else { throw ViewerError.invalidSource }
-        let mesh = try tessellateStroke(samples: note.getSamples(markId: mark.id),
-            style: defaultStrokeStyle(brush: mark.brush), transform: mark.transform)
+        let blob = try note.getSamples(markId: mark.id)
+        let mesh = try tessellateStroke(samples: blob, style: defaultStrokeStyle(brush: mark.brush), transform: mark.transform)
         guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
         return DrawStroke(mesh: mesh, originX: sheet.originX, originY: sheet.originY,
                           colour: mark.brush.colour, highlighter: mesh.discardSelfOverlap, custom: mark.brush.customInk,
-                          markId: mark.id, head: mark.head.operationId, sheetId: mark.sheetId)
+                          markId: mark.id, head: mark.head.operationId, sheetId: mark.sheetId,
+                          samples: (try? decodeSamples(blob: blob)).map(InkSamples.init), transform: mark.transform, brush: mark.brush)
     }
 
     /// Synchronous path for disposable fixture checks only; the GUI uses openAsync.
@@ -688,6 +713,19 @@ private final class LoadToken: @unchecked Sendable {
         }
     }
 
+    /// Reads a note on the worker with `work` (a snapshot and its samples, say), changing nothing. Works on any note, read-only ones too.
+    func readNote<T: Sendable>(id: String, work: @escaping @Sendable (Note) throws -> T, completion: @escaping @MainActor (Result<T, Error>) -> Void) {
+        guard let library else { completion(.failure(ViewerError.unavailable)); return }
+        worker.async {
+            let result = Result { () -> T in
+                let note = try library.openNote(noteId: id)
+                defer { try? note.closeNote() }
+                return try work(note)
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
+        }
+    }
+
     func readSnapshot(id: String, completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
         guard let library else { completion(.failure(ViewerError.unavailable)); return }
         worker.async {
@@ -760,7 +798,8 @@ private final class LoadToken: @unchecked Sendable {
             style: defaultStrokeStyle(brush: commit.brush), transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
         guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
         return DrawStroke(mesh: mesh, originX: sheet.originX, originY: sheet.originY,
-                          colour: commit.brush.colour, highlighter: mesh.discardSelfOverlap, custom: commit.brush.customInk, sheetId: sheet.id)
+                          colour: commit.brush.colour, highlighter: mesh.discardSelfOverlap, custom: commit.brush.customInk,
+                          markId: commit.strokeId, sheetId: sheet.id, samples: InkSamples(channels), brush: commit.brush)
     }
 
     /// Adds a freshly written stroke to the shown note (main thread, same block as removing its preview).
