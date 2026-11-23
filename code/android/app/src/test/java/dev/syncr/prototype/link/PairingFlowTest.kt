@@ -23,10 +23,10 @@ class PairingFlowTest {
     private val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
     private lateinit var client: LinkClient
 
-    private fun start() {
+    private fun start(resolve: (Pairing) -> Endpoint = { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }) {
         val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, FakeOut(), PenFeed(), { logs += it },
             ids = IdPool({ "s" }))
-        client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
+        client = LinkClient(config, resolve, object : ClientListener {
             override fun onStatus(status: SessionStatus) { statuses += status }
             override fun onTarget(target: StreamTarget) {}
         })
@@ -73,7 +73,10 @@ class PairingFlowTest {
     }
 
     @Test fun aCodeForAnotherMacDoesNotSendTheStoredToken() {
-        start()
+        // The old Mac lives at its own (closed) address: if the link thread reads the stored pairing before the scanned code
+        // arrives it tries the old Mac there, which is right, and the fake Mac below still sees only the scanned connection.
+        val oldMacPort = java.net.ServerSocket(0).use { it.localPort }
+        start { p -> Endpoint("127.0.0.1", if (p.macId == mac.endpoint.macId) mac.port else oldMacPort, p.macName, p.macId) }
         // Paired with another Mac before the code is scanned (set after start, so the client has not tried that Mac itself).
         store.current = Pairing("ffffffffffffffffffffffffffffffff", "Old Mac", "ab".repeat(32))
         client.connect(scanned().endpoint)

@@ -194,14 +194,17 @@ class PenTapTest {
         assertEquals(listOf(.3f, .5f, .7f), whole.pressure)
     }
 
-    @Test fun aStreamStrokeThatLostABatchIsCancelledNeverCommittedShort() {
+    // Deepen-link S.2.2: a stroke that overflows the ring is no longer cancelled; the overflow is spilled and the whole stroke
+    // is committed, every sample in the order drawn. Its live preview may have a gap (the Mac drops it), never the commit.
+    @Test fun aStreamStrokeThatOverflowedTheRingIsCommittedWhole() {
         val pen = pen(writable)
         pen.down(1f, 1f, .5f, 0f, 0f, 1, false, false); pen.flush()
         repeat(PenFeed.CAPACITY + 5) { pen.move(it.toFloat(), 0f, .5f, 0f, 0f, 2L + it); pen.flush() }
         pen.up()
         pump.pump()
-        assertTrue(out.commits.isEmpty())
-        assertEquals(PreviewBody.Cancel, out.frames.last().body)
+        val whole = decodeSamples(out.commits.single().samples)
+        assertEquals(listOf(1f) + (0 until PenFeed.CAPACITY + 5).map { it.toFloat() }, whole.x)
+        assertEquals((0..PenFeed.CAPACITY + 5).map { it.toUInt() }, whole.elapsedMs)
     }
 
     @Test fun aRefusedCommitIsRetriedNeverDropped() {
