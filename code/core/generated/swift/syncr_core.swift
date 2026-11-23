@@ -1611,6 +1611,323 @@ public func FfiConverterTypeInkStroke_lower(_ value: InkStroke) -> UInt64 {
 
 
 
+public protocol LinkWatchProtocol: AnyObject, Sendable {
+    
+    /**
+     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
+     */
+    func bytesArrived(nowMs: UInt64) 
+    
+    func clockBestRttMs()  -> Double?
+    
+    func clockLatestRttMs()  -> Double?
+    
+    /**
+     * Offset of the peer's clock from this one (peer minus this), from the sample with the lowest round trip.
+     */
+    func clockOffsetMs()  -> Double?
+    
+    /**
+     * The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
+     * What follows (a code to type) is not the watch's business until `welcome`.
+     */
+    func helloDone() 
+    
+    /**
+     * The phone sent `hello`: from here it must be answered.
+     */
+    func helloSent(nowMs: UInt64) 
+    
+    /**
+     * A phone-clock time on this side's clock (ms).
+     */
+    func localMsFromPeerMs(ms: Double)  -> Double?
+    
+    /**
+     * The network changed under a live connection: ping at the next pass, and close if no byte follows within the probe time.
+     */
+    func networkChanged(nowMs: UInt64) 
+    
+    /**
+     * One watchdog pass.
+     */
+    func pass(input: WatchPass)  -> WatchAction
+    
+    /**
+     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
+     * into the clock window (32 samples; the lowest round trip gives the offset).
+     */
+    func pong(id: UInt64, remoteNowMs: UInt64, nowMs: UInt64)  -> UInt64?
+    
+    /**
+     * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
+     */
+    func welcome(nowMs: UInt64)  -> WatchAction
+    
+}
+open class LinkWatch: LinkWatchProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_linkwatch(self.handle, $0) }
+    }
+    /**
+     * A watch with the standard timings, for a connection that starts at `now_ms`.
+     */
+public convenience init(role: LinkRole, nowMs: UInt64) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_linkwatch_new(
+        FfiConverterTypeLinkRole_lower(role),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_linkwatch(handle, $0) }
+    }
+
+    
+    /**
+     * The same with other timings (tests shorten them).
+     */
+public static func withTimings(role: LinkRole, timings: LinkTimings, nowMs: UInt64) -> LinkWatch  {
+    return try!  FfiConverterTypeLinkWatch_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_linkwatch_with_timings(
+        FfiConverterTypeLinkRole_lower(role),
+        FfiConverterTypeLinkTimings_lower(timings),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+    /**
+     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
+     */
+open func bytesArrived(nowMs: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+open func clockBestRttMs() -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_clock_best_rtt_ms(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func clockLatestRttMs() -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_clock_latest_rtt_ms(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Offset of the peer's clock from this one (peer minus this), from the sample with the lowest round trip.
+     */
+open func clockOffsetMs() -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_clock_offset_ms(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
+     * What follows (a code to type) is not the watch's business until `welcome`.
+     */
+open func helloDone()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_hello_done(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The phone sent `hello`: from here it must be answered.
+     */
+open func helloSent(nowMs: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_hello_sent(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A phone-clock time on this side's clock (ms).
+     */
+open func localMsFromPeerMs(ms: Double) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(ms),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The network changed under a live connection: ping at the next pass, and close if no byte follows within the probe time.
+     */
+open func networkChanged(nowMs: UInt64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_network_changed(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * One watchdog pass.
+     */
+open func pass(input: WatchPass) -> WatchAction  {
+    return try!  FfiConverterTypeWatchAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_pass(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeWatchPass_lower(input),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
+     * into the clock window (32 samples; the lowest round trip gives the offset).
+     */
+open func pong(id: UInt64, remoteNowMs: UInt64, nowMs: UInt64) -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_pong(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),
+        FfiConverterUInt64.lower(remoteNowMs),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
+     */
+open func welcome(nowMs: UInt64) -> WatchAction  {
+    return try!  FfiConverterTypeWatchAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_welcome(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkWatch: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = LinkWatch
+
+    public static func lift(_ handle: UInt64) throws -> LinkWatch {
+        return LinkWatch(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: LinkWatch) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkWatch {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LinkWatch, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkWatch_lift(_ handle: UInt64) throws -> LinkWatch {
+    return try FfiConverterTypeLinkWatch.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkWatch_lower(_ value: LinkWatch) -> UInt64 {
+    return FfiConverterTypeLinkWatch.lower(value)
+}
+
+
+
+
+
+
 public protocol NoteProtocol: AnyObject, Sendable {
     
     /**
@@ -4608,6 +4925,217 @@ public func FfiConverterTypeKeptStroke_lift(_ buf: RustBuffer) throws -> KeptStr
 #endif
 public func FfiConverterTypeKeptStroke_lower(_ value: KeptStroke) -> RustBuffer {
     return FfiConverterTypeKeptStroke.lower(value)
+}
+
+
+/**
+ * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
+ */
+public struct LinkTimings: Equatable, Hashable {
+    /**
+     * A connection silent this long is dead when nothing is open on it (idle) or a pad, the pointer, the pen or a transfer is (active).
+     */
+    public var deadIdleMs: UInt64
+    public var deadActiveMs: UInt64
+    /**
+     * Ping cadence, idle and active.
+     */
+    public var pingIdleMs: UInt64
+    public var pingActiveMs: UInt64
+    /**
+     * The watchdog pass runs this often on both sides.
+     */
+    public var watchPassMs: UInt64
+    /**
+     * A pass that finds the watchdog itself was not run for longer than this learns nothing about the peer.
+     */
+    public var stallGraceMs: UInt64
+    /**
+     * The longest this side's own slow disk (the reader held) is kept from counting against the peer.
+     */
+    public var diskForgiveMs: UInt64
+    /**
+     * The phone's `hello` goes unanswered this long, or the Mac gets no `hello` this long.
+     */
+    public var helloUnansweredMs: UInt64
+    public var helloNotReceivedMs: UInt64
+    /**
+     * After a network change the peer gets this long to answer a ping.
+     */
+    public var probeMs: UInt64
+    /**
+     * No answer after the last chunk of a transfer.
+     */
+    public var answerTimeoutMs: UInt64
+    /**
+     * At most `bounce_limit` transfers of one note and operation set per `bounce_window_ms`.
+     */
+    public var bounceLimit: UInt32
+    public var bounceWindowMs: UInt64
+    /**
+     * Bytes of an incoming note the disk may be behind before the reader stops.
+     */
+    public var receiveBacklogBytes: UInt64
+    /**
+     * File bytes received within this long make the link active.
+     */
+    public var fileActiveMs: UInt64
+    /**
+     * The phone holds bulk this long after pen or pointer activity, and this long inside an open stroke; a transfer of at most
+     * `phone_small_transfer_bytes` (one chunk) goes anyway.
+     */
+    public var phoneHoldMs: UInt64
+    public var phoneOpenStrokeHoldMs: UInt64
+    public var phoneSmallTransferBytes: UInt32
+    /**
+     * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
+     * holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
+     */
+    public var macHoldMs: UInt64
+    public var macSmallTransferBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A connection silent this long is dead when nothing is open on it (idle) or a pad, the pointer, the pen or a transfer is (active).
+         */deadIdleMs: UInt64, deadActiveMs: UInt64, 
+        /**
+         * Ping cadence, idle and active.
+         */pingIdleMs: UInt64, pingActiveMs: UInt64, 
+        /**
+         * The watchdog pass runs this often on both sides.
+         */watchPassMs: UInt64, 
+        /**
+         * A pass that finds the watchdog itself was not run for longer than this learns nothing about the peer.
+         */stallGraceMs: UInt64, 
+        /**
+         * The longest this side's own slow disk (the reader held) is kept from counting against the peer.
+         */diskForgiveMs: UInt64, 
+        /**
+         * The phone's `hello` goes unanswered this long, or the Mac gets no `hello` this long.
+         */helloUnansweredMs: UInt64, helloNotReceivedMs: UInt64, 
+        /**
+         * After a network change the peer gets this long to answer a ping.
+         */probeMs: UInt64, 
+        /**
+         * No answer after the last chunk of a transfer.
+         */answerTimeoutMs: UInt64, 
+        /**
+         * At most `bounce_limit` transfers of one note and operation set per `bounce_window_ms`.
+         */bounceLimit: UInt32, bounceWindowMs: UInt64, 
+        /**
+         * Bytes of an incoming note the disk may be behind before the reader stops.
+         */receiveBacklogBytes: UInt64, 
+        /**
+         * File bytes received within this long make the link active.
+         */fileActiveMs: UInt64, 
+        /**
+         * The phone holds bulk this long after pen or pointer activity, and this long inside an open stroke; a transfer of at most
+         * `phone_small_transfer_bytes` (one chunk) goes anyway.
+         */phoneHoldMs: UInt64, phoneOpenStrokeHoldMs: UInt64, phoneSmallTransferBytes: UInt32, 
+        /**
+         * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
+         * holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
+         */macHoldMs: UInt64, macSmallTransferBytes: UInt64) {
+        self.deadIdleMs = deadIdleMs
+        self.deadActiveMs = deadActiveMs
+        self.pingIdleMs = pingIdleMs
+        self.pingActiveMs = pingActiveMs
+        self.watchPassMs = watchPassMs
+        self.stallGraceMs = stallGraceMs
+        self.diskForgiveMs = diskForgiveMs
+        self.helloUnansweredMs = helloUnansweredMs
+        self.helloNotReceivedMs = helloNotReceivedMs
+        self.probeMs = probeMs
+        self.answerTimeoutMs = answerTimeoutMs
+        self.bounceLimit = bounceLimit
+        self.bounceWindowMs = bounceWindowMs
+        self.receiveBacklogBytes = receiveBacklogBytes
+        self.fileActiveMs = fileActiveMs
+        self.phoneHoldMs = phoneHoldMs
+        self.phoneOpenStrokeHoldMs = phoneOpenStrokeHoldMs
+        self.phoneSmallTransferBytes = phoneSmallTransferBytes
+        self.macHoldMs = macHoldMs
+        self.macSmallTransferBytes = macSmallTransferBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LinkTimings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkTimings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkTimings {
+        return
+            try LinkTimings(
+                deadIdleMs: FfiConverterUInt64.read(from: &buf), 
+                deadActiveMs: FfiConverterUInt64.read(from: &buf), 
+                pingIdleMs: FfiConverterUInt64.read(from: &buf), 
+                pingActiveMs: FfiConverterUInt64.read(from: &buf), 
+                watchPassMs: FfiConverterUInt64.read(from: &buf), 
+                stallGraceMs: FfiConverterUInt64.read(from: &buf), 
+                diskForgiveMs: FfiConverterUInt64.read(from: &buf), 
+                helloUnansweredMs: FfiConverterUInt64.read(from: &buf), 
+                helloNotReceivedMs: FfiConverterUInt64.read(from: &buf), 
+                probeMs: FfiConverterUInt64.read(from: &buf), 
+                answerTimeoutMs: FfiConverterUInt64.read(from: &buf), 
+                bounceLimit: FfiConverterUInt32.read(from: &buf), 
+                bounceWindowMs: FfiConverterUInt64.read(from: &buf), 
+                receiveBacklogBytes: FfiConverterUInt64.read(from: &buf), 
+                fileActiveMs: FfiConverterUInt64.read(from: &buf), 
+                phoneHoldMs: FfiConverterUInt64.read(from: &buf), 
+                phoneOpenStrokeHoldMs: FfiConverterUInt64.read(from: &buf), 
+                phoneSmallTransferBytes: FfiConverterUInt32.read(from: &buf), 
+                macHoldMs: FfiConverterUInt64.read(from: &buf), 
+                macSmallTransferBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LinkTimings, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.deadIdleMs, into: &buf)
+        FfiConverterUInt64.write(value.deadActiveMs, into: &buf)
+        FfiConverterUInt64.write(value.pingIdleMs, into: &buf)
+        FfiConverterUInt64.write(value.pingActiveMs, into: &buf)
+        FfiConverterUInt64.write(value.watchPassMs, into: &buf)
+        FfiConverterUInt64.write(value.stallGraceMs, into: &buf)
+        FfiConverterUInt64.write(value.diskForgiveMs, into: &buf)
+        FfiConverterUInt64.write(value.helloUnansweredMs, into: &buf)
+        FfiConverterUInt64.write(value.helloNotReceivedMs, into: &buf)
+        FfiConverterUInt64.write(value.probeMs, into: &buf)
+        FfiConverterUInt64.write(value.answerTimeoutMs, into: &buf)
+        FfiConverterUInt32.write(value.bounceLimit, into: &buf)
+        FfiConverterUInt64.write(value.bounceWindowMs, into: &buf)
+        FfiConverterUInt64.write(value.receiveBacklogBytes, into: &buf)
+        FfiConverterUInt64.write(value.fileActiveMs, into: &buf)
+        FfiConverterUInt64.write(value.phoneHoldMs, into: &buf)
+        FfiConverterUInt64.write(value.phoneOpenStrokeHoldMs, into: &buf)
+        FfiConverterUInt32.write(value.phoneSmallTransferBytes, into: &buf)
+        FfiConverterUInt64.write(value.macHoldMs, into: &buf)
+        FfiConverterUInt64.write(value.macSmallTransferBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkTimings_lift(_ buf: RustBuffer) throws -> LinkTimings {
+    return try FfiConverterTypeLinkTimings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkTimings_lower(_ value: LinkTimings) -> RustBuffer {
+    return FfiConverterTypeLinkTimings.lower(value)
 }
 
 
@@ -7927,6 +8455,111 @@ public func FfiConverterTypeTextStyle_lower(_ value: TextStyle) -> RustBuffer {
 }
 
 
+/**
+ * What the platform knows at a watchdog pass.
+ */
+public struct WatchPass: Equatable, Hashable {
+    public var nowMs: UInt64
+    /**
+     * When the newest byte arrived (0: none yet). The platform keeps this on its reader; a byte is life, even half a message.
+     */
+    public var lastInboundMs: UInt64
+    /**
+     * When the newest file chunk arrived (0: none).
+     */
+    public var lastFileInboundMs: UInt64
+    public var padOpen: Bool
+    public var pointerOpen: Bool
+    public var penActive: Bool
+    /**
+     * A note is in flight in either direction (sending, awaiting its answer, or receiving).
+     */
+    public var transfer: Bool
+    /**
+     * The reader is held now because this side's own disk is behind.
+     */
+    public var diskHeld: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nowMs: UInt64, 
+        /**
+         * When the newest byte arrived (0: none yet). The platform keeps this on its reader; a byte is life, even half a message.
+         */lastInboundMs: UInt64, 
+        /**
+         * When the newest file chunk arrived (0: none).
+         */lastFileInboundMs: UInt64, padOpen: Bool, pointerOpen: Bool, penActive: Bool, 
+        /**
+         * A note is in flight in either direction (sending, awaiting its answer, or receiving).
+         */transfer: Bool, 
+        /**
+         * The reader is held now because this side's own disk is behind.
+         */diskHeld: Bool) {
+        self.nowMs = nowMs
+        self.lastInboundMs = lastInboundMs
+        self.lastFileInboundMs = lastFileInboundMs
+        self.padOpen = padOpen
+        self.pointerOpen = pointerOpen
+        self.penActive = penActive
+        self.transfer = transfer
+        self.diskHeld = diskHeld
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WatchPass: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWatchPass: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WatchPass {
+        return
+            try WatchPass(
+                nowMs: FfiConverterUInt64.read(from: &buf), 
+                lastInboundMs: FfiConverterUInt64.read(from: &buf), 
+                lastFileInboundMs: FfiConverterUInt64.read(from: &buf), 
+                padOpen: FfiConverterBool.read(from: &buf), 
+                pointerOpen: FfiConverterBool.read(from: &buf), 
+                penActive: FfiConverterBool.read(from: &buf), 
+                transfer: FfiConverterBool.read(from: &buf), 
+                diskHeld: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WatchPass, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.nowMs, into: &buf)
+        FfiConverterUInt64.write(value.lastInboundMs, into: &buf)
+        FfiConverterUInt64.write(value.lastFileInboundMs, into: &buf)
+        FfiConverterBool.write(value.padOpen, into: &buf)
+        FfiConverterBool.write(value.pointerOpen, into: &buf)
+        FfiConverterBool.write(value.penActive, into: &buf)
+        FfiConverterBool.write(value.transfer, into: &buf)
+        FfiConverterBool.write(value.diskHeld, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWatchPass_lift(_ buf: RustBuffer) throws -> WatchPass {
+    return try FfiConverterTypeWatchPass.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWatchPass_lower(_ value: WatchPass) -> RustBuffer {
+    return FfiConverterTypeWatchPass.lower(value)
+}
+
+
 public struct Waypoint: Equatable, Hashable {
     /**
      * At most 48 characters; unique case-insensitively.
@@ -10896,6 +11529,72 @@ public func FfiConverterTypeLinkMessage_lower(_ value: LinkMessage) -> RustBuffe
 
 
 
+
+public enum LinkRole: Equatable, Hashable {
+    
+    case phone
+    case mac
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension LinkRole: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkRole: FfiConverterRustBuffer {
+    typealias SwiftType = LinkRole
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkRole {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .phone
+        
+        case 2: return .mac
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LinkRole, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .phone:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .mac:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkRole_lift(_ buf: RustBuffer) throws -> LinkRole {
+    return try FfiConverterTypeLinkRole.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkRole_lower(_ value: LinkRole) -> RustBuffer {
+    return FfiConverterTypeLinkRole.lower(value)
+}
+
+
+
 /**
  * What an annotation hangs from. Text offsets are in the same unit as [`MarginLine`]
  * offsets; the core never interprets the unit (the platforms pass UTF-16 offsets).
@@ -12628,6 +13327,177 @@ public func FfiConverterTypeTextRole_lift(_ buf: RustBuffer) throws -> TextRole 
 #endif
 public func FfiConverterTypeTextRole_lower(_ value: TextRole) -> RustBuffer {
     return FfiConverterTypeTextRole.lower(value)
+}
+
+
+
+
+public enum WatchAction: Equatable, Hashable {
+    
+    case nothing
+    case sendPing(id: UInt64
+    )
+    case close(reason: WatchClose
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension WatchAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWatchAction: FfiConverterRustBuffer {
+    typealias SwiftType = WatchAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WatchAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .nothing
+        
+        case 2: return .sendPing(id: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 3: return .close(reason: try FfiConverterTypeWatchClose.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: WatchAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .nothing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .sendPing(id):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(id, into: &buf)
+            
+        
+        case let .close(reason):
+            writeInt(&buf, Int32(3))
+            FfiConverterTypeWatchClose.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWatchAction_lift(_ buf: RustBuffer) throws -> WatchAction {
+    return try FfiConverterTypeWatchAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWatchAction_lower(_ value: WatchAction) -> RustBuffer {
+    return FfiConverterTypeWatchAction.lower(value)
+}
+
+
+
+
+public enum WatchClose: Equatable, Hashable {
+    
+    /**
+     * Welcomed and silent for longer than the limit.
+     */
+    case silent
+    /**
+     * The phone's hello got no answer.
+     */
+    case helloUnanswered
+    /**
+     * The Mac got no hello.
+     */
+    case helloMissing
+    /**
+     * A network change was followed by no byte within the probe time.
+     */
+    case unproven
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension WatchClose: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWatchClose: FfiConverterRustBuffer {
+    typealias SwiftType = WatchClose
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WatchClose {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .silent
+        
+        case 2: return .helloUnanswered
+        
+        case 3: return .helloMissing
+        
+        case 4: return .unproven
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: WatchClose, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .silent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .helloUnanswered:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .helloMissing:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unproven:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWatchClose_lift(_ buf: RustBuffer) throws -> WatchClose {
+    return try FfiConverterTypeWatchClose.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWatchClose_lower(_ value: WatchClose) -> RustBuffer {
+    return FfiConverterTypeWatchClose.lower(value)
 }
 
 
@@ -14531,6 +15401,13 @@ public func openLibrary(rootPath: String)throws  -> SyncrLibrary  {
     )
 })
 }
+public func linkTimings() -> LinkTimings  {
+    return try!  FfiConverterTypeLinkTimings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_link_timings(uniffiCallStatus
+    )
+})
+}
 /**
  * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
  * stroke looks the same every time and on every device. Strokes without a look are Fountain and
@@ -14821,6 +15698,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_open_library() != 18191) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_link_timings() != 22436) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_default_stroke_style() != 4604) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15094,6 +15974,39 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 46031) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 3410) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() != 11973) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms() != 4434) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() != 3611) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_hello_done() != 65075) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_hello_sent() != 9581) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() != 5191) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_network_changed() != 63498) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_pass() != 29362) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 31083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 45058) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 23642) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -15128,6 +16041,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 36799) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_linkwatch_new() != 31351) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_linkwatch_with_timings() != 10950) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_strokeoutbox_open() != 15931) {

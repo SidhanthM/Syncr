@@ -697,6 +697,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_open_library(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_link_timings(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_default_stroke_style(
     ): Int
     external fun uniffi_syncr_core_checksum_func_mesh_renderer_version(
@@ -879,6 +881,28 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_hello_done(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_hello_sent(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_network_changed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_pass(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_pong(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_welcome(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_strokeoutbox_connected(
     ): Int
     external fun uniffi_syncr_core_checksum_method_strokeoutbox_counts(
@@ -902,6 +926,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_constructor_inkout_new(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_inkstroke_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_linkwatch_new(
+    ): Int
+    external fun uniffi_syncr_core_checksum_constructor_linkwatch_with_timings(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_strokeoutbox_open(
     ): Int
@@ -1087,6 +1115,36 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_restore_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_clone_linkwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_linkwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_linkwatch_new(`role`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_constructor_linkwatch_with_timings(`role`: RustBuffer.ByValue,`timings`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_linkwatch_clock_best_rtt_ms(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_clock_latest_rtt_ms(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_clock_offset_ms(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_hello_done(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_linkwatch_hello_sent(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(`ptr`: Long,`ms`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_network_changed(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_linkwatch_pass(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_pong(`ptr`: Long,`id`: Long,`remoteNowMs`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_welcome(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_clone_strokeoutbox(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_free_strokeoutbox(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1133,6 +1191,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_open_library(`rootPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_syncr_core_fn_func_link_timings(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_default_stroke_style(`brush`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_mesh_renderer_version(uniffi_out_err: UniffiRustCallStatus, 
@@ -1329,6 +1389,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_open_library() and 0xFFFF) != 18191) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_link_timings() and 0xFFFF) != 22436) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_default_stroke_style() and 0xFFFF) != 4604) {
@@ -1604,6 +1667,39 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 46031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 3410) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() and 0xFFFF) != 11973) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms() and 0xFFFF) != 4434) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() and 0xFFFF) != 3611) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_done() and 0xFFFF) != 65075) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_sent() and 0xFFFF) != 9581) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() and 0xFFFF) != 5191) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_network_changed() and 0xFFFF) != 63498) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pass() and 0xFFFF) != 29362) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong() and 0xFFFF) != 31083) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 45058) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 23642) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1638,6 +1734,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 36799) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_new() and 0xFFFF) != 31351) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_with_timings() and 0xFFFF) != 10950) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_strokeoutbox_open() and 0xFFFF) != 15931) {
@@ -3546,6 +3648,502 @@ public object FfiConverterTypeInkStroke: FfiConverter<InkStroke, Long> {
     override fun allocationSize(value: InkStroke) = 8UL
 
     override fun write(value: InkStroke, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface LinkWatchInterface {
+    
+    /**
+     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
+     */
+    fun `bytesArrived`(`nowMs`: kotlin.ULong)
+    
+    fun `clockBestRttMs`(): kotlin.Double?
+    
+    fun `clockLatestRttMs`(): kotlin.Double?
+    
+    /**
+     * Offset of the peer's clock from this one (peer minus this), from the sample with the lowest round trip.
+     */
+    fun `clockOffsetMs`(): kotlin.Double?
+    
+    /**
+     * The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
+     * What follows (a code to type) is not the watch's business until `welcome`.
+     */
+    fun `helloDone`()
+    
+    /**
+     * The phone sent `hello`: from here it must be answered.
+     */
+    fun `helloSent`(`nowMs`: kotlin.ULong)
+    
+    /**
+     * A phone-clock time on this side's clock (ms).
+     */
+    fun `localMsFromPeerMs`(`ms`: kotlin.Double): kotlin.Double?
+    
+    /**
+     * The network changed under a live connection: ping at the next pass, and close if no byte follows within the probe time.
+     */
+    fun `networkChanged`(`nowMs`: kotlin.ULong)
+    
+    /**
+     * One watchdog pass.
+     */
+    fun `pass`(`input`: WatchPass): WatchAction
+    
+    /**
+     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
+     * into the clock window (32 samples; the lowest round trip gives the offset).
+     */
+    fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.ULong): kotlin.ULong?
+    
+    /**
+     * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
+     */
+    fun `welcome`(`nowMs`: kotlin.ULong): WatchAction
+    
+    companion object
+}
+
+open class LinkWatch: Disposable, AutoCloseable, LinkWatchInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * A watch with the standard timings, for a connection that starts at `now_ms`.
+     */
+    constructor(`role`: LinkRole, `nowMs`: kotlin.ULong) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_linkwatch_new(
+    
+        
+        FfiConverterTypeLinkRole.lower(`role`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_linkwatch(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_linkwatch(handle, status)
+        }
+    }
+
+    
+    /**
+     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
+     */override fun `bytesArrived`(`nowMs`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    override fun `clockBestRttMs`(): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_clock_best_rtt_ms(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `clockLatestRttMs`(): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_clock_latest_rtt_ms(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Offset of the peer's clock from this one (peer minus this), from the sample with the lowest round trip.
+     */override fun `clockOffsetMs`(): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_clock_offset_ms(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
+     * What follows (a code to type) is not the watch's business until `welcome`.
+     */override fun `helloDone`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_hello_done(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The phone sent `hello`: from here it must be answered.
+     */override fun `helloSent`(`nowMs`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_hello_sent(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A phone-clock time on this side's clock (ms).
+     */override fun `localMsFromPeerMs`(`ms`: kotlin.Double): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(
+        it,
+        
+        FfiConverterDouble.lower(`ms`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The network changed under a live connection: ping at the next pass, and close if no byte follows within the probe time.
+     */override fun `networkChanged`(`nowMs`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_network_changed(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * One watchdog pass.
+     */override fun `pass`(`input`: WatchPass): WatchAction {
+            return FfiConverterTypeWatchAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_pass(
+        it,
+        
+        FfiConverterTypeWatchPass.lower(`input`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A pong for ping `id` arrived, carrying the peer's clock. The round trip in ms, or None for an unknown ping. The sample goes
+     * into the clock window (32 samples; the lowest round trip gives the offset).
+     */override fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.ULong): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_pong(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterULong.lower(`remoteNowMs`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
+     */override fun `welcome`(`nowMs`: kotlin.ULong): WatchAction {
+            return FfiConverterTypeWatchAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_welcome(
+        it,
+        
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * The same with other timings (tests shorten them).
+     */ fun `withTimings`(`role`: LinkRole, `timings`: LinkTimings, `nowMs`: kotlin.ULong): LinkWatch {
+            return FfiConverterTypeLinkWatch.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_linkwatch_with_timings(
+    
+        
+        FfiConverterTypeLinkRole.lower(`role`),
+        FfiConverterTypeLinkTimings.lower(`timings`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkWatch: FfiConverter<LinkWatch, Long> {
+    override fun lower(value: LinkWatch): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): LinkWatch {
+        return LinkWatch(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): LinkWatch {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: LinkWatch) = 8UL
+
+    override fun write(value: LinkWatch, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -6707,6 +7305,178 @@ public object FfiConverterTypeKeptStroke: FfiConverterRustBuffer<KeptStroke> {
 
 
 
+/**
+ * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
+ */
+data class LinkTimings (
+    /**
+     * A connection silent this long is dead when nothing is open on it (idle) or a pad, the pointer, the pen or a transfer is (active).
+     */
+    var `deadIdleMs`: kotlin.ULong
+    , 
+    var `deadActiveMs`: kotlin.ULong
+    , 
+    /**
+     * Ping cadence, idle and active.
+     */
+    var `pingIdleMs`: kotlin.ULong
+    , 
+    var `pingActiveMs`: kotlin.ULong
+    , 
+    /**
+     * The watchdog pass runs this often on both sides.
+     */
+    var `watchPassMs`: kotlin.ULong
+    , 
+    /**
+     * A pass that finds the watchdog itself was not run for longer than this learns nothing about the peer.
+     */
+    var `stallGraceMs`: kotlin.ULong
+    , 
+    /**
+     * The longest this side's own slow disk (the reader held) is kept from counting against the peer.
+     */
+    var `diskForgiveMs`: kotlin.ULong
+    , 
+    /**
+     * The phone's `hello` goes unanswered this long, or the Mac gets no `hello` this long.
+     */
+    var `helloUnansweredMs`: kotlin.ULong
+    , 
+    var `helloNotReceivedMs`: kotlin.ULong
+    , 
+    /**
+     * After a network change the peer gets this long to answer a ping.
+     */
+    var `probeMs`: kotlin.ULong
+    , 
+    /**
+     * No answer after the last chunk of a transfer.
+     */
+    var `answerTimeoutMs`: kotlin.ULong
+    , 
+    /**
+     * At most `bounce_limit` transfers of one note and operation set per `bounce_window_ms`.
+     */
+    var `bounceLimit`: kotlin.UInt
+    , 
+    var `bounceWindowMs`: kotlin.ULong
+    , 
+    /**
+     * Bytes of an incoming note the disk may be behind before the reader stops.
+     */
+    var `receiveBacklogBytes`: kotlin.ULong
+    , 
+    /**
+     * File bytes received within this long make the link active.
+     */
+    var `fileActiveMs`: kotlin.ULong
+    , 
+    /**
+     * The phone holds bulk this long after pen or pointer activity, and this long inside an open stroke; a transfer of at most
+     * `phone_small_transfer_bytes` (one chunk) goes anyway.
+     */
+    var `phoneHoldMs`: kotlin.ULong
+    , 
+    var `phoneOpenStrokeHoldMs`: kotlin.ULong
+    , 
+    var `phoneSmallTransferBytes`: kotlin.UInt
+    , 
+    /**
+     * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
+     * holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
+     */
+    var `macHoldMs`: kotlin.ULong
+    , 
+    var `macSmallTransferBytes`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
+    override fun read(buf: ByteBuffer): LinkTimings {
+        return LinkTimings(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LinkTimings) = (
+            FfiConverterULong.allocationSize(value.`deadIdleMs`) +
+            FfiConverterULong.allocationSize(value.`deadActiveMs`) +
+            FfiConverterULong.allocationSize(value.`pingIdleMs`) +
+            FfiConverterULong.allocationSize(value.`pingActiveMs`) +
+            FfiConverterULong.allocationSize(value.`watchPassMs`) +
+            FfiConverterULong.allocationSize(value.`stallGraceMs`) +
+            FfiConverterULong.allocationSize(value.`diskForgiveMs`) +
+            FfiConverterULong.allocationSize(value.`helloUnansweredMs`) +
+            FfiConverterULong.allocationSize(value.`helloNotReceivedMs`) +
+            FfiConverterULong.allocationSize(value.`probeMs`) +
+            FfiConverterULong.allocationSize(value.`answerTimeoutMs`) +
+            FfiConverterUInt.allocationSize(value.`bounceLimit`) +
+            FfiConverterULong.allocationSize(value.`bounceWindowMs`) +
+            FfiConverterULong.allocationSize(value.`receiveBacklogBytes`) +
+            FfiConverterULong.allocationSize(value.`fileActiveMs`) +
+            FfiConverterULong.allocationSize(value.`phoneHoldMs`) +
+            FfiConverterULong.allocationSize(value.`phoneOpenStrokeHoldMs`) +
+            FfiConverterUInt.allocationSize(value.`phoneSmallTransferBytes`) +
+            FfiConverterULong.allocationSize(value.`macHoldMs`) +
+            FfiConverterULong.allocationSize(value.`macSmallTransferBytes`)
+    )
+
+    override fun write(value: LinkTimings, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`deadIdleMs`, buf)
+            FfiConverterULong.write(value.`deadActiveMs`, buf)
+            FfiConverterULong.write(value.`pingIdleMs`, buf)
+            FfiConverterULong.write(value.`pingActiveMs`, buf)
+            FfiConverterULong.write(value.`watchPassMs`, buf)
+            FfiConverterULong.write(value.`stallGraceMs`, buf)
+            FfiConverterULong.write(value.`diskForgiveMs`, buf)
+            FfiConverterULong.write(value.`helloUnansweredMs`, buf)
+            FfiConverterULong.write(value.`helloNotReceivedMs`, buf)
+            FfiConverterULong.write(value.`probeMs`, buf)
+            FfiConverterULong.write(value.`answerTimeoutMs`, buf)
+            FfiConverterUInt.write(value.`bounceLimit`, buf)
+            FfiConverterULong.write(value.`bounceWindowMs`, buf)
+            FfiConverterULong.write(value.`receiveBacklogBytes`, buf)
+            FfiConverterULong.write(value.`fileActiveMs`, buf)
+            FfiConverterULong.write(value.`phoneHoldMs`, buf)
+            FfiConverterULong.write(value.`phoneOpenStrokeHoldMs`, buf)
+            FfiConverterUInt.write(value.`phoneSmallTransferBytes`, buf)
+            FfiConverterULong.write(value.`macHoldMs`, buf)
+            FfiConverterULong.write(value.`macSmallTransferBytes`, buf)
+    }
+}
+
+
+
 data class MarginInput (
     var `policy`: MarginPolicy
     , 
@@ -9357,6 +10127,89 @@ public object FfiConverterTypeTextStyle: FfiConverterRustBuffer<TextStyle> {
     override fun write(value: TextStyle, buf: ByteBuffer) {
             FfiConverterTypeBrushSize.write(value.`size`, buf)
             FfiConverterTypeInkColour.write(value.`colour`, buf)
+    }
+}
+
+
+
+/**
+ * What the platform knows at a watchdog pass.
+ */
+data class WatchPass (
+    var `nowMs`: kotlin.ULong
+    , 
+    /**
+     * When the newest byte arrived (0: none yet). The platform keeps this on its reader; a byte is life, even half a message.
+     */
+    var `lastInboundMs`: kotlin.ULong
+    , 
+    /**
+     * When the newest file chunk arrived (0: none).
+     */
+    var `lastFileInboundMs`: kotlin.ULong
+    , 
+    var `padOpen`: kotlin.Boolean
+    , 
+    var `pointerOpen`: kotlin.Boolean
+    , 
+    var `penActive`: kotlin.Boolean
+    , 
+    /**
+     * A note is in flight in either direction (sending, awaiting its answer, or receiving).
+     */
+    var `transfer`: kotlin.Boolean
+    , 
+    /**
+     * The reader is held now because this side's own disk is behind.
+     */
+    var `diskHeld`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWatchPass: FfiConverterRustBuffer<WatchPass> {
+    override fun read(buf: ByteBuffer): WatchPass {
+        return WatchPass(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WatchPass) = (
+            FfiConverterULong.allocationSize(value.`nowMs`) +
+            FfiConverterULong.allocationSize(value.`lastInboundMs`) +
+            FfiConverterULong.allocationSize(value.`lastFileInboundMs`) +
+            FfiConverterBoolean.allocationSize(value.`padOpen`) +
+            FfiConverterBoolean.allocationSize(value.`pointerOpen`) +
+            FfiConverterBoolean.allocationSize(value.`penActive`) +
+            FfiConverterBoolean.allocationSize(value.`transfer`) +
+            FfiConverterBoolean.allocationSize(value.`diskHeld`)
+    )
+
+    override fun write(value: WatchPass, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`nowMs`, buf)
+            FfiConverterULong.write(value.`lastInboundMs`, buf)
+            FfiConverterULong.write(value.`lastFileInboundMs`, buf)
+            FfiConverterBoolean.write(value.`padOpen`, buf)
+            FfiConverterBoolean.write(value.`pointerOpen`, buf)
+            FfiConverterBoolean.write(value.`penActive`, buf)
+            FfiConverterBoolean.write(value.`transfer`, buf)
+            FfiConverterBoolean.write(value.`diskHeld`, buf)
     }
 }
 
@@ -13354,6 +14207,40 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
 
 
 
+
+enum class LinkRole {
+    
+    PHONE,
+    MAC;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkRole: FfiConverterRustBuffer<LinkRole> {
+    override fun read(buf: ByteBuffer) = try {
+        LinkRole.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: LinkRole) = 4UL
+
+    override fun write(value: LinkRole, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 /**
  * What an annotation hangs from. Text offsets are in the same unit as [`MarginLine`]
  * offsets; the core never interprets the unit (the platforms pass UTF-16 offsets).
@@ -15135,6 +16022,151 @@ public object FfiConverterTypeTextRole: FfiConverterRustBuffer<TextRole> {
     override fun allocationSize(value: TextRole) = 4UL
 
     override fun write(value: TextRole, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class WatchAction {
+    
+    object Nothing : WatchAction()
+    
+    
+    data class SendPing(
+        val `id`: kotlin.ULong) : WatchAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Close(
+        val `reason`: dev.syncr.core.WatchClose) : WatchAction()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWatchAction : FfiConverterRustBuffer<WatchAction>{
+    override fun read(buf: ByteBuffer): WatchAction {
+        return when(buf.getInt()) {
+            1 -> WatchAction.Nothing
+            2 -> WatchAction.SendPing(
+                FfiConverterULong.read(buf),
+                )
+            3 -> WatchAction.Close(
+                FfiConverterTypeWatchClose.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: WatchAction): ULong = when(value) {
+        is WatchAction.Nothing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is WatchAction.SendPing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterULong.allocationSize(value.`id`)
+            )
+        }
+        is WatchAction.Close -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeWatchClose.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: WatchAction, buf: ByteBuffer) {
+        when(value) {
+            is WatchAction.Nothing -> {
+                buf.putInt(1)
+                Unit
+            }
+            is WatchAction.SendPing -> {
+                buf.putInt(2)
+                FfiConverterULong.write(value.`id`, buf)
+                Unit
+            }
+            is WatchAction.Close -> {
+                buf.putInt(3)
+                FfiConverterTypeWatchClose.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class WatchClose {
+    
+    /**
+     * Welcomed and silent for longer than the limit.
+     */
+    SILENT,
+    /**
+     * The phone's hello got no answer.
+     */
+    HELLO_UNANSWERED,
+    /**
+     * The Mac got no hello.
+     */
+    HELLO_MISSING,
+    /**
+     * A network change was followed by no byte within the probe time.
+     */
+    UNPROVEN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWatchClose: FfiConverterRustBuffer<WatchClose> {
+    override fun read(buf: ByteBuffer) = try {
+        WatchClose.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: WatchClose) = 4UL
+
+    override fun write(value: WatchClose, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -17442,6 +18474,16 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
         
         FfiConverterString.lower(`rootPath`),_status)
+}
+    )
+    }
+    
+ fun `linkTimings`(): LinkTimings {
+            return FfiConverterTypeLinkTimings.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_link_timings(
+    
+        _status)
 }
     )
     }

@@ -649,6 +649,81 @@ void uniffi_syncr_core_fn_method_syncrlibrary_rename_notebook(uint64_t ptr, Rust
 void uniffi_syncr_core_fn_method_syncrlibrary_restore_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_LINKWATCH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_LINKWATCH
+uint64_t uniffi_syncr_core_fn_clone_linkwatch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_LINKWATCH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_LINKWATCH
+void uniffi_syncr_core_fn_free_linkwatch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_LINKWATCH_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_LINKWATCH_NEW
+uint64_t uniffi_syncr_core_fn_constructor_linkwatch_new(RustBuffer role, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_LINKWATCH_WITH_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_LINKWATCH_WITH_TIMINGS
+uint64_t uniffi_syncr_core_fn_constructor_linkwatch_with_timings(RustBuffer role, RustBuffer timings, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_BYTES_ARRIVED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_BYTES_ARRIVED
+void uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_CLOCK_BEST_RTT_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_CLOCK_BEST_RTT_MS
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_clock_best_rtt_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_CLOCK_LATEST_RTT_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_CLOCK_LATEST_RTT_MS
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_clock_latest_rtt_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_CLOCK_OFFSET_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_CLOCK_OFFSET_MS
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_clock_offset_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_HELLO_DONE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_HELLO_DONE
+void uniffi_syncr_core_fn_method_linkwatch_hello_done(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_HELLO_SENT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_HELLO_SENT
+void uniffi_syncr_core_fn_method_linkwatch_hello_sent(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_LOCAL_MS_FROM_PEER_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_LOCAL_MS_FROM_PEER_MS
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(uint64_t ptr, double ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_NETWORK_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_NETWORK_CHANGED
+void uniffi_syncr_core_fn_method_linkwatch_network_changed(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_PASS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_PASS
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_pass(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_PONG
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_PONG
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_pong(uint64_t ptr, uint64_t id, uint64_t remote_now_ms, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_WELCOME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_WELCOME
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_welcome(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_STROKEOUTBOX
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_STROKEOUTBOX
 uint64_t uniffi_syncr_core_fn_clone_strokeoutbox(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -765,6 +840,12 @@ RustBuffer uniffi_syncr_core_fn_func_layout_pages(RustBuffer pages, RustBuffer m
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
 uint64_t uniffi_syncr_core_fn_func_open_library(RustBuffer root_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
+RustBuffer uniffi_syncr_core_fn_func_link_timings(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_STROKE_STYLE
@@ -1209,6 +1290,12 @@ uint16_t uniffi_syncr_core_checksum_func_layout_pages(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_OPEN_LIBRARY
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_OPEN_LIBRARY
 uint16_t uniffi_syncr_core_checksum_func_open_library(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
+uint16_t uniffi_syncr_core_checksum_func_link_timings(void
     
 );
 #endif
@@ -1758,6 +1845,72 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_BYTES_ARRIVED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_BYTES_ARRIVED
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_CLOCK_BEST_RTT_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_CLOCK_BEST_RTT_MS
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_CLOCK_LATEST_RTT_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_CLOCK_LATEST_RTT_MS
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_CLOCK_OFFSET_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_CLOCK_OFFSET_MS
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_HELLO_DONE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_HELLO_DONE
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_hello_done(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_HELLO_SENT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_HELLO_SENT
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_hello_sent(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_LOCAL_MS_FROM_PEER_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_LOCAL_MS_FROM_PEER_MS
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_NETWORK_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_NETWORK_CHANGED
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_network_changed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PASS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PASS
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_pass(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PONG
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PONG
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_pong(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_WELCOME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_WELCOME
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_welcome(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEOUTBOX_CONNECTED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_STROKEOUTBOX_CONNECTED
 uint16_t uniffi_syncr_core_checksum_method_strokeoutbox_connected(void
@@ -1827,6 +1980,18 @@ uint16_t uniffi_syncr_core_checksum_constructor_inkout_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKSTROKE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKSTROKE_NEW
 uint16_t uniffi_syncr_core_checksum_constructor_inkstroke_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_LINKWATCH_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_LINKWATCH_NEW
+uint16_t uniffi_syncr_core_checksum_constructor_linkwatch_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_LINKWATCH_WITH_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_LINKWATCH_WITH_TIMINGS
+uint16_t uniffi_syncr_core_checksum_constructor_linkwatch_with_timings(void
     
 );
 #endif

@@ -31,6 +31,9 @@ mod ink_tests;
 mod ink_out;
 mod layout;
 mod library;
+mod link_policy;
+#[cfg(test)]
+mod link_policy_tests;
 mod mesh;
 mod oklch;
 mod outbox;
@@ -74,6 +77,7 @@ pub use ink_in::{InkEvent, InkIn, WetUpdate, WetView};
 pub use ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};
+pub use link_policy::{LinkRole, LinkTimings, LinkWatch, WatchAction, WatchClose, WatchPass, link_timings};
 pub use mesh::{
     MAX_MESH_VERTICES, MESH_RENDERER_VERSION, StrokeMesh, StrokeStyle, default_stroke_style,
     mesh_renderer_version, stroke_style_min_size, tessellate_stroke,
