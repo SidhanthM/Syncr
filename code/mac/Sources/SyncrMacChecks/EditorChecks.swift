@@ -37,68 +37,132 @@ private func expect(_ got: String, _ want: String, _ name: String) throws {
 private let noon = Date(timeIntervalSince1970: 1_763_298_300)   // 2025-11-16 in UTC-ish; formatted in the local zone below
 private func local(_ format: String) -> String { SlashEngine.stamp(format, noon) }
 
-/// Runs the first row the menu would list for the token at the caret, as Enter does.
-private func slash(_ before: String, row: Int = 0) throws -> SlashOutcome {
-    let m = Marked(before)
-    guard let token = SlashEngine.token(m.text, selection: m.selection) else { throw CheckFailure(description: "no token in \(before)") }
-    let found = SlashEngine.match(token.query, in: SlashCatalog.all())
-    guard found.indices.contains(row) else { throw CheckFailure(description: "no row \(row) for \(before)") }
-    return SlashEngine.run(found[row], text: m.text, token: token, now: noon)
+/// The shared typing examples (`code/shared/typing/examples-v1.json`): every row of editor-v2 §3.6 and §4, and each place the two
+/// editors differed. The phone runs the same file in `EditorRulesTest`.
+private struct StepStop: Error {}
+
+@MainActor private func typingExampleChecks() throws {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/typing/examples-v1.json").standardizedFileURL
+    let doc = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+    let examples = doc["examples"] as! [[String: Any]]
+    try check(examples.count >= 100, "typing examples present (\(examples.count))")
+    let all = SlashCatalog.all()
+    var ran = 0
+    var failures: [String] = []
+    func soft(_ ok: Bool, _ message: @autoclosure () -> String) { if !ok { failures.append(message()) } }
+    func fill(_ text: String) -> String { text.replacingOccurrences(of: "{date}", with: local("yyyy-MM-dd")).replacingOccurrences(of: "{time}", with: local("HH:mm")) }
+    func plainDelete(_ m: Marked) -> Marked {
+        if m.selection.length > 0 { return Marked(MarkdownEditing.replace(m.text, m.selection, "")) }
+        guard m.selection.location > 0 else { return m }
+        let range = (m.text as NSString).rangeOfComposedCharacterSequence(at: m.selection.location - 1)
+        return Marked(MarkdownEditing.replace(m.text, range, ""))
+    }
+    for ex in examples {
+        let id = ex["id"] as! String
+        if (ex["side"] as? String) == "phone" { continue }
+        if ex["surface"] as? Bool == true { try surfaceExample(ex); ran += 1; continue }
+        var m = Marked(ex["before"] as! String)
+        var history: [Marked] = []
+        steps: for (n, st) in (ex["steps"] as! [[String: Any]]).enumerated() {
+            let op = st["op"] as! String, name = "\(id) step \(n + 1) (\(op))"
+            let arg = st["arg"] as? String
+            do {
+            var action: String?
+            func token() throws -> SlashToken {
+                guard let t = SlashEngine.token(m.text, selection: m.selection) else { failures.append("\(name): no menu token in \(m.shown.debugDescription)"); throw StepStop() }
+                return t
+            }
+            switch op {
+            case "slash", "menu-enter":
+                let t = try token()
+                guard let cmd = op == "slash" ? all.first(where: { $0.name == arg }) : SlashEngine.match(t.query, in: all).first else { failures.append("\(name): no command"); throw StepStop() }
+                let out = SlashEngine.run(cmd, text: m.text, token: t, now: noon)
+                history.append(m); m = Marked(out.edit)
+                action = out.action.map { $0 == .ask ? "ask" : $0 == .draw ? "draw" : "note" }
+                soft(action == st["action"] as? String, "\(name): action \(String(describing: action)), wanted \(String(describing: st["action"]))")
+            case "token":
+                let t = SlashEngine.token(m.text, selection: m.selection)
+                soft(t?.query == st["query"] as? String, "\(name): token \(String(describing: t?.query)), wanted \(String(describing: st["query"])) in \(m.shown.debugDescription)")
+            case "menu":
+                let names = SlashEngine.token(m.text, selection: m.selection).map { SlashEngine.match($0.query, in: all).map(\.name) } ?? []
+                if let rows = st["rows"] as? [String] { soft(Array(names.prefix(rows.count)) == rows, "\(name): rows \(names.prefix(rows.count)), wanted \(rows)") }
+                if let count = st["count"] as? Int { soft(names.count == count, "\(name): \(names.count) rows, wanted \(count)") }
+                if let has = st["has"] as? [String] { soft(has.allSatisfy(names.contains), "\(name): rows \(names) lack \(has)") }
+            case "enter": history.append(m); m = Marked(MarkdownEditing.enter(m.text, selection: m.selection))
+            case "tab", "shift-tab": history.append(m); m = Marked(MarkdownEditing.indent(m.text, selection: m.selection, outdent: op == "shift-tab"))
+            case "backspace":
+                history.append(m)
+                if let edit = MarkdownEditing.backspace(m.text, selection: m.selection) { m = Marked(edit) } else { m = plainDelete(m) }
+            case "type":
+                history.append(m)
+                if let edit = MarkdownEditing.type(m.text, selection: m.selection, character: arg!) { m = Marked(edit) } else { m = Marked(MarkdownEditing.replace(m.text, m.selection, arg!)) }
+            case "paste":
+                history.append(m)
+                if let edit = MarkdownEditing.pasteLink(m.text, selection: m.selection, pasted: arg!) { m = Marked(edit) } else { m = Marked(MarkdownEditing.replace(m.text, m.selection, arg!)) }
+            case "toggle":
+                history.append(m)
+                let marks: [String: (String, String)] = ["bold": ("**", "**"), "italic": ("*", "*"), "strike": ("~~", "~~"), "highlight": ("==", "=="), "code": ("`", "`")]
+                if arg == "link" { m = Marked(MarkdownEditing.link(m.text, selection: m.selection)) }
+                else { let (o, c) = marks[arg!]!; m = Marked(MarkdownEditing.toggle(m.text, selection: m.selection, open: o, close: c)) }
+            case "task": history.append(m); m = Marked(MarkdownEditing.task(m.text, selection: m.selection))
+            case "flip":
+                let lines = m.text.components(separatedBy: "\n"), index = (st["arg"] as! NSNumber).intValue
+                let start = lines.prefix(index).reduce(0) { $0 + ($1 as NSString).length + 1 }
+                if let flipped = MarkdownEditing.flipBox(m.text, lineStart: start) { m.text = flipped }
+            case "renumber": history.append(m); m = Marked(MarkdownEditing.renumberAround(m.edit))
+            case "undo":
+                guard let before = history.popLast() else { failures.append("\(name): nothing to undo"); throw StepStop() }
+                m = Marked(EditorEdit(text: before.text, selection: DocumentEditor.carry(m.text, before.text, m.selection)))
+            case "every-command-clears-its-token":
+                for cmd in all {
+                    let out = SlashEngine.run(cmd, text: "x /\(cmd.name)", token: SlashToken(range: NSRange(location: 2, length: cmd.name.utf16.count + 1), query: cmd.name), now: noon)
+                    soft(!out.edit.text.contains("/\(cmd.name)") && !out.edit.text.contains("{"), "\(id): command \(cmd.name) removes its token")
+                }
+            default: failures.append("\(name): unknown op"); throw StepStop()
+            }
+            if let want = (st["after"] as? String).map(fill) {
+                let got = want.contains(where: { "|«»".contains($0) }) ? m.shown : m.text
+                soft(got == want, "\(name): got \(got.debugDescription), wanted \(want.debugDescription)")
+            }
+            } catch { break steps }
+        }
+        ran += 1
+    }
+    soft(ran >= 100, "typing examples ran (\(ran))")
+    try check(failures.isEmpty, "typing examples: \(failures.count) failed:\n  " + failures.joined(separator: "\n  "))
+}
+
+/// A shared example that needs the real editor: the menu's open state (S16).
+@MainActor private func surfaceExample(_ ex: [String: Any]) throws {
+    let id = ex["id"] as! String
+    let editor = DocumentEditor()
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: true)
+    let host = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800)); window.contentView = host
+    editor.frame = host.bounds; host.addSubview(editor)
+    editor.show(document: MemoryTextDocument(""), title: "T", width: 1600)
+    let view = editor.textView
+    window.makeFirstResponder(view)
+    let start = Marked(ex["before"] as! String); editor.debugSetText(start.text); view.setSelectedRange(start.selection)
+    for (n, st) in (ex["steps"] as! [[String: Any]]).enumerated() {
+        let op = st["op"] as! String, name = "\(id) step \(n + 1) (\(op))"
+        switch op {
+        case "insert": view.insertText(st["arg"] as! String, replacementRange: view.selectedRange())
+        case "escape": _ = editor.textView(view, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        case "menu-open": try check(!editor.debugMenu().isEmpty == (st["open"] as! Bool), "\(name): the menu is \(editor.debugMenu().isEmpty ? "closed" : "open"), wanted \(st["open"] as! Bool ? "open" : "closed")")
+        default: throw CheckFailure(description: "\(name): unknown op")
+        }
+        if let want = st["after"] as? String {
+            let got = Marked(EditorEdit(text: view.string, selection: view.selectedRange())).shown
+            try check(got == want, "\(name): got \(got.debugDescription), wanted \(want.debugDescription)")
+        }
+    }
 }
 
 @MainActor func editorRuleChecks() throws {
     let everything = SlashCatalog.all()
-    // §3.1 to §3.3
-    do {
-        let one = Marked("/")
-        let t = SlashEngine.token(one.text, selection: NSRange(location: 1, length: 0))
-        try check(t?.query == "" && SlashEngine.match("", in: everything).count == everything.count, "S1: a lone slash opens the menu with every command")
-        try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 23, "S1: the groups and 23 commands of §3.5")
-    }
-    try expect(Marked(try slash("Buy milk /to|").edit).shown, "- [ ] Buy milk|", "S2")
-    try expect(Marked(try slash("/h2|").edit).shown, "## |", "S3")
-    try expect(Marked(try slash("## Title /h1|").edit).shown, "# Title|", "S4")
-    try expect(Marked(try slash("- item /text|").edit).shown, "item|", "S5")
-    try expect(Marked(try slash("3. step /bullet|").edit).shown, "- step|", "S6")
-    try expect(Marked(try slash("    - nested /todo|").edit).shown, "    - [ ] nested|", "S7")
-    try expect(Marked(try slash("> quoted /h3|").edit).shown, "### quoted|", "S8")
-    try expect(Marked(try slash("Some text /code|").edit).shown, "Some text\n```\n|\n```", "S9")
-    try expect(Marked(try slash("/divider|").edit).shown, "---\n|", "S10")
-    try expect(Marked(try slash("Text /divider|").edit).shown, "Text\n---\n|", "S11")
-    try expect(Marked(try slash("Meet on /date|").edit).shown, "Meet on \(local("yyyy-MM-dd"))|", "S12")
-    do {
-        let out = try slash("see /link|")
-        try expect(Marked(out.edit).shown, "see [«text»](url)", "S13")
-    }
-    do {
-        for blocked in ["word/h1|", "http://a.b/h|", "```\n/h|\n```", "`a /h|`", "[x](/h|)", "a [b](c /h|)"] {
-            let m = Marked(blocked)
-            try check(SlashEngine.token(m.text, selection: m.selection) == nil, "S14: no menu in \(blocked.debugDescription)")
-        }
-        let m = Marked("a\n/h|"); try check(SlashEngine.token(m.text, selection: m.selection) != nil, "S14: but a new line opens it")
-    }
-    do {
-        let m = Marked("/zz|")
-        let t = SlashEngine.token(m.text, selection: m.selection)!
-        try check(SlashEngine.match(t.query, in: everything).isEmpty && m.text == "/zz", "S15: nothing matches, the menu closes, the text stays")
-    }
-    try expect(Marked(try slash("a /bold|").edit).shown, "a **|**", "S17")
-    do {
-        let out = try slash("Why is V negative? /ask|")
-        try expect(Marked(out.edit).shown, "Why is V negative?|", "S18"); try check(out.action == .ask, "S18: the ask starts")
-        try check(try slash("x /draw|").action == .draw && (try slash("x /note|").action == .completeNote), "S18: /draw and /note actions")
-    }
-    do {
-        func names(_ q: String) -> [String] { SlashEngine.match(q, in: everything).map(\.title) }
-        try check(names("to").first == "To-do", "S19: /to lists To-do first")
-        try check(names("ch").first == "To-do", "S19: /ch lists To-do (alias)")
-        try check(Array(names("h").prefix(3)) == ["Heading 1", "Heading 2", "Heading 3"], "S19: /h lists Heading 1, 2, 3 first")
-        try check(names("ol").first == "Numbered list" && names("bu").first == "Bulleted list", "matching: aliases and names")
-        try check(names("lnk").contains("Link"), "matching: letters in order (rank 3)")
-        try check(names("syn").first == "Ask Syncr", "matching: alias rank 1")
-        try check(names("dr").first == "Ask for a picture" && names("pic").first == "Ask for a picture", "matching: name and alias")
-        try check(names("lis").first == "Bulleted list", "matching: alias list")
-    }
+    try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 23, "S1: the groups and 23 commands of §3.5")
+    // Every row of editor-v2 §3.6 (S) and §4 (T), and each place the editors differed, from code/shared/typing/examples-v1.json.
+    try typingExampleChecks()
     // User commands: a last group, built-in names win, the old file counts as empty.
     do {
         let mine = SlashCatalog.all(user: [SlashCommand(name: "sig", insertion: "-- {date}"), SlashCommand(name: "h1", insertion: "no")])
@@ -106,80 +170,6 @@ private func slash(_ before: String, row: Int = 0) throws -> SlashOutcome {
         try check(SlashCatalog.userCommands(fromFile: SlashCommand.legacyDefaults).isEmpty, "user commands: the old defaults file is empty")
         let token = SlashToken(range: NSRange(location: 0, length: 4), query: "sig")
         try expect(SlashEngine.run(mine.last!, text: "/sig", token: token, now: noon).edit.text, "-- \(local("yyyy-MM-dd"))", "user command insertion")
-    }
-    // Every command leaves no token and no placeholder behind.
-    for cmd in everything {
-        let out = SlashEngine.run(cmd, text: "x /\(cmd.name)", token: SlashToken(range: NSRange(location: 2, length: cmd.name.utf16.count + 1), query: cmd.name), now: noon)
-        try check(!out.edit.text.contains("/\(cmd.name)") && !out.edit.text.contains("{"), "command \(cmd.name) removes its token")
-    }
-    try expect(Marked(try slash("1. a\n2. b\nc /number|").edit).shown, "1. a\n2. b\n3. c|", "number continues the list")
-
-    // §4
-    func enter(_ s: String) -> String { Marked(MarkdownEditing.enter(Marked(s).text, selection: Marked(s).selection)).shown }
-    try expect(enter("- one|"), "- one\n- |", "T1")
-    try expect(enter("- [x] done|"), "- [x] done\n- [ ] |", "T2")
-    try expect(enter("3. three|"), "3. three\n4. |", "T3")
-    try expect(enter("- on|e"), "- on\n- |e", "T4")
-    try expect(enter("- one\n- |"), "- one\n|", "T5")
-    try expect(enter("- one\n    - |"), "- one\n- |", "T6")
-    try expect(enter("> quote|"), "> quote\n> |", "T7"); try expect(enter("> |"), "|", "T7 empty quote")
-    func tab(_ s: String, out: Bool) -> String { let m = Marked(s); return Marked(MarkdownEditing.indent(m.text, selection: m.selection, outdent: out)).shown }
-    try expect(tab("- one|", out: false), "    - one|", "T8 indent"); try expect(tab("    - one|", out: true), "- one|", "T8 outdent")
-    try expect(tab("- a\n- b|", out: false), "- a\n    - b|", "T8 only the caret's line")
-    try expect(tab("«- a\n- b»", out: false), "«    - a\n    - b»", "T8 selection")
-    do {
-        let m = Marked("1. a\n1. b\n5. c!")
-        try expect(Marked(MarkdownEditing.renumberAround(m.edit)).shown, "1. a\n2. b\n3. c!|", "T9")
-        let other = Marked("5. x\n9. y\n\ntext|")
-        try check(MarkdownEditing.renumberAround(other.edit).text == other.text, "T9: other lists are left alone")
-        try expect(Marked(MarkdownEditing.renumberAround(Marked("4. a|\n4. b").edit)).shown, "4. a|\n5. b", "T9: counts on from its first number")
-    }
-    func back(_ s: String) -> String? { let m = Marked(s); return MarkdownEditing.backspace(m.text, selection: m.selection).map { Marked($0).shown } }
-    try expect(back("- |text") ?? "nil", "|text", "T10")
-    try expect(back("> |q") ?? "nil", "|q", "T10 quote"); try check(back("a|b") == nil, "T10: plain backspace is left to the text system")
-    func bold(_ s: String) -> String { let m = Marked(s); return Marked(MarkdownEditing.toggle(m.text, selection: m.selection, open: "**", close: "**")).shown }
-    try expect(bold("«word»"), "**«word»**", "T11"); try expect(bold("**«word»**"), "«word»", "T11 again")
-    try expect(bold("wo|rd"), "**wo|rd**", "T12"); try expect(bold("**wo|rd**"), "wo|rd", "T12 again")
-    func toggled(_ s: String, _ o: String, _ c: String) -> String { let m = Marked(s); return Marked(MarkdownEditing.toggle(m.text, selection: m.selection, open: o, close: c)).shown }
-    for (o, c, name) in [("*", "*", "italic"), ("~~", "~~", "strike"), ("==", "==", "highlight"), ("`", "`", "inline code")] {
-        let on = toggled("«word»", o, c)
-        try expect(on, o + "«word»" + c, "T11 \(name)"); try expect(toggled(on, o, c), "«word»", "T11 \(name) again")
-    }
-    try expect(toggled("**«word»**", "*", "*"), "***«word»***", "italic over bold wraps (a bold word is not italic)")
-    try expect(toggled("***«word»***", "*", "*"), "**«word»**", "italic off a bold-italic word")
-    func link(_ s: String) -> String { let m = Marked(s); return Marked(MarkdownEditing.link(m.text, selection: m.selection)).shown }
-    try expect(link("«word»"), "[word](«url»)", "T11 link"); try expect(link("[«word»](url)"), "«word»", "T11 link again")
-    for (typed, close) in [("(", ")"), ("[", "]"), ("{", "}"), ("\"", "\""), ("`", "`"), ("*", "*"), ("~", "~"), ("=", "=")] {
-        let m = Marked("«word»")
-        guard let edit = MarkdownEditing.type(m.text, selection: m.selection, character: typed) else { throw CheckFailure(description: "T13: \(typed) does nothing") }
-        try expect(Marked(edit).shown, typed + "«word»" + close, "T13 \(typed)")
-    }
-    do {
-        let m = Marked("|")
-        try expect(Marked(MarkdownEditing.type(m.text, selection: m.selection, character: "(")!).shown, "(|)", "T13 empty pair")
-        try check(MarkdownEditing.type("a ", selection: NSRange(location: 2, length: 0), character: "=") == nil, "T13: a lone = is an ordinary character")
-        try check(MarkdownEditing.type("don", selection: NSRange(location: 3, length: 0), character: "'") == nil, "T13: an apostrophe in a word is not a pair")
-        let c = Marked("(|)")
-        try expect(back("(|)") ?? "nil", "|", "T14 backspace")
-        try expect(Marked(MarkdownEditing.type(c.text, selection: c.selection, character: ")")!).shown, "()|", "T14 steps over")
-    }
-    do {
-        let m = Marked("«word»")
-        try expect(Marked(MarkdownEditing.pasteLink(m.text, selection: m.selection, pasted: "https://a.b/c")!).shown, "[word](https://a.b/c)|", "T15")
-        try check(MarkdownEditing.pasteLink(m.text, selection: m.selection, pasted: "not a url") == nil && MarkdownEditing.pasteLink("x|", selection: NSRange(location: 1, length: 0), pasted: "https://a.b") == nil, "T15: only an address over selected words")
-    }
-    try expect(enter("```|"), "```\n|\n```", "T16")
-    try expect(enter("```swift|"), "```swift\n|\n```", "T16 language")
-    try expect(enter("```\nx\n```|"), "```\nx\n```\n|", "T16: a closing fence just breaks the line")
-    do {
-        func cycle(_ s: String) -> String { let m = Marked(s); return Marked(MarkdownEditing.task(m.text, selection: m.selection)).shown }
-        let a = cycle("- a|"); let b = cycle(a); let c = cycle(b)
-        try check([a, b, c] == ["- [ ] a|", "- [x] a|", "- [ ] a|"], "T17: \([a, b, c])")
-        try expect(cycle("    - nest|"), "    - [ ] nest|", "T17 keeps the indent"); try expect(cycle("plain|"), "- [ ] plain|", "T17 plain line")
-    }
-    do {
-        let text = "- [ ] a\nmore", flipped = MarkdownEditing.flipBox(text, lineStart: 0)
-        try check(flipped == "- [x] a\nmore" && flipped?.utf16.count == text.utf16.count, "T18: the box flips in place, same length")
     }
     // The pieces the editor lives on: where a selection goes when text is replaced from outside (undo, sync).
     try check(DocumentEditor.carry("- [ ] Buy milk", "Buy milk /to", NSRange(location: 14, length: 0)) == NSRange(location: 12, length: 0), "S20: after undo the caret is at the end of the restored token")
@@ -191,7 +181,7 @@ private func slash(_ before: String, row: Int = 0) throws -> SlashOutcome {
     try penRuleChecks()
     try pasteChecks()
     try panelPointerChecks()
-    print("Editor v2 checks: S1-S20 and T1-T18 OK")
+    print("Editor v2 checks: S1-S20 and T1-T18 OK (shared typing examples)")
 }
 
 /// Deepen link v2 Y.2 and Y.3: the Mac reads the core's slash table, typing throttle and ink numbers.
