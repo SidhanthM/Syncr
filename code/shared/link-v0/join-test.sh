@@ -29,7 +29,11 @@ fail() { echo "FAIL $1"; fails=$((fails + 1)); }
 echo "== build"
 MAC_BIN="${SYNCR_MAC_BIN:-$MAC/.build/debug/SyncrMac}"
 if [[ -z "${SYNCR_MAC_BIN:-}" ]]; then (cd "$MAC" && swift build 2>&1 | grep -E "error:|Build complete" ) || { echo "FAIL mac build"; exit 1; }; fi
-(cd "$ANDROID" && ./gradlew -q --console=plain :app:compileDebugUnitTestKotlin >"$S/gradle-build.log" 2>&1) || { cat "$S/gradle-build.log"; echo "FAIL android build"; exit 1; }
+# The probe runs the unit tests' classpath: the app's classes packed as a jar (bundleDebugClassesToRuntimeJar) and the compiled tests. Compiling
+# the tests did not refresh that jar, so after a branch switch the probe ran old classes (NoClassDefFoundError, an empty latency table).
+# `linkProbe` now depends on everything the test task does (code/android/app/build.gradle.kts); the jar is named here too so a checkout
+# whose build file predates that still gets it (code/shared/latency/ab.sh compares such a checkout).
+(cd "$ANDROID" && ./gradlew -q --console=plain :app:compileDebugUnitTestKotlin :app:bundleDebugClassesToRuntimeJar -PsyncrNativeHost=true >"$S/gradle-build.log" 2>&1) || { cat "$S/gradle-build.log"; echo "FAIL android build"; exit 1; }
 
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 mkdir -p "$S/maclib"

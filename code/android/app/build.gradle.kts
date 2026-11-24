@@ -87,6 +87,10 @@ tasks.register<JavaExec>("linkProbe") {
     description = "Runs the phone's Mac-link client as a host JVM process against host:port (see README)."
     val unitTests = tasks.named<Test>("testDebugUnitTest")
     classpath = files(unitTests.map { it.classpath })
+    // The classpath is the unit tests' (the app's classes packed as a jar, and the compiled tests). Callers skip the test task itself
+    // (`-x :app:testDebugUnitTest`), which also skipped the tasks that build that classpath, so after a branch switch the probe ran
+    // old classes (NoClassDefFoundError). Everything the test task needs first is needed here, without running the tests.
+    dependsOn(unitTests.get().taskDependencies)
     mainClass.set("dev.syncr.prototype.link.ProbeMainKt")
     systemProperty("jna.library.path", rootProject.file("../core/generated/host").absolutePath)
     workingDir = projectDir
