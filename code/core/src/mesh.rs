@@ -10,7 +10,7 @@
 //!    pressure with a centred sliding time window of `smoothing_window_ms`, shrunk at the ends so the
 //!    stroke keeps its first and last points.
 //! 3. Per point size multiplier = pressure (smoothed, time-damped, eased by the phone's pressure
-//!    curve, mapped to `pressure_low..pressure_high`) x speed thinning (time-damped 30 ms like the
+//!    curve, mapped to `pressure_low..pressure_high`) x speed thinning (time-damped 18 ms like the
 //!    phone) x start/end tapers (gated by the distance to the other end, so a tap is a full dot),
 //!    clamped to [0, 2] like Ink.
 //! 4. Drop points whose removal changes the outline by at most `epsilon`.
@@ -36,7 +36,7 @@ use crate::{
 };
 
 /// Bumped whenever the output for some input changes. A mesh is a disposable cache.
-pub const MESH_RENDERER_VERSION: u32 = 1;
+pub const MESH_RENDERER_VERSION: u32 = 2;
 pub const MAX_MESH_VERTICES: usize = 4_000_000;
 
 /// How one stroke is drawn; the same description the phone derives in `InkStyles.style()`. Lengths
@@ -84,7 +84,7 @@ const UPSAMPLING_HZ: u32 = 180;
 const SPEED_START_UNITS: f32 = 900.0;
 const SPEED_END_UNITS: f32 = 4500.0;
 const PRESSURE_CURVE: [f32; 4] = [0.25, 0.5, 0.6, 1.0];
-const SPEED_DAMPING_SECONDS: f64 = 0.03;
+const SPEED_DAMPING_SECONDS: f64 = 0.018;
 // The feel the Mac has always drawn with: pressure 0.5, smoothing 0.5, taper on. Strokes without a
 // stored feel keep it, so old notes render exactly as before.
 const DEFAULT_PRESSURE: f32 = 0.5;
@@ -935,6 +935,7 @@ mod tests {
         assert_eq!(n.pressure_curve, [0.25, 0.5, 0.6, 1.0]);
         assert_eq!((n.width_small, n.width_medium, n.width_large), (2.0, 4.0, 8.0));
         assert_eq!((n.highlighter_scale, n.eraser_radius), (5.0, 12.0));
+        assert_eq!(n.speed_damping_seconds, 0.018, "the phone's tuned value, which the Mac now draws with too");
         let highlighter = Brush::plain(BrushFamily::Highlighter, BrushSize::Large, InkColour::Ink);
         assert_eq!(brush_width(&highlighter), 40.0);
     }
@@ -1080,7 +1081,7 @@ mod tests {
         // these tests check cross-platform byte identity.
         assert_eq!(
             (fnv(&first.vertices), fnv(&first.indices)),
-            (738_027_279_201_436_196, 11_389_533_359_824_591_817),
+            (8_538_395_083_647_730_367, 11_389_533_359_824_591_817),
             "pinned mesh hash changed"
         );
     }
