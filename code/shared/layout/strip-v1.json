@@ -1,0 +1,515 @@
+{
+ "version": 1,
+ "note": "the side-by-side strip of a paginated note and a note's page placement (deepen link v2, part G). Note units. Rule: every row at a fixed pitch of the widest row plus the gap, each row keeping its own centring, rows starting at the top. An auto-height page is placed as the 1600 phone column in Single mode and keeps its real size. Run by core cargo test, the Android PageRulesHostTest and the Mac check.",
+ "strips": [
+  {
+   "name": "one_page_stays_at_the_origin",
+   "input": {
+    "rects": [
+     {
+      "sheet_id": "a",
+      "row": 0,
+      "x": 0,
+      "y": 0,
+      "width": 1600,
+      "height": 2263
+     }
+    ],
+    "gap": 400.0
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 0.0,
+     "y": 0,
+     "width": 1600,
+     "height": 2263
+    }
+   ]
+  },
+  {
+   "name": "same_width_rows_sit_at_the_page_pitch",
+   "input": {
+    "rects": [
+     {
+      "sheet_id": "a",
+      "row": 0,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1600,
+      "height": 2263
+     },
+     {
+      "sheet_id": "b",
+      "row": 1,
+      "x": 0.0,
+      "y": 2283.6,
+      "width": 1600,
+      "height": 2263
+     },
+     {
+      "sheet_id": "c",
+      "row": 2,
+      "x": 0.0,
+      "y": 4567.2,
+      "width": 1600,
+      "height": 2263
+     }
+    ],
+    "gap": 400.0
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2263
+    },
+    {
+     "sheet_id": "b",
+     "row": 1,
+     "x": 2000.0,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2263
+    },
+    {
+     "sheet_id": "c",
+     "row": 2,
+     "x": 4000.0,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2263
+    }
+   ]
+  },
+  {
+   "name": "narrower_row_keeps_its_own_centring_at_the_widest_pitch",
+   "input": {
+    "rects": [
+     {
+      "sheet_id": "a",
+      "row": 0,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1000,
+      "height": 1400
+     },
+     {
+      "sheet_id": "b",
+      "row": 1,
+      "x": 200.0,
+      "y": 1420.0,
+      "width": 600,
+      "height": 800
+     },
+     {
+      "sheet_id": "c",
+      "row": 2,
+      "x": 0.0,
+      "y": 2240.0,
+      "width": 1000,
+      "height": 500
+     }
+    ],
+    "gap": 400.0
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 1000,
+     "height": 1400
+    },
+    {
+     "sheet_id": "b",
+     "row": 1,
+     "x": 1600.0,
+     "y": 0.0,
+     "width": 600,
+     "height": 800
+    },
+    {
+     "sheet_id": "c",
+     "row": 2,
+     "x": 2800.0,
+     "y": 0.0,
+     "width": 1000,
+     "height": 500
+    }
+   ]
+  },
+  {
+   "name": "pairs_keep_the_vertical_centring_inside_the_row",
+   "input": {
+    "rects": [
+     {
+      "sheet_id": "a",
+      "row": 0,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1000,
+      "height": 1400
+     },
+     {
+      "sheet_id": "b",
+      "row": 0,
+      "x": 1020.0,
+      "y": 300.0,
+      "width": 1000,
+      "height": 800
+     },
+     {
+      "sheet_id": "c",
+      "row": 1,
+      "x": 510.0,
+      "y": 1420.0,
+      "width": 1000,
+      "height": 1400
+     }
+    ],
+    "gap": 400.0
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 1000,
+     "height": 1400
+    },
+    {
+     "sheet_id": "b",
+     "row": 0,
+     "x": 1020.0,
+     "y": 300.0,
+     "width": 1000,
+     "height": 800
+    },
+    {
+     "sheet_id": "c",
+     "row": 1,
+     "x": 2930.0,
+     "y": 0.0,
+     "width": 1000,
+     "height": 1400
+    }
+   ]
+  },
+  {
+   "name": "cover_strips_the_lone_first_page_then_pairs",
+   "input": {
+    "rects": [
+     {
+      "sheet_id": "a",
+      "row": 0,
+      "x": 410.29999999999995,
+      "y": 0.0,
+      "width": 800,
+      "height": 1000
+     },
+     {
+      "sheet_id": "b",
+      "row": 1,
+      "x": 0.0,
+      "y": 1020.6,
+      "width": 800,
+      "height": 1000
+     },
+     {
+      "sheet_id": "c",
+      "row": 1,
+      "x": 820.6,
+      "y": 1020.6,
+      "width": 800,
+      "height": 1000
+     },
+     {
+      "sheet_id": "d",
+      "row": 2,
+      "x": 0.0,
+      "y": 2041.2,
+      "width": 800,
+      "height": 1000
+     },
+     {
+      "sheet_id": "e",
+      "row": 2,
+      "x": 820.6,
+      "y": 2041.2,
+      "width": 800,
+      "height": 1000
+     }
+    ],
+    "gap": 400.0
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 410.29999999999995,
+     "y": 0.0,
+     "width": 800,
+     "height": 1000
+    },
+    {
+     "sheet_id": "b",
+     "row": 1,
+     "x": 2020.6,
+     "y": 0.0,
+     "width": 800,
+     "height": 1000
+    },
+    {
+     "sheet_id": "c",
+     "row": 1,
+     "x": 2841.2,
+     "y": 0.0,
+     "width": 800,
+     "height": 1000
+    },
+    {
+     "sheet_id": "d",
+     "row": 2,
+     "x": 4041.2,
+     "y": 0.0,
+     "width": 800,
+     "height": 1000
+    },
+    {
+     "sheet_id": "e",
+     "row": 2,
+     "x": 4861.8,
+     "y": 0.0,
+     "width": 800,
+     "height": 1000
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "input": {
+    "rects": [],
+    "gap": 400.0
+   },
+   "expected": []
+  }
+ ],
+ "note_layouts": [
+  {
+   "name": "legacy_page_is_placed_as_the_phone_column_in_single_mode",
+   "input": {
+    "pages": [
+     {
+      "sheet_id": "old",
+      "width": 4800,
+      "height": 3100,
+      "auto_height": true
+     },
+     {
+      "sheet_id": "b",
+      "width": 1600,
+      "height": 2262.9,
+      "auto_height": false
+     }
+    ],
+    "mode": "single",
+    "flip": false
+   },
+   "expected": [
+    {
+     "sheet_id": "old",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 4800,
+     "height": 3100
+    },
+    {
+     "sheet_id": "b",
+     "row": 1,
+     "x": 0.0,
+     "y": 3120.6,
+     "width": 1600,
+     "height": 2262.9
+    }
+   ]
+  },
+  {
+   "name": "legacy_page_keeps_its_real_width_in_double_mode",
+   "input": {
+    "pages": [
+     {
+      "sheet_id": "old",
+      "width": 4800,
+      "height": 3100,
+      "auto_height": true
+     },
+     {
+      "sheet_id": "b",
+      "width": 1600,
+      "height": 2262.9,
+      "auto_height": false
+     }
+    ],
+    "mode": "double",
+    "flip": false
+   },
+   "expected": [
+    {
+     "sheet_id": "old",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 4800,
+     "height": 3100
+    },
+    {
+     "sheet_id": "b",
+     "row": 0,
+     "x": 4820.6,
+     "y": 418.54999999999995,
+     "width": 1600,
+     "height": 2262.9
+    }
+   ]
+  },
+  {
+   "name": "legacy_page_in_a_strip",
+   "input": {
+    "pages": [
+     {
+      "sheet_id": "old",
+      "width": 4800,
+      "height": 3100,
+      "auto_height": true
+     },
+     {
+      "sheet_id": "b",
+      "width": 1600,
+      "height": 2262.9,
+      "auto_height": false
+     }
+    ],
+    "mode": "single",
+    "flip": true
+   },
+   "expected": [
+    {
+     "sheet_id": "old",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 4800,
+     "height": 3100
+    },
+    {
+     "sheet_id": "b",
+     "row": 1,
+     "x": 2000.0,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2262.9
+    }
+   ]
+  },
+  {
+   "name": "ordinary_pages_in_single_mode",
+   "input": {
+    "pages": [
+     {
+      "sheet_id": "a",
+      "width": 1600,
+      "height": 2262.9,
+      "auto_height": false
+     },
+     {
+      "sheet_id": "b",
+      "width": 1000,
+      "height": 1500,
+      "auto_height": false
+     }
+    ],
+    "mode": "single",
+    "flip": false
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2262.9
+    },
+    {
+     "sheet_id": "b",
+     "row": 1,
+     "x": 300.0,
+     "y": 2283.5,
+     "width": 1000,
+     "height": 1500
+    }
+   ]
+  },
+  {
+   "name": "ordinary_pages_in_a_double_strip",
+   "input": {
+    "pages": [
+     {
+      "sheet_id": "a",
+      "width": 1600,
+      "height": 2262.9,
+      "auto_height": false
+     },
+     {
+      "sheet_id": "b",
+      "width": 1000,
+      "height": 1500,
+      "auto_height": false
+     },
+     {
+      "sheet_id": "c",
+      "width": 1600,
+      "height": 2262.9,
+      "auto_height": false
+     }
+    ],
+    "mode": "double",
+    "flip": true
+   },
+   "expected": [
+    {
+     "sheet_id": "a",
+     "row": 0,
+     "x": 0.0,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2262.9
+    },
+    {
+     "sheet_id": "b",
+     "row": 0,
+     "x": 1620.6,
+     "y": 381.45000000000005,
+     "width": 1000,
+     "height": 1500
+    },
+    {
+     "sheet_id": "c",
+     "row": 1,
+     "x": 3530.8999999999996,
+     "y": 0.0,
+     "width": 1600,
+     "height": 2262.9
+    }
+   ]
+  }
+ ]
+}

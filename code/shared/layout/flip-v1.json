@@ -1,0 +1,605 @@
+{
+ "version": 1,
+ "note": "page flip decisions (deepen link v2, part G): the numbers a pull is judged by, and what letting go does. Pull and velocity in px (a touch pull is held raw, a scroll pull already resisted by half), age in ms. Run by core cargo test, the Android PageRulesHostTest and the Mac check.",
+ "thresholds": [
+  {
+   "name": "touch_phone_100",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3
+   },
+   "expected": {
+    "flip": 225,
+    "add": 237.6,
+    "flick_flip": 123.75000000000001,
+    "flick_speed": 2550,
+    "veto_speed": 510,
+    "vertical_add": 500,
+    "stretch_cap": 378.0
+   }
+  },
+  {
+   "name": "touch_phone_125_boost",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 125,
+    "kind": "touch",
+    "density": 3
+   },
+   "expected": {
+    "flip": 270.0,
+    "add": 237.6,
+    "flick_flip": 148.5,
+    "flick_speed": 2550,
+    "veto_speed": 510,
+    "vertical_add": 500,
+    "stretch_cap": 378.0
+   }
+  },
+  {
+   "name": "touch_phone_250_boost",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 250,
+    "kind": "touch",
+    "density": 3
+   },
+   "expected": {
+    "flip": 270.0,
+    "add": 237.6,
+    "flick_flip": 148.5,
+    "flick_speed": 2550,
+    "veto_speed": 510,
+    "vertical_add": 500,
+    "stretch_cap": 378.0
+   }
+  },
+  {
+   "name": "touch_phone_251_no_boost",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 251,
+    "kind": "touch",
+    "density": 3
+   },
+   "expected": {
+    "flip": 225,
+    "add": 237.6,
+    "flick_flip": 123.75000000000001,
+    "flick_speed": 2550,
+    "veto_speed": 510,
+    "vertical_add": 500,
+    "stretch_cap": 378.0
+   }
+  },
+  {
+   "name": "touch_wide_view_nine_percent_beats_75",
+   "input": {
+    "view_width": 2000,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 1
+   },
+   "expected": {
+    "flip": 180.0,
+    "add": 440.0,
+    "flick_flip": 99.00000000000001,
+    "flick_speed": 850,
+    "veto_speed": 170,
+    "vertical_add": 500,
+    "stretch_cap": 700.0
+   }
+  },
+  {
+   "name": "scroll_mac_narrow_75_beats_nine_percent",
+   "input": {
+    "view_width": 600,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1
+   },
+   "expected": {
+    "flip": 75,
+    "add": 132.0,
+    "flick_flip": 0,
+    "flick_speed": 0,
+    "veto_speed": 0,
+    "vertical_add": 250,
+    "stretch_cap": 240.0
+   }
+  },
+  {
+   "name": "scroll_mac_wide",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1
+   },
+   "expected": {
+    "flip": 90.0,
+    "add": 220.0,
+    "flick_flip": 0,
+    "flick_speed": 0,
+    "veto_speed": 0,
+    "vertical_add": 250,
+    "stretch_cap": 400.0
+   }
+  },
+  {
+   "name": "scroll_mac_boost",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 150,
+    "kind": "scroll",
+    "density": 1
+   },
+   "expected": {
+    "flip": 108.0,
+    "add": 220.0,
+    "flick_flip": 0,
+    "flick_speed": 0,
+    "veto_speed": 0,
+    "vertical_add": 250,
+    "stretch_cap": 400.0
+   }
+  },
+  {
+   "name": "scroll_phone_sized_for_comparison",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 3
+   },
+   "expected": {
+    "flip": 225,
+    "add": 237.6,
+    "flick_flip": 0,
+    "flick_speed": 0,
+    "veto_speed": 0,
+    "vertical_add": 250,
+    "stretch_cap": 432.0
+   }
+  }
+ ],
+ "decisions": [
+  {
+   "name": "touch_no_pull_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 0,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_slow_drag_just_short_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 224,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_slow_drag_past_flips_next",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 226,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "touch_slow_drag_back_flips_previous",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": -226,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "previous"
+  },
+  {
+   "name": "touch_flick_past_55_percent_flips",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 124.75000000000001,
+    "velocity": 2550,
+    "age_ms": 100,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "touch_flick_short_of_55_percent_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 122.75000000000001,
+    "velocity": 2550,
+    "age_ms": 100,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_not_fast_enough_for_a_flick",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 124.75000000000001,
+    "velocity": 2547,
+    "age_ms": 100,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_old_motion_is_no_flick",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 124.75000000000001,
+    "velocity": 2550,
+    "age_ms": 181,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_reversal_vetoes",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 400,
+    "velocity": -510,
+    "age_ms": 100,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_slow_reversal_does_not_veto",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 400,
+    "velocity": -507,
+    "age_ms": 100,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "touch_old_reversal_does_not_count",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 400,
+    "velocity": -1500,
+    "age_ms": 181,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "touch_last_row_short_of_22_percent_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 236.6,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": true
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_last_row_past_22_percent_adds",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 238.6,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": true
+   },
+   "expected": "add"
+  },
+  {
+   "name": "touch_last_row_pull_back_still_previous",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": -300,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": true
+   },
+   "expected": "previous"
+  },
+  {
+   "name": "touch_boosted_zoom_short_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 150,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 269,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_boosted_zoom_flips",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 150,
+    "kind": "touch",
+    "density": 3,
+    "axis": "horizontal",
+    "pull": 271,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "touch_vertical_below_trigger_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "vertical",
+    "pull": 499,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_vertical_at_trigger_adds",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "vertical",
+    "pull": 500,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "add"
+  },
+  {
+   "name": "touch_vertical_upward_stays",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "vertical",
+    "pull": -5,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "touch_vertical_adds_whatever_the_row",
+   "input": {
+    "view_width": 1080,
+    "zoom_percent": 100,
+    "kind": "touch",
+    "density": 3,
+    "axis": "vertical",
+    "pull": 700,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": true
+   },
+   "expected": "add"
+  },
+  {
+   "name": "scroll_short_stays",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": 89,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "scroll_past_flips_next",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": 91,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "scroll_back_flips_previous",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": -91,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "previous"
+  },
+  {
+   "name": "scroll_has_no_flick",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": 60,
+    "velocity": 5000,
+    "age_ms": 10,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "scroll_has_no_veto",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": 100,
+    "velocity": -5000,
+    "age_ms": 10,
+    "last": false
+   },
+   "expected": "next"
+  },
+  {
+   "name": "scroll_last_row_short_stays",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": 219,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": true
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "scroll_last_row_adds",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "horizontal",
+    "pull": 221,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": true
+   },
+   "expected": "add"
+  },
+  {
+   "name": "scroll_vertical_below_trigger_stays",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "vertical",
+    "pull": 249,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "stay"
+  },
+  {
+   "name": "scroll_vertical_at_trigger_adds",
+   "input": {
+    "view_width": 1000,
+    "zoom_percent": 100,
+    "kind": "scroll",
+    "density": 1,
+    "axis": "vertical",
+    "pull": 250,
+    "velocity": 0,
+    "age_ms": 500,
+    "last": false
+   },
+   "expected": "add"
+  }
+ ]
+}
