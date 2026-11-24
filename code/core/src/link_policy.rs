@@ -49,6 +49,11 @@ pub struct LinkTimings {
     /// holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
     pub mac_hold_ms: u64,
     pub mac_small_transfer_bytes: u64,
+    /// A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
+    /// read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+    pub pointer_max_age_ms: u64,
+    /// More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
+    pub pointer_queue_max: u32,
 }
 
 #[uniffi::export]
@@ -74,6 +79,8 @@ pub fn link_timings() -> LinkTimings {
         phone_small_transfer_bytes: 16 * 1024,
         mac_hold_ms: 2_500,
         mac_small_transfer_bytes: 64 * 1024,
+        pointer_max_age_ms: 200,
+        pointer_queue_max: 64,
     }
 }
 

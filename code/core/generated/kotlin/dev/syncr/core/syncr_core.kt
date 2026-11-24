@@ -8825,6 +8825,17 @@ data class LinkTimings (
     var `macHoldMs`: kotlin.ULong
     , 
     var `macSmallTransferBytes`: kotlin.ULong
+    , 
+    /**
+     * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
+     * read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+     */
+    var `pointerMaxAgeMs`: kotlin.ULong
+    , 
+    /**
+     * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
+     */
+    var `pointerQueueMax`: kotlin.UInt
     
 ){
     
@@ -8861,6 +8872,8 @@ public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
             FfiConverterUInt.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -8884,7 +8897,9 @@ public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
             FfiConverterULong.allocationSize(value.`phoneOpenStrokeHoldMs`) +
             FfiConverterUInt.allocationSize(value.`phoneSmallTransferBytes`) +
             FfiConverterULong.allocationSize(value.`macHoldMs`) +
-            FfiConverterULong.allocationSize(value.`macSmallTransferBytes`)
+            FfiConverterULong.allocationSize(value.`macSmallTransferBytes`) +
+            FfiConverterULong.allocationSize(value.`pointerMaxAgeMs`) +
+            FfiConverterUInt.allocationSize(value.`pointerQueueMax`)
     )
 
     override fun write(value: LinkTimings, buf: ByteBuffer) {
@@ -8908,6 +8923,8 @@ public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
             FfiConverterUInt.write(value.`phoneSmallTransferBytes`, buf)
             FfiConverterULong.write(value.`macHoldMs`, buf)
             FfiConverterULong.write(value.`macSmallTransferBytes`, buf)
+            FfiConverterULong.write(value.`pointerMaxAgeMs`, buf)
+            FfiConverterUInt.write(value.`pointerQueueMax`, buf)
     }
 }
 

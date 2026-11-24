@@ -26,11 +26,11 @@ enum LinkLimits {
     static let referenceHeight = CGFloat(wireLimits().referenceHeight)
     static let codeLifetimeNs: UInt64 = 120_000_000_000
     static let codeTries = 5
-    /// Pointer motion and scroll older than this (by the phone's clock) is dropped; the same limit the Mac applies to its own queue.
-    static let pointerMaxAgeMs = 200.0
     /// Every link timing (dead-link limits, ping cadence, hellos, the transfer answer, the bounce guard, the holds) comes from the
     /// core's `link_timings()`: read once, never typed in here (deepen-link P.1).
     static let timings = linkTimings()
+    /// A trackpad packet older than this, by the Mac's clock from the socket read or by the phone's `ts`, is neutered (the core's `link_timings()`).
+    static let pointerMaxAgeMs = Double(timings.pointerMaxAgeMs)
 }
 
 enum LinkProtocolError: Error, Equatable, CustomStringConvertible {

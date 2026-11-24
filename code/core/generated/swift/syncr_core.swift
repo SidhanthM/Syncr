@@ -5812,6 +5812,15 @@ public struct LinkTimings: Equatable, Hashable {
      */
     public var macHoldMs: UInt64
     public var macSmallTransferBytes: UInt64
+    /**
+     * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
+     * read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+     */
+    public var pointerMaxAgeMs: UInt64
+    /**
+     * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
+     */
+    public var pointerQueueMax: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5856,7 +5865,14 @@ public struct LinkTimings: Equatable, Hashable {
         /**
          * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
          * holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
-         */macHoldMs: UInt64, macSmallTransferBytes: UInt64) {
+         */macHoldMs: UInt64, macSmallTransferBytes: UInt64, 
+        /**
+         * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
+         * read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+         */pointerMaxAgeMs: UInt64, 
+        /**
+         * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
+         */pointerQueueMax: UInt32) {
         self.deadIdleMs = deadIdleMs
         self.deadActiveMs = deadActiveMs
         self.pingIdleMs = pingIdleMs
@@ -5877,6 +5893,8 @@ public struct LinkTimings: Equatable, Hashable {
         self.phoneSmallTransferBytes = phoneSmallTransferBytes
         self.macHoldMs = macHoldMs
         self.macSmallTransferBytes = macSmallTransferBytes
+        self.pointerMaxAgeMs = pointerMaxAgeMs
+        self.pointerQueueMax = pointerQueueMax
     }
 
     
@@ -5914,7 +5932,9 @@ public struct FfiConverterTypeLinkTimings: FfiConverterRustBuffer {
                 phoneOpenStrokeHoldMs: FfiConverterUInt64.read(from: &buf), 
                 phoneSmallTransferBytes: FfiConverterUInt32.read(from: &buf), 
                 macHoldMs: FfiConverterUInt64.read(from: &buf), 
-                macSmallTransferBytes: FfiConverterUInt64.read(from: &buf)
+                macSmallTransferBytes: FfiConverterUInt64.read(from: &buf), 
+                pointerMaxAgeMs: FfiConverterUInt64.read(from: &buf), 
+                pointerQueueMax: FfiConverterUInt32.read(from: &buf)
         )
     }
 
@@ -5939,6 +5959,8 @@ public struct FfiConverterTypeLinkTimings: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.phoneSmallTransferBytes, into: &buf)
         FfiConverterUInt64.write(value.macHoldMs, into: &buf)
         FfiConverterUInt64.write(value.macSmallTransferBytes, into: &buf)
+        FfiConverterUInt64.write(value.pointerMaxAgeMs, into: &buf)
+        FfiConverterUInt32.write(value.pointerQueueMax, into: &buf)
     }
 }
 
