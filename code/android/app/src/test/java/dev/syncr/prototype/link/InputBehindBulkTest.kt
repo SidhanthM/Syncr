@@ -164,7 +164,8 @@ class InputBehindBulkTest {
         val pointerSent = ConcurrentHashMap<Long, Long>()
         val penAges = CopyOnWriteArrayList<Long>()
         val pointerAges = CopyOnWriteArrayList<Long>()
-        val pointerSeen = ConcurrentHashMap.newKeySet<Long>()
+        /** Every packet moves one point across, so the travel the Mac has read numbers the packets it covers, merged or not. */
+        val pointerTravel = java.util.concurrent.atomic.AtomicLong()
         val pointerRepeats = AtomicInteger()
         /** Strokes the phone would not begin (not connected, or no stroke ID ready). */
         val skipped = AtomicInteger()
@@ -178,9 +179,11 @@ class InputBehindBulkTest {
             }
             mac.hook = { c ->
                 if (c is LinkMessage.Pointer) {
-                    val k = (c.dx * 1000 + c.dy).toLong()
-                    if (!pointerSeen.add(k)) pointerRepeats.incrementAndGet()
-                    pointerSent[k]?.let { pointerAges += System.nanoTime() - it }
+                    // A merged packet (the link thread found several waiting) is as old as the oldest packet it carries.
+                    val n = c.dx.toLong()
+                    val from = pointerTravel.getAndAdd(n)
+                    val now = System.nanoTime()
+                    for (k in from until from + n) pointerSent[k]?.let { pointerAges += now - it } ?: pointerRepeats.incrementAndGet()
                 }
             }
             val transport = Transport { e, timeout ->
@@ -235,7 +238,7 @@ class InputBehindBulkTest {
                 while (System.nanoTime() < due) LockSupport.parkNanos(due - System.nanoTime())
                 val k = nextPointer++
                 pointerSent[k.toLong()] = System.nanoTime()
-                client.pointerInput(PointerInput(dx = (k / 1000).toDouble(), dy = (k % 1000).toDouble()))
+                client.pointerInput(PointerInput(dx = 1.0))
                 n++
             }
         }

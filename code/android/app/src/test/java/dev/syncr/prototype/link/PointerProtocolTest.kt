@@ -68,6 +68,23 @@ class PointerProtocolTest {
         assertNull(run(LinkMessage.Welcome(1, "Test Mac", MAC_ID, 7)).ts)           // an old Mac: today's packet
     }
 
+    @Test fun aQueueThatFellBehindEndsPointerModeUntilTheAppAsksAgain() {
+        val h = SessionHarness()
+        try {
+            h.session.setPointer(true)
+            h.session.start(); h.drain(); h.mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, 7, ptime = true)); h.drain()
+            h.mac(LinkMessage.PointerState(1, true, "Ready"))
+            h.drain()
+            h.session.pointerInput(PointerInput(dx = 5.0))
+            h.clock.now += SendScheduler.POINTER_MAX_AGE_NS / 1_000_000 + 1
+            assertEquals(listOf(testPointerMode(false)), h.controls())
+            h.session.pointerInput(PointerInput(dx = 5.0))
+            assertTrue(h.controls().isEmpty()) // nothing trails the off
+            h.session.setPointer(true) // Retry
+            assertEquals(listOf(testPointerMode(true)), h.controls())
+        } finally { h.cleanup() }
+    }
+
     @Test fun helloAsksForPointerStampsOnlyAtLinkV1() {
         val h = SessionHarness()
         try {

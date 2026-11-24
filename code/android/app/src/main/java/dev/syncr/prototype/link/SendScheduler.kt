@@ -150,29 +150,53 @@ class Outgoing internal constructor() {
  * within [INPUT_GRACE_NS]: the link loop looks again shortly. A small file (one chunk, a delta of typed words) goes at once,
  * still behind every control and live frame.
  */
-class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
-    private data class Pending(val command: LinkMessage, val at: Long = System.nanoTime())
+class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, private val clock: Clock = Clock.SYSTEM) {
+    /** A control message, or a trackpad packet ([pointer]) with the time the app handed it over ([atMs], [atNs] on [clock]). */
+    private class Pending(val command: LinkMessage?, val pointer: PointerInput? = null, val atMs: Long = 0, val atNs: Long = 0)
     private val control = ConcurrentLinkedQueue<Pending>()
+    /** Trackpad packets in [control]. Only a bound for the queue rule: briefly behind the queue while the two threads race. */
+    private val pointersWaiting = java.util.concurrent.atomic.AtomicInteger()
 
     /** The transfer in flight, if any; set by the sync sender after its `file` message is queued. */
     @Volatile var file: FileSource? = null
 
     @Volatile var wake: Runnable? = null
 
-    /** When the last pointer packet was queued (`System.nanoTime`); 0 for never. */
+    /** Link thread: what a trackpad packet needs from the session when it is written. Null: every packet is dropped. */
+    var pointerGate: PointerGate? = null
+
+    /** One line when the queue rule stops pointer mode. */
+    var log: (String) -> Unit = {}
+
+    /** When the last pointer packet was written (`System.nanoTime`); 0 for never. */
     @Volatile private var pointerAt = 0L
 
     /** True while pointer motion is flowing: a large transfer's next chunk waits, as it does for the pen. */
     fun pointerActive(now: Long = System.nanoTime()) = pointerAt != 0L && now - pointerAt < INPUT_GRACE_NS
 
     fun sendControl(c: LinkMessage) {
-        if (c is LinkMessage.Pointer) pointerAt = System.nanoTime()
-        if (c is LinkMessage.PointerMode && !c.on) control.removeIf { it.command is LinkMessage.Pointer }
-        if (c is LinkMessage.Pointer && control.count { it.command is LinkMessage.Pointer } >= 64) {
-            control.removeIf { it.command is LinkMessage.Pointer }
-            control.add(Pending(LinkMessage.PointerMode(1, false))) // Stop rather than replay stale clicks/drags.
-        } else control.add(Pending(c))
+        if (c is LinkMessage.PointerMode && !c.on) dropPointers()
+        control.add(Pending(c))
         wake?.run()
+    }
+
+    /**
+     * Any thread (the trackpad's UI thread): queues one packet, stamped now. This is its only queue; the link thread judges it once,
+     * when it reaches the head ([poll]): waited longer than [POINTER_MAX_AGE_NS], or more than [POINTER_QUEUE_MAX] waiting, and every
+     * waiting packet is dropped and `pointermode` off goes in its place, as one message among the others (nothing overtakes it).
+     */
+    fun queuePointer(input: PointerInput) {
+        pointerAt = System.nanoTime()
+        control.add(Pending(null, input, clock.nowMs(), clock.nowNs()))
+        pointersWaiting.incrementAndGet()
+        wake?.run()
+    }
+
+    private fun dropPointers(): Int {
+        var dropped = 0
+        control.removeIf { e -> (e.pointer != null).also { if (it) dropped++ } }
+        pointersWaiting.addAndGet(-dropped)
+        return dropped
     }
 
     /**
@@ -187,17 +211,15 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
     /** The next message, or null when there is nothing to send. The returned holder is reused by the next call. */
     fun poll(): Outgoing? {
         lastControl = null
-        control.poll()?.let {
-            if (it.command is LinkMessage.Pointer && System.nanoTime() - it.at > 200_000_000L) {
-                control.removeIf { entry -> entry.command is LinkMessage.Pointer }
-                val stop = LinkMessage.PointerMode(1, false)
-                lastControl = stop
-                return outgoing.message(stop.encode())
+        while (true) {
+            val head = control.poll() ?: break
+            val input = head.pointer
+            if (input == null) {
+                lastControl = head.command
+                return outgoing.message(head.command!!.encode())
             }
-            lastControl = it.command
-            val c = it.command
-            // A trackpad packet is written here, not by the core: a crossing per packet adds work to a live path.
-            return outgoing.message(if (c is LinkMessage.Pointer) PointerWire.encode(c) else c.encode())
+            pointerPacket(head, input)?.let { lastControl = it; return outgoing.message(PointerWire.encode(it)) }
+            if (lastControl != null) return outgoing.message(lastControl!!.encode()) // the queue rule's `pointermode` off
         }
         pump.pump()
         out.pop()?.let { return outgoing.ink(it) }
@@ -206,6 +228,37 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
         val message = f.next()
         if (f.finished) file = null
         return message?.let(outgoing::message)
+    }
+
+    /**
+     * Link thread, [head] just taken from the queue: the packet to write, or null. Null with [lastControl] set: the queue rule fired
+     * (every waiting packet dropped, `pointermode` off is to be written). Null alone: the session does not want pointer input now.
+     * Packets that waited behind [head] are merged into it while each holds the same buttons with no click and no scroll end, so a
+     * slow write sends the motion as one packet; a click, a button change or a scroll end is never merged or moved.
+     * A trackpad packet is written here, not by the core: a crossing per packet adds work to a live path.
+     */
+    private fun pointerPacket(head: Pending, input: PointerInput): LinkMessage.Pointer? {
+        val waiting = pointersWaiting.getAndDecrement()
+        if (clock.nowNs() - head.atNs > POINTER_MAX_AGE_NS || waiting > POINTER_QUEUE_MAX) {
+            val dropped = 1 + dropPointers()
+            val gate = pointerGate
+            log("pointer queue ${if (waiting > POINTER_QUEUE_MAX) "over $POINTER_QUEUE_MAX packets" else "older than ${POINTER_MAX_AGE_NS / 1_000_000} ms"}: $dropped dropped, pointer mode off")
+            if (gate != null && gate.pointerExpired()) lastControl = LinkMessage.PointerMode(1, false)
+            return null
+        }
+        var merged = input
+        var atMs = head.atMs
+        while (mergeable(merged)) {
+            val next = control.peek()?.pointer ?: break
+            val sum = merge(merged, next) ?: break
+            atMs = control.poll()!!.atMs
+            pointersWaiting.decrementAndGet()
+            merged = sum
+        }
+        val gate = pointerGate ?: return null
+        val seq = gate.nextPointerSeq()
+        if (seq <= 0) return null
+        return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, if (gate.pointerStamped) atMs else null)
     }
 
     fun clearControl() = control.clear()
@@ -218,5 +271,32 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump) {
         /** Bytes of a note in each chunk this phone sends: at 20 Mbit/s one takes 6.5 ms, the most a pen frame waits behind it. */
         val CHUNK_BYTES = LINK_TIMINGS.phoneSmallTransferBytes.toInt()
         val INPUT_GRACE_NS = LINK_TIMINGS.phoneHoldMs.toLong() * 1_000_000L
+        /** The trackpad queue's one rule (the core's `link_timings()`): a packet older than this, or more than this many waiting. */
+        val POINTER_MAX_AGE_NS = LINK_TIMINGS.pointerMaxAgeMs.toLong() * 1_000_000L
+        val POINTER_QUEUE_MAX = LINK_TIMINGS.pointerQueueMax.toInt()
+
+        private fun mergeable(p: PointerInput) = p.click == 0 && !p.scrollEnd
+
+        /**
+         * [a] and then [b] as one packet, or null when they may not be one: a click, a scroll end, other buttons, a sum past the bound,
+         * or cursor motion with scroll (the Mac ends a scroll before it moves the cursor, so the two summed would run in another order).
+         */
+        internal fun merge(a: PointerInput, b: PointerInput): PointerInput? {
+            if (!mergeable(a) || !mergeable(b) || a.buttons != b.buttons) return null
+            val moves = a.dx != 0.0 || a.dy != 0.0 || b.dx != 0.0 || b.dy != 0.0
+            if (moves && (a.sx != 0.0 || a.sy != 0.0 || b.sx != 0.0 || b.sy != 0.0)) return null
+            val sum = PointerInput(a.dx + b.dx, a.dy + b.dy, a.sx + b.sx, a.sy + b.sy, a.buttons)
+            return if (sum.valid()) sum else null
+        }
     }
+}
+
+/** Link thread: what the session decides for trackpad packets as the scheduler writes them. */
+interface PointerGate {
+    /** The `seq` for the next packet, or 0 when pointer input is not wanted or not approved now (the packet is dropped). */
+    fun nextPointerSeq(): Long
+    /** The Mac reads the phone's `ts` (`ptime` in its welcome). */
+    val pointerStamped: Boolean
+    /** The queue rule fired and every waiting packet is gone: pointer mode ends here. True when `pointermode` off is to be sent. */
+    fun pointerExpired(): Boolean
 }

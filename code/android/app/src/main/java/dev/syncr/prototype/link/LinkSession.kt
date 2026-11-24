@@ -53,7 +53,9 @@ class LinkSession(
     private val version: Int = Messages.VERSION,
     /** The core's dead-link watch for this connection (deepen-link P.2): when to ping and when to give up. The client's watchdog drives it. */
     val watch: LinkWatch = LinkWatch(LinkRole.PHONE, clock.nowMs().toULong()),
-) {
+) : PointerGate {
+    init { scheduler.pointerGate = this }
+
     @Volatile var phase = Phase.CONNECTING
         private set
 
@@ -66,7 +68,7 @@ class LinkSession(
     private var pointerStatus = PointerStatus()
     private var pointerSeq = 0L
     /** The Mac reads the phone-clock stamp on pointer packets (it said `ptime` in welcome). */
-    private var pointerStamped = false
+    private var stampsPointer = false
     private var padWish: PadWish? = null
     /** Both sides said `tools` (tablet-tools-v1): the tool state and the pad's paths and history may be sent. */
     private var toolsOn = false
@@ -159,7 +161,7 @@ class LinkSession(
         }
         watch.helloDone()
         peerVersion = c.v
-        pointerStamped = c.ptime && c.v >= 1 && version >= 1
+        stampsPointer = c.ptime && c.v >= 1 && version >= 1
         toolsOn = c.tools && c.v >= 1 && version >= 1
         toolTaken = -1; toolSent = 0; toolPeer = null
         val token = pendingToken
@@ -284,10 +286,20 @@ class LinkSession(
         if (phase == Phase.CONNECTED && pointerStatus.version == 1) scheduler.sendControl(LinkMessage.PointerMode(1, on))
     }
 
+    /** Any thread: one trackpad packet, stamped now (its `ts`). Whether it goes is decided when the scheduler writes it ([nextPointerSeq]). */
     fun pointerInput(input: PointerInput) {
-        if (phase == Phase.CONNECTED && pointerWanted && pointerStatus.ready && input.valid()) {
-            scheduler.sendControl(LinkMessage.Pointer(++pointerSeq, input.dx, input.dy, input.sx, input.sy, input.buttons, input.click, input.scrollEnd, if (pointerStamped) clock.nowMs() else null))
-        }
+        if (input.valid()) scheduler.queuePointer(input)
+    }
+
+    override fun nextPointerSeq(): Long = if (phase == Phase.CONNECTED && pointerWanted && pointerStatus.ready) ++pointerSeq else 0
+
+    override val pointerStamped: Boolean get() = stampsPointer
+
+    /** The trackpad queue fell behind: pointer mode ends as if the app had left it (a Retry asks again; nothing old is replayed). */
+    override fun pointerExpired(): Boolean {
+        val was = pointerWanted && phase == Phase.CONNECTED && pointerStatus.version == 1
+        pointerWanted = false
+        return was
     }
 
     /** Asks the Mac for this pen frame (a finger gesture on the pad). */

@@ -164,7 +164,7 @@ class SessionHarness(
     val out = FakeOut()
     val feed = PenFeed(clock)
     val pump = FeedPump(feed, out, clock)
-    val scheduler = SendScheduler(out, pump)
+    val scheduler = SendScheduler(out, pump, clock)
     val loop = FakeLoop()
     val source = NotesFixture()
     val temp: File = Files.createTempDirectory("syncr-link-test-").toFile()

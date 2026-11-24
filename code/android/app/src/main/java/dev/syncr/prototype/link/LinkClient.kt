@@ -189,7 +189,6 @@ class LinkClient(
     @Volatile private var appPad = false
     @Volatile private var appTool: PadToolMessage? = null
     @Volatile private var appPointer = false
-    private val pointerQueued = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var appPadWish: PadWish? = null
     /** The pen frame the Mac last reported while the pad was open: the pad asks for it again after a reconnect. */
     @Volatile private var appFrame: CanvasRect? = null
@@ -326,19 +325,13 @@ class LinkClient(
         post { session?.setPointer(on) }
     }
 
+    /**
+     * The trackpad's UI thread: straight into the connection's one queue, stamped now; the link thread judges its age when it writes it
+     * ([SendScheduler.queuePointer]). A packet never outlives its connection: each one has its own scheduler.
+     */
     fun pointerInput(input: PointerInput) {
         if (!appPointer || !input.valid()) return
-        if (pointerQueued.incrementAndGet() > 64) { pointerQueued.decrementAndGet(); setPointer(false); return }
-        val sent = cfg.clock.nowMs()
-        val original = session
-        post {
-            pointerQueued.decrementAndGet()
-            // Never replay an old gesture on a new connection or after a transport stall.
-            if (original === session && appPointer) {
-                if (cfg.clock.nowMs() - sent <= 200) session?.pointerInput(input)
-                else setPointer(false)
-            }
-        }
+        currentScheduler?.queuePointer(input)
     }
 
     // ---- LinkLoop ----
@@ -524,9 +517,9 @@ class LinkClient(
         }
         try { s.tcpNoDelay = true } catch (_: IOException) { }
         socket = s
-        val scheduler = SendScheduler(cfg.out, pump)
-        currentScheduler = scheduler
+        val scheduler = SendScheduler(cfg.out, pump, cfg.clock)
         scheduler.wake = wake
+        scheduler.log = cfg.log
         pump.reset()
         pump.control = scheduler::sendControl
         val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, listener::onDelivered, listener::onWanted, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
@@ -556,6 +549,7 @@ class LinkClient(
         val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, events, cfg.linkVersion, watch)
         sess.adopt(appViewing, appPad, appOpen, appPadWish, appPointer, appFrame, appTool)
         session = sess
+        currentScheduler = scheduler // the trackpad queues straight into it from here on
         lastInbound = cfg.clock.nowMs()
         val writer = try { Writer(s.getOutputStream()) } catch (e: IOException) { closeSocket(); return false }
         val id = ++connId

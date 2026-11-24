@@ -52,7 +52,6 @@ class SchedulerTest {
         // Nothing queued: the next call clears it.
         assertNull(scheduler.next())
         assertNull(scheduler.lastControl)
-        // A stale pointer queue is stopped with a `pointermode` off, and says so.
         scheduler.sendControl(LinkMessage.Ping(2, 2))
         assertEquals(LinkMessage.Ping(2, 2), scheduler.also { it.next() }.lastControl)
         // A file chunk and the file's own `file_end` are not messages the scheduler made.
@@ -143,7 +142,12 @@ class SchedulerTest {
 
     @Test fun pointerMotionHoldsALargeTransferBackAsThePenDoes() {
         scheduler.file = fileOf(3)
-        scheduler.sendControl(testPointer(1, PointerInput(dx = 1.0)))
+        scheduler.pointerGate = object : PointerGate {
+            override fun nextPointerSeq() = 1L
+            override val pointerStamped = false
+            override fun pointerExpired() = false
+        }
+        scheduler.queuePointer(PointerInput(dx = 1.0))
         assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
         assertNull(scheduler.next()) // the trackpad is moving: no chunk
         assertTrue(scheduler.pointerActive())
