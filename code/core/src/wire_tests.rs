@@ -581,3 +581,53 @@ fn limits_agree_with_what_the_codec_enforces() {
     );
     assert!(decode_link_message(control(r#"{"t":"pointer","v":1,"seq":1,"dx":2048.5,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#)).is_err());
 }
+
+// ---- every message has a place in each app's one dispatch (deepen-link-v2 R.3) ----
+
+/// The text of the function that starts at `signature` in `file` (relative to the repository), up to its closing brace at the same indent.
+fn function_body(file: &str, signature: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(file);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let start = text.find(signature).unwrap_or_else(|| panic!("{file}: no `{signature}`"));
+    let end = text[start..].find("\n    }\n").unwrap_or_else(|| panic!("{file}: `{signature}` does not end")) + start;
+    text[start..end].to_string()
+}
+
+/// True when `name` occurs in `text` as a whole word (not as the start of a longer name, as `Pad` is of `PadMode`).
+fn has_word(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + name.len()..].chars().next();
+        let part = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        !part(before) && !part(after)
+    })
+}
+
+/// The variants of `LinkMessage`, read from this file's own source.
+fn link_message_variants() -> Vec<String> {
+    let source = include_str!("wire.rs");
+    let start = source.find("pub enum LinkMessage {").expect("the enum") + "pub enum LinkMessage {".len();
+    let end = source[start..].find("\n}\n").expect("its end") + start;
+    source[start..end]
+        .lines()
+        .filter(|l| l.starts_with("    ") && !l.starts_with("     ") && !l.trim_start().starts_with("//") && !l.trim_start().starts_with('#'))
+        .map(|l| l.trim().trim_end_matches(|c| c == '{' || c == ',').trim().to_string())
+        .filter(|name| name.chars().next().is_some_and(|c| c.is_uppercase()))
+        .collect()
+}
+
+#[test]
+fn every_link_message_has_a_place_in_each_apps_dispatch_and_nothing_catches_the_rest() {
+    let variants = link_message_variants();
+    assert!(variants.len() >= 30, "read the variants of LinkMessage: {variants:?}");
+    let swift = function_body("code/mac/Sources/SyncrMac/LinkSession.swift", "private func handle(_ control: LinkControl");
+    let kotlin = function_body("code/android/app/src/main/java/dev/syncr/prototype/link/LinkSession.kt", "fun onControl(c: LinkMessage)");
+    for name in &variants {
+        let camel = format!("{}{}", name[..1].to_lowercase(), &name[1..]);
+        assert!(has_word(&swift, &format!(".{camel}")), "the Mac's dispatch (LinkSession.handle) has no case for `{name}`: put it under handled, handed up or not expected");
+        assert!(has_word(&kotlin, &format!("LinkMessage.{name}")), "the phone's dispatch (LinkSession.onControl) has no branch for `{name}`: put it under handled, handed up or not expected");
+    }
+    // A catch-all would let the next variant in without anyone deciding what it does.
+    assert!(!has_word(&swift, "default"), "the Mac's dispatch must list every message: no `default`");
+    assert!(!kotlin.contains("else ->"), "the phone's dispatch must list every message: no `else`");
+}
