@@ -82,15 +82,19 @@ struct InkSamples: Equatable, Sendable {
     var count: Int { min(x.count, y.count) }
 }
 
+/// The core's ink numbers, read once like `PageNumbers.rules`.
+enum InkNumbersRead { static let numbers = inkNumbers() }
+
 enum InkGeometry {
     /// Eraser reach beyond a stroke's own half-width, in canvas units (CanvasScene.ERASER_RADIUS).
-    static let eraserRadius: Float = 12
+    static let eraserRadius: Float = InkNumbersRead.numbers.eraserRadius
     static let maxItemsPerGesture = 1024
 
     /// The brush's line width in canvas units: 2, 4 and 8, five times that for the highlighter (InkBrushes.brushWidth).
     static func brushWidth(_ brush: Brush) -> Float {
-        let width: Float = switch brush.size { case .small: 2; case .medium: 4; case .large: 8 }
-        return brush.family == .highlighter ? width * 5 : width
+        let n = InkNumbersRead.numbers
+        let width: Float = switch brush.size { case .small: n.widthSmall; case .medium: n.widthMedium; case .large: n.widthLarge }
+        return brush.family == .highlighter ? width * n.highlighterScale : width
     }
 
     /// Even-odd ray casting. Fewer than three vertices encloses nothing.
@@ -375,7 +379,7 @@ enum Thickness {
     static func position(_ factor: Float) -> Float {
         Float(log(Double(Swift.min(upper, Swift.max(lower, factor)) / lower)) / log(Double(upper / lower)))
     }
-    private static let widths: [Float] = [2, 4, 8]
+    private static let widths: [Float] = [InkNumbersRead.numbers.widthSmall, InkNumbersRead.numbers.widthMedium, InkNumbersRead.numbers.widthLarge]
     private static let sizes: [BrushSize] = [.small, .medium, .large]
     static func sizeFor(_ size: BrushSize, _ factor: Float) -> BrushSize {
         let target = widths[sizes.firstIndex(of: size) ?? 1] * Swift.min(upper, Swift.max(lower, factor))

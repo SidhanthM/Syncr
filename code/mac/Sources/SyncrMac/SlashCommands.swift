@@ -1,4 +1,5 @@
 import Foundation
+import SyncrCore
 
 /// The slash menu's commands and what running one does (editor-v2 §3). Pure: text and selection in, text and selection out.
 struct EditorCommand: Equatable {
@@ -24,34 +25,25 @@ struct SlashToken: Equatable {
 struct SlashOutcome: Equatable { var edit: EditorEdit; var action: EditorAction? }
 
 enum SlashCatalog {
-    private static func c(_ name: String, _ aliases: [String], _ title: String, _ group: String, _ icon: String, _ effect: EditorCommand.Effect) -> EditorCommand {
-        EditorCommand(name: name, aliases: aliases, title: title, group: group, icon: icon, effect: effect)
-    }
-    static let builtIn: [EditorCommand] = [
-        c("text", ["p", "paragraph"], "Text", "Basic", "text.alignleft", .line(.text)),
-        c("h1", ["heading1"], "Heading 1", "Basic", "textformat.size.larger", .line(.heading(1))),
-        c("h2", ["heading2"], "Heading 2", "Basic", "textformat.size", .line(.heading(2))),
-        c("h3", ["heading3"], "Heading 3", "Basic", "textformat.size.smaller", .line(.heading(3))),
-        c("bullet", ["ul", "list"], "Bulleted list", "Basic", "list.bullet", .line(.bullet)),
-        c("number", ["ol", "ordered"], "Numbered list", "Basic", "list.number", .line(.number)),
-        c("todo", ["task", "checkbox", "check"], "To-do", "Basic", "checkmark.square", .line(.todo)),
-        c("quote", ["blockquote"], "Quote", "Basic", "text.quote", .line(.quote)),
-        c("code", ["codeblock"], "Code block", "Basic", "curlybraces", .code),
-        c("divider", ["line", "hr", "rule"], "Divider", "Basic", "minus", .rule("---")),
-        c("dashedline", ["dashed"], "Dashed line", "Basic", "line.3.horizontal", .rule("- - -")),
-        c("dots", ["dotted"], "Dotted line", "Basic", "ellipsis", .rule("...")),
-        c("bold", ["b", "strong"], "Bold", "Format", "bold", .inline(open: "**", close: "**")),
-        c("italic", ["i", "em"], "Italic", "Format", "italic", .inline(open: "*", close: "*")),
-        c("strike", ["strikethrough"], "Strikethrough", "Format", "strikethrough", .inline(open: "~~", close: "~~")),
-        c("highlight", ["mark"], "Highlight", "Format", "highlighter", .inline(open: "==", close: "==")),
-        c("inlinecode", ["mono"], "Inline code", "Format", "chevron.left.forwardslash.chevron.right", .inline(open: "`", close: "`")),
-        c("link", ["url"], "Link", "Insert", "link", .link),
-        c("note", ["wikilink"], "Link to a note", "Insert", "doc.text", .note),
-        c("date", ["today"], "Date", "Insert", "calendar", .date),
-        c("time", ["now"], "Time", "Insert", "clock", .time),
-        c("ask", ["syncr", "explain"], "Ask Syncr", "Syncr", "sparkles", .ask),
-        c("draw", ["picture", "sketch"], "Ask for a picture", "Syncr", "scribble", .draw)
+    /// What each command does here and the symbol its row draws: the Mac's half of the table. The names, titles, groups and aliases come from the core.
+    static let actions: [String: (icon: String, effect: EditorCommand.Effect)] = [
+        "text": ("text.alignleft", .line(.text)), "h1": ("textformat.size.larger", .line(.heading(1))),
+        "h2": ("textformat.size", .line(.heading(2))), "h3": ("textformat.size.smaller", .line(.heading(3))),
+        "bullet": ("list.bullet", .line(.bullet)), "number": ("list.number", .line(.number)),
+        "todo": ("checkmark.square", .line(.todo)), "quote": ("text.quote", .line(.quote)),
+        "code": ("curlybraces", .code), "divider": ("minus", .rule("---")),
+        "dashedline": ("line.3.horizontal", .rule("- - -")), "dots": ("ellipsis", .rule("...")),
+        "bold": ("bold", .inline(open: "**", close: "**")), "italic": ("italic", .inline(open: "*", close: "*")),
+        "strike": ("strikethrough", .inline(open: "~~", close: "~~")), "highlight": ("highlighter", .inline(open: "==", close: "==")),
+        "inlinecode": ("chevron.left.forwardslash.chevron.right", .inline(open: "`", close: "`")),
+        "link": ("link", .link), "note": ("doc.text", .note), "date": ("calendar", .date), "time": ("clock", .time),
+        "ask": ("sparkles", .ask), "draw": ("scribble", .draw)
     ]
+    /// The core's table of editor-v2 §3.5 in menu order, read once. A command with no action here is a bug a check catches.
+    static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in
+        guard let action = actions[row.name] else { fatalError("/\(row.name) has no action on the Mac") }
+        return EditorCommand(name: row.name, aliases: row.aliases, title: row.title, group: row.group, icon: action.icon, effect: action.effect)
+    }
     /// Built-ins, then the library's own in a last group. A user entry named like a built-in is ignored.
     static func all(user: [SlashCommand] = []) -> [EditorCommand] {
         let taken = Set(builtIn.flatMap { [$0.name] + $0.aliases })

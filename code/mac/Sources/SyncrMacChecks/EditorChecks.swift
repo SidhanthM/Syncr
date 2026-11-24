@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrCore
 
 /// editor-v2 §3.6 (S1...S20) and §4 (T1...T18), one check per number, over (text, selection) in the contract's
 /// notation: `|` the caret, `«…»` a selection. `swift run SyncrMacChecks --editor` runs only these.
@@ -184,12 +185,26 @@ private func slash(_ before: String, row: Int = 0) throws -> SlashOutcome {
     try check(DocumentEditor.carry("- [ ] Buy milk", "Buy milk /to", NSRange(location: 14, length: 0)) == NSRange(location: 12, length: 0), "S20: after undo the caret is at the end of the restored token")
     try check(DocumentEditor.carry("a b c", "a X b c", NSRange(location: 5, length: 0)) == NSRange(location: 7, length: 0) && DocumentEditor.carry("a b c", "a X b c", NSRange(location: 1, length: 0)).location == 1, "carry: before and after a change")
 
+    try sharedNumberChecks()
     try editorSurfaceChecks()
     try motionChecks()
     try penRuleChecks()
     try pasteChecks()
     try panelPointerChecks()
     print("Editor v2 checks: S1-S20 and T1-T18 OK")
+}
+
+/// Deepen link v2 Y.2 and Y.3: the Mac reads the core's slash table, typing throttle and ink numbers.
+private func sharedNumberChecks() throws {
+    let names = slashCommands().map(\.name)
+    try check(Set(names) == Set(SlashCatalog.actions.keys) && names == SlashCatalog.builtIn.map(\.name) && names.count == 23, "slash table: every command in the core's table has an action here, and no action is left over")
+    let todo = SlashCatalog.builtIn.first { $0.name == "todo" }
+    try check(todo?.aliases == ["task", "checkbox", "check"] && todo?.title == "To-do" && todo?.group == "Basic", "slash table: names, aliases, titles and groups are the core's")
+    try check(TypingThrottle.minGap == 0.15 && TypingThrottle.maxWait == 0.25, "typing throttle: 150 ms and 250 ms from the core")
+    let n = inkNumbers()
+    try check(n.speedDampingSeconds == 0.018 && n.pressureCurve == [0.25, 0.5, 0.6, 1] && InkGeometry.eraserRadius == 12, "ink numbers: 18 ms damping, the pressure curve, eraser 12")
+    let widths = [BrushSize.small, .medium, .large].map { InkGeometry.brushWidth(Brush(family: .pen, size: $0, colour: .ink)) }
+    try check(widths == [2, 4, 8] && InkGeometry.brushWidth(Brush(family: .highlighter, size: .large, colour: .ink)) == 40, "ink numbers: brush widths 2, 4, 8 and the highlighter five times")
 }
 
 /// The same rules through a real `DocumentEditor` (headless): keys, panel and undo steps.

@@ -1,10 +1,12 @@
 import Foundation
+import SyncrCore
 
 /// When typed text is committed (latency-v1 T.2). A throttle, not a debounce: the first keystroke after a quiet spell is
 /// committed at once, then at most one commit per `minGap` while typing goes on, and no unsaved keystroke waits longer
 /// than `maxWait`. All times in seconds on one clock; `lastCommit` 0 means never.
 enum TypingThrottle {
-    static let minGap = 0.15, maxWait = 0.25
+    private static let numbers = typingThrottle()
+    static let minGap = Double(numbers.minGapMs) / 1000, maxWait = Double(numbers.maxWaitMs) / 1000
     static func delay(now: Double, dirtySince: Double, lastCommit: Double) -> Double {
         max(0, min(lastCommit + minGap - now, dirtySince + maxWait - now))
     }
