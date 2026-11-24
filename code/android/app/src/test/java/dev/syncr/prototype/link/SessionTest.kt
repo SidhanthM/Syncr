@@ -144,7 +144,17 @@ class SessionTest {
         h.session.start(); h.drain()
         h.clock.now = 5_555
         h.mac(LinkMessage.Ping(8, 123))
-        assertEquals(LinkMessage.Pong(8, 123, 5_555), h.controls().single())
+        assertEquals(LinkMessage.Pong(8, 123, 5_555, gotUs = 5_555_000, nowUs = 5_555_000), h.controls().single())
+        h.cleanup()
+    }
+
+    @Test fun aPongSaysWhenThePingWasReadAndWhenThePongWasWritten() {
+        val h = SessionHarness()
+        h.session.start(); h.drain()
+        h.clock.now = 1_000
+        h.session.onControl(LinkMessage.Ping(9, 77), readNs = 990_000_000) // read 10 ms before the link thread got to it
+        h.clock.now = 1_004 // and 4 ms more in the queue
+        assertEquals(LinkMessage.Pong(9, 77, 1_004, gotUs = 990_000, nowUs = 1_004_000), h.controls().single())
         h.cleanup()
     }
 

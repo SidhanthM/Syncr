@@ -215,8 +215,10 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
             val head = control.poll() ?: break
             val input = head.pointer
             if (input == null) {
-                lastControl = head.command
-                return outgoing.message(head.command!!.encode())
+                // A pong says when it is written, not when it was queued: a wait in this queue is not part of the Mac's clock offset.
+                val c = head.command!!.let { if (it is LinkMessage.Pong && it.nowUs != null) restamp(it) else it }
+                lastControl = c
+                return outgoing.message(c.encode())
             }
             pointerPacket(head, input)?.let { lastControl = it; return outgoing.message(PointerWire.encode(it)) }
             if (lastControl != null) return outgoing.message(lastControl!!.encode()) // the queue rule's `pointermode` off
@@ -228,6 +230,11 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         val message = f.next()
         if (f.finished) file = null
         return message?.let(outgoing::message)
+    }
+
+    private fun restamp(p: LinkMessage.Pong): LinkMessage.Pong {
+        val ns = clock.nowNs()
+        return p.copy(now = ns / 1_000_000, nowUs = ns / 1_000)
     }
 
     /**

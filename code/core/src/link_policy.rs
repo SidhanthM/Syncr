@@ -294,13 +294,23 @@ impl LinkWatch {
     /// A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
     /// ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
     pub fn pong(&self, id: u64, remote_now_ms: u64, now_ms: f64) -> Option<f64> {
+        let remote = remote_now_ms as f64;
+        self.pong_held(id, remote, remote, now_ms)
+    }
+
+    /// The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
+    /// on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
+    /// of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
+    /// (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+    pub fn pong_held(&self, id: u64, remote_got_ms: f64, remote_sent_ms: f64, now_ms: f64) -> Option<f64> {
         let mut s = lock(&self.state);
         let sent = s.pending.remove(&id)?;
-        if now_ms < sent {
+        let held = remote_sent_ms - remote_got_ms;
+        if now_ms < sent || !held.is_finite() || held < 0.0 {
             return None;
         }
-        let rtt = now_ms - sent;
-        s.samples.push_back((rtt, remote_now_ms as f64 - (sent + rtt / 2.0)));
+        let rtt = (now_ms - sent - held).max(0.0);
+        s.samples.push_back((rtt, ((remote_got_ms - sent) + (remote_sent_ms - now_ms)) / 2.0));
         while s.samples.len() > CLOCK_WINDOW {
             s.samples.pop_front();
         }

@@ -113,7 +113,7 @@ class LinkSession(
      * the watch); (2) handed to the app as a [LinkEvent], after the checks that belong to the session; (3) not something a Mac sends:
      * logged once per kind and ignored.
      */
-    fun onControl(c: LinkMessage) {
+    fun onControl(c: LinkMessage, readNs: Long = 0L) {
         when (c) {
             // 1. Handled by the session.
             is LinkMessage.Welcome -> onWelcome(c)
@@ -135,7 +135,8 @@ class LinkSession(
                 }
             }
             is LinkMessage.Bye -> onBye(c)
-            is LinkMessage.Ping -> scheduler.sendControl(LinkMessage.Pong(c.id, c.at, clock.nowMs()))
+            // The reader's read time when it handed the ping over; the send time is filled in when the pong is written (SendScheduler).
+            is LinkMessage.Ping -> scheduler.sendControl(pong(c, if (readNs != 0L) readNs else clock.nowNs(), clock.nowNs()))
             is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toDouble())?.let { latency.roundTrip.add((it * 1000).toLong()) }
             is LinkMessage.Want -> if (phase == Phase.CONNECTED) sync.onWant(c.ids, c.base)
             is LinkMessage.Have -> if (phase == Phase.CONNECTED) sync.onHave(c.id, c.seq, c.digest)
@@ -352,3 +353,10 @@ class LinkSession(
         this.padWish = wish
     }
 }
+
+/**
+ * The answer to [ping], read at [gotNs] and written at [sentNs] (this phone's clock): `now` in whole ms for an older Mac, and both
+ * times in µs, so the Mac can leave the time the ping waited here out of its round trip and clock offset (deepen-link-v2 L.0).
+ */
+internal fun pong(ping: LinkMessage.Ping, gotNs: Long, sentNs: Long) =
+    LinkMessage.Pong(ping.id, ping.at, sentNs / 1_000_000, gotUs = gotNs / 1_000, nowUs = sentNs / 1_000)

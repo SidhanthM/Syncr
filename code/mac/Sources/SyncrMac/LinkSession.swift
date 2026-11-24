@@ -103,6 +103,9 @@ final class LinkSession: @unchecked Sendable {
         /// A trackpad packet from this session, on the session's executor: straight to the injector, with no hop to the main thread
         /// (deepen-link-v2 T.2). nil: packets are ignored.
         var pointer: ((LinkSession, PointerPacket) -> Void)? = nil
+        /// The clock (`monotonicNs`): read only when a ping leaves, so the welcome ping is stamped when it is sent, not when the hello
+        /// that led to it was read (the pairing check between the two is a few ms the clock offset must not count).
+        var now: () -> UInt64 = monotonicNs
     }
 
     /// A transfer small enough to go while the pen is writing (latency-v1 T.3); a larger one waits for the pen to rest.
@@ -244,8 +247,8 @@ final class LinkSession: @unchecked Sendable {
         case .hello(let device, let id, let token, let v, let delta, let push, let keep, let ptime, let tools): receiveHello(v: Int(v), device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools, at: ns)
         case .code(let code): receiveCode(code, at: ns)
         case .bye: cause = "bye"; shutdown(bye: nil)
-        case .ping(let id, let at): send(.pong(id: id, at: at, now: Int64(ns / 1_000_000)))
-        case .pong(let id, _, let now): receivePong(id: UInt64(id), remoteNow: UInt64(now), at: ns)
+        case .ping(let id, let at): send(.pong(id: id, at: at, now: Int64(ns / 1_000_000), gotUs: Int64(ns / 1_000), nowUs: Int64(ns / 1_000)))
+        case .pong(let id, _, let now, let gotUs, let nowUs): receivePong(id: UInt64(id), remoteNow: UInt64(now), gotUs: gotUs, nowUs: nowUs, at: ns)
         case .notes(let list, let trash): receiveNotes(list, trash: trash)
         case .want(let ids, let base): receiveWant(ids, base: base)
         case .have(let id, let seq, let digest, _): receiveHave(id: id, seq: seq, digest: digest)
@@ -348,7 +351,7 @@ final class LinkSession: @unchecked Sendable {
         if peerVersion >= 1 {
             send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
         }
-        if case .sendPing(let id) = first { sendPing(id, at: ns) }
+        if case .sendPing(let id) = first { sendPing(id, at: io.now()) }
     }
 
     /// Display names come from the phone: keep them short and printable.
@@ -387,7 +390,7 @@ final class LinkSession: @unchecked Sendable {
             // The core's watch: silence limits (a pass that came late, or the Mac's own slow disk, is not the phone's silence) and pings.
             switch watchPass(at: ns) {
             case .close: log("idle"); cause = "watchdog"; shutdown(bye: nil); return
-            case .sendPing(let id): sendPing(id, at: ns)
+            case .sendPing(let id): sendPing(id, at: io.now())
             case .nothing: break
             }
             // Requests the bounce guard held back, and a transfer nobody answered, are the plan's.
@@ -423,8 +426,15 @@ final class LinkSession: @unchecked Sendable {
         send(.ping(id: Int64(id), at: Int64(ns / 1_000_000)))
     }
 
-    private func receivePong(id: UInt64, remoteNow: UInt64, at ns: UInt64) {
-        guard watch.pong(id: id, remoteNowMs: remoteNow, nowMs: Double(ns) / 1e6) != nil else { return }
+    /// A phone that says when it read the ping and wrote the pong (`gotUs`, `nowUs`) has its hold taken out: the first ping waits on
+    /// its link thread at welcome, and that wait, with the whole-ms `now`, put the loopback offset 1 to 7 ms off for the first second.
+    private func receivePong(id: UInt64, remoteNow: UInt64, gotUs: Int64?, nowUs: Int64?, at ns: UInt64) {
+        let nowMs = Double(ns) / 1e6
+        if let gotUs, let nowUs {
+            guard watch.pongHeld(id: id, remoteGotMs: Double(gotUs) / 1e3, remoteSentMs: Double(nowUs) / 1e3, nowMs: nowMs) != nil else { return }
+        } else {
+            guard watch.pong(id: id, remoteNowMs: remoteNow, nowMs: nowMs) != nil else { return }
+        }
         clock = ClockSync(watch)
         emit(.clock(self, clock))
     }

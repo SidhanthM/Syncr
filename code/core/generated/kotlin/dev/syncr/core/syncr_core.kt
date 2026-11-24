@@ -923,6 +923,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_pong(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_linkwatch_pong_held(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_welcome(
     ): Int
     external fun uniffi_syncr_core_checksum_method_strokeoutbox_connected(
@@ -1228,6 +1230,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_linkwatch_ping_sent(`ptr`: Long,`id`: Long,`atMs`: Double,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_linkwatch_pong(`ptr`: Long,`id`: Long,`remoteNowMs`: Long,`nowMs`: Double,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_linkwatch_pong_held(`ptr`: Long,`id`: Long,`remoteGotMs`: Double,`remoteSentMs`: Double,`nowMs`: Double,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_linkwatch_welcome(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1904,6 +1908,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong() and 0xFFFF) != 16997) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong_held() and 0xFFFF) != 28198) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 45058) {
@@ -4106,6 +4113,14 @@ public interface LinkWatchInterface {
     fun `pong`(`id`: kotlin.ULong, `remoteNowMs`: kotlin.ULong, `nowMs`: kotlin.Double): kotlin.Double?
     
     /**
+     * The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
+     * on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
+     * of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
+     * (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+     */
+    fun `pongHeld`(`id`: kotlin.ULong, `remoteGotMs`: kotlin.Double, `remoteSentMs`: kotlin.Double, `nowMs`: kotlin.Double): kotlin.Double?
+    
+    /**
      * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
      */
     fun `welcome`(`nowMs`: kotlin.ULong): WatchAction
@@ -4399,6 +4414,29 @@ open class LinkWatch: Disposable, AutoCloseable, LinkWatchInterface
         
         FfiConverterULong.lower(`id`),
         FfiConverterULong.lower(`remoteNowMs`),
+        FfiConverterDouble.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
+     * on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
+     * of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
+     * (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+     */override fun `pongHeld`(`id`: kotlin.ULong, `remoteGotMs`: kotlin.Double, `remoteSentMs`: kotlin.Double, `nowMs`: kotlin.Double): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_pong_held(
+        it,
+        
+        FfiConverterULong.lower(`id`),
+        FfiConverterDouble.lower(`remoteGotMs`),
+        FfiConverterDouble.lower(`remoteSentMs`),
         FfiConverterDouble.lower(`nowMs`),_status)
 }
     }
@@ -15851,10 +15889,17 @@ sealed class LinkMessage {
         companion object
     }
     
+    /**
+     * `got_us`/`now_us` (optional, the phone since deepen link v2): the answerer's clock in microseconds when the ping was read and
+     * when this pong was written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`;
+     * an older asker ignores them, an older answerer leaves them out.
+     */
     data class Pong(
         val `id`: kotlin.Long, 
         val `at`: kotlin.Long, 
-        val `now`: kotlin.Long) : LinkMessage()
+        val `now`: kotlin.Long, 
+        val `gotUs`: kotlin.Long? = null , 
+        val `nowUs`: kotlin.Long? = null ) : LinkMessage()
         
     {
         
@@ -16168,6 +16213,8 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterLong.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
                 )
             10 -> LinkMessage.Notes(
                 FfiConverterSequenceTypeNoteEntry.read(buf),
@@ -16344,6 +16391,8 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterLong.allocationSize(value.`id`)
                 + FfiConverterLong.allocationSize(value.`at`)
                 + FfiConverterLong.allocationSize(value.`now`)
+                + FfiConverterOptionalLong.allocationSize(value.`gotUs`)
+                + FfiConverterOptionalLong.allocationSize(value.`nowUs`)
             )
         }
         is LinkMessage.Notes -> {
@@ -16586,6 +16635,8 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterLong.write(value.`id`, buf)
                 FfiConverterLong.write(value.`at`, buf)
                 FfiConverterLong.write(value.`now`, buf)
+                FfiConverterOptionalLong.write(value.`gotUs`, buf)
+                FfiConverterOptionalLong.write(value.`nowUs`, buf)
                 Unit
             }
             is LinkMessage.Notes -> {

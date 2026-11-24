@@ -199,6 +199,30 @@ fn a_ping_timed_finer_than_a_millisecond_keeps_the_offset_exact() {
 }
 
 #[test]
+fn a_pong_that_says_when_it_read_the_ping_leaves_the_hold_out_of_the_offset() {
+    // The first ping, at welcome, waited 10 ms on the phone's busy link thread before it was answered. Same clock on both sides
+    // (offset 0): it left at 1_000.0, was read at 1_000.1, answered at 1_010.1, and the pong came back at 1_010.2.
+    let w = LinkWatch::new(LinkRole::Mac, 0);
+    w.hello_done();
+    let WatchAction::SendPing { id } = w.welcome(1_000) else { panic!("the Mac pings at welcome") };
+    w.ping_sent(id, 1_000.0);
+    let rtt = w.pong_held(id, 1_000.1, 1_010.1, 1_010.2).expect("a known ping");
+    assert!((rtt - 0.2).abs() < 1e-9, "round trip without the hold: {rtt}");
+    assert!(w.clock_offset_ms().unwrap().abs() < 1e-9, "offset {:?}", w.clock_offset_ms());
+    // Without the read time the same pong reads +5 ms: the old answer, which `pong` still gives.
+    let old = LinkWatch::new(LinkRole::Mac, 0);
+    old.hello_done();
+    let WatchAction::SendPing { id } = old.welcome(1_000) else { panic!() };
+    old.ping_sent(id, 1_000.0);
+    old.pong(id, 1_010, 1_010.2);
+    assert!((old.clock_offset_ms().unwrap() - 4.9).abs() < 1e-9, "offset {:?}", old.clock_offset_ms());
+    // A hold that runs backwards is refused, and the ping is gone.
+    let WatchAction::SendPing { id } = w.welcome(2_000) else { panic!() };
+    assert_eq!(w.pong_held(id, 5.0, 4.0, 2_000.5), None);
+    assert_eq!(w.pong_held(id, 4.0, 5.0, 2_000.5), None);
+}
+
+#[test]
 fn a_stalled_watchdog_closes_nothing() {
     for role in ROLES {
         let w = welcomed(role);

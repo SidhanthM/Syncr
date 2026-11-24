@@ -256,10 +256,17 @@ pub enum LinkMessage {
         id: i64,
         at: i64,
     },
+    /// `got_us`/`now_us` (optional, the phone since deepen link v2): the answerer's clock in microseconds when the ping was read and
+    /// when this pong was written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`;
+    /// an older asker ignores them, an older answerer leaves them out.
     Pong {
         id: i64,
         at: i64,
         now: i64,
+        #[uniffi(default = None)]
+        got_us: Option<i64>,
+        #[uniffi(default = None)]
+        now_us: Option<i64>,
     },
     /// `trash` (phone to Mac): IDs in the phone's Recently deleted.
     Notes {
@@ -654,9 +661,9 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
             w = Writer::begin(prefix, "ping");
             w.int("id", *id).int("at", *at);
         }
-        M::Pong { id, at, now } => {
+        M::Pong { id, at, now, got_us, now_us } => {
             w = Writer::begin(prefix, "pong");
-            w.int("id", *id).int("at", *at).int("now", *now);
+            w.int("id", *id).int("at", *at).int("now", *now).opt_int("got_us", *got_us).opt_int("now_us", *now_us);
         }
         M::Notes { notes, trash } => {
             w = Writer::begin(prefix, "notes");
@@ -1262,6 +1269,8 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             id: m.uint("id")?,
             at: m.uint("at")?,
             now: m.uint("now")?,
+            got_us: m.opt_uint("got_us"),
+            now_us: m.opt_uint("now_us"),
         },
         "notes" => {
             let list = m.list("notes")?;

@@ -1667,6 +1667,14 @@ public protocol LinkWatchProtocol: AnyObject, Sendable {
     func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double)  -> Double?
     
     /**
+     * The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
+     * on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
+     * of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
+     * (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+     */
+    func pongHeld(id: UInt64, remoteGotMs: Double, remoteSentMs: Double, nowMs: Double)  -> Double?
+    
+    /**
      * The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
      */
     func welcome(nowMs: UInt64)  -> WatchAction
@@ -1882,6 +1890,25 @@ open func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double) -> Double?  {
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(id),
         FfiConverterUInt64.lower(remoteNowMs),
+        FfiConverterDouble.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
+     * on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
+     * of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
+     * (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+     */
+open func pongHeld(id: UInt64, remoteGotMs: Double, remoteSentMs: Double, nowMs: Double) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_linkwatch_pong_held(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),
+        FfiConverterDouble.lower(remoteGotMs),
+        FfiConverterDouble.lower(remoteSentMs),
         FfiConverterDouble.lower(nowMs),uniffiCallStatus
     )
 })
@@ -13039,7 +13066,12 @@ public enum LinkMessage: Equatable, Hashable {
     )
     case ping(id: Int64, at: Int64
     )
-    case pong(id: Int64, at: Int64, now: Int64
+    /**
+     * `got_us`/`now_us` (optional, the phone since deepen link v2): the answerer's clock in microseconds when the ping was read and
+     * when this pong was written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`;
+     * an older asker ignores them, an older answerer leaves them out.
+     */
+    case pong(id: Int64, at: Int64, now: Int64, gotUs: Int64? = nil, nowUs: Int64? = nil
     )
     /**
      * `trash` (phone to Mac): IDs in the phone's Recently deleted.
@@ -13157,7 +13189,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 8: return .ping(id: try FfiConverterInt64.read(from: &buf), at: try FfiConverterInt64.read(from: &buf)
         )
         
-        case 9: return .pong(id: try FfiConverterInt64.read(from: &buf), at: try FfiConverterInt64.read(from: &buf), now: try FfiConverterInt64.read(from: &buf)
+        case 9: return .pong(id: try FfiConverterInt64.read(from: &buf), at: try FfiConverterInt64.read(from: &buf), now: try FfiConverterInt64.read(from: &buf), gotUs: try FfiConverterOptionInt64.read(from: &buf), nowUs: try FfiConverterOptionInt64.read(from: &buf)
         )
         
         case 10: return .notes(notes: try FfiConverterSequenceTypeNoteEntry.read(from: &buf), trash: try FfiConverterOptionSequenceString.read(from: &buf)
@@ -13287,11 +13319,13 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterInt64.write(at, into: &buf)
             
         
-        case let .pong(id,at,now):
+        case let .pong(id,at,now,gotUs,nowUs):
             writeInt(&buf, Int32(9))
             FfiConverterInt64.write(id, into: &buf)
             FfiConverterInt64.write(at, into: &buf)
             FfiConverterInt64.write(now, into: &buf)
+            FfiConverterOptionInt64.write(gotUs, into: &buf)
+            FfiConverterOptionInt64.write(nowUs, into: &buf)
             
         
         case let .notes(notes,trash):
@@ -18767,6 +18801,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 16997) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong_held() != 28198) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 45058) {

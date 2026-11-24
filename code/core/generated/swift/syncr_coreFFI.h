@@ -724,6 +724,11 @@ void uniffi_syncr_core_fn_method_linkwatch_ping_sent(uint64_t ptr, uint64_t id, 
 RustBuffer uniffi_syncr_core_fn_method_linkwatch_pong(uint64_t ptr, uint64_t id, uint64_t remote_now_ms, double now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_PONG_HELD
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_PONG_HELD
+RustBuffer uniffi_syncr_core_fn_method_linkwatch_pong_held(uint64_t ptr, uint64_t id, double remote_got_ms, double remote_sent_ms, double now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_WELCOME
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_LINKWATCH_WELCOME
 RustBuffer uniffi_syncr_core_fn_method_linkwatch_welcome(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -2203,6 +2208,12 @@ uint16_t uniffi_syncr_core_checksum_method_linkwatch_ping_sent(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PONG
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PONG
 uint16_t uniffi_syncr_core_checksum_method_linkwatch_pong(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PONG_HELD
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_LINKWATCH_PONG_HELD
+uint16_t uniffi_syncr_core_checksum_method_linkwatch_pong_held(void
     
 );
 #endif

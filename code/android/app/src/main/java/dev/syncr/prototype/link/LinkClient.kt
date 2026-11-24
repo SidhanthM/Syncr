@@ -640,10 +640,12 @@ class LinkClient(
                 if (decoded != null && decoded.skipped > 0u) cfg.log("skipped ${decoded.skipped} malformed list entries in ${decoded.message?.let { it::class.simpleName } ?: decoded.ignored}")
                 val control = decoded?.message ?: continue
                 // A ping is answered here, not on the link thread: a long merge or a busy queue there must not look like a dead phone.
-                if (control is LinkMessage.Ping && welcomed && writer.tryWrite(LinkMessage.Pong(control.id, control.at, cfg.clock.nowMs()).encode())) continue
+                // Its read time goes with it either way, so the Mac can leave a wait on the link thread out of the clock offset.
+                val readNs = if (control is LinkMessage.Ping) cfg.clock.nowNs() else 0L
+                if (control is LinkMessage.Ping && welcomed && writer.tryWrite(pong(control, readNs, cfg.clock.nowNs()).encode())) continue
                 post {
                     if (id != connId) return@post // a connection that has since ended
-                    sess.onControl(control)
+                    sess.onControl(control, readNs)
                 }
             }
         } catch (e: LinkProtocolException) {

@@ -254,9 +254,22 @@ private func clockChecks() throws {
     try check(rig.clocks.count == 1, "a repeated or unknown pong id is ignored")
     // Phone pings are answered with the Mac's clock.
     rig.feed(.ping(id: 77, at: 123))
-    if case .pong(let pid, let pat, let now)? = rig.controls.last {
+    if case .pong(let pid, let pat, let now, let gotUs, let nowUs)? = rig.controls.last {
         try check(pid == 77 && pat == 123 && now == rig.now / 1_000_000, "pong echoes id and at, adds the Mac's clock")
+        try check(gotUs == Int64(rig.now / 1_000) && nowUs == gotUs, "pong carries the Mac's clock in µs too")
     } else { throw CheckFailure(description: "ping is answered with a pong") }
+    // A phone that says when it read the ping and wrote the pong: a 10 ms hold on its side moves neither offset nor round trip.
+    // Same clock on both sides; the ping left at t, was read at t + 0.1 ms, answered at t + 10.1 ms, back at t + 10.2 ms.
+    let held = SessionRig()
+    try held.welcome()
+    guard case .ping(let hid, let hat) = held.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pairRequest else {
+        throw CheckFailure(description: "Mac sends a ping when it welcomes")
+    }
+    let leftUs = Int64(held.now / 1_000)
+    held.now += 10_200_000
+    held.feed(.pong(id: hid, at: hat, now: (leftUs + 10_100) / 1_000, gotUs: leftUs + 100, nowUs: leftUs + 10_100))
+    try check(abs(held.clocks.last?.offsetMs ?? 99) < 0.001 && abs((held.clocks.last?.bestRttMs ?? 99) - 0.2) < 0.001,
+              "a held pong gives offset 0 and a 0.2 ms round trip (\(held.clocks.last?.offsetMs ?? -1), \(held.clocks.last?.bestRttMs ?? -1))")
     // The Mac pings every 2 s and drops a phone that has gone silent.
     let pings = rig.controls.filter { if case .ping = $0 { true } else { false } }.count
     rig.tick(after: 2.1); rig.feed(.ping(id: 1, at: 1))
@@ -486,7 +499,8 @@ final class SessionRig: @unchecked Sendable {
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
             expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) },
-            pointer: pointer ?? { [unowned self] _, packet in pointerPackets.append(packet) }))
+            pointer: pointer ?? { [unowned self] _, packet in pointerPackets.append(packet) },
+            now: { [unowned self] in now }))
         session.events = { [unowned self] in receive($0) }
         session.start(atNs: now)
     }
