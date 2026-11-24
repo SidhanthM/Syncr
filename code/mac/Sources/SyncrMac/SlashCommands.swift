@@ -77,9 +77,12 @@ enum SlashEngine {
         guard let line = lines.first(where: { $0.range.location == start }) else { return nil }
         switch line.kind { case .code, .fence: return nil; default: break }
         for span in line.spans {
+            let inside = slash >= span.range.location && slash < NSMaxRange(span.range)
             switch span.kind {
-            case .code, .link:
-                if slash >= span.range.location && slash < NSMaxRange(span.range) { return nil }
+            case .code: if inside { return nil }
+            case .link:
+                // §3.1 shuts the menu in a link's target and a bare address; the words of `[words](target)` are text.
+                if inside, !(span.syntax.count >= 2 && slash < span.syntax[span.syntax.count - 1].location) { return nil }
             default: break
             }
         }
