@@ -17,35 +17,24 @@ internal data class SlashToken(val start: Int, val end: Int, val query: String)
 internal data class SlashResult(val edit: TextSel, val action: SlashAction? = null)
 
 internal object Slash {
-    private fun c(name: String, aliases: String, title: String, group: String, kind: SlashKind, icon: String) =
-        SlashCommand(name, aliases.split(' ').filter { it.isNotEmpty() }, title, group, kind, icon)
-
-    /** The table of contract §3.5, in menu order. */
-    val commands: List<SlashCommand> = listOf(
-        c("text", "p paragraph", "Text", "Basic", SlashKind.LINE, "T"),
-        c("h1", "heading1", "Heading 1", "Basic", SlashKind.LINE, "H1"),
-        c("h2", "heading2", "Heading 2", "Basic", SlashKind.LINE, "H2"),
-        c("h3", "heading3", "Heading 3", "Basic", SlashKind.LINE, "H3"),
-        c("bullet", "ul list", "Bulleted list", "Basic", SlashKind.LINE, "•"),
-        c("number", "ol ordered", "Numbered list", "Basic", SlashKind.LINE, "1."),
-        c("todo", "task checkbox check", "To-do", "Basic", SlashKind.LINE, "☐"),
-        c("quote", "blockquote", "Quote", "Basic", SlashKind.LINE, "❝"),
-        c("code", "codeblock", "Code block", "Basic", SlashKind.BLOCK, "{}"),
-        c("divider", "line hr rule", "Divider", "Basic", SlashKind.BLOCK, "—"),
-        c("dashedline", "dashed", "Dashed line", "Basic", SlashKind.BLOCK, "- -"),
-        c("dots", "dotted", "Dotted line", "Basic", SlashKind.BLOCK, "···"),
-        c("bold", "b strong", "Bold", "Format", SlashKind.INLINE, "B"),
-        c("italic", "i em", "Italic", "Format", SlashKind.INLINE, "I"),
-        c("strike", "strikethrough", "Strikethrough", "Format", SlashKind.INLINE, "S"),
-        c("highlight", "mark", "Highlight", "Format", SlashKind.INLINE, "=="),
-        c("inlinecode", "mono", "Inline code", "Format", SlashKind.INLINE, "`"),
-        c("link", "url", "Link", "Insert", SlashKind.INLINE, "↗"),
-        c("note", "wikilink", "Link to a note", "Insert", SlashKind.INLINE, "[["),
-        c("date", "today", "Date", "Insert", SlashKind.INLINE, "D"),
-        c("time", "now", "Time", "Insert", SlashKind.INLINE, "t"),
-        c("ask", "syncr explain", "Ask Syncr", "Syncr", SlashKind.ACTION, "?"),
-        c("draw", "picture sketch", "Ask for a picture", "Syncr", SlashKind.ACTION, "✎"),
+    /** What each command does here, and the glyph its row draws: the phone's half of the table. The names, titles, groups and aliases come from the core. */
+    internal val actions: Map<String, Pair<SlashKind, String>> = mapOf(
+        "text" to (SlashKind.LINE to "T"), "h1" to (SlashKind.LINE to "H1"), "h2" to (SlashKind.LINE to "H2"), "h3" to (SlashKind.LINE to "H3"),
+        "bullet" to (SlashKind.LINE to "•"), "number" to (SlashKind.LINE to "1."), "todo" to (SlashKind.LINE to "☐"), "quote" to (SlashKind.LINE to "❝"),
+        "code" to (SlashKind.BLOCK to "{}"), "divider" to (SlashKind.BLOCK to "—"), "dashedline" to (SlashKind.BLOCK to "- -"), "dots" to (SlashKind.BLOCK to "···"),
+        "bold" to (SlashKind.INLINE to "B"), "italic" to (SlashKind.INLINE to "I"), "strike" to (SlashKind.INLINE to "S"),
+        "highlight" to (SlashKind.INLINE to "=="), "inlinecode" to (SlashKind.INLINE to "`"),
+        "link" to (SlashKind.INLINE to "↗"), "note" to (SlashKind.INLINE to "[["), "date" to (SlashKind.INLINE to "D"), "time" to (SlashKind.INLINE to "t"),
+        "ask" to (SlashKind.ACTION to "?"), "draw" to (SlashKind.ACTION to "✎"),
     )
+
+    /** The core's table of editor-v2 §3.5 in menu order, read once; a command with no action here is a bug a test catches. */
+    val commands: List<SlashCommand> by lazy {
+        dev.syncr.core.slashCommands().sortedBy { it.order }.map { row ->
+            val (kind, icon) = actions[row.name] ?: error("/${row.name} has no action on the phone")
+            SlashCommand(row.name, row.aliases, row.title, row.group, kind, icon)
+        }
+    }
 
     private fun isTokenChar(c: Char) = c.isLetterOrDigit() || c == '-'
 

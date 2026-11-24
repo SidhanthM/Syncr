@@ -6,8 +6,9 @@ package dev.syncr.prototype.ui
  * [MAX_WAIT_MS]. A debounce that restarts per keystroke stores nothing at all until the typist pauses.
  */
 internal object TypingThrottle {
-    const val MIN_GAP_MS = 150L
-    const val MAX_WAIT_MS = 250L
+    private val numbers by lazy { dev.syncr.core.typingThrottle() }
+    val MIN_GAP_MS: Long get() = numbers.minGapMs.toLong()
+    val MAX_WAIT_MS: Long get() = numbers.maxWaitMs.toLong()
 
     /**
      * How long to wait before storing, at [now]. [dirtySince] is when the oldest unsaved keystroke arrived and

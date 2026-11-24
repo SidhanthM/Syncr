@@ -253,6 +253,6 @@ internal class CanvasScene {
 
     companion object {
         /** Eraser reach beyond the stroke's own half-width, in canvas units (the Mac erases from the pad with the same). */
-        const val ERASER_RADIUS = 12f
+        val ERASER_RADIUS: Float get() = inkNumbers.eraserRadius
     }
 }

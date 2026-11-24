@@ -16,6 +16,7 @@ import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
+import dev.syncr.core.InkNumbers
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.resolveCustomInk
 import dev.syncr.core.strokeStyleMinSize
@@ -24,14 +25,17 @@ import java.util.concurrent.ConcurrentHashMap
 import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.brush.BrushFamily as InkFamily
 
+/** The core's ink numbers (pressure curve, speed damping, brush widths, eraser reach), read once like `pageRules`. */
+internal val inkNumbers: InkNumbers by lazy { dev.syncr.core.inkNumbers() }
+
 /** A brush's nominal width in canvas units. Highlighters are five times wider. */
 fun brushWidth(brush: Brush): Float {
     val width = when (brush.size) {
-        BrushSize.SMALL -> 2f
-        BrushSize.MEDIUM -> 4f
-        BrushSize.LARGE -> 8f
+        BrushSize.SMALL -> inkNumbers.widthSmall
+        BrushSize.MEDIUM -> inkNumbers.widthMedium
+        BrushSize.LARGE -> inkNumbers.widthLarge
     }
-    return if (brush.family == BrushFamily.HIGHLIGHTER) width * 5f else width
+    return if (brush.family == BrushFamily.HIGHLIGHTER) width * inkNumbers.highlighterScale else width
 }
 
 /**
@@ -113,7 +117,7 @@ object InkStyles {
      * already give a usable line, typical writing lands mid-range, and the last stretch of force adds
      * width slowly, like a flexing nib.
      */
-    val PRESSURE_CURVE = floatArrayOf(0.25f, 0.5f, 0.6f, 1f)
+    val PRESSURE_CURVE: FloatArray by lazy { inkNumbers.pressureCurve.toFloatArray() }
 
     /** The same curve Ink evaluates, for tests and nominal widths. */
     fun pressureCurve(p: Float): Float {
@@ -125,8 +129,8 @@ object InkStyles {
         return bezier(y1, y2, (lo + hi) / 2)
     }
 
-    /** Speed thinning lag: enough to stop width flicker on jittery speed, short enough to follow. Was 30 ms. */
-    const val SPEED_DAMPING_SECONDS = 0.018f
+    /** Speed thinning lag: enough to stop width flicker on jittery speed, short enough to follow. 18 ms; the core draws the Mac with the same. */
+    val SPEED_DAMPING_SECONDS: Float get() = inkNumbers.speedDampingSeconds
 
     private val styles = ConcurrentHashMap<Pair<Brush, Float>, StrokeStyle>()
 
