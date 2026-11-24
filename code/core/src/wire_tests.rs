@@ -621,7 +621,7 @@ fn every_link_message_has_a_place_in_each_apps_dispatch_and_nothing_catches_the_
     let variants = link_message_variants();
     assert!(variants.len() >= 30, "read the variants of LinkMessage: {variants:?}");
     let swift = function_body("code/mac/Sources/SyncrMac/LinkSession.swift", "private func handle(_ control: LinkControl");
-    let kotlin = function_body("code/android/app/src/main/java/dev/syncr/prototype/link/LinkSession.kt", "fun onControl(c: LinkMessage)");
+    let kotlin = function_body("code/android/app/src/main/java/dev/syncr/prototype/link/LinkSession.kt", "fun onControl(c: LinkMessage");
     for name in &variants {
         let camel = format!("{}{}", name[..1].to_lowercase(), &name[1..]);
         assert!(has_word(&swift, &format!(".{camel}")), "the Mac's dispatch (LinkSession.handle) has no case for `{name}`: put it under handled, handed up or not expected");
