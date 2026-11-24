@@ -151,10 +151,11 @@ class NotesRepository(
         return staged && !state.value.unsaved
     }
 
-    /** A page after [after] (null: first), [width] by [height]; the new page's sheet ID, or null if nothing was added. */
-    suspend fun addPage(after: String?, width: Float, height: Float): String? {
+    /** A page after [after] (null: first), [width] by [height] (neither: the core's choice, the size of the page it follows); the new page's sheet ID, or null if nothing was added. */
+    suspend fun addPage(after: String?, width: Float? = null, height: Float? = null): String? {
         var added: String? = null
-        val ok = stagePage { note -> PageCommands.add(note, after, width, height, id).let { (command, sheet) -> added = sheet; command } }
+        val size = if (width != null && height != null) dev.syncr.core.PageDims(width, height) else null
+        val ok = stagePage { note -> PageCommands.add(note, after, size, id).let { (command, sheet) -> added = sheet; command } }
         return added.takeIf { ok }
     }
 

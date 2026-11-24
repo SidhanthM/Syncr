@@ -107,7 +107,7 @@ internal class PagePaper {
         const val MIN_PERIOD_PX = 4f
         const val MIN_DOT_PERIOD_PX = 8f
         const val CHUNK = 8192
-        const val RULING_UNITS = 1.5f * Xn.UNITS
-        const val DOT_UNITS = 2.0f * Xn.UNITS
+        val RULING_UNITS get() = 1.5f * Xn.UNITS
+        val DOT_UNITS get() = 2.0f * Xn.UNITS
     }
 }

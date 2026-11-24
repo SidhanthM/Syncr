@@ -261,7 +261,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.onError = repo::message
             canvas.viewSettings = viewSettings
             canvas.onPages = { _, _, sheet -> actions.onPage(sheet) }
-            canvas.onAddPage = { after, width, height -> if (!reading) vm.run { repo.addPage(after, width, height)?.let(canvas::goToWhenAdded) } }
+            canvas.onAddPage = { after -> if (!reading) vm.run { repo.addPage(after)?.let(canvas::goToWhenAdded) } }
             canvas.mirror = mirror
             canvas.onStroke = { sheetId, channels, usedBrush ->
                 // A mirrored stroke is saved under the ID the Mac's preview already carries.

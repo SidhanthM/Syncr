@@ -153,9 +153,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
                 onClose = { sidebar = false },
                 onGoTo = { paper?.goToPage(it) },
                 onAdd = { after ->
-                    val page = snapshot.pages.firstOrNull { it.sheetId == after }
-                    val (w, h) = page?.takeIf { !it.autoHeight }?.let { it.width to it.height } ?: NoteCanvasView.A4
-                    if (!reading) vm.run { repo.addPage(after, w, h)?.let { paper?.goToWhenAdded(it) } }
+                    if (!reading) vm.run { repo.addPage(after)?.let { paper?.goToWhenAdded(it) } }
                 },
                 onDuplicate = { ids -> if (!reading) vm.run { repo.duplicatePages(ids) } },
                 onRotate = { ids, turn -> if (!reading) vm.run { repo.rotatePages(ids, turn) } },

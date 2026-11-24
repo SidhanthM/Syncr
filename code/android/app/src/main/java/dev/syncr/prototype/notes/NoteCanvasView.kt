@@ -19,6 +19,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.withClip
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.canvas.UnitRect
+import dev.syncr.core.PageFlip
+import dev.syncr.core.PullAxis
+import dev.syncr.core.PullInput
+import dev.syncr.core.PullThresholds
+import dev.syncr.core.flipDecision
+import dev.syncr.core.pullThresholds
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -96,8 +102,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** Hears the page in view (index, count, sheet ID) whenever it changes. */
     var onPages: (Int, Int, String?) -> Unit = { _, _, _ -> }
     private var reportedPage = Triple(-2, -2, null as String?)
-    /** The page after which a new one goes, and its size: the current page's (or A4 under the legacy column). */
-    var onAddPage: (after: String?, width: Float, height: Float) -> Unit = { _, _, _ -> }
+    /** The page after which a new one goes; the core sizes it like that page (A4 under the legacy column). */
+    var onAddPage: (after: String?) -> Unit = { _ -> }
     private var goToSheet: String? = null
     private val paper = PagePaper()
     private var inkSheet: String? = null
@@ -107,6 +113,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private var inkGroupsSpots: List<PageSpot>? = null
     private var inkGroups = emptyMap<String, List<InkPreview>>()
     private var pullArmed = false
+    /** The numbers a pull is judged by, taken from the core when the finger goes down and kept for the gesture. */
+    private var pullNumbers: PullThresholds? = null
+    private fun pullRules(): PullThresholds = pullNumbers ?: pullThresholds(width.toFloat(), Xn.zoomOf(viewport.mapping?.scale ?: 1f) * 100f, PullInput.TOUCH, density).also { pullNumbers = it }
     private var lastMoveTime = 0L
     private var pullAnimator: android.animation.ValueAnimator? = null
     private val textView = CullRect()
@@ -619,8 +628,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (reading) return
         val last = after ?: spots.lastOrNull()
         val sheet = last?.sheetId ?: scene.firstSheet ?: return
-        val size = last?.takeIf { !it.autoHeight }?.let { it.width to it.height } ?: A4
-        onAddPage(sheet, size.first, size.second)
+        onAddPage(sheet)
     }
 
     private fun addPageAtEnd() = requestAddPage(spots.lastOrNull())
@@ -732,6 +740,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         cancelGesture()
+        pullNumbers = null
         viewport.resize(w, h, oldw)
         placeInitialView()
         if (textInput.active) post { textInput.ensureCaretVisible() }
@@ -772,8 +781,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** Haptic tick when a pull crosses the point where letting go will act. */
     private fun checkPullHaptic() {
         val flip = viewSettings.flip && spots.isNotEmpty()
-        val armed = if (flip) kotlin.math.abs(viewport.pullX) >= FlipPolicy.pullPx(width.toFloat(), density, Xn.zoomOf(viewport.mapping?.scale ?: 1f) * 100f)
-            else FlipPolicy.armed(viewport.pullY)
+        val armed = if (flip) kotlin.math.abs(viewport.pullX) >= pullRules().flip else viewport.pullY >= pullRules().verticalAdd
         if (armed && !pullArmed) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         pullArmed = armed
     }
@@ -790,14 +798,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (!used) { viewport.setPull(0f, 0f); return false }
         if (flip) {
             val rows = PageSpots.rows(spots).size
-            val zoom = Xn.zoomOf(viewport.mapping?.scale ?: 1f) * 100f
-            when (FlipPolicy.decide(px, -vx, now - lastMoveTime, focusRow >= rows - 1, width.toFloat(), density, zoom)) {
-                Flip.NEXT -> { flipRow(+1); return true }
-                Flip.PREVIOUS -> { flipRow(-1); return true }
-                Flip.ADD -> addPageAtEnd()
-                Flip.STAY -> Unit
+            when (flipDecision(pullRules(), PullAxis.HORIZONTAL, px, -vx, now - lastMoveTime, focusRow >= rows - 1)) {
+                PageFlip.NEXT -> { flipRow(+1); return true }
+                PageFlip.PREVIOUS -> { flipRow(-1); return true }
+                PageFlip.ADD -> addPageAtEnd()
+                PageFlip.STAY -> Unit
             }
-        } else if (FlipPolicy.armed(py)) addPageAtEnd()
+        } else if (flipDecision(pullRules(), PullAxis.VERTICAL, py, 0f, 0, false) == PageFlip.ADD) addPageAtEnd()
         springBack()
         return true
     }
@@ -945,8 +952,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun stretched(m: SheetMapping): SheetMapping {
         val px = viewport.pullX; val py = viewport.pullY
         val flip = viewSettings.flip && spots.isNotEmpty()
-        val sx = if (flip) (px * 0.5f).coerceIn(-0.35f * width, 0.35f * width) else 0f
-        val sy = if (!flip && py > 0f) FlipPolicy.stretch(py) else 0f
+        val sx = if (flip) (px * pageRules.resist).coerceIn(-pullRules().stretchCap, pullRules().stretchCap) else 0f
+        val sy = if (!flip && py > 0f) (py * pageRules.resist).coerceIn(0f, pageRules.maxStretch) else 0f
         return if (sx == 0f && sy == 0f) m else SheetMapping(m.scale, m.tx - sx, m.ty - sy)
     }
 
@@ -957,7 +964,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val atLast = flip && focusRow >= PageSpots.rows(spots).size - 1
         val shown = if (!flip) py > 0f else (atLast && px > 0f)
         if (!shown) return
-        val armed = if (!flip) FlipPolicy.armed(py) else px >= FlipPolicy.addPx(width.toFloat())
+        val armed = if (!flip) py >= pullRules().verticalAdd else px >= pullRules().add
         hintPaint.color = if (armed) accent else PaperPalette.quiet(dark)
         val text = if (armed) "Release to add a page" else "Pull to add a page"
         if (!flip) canvas.drawText(text, width / 2f, height - 20f * density, hintPaint)
@@ -1394,7 +1401,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun finger(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                pullAnimator?.cancel(); viewport.setPull(0f, 0f); pullArmed = false
+                pullAnimator?.cancel(); viewport.setPull(0f, 0f); pullArmed = false; pullNumbers = null
                 if (canvasMode?.hitsMinimap(event.x, event.y, width, height) == true) {
                     // The minimap: a touch (and a drag) centres the view on that spot, and is nothing else.
                     minimapDrag = true; tapCandidate = false; fingerMode = FingerMode.NONE
@@ -1643,10 +1650,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun mainScope() = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     companion object {
-        /** A4 portrait in note units: what a page added under a legacy column is. */
-        val A4: Pair<Float, Float> by lazy {
-            try { dev.syncr.core.pageSizes().first { it.name == "A4" }.let { it.width to it.height } } catch (_: Throwable) { 1600f to 2262.9f }
-        }
         const val PALM_MS = 300L
         /** How far two fingers' spread must change before they zoom, and the spread below which it is too noisy to trust. */
         private const val ZOOM_SLOP_DP = 24f

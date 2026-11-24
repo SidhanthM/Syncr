@@ -1,19 +1,23 @@
 package dev.syncr.prototype.notes
 
-import dev.syncr.core.Affine
 import dev.syncr.core.Base
+import dev.syncr.core.CoreException
 import dev.syncr.core.Command
 import dev.syncr.core.CommandBody
 import dev.syncr.core.MarkMutation
 import dev.syncr.core.NoteSnapshot
+import dev.syncr.core.PageDims
 import dev.syncr.core.PagePattern
+import dev.syncr.core.PageSlot
 import dev.syncr.core.PageView
 import dev.syncr.core.Rgba
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.TextRole
+import dev.syncr.core.planAddPage
+import dev.syncr.core.planRotatePages
 
 /** A page turned by quarter turns: clockwise, anticlockwise, or half. Text boxes stay upright (as xnotes does). */
-enum class PageTurn { CLOCKWISE, COUNTER_CLOCKWISE, HALF }
+enum class PageTurn(val quarters: Int) { CLOCKWISE(1), COUNTER_CLOCKWISE(3), HALF(2) }
 
 /** The page size and look a new note starts with (P1): size in note units, template, paper and pattern colour (with opacity). */
 data class NewNoteLayout(val width: Float, val height: Float, val template: PagePattern = PagePattern.NONE,
@@ -43,12 +47,16 @@ internal object PageCommands {
     private fun command(id: () -> String, dependencies: Collection<String>, mutations: List<MarkMutation>) =
         Command(id(), dependencies.distinct().sorted(), CommandBody.Marks(mutations))
 
-    /** A page after [after] (null: first), [width] by [height]. Returns the command and the new sheet's ID. */
-    fun add(note: NoteSnapshot, after: String?, width: Float, height: Float, id: () -> String): Pair<Command, String> {
-        val sheet = id()
-        val deps = mutableListOf(note.sheets.first().creationOperationId)
-        if (after != null) deps += creation(note, after)
-        return command(id, deps, listOf(MarkMutation.AddPage(sheet, after, width, height))) to sheet
+    /** The core's refusal of a plan, as ours. */
+    private inline fun <T> planned(build: () -> T): T = try { build() } catch (e: CoreException.InvalidInput) { throw Refused(e.detail) }
+
+    /**
+     * A page after [after] (null: first), [size] large (null: the size of the page it follows, A4 after the old page), decided by the
+     * core. Returns the command and the new sheet's ID.
+     */
+    fun add(note: NoteSnapshot, after: String?, size: PageDims?, id: () -> String): Pair<Command, String> {
+        val plan = planned { planAddPage(note, if (after == null) PageSlot.First else PageSlot.After(after), size, id(), id()) }
+        return plan.command to plan.sheetId
     }
 
     /** Page size: sets the size without scaling or moving anything on the page. */
@@ -57,39 +65,9 @@ internal object PageCommands {
         return command(id, listOf(p.head.operationId), listOf(MarkMutation.ResizePage(sheetId, base(p), width, height)))
     }
 
-    /** Turns [sheetIds] by [turn]: the size swaps for quarter turns and ink and shapes turn with the page; text boxes move but stay upright. */
-    fun rotate(note: NoteSnapshot, sheetIds: List<String>, turn: PageTurn, id: () -> String): Command {
-        val mutations = ArrayList<MarkMutation>(); val deps = ArrayList<String>()
-        for (sheetId in sheetIds) {
-            val p = page(note, sheetId)
-            val w = p.width.toDouble(); val h = p.height.toDouble()
-            val turn2 = when (turn) {
-                PageTurn.CLOCKWISE -> Affine(0.0, 1.0, -1.0, 0.0, h, 0.0)
-                PageTurn.COUNTER_CLOCKWISE -> Affine(0.0, -1.0, 1.0, 0.0, 0.0, w)
-                PageTurn.HALF -> Affine(-1.0, 0.0, 0.0, -1.0, w, h)
-            }
-            val quarter = turn != PageTurn.HALF
-            mutations += MarkMutation.ResizePage(sheetId, base(p), if (quarter) p.height else p.width, if (quarter) p.width else p.height)
-            deps += p.head.operationId
-            for (stroke in note.strokes) {
-                if (stroke.sheetId != sheetId || stroke.tombstone) continue
-                mutations += MarkMutation.TransformStroke(stroke.id, Base.Operation(stroke.head.operationId), compose(turn2, stroke.transform))
-                deps += stroke.head.operationId
-            }
-            for (block in note.textBlocks) {
-                if (block.sheetId != sheetId || block.tombstone) continue
-                // Only the block's corner follows the page: translate it to where the turn puts that point.
-                val x = block.originX + block.transform.tx; val y = block.originY + block.transform.ty
-                val to = Affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0).let {
-                    val nx = turn2.a * x + turn2.c * y + turn2.tx; val ny = turn2.b * x + turn2.d * y + turn2.ty
-                    translation(nx - x, ny - y)
-                }
-                mutations += MarkMutation.TransformText(block.id, Base.Operation(block.head.operationId), compose(to, block.transform))
-                deps += block.head.operationId
-            }
-        }
-        return command(id, deps, mutations)
-    }
+    /** Turns [sheetIds] by [turn], decided by the core: the size swaps for quarter turns and ink and shapes turn with the page; text boxes move but stay upright and keep their scale. */
+    fun rotate(note: NoteSnapshot, sheetIds: List<String>, turn: PageTurn, id: () -> String): Command =
+        planned { planRotatePages(note, sheetIds, turn.quarters, id()) } ?: throw Refused("Nothing to turn.")
 
     /**
      * Duplicates [sheetIds] (in the note's order) as pages after the last of them: first the pages, then their ink and free text

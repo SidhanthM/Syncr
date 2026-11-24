@@ -10,9 +10,9 @@ data class CanvasRect(val left: Float, val top: Float, val right: Float, val bot
 
 /** The fixed numbers of a note written before pages: one column 4,800 wide, the phone column 1,600 of it. */
 object LegacyPage {
-    const val WIDTH = 4800f
-    const val VIEW_HEIGHT = 3000f
-    const val PHONE_COLUMN = 1600f
+    val WIDTH get() = pageRules.legacyWidth
+    val VIEW_HEIGHT get() = pageRules.legacyViewHeight
+    val PHONE_COLUMN get() = pageRules.legacyPhoneColumn
 }
 
 /**

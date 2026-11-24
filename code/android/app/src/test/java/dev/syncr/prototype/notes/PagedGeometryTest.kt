@@ -4,7 +4,7 @@ import dev.syncr.core.EntityHead
 import dev.syncr.core.EventCursor
 import dev.syncr.core.NoteKind
 import dev.syncr.core.NoteSnapshot
-import dev.syncr.core.PageExtent
+import dev.syncr.core.NotePageExtent
 import dev.syncr.core.PageMode
 import dev.syncr.core.PagePattern
 import dev.syncr.core.PageRect
@@ -23,10 +23,11 @@ class PagedGeometryTest {
         "note", "T", null, EntityHead("c", null), EntityHead("c", null), sheets.map { SheetView(it, "c-$it", 0f, 0f) }, emptyList(), 1u,
         EventCursor("s", 1u), null, null, emptyList(), emptyList(), pages = pages, kind = kind)
 
-    /** A stand-in for the core's layout: rows of one, stacked with the gap, left edges at 0. */
-    private val stacked: (List<PageExtent>, PageMode, Float) -> List<PageRect> = { pages, _, gap ->
+    /** A stand-in for the core's layout: rows of one, stacked with the gap, left edges at 0, and the strip when flipped (rows at the page pitch, tops at 0). */
+    private val stacked: (List<NotePageExtent>, PageMode, Boolean) -> List<PageRect> = { pages, _, flip ->
         var y = 0f
-        pages.mapIndexed { i, p -> PageRect(p.sheetId, i.toUInt(), 0f, y, p.width, p.height).also { y += p.height + gap } }
+        val rows = pages.mapIndexed { i, p -> PageRect(p.sheetId, i.toUInt(), 0f, y, p.width, p.height).also { y += p.height + Xn.GAP } }
+        if (flip) rows.map { it.copy(x = it.row.toInt() * (pages.maxOf { p -> p.width } + pageRules.flipGap), y = 0f) } else rows
     }
 
     private fun a4(i: Int) = PageSpot("p$i", i, i, 0f, i * (2262.9f + 20.6f), 1600f, 2262.9f, false, page("p$i", 1600f, 2262.9f))
@@ -38,16 +39,17 @@ class PagedGeometryTest {
         assertTrue(PageSpots.isLegacy(note(listOf(page("a", 4800f, 3000f, auto = true), page("b", 1600f, 2000f, dead = true)))))
     }
 
-    @Test fun aLegacyPageIsPlacedAsItsPhoneColumnInSingleModeButItsPaperKeepsItsWidth() {
-        var seen = emptyList<PageExtent>()
-        val spy: (List<PageExtent>, PageMode, Float) -> List<PageRect> = { p, m, g -> seen = p; stacked(p, m, g) }
+    @Test fun theSpotsKeepThePagesOwnPaperWhateverTheCoreSaid() {
+        var seen = emptyList<NotePageExtent>()
+        var seenFlip = false
+        val spy: (List<NotePageExtent>, PageMode, Boolean) -> List<PageRect> = { p, m, f -> seen = p; seenFlip = f; stacked(p, m, f) }
         val spots = PageSpots.of(note(listOf(page("a", 4800f, 3100f, auto = true), page("b", 1600f, 2262.9f))), PageViewSettings(), spy)
-        assertEquals(1600f, seen[0].width, 0f)
+        // The core places the old page by its phone column (vectors); here only what it is asked and what the spot keeps is checked.
+        assertEquals(listOf(true, false), seen.map { it.autoHeight })
         assertEquals(4800f, spots[0].width, 0f)
         assertEquals(CanvasRect(0f, 0f, 4800f, 3100f), spots[0].rect)
-        // In Double mode the real width is used so the pair does not overlap.
-        PageSpots.of(note(listOf(page("a", 4800f, 3100f, auto = true), page("b", 1600f, 2262.9f))), PageViewSettings(PageArrangement.DOUBLE), spy)
-        assertEquals(4800f, seen[0].width, 0f)
+        PageSpots.of(note(listOf(page("a", 1600f, 2000f))), PageViewSettings(flip = true), spy)
+        assertTrue(seenFlip)
     }
 
     @Test fun deletedPagesAreLeftOutAndTheStripPutsRowsSideBySide() {
@@ -57,7 +59,7 @@ class PagedGeometryTest {
         val strip = PageSpots.of(n, PageViewSettings(flip = true), stacked)
         assertEquals(listOf(0f, 0f), strip.map { it.y })
         assertEquals(0f, strip[0].x, 0f)
-        assertEquals(1600f + PageSpots.FLIP_GAP, strip[1].x, 0.01f)
+        assertEquals(1600f + pageRules.flipGap, strip[1].x, 0.01f)
         assertEquals(2, PageSpots.rows(strip).size)
     }
 

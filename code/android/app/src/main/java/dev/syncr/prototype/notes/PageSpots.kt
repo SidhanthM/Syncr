@@ -2,25 +2,31 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.core.NoteKind
 import dev.syncr.core.NoteSnapshot
-import dev.syncr.core.PageExtent
 import dev.syncr.core.PageMode
 import dev.syncr.core.PageRect
 import dev.syncr.core.PageView
-import dev.syncr.core.layoutPages
+import dev.syncr.core.NotePageExtent
+import dev.syncr.core.PageRules
+import dev.syncr.core.layoutNotePages
 
-/** xnotes px (150 dpi) to note units, and back: 1600 units are 1240.157 px, so A4 portrait is exactly 1600 wide. */
+/** The core's page numbers, read once (like `wireLimits()`): margins, gaps, zoom limits and the pull rules. */
+internal val pageRules: PageRules by lazy { dev.syncr.core.pageRules() }
+
+/** xnotes px (150 dpi) to note units, and back: 1600 units are 1240.157 px, so A4 portrait is exactly 1600 wide. All values come from the core. */
 object Xn {
-    const val UNITS = 1600f / 1240.157f
-    const val GAP = 20.6f // 16 xnotes px between pages
-    const val VERTICAL_MARGIN = 62f // 48 xnotes px above the first row and below the last in scroll mode
-    const val SIDE_MARGIN = 20.6f
+    val UNITS get() = pageRules.unitsPerXnotesPx
+    /** Between pages. */
+    val GAP get() = pageRules.pageGap
+    /** Above the first row and below the last in scroll mode. */
+    val VERTICAL_MARGIN get() = pageRules.verticalMargin
+    val SIDE_MARGIN get() = pageRules.sideMargin
     /** Zoom percentages are xnotes percentages: 100% is one xnotes px per device px. */
     fun scaleOf(zoom: Float) = zoom / UNITS
     fun zoomOf(scale: Float) = scale * UNITS
-    const val MIN_ZOOM = 0.12f
-    const val MAX_ZOOM = 16f
-    const val ZOOM_STEP = 1.25f
-    const val FIT_SNAP = 0.05f
+    val MIN_ZOOM get() = pageRules.minZoom
+    val MAX_ZOOM get() = pageRules.maxZoom
+    val ZOOM_STEP get() = pageRules.zoomStep
+    val FIT_SNAP get() = pageRules.fitSnap
 }
 
 /** Single, Double (pairs 1-2, 3-4) or Cover (1 alone, then 2-3, 4-5). A per-note view setting stored on this device. */
@@ -49,12 +55,6 @@ data class PageSpot(val sheetId: String, val index: Int, val row: Int, val x: Fl
  * gives an empty list: it keeps today's open-ended column. Pure but for the core call, which tests replace via [layout].
  */
 object PageSpots {
-    /** The legacy page keeps today's 1,600 phone column for placing others in Single mode; its paper is still 4,800 wide. */
-    private const val LEGACY_PLACING_WIDTH = 1600f
-
-    /** Space between neighbouring rows of a paginated strip: at least 100 dp of desk, in units at the phone's fit scale. */
-    const val FLIP_GAP = 400f
-
     fun isLegacy(snapshot: NoteSnapshot): Boolean {
         if (snapshot.kind == NoteKind.CANVAS) return false
         val live = snapshot.pages.filter { !it.tombstone }
@@ -62,34 +62,15 @@ object PageSpots {
     }
 
     fun of(snapshot: NoteSnapshot, settings: PageViewSettings,
-        layout: (List<PageExtent>, PageMode, Float) -> List<PageRect> = { pages, mode, gap -> layoutPages(pages, mode, gap) }): List<PageSpot> {
+        layout: (List<NotePageExtent>, PageMode, Boolean) -> List<PageRect> = { pages, mode, flip -> layoutNotePages(pages, mode, flip) }): List<PageSpot> {
         if (snapshot.kind == NoteKind.CANVAS || isLegacy(snapshot)) return emptyList()
         val live = snapshot.pages.filter { !it.tombstone }
         val byId = live.associateBy { it.sheetId }
-        val single = settings.mode == PageArrangement.SINGLE
-        val extents = live.map { PageExtent(it.sheetId, if (it.autoHeight && single) LEGACY_PLACING_WIDTH else it.width, it.height) }
-        val rects = layout(extents, settings.mode.core(), Xn.GAP)
-        val placed = if (settings.flip) strip(rects) else rects
-        return placed.mapIndexed { i, r ->
+        val rects = layout(live.map { NotePageExtent(it.sheetId, it.width, it.height, it.autoHeight) }, settings.mode.core(), settings.flip)
+        return rects.mapIndexed { i, r ->
             val page = byId.getValue(r.sheetId)
             PageSpot(r.sheetId, i, r.row.toInt(), r.x, r.y, page.width, page.height, page.autoHeight, page)
         }
-    }
-
-    /** Paginated mode: the same rows side by side, each starting at the top, with room between them. */
-    private fun strip(rects: List<PageRect>): List<PageRect> {
-        val rows = rects.groupBy { it.row }.toSortedMap()
-        var cursor = 0f
-        val out = ArrayList<PageRect>()
-        for ((_, row) in rows) {
-            val left = row.minOf { it.x }
-            val top = row.minOf { it.y }
-            val right = row.maxOf { it.x + it.width }
-            for (r in row) out += r.copy(x = r.x - left + cursor, y = r.y - top)
-            cursor += (right - left) + FLIP_GAP
-        }
-        val order = rects.map { it.sheetId }
-        return out.sortedBy { order.indexOf(it.sheetId) }
     }
 
     /** The row index of each page, for flipping a whole row at once. */
