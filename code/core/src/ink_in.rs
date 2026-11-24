@@ -17,7 +17,7 @@
 use crate::{
     Affine, Brush, CoordinateSpace, Id, PreviewDropReason, SampleChannels, StrokeMesh, StrokeStyle,
     commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
-    mesh::{default_stroke_style, tessellate_channels},
+    mesh::{CurveMemo, default_stroke_style, tessellate_channels_with},
     preview::{KIND_PREVIEW, MAX_FRAME_BYTES, PreviewEvent, RecvState, decode_frame, lock},
     samples, validation,
 };
@@ -131,6 +131,8 @@ struct Wet {
     elapsed: Vec<u32>,
     anchor: usize,
     dirty: bool,
+    /// The pressure curve's answers for this stroke: the tail is modelled again on every drain.
+    memo: CurveMemo,
 }
 
 const IDENTITY: Affine = Affine {
@@ -157,6 +159,7 @@ impl Wet {
             elapsed: vec![],
             anchor: 0,
             dirty: false,
+            memo: CurveMemo::new(),
         }
     }
 
@@ -192,7 +195,7 @@ impl Wet {
         self.dirty = !self.x.is_empty();
     }
 
-    fn piece(&self, from: usize, to: usize) -> crate::CoreResult<StrokeMesh> {
+    fn piece(&mut self, from: usize, to: usize) -> crate::CoreResult<StrokeMesh> {
         let channels = SampleChannels {
             x: self.x[from..to].to_vec(),
             y: self.y[from..to].to_vec(),
@@ -202,7 +205,7 @@ impl Wet {
             orientation: None,
         };
         samples::validate(&channels)?;
-        tessellate_channels(&channels, &self.style, &IDENTITY)
+        tessellate_channels_with(&channels, &self.style, &IDENTITY, &mut self.memo)
     }
 
     fn look_back(&self, end: usize) -> usize {

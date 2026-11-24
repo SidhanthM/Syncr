@@ -377,6 +377,17 @@ pub(crate) fn tessellate_channels(
     style: &StrokeStyle,
     transform: &Affine,
 ) -> CoreResult<StrokeMesh> {
+    tessellate_channels_with(channels, style, transform, &mut CurveMemo::none())
+}
+
+/// [`tessellate_channels`] keeping the pressure curve's answers in `memo` between calls: the Mac's live ink models its tail again
+/// on every drain, from mostly the same damped pressures. The answers are the curve's own, so the bytes are the same.
+pub(crate) fn tessellate_channels_with(
+    channels: &crate::SampleChannels,
+    style: &StrokeStyle,
+    transform: &Affine,
+    memo: &mut CurveMemo,
+) -> CoreResult<StrokeMesh> {
     validate_style(style)?;
     let m = transform;
     if ![m.a, m.b, m.c, m.d, m.tx, m.ty]
@@ -386,7 +397,7 @@ pub(crate) fn tessellate_channels(
         return Err(invalid("Transform must be finite"));
     }
     let raw = dedupe(channels);
-    let points = model(&raw, style)?;
+    let points = model(&raw, style, memo)?;
     let tip = Tip::new(style, points.iter().map(|p| p.m).fold(0.0, f64::max));
     let kept = simplify(&points, f64::from(style.epsilon), tip.extent);
     emit(&points, &kept, &tip, style, transform)
@@ -481,7 +492,7 @@ impl<'a> Integral<'a> {
 }
 
 /// Upsamples, smooths and computes the size multiplier for each point of the modeled path.
-fn model(raw: &[Raw], s: &StrokeStyle) -> CoreResult<Vec<Node>> {
+fn model(raw: &[Raw], s: &StrokeStyle, memo: &mut CurveMemo) -> CoreResult<Vec<Node>> {
     let size = f64::from(s.size);
     let eps = f64::from(s.epsilon);
     let period = if s.upsampling_hz > 0 {
@@ -570,7 +581,7 @@ fn model(raw: &[Raw], s: &StrokeStyle) -> CoreResult<Vec<Node>> {
         let mut m = 1.0;
         let p = pressure.next(t, v[2].clamp(0.0, 1.0));
         if pressure_sensitive {
-            m *= low + (high - low) * pressure_curve(p);
+            m *= low + (high - low) * memo.curve(p);
         }
         let sp = speed.next(t, speeds[i]);
         if thinning < 1.0 {
@@ -680,6 +691,44 @@ fn sin_cos(x: f64) -> (f64, f64) {
         term *= x / f64::from(n + 1);
     }
     (s, c)
+}
+
+/// [`pressure_curve`]'s answers by the exact bits of the pressure asked, in a fixed table (a slot holds the newest answer that
+/// hashed there). Its 50-step bisection was most of the time a live ink drain spent in the core (deepen-link-v2 L.2): the tail is
+/// modelled again for every batch, and every pressure but the newest few was asked the drain before.
+pub(crate) struct CurveMemo {
+    slots: Vec<(u64, f64)>,
+}
+
+impl CurveMemo {
+    const SLOTS: usize = 1024;
+
+    /// An empty table: each slot starts as the answer for 0.0, a key a real lookup may match.
+    pub(crate) fn new() -> Self {
+        CurveMemo {
+            slots: vec![(0f64.to_bits(), pressure_curve(0.0)); Self::SLOTS],
+        }
+    }
+
+    /// No table: every answer is worked out (one-off tessellations).
+    fn none() -> Self {
+        CurveMemo { slots: Vec::new() }
+    }
+
+    fn curve(&mut self, p: f64) -> f64 {
+        if self.slots.is_empty() {
+            return pressure_curve(p);
+        }
+        let bits = p.to_bits();
+        let slot = ((bits ^ (bits >> 32)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 54) as usize;
+        let (key, answer) = self.slots[slot];
+        if key == bits {
+            return answer;
+        }
+        let answer = pressure_curve(p);
+        self.slots[slot] = (bits, answer);
+        answer
+    }
 }
 
 /// The phone's ease-out pressure response (CSS cubic Bézier), solved by bisection like the phone.
@@ -1298,5 +1347,13 @@ mod tests {
             assert!((s - f64::sin(x)).abs() < 1e-14 && (c - f64::cos(x)).abs() < 1e-14);
         }
         assert!(pressure_curve(0.0).abs() < 1e-9 && (pressure_curve(1.0) - 1.0).abs() < 1e-9);
+        // The memo gives the curve's own answers, asked once or many times, whatever slot they share.
+        let mut memo = CurveMemo::new();
+        for round in 0..3 {
+            for i in 0..=4000 {
+                let p = f64::from(i) / 4000.0 + if round == 2 { 1e-17 } else { 0.0 };
+                assert_eq!(memo.curve(p).to_bits(), pressure_curve(p).to_bits(), "p {p}");
+            }
+        }
     }
 }
