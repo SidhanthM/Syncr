@@ -177,8 +177,11 @@ final class LiveInk: @unchecked Sendable {
     let device: MTLDevice
     let latency = LatencyStats()
     /// Per-stage times, each measured from the frame's receive time. Names in `stageOrder`.
-    static let stageOrder = ["ingest start", "published", "draw start", "encoded", "scheduled", "gpu done",
+    static let stageOrder = ["ingest start", "accepted", "meshed", "buffered", "published", "draw start", "encoded", "scheduled", "gpu done",
                              "presented", "presented (handler time)", "first frame after idle: presented"]
+    /// Debug only (deepen-link-v2 L.1, `SYNCR_PEN_TRACE=1`, never set in the app): the drain also stamps "accepted" (the core's
+    /// accept calls for every frame taken), "meshed" (the core's `wetTake`) and "buffered" (the meshes copied into Metal buffers).
+    static let traceStages: Bool = ProcessInfo.processInfo.environment["SYNCR_PEN_TRACE"] == "1"
     let stages: [String: LatencyStats] = Dictionary(uniqueKeysWithValues: LiveInk.stageOrder.map { ($0, LatencyStats()) })
     /// Set before the first frame. Called on the ingest queue after a new frame is published.
     var onWake: (@Sendable () -> Void)?
@@ -504,9 +507,12 @@ final class LiveInk: @unchecked Sendable {
             let started = monotonicNs()
             var dirty: [String] = [], changed = false, visible: [UInt64] = []
             for item in items { process(item, dirty: &dirty, changed: &changed, visible: &visible) }
+            let accepted = Self.traceStages ? monotonicNs() : 0
             var rebuilt = false
             // One call for every stroke that changed: its newly frozen pieces and its tail, built by the core.
-            for update in dirty.isEmpty ? [] : ink.wetTake() {
+            let updates = dirty.isEmpty ? [] : ink.wetTake()
+            let meshed = Self.traceStages ? monotonicNs() : 0
+            for update in updates {
                 guard let entry = wet[update.strokeId] else { continue }
                 if let error = update.error {
                     wet.removeValue(forKey: update.strokeId); order.removeAll { $0 == update.strokeId }
@@ -520,6 +526,12 @@ final class LiveInk: @unchecked Sendable {
             }
             if rebuilt || changed {
                 for t in visible where started >= t { stages["ingest start"]!.record(ms: Double(started - t) / 1e6) }
+                if Self.traceStages {
+                    let buffered = monotonicNs()
+                    for (name, at) in [("accepted", accepted), ("meshed", meshed), ("buffered", buffered)] {
+                        for t in visible where at >= t { stages[name]!.record(ms: Double(at - t) / 1e6) }
+                    }
+                }
                 publish(times: visible)
                 let now = monotonicNs()
                 for t in visible where now >= t { stages["published"]!.record(ms: Double(now - t) / 1e6) }

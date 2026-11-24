@@ -24,6 +24,8 @@
 # Opt-in and bounded: nothing here runs in the app unless the debug flag is set; no providers, no personal library, no posted
 # mouse events. Loopback only: these are not Wi-Fi numbers. Needs a logged-in GUI session (the Mac app draws on screen).
 # The joined test's link faults (200 random cuts, a 90 s soak) do not run here unless the caller sets SYNCR_JOIN_FAULTS=1.
+# SYNCR_PEN_TRACE=1 splits the pad's figures into stages (phone: flush, wake, loop, core, pop, write; Mac: accepted, meshed, buffered,
+# draw start, encoded, scheduled) in the joined test's log lines; leave it off for comparisons (it adds clock reads per frame).
 # Run it on mains power with the display awake: figures that depend on the display (presented, GPU done) are not valid on battery.
 set -uo pipefail
 

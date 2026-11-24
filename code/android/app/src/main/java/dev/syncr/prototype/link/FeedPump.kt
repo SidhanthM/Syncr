@@ -181,12 +181,20 @@ class FeedPump(
      * Called after each live ink frame is written, with its body kind and the preview still queued behind it; returns microseconds
      * from pen event to this write, if it can tell.
      */
-    fun onFrameWritten(body: Int, queuedPreview: Long): Long? {
+    fun onFrameWritten(body: Int, queuedPreview: Long, poppedNs: Long = 0L): Long? {
         if (body != BODY_SAMPLES) return null
         val event = pending.removeFirstOrNull() ?: return null
         if (queuedPreview == 0L) pending.clear() // frames may have merged or dropped: don't drift
-        return (clock.nowNs() - event) / 1000
+        val now = clock.nowNs()
+        if (PenTrace.enabled) {
+            traces.removeFirstOrNull()?.let { PenTrace.record(it, poppedNs, now) }
+            if (queuedPreview == 0L) traces.clear()
+        }
+        return (now - event) / 1000
     }
+
+    /** [PenTrace] stamps of the frames in [pending], in the same order; empty unless tracing. */
+    private val traces = ArrayDeque<LongArray>()
 
     private fun handle(slot: PenFeed.Slot) {
         lastPenMs = clock.nowMs()
@@ -221,6 +229,7 @@ class FeedPump(
         val collect = s.commit && !s.lost
         val preview = !s.previewDead && live(s)
         if (!collect && !preview) return
+        val drainedNs = if (PenTrace.enabled) clock.nowNs() else 0L
         val batch = packer.pack(slot.firstIndex, n, slot.x, slot.y, slot.pressure, slot.elapsedMs,
             if (s.hasTilt) slot.tilt else null, if (s.hasOrientation) slot.orientation else null)
         val queued = out.samples(s.ink, batch, s.sequence, clock.nowMs(), preview, collect)
@@ -228,6 +237,10 @@ class FeedPump(
         if (offered(s, queued)) {
             pending.addLast(slot.eventNs)
             if (pending.size > MAX_PENDING) pending.removeFirst()
+            if (PenTrace.enabled) {
+                traces.addLast(longArrayOf(slot.eventNs, PenTrace.flushNs, drainedNs, clock.nowNs(), PenTrace.wokeNs))
+                if (traces.size > MAX_PENDING) traces.removeFirst()
+            }
         }
     }
 

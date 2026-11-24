@@ -956,6 +956,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 fun strokes(label: String): Pair<Double, Double> {
                     run { val m = mark(); control("latency-reset"); awaitLog(m, "ack latency-reset", 10_000) }
                     cur.client.latencyLog.penToWrite.clear()
+                    PenTrace.clear()
                     repeat(5) { n ->
                         val pen = StreamPen(cur.feed, cur.ids, { cur.target }, { brush(BrushFamily.PEN, InkColour.INK) })
                         var started = false
@@ -963,7 +964,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                             val u = k / 239f
                             val x = 600f + 3600f * u; val y = 600f + 300f * n + 200f * sin(u * 3 * PI).toFloat()
                             if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
-                            if (last && started) pen.flush()
+                            if (last && started) { if (PenTrace.enabled) PenTrace.flushNs = System.nanoTime(); pen.flush() }
                         }
                         check(started) { "the pad could not start a stroke: ${pen.problem()}" }
                         pen.up()
@@ -973,6 +974,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     val phone = cur.client.latencyLog.penToWrite.summary()
                     val mac = run { val m = mark(); control("latency-report"); awaitLog(m, "^link: latency-report ", 10_000) }
                     print("JOIN info L $label phone pen-event-to-socket-write $phone | mac ${mac.substringAfter("latency-report ")}")
+                    if (PenTrace.enabled) print("JOIN info L $label phone pen stages ${PenTrace.summary()}")
                     print("JOIN metric pad.$label.pen-to-write p50=${num(phone, "p50")} p95=${num(phone, "p95")} max=${num(phone, "max")} ms n=${num(phone, "n")}")
                     print("JOIN metric pad.$label.send-to-presented p50=${num(mac, "p50")} p95=${num(mac, "p95")} max=${num(mac, "max")} ms n=${num(mac, "n")}")
                     // The Mac's own stages from its receive time (no clock offset in them): the part of the figure above that is the Mac's.

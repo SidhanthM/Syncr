@@ -366,9 +366,12 @@ import SyncrCore
             let fallback = live.engine.stages["presented (handler time)"]?.summary().count ?? 0
             // Then the Mac's own stages, timed from its receive time (no clock offset in them), and the offset in use: the parts the
             // figure splits into. A shift in the figure that the stages do not show is the offset's.
-            let stages = ["ingest start", "published", "gpu done", "presented", "presented (handler time)"].compactMap { name -> String? in
+            // With `SYNCR_PEN_TRACE=1` every stage the drain and the renderer stamp (deepen-link-v2 L.1).
+            let names = LiveInk.traceStages ? LiveInk.stageOrder.filter { !$0.hasPrefix("first") }
+                : ["ingest start", "published", "gpu done", "presented", "presented (handler time)"]
+            let stages = names.compactMap { name -> String? in
                 guard let t = live.engine.stages[name]?.summary(), t.count > 0 else { return nil }
-                return name.replacingOccurrences(of: " ", with: "-") + String(format: " %.2f/%.2f", t.p50, t.p95)
+                return name.replacingOccurrences(of: " ", with: "-") + String(format: LiveInk.traceStages ? " %.3f/%.3f" : " %.2f/%.2f", t.p50, t.p95)
             }
             let offset = live.engine.clockOffset.map { String(format: "%.3f", $0) } ?? "none"
             say(String(format: "latency-report phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback)

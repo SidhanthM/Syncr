@@ -550,8 +550,10 @@ class LinkClient(
                 if (message == null) {
                     cfg.ids?.topUp()
                     LockSupport.parkNanos(50_000_000L)
+                    if (PenTrace.enabled) PenTrace.wokeNs = cfg.clock.nowNs()
                     continue
                 }
+                val poppedNs = if (PenTrace.enabled && message.body != 0) cfg.clock.nowNs() else 0L
                 // The core numbers preview frames from welcome, as the Mac does, and puts the datagram after the frame's bytes.
                 if (message.datagramLen > 0) datagrams?.send(message.bytes, message.streamLen, message.datagramLen)
                 writer.write(message)
@@ -562,7 +564,7 @@ class LinkClient(
                     cfg.log("pad ${if (sent.on) "on" else "off"} sent")
                 }
                 if (message.body != 0) {
-                    pump.onFrameWritten(message.body, message.queuedPreview)?.let { latency.penToWrite.add(it) }
+                    pump.onFrameWritten(message.body, message.queuedPreview, poppedNs)?.let { latency.penToWrite.add(it) }
                     if (pump.strokesEnded != loggedStrokes && message.queuedPreview == 0L) {
                         loggedStrokes = pump.strokesEnded
                         latency.report("stroke $loggedStrokes")
