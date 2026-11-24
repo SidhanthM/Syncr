@@ -81,7 +81,7 @@ class FeedPump(
     private val placements = LinkedHashMap<Long, List<Double>>()
     private var lastDueMs = 0L
 
-    /** Event times of preview frames pushed and not yet written, for pen-to-write latency. */
+    /** Event times (ns) of preview frames pushed and not yet written, for pen-to-write latency. */
     private val pending = ArrayDeque<Long>()
 
     /** Strokes this pump has finished, for tests and the probe. */
@@ -185,7 +185,7 @@ class FeedPump(
         if (body != BODY_SAMPLES) return null
         val event = pending.removeFirstOrNull() ?: return null
         if (queuedPreview == 0L) pending.clear() // frames may have merged or dropped: don't drift
-        return (clock.nowMs() - event) * 1000
+        return (clock.nowNs() - event) / 1000
     }
 
     private fun handle(slot: PenFeed.Slot) {
@@ -226,7 +226,7 @@ class FeedPump(
         val queued = out.samples(s.ink, batch, s.sequence, clock.nowMs(), preview, collect)
         if (!preview) return
         if (offered(s, queued)) {
-            pending.addLast(slot.eventMs)
+            pending.addLast(slot.eventNs)
             if (pending.size > MAX_PENDING) pending.removeFirst()
         }
     }

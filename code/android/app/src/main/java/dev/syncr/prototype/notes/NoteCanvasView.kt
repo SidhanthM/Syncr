@@ -25,6 +25,7 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.SampleChannels
 import dev.syncr.prototype.link.InkMirror
+import dev.syncr.prototype.link.android.penTimeNanos
 import dev.syncr.prototype.ui.theme.DustyRose
 import dev.syncr.prototype.ui.theme.PaperPalette
 import kotlin.math.hypot
@@ -1278,14 +1279,16 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     private fun mirrorSample(event: MotionEvent, index: Int, history: Int) {
+        val m = mirror ?: return // with no link up nothing below is read
         val historical = history != CURRENT
-        mirror?.sample(
+        val timeNs = event.penTimeNanos(if (historical) history else -1) // one read: the millisecond stamp is derived from it
+        m.sample(
             if (historical) event.getHistoricalX(index, history) else event.getX(index),
             if (historical) event.getHistoricalY(index, history) else event.getY(index),
             if (historical) event.getHistoricalPressure(index, history) else event.getPressure(index),
             axisValue(event, MotionEvent.AXIS_TILT, index, history),
             axisValue(event, MotionEvent.AXIS_ORIENTATION, index, history),
-            if (historical) event.getHistoricalEventTime(history) else event.eventTime,
+            timeNs / 1_000_000L, timeNs,
         )
     }
 

@@ -130,7 +130,7 @@ class SessionTest {
         h.clock.now += 6
         h.mac(LinkMessage.Pong(ping.id, ping.at, 5_000))
         assertEquals(1, h.latency.roundTrip.size())
-        assertTrue(h.latency.roundTrip.summary().contains("p50=6.0ms"))
+        assertTrue(h.latency.roundTrip.summary().contains("p50=6.000ms"))
         h.watchPass()
         assertTrue(h.controls().isEmpty())
         h.clock.now += 2_000

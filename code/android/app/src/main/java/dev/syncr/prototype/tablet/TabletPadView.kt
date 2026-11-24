@@ -20,6 +20,7 @@ import dev.syncr.prototype.link.StreamMapping
 import dev.syncr.prototype.link.StreamPen
 import dev.syncr.prototype.link.StreamTarget
 import dev.syncr.prototype.link.android.PadPicture
+import dev.syncr.prototype.link.android.penTimeNanos
 
 /**
  * The Tablet mode pad (design §8.7, the `tablet-screen` mock): pure black, one thin solid outline round the
@@ -469,12 +470,14 @@ class TabletPadView(
         val f = frame
         strokeFrame = f
         val x = streamX(m, f, e.getX(i)); val y = streamY(m, f, e.getY(i))
+        val timeNs = e.penTimeNanos() // one read: the millisecond stamp is derived from it
         val sent = pen.down(
             x, y, e.getPressure(i),
-            e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), e.eventTime,
+            e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), timeNs / 1_000_000L,
             hasTilt = device?.getMotionRange(MotionEvent.AXIS_TILT) != null,
             hasOrientation = device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null,
             space = if (f != null) CoordinateSpace.CANVAS else CoordinateSpace.VIEW_RELATIVE,
+            timeNs = timeNs,
         )
         if (sent && f != null) liveStroke = LocalStroke(strokesSent + 1).also { it.add(x, y); localStrokes.addLast(it) }
         pen.flush()
@@ -490,16 +493,18 @@ class TabletPadView(
             addTrail(lastX, lastY, starts = false)
             val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
             local?.add(x, y)
+            val historyNs = e.penTimeNanos(h)
             pen.move(x, y, e.getHistoricalPressure(i, h),
                 e.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h), e.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h),
-                e.getHistoricalEventTime(h))
+                historyNs / 1_000_000L, historyNs)
         }
         lastX = e.getX(i); lastY = e.getY(i)
         addTrail(lastX, lastY, starts = false)
         val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
         local?.add(x, y)
+        val nowNs = e.penTimeNanos()
         pen.move(x, y, e.getPressure(i),
-            e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), e.eventTime)
+            e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), nowNs / 1_000_000L, nowNs)
         pen.flush()
     }
 

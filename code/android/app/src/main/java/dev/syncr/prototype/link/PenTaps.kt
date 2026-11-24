@@ -26,8 +26,8 @@ interface InkMirror {
         noteId: String, sheetId: String, brush: Brush, scale: Float, tx: Float, ty: Float, hasTilt: Boolean, hasOrientation: Boolean,
     ): String?
 
-    /** One measured sample in screen pixels, with its pressure clamped as the saved stroke's is. [timeMs]: event time. */
-    fun sample(screenX: Float, screenY: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long)
+    /** One measured sample in screen pixels, with its pressure clamped as the saved stroke's is. [timeMs]: event time; [timeNs]: the same in ns. */
+    fun sample(screenX: Float, screenY: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, timeNs: Long = timeMs * 1_000_000L)
 
     /** End of one input batch: the samples added since the last flush go out as one frame. */
     fun flush()
@@ -59,8 +59,8 @@ class CanvasMirror(private val feed: PenFeed, private val ids: IdPool) : InkMirr
         return id
     }
 
-    override fun sample(screenX: Float, screenY: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long) {
-        feed.sample((screenX - tx) / scale, (screenY - ty) / scale, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs)
+    override fun sample(screenX: Float, screenY: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, timeNs: Long) {
+        feed.sample((screenX - tx) / scale, (screenY - ty) / scale, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs, timeNs)
     }
 
     override fun flush() = feed.flush()
@@ -101,7 +101,7 @@ class StreamPen(
      */
     fun down(
         x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, hasTilt: Boolean, hasOrientation: Boolean,
-        space: CoordinateSpace = CoordinateSpace.VIEW_RELATIVE,
+        space: CoordinateSpace = CoordinateSpace.VIEW_RELATIVE, timeNs: Long = timeMs * 1_000_000L,
     ): Boolean {
         if (downTarget != null) cancel()
         val t = target()
@@ -117,12 +117,12 @@ class StreamPen(
             skipped("link disconnected or pen queue full"); return false
         }
         downTarget = t
-        feed.sample(x, y, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs)
+        feed.sample(x, y, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs, timeNs)
         return true
     }
 
-    fun move(x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long) {
-        if (stillWritable()) feed.sample(x, y, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs)
+    fun move(x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, timeNs: Long = timeMs * 1_000_000L) {
+        if (stillWritable()) feed.sample(x, y, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs, timeNs)
     }
 
     fun flush() { if (stillWritable()) feed.flush() }

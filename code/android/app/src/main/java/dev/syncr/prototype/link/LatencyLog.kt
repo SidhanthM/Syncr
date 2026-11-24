@@ -19,7 +19,7 @@ class LatencyStats(private val capacity: Int = 4096) {
 
     @Synchronized fun size() = count
 
-    /** "n=12 p50=0.8ms p95=2.1ms max=3.4ms", or "n=0". */
+    /** "n=12 p50=0.812ms p95=2.104ms max=3.409ms" (values are kept in microseconds), or "n=0". */
     @Synchronized fun summary(): String {
         if (count == 0) return "n=0"
         val sorted = values.copyOf(count).also { it.sort() }
@@ -27,7 +27,7 @@ class LatencyStats(private val capacity: Int = 4096) {
         return "n=$count p50=${ms(at(0.5))} p95=${ms(at(0.95))} max=${ms(sorted[count - 1])}"
     }
 
-    private fun ms(micros: Long) = "%.1fms".format(java.util.Locale.ROOT, micros / 1000.0)
+    private fun ms(micros: Long) = "%.3fms".format(java.util.Locale.ROOT, micros / 1000.0)
 }
 
 class LatencyLog(private val context: () -> String = { "radio=host/unavailable" }, private val log: (String) -> Unit) {

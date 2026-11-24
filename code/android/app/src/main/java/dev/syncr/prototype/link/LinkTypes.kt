@@ -10,9 +10,15 @@ import java.io.File
 fun interface Clock {
     fun nowMs(): Long
 
+    /** The same clock in nanoseconds (what pen-to-write is timed with); a clock that only has milliseconds scales them up. */
+    fun nowNs(): Long = nowMs() * 1_000_000L
+
     companion object {
-        /** `System.nanoTime` is CLOCK_MONOTONIC on Android, the same base as `MotionEvent.eventTime`. */
-        val SYSTEM = Clock { System.nanoTime() / 1_000_000 }
+        /** `System.nanoTime` is CLOCK_MONOTONIC on Android, the same base as `MotionEvent.eventTime` and `eventTimeNanos`. */
+        val SYSTEM: Clock = object : Clock {
+            override fun nowMs() = System.nanoTime() / 1_000_000
+            override fun nowNs() = System.nanoTime()
+        }
     }
 }
 

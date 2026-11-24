@@ -206,7 +206,7 @@ class SchedulerTest {
         val s = LatencyStats()
         assertEquals("n=0", s.summary())
         for (i in 1..100) s.add(i * 1000L)
-        assertEquals("n=100 p50=50.0ms p95=95.0ms max=100.0ms", s.summary())
+        assertEquals("n=100 p50=50.000ms p95=95.000ms max=100.000ms", s.summary())
         val log = ArrayList<String>()
         val l = LatencyLog { log += it }
         l.penToWrite.add(2000); l.roundTrip.add(4000)

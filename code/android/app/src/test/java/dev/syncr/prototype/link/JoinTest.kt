@@ -255,6 +255,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
     private fun brush(family: BrushFamily = BrushFamily.PEN, colour: InkColour = InkColour.BLUE) = Brush(family, BrushSize.MEDIUM, colour)
 
+    /** The nanosecond stamp of the sample [play] is handing out (its `timeMs` is this in ms): what a device gives as `eventTimeNanos`. */
+    private var playNs = 0L
+
     /** Plays [count] samples at 240 Hz in real time, 4 to a batch (the S Pen's 60 batches a second). */
     private fun play(count: Int, from: Int = 0, total: Int = count, sample: (i: Int, timeMs: Long, endOfBatch: Boolean) -> Unit) {
         val start = System.nanoTime()
@@ -263,7 +266,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             val batchEnd = minOf(i + 4, count)
             val due = start + (batchEnd - 1) * 1_000_000_000L / 240
             while (System.nanoTime() < due) Thread.sleep(0, 200_000)
-            while (i < batchEnd) { sample(from + i, (start + i * 1_000_000_000L / 240) / 1_000_000, i == batchEnd - 1); i++ }
+            while (i < batchEnd) { playNs = start + i * 1_000_000_000L / 240; sample(from + i, playNs / 1_000_000, i == batchEnd - 1); i++ }
         }
     }
 
@@ -954,7 +957,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                         play(240) { k, t, last ->
                             val u = k / 239f
                             val x = 600f + 3600f * u; val y = 600f + 300f * n + 200f * sin(u * 3 * PI).toFloat()
-                            if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false) else pen.move(x, y, 0.5f, 0f, 0f, t)
+                            if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
                             if (last && started) pen.flush()
                         }
                         check(started) { "the pad could not start a stroke: ${pen.problem()}" }

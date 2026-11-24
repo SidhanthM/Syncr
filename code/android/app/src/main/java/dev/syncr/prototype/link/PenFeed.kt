@@ -73,8 +73,8 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         var firstIndex = 0
         var count = 0
         var total = 0
-        /** Event time (monotonic ms) of the last sample here: what the latency log measures from. */
-        var eventMs = 0L
+        /** Event time (monotonic ns) of the last sample here: what the latency log measures from. */
+        var eventNs = 0L
         var hoverX = 0f
         var hoverY = 0f
         /** END only: what the stroke spilled when the ring was full; null when nothing was. */
@@ -167,8 +167,11 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         return true
     }
 
-    /** Adds one measured sample ([timeMs] is the event time, monotonic ms). Units are the stroke's coordinate space. */
-    fun sample(x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long) {
+    /**
+     * Adds one measured sample ([timeMs] is the event time, monotonic ms; [timeNs] the same instant in ns, which the latency log
+     * reads: a caller without a finer stamp leaves it). Units are the stroke's coordinate space.
+     */
+    fun sample(x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, timeNs: Long = timeMs * 1_000_000L) {
         if (!open) return
         if (startMs == Long.MIN_VALUE) startMs = timeMs
         val sp = spill
@@ -207,7 +210,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         s.x[n] = x; s.y[n] = y; s.pressure[n] = pressure
         s.tilt[n] = tilt; s.orientation[n] = orientation
         s.elapsedMs[n] = elapsedSince(timeMs)
-        s.eventMs = timeMs
+        s.eventNs = timeNs
         s.count = n + 1
         sampleIndex++
     }
@@ -275,7 +278,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         val s = acquire(reserved = false) ?: return
         s.kind = Kind.HOVER
         s.noteId = noteId; s.sheetId = sheetId
-        s.hoverX = x; s.hoverY = y; s.eventMs = timeMs
+        s.hoverX = x; s.hoverY = y; s.eventNs = timeMs * 1_000_000L
         publish()
     }
 
