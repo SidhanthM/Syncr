@@ -135,6 +135,8 @@ struct PointerPacket: Equatable, Sendable {
     var sentMs: UInt64? = nil
     /// Set by the session, not the wire: the packet reached the Mac later than `LinkLimits.pointerMaxAgeMs` after it was sent.
     var stale = false
+    /// Debug only (`PointerTrace`): when the Mac read and decoded the packet. Nil in a normal run.
+    var trace: PointerTrace.Stamps? = nil
 
     /// What a late packet may still do: nothing that moves, scrolls, presses or clicks, since those would land after the finger
     /// moved on. A release and the end of a scroll always go through (fail-closed: a button is never left down). A late packet
@@ -142,7 +144,7 @@ struct PointerPacket: Equatable, Sendable {
     func droppingLateMotion(buttonDown: Bool) -> PointerPacket {
         guard stale else { return self }
         return PointerPacket(seq: seq, dx: 0, dy: 0, sx: 0, sy: 0, buttons: buttons == 0 ? 0 : (buttonDown ? 1 : 0), click: 0,
-                             scrollEnd: scrollEnd, sentMs: sentMs, stale: true)
+                             scrollEnd: scrollEnd, sentMs: sentMs, stale: true, trace: trace)
     }
 }
 

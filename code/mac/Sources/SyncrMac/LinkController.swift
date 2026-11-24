@@ -139,7 +139,10 @@ final class LinkBridge: LinkSessionHost, @unchecked Sendable {
     func sessionPointer(_ session: LinkSession, packet: PointerPacket) {
         let received = monotonicNs()
         main { controller in
-            if monotonicNs() &- received > 200_000_000 { controller.remotePointer.request(session, version: 1, on: false) }
+            if monotonicNs() &- received > 200_000_000 {
+                if PointerTrace.enabled, controller.remotePointer.recording { PointerTrace.recorder.dropped(packet, late: true) }
+                controller.remotePointer.request(session, version: 1, on: false)
+            }
             else { controller.pointerInput(session, packet: packet) }
         }
     }
@@ -225,6 +228,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         guard registry.phoneId(of: session) != nil else { return }
         remotePointer.request(session, version: version, on: on)
     }
+    /// Debug only (`pointer-arm`): the connected phone's pointer session starts at once with the recorder in place of posting.
+    func debugArmPointer() -> Bool {
+        guard let session = registry.sessions.first else { return false }
+        return remotePointer.debugArm(session)
+    }
+    func debugDisarmPointer() { remotePointer.stopAll() }
     fileprivate func pointerInput(_ session: LinkSession, packet: PointerPacket) {
         guard registry.phoneId(of: session) != nil else { return }
         remotePointer.receive(packet, from: session)

@@ -74,3 +74,35 @@ func pointerResumeChecks() throws {
     resume.dropped(phone: "A", at: 400); resume.forgetAll()
     try check(!resume.take(phone: "A", at: 401), "turning the link off forgets every resume")
 }
+
+/// Deepen-link-v2 H.1: the debug pointer recorder keeps the stage times, counts late and dropped packets and sequence gaps, and a normal
+/// run stamps nothing.
+func pointerTraceChecks() throws {
+    try check(!PointerTrace.enabled || ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_REPLAY"] == "1" || CommandLine.arguments.contains("--debug-replay"),
+              "pointer stamps are on only with the debug flag")
+    let recorder = PointerRecorder()
+    try check(recorder.report().contains("packets=0"), "an empty recorder reports no packets")
+    func packet(_ seq: UInt64, stale: Bool = false, stamps: PointerTrace.Stamps?) -> PointerPacket {
+        var p = PointerPacket(seq: seq, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)
+        p.stale = stale; p.trace = stamps; return p
+    }
+    // Read at 1 ms, decoded 0.1 ms later, at the injector 0.3 ms after the read, built 0.5 ms after it; the phone sent it 2 ms before the read
+    // (clock offset 0.25 ms, its ts is whole ms).
+    let ms: (Double) -> UInt64 = { UInt64($0 * 1e6) }
+    func stamps(_ readMs: Double) -> PointerTrace.Stamps {
+        PointerTrace.Stamps(read: ms(readMs), decoded: ms(readMs + 0.1), sentOnMacMs: readMs - 2, offsetMs: 0.25, sentMs: readMs - 2.25)
+    }
+    recorder.built(packet(1, stamps: stamps(10)), injector: ms(10.3), built: ms(10.5), events: 1)
+    recorder.built(packet(2, stamps: stamps(20)), injector: ms(20.3), built: ms(20.5), events: 2)
+    recorder.built(packet(4, stale: true, stamps: stamps(30)), injector: ms(30.3), built: ms(30.5), events: 0)   // 3 never arrived
+    recorder.dropped(packet(5, stamps: nil), late: true)
+    recorder.built(packet(9, stamps: nil), injector: 0, built: 0, events: 5)   // no stamps (debug flag off for it): not counted
+    let line = recorder.report()
+    try check(line.contains("packets=3 events=3 late=2 dropped=1 gaps=1 without-ts=0"), "counts: packets, events, late (stale and too old), dropped, a sequence gap (\(line))")
+    try check(line.contains("clock-offset=0.250"), "the offset is printed (\(line))")
+    try check(line.contains("decoded p50=0.100") && line.contains("injector p50=0.300") && line.contains("built p50=0.500"), "stages from the read (\(line))")
+    try check(line.contains("from-send (ms): read p50=2.000") && line.contains("built p50=2.500"), "stages from the phone's ts, through the offset (\(line))")
+    try check(line.contains("from-send-offset-0 (ms): built p50=2.750"), "and with no offset (\(line))")
+    recorder.reset()
+    try check(recorder.report().contains("packets=0 events=0 late=0 dropped=0 gaps=0"), "reset clears everything")
+}

@@ -76,9 +76,15 @@ struct PointerResume {
     private var consentID = UUID()
     private var leftDown = false
     private var dragClickCount = 1
-    private lazy var scroll = ScrollEmitter(natural: ScrollEmitter.systemNatural) { [weak self] frame in self?.postScroll(frame) }
+    private lazy var scroll = ScrollEmitter(natural: ScrollEmitter.systemNatural) { [weak self] frame in
+        guard let self else { return }
+        if let override = self.postScroll { override(frame) } else { self.post(frame) }
+    }
     /// Replaced by the checks so scroll frames can be read instead of posted.
-    var postScroll: (ScrollFrame) -> Void = { RemotePointer.post($0) }
+    var postScroll: ((ScrollFrame) -> Void)?
+    /// Debug only (`DebugControl`'s `pointer-arm`): every event is built as always and counted here, and none is posted.
+    private(set) var recording = false
+    private var recorded = 0
     private var sequence: UInt64 = 0
     private var lastInput = CACurrentMediaTime()
     private var timer: Timer?
@@ -121,6 +127,17 @@ struct PointerResume {
         else { finish(alert.runModal()) }
     }
 
+    /// Debug only: arms this phone's session without the consent sheet and sets the recorder in place of the final post. The Accessibility
+    /// check still runs for every packet (its answer is ignored), so the measured path costs what the posting one does. False when a phone
+    /// already has control.
+    func debugArm(_ session: LinkSession) -> Bool {
+        guard PointerTrace.enabled, owner == nil, pending == nil else { return false }
+        recording = true; recorded = 0
+        PointerTrace.recorder.reset()
+        grant(session)
+        return true
+    }
+
     private func grant(_ session: LinkSession) {
         owner = session; sequence = 0; lastInput = CACurrentMediaTime()
         report(session, true, "Trackpad connected")
@@ -131,10 +148,12 @@ struct PointerResume {
     }
 
     func receive(_ incoming: PointerPacket, from session: LinkSession) {
-        guard owner === session, incoming.seq > sequence else { return }
+        let injectorNs = PointerTrace.enabled ? monotonicNs() : 0
+        guard owner === session, incoming.seq > sequence else { if PointerTrace.enabled, recording { PointerTrace.recorder.dropped(incoming, late: false) }; return }
         // A packet that sat in the socket through a Mac stall keeps only what is safe late: a release, the end of a scroll.
         let packet = incoming.droppingLateMotion(buttonDown: leftDown)
-        guard AXIsProcessTrusted() else { stop(session); report(session, false, "Accessibility permission was removed."); return }
+        let trusted = AXIsProcessTrusted()
+        guard trusted || recording else { stop(session); report(session, false, "Accessibility permission was removed."); return }
         sequence = packet.seq; lastInput = CACurrentMediaTime()
         // Moving, pressing or clicking is never part of a scroll: close it first so the page settles before the cursor acts.
         if packet.dx != 0 || packet.dy != 0 || packet.buttons != 0 || packet.click != 0 { scroll.end() }
@@ -162,6 +181,10 @@ struct PointerResume {
         }
         if packet.sx != 0 || packet.sy != 0 { scroll.add(sx: packet.sx, sy: packet.sy, now: lastInput) }
         if packet.scrollEnd { scroll.end() }
+        if recording, PointerTrace.enabled {
+            PointerTrace.recorder.built(packet, injector: injectorNs, built: monotonicNs(), events: recorded)
+            recorded = 0
+        }
     }
 
     /// Ends the session and releases every button and scroll. `resumable`: the link dropped under it, so the same phone may take it
@@ -178,6 +201,7 @@ struct PointerResume {
         }
         guard owner === session else { return }
         scroll.end(); releaseButton(); owner = nil; timer?.invalidate(); timer = nil
+        recording = false
     }
 
     func forget(phone: String) { resume.forget(phone: phone) }
@@ -209,9 +233,15 @@ struct PointerResume {
         return event
     }
 
-    private static func post(_ frame: ScrollFrame) {
+    private func post(_ frame: ScrollFrame) {
         let source = CGEventSource(stateID: .hidSystemState)
-        scrollEvent(frame, at: CGEvent(source: nil)?.location ?? .zero, source: source)?.post(tap: .cghidEventTap)
+        if let event = Self.scrollEvent(frame, at: CGEvent(source: nil)?.location ?? .zero, source: source) { deliver(event) }
+    }
+
+    /// The one place an event leaves: posted to the system, or, with the debug recorder armed, only counted.
+    private func deliver(_ event: CGEvent) {
+        if recording { recorded += 1; return }
+        event.post(tap: .cghidEventTap)
     }
 
     private func releaseButton() {
@@ -224,7 +254,7 @@ struct PointerResume {
         event.setIntegerValueField(.mouseEventClickState, value: Int64(count))
         event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
         event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
-        event.post(tap: .cghidEventTap)
+        deliver(event)
     }
 
     private func nearestScreenPoint(_ point: CGPoint) -> CGPoint {

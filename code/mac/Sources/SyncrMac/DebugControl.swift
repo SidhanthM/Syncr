@@ -16,6 +16,11 @@ import SyncrCore
 ///   padtool                  `link: pad-tool tool=<t> pen=<p> lassobox=<b>`: the pad's tool state
 ///   padtool-set <tool>       choose a pad tool as the bar does (sends `tool`)
 ///   padbar-press <label>     click the pad bar's cell with that label (Pen, Eraser, Lasso, Undo, More, ...)
+///   pointer-arm              the connected phone's Trackpad session starts with no consent sheet; events are built, never posted
+///   pointer-reset            clear the pointer stage times
+///   pointer-report           `link: pointer-report packets=<n> events=<n> late=<n> dropped=<n> gaps=<n> without-ts=<n> clock-offset=<ms>
+///                            | from-read (ms): decoded/injector/built p50 p95 max n | from-send (ms): read/decoded/injector/built ...`
+///   pointer-disarm           end the session, release everything
 ///
 /// `link: report shown=<id|none> seq=<n|-> loading=<bool> strokes=<n> wet=<n> ink-pixels=<n|-> view=<l>,<t>,<z>
 ///  last-stroke=<minX>,<minY>,<maxX>,<maxY>|none notes=<id>@<seq>[:mac],… connected=<n>`
@@ -368,6 +373,13 @@ import SyncrCore
             let offset = live.engine.clockOffset.map { String(format: "%.3f", $0) } ?? "none"
             say(String(format: "latency-report phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback)
                 + " | from-receive (p50/p95 ms) \(stages.joined(separator: ", ")) | clock-offset=\(offset) ms")
+        case "pointer-arm":
+            // Trackpad through the real Mac without moving it (deepen-link-v2 H.1): the connected phone's pointer session starts with no consent
+            // sheet and every event is built as in production and counted, none is posted. Arm first, then switch Trackpad on on the phone.
+            say(link.debugArmPointer() ? "ack pointer-arm" : "pointer-arm refused (no connected phone, or a phone already has control)")
+        case "pointer-reset": PointerTrace.recorder.reset(); say("ack pointer-reset")
+        case "pointer-report": say(PointerTrace.recorder.report())
+        case "pointer-disarm": link.debugDisarmPointer(); say("ack pointer-disarm")
         case "quit": NSApplication.shared.terminate(nil)
         case "report": report()
         case "open": if words.count == 2 { workspace.open(words[1]); say("ack open \(words[1])") }

@@ -179,6 +179,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private inner class Session(val store: Probe.FileStore, val version: Int = 0) {
         @Volatile var status = SessionStatus()
         @Volatile var target = StreamTarget()
+        @Volatile var pointer = PointerStatus()
         /** tablet-tools-v1: whether the connection carries `tools`, and every `tool` the Mac sent. */
         @Volatile var toolsOn = false
         val toolsReceived = CopyOnWriteArrayList<PadToolMessage>()
@@ -205,6 +206,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     if (phases.lastOrNull() != status.phase) phases += status.phase
                 }
                 override fun onTarget(target: StreamTarget) { this@Session.target = target }
+                override fun onPointer(status: PointerStatus) { pointer = status }
                 override fun onTools(on: Boolean) { toolsOn = on }
                 override fun onTool(tool: PadToolMessage) { toolsReceived += tool }
                 override fun onWanted(ids: List<String>) {
@@ -362,9 +364,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     /**
      * SYNCR_JOIN_ONLY: run only the steps named (their first word), comma or space separated; `latency` is the latency
      * harness's set (`code/shared/latency/run.sh`): pairing, the first sync, a Mac note, a v1 phone, then `t` and `L`.
+     * `latency-pointer` is the same set with `P` (the trackpad through the real Mac) in place of `t` and `L`; name both to run all three.
      */
     private val only: Set<String>? = System.getenv("SYNCR_JOIN_ONLY")?.split(',', ' ')?.filter { it.isNotBlank() }?.flatMap {
-        if (it == "latency") listOf("a1", "a2", "c1", "f1", "j0", "t", "L") else listOf(it)
+        when (it) {
+            "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
+            "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
+            else -> listOf(it)
+        }
     }?.toSet()
 
     /** One line per measured series, for the latency harness: `JOIN metric <name> p50=… p95=… max=… n=…` (ms). */
@@ -960,6 +967,12 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     print("JOIN info L $label phone pen-event-to-socket-write $phone | mac ${mac.substringAfter("latency-report ")}")
                     print("JOIN metric pad.$label.pen-to-write p50=${num(phone, "p50")} p95=${num(phone, "p95")} max=${num(phone, "max")} ms n=${num(phone, "n")}")
                     print("JOIN metric pad.$label.send-to-presented p50=${num(mac, "p50")} p95=${num(mac, "p95")} max=${num(mac, "max")} ms n=${num(mac, "n")}")
+                    // The Mac's own stages from its receive time (no clock offset in them): the part of the figure above that is the Mac's.
+                    val stages = mac.substringAfter("from-receive (p50/p95 ms) ", "").substringBefore(" | clock-offset")
+                    for (st in Regex("""([a-z]+(?:-[a-z]+)*) ([\d.]+)/([\d.]+)""").findAll(stages)) {
+                        if (st.groupValues[1].contains("handler")) continue
+                        print("JOIN metric pad.$label.receive-to-${st.groupValues[1]} p50=${st.groupValues[2]} p95=${st.groupValues[3]} max=null ms n=null")
+                    }
                     print("JOIN fallback pad.$label ${num(mac, "handler-time-frames") ?: 0}")
                     check((num(mac, "n")?.toDoubleOrNull() ?: 0.0) > 0) { "the Mac presented no phone frame with a known clock offset: $mac" }
                     return (num(phone, "p95")?.toDoubleOrNull() ?: 0.0) to (num(mac, "p95")?.toDoubleOrNull() ?: 0.0)
@@ -982,6 +995,52 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 strokes("bulk")
                 print("JOIN info L bulk: the Mac's copy of $note1 is $big bytes; it had ${if (macHas(m, "have-in id=$note1")) "already" else "not yet"} been confirmed when the strokes ended")
                 cur.client.setPad(false)
+                awaitEqual(note1, 120_000)
+            }
+
+            step("P trackpad packets through the real Mac: 120 a second for 2 s, idle and while the Mac sends a large note; the Mac stamps each stage and builds every event without posting one") {
+                // The Mac's debug sink: pointer mode for this phone with no consent sheet, every event built as in production and none posted.
+                // Arm it first: a `pointermode on` that arrives before it would open the consent sheet.
+                run { val m = mark(); control("pointer-arm"); check(awaitLog(m, "^link: (ack pointer-arm|pointer-arm refused)").contains("ack")) { "the Mac would not arm its pointer sink" } }
+                cur.client.setPointer(true)
+                check(poll { cur.pointer.ready }) { "pointer mode never became ready: ${cur.pointer}" }
+                fun stage(section: String, name: String, mac: String): String {
+                    val part = Regex("$section \\(ms\\):(.*?)(\\||$)").find(mac)?.groupValues?.get(1) ?: ""
+                    val m = Regex("$name p50=([\\d.-]+) p95=([\\d.-]+) max=([\\d.-]+) n=(\\d+)").find(part) ?: return "p50=null p95=null max=null ms n=null"
+                    return "p50=${m.groupValues[1]} p95=${m.groupValues[2]} max=${m.groupValues[3]} ms n=${m.groupValues[4]}"
+                }
+                fun packets(label: String) {
+                    run { val m = mark(); control("pointer-reset"); awaitLog(m, "ack pointer-reset", 10_000) }
+                    val count = 240 // 120 a second for 2 s, as a finger on the pad sends them
+                    val start = System.nanoTime()
+                    for (k in 0 until count) {
+                        val due = start + k * 1_000_000_000L / 120
+                        while (System.nanoTime() < due) Thread.sleep(0, 200_000)
+                        cur.client.pointerInput(PointerInput(dx = if (k % 8 < 4) 2.0 else -2.0, dy = if (k % 16 < 8) 1.0 else -1.0))
+                    }
+                    Thread.sleep(800)
+                    val mac = run { val m = mark(); control("pointer-report"); awaitLog(m, "^link: pointer-report ", 10_000) }
+                    print("JOIN info P $label phone sent $count packets | mac ${mac.substringAfter("pointer-report ")}")
+                    print("JOIN metric pointer.$label.receive-to-decoded ${stage("from-read", "decoded", mac)}")
+                    print("JOIN metric pointer.$label.receive-to-injector ${stage("from-read", "injector", mac)}")
+                    print("JOIN metric pointer.$label.receive-to-built ${stage("from-read", "built", mac)}")
+                    print("JOIN metric pointer.$label.send-to-built ${stage("from-send", "built", mac)}")
+                    // On loopback the phone (a host JVM) and the Mac share one monotonic clock, so the true offset is 0: this line is what the
+                    // ping offset's error cannot move. Both carry the phone's whole-ms stamp (up to 1 ms read early).
+                    print("JOIN metric pointer.$label.send-to-built-offset0 ${stage("from-send-offset-0", "built", mac)}")
+                    print("JOIN info P $label receive-to-... stages have no clock offset in them; send-to-built uses the ping offset (clock-offset in the line above) and the phone's whole-ms stamp")
+                    check((Regex("packets=(\\d+)").find(mac)?.groupValues?.get(1)?.toIntOrNull() ?: 0) > 0) { "the Mac built no trackpad packet: $mac" }
+                    check(cur.pointer.ready) { "the phone's pointer mode went off during the $label run (a packet waited over 200 ms): ${cur.pointer}; $mac" }
+                }
+                packets("idle")
+                // A large note goes from the Mac to the phone while the packets go the other way (the same bulk as the pad's).
+                val m = mark()
+                control("sync-bulk $note1 200")
+                awaitLog(m, "link: ack sync-bulk $note1", 120_000)
+                awaitLog(m, "link: out-file id=$note1 ", 30_000)
+                packets("bulk")
+                cur.client.setPointer(false)
+                run { val d = mark(); control("pointer-disarm"); awaitLog(d, "ack pointer-disarm", 10_000) }
                 awaitEqual(note1, 120_000)
             }
 

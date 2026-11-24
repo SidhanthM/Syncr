@@ -276,7 +276,8 @@ final class LinkSession: @unchecked Sendable {
             case .pointerMode(let v, let on): if peerVersion >= 1 { pointerOpen = on; host?.sessionPointerMode(self, version: Int(v), on: on) }
             case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
                 if peerVersion >= 1 {
-                    let packet = PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts)
+                    var packet = PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts)
+                    if PointerTrace.enabled { packet.trace = pointerStamps(for: packet, readNs: pointerReadNs, decodedNs: ns) }
                     host?.sessionPointer(self, packet: markingLate(packet, at: ns))
                 }
             case .pad(let on): padOpen = on; host?.sessionPad(self, on: on)
@@ -365,6 +366,17 @@ final class LinkSession: @unchecked Sendable {
     }
 
     // MARK: Clock (3.2)
+
+    /// Debug only: when the socket reader last got bytes (set by the connection before it decodes them), for `PointerTrace`.
+    var pointerReadNs: UInt64 = 0
+
+    /// Debug only: the stamps `PointerTrace` keeps for one packet, with the phone's `ts` placed on the Mac's clock when it can be.
+    private func pointerStamps(for packet: PointerPacket, readNs: UInt64, decodedNs: UInt64) -> PointerTrace.Stamps {
+        var sentOnMac: Double?, offset: Double?
+        if peerPointerTime, let sent = packet.sentMs, let onMac = watch.localMsFromPeerMs(ms: Double(sent)) { sentOnMac = onMac; offset = onMac - Double(sent) }
+        return PointerTrace.Stamps(read: readNs == 0 ? decodedNs : readNs, decoded: decodedNs, sentOnMacMs: sentOnMac, offsetMs: offset,
+                                   sentMs: packet.sentMs.map { Double($0) })
+    }
 
     /// A pointer packet's age by the phone's clock, using the offset the pings give. Without `ptime`, a stamp, or an offset
     /// there is nothing to judge by and the packet is as today's: only the Mac's own receive time counts.

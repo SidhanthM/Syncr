@@ -3,14 +3,19 @@
 # with the Mac app built -c release. One machine-readable summary per invocation, and a printed table.
 #
 #   code/shared/latency/run.sh                     # all workloads, 5 runs each
-#   code/shared/latency/run.sh text pad            # some of them: text pad present pan bulk
+#   code/shared/latency/run.sh text pad            # some of them: text pad pointer present pan bulk
 #   RUNS=3 NOBUILD=1 KEEP=1 code/shared/latency/run.sh
 #
 # Workloads (what "visible" or "presented" means is in each metric's name and in the summary's notes):
 #   text     typed text both ways (joined-test scenario t): keystroke to visible on the other side. Phone side "visible" is the
 #            phone's library holding the text (the joined test's phone is a host JVM); Mac side is the open editor's text.
 #   pad      pad ink in Stream mode (joined-test scenario L), idle and while the Mac sends a large note: phone pen event to
-#            socket write, and phone frame to Mac drawable presented (clock offset from pings).
+#            socket write (microseconds), and phone frame to Mac drawable presented (clock offset from pings).
+#   pointer  the trackpad through the real Mac (joined-test scenario P): 120 packets a second for 2 s through LinkClient.pointerInput,
+#            idle and while the Mac sends a large note. The Mac stamps each packet (read, decoded, at the injector, events built) and
+#            builds every event exactly as in production, but never posts one (debug sink, `pointer-arm`). Metrics
+#            pointer.<idle|bulk>.receive-to-decoded / receive-to-injector / receive-to-built (the Mac's clock alone) and send-to-built
+#            (the phone's whole-ms `ts` and the clock offset).
 #   present  Mac presentation replay, arrival vs arrival-adaptive (present-ab.sh): frame received to drawable presented.
 #   pan      Mac canvas pan over a 5,000-stroke fixture: presented-to-presented frame interval, encode and GPU time.
 #   bulk     input age behind a note transfer (InputBehindBulkTest, a throttled 20 Mbit/s socket and a slow disk) and the Mac's
@@ -18,6 +23,8 @@
 #
 # Opt-in and bounded: nothing here runs in the app unless the debug flag is set; no providers, no personal library, no posted
 # mouse events. Loopback only: these are not Wi-Fi numbers. Needs a logged-in GUI session (the Mac app draws on screen).
+# The joined test's link faults (200 random cuts, a 90 s soak) do not run here unless the caller sets SYNCR_JOIN_FAULTS=1.
+# Run it on mains power with the display awake: figures that depend on the display (presented, GPU done) are not valid on battery.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -28,7 +35,7 @@ LOAD_MAX="${LOAD_MAX:-8}"
 LOAD_WAIT="${LOAD_WAIT:-90}"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
 WORKLOADS=("$@")
-[[ ${#WORKLOADS[@]} -gt 0 ]] || WORKLOADS=(text pad present pan bulk)
+[[ ${#WORKLOADS[@]} -gt 0 ]] || WORKLOADS=(text pad pointer present pan bulk)
 OUT="${OUT:-$ROOT/code/.latency}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 S="$(mktemp -d "${TMPDIR:-/tmp}/syncr-latency.XXXXXX")"
@@ -50,6 +57,19 @@ settle() {
   load1
 }
 record() { printf '%s\n' "$1" >> "$RAW"; }   # one JSON object per run of a workload
+# The power state, written beside every table: "AC Power" or "Battery Power", plus the charge.
+power() { pmset -g batt 2>/dev/null | awk -F"'" 'NR == 1 { src = $2 } NR == 2 { split($0, a, "\t"); sub(/;.*/, "", a[2]); pct = a[2] } END { printf "%s (%s)", src, pct }'; }
+POWER="$(power)"
+echo "power: $POWER"
+[[ "$POWER" == "AC Power"* ]] || echo "on battery: presented and GPU times are not valid"
+# The joined test's own steps for the workloads asked for: text and pad share one launch, pointer is a step of its own.
+JOIN_ONLY=""
+for w in "${WORKLOADS[@]}"; do
+  case "$w" in
+    text|pad) [[ ",$JOIN_ONLY," == *",latency,"* ]] || JOIN_ONLY="${JOIN_ONLY:+$JOIN_ONLY,}latency" ;;
+    pointer) [[ ",$JOIN_ONLY," == *",latency-pointer,"* ]] || JOIN_ONLY="${JOIN_ONLY:+$JOIN_ONLY,}latency-pointer" ;;
+  esac
+done
 
 free="$(df -g /System/Volumes/Data | awk 'NR == 2 { print $4 }')"
 [[ "$free" -ge 4 ]] || { echo "only ${free} GB free; the release build needs at least 4 GB"; exit 1; }
@@ -62,10 +82,10 @@ fi
 
 # ---- the workloads (each runs once per call; $1 is the run number)
 
-run_text_pad() {  # text and pad share one joined-test launch
+run_text_pad() {  # text, pad and pointer share one joined-test launch
   local r="$1" load; load="$(settle)"
   local log="$S/join-$r.log"
-  SYNCR_JOIN_ONLY=latency SYNCR_MAC_BIN="$BIN" SYNCR_MAC_LINK_LOOPBACK=1 KEEP=0 bash "$ROOT/code/shared/link-v0/join-test.sh" > "$log" 2>&1
+  SYNCR_JOIN_FAULTS="${SYNCR_JOIN_FAULTS:-0}" SYNCR_JOIN_ONLY="$JOIN_ONLY" SYNCR_MAC_BIN="$BIN" SYNCR_MAC_LINK_LOOPBACK=1 KEEP=0 bash "$ROOT/code/shared/link-v0/join-test.sh" > "$log" 2>&1
   local status=$?
   python3 - "$log" "$r" "$load" "$status" >> "$RAW" <<'PY'
 import json, re, sys
@@ -76,11 +96,18 @@ for line in open(log, errors='replace'):
     if m: fallback += int(m.group(1))
     m = re.search(r'JOIN metric (\S+) p50=([\d.-]+|null) p95=([\d.-]+|null) max=([\d.-]+|null) ms n=(\d+|null)', line)
     if m and m.group(2) != 'null':
-        metrics[m.group(1)] = dict(p50=float(m.group(2)), p95=float(m.group(3)), max=float(m.group(4)), n=int(m.group(5)))
+        num = lambda x, f: None if x == 'null' else f(x)
+        metrics[m.group(1)] = dict(p50=float(m.group(2)), p95=num(m.group(3), float), max=num(m.group(4), float), n=num(m.group(5), int))
     if 'JOIN FAIL' in line: fails.append(line.strip()[:300])
-for w in ('text', 'pad'):
+for w in ('text', 'pad', 'pointer'):
     print(json.dumps(dict(workload=w, run=run, load=load, exit=status, fails=fails, timestamp_fallbacks=fallback if w == 'pad' else None,
                           metrics={k: v for k, v in metrics.items() if k.startswith(w + '.')})))
+if not metrics:
+    # An empty table is an error with a reason, not a bare exit 1.
+    tail = [l.rstrip() for l in open(log, errors='replace')][-12:]
+    sys.stderr.write(f"ERROR run {run}: the joined test gave no latency metrics (exit {status}). Last lines of its log:\n  " + "\n  ".join(tail) + "\n")
+    if any('NoClassDefFoundError' in l or 'ClassNotFound' in l for l in tail):
+        sys.stderr.write("  (stale phone classes: run `./gradlew :app:compileDebugUnitTestKotlin` in code/android, or see join-test.sh)\n")
 PY
 }
 
@@ -184,7 +211,7 @@ for ((r = 1; r <= RUNS; r++)); do
   for w in "${WORKLOADS[@]}"; do
     echo "== run $r: $w (load $(load1))"
     case "$w" in
-      text|pad) ((did_join)) || run_text_pad "$r"; did_join=1 ;;
+      text|pad|pointer) ((did_join)) || run_text_pad "$r"; did_join=1 ;;
       present) run_present "$r" ;;
       pan) run_pan "$r" ;;
       bulk) run_bulk "$r" ;;
@@ -194,9 +221,9 @@ for ((r = 1; r <= RUNS; r++)); do
 done
 
 SUMMARY="$OUT/latency-$STAMP.json"
-python3 - "$RAW" "$SUMMARY" "$ROOT" "$RUNS" "${WORKLOADS[*]}" <<'PY'
+python3 - "$RAW" "$SUMMARY" "$ROOT" "$RUNS" "${WORKLOADS[*]}" "$POWER" <<'PY'
 import json, statistics, subprocess, sys, platform, datetime
-raw, out, root, runs, wanted = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5].split()
+raw, out, root, runs, wanted, power = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5].split(), sys.argv[6]
 rows = [json.loads(l) for l in open(raw) if l.strip()]
 rows = [r for r in rows if r['workload'] in wanted]
 def git(*a): return subprocess.run(['git', '-C', root, *a], capture_output=True, text=True).stdout.strip()
@@ -219,13 +246,15 @@ summary = dict(
                   present='present-ab.sh synthetic 12-section note, pen/highlighter/view-relative replays',
                   pan='a canvas with 5,000 strokes of 60 samples over 8,000 x 6,000 units, panned 4 s at 120 moves a second',
                   bulk='InputBehindBulkTest: 20 Mbit/s socket, 15 ms a chunk disk; Mac check: 15 ms a chunk disk'),
+    power=power, display_figures_valid=power.startswith('AC Power'),
     loopback_only=True, load_note='load is the 1-minute load average when each run started; runs above 8 are flagged',
     runs=rows, distribution=dist)
 json.dump(summary, open(out, 'w'), indent=1)
-print(f"\n{'metric':<52} {'runs':>4} {'p50 med':>8} {'p95 med':>8} {'p95 min':>8} {'p95 max':>8}")
+print(f"\npower: {power}" + ("" if power.startswith('AC Power') else "  <- on battery: presented times are not valid"))
+print(f"{'metric':<52} {'runs':>4} {'p50 med':>8} {'p95 med':>8} {'p95 min':>8} {'p95 max':>8}")
 for name in sorted(dist):
     d = dist[name]
-    f = lambda v: f'{v:8.1f}' if isinstance(v, (int, float)) else f'{"-":>8}'
+    f = lambda v: f'{v:8.3f}' if isinstance(v, (int, float)) else f'{"-":>8}'
     print(f"{name:<52} {d['runs']:>4} {f(d['p50_median'])} {f(d['p95_median'])} {f(d['p95_min'])} {f(d['p95_max'])}")
 # Latency-v1 T.6 (remaining-v1 L.4): typed text p95 within 300 ms while typing and 250 ms after the last key, in at least 4 of 5 runs.
 targets = {'text.mac-to-phone.every': 300, 'text.mac-to-phone.last': 250, 'text.phone-to-mac.every': 300, 'text.phone-to-mac.last': 250}
@@ -242,4 +271,9 @@ if loads: print(f"\nload at run start: min {min(loads):.1f}, max {max(loads):.1f
 fb = [r.get('timestamp_fallbacks') for r in rows if r.get('timestamp_fallbacks') is not None]
 if fb: print(f"frames timed at the presented handler instead of drawable presentedTime (display asleep, locked or window hidden): {sum(fb)}")
 print(f"summary: {out}")
+# A workload that gave no metric in any run is an error with a message, not an empty table and a quiet exit.
+missing = [w for w in wanted if not any(k.startswith(w + '.') for k in dist)]
+if missing:
+    print(f"ERROR: no metrics at all for: {', '.join(missing)}. Every run of them failed or printed nothing; the messages above say why (KEEP=1 keeps the logs).", file=sys.stderr)
+    sys.exit(1)
 PY
