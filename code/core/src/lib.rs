@@ -13,6 +13,7 @@ mod companion_tests;
 mod companion_types;
 #[cfg(test)]
 mod dependency_tests;
+mod editor_rules;
 mod error;
 #[cfg(test)]
 mod failure_tests;
@@ -76,6 +77,7 @@ mod wire_tests;
 
 pub use commit::{StrokeCommit, StrokeReassembler, encode_stroke_commit};
 pub use companion_types::*;
+pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
 pub use highlight::{CodeSpan, CodeToken, highlight_code, highlight_languages};
 pub use image_types::*;
@@ -85,8 +87,8 @@ pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};
 pub use link_policy::{LinkRole, LinkTimings, LinkWatch, WatchAction, WatchClose, WatchPass, link_timings};
 pub use mesh::{
-    MAX_MESH_VERTICES, MESH_RENDERER_VERSION, StrokeMesh, StrokeStyle, default_stroke_style,
-    mesh_renderer_version, stroke_style_min_size, tessellate_stroke,
+    InkNumbers, MAX_MESH_VERTICES, MESH_RENDERER_VERSION, StrokeMesh, StrokeStyle, default_stroke_style,
+    ink_numbers, mesh_renderer_version, stroke_style_min_size, tessellate_stroke,
 };
 pub use oklch::{
     ResolvedInk, oklch_gamut_map, oklch_max_chroma, oklch_to_srgb, oklch_uses_theme_ink,

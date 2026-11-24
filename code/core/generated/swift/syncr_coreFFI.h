@@ -992,6 +992,18 @@ RustBuffer uniffi_syncr_core_fn_func_new_id(RustCallStatus *_Nonnull out_status
 RustBuffer uniffi_syncr_core_fn_func_encode_stroke_commit(RustBuffer commit, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SLASH_COMMANDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SLASH_COMMANDS
+RustBuffer uniffi_syncr_core_fn_func_slash_commands(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_TYPING_THROTTLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_TYPING_THROTTLE
+RustBuffer uniffi_syncr_core_fn_func_typing_throttle(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_HIGHLIGHT_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_HIGHLIGHT_CODE
 RustBuffer uniffi_syncr_core_fn_func_highlight_code(RustBuffer language, RustBuffer code, RustCallStatus *_Nonnull out_status
@@ -1058,6 +1070,12 @@ RustBuffer uniffi_syncr_core_fn_func_link_timings(RustCallStatus *_Nonnull out_s
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_STROKE_STYLE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_STROKE_STYLE
 RustBuffer uniffi_syncr_core_fn_func_default_stroke_style(RustBuffer brush, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_NUMBERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_NUMBERS
+RustBuffer uniffi_syncr_core_fn_func_ink_numbers(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_MESH_RENDERER_VERSION
@@ -1474,6 +1492,18 @@ uint16_t uniffi_syncr_core_checksum_func_encode_stroke_commit(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SLASH_COMMANDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SLASH_COMMANDS
+uint16_t uniffi_syncr_core_checksum_func_slash_commands(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_TYPING_THROTTLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_TYPING_THROTTLE
+uint16_t uniffi_syncr_core_checksum_func_typing_throttle(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HIGHLIGHT_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HIGHLIGHT_CODE
 uint16_t uniffi_syncr_core_checksum_func_highlight_code(void
@@ -1549,6 +1579,12 @@ uint16_t uniffi_syncr_core_checksum_func_link_timings(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_STROKE_STYLE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_STROKE_STYLE
 uint16_t uniffi_syncr_core_checksum_func_default_stroke_style(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_NUMBERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_NUMBERS
+uint16_t uniffi_syncr_core_checksum_func_ink_numbers(void
     
 );
 #endif

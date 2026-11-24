@@ -179,16 +179,50 @@ const MAX_INSERTED_PER_GAP: usize = 64;
 const MAX_ARC_SEGMENTS: usize = 64;
 const SIMPLIFY_LOOKAHEAD: usize = 32;
 
+const WIDTH_SMALL: f32 = 2.0;
+const WIDTH_MEDIUM: f32 = 4.0;
+const WIDTH_LARGE: f32 = 8.0;
+const HIGHLIGHTER_SCALE: f32 = 5.0;
+/// How far past a stroke's own half-width the eraser reaches, in canvas units.
+const ERASER_RADIUS: f32 = 12.0;
+
 fn brush_width(brush: &Brush) -> f32 {
     let base = match brush.size {
-        BrushSize::Small => 2.0,
-        BrushSize::Medium => 4.0,
-        BrushSize::Large => 8.0,
+        BrushSize::Small => WIDTH_SMALL,
+        BrushSize::Medium => WIDTH_MEDIUM,
+        BrushSize::Large => WIDTH_LARGE,
     };
     base * if brush.family == BrushFamily::Highlighter {
-        5.0
+        HIGHLIGHTER_SCALE
     } else {
         1.0
+    }
+}
+
+/// The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
+/// (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
+/// units, the highlighter's multiple, and the eraser's reach.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct InkNumbers {
+    pub pressure_curve: Vec<f32>,
+    pub speed_damping_seconds: f32,
+    pub width_small: f32,
+    pub width_medium: f32,
+    pub width_large: f32,
+    pub highlighter_scale: f32,
+    pub eraser_radius: f32,
+}
+
+#[uniffi::export]
+pub fn ink_numbers() -> InkNumbers {
+    InkNumbers {
+        pressure_curve: PRESSURE_CURVE.to_vec(),
+        speed_damping_seconds: SPEED_DAMPING_SECONDS as f32,
+        width_small: WIDTH_SMALL,
+        width_medium: WIDTH_MEDIUM,
+        width_large: WIDTH_LARGE,
+        highlighter_scale: HIGHLIGHTER_SCALE,
+        eraser_radius: ERASER_RADIUS,
     }
 }
 
@@ -894,6 +928,16 @@ mod tests {
         tx: 0.0,
         ty: 0.0,
     };
+
+    #[test]
+    fn ink_numbers_are_the_ones_the_apps_used_to_type() {
+        let n = ink_numbers();
+        assert_eq!(n.pressure_curve, [0.25, 0.5, 0.6, 1.0]);
+        assert_eq!((n.width_small, n.width_medium, n.width_large), (2.0, 4.0, 8.0));
+        assert_eq!((n.highlighter_scale, n.eraser_radius), (5.0, 12.0));
+        let highlighter = Brush::plain(BrushFamily::Highlighter, BrushSize::Large, InkColour::Ink);
+        assert_eq!(brush_width(&highlighter), 40.0);
+    }
 
     fn pen(size: BrushSize) -> StrokeStyle {
         default_stroke_style(Brush::plain(BrushFamily::Pen, size, InkColour::Ink))

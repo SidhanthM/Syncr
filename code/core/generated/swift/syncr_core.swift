@@ -5661,6 +5661,85 @@ public func FfiConverterTypeImageMarkView_lower(_ value: ImageMarkView) -> RustB
 
 
 /**
+ * The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
+ * (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
+ * units, the highlighter's multiple, and the eraser's reach.
+ */
+public struct InkNumbers: Equatable, Hashable {
+    public var pressureCurve: [Float]
+    public var speedDampingSeconds: Float
+    public var widthSmall: Float
+    public var widthMedium: Float
+    public var widthLarge: Float
+    public var highlighterScale: Float
+    public var eraserRadius: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(pressureCurve: [Float], speedDampingSeconds: Float, widthSmall: Float, widthMedium: Float, widthLarge: Float, highlighterScale: Float, eraserRadius: Float) {
+        self.pressureCurve = pressureCurve
+        self.speedDampingSeconds = speedDampingSeconds
+        self.widthSmall = widthSmall
+        self.widthMedium = widthMedium
+        self.widthLarge = widthLarge
+        self.highlighterScale = highlighterScale
+        self.eraserRadius = eraserRadius
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkNumbers: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkNumbers: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkNumbers {
+        return
+            try InkNumbers(
+                pressureCurve: FfiConverterSequenceFloat.read(from: &buf), 
+                speedDampingSeconds: FfiConverterFloat.read(from: &buf), 
+                widthSmall: FfiConverterFloat.read(from: &buf), 
+                widthMedium: FfiConverterFloat.read(from: &buf), 
+                widthLarge: FfiConverterFloat.read(from: &buf), 
+                highlighterScale: FfiConverterFloat.read(from: &buf), 
+                eraserRadius: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkNumbers, into buf: inout [UInt8]) {
+        FfiConverterSequenceFloat.write(value.pressureCurve, into: &buf)
+        FfiConverterFloat.write(value.speedDampingSeconds, into: &buf)
+        FfiConverterFloat.write(value.widthSmall, into: &buf)
+        FfiConverterFloat.write(value.widthMedium, into: &buf)
+        FfiConverterFloat.write(value.widthLarge, into: &buf)
+        FfiConverterFloat.write(value.highlighterScale, into: &buf)
+        FfiConverterFloat.write(value.eraserRadius, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkNumbers_lift(_ buf: RustBuffer) throws -> InkNumbers {
+    return try FfiConverterTypeInkNumbers.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkNumbers_lower(_ value: InkNumbers) -> RustBuffer {
+    return FfiConverterTypeInkNumbers.lower(value)
+}
+
+
+/**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
@@ -9237,6 +9316,76 @@ public func FfiConverterTypeSheetView_lower(_ value: SheetView) -> RustBuffer {
 
 
 /**
+ * One row of the slash menu, in menu order. `order` is the row's place in the table (0 first), so a group's rows stay together
+ * and the app can sort a mixed list back into menu order. An app keeps its own icon and action for each `name`.
+ */
+public struct SlashCommandRow: Equatable, Hashable {
+    public var name: String
+    public var aliases: [String]
+    public var title: String
+    public var group: String
+    public var order: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, aliases: [String], title: String, group: String, order: UInt32) {
+        self.name = name
+        self.aliases = aliases
+        self.title = title
+        self.group = group
+        self.order = order
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SlashCommandRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSlashCommandRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SlashCommandRow {
+        return
+            try SlashCommandRow(
+                name: FfiConverterString.read(from: &buf), 
+                aliases: FfiConverterSequenceString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                group: FfiConverterString.read(from: &buf), 
+                order: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SlashCommandRow, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceString.write(value.aliases, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.group, into: &buf)
+        FfiConverterUInt32.write(value.order, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSlashCommandRow_lift(_ buf: RustBuffer) throws -> SlashCommandRow {
+    return try FfiConverterTypeSlashCommandRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSlashCommandRow_lower(_ value: SlashCommandRow) -> RustBuffer {
+    return FfiConverterTypeSlashCommandRow.lower(value)
+}
+
+
+/**
  * One complete stroke. `samples` is a SYNS blob exactly as `encode_samples` makes it.
  */
 public struct StrokeCommit: Equatable, Hashable {
@@ -9943,6 +10092,64 @@ public func FfiConverterTypeTextStyle_lift(_ buf: RustBuffer) throws -> TextStyl
 #endif
 public func FfiConverterTypeTextStyle_lower(_ value: TextStyle) -> RustBuffer {
     return FfiConverterTypeTextStyle.lower(value)
+}
+
+
+/**
+ * When typed text is stored: the first keystroke after a quiet spell at once, then at most one store per `min_gap_ms` while typing
+ * goes on, and no unsaved keystroke waits more than `max_wait_ms`.
+ */
+public struct TypingThrottleNumbers: Equatable, Hashable {
+    public var minGapMs: UInt32
+    public var maxWaitMs: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(minGapMs: UInt32, maxWaitMs: UInt32) {
+        self.minGapMs = minGapMs
+        self.maxWaitMs = maxWaitMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TypingThrottleNumbers: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTypingThrottleNumbers: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TypingThrottleNumbers {
+        return
+            try TypingThrottleNumbers(
+                minGapMs: FfiConverterUInt32.read(from: &buf), 
+                maxWaitMs: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TypingThrottleNumbers, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.minGapMs, into: &buf)
+        FfiConverterUInt32.write(value.maxWaitMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypingThrottleNumbers_lift(_ buf: RustBuffer) throws -> TypingThrottleNumbers {
+    return try FfiConverterTypeTypingThrottleNumbers.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTypingThrottleNumbers_lower(_ value: TypingThrottleNumbers) -> RustBuffer {
+    return FfiConverterTypeTypingThrottleNumbers.lower(value)
 }
 
 
@@ -17325,6 +17532,31 @@ fileprivate struct FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSlashCommandRow: FfiConverterRustBuffer {
+    typealias SwiftType = [SlashCommandRow]
+
+    public static func write(_ value: [SlashCommandRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSlashCommandRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SlashCommandRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SlashCommandRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSlashCommandRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer {
     typealias SwiftType = [StrokeMesh]
 
@@ -17704,6 +17936,23 @@ public func encodeStrokeCommit(commit: StrokeCommit)throws  -> [Data]  {
 })
 }
 /**
+ * The 23 built-in commands of editor-v2 §3.5 in menu order.
+ */
+public func slashCommands() -> [SlashCommandRow]  {
+    return try!  FfiConverterSequenceTypeSlashCommandRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_slash_commands(uniffiCallStatus
+    )
+})
+}
+public func typingThrottle() -> TypingThrottleNumbers  {
+    return try!  FfiConverterTypeTypingThrottleNumbers_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_typing_throttle(uniffiCallStatus
+    )
+})
+}
+/**
  * Sorted, non-overlapping spans for `code` in `language` (a fence info string); an unknown or empty
  * language gives no spans.
  */
@@ -17860,6 +18109,13 @@ public func defaultStrokeStyle(brush: Brush) -> StrokeStyle  {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_default_stroke_style(
         FfiConverterTypeBrush_lower(brush),uniffiCallStatus
+    )
+})
+}
+public func inkNumbers() -> InkNumbers  {
+    return try!  FfiConverterTypeInkNumbers_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_numbers(uniffiCallStatus
     )
 })
 }
@@ -18156,6 +18412,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_encode_stroke_commit() != 44624) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_slash_commands() != 36239) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_typing_throttle() != 24201) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_highlight_code() != 44673) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -18193,6 +18455,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_default_stroke_style() != 4604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ink_numbers() != 51631) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_mesh_renderer_version() != 12135) {

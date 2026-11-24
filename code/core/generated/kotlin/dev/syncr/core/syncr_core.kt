@@ -685,6 +685,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_stroke_commit(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_slash_commands(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_typing_throttle(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_highlight_code(
     ): Int
     external fun uniffi_syncr_core_checksum_func_highlight_languages(
@@ -710,6 +714,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_link_timings(
     ): Int
     external fun uniffi_syncr_core_checksum_func_default_stroke_style(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_ink_numbers(
     ): Int
     external fun uniffi_syncr_core_checksum_func_mesh_renderer_version(
     ): Int
@@ -1329,6 +1335,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_stroke_commit(`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_slash_commands(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_typing_throttle(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_highlight_code(`language`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_highlight_languages(uniffi_out_err: UniffiRustCallStatus, 
@@ -1354,6 +1364,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_link_timings(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_default_stroke_style(`brush`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_ink_numbers(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_mesh_renderer_version(uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -1537,6 +1549,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_encode_stroke_commit() and 0xFFFF) != 44624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 36239) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_typing_throttle() and 0xFFFF) != 24201) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_highlight_code() and 0xFFFF) != 44673) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1574,6 +1592,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_default_stroke_style() and 0xFFFF) != 4604) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_numbers() and 0xFFFF) != 51631) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_mesh_renderer_version() and 0xFFFF) != 12135) {
@@ -8722,6 +8743,74 @@ public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkVie
 
 
 /**
+ * The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
+ * (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
+ * units, the highlighter's multiple, and the eraser's reach.
+ */
+data class InkNumbers (
+    var `pressureCurve`: List<kotlin.Float>
+    , 
+    var `speedDampingSeconds`: kotlin.Float
+    , 
+    var `widthSmall`: kotlin.Float
+    , 
+    var `widthMedium`: kotlin.Float
+    , 
+    var `widthLarge`: kotlin.Float
+    , 
+    var `highlighterScale`: kotlin.Float
+    , 
+    var `eraserRadius`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkNumbers: FfiConverterRustBuffer<InkNumbers> {
+    override fun read(buf: ByteBuffer): InkNumbers {
+        return InkNumbers(
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkNumbers) = (
+            FfiConverterSequenceFloat.allocationSize(value.`pressureCurve`) +
+            FfiConverterFloat.allocationSize(value.`speedDampingSeconds`) +
+            FfiConverterFloat.allocationSize(value.`widthSmall`) +
+            FfiConverterFloat.allocationSize(value.`widthMedium`) +
+            FfiConverterFloat.allocationSize(value.`widthLarge`) +
+            FfiConverterFloat.allocationSize(value.`highlighterScale`) +
+            FfiConverterFloat.allocationSize(value.`eraserRadius`)
+    )
+
+    override fun write(value: InkNumbers, buf: ByteBuffer) {
+            FfiConverterSequenceFloat.write(value.`pressureCurve`, buf)
+            FfiConverterFloat.write(value.`speedDampingSeconds`, buf)
+            FfiConverterFloat.write(value.`widthSmall`, buf)
+            FfiConverterFloat.write(value.`widthMedium`, buf)
+            FfiConverterFloat.write(value.`widthLarge`, buf)
+            FfiConverterFloat.write(value.`highlighterScale`, buf)
+            FfiConverterFloat.write(value.`eraserRadius`, buf)
+    }
+}
+
+
+
+/**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
@@ -11541,6 +11630,63 @@ public object FfiConverterTypeSheetView: FfiConverterRustBuffer<SheetView> {
 
 
 /**
+ * One row of the slash menu, in menu order. `order` is the row's place in the table (0 first), so a group's rows stay together
+ * and the app can sort a mixed list back into menu order. An app keeps its own icon and action for each `name`.
+ */
+data class SlashCommandRow (
+    var `name`: kotlin.String
+    , 
+    var `aliases`: List<kotlin.String>
+    , 
+    var `title`: kotlin.String
+    , 
+    var `group`: kotlin.String
+    , 
+    var `order`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSlashCommandRow: FfiConverterRustBuffer<SlashCommandRow> {
+    override fun read(buf: ByteBuffer): SlashCommandRow {
+        return SlashCommandRow(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SlashCommandRow) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceString.allocationSize(value.`aliases`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`group`) +
+            FfiConverterUInt.allocationSize(value.`order`)
+    )
+
+    override fun write(value: SlashCommandRow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceString.write(value.`aliases`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`group`, buf)
+            FfiConverterUInt.write(value.`order`, buf)
+    }
+}
+
+
+
+/**
  * One complete stroke. `samples` is a SYNS blob exactly as `encode_samples` makes it.
  */
 data class StrokeCommit (
@@ -12147,6 +12293,48 @@ public object FfiConverterTypeTextStyle: FfiConverterRustBuffer<TextStyle> {
     override fun write(value: TextStyle, buf: ByteBuffer) {
             FfiConverterTypeBrushSize.write(value.`size`, buf)
             FfiConverterTypeInkColour.write(value.`colour`, buf)
+    }
+}
+
+
+
+/**
+ * When typed text is stored: the first keystroke after a quiet spell at once, then at most one store per `min_gap_ms` while typing
+ * goes on, and no unsaved keystroke waits more than `max_wait_ms`.
+ */
+data class TypingThrottleNumbers (
+    var `minGapMs`: kotlin.UInt
+    , 
+    var `maxWaitMs`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTypingThrottleNumbers: FfiConverterRustBuffer<TypingThrottleNumbers> {
+    override fun read(buf: ByteBuffer): TypingThrottleNumbers {
+        return TypingThrottleNumbers(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TypingThrottleNumbers) = (
+            FfiConverterUInt.allocationSize(value.`minGapMs`) +
+            FfiConverterUInt.allocationSize(value.`maxWaitMs`)
+    )
+
+    override fun write(value: TypingThrottleNumbers, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`minGapMs`, buf)
+            FfiConverterUInt.write(value.`maxWaitMs`, buf)
     }
 }
 
@@ -21064,6 +21252,34 @@ public object FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer<List<She
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSlashCommandRow: FfiConverterRustBuffer<List<SlashCommandRow>> {
+    override fun read(buf: ByteBuffer): List<SlashCommandRow> {
+        val len = buf.getInt()
+        return List<SlashCommandRow>(len) {
+            FfiConverterTypeSlashCommandRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SlashCommandRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSlashCommandRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SlashCommandRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSlashCommandRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer<List<StrokeMesh>> {
     override fun read(buf: ByteBuffer): List<StrokeMesh> {
         val len = buf.getInt()
@@ -21515,6 +21731,29 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
 
         /**
+         * The 23 built-in commands of editor-v2 §3.5 in menu order.
+         */ fun `slashCommands`(): List<SlashCommandRow> {
+            return FfiConverterSequenceTypeSlashCommandRow.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_slash_commands(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `typingThrottle`(): TypingThrottleNumbers {
+            return FfiConverterTypeTypingThrottleNumbers.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_typing_throttle(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * Sorted, non-overlapping spans for `code` in `language` (a fence info string); an unknown or empty
          * language gives no spans.
          */ fun `highlightCode`(`language`: kotlin.String, `code`: kotlin.String): List<CodeSpan> {
@@ -21709,6 +21948,16 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
         
         FfiConverterTypeBrush.lower(`brush`),_status)
+}
+    )
+    }
+    
+ fun `inkNumbers`(): InkNumbers {
+            return FfiConverterTypeInkNumbers.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_numbers(
+    
+        _status)
 }
     )
     }
