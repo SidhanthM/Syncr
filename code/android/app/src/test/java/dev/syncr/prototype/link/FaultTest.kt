@@ -192,10 +192,13 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             val config = ClientConfig("Syncr fault test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
                 { logs += now() to it }, ids = ids, linkVersion = version, transport = Transport.TCP,
                 delivery = if (outbox == null) StrokeDelivery.scratch() else StrokeDelivery({ StrokeOutbox.open(outbox.path) }) { logs += now() to it })
-            client = LinkClient(config, { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) }, object : ClientListener {
-                override fun onStatus(status: SessionStatus) { this@Phone.status = status; statuses += now() to status }
-                override fun onTarget(target: StreamTarget) { this@Phone.target = target }
-                override fun onConnected(endpoint: Endpoint) { connects += now() }
+            client = LinkClient(config, { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) }, { event ->
+                when (event) {
+                    is LinkEvent.Status -> { this@Phone.status = event.status; statuses += now() to event.status }
+                    is LinkEvent.Target -> this@Phone.target = event.target
+                    is LinkEvent.Connected -> connects += now()
+                    else -> Unit
+                }
             })
         }
 

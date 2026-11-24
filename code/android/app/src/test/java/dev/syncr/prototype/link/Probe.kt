@@ -239,18 +239,23 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             val ids = IdPool(::newId)
             val config = ClientConfig("Syncr probe", store, lib, Clock.SYSTEM, File(work, "out"), out, feed,
                 { line("log $it") }, ids = ids)
-            val c = LinkClient(config, { p -> o.endpoint.copy(name = p.macName, macId = p.macId) }, object : ClientListener {
-                override fun onStatus(status: SessionStatus) {
-                    if (status != this@Probe.status) line("status phase=${status.phase} mac=${status.macName ?: "-"} tries=${status.triesLeft ?: "-"} message=${status.message ?: "-"}")
-                    this@Probe.status = status
-                    phase.set(status.phase)
+            val c = LinkClient(config, { p -> o.endpoint.copy(name = p.macName, macId = p.macId) }, { event ->
+                when (event) {
+                    is LinkEvent.Status -> {
+                        val status = event.status
+                        if (status != this@Probe.status) line("status phase=${status.phase} mac=${status.macName ?: "-"} tries=${status.triesLeft ?: "-"} message=${status.message ?: "-"}")
+                        this@Probe.status = status
+                        phase.set(status.phase)
+                    }
+                    is LinkEvent.Target -> {
+                        val target = event.target
+                        this@Probe.target = target
+                        line("target note=${target.noteId} sheet=${target.sheetId} writable=${target.writable} rev=${target.rev}")
+                    }
+                    is LinkEvent.Wanted -> { wanted += event.ids; lastSyncEvent = System.nanoTime(); line("sync want ids=${event.ids.joinToString(",")}") }
+                    is LinkEvent.Delivered -> { delivered += event.id; lastSyncEvent = System.nanoTime(); line("sync have id=${event.id} seq=${event.seq}") }
+                    else -> Unit
                 }
-                override fun onTarget(target: StreamTarget) {
-                    this@Probe.target = target
-                    line("target note=${target.noteId} sheet=${target.sheetId} writable=${target.writable} rev=${target.rev}")
-                }
-                override fun onWanted(ids: List<String>) { wanted += ids; lastSyncEvent = System.nanoTime(); line("sync want ids=${ids.joinToString(",")}") }
-                override fun onDelivered(id: String, seq: Long) { delivered += id; lastSyncEvent = System.nanoTime(); line("sync have id=$id seq=$seq") }
             })
             client = c
             c.notesChanged(notes, null)

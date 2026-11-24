@@ -200,24 +200,29 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         init {
             val config = ClientConfig("Syncr join test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
                 { logs += it }, transport = transport, ids = ids, linkVersion = version)
-            client = LinkClient(config, { p -> endpoint.copy(name = p.macName, macId = p.macId) }, object : ClientListener {
-                override fun onStatus(status: SessionStatus) {
-                    this@Session.status = status; statuses += status
-                    if (phases.lastOrNull() != status.phase) phases += status.phase
-                }
-                override fun onTarget(target: StreamTarget) { this@Session.target = target }
-                override fun onPointer(status: PointerStatus) { pointer = status }
-                override fun onTools(on: Boolean) { toolsOn = on }
-                override fun onTool(tool: PadToolMessage) { toolsReceived += tool }
-                override fun onWanted(ids: List<String>) {
-                    wanted += ids
-                    if (cutOnWant >= 0) { transport.current?.armIn(cutOnWant); cutOnWant = -1 }
-                }
-                override fun onDelivered(id: String, seq: Long) { delivered += id to seq }
-                override fun onPicture(message: ByteArray) {
-                    Wire.parsePicture(message)?.let {
-                        pictures += Triple(it, message.size, message[Wire.PICTURE_HEADER] == 0xff.toByte() && message[Wire.PICTURE_HEADER + 1] == 0xd8.toByte())
+            client = LinkClient(config, { p -> endpoint.copy(name = p.macName, macId = p.macId) }, { event ->
+                when (event) {
+                    is LinkEvent.Status -> {
+                        val status = event.status
+                        this@Session.status = status; statuses += status
+                        if (phases.lastOrNull() != status.phase) phases += status.phase
                     }
+                    is LinkEvent.Target -> this@Session.target = event.target
+                    is LinkEvent.Pointer -> pointer = event.status
+                    is LinkEvent.Tools -> toolsOn = event.on
+                    is LinkEvent.Tool -> toolsReceived += event.tool
+                    is LinkEvent.Wanted -> {
+                        wanted += event.ids
+                        if (cutOnWant >= 0) { transport.current?.armIn(cutOnWant); cutOnWant = -1 }
+                    }
+                    is LinkEvent.Delivered -> delivered += event.id to event.seq
+                    is LinkEvent.Picture -> {
+                        val message = event.message
+                        Wire.parsePicture(message)?.let {
+                            pictures += Triple(it, message.size, message[Wire.PICTURE_HEADER] == 0xff.toByte() && message[Wire.PICTURE_HEADER + 1] == 0xd8.toByte())
+                        }
+                    }
+                    else -> Unit
                 }
             })
             sessions += this

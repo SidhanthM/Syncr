@@ -159,7 +159,7 @@ class NotesFixture : NoteSource {
 class SessionHarness(
     val store: MemoryStore = MemoryStore(),
     endpoint: Endpoint = Endpoint("127.0.0.1", 1, "Test Mac", MAC_ID),
-) : SessionEvents {
+) {
     val clock = FakeClock()
     val out = FakeOut()
     val feed = PenFeed(clock)
@@ -175,16 +175,24 @@ class SessionHarness(
     var closed: Pair<String, Boolean>? = null
     var toolsOn: Boolean? = null
     val toolsReceived = ArrayList<PadToolMessage>()
-    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, this)
+    val logs = ArrayList<String>()
+    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event)
 
     /** One watchdog pass at the fake clock's time, with a byte just in (the link is alive) and nothing open. */
     fun watchPass() = session.watchPass(dev.syncr.core.WatchPass(clock.now.toULong(), clock.now.toULong(), 0UL, false, false, false, false, false))
 
-    override fun status(status: SessionStatus) { statuses += status }
-    override fun target(target: StreamTarget) { targets += target }
-    override fun close(reason: String, fatal: Boolean) { closed = reason to fatal }
-    override fun tools(on: Boolean) { toolsOn = on }
-    override fun tool(tool: PadToolMessage) { toolsReceived += tool }
+    /** The session's event stream, recorded in the fields the tests read. */
+    private fun event(event: LinkEvent) {
+        when (event) {
+            is LinkEvent.Status -> statuses += event.status
+            is LinkEvent.Target -> targets += event.target
+            is LinkEvent.Close -> closed = event.reason to event.fatal
+            is LinkEvent.Tools -> toolsOn = event.on
+            is LinkEvent.Tool -> toolsReceived += event.tool
+            is LinkEvent.Log -> logs += event.line
+            is LinkEvent.Pointer, is LinkEvent.Datagrams, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Picture -> Unit
+        }
+    }
 
     /** Everything queued to send, control messages parsed; other kinds are returned raw. */
     fun drain(): List<Any> {

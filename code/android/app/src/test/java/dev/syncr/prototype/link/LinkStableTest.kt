@@ -61,10 +61,13 @@ class LinkStableTest {
             "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { logs += it }, transport = transport, ids = pool,
             staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery, linkVersion = version,
         )
-        val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
-            override fun onStatus(status: SessionStatus) { statuses += System.nanoTime() / 1_000_000 to status; statusHook(status) }
-            override fun onTarget(target: StreamTarget) { targets += target }
-            override fun onConnected(endpoint: Endpoint) { connects += System.nanoTime() / 1_000_000 }
+        val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
+            when (event) {
+                is LinkEvent.Status -> { statuses += System.nanoTime() / 1_000_000 to event.status; statusHook(event.status) }
+                is LinkEvent.Target -> targets += event.target
+                is LinkEvent.Connected -> connects += System.nanoTime() / 1_000_000
+                else -> Unit
+            }
         })
         clients += c
         return c

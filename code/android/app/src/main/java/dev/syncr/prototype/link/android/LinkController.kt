@@ -32,7 +32,7 @@ import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadWish
 import dev.syncr.prototype.link.Wire
 import dev.syncr.prototype.link.ClientConfig
-import dev.syncr.prototype.link.ClientListener
+import dev.syncr.prototype.link.LinkEvent
 import dev.syncr.prototype.link.Clock
 import dev.syncr.prototype.link.CorePreviewOut
 import dev.syncr.prototype.link.Endpoint
@@ -450,28 +450,33 @@ class LinkController private constructor(private val app: Application) {
             log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory,
         )
         lateinit var self: LinkClient
-        val listener = object : ClientListener {
-            override fun onStatus(status: SessionStatus) {
-                if (client !== self) return // a client that was stopped
-                if (status.phase == Phase.CONNECTED) pairingEndpoint = null
-                // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
-                if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget(); picture.value = null }
-                ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
-                    pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus()) }
-                updateWifiLock()
+        val listener: (LinkEvent) -> Unit = { event ->
+            when (event) {
+                is LinkEvent.Status -> {
+                    val status = event.status
+                    if (client === self) {
+                        if (status.phase == Phase.CONNECTED) pairingEndpoint = null
+                        // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
+                        if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget(); picture.value = null }
+                        ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
+                            pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus()) }
+                        updateWifiLock()
+                    }
+                }
+                is LinkEvent.Target -> {
+                    val target = event.target
+                    if (padOn) target.frame?.let { padFrame = it }
+                    this@LinkController.target = target
+                    ui.update { it.copy(target = target) }
+                }
+                is LinkEvent.Pointer -> if (client === self) ui.update { it.copy(pointer = event.status) }
+                is LinkEvent.Tools -> if (client === self) ui.update { it.copy(tools = event.on) }
+                is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
+                is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
+                is LinkEvent.Picture -> receivePicture(event.message)
+                // The client acts on these itself, and nothing here asked for them.
+                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
             }
-            override fun onTarget(target: StreamTarget) {
-                if (padOn) target.frame?.let { padFrame = it }
-                this@LinkController.target = target
-                ui.update { it.copy(target = target) }
-            }
-            override fun onPointer(status: PointerStatus) {
-                if (client === self) ui.update { it.copy(pointer = status) }
-            }
-            override fun onTools(on: Boolean) { if (client === self) ui.update { it.copy(tools = on) } }
-            override fun onTool(tool: PadToolMessage) { if (client === self) adoptTool(tool) }
-            override fun onConnected(endpoint: Endpoint) = store.saveEndpoint(endpoint.host, endpoint.port)
-            override fun onPicture(message: ByteArray) = receivePicture(message)
         }
         val c = LinkClient(config, ::endpointFor, listener)
         self = c

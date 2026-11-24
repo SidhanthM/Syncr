@@ -37,31 +37,6 @@ fun interface Transport {
     }
 }
 
-/** What the UI layer wants to hear from the client. Called on the link thread. */
-interface ClientListener {
-    fun onStatus(status: SessionStatus)
-    fun onTarget(target: StreamTarget)
-    fun onPointer(status: PointerStatus) {}
-
-    /** Both sides carry `tools` on this connection (tablet-tools-v1). */
-    fun onTools(on: Boolean) {}
-
-    /** The Mac changed the tool state. */
-    fun onTool(tool: PadToolMessage) {}
-
-    /** A session reached `welcome` on [endpoint]. */
-    fun onConnected(endpoint: Endpoint) {}
-
-    /** The Mac asked for these notes (`want`). */
-    fun onWanted(ids: List<String>) {}
-
-    /** The Mac confirmed a note with `have`. */
-    fun onDelivered(id: String, seq: Long) {}
-
-    /** A picture of what the pad covers (a whole `0x53` message). Called on the reader thread: hand it on, do not decode here. */
-    fun onPicture(message: ByteArray) {}
-}
-
 class ClientConfig(
     val device: String,
     val store: PairingStore,
@@ -154,8 +129,9 @@ class LinkClient(
     private val cfg: ClientConfig,
     /** Where to look for the paired Mac when nothing was chosen by hand (discovery, last address). */
     private val endpointFor: (Pairing) -> Endpoint?,
-    private val listener: ClientListener,
-) : LinkLoop, SessionEvents {
+    /** The app's one callback (see [LinkEvent]): link thread, except [LinkEvent.Picture] (reader thread). */
+    private val listener: (LinkEvent) -> Unit,
+) : LinkLoop {
     @Volatile private var running = false
     private var thread: Thread? = null
     private val inbox = ConcurrentLinkedQueue<Runnable>()
@@ -345,9 +321,9 @@ class LinkClient(
         try { helpers.execute(task) } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
 
-    // ---- SessionEvents ----
+    // ---- What the session reports ----
 
-    override fun status(status: SessionStatus) = gate.offer(status)
+    private fun status(status: SessionStatus) = gate.offer(status)
 
     /**
      * What the owner is told about the connection, calmed (link K.5): a connection that dropped and is back within
@@ -388,23 +364,48 @@ class LinkClient(
             shown = s; shownAt = now
             val line = linkStatusLine(s)
             if (line != lastStatusLine) { cfg.log(line); lastStatusLine = line }
-            listener.onStatus(s)
+            listener(LinkEvent.Status(s))
         }
     }
 
-    override fun pointer(status: PointerStatus) { listener.onPointer(status) }
-
-    override fun target(target: StreamTarget) {
-        if (appPad) target.frame?.let { appFrame = it }
-        cfg.log(targetLine(target))
-        listener.onTarget(target)
-    }
-
-    override fun close(reason: String, fatal: Boolean) {
+    /** The session is over on the Mac's say-so or ours: the loop ends and [run] decides whether to try again. */
+    private fun close(reason: String, fatal: Boolean) {
         closeReason = reason
         this.fatal = fatal
         if (cause.isEmpty()) cause = if (fatal) "fatal: $reason" else "bye: $reason"
         closing = true
+    }
+
+    /**
+     * Every event of one connection's session (deepen-link-v2 R.4). What the client owns it decides here: the welcome edge, the
+     * calmed status, closing and the second path; the rest goes to the app as it came.
+     */
+    private fun onSessionEvent(event: LinkEvent, endpoint: Endpoint, socket: Socket) {
+        when (event) {
+            is LinkEvent.Status -> {
+                if (event.status.phase == Phase.CONNECTED && !welcomed) {
+                    welcomed = true
+                    kicked = false
+                    listener(LinkEvent.Connected(endpoint))
+                }
+                status(event.status)
+            }
+            is LinkEvent.Target -> {
+                if (appPad) event.target.frame?.let { appFrame = it }
+                cfg.log(targetLine(event.target))
+                listener(event)
+            }
+            is LinkEvent.Close -> close(event.reason, event.fatal)
+            is LinkEvent.Datagrams -> {
+                if (!cfg.datagrams || datagrams != null) return
+                datagrams = try { DatagramPath(socket.inetAddress, event.port) } catch (e: Exception) { null }
+                if (datagrams != null) cfg.out.secondPath(event.key)
+                cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port ${event.port}" else "second path unavailable; the connection carries on alone")
+            }
+            is LinkEvent.Log -> cfg.log(event.line)
+            is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool,
+            is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Picture -> listener(event)
+        }
     }
 
     // ---- The link thread ----
@@ -522,31 +523,10 @@ class LinkClient(
         scheduler.log = cfg.log
         pump.reset()
         pump.control = scheduler::sendControl
-        val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, listener::onDelivered, listener::onWanted, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
+        val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
-        val events = object : SessionEvents {
-            override fun status(status: SessionStatus) {
-                if (status.phase == Phase.CONNECTED && !welcomed) {
-                    welcomed = true
-                    kicked = false
-                    listener.onConnected(endpoint)
-                }
-                this@LinkClient.status(status)
-            }
-            override fun target(target: StreamTarget) = this@LinkClient.target(target)
-            override fun pointer(status: PointerStatus) = this@LinkClient.pointer(status)
-            override fun tools(on: Boolean) = listener.onTools(on)
-            override fun tool(tool: PadToolMessage) = listener.onTool(tool)
-            override fun close(reason: String, fatal: Boolean) = this@LinkClient.close(reason, fatal)
-            override fun datagrams(port: Int, key: Long) {
-                if (!cfg.datagrams || datagrams != null) return
-                datagrams = try { DatagramPath(s.inetAddress, port) } catch (e: Exception) { null }
-                if (datagrams != null) cfg.out.secondPath(key)
-                cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port $port" else "second path unavailable; the connection carries on alone")
-            }
-        }
         val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())
-        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, events, cfg.linkVersion, watch)
+        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, cfg.linkVersion, watch)
         sess.adopt(appViewing, appPad, appOpen, appPadWish, appPointer, appFrame, appTool)
         session = sess
         currentScheduler = scheduler // the trackpad queues straight into it from here on
@@ -649,7 +629,7 @@ class LinkClient(
                     continue
                 }
                 if (Wire.kind(message) == Wire.KIND_PICTURE) {
-                    listener.onPicture(message)
+                    listener(LinkEvent.Picture(message))
                     continue
                 }
                 if (Wire.kind(message) != Wire.KIND_CONTROL) continue // the Mac sends no preview or stroke-commit frames

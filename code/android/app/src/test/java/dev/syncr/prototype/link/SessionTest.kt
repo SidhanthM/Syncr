@@ -186,6 +186,20 @@ class SessionTest {
         h.cleanup()
     }
 
+    @Test fun aMessageNoMacSendsIsLoggedOncePerKind() {
+        val h = SessionHarness()
+        h.session.start(); h.drain(); h.welcome(); h.drain()
+        val wrongWay = listOf(testHello("x", "y", null), LinkMessage.Code("1234"), LinkMessage.Viewing("a"), LinkMessage.Pad(true),
+            LinkMessage.Scroll(1.0, 2.0, 1.0), LinkMessage.PointerMode(1, true), LinkMessage.StrokeRev("A", 1))
+        for (c in wrongWay + wrongWay) h.mac(c)
+        val lines = h.logs.filter { it.startsWith("not-expected-from-mac") }
+        assertEquals(wrongWay.size, lines.size)
+        assertEquals(lines.size, lines.toSet().size)
+        assertTrue(lines.none { it.contains("1234") })
+        assertTrue(h.controls().isEmpty())
+        h.cleanup()
+    }
+
     @Test fun syncMessagesBeforeWelcomeAreIgnored() {
         val h = SessionHarness()
         h.source.notes += NoteMeta("n1", 3, "One")

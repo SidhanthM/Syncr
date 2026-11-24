@@ -26,10 +26,7 @@ class PairingFlowTest {
     private fun start(resolve: (Pairing) -> Endpoint = { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }) {
         val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, FakeOut(), PenFeed(), { logs += it },
             ids = IdPool({ "s" }))
-        client = LinkClient(config, resolve, object : ClientListener {
-            override fun onStatus(status: SessionStatus) { statuses += status }
-            override fun onTarget(target: StreamTarget) {}
-        })
+        client = LinkClient(config, resolve, { event -> if (event is LinkEvent.Status) statuses += event.status })
         client.notesChanged(notes.notes, null)
         client.start()
     }

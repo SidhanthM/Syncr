@@ -45,10 +45,7 @@ class SlowDiskLinkTest {
             datagrams = false, staleMs = staleMs, staleActiveMs = staleActiveMs, disk = stuckDisk, diskForgivenMs = forgivenMs,
             backoff = Backoff { 0.5 },
         )
-        val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
-            override fun onStatus(status: SessionStatus) { statuses += status }
-            override fun onTarget(target: StreamTarget) {}
-        })
+        val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event -> if (event is LinkEvent.Status) statuses += event.status })
         clients += c
         c.start()
         c.connect(mac.endpoint)

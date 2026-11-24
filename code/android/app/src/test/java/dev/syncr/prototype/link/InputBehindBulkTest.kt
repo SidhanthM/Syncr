@@ -191,10 +191,12 @@ class InputBehindBulkTest {
             }
             val config = ClientConfig("Test phone", MemoryStore(), notes, Clock.SYSTEM, File(temp, "out-${macs.size}"), TimedOut(), feed,
                 { logs += it }, transport = transport, ids = pool, datagrams = false, disk = SlowDisk(diskMs))
-            client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, object : ClientListener {
-                override fun onStatus(status: SessionStatus) { connected = status.phase == Phase.CONNECTED }
-                override fun onTarget(target: StreamTarget) {}
-                override fun onPointer(status: PointerStatus) { pointerReady = status.ready }
+            client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
+                when (event) {
+                    is LinkEvent.Status -> connected = event.status.phase == Phase.CONNECTED
+                    is LinkEvent.Pointer -> pointerReady = event.status.ready
+                    else -> Unit
+                }
             })
             clients += client
             client.notesChanged(notes.notes, null)
