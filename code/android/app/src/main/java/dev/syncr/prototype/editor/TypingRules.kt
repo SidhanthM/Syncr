@@ -58,26 +58,27 @@ internal object Lists {
 
 /** Obsidian-style typing rules as pure functions over (text, selection) (editor-v2 contract §4). */
 internal object Typing {
-    private val wrappers = mapOf('(' to ')', '[' to ']', '{' to '}', '"' to '"', '`' to '`', '*' to '*', '~' to '~', '=' to '=')
-    private val autoPair = setOf('(', '[', '{', '"', '`')
-    private val closers = setOf(')', ']', '}', '"', '`')
+    private val pairs = mapOf('(' to ')', '[' to ']', '{' to '}', '"' to '"', '\'' to '\'', '*' to '*', '`' to '`', '~' to '~', '=' to '=')
+    private val closers = setOf(')', ']', '}', '"', '\'', '*', '`', '~', '=')
 
     // ---- Enter ----
 
-    /** Enter with a caret: list, task, number and quote continuation, leaving a list, opening a fence. Null means a plain newline. */
+    /**
+     * Enter: list, task, number and quote continuation, leaving a list, opening a fence. A selection is replaced by the new line (and its
+     * marker). Null means a plain newline.
+     */
     fun enter(s: TextSel): TextSel? {
-        if (!s.caret) return null
-        val at = lineAt(s.text, s.start)
+        val at = lineAt(s.text, s.lo)
         val line = s.text.substring(at.start, at.end)
         val kind = Prefixes.kindAt(s.text, at.start)
         if (kind is MdKind.Code || kind is MdKind.Rule) return null
         if (kind is MdKind.Fence) return fenceEnter(s, at, line)
         val p = Prefixes.of(line)
         if (p.marker == Marker.NONE || p.marker == Marker.HEADING) return null
-        val caret = s.start - at.start
+        val caret = s.lo - at.start
         if (caret < p.length) return null
         val words = line.substring(p.length)
-        if (words.isBlank() && caret == line.length) {
+        if (words.isBlank() && s.caret) {
             // An empty item ends the list; an indented one steps out a level first (T5, T6).
             val replacement = if (p.indent > 0) line.substring(0, maxOf(0, p.indent - INDENT_STEP)).let { it + line.substring(p.indent) } else ""
             return renumbered(TextSel(s.text.substring(0, at.start) + replacement + s.text.substring(at.end), at.start + replacement.length), at.start)
@@ -90,15 +91,15 @@ internal object Typing {
             else -> "> "
         }
         val insert = "\n$indent$marker"
-        val text = s.text.substring(0, s.start) + insert + s.text.substring(s.start)
-        return renumbered(TextSel(text, s.start + insert.length), at.start)
+        val text = s.text.substring(0, s.lo) + insert + s.text.substring(s.hi)
+        return renumbered(TextSel(text, s.lo + insert.length), at.start)
     }
 
     private fun renumbered(s: TextSel, lineOffset: Int): TextSel =
         Lists.renumber(s, only = s.text.substring(0, lineOffset).count { it == '\n' })
 
     private fun fenceEnter(s: TextSel, at: LineSpan, line: String): TextSel? {
-        if (!line.trimStart().startsWith("```") || s.start != at.end) return null
+        if (!line.trimStart().startsWith("```") || !s.caret || s.start != at.end) return null
         // An opening fence: an even number of fence lines come before it.
         val before = TextMarkdown.lines(s.text).count { it.start < at.start && it.kind is MdKind.Fence }
         if (before % 2 != 0) return null
@@ -108,37 +109,44 @@ internal object Typing {
 
     // ---- Tab ----
 
-    /** Indents or outdents the lines the selection touches by one step (T8); a caret in a plain line inserts the step. */
+    /**
+     * Indents or outdents every line the selection touches by one step (T8), the empty ones too; a caret takes its line. Outdent takes a
+     * tab or up to four spaces. A selection's start stays at the start of its first line; the end moves with the text.
+     */
     fun tab(s: TextSel, outdent: Boolean): TextSel {
         val first = lineAt(s.text, s.lo)
         val last = lineAt(s.text, if (s.hi > s.lo && s.text[s.hi - 1] == '\n') s.hi - 1 else s.hi)
-        val listLine = Prefixes.of(s.text.substring(first.start, first.end)).marker.let { it != Marker.NONE && it != Marker.HEADING }
-        if (!outdent && s.caret && !listLine) {
-            return TextSel(s.text.substring(0, s.start) + " ".repeat(INDENT_STEP) + s.text.substring(s.start), s.start + INDENT_STEP)
-        }
-        val starts = ArrayList<Int>()
+        class Entry(val old: Int, val length: Int, val delta: Int, val changed: String)
+        val entries = ArrayList<Entry>()
         var at = first.start
-        while (at <= last.start) { starts += at; at = lineAt(s.text, at).end + 1 }
-        var text = s.text; var a = s.start; var b = s.end
-        for (start in starts.asReversed()) { // later lines first, so earlier offsets stay valid
-            val end = lineAt(text, start).end
+        while (at <= last.start) {
+            val end = lineAt(s.text, at).end
+            val line = s.text.substring(at, end)
             if (outdent) {
-                val n = minOf(INDENT_STEP, text.substring(start, end).takeWhile { it == ' ' }.length)
-                if (n == 0) continue
-                text = text.substring(0, start) + text.substring(start + n)
-                a = shift(a, start, n, 0); b = shift(b, start, n, 0)
-            } else if (end > start) {
-                text = text.substring(0, start) + " ".repeat(INDENT_STEP) + text.substring(start)
-                if (a >= start) a += INDENT_STEP
-                if (b >= start) b += INDENT_STEP
-            }
+                val remove = if (line.startsWith("\t")) 1 else minOf(INDENT_STEP, line.takeWhile { it == ' ' }.length)
+                entries += Entry(at, line.length, -remove, line.substring(remove))
+            } else entries += Entry(at, line.length, INDENT_STEP, " ".repeat(INDENT_STEP) + line)
+            at = end + 1
         }
-        return Lists.renumber(TextSel(text, a.coerceIn(0, text.length), b.coerceIn(0, text.length)))
+        fun map(p: Int, start: Boolean): Int {
+            var shift = 0
+            for (e in entries) {
+                if (p > e.old + e.length) { shift += e.delta; continue }
+                val off = p - e.old
+                if (start && off == 0 && !s.caret) return e.old + shift
+                return e.old + shift + (if (e.delta >= 0) off + e.delta else maxOf(0, off + e.delta))
+            }
+            return p + shift
+        }
+        val lo = map(s.lo, true); val hi = map(s.hi, false)
+        val text = s.text.substring(0, first.start) + entries.joinToString("\n") { it.changed } + s.text.substring(last.end)
+        val moved = if (s.start <= s.end) TextSel(text, lo, hi) else TextSel(text, hi, lo)
+        return Lists.renumber(moved, only = text.substring(0, moved.lo.coerceIn(0, text.length)).count { it == '\n' })
     }
 
     // ---- Backspace and paired characters ----
 
-    /** Backspace with a caret after a list marker (T10) or between a pair (T14). Null means a plain delete. */
+    /** Backspace with a caret after a list or quote marker (T10) or between a pair (T14). Null means a plain delete. */
     fun backspace(s: TextSel): TextSel? {
         if (!s.caret || s.start == 0) return null
         val at = lineAt(s.text, s.start)
@@ -146,42 +154,35 @@ internal object Typing {
         val p = Prefixes.of(line)
         val caret = s.start - at.start
         if (p.marker != Marker.NONE && p.marker != Marker.HEADING && caret == p.length) {
-            // A marker goes; an indented one first steps out a level.
-            val cut = if (p.indent >= INDENT_STEP) INDENT_STEP else p.length
-            val text = s.text.substring(0, at.start) + s.text.substring(at.start + cut)
-            return renumbered(TextSel(text, s.start - cut), at.start)
+            // The marker goes, and the indent with it.
+            val text = s.text.substring(0, at.start) + s.text.substring(at.start + p.length)
+            return renumbered(TextSel(text, at.start), at.start)
         }
         if (s.start < s.text.length) {
             val open = s.text[s.start - 1]; val close = s.text[s.start]
-            if (wrappers[open] == close && open in autoPair) {
-                return TextSel(s.text.substring(0, s.start - 1) + s.text.substring(s.start + 1), s.start - 1)
-            }
+            if (pairs[open] == close) return TextSel(s.text.substring(0, s.start - 1) + s.text.substring(s.start + 1), s.start - 1)
         }
         return null
     }
 
-    /** A typed character [ch]: wraps a selection, auto-pairs, steps over a closer. Null means insert it as typed. */
+    /**
+     * A typed character [ch]: wraps a selection, auto-pairs, doubles `*` `~` `=` inside an empty pair, steps over a closer. Null means insert
+     * it as typed. `~` and `=` pair only around a selection; a quote or apostrophe after a word is plain.
+     */
     fun type(s: TextSel, ch: Char): TextSel? {
-        if (!s.caret) {
-            val close = wrappers[ch] ?: return null
-            val word = s.text.substring(s.lo, s.hi)
-            val text = s.text.substring(0, s.lo) + ch + word + close + s.text.substring(s.hi)
-            return TextSel(text, s.lo + 1, s.lo + 1 + word.length)
+        val text = s.text; val at = s.lo
+        if (s.caret && ch in "*~=" && at > 0 && at < text.length && text[at - 1] == ch && text[at] == ch &&
+            (at == 1 || !text[at - 2].isLetterOrDigit())) {
+            return TextSel(text.substring(0, at) + ch + ch + text.substring(at), at + 1)
         }
-        if (ch in closers && s.start < s.text.length && s.text[s.start] == ch) {
-            // Stepping over: a quote or backtick only when it closes a pair opened before the caret on this line.
-            if (ch != '"' && ch != '`' || s.text.substring(lineAt(s.text, s.start).start, s.start).count { it == ch } % 2 == 1) return TextSel(s.text, s.start + 1)
+        if (s.caret && at < text.length && ch in closers && text[at] == ch) return TextSel(text, at + 1)
+        val close = pairs[ch] ?: return null
+        if (s.caret) {
+            if (ch == '~' || ch == '=') return null
+            if ((ch == '\'' || ch == '"') && at > 0 && text[at - 1].isLetterOrDigit()) return null
         }
-        if (ch in autoPair) {
-            val next = s.text.getOrNull(s.start)
-            val prev = s.text.getOrNull(s.start - 1)
-            val quoteLike = ch == '"' || ch == '`'
-            if (quoteLike && prev != null && prev.isLetterOrDigit()) return null
-            if (next == null || next.isWhitespace() || next in closers || next in ".,;:") {
-                return TextSel(s.text.substring(0, s.start) + ch + wrappers.getValue(ch) + s.text.substring(s.start), s.start + 1)
-            }
-        }
-        return null
+        val word = text.substring(s.lo, s.hi)
+        return TextSel(text.substring(0, s.lo) + ch + word + close + text.substring(s.hi), s.lo + 1, s.lo + 1 + word.length)
     }
 
     /** A URL pasted over a selection becomes a link (T15). Null means paste as it is. */
@@ -211,32 +212,67 @@ internal object Typing {
             ?: line.spans.firstOrNull { it.kind == f.span && it.syntax.isNotEmpty() && s.lo <= it.start && it.end <= s.hi && lineAt(s.text, s.hi).start == at.start }
     }
 
-    /** Wraps or unwraps (T11, T12). A caret takes the word it is in; with no word, an empty pair with the caret between. */
+    /**
+     * Wraps or unwraps (T11, T12). A caret takes the word it is in; with no word, an empty pair with the caret between, and a second press
+     * takes the empty pair away. Marks are read from the text, not from spans: a `*` run counts odd or even, so italic comes off a bold-italic word.
+     */
     fun toggle(s: TextSel, f: Format): TextSel {
-        spanAround(s, f)?.let { span ->
-            var text = s.text; var a = s.start; var b = s.end
-            for (r in span.syntax.sortedByDescending { it.first }) {
-                val len = r.last - r.first + 1
-                text = text.substring(0, r.first) + text.substring(r.last + 1)
-                a = shift(a, r.first, len, 0); b = shift(b, r.first, len, 0)
+        if (f == Format.LINK) return toggleLink(s)
+        val text = s.text; val open = f.open; val close = f.close; val o = open.length; val c = close.length
+        if (s.caret) {
+            val p = s.start
+            if (p >= o && text.startsWith(open, p - o) && text.startsWith(close, p)) {
+                return TextSel(text.substring(0, p - o) + text.substring(p + c), p - o)
             }
-            return TextSel(text, a, b)
+        }
+        var lo = s.lo; var hi = s.hi
+        if (s.caret) {
+            while (lo > 0 && isWordChar(text[lo - 1])) lo--
+            while (hi < text.length && isWordChar(text[hi])) hi++
+            if (lo == hi) return TextSel(text.substring(0, lo) + open + close + text.substring(hi), lo + o)
+        }
+        val marker = open[0]
+        val inner = text.substring(lo, hi)
+        fun odd(l: Int, r: Int) = when (open) { "*" -> minOf(l, r) % 2 == 1; "**" -> minOf(l, r) >= 2; else -> true }
+        val l = markRun(text, lo - 1, -1, marker); val r = markRun(text, hi, 1, marker)
+        val wrapped = lo >= o && text.startsWith(open, lo - o) && text.startsWith(close, hi)
+        val ln = inner.takeWhile { it == marker }.length; val rn = inner.reversed().takeWhile { it == marker }.length
+        return if (wrapped && (marker != '*' || odd(l, r))) {
+            val out = text.substring(0, lo - o) + inner + text.substring(hi + c)
+            if (s.caret) TextSel(out, s.start - o) else TextSel(out, lo - o, hi - o)
+        } else if (inner.startsWith(open) && inner.endsWith(close) && inner.length >= o + c && (marker != '*' || odd(ln, rn))) {
+            val words = inner.substring(o, inner.length - c)
+            TextSel(text.substring(0, lo) + words + text.substring(hi), lo, lo + words.length)
+        } else {
+            val out = text.substring(0, lo) + open + inner + close + text.substring(hi)
+            if (s.caret) TextSel(out, s.start + o) else TextSel(out, lo + o, hi + o)
+        }
+    }
+
+    private fun markRun(text: String, from: Int, step: Int, marker: Char): Int {
+        var n = 0; var i = from
+        while (i >= 0 && i < text.length && text[i] == marker) { n++; i += step }
+        return n
+    }
+
+    /** Link: `[word](url)` with the address selected; again, back to the words, selected. With no word, `[text](url)` with the placeholder selected. */
+    private fun toggleLink(s: TextSel): TextSel {
+        spanAround(s, Format.LINK)?.let { span ->
+            if (span.syntax.size >= 2) {
+                val wordsStart = span.syntax.first().last + 1; val wordsEnd = span.syntax.last().first
+                val words = s.text.substring(wordsStart, wordsEnd)
+                return TextSel(s.text.substring(0, span.start) + words + s.text.substring(span.end), span.start, span.start + words.length)
+            }
         }
         var lo = s.lo; var hi = s.hi
         if (s.caret) {
             while (lo > 0 && isWordChar(s.text[lo - 1])) lo--
             while (hi < s.text.length && isWordChar(s.text[hi])) hi++
         }
+        if (lo == hi) return TextSel(s.text.substring(0, s.lo) + "[text](url)" + s.text.substring(s.hi), s.lo + 1, s.lo + 5)
         val word = s.text.substring(lo, hi)
-        if (f == Format.LINK) {
-            val text = s.text.substring(0, lo) + "[" + word + "](url)" + s.text.substring(hi)
-            val urlStart = lo + 1 + word.length + 2
-            return TextSel(text, urlStart, urlStart + 3)
-        }
-        val text = s.text.substring(0, lo) + f.open + word + f.close + s.text.substring(hi)
-        return if (s.caret) {
-            TextSel(text, s.start + f.open.length)
-        } else TextSel(text, lo + f.open.length, hi + f.open.length)
+        val urlStart = lo + 1 + word.length + 2
+        return TextSel(s.text.substring(0, lo) + "[" + word + "](url)" + s.text.substring(hi), urlStart, urlStart + 3)
     }
 
     private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'
@@ -302,7 +338,7 @@ internal object Typing {
         val caretAfter = lo + typed.length
         var result: TextSel? = null
         if (typed == "\n") {
-            result = if (before.caret) enter(before) else null
+            result = enter(before)
         } else if (!composing && typed.length == 1 && before.lo == lo && before.hi == hi) {
             result = type(before, typed[0])
         } else if (!composing && typed.length > 1 && !before.caret && before.lo == lo && before.hi == hi) {

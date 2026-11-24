@@ -36,7 +36,8 @@ internal object Slash {
         }
     }
 
-    private fun isTokenChar(c: Char) = c.isLetterOrDigit() || c == '-'
+    /** A token holds ASCII letters, digits and `-`, as on the Mac. */
+    private fun isTokenChar(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '-'
 
     /**
      * The token the caret is in, or null: `/` must follow the start of the line or whitespace, and sit outside fenced code,
@@ -79,7 +80,7 @@ internal object Slash {
         if (q.isEmpty()) return all
         fun rank(cmd: SlashCommand): Int = when {
             cmd.name.startsWith(q) || cmd.aliases.any { it.startsWith(q) } -> 1
-            cmd.title.lowercase().split(' ', '-').any { it.startsWith(q) } -> 2
+            cmd.title.lowercase().split(' ').any { it.startsWith(q) } -> 2
             subsequence(cmd.name, q) -> 3
             else -> 0
         }
@@ -95,9 +96,13 @@ internal object Slash {
         val text = state.text
         var cutStart = token.start
         val cutEnd = token.end
-        // A line, block or action command takes the blank that separated the token from the words.
-        if (cmd.kind != SlashKind.INLINE && cutStart > 0 && text[cutStart - 1] == ' ' &&
-            (cutEnd == text.length || text[cutEnd] == '\n' || text[cutEnd] == ' ')) cutStart--
+        // A line, block or action command takes the blanks that separated the token from the words: all of them at the end of the line, else one when a
+        // blank follows too. An inline command takes none.
+        if (cmd.kind != SlashKind.INLINE) {
+            val at = lineAt(text, token.start)
+            if (cutEnd >= at.end) { while (cutStart > at.start && (text[cutStart - 1] == ' ' || text[cutStart - 1] == '\t')) cutStart-- }
+            else if (cutStart > at.start && text[cutStart - 1] == ' ' && text[cutEnd] == ' ') cutStart--
+        }
         val stripped = text.substring(0, cutStart) + text.substring(cutEnd)
         val caret = cutStart
         return when (cmd.kind) {
