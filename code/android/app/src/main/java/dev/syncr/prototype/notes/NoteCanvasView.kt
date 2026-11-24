@@ -951,6 +951,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The mapping as drawn: the real one, stretched by a finger pulling past the end (vertical scroll) or flipping (paginated). */
     private fun stretched(m: SheetMapping): SheetMapping {
         val px = viewport.pullX; val py = viewport.pullY
+        if (px == 0f && py <= 0f) return m
         val flip = viewSettings.flip && spots.isNotEmpty()
         val sx = if (flip) (px * pageRules.resist).coerceIn(-pullRules().stretchCap, pullRules().stretchCap) else 0f
         val sy = if (!flip && py > 0f) (py * pageRules.resist).coerceIn(0f, pageRules.maxStretch) else 0f
