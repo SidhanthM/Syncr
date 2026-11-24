@@ -6,7 +6,7 @@ import SyncrCore
 // The protocol logic of one phone connection: hello and pairing (3.1), clock (3.2), note transfer
 // (3.3) and the pass-through of live frames, viewing and pad messages. No sockets and no UI: bytes
 // arrive as decoded frames, replies leave through `IO`, and anything that needs the library or the
-// window goes through `LinkSessionHost`. All of it runs on one serial executor (the connection's
+// window goes up as a `LinkEvent` through one sink. All of it runs on one serial executor (the connection's
 // queue in the app, the caller's thread in checks), so none of this state is locked.
 
 enum InstallOutcome: Equatable, Sendable {
@@ -29,55 +29,33 @@ enum ExportOutcome: Sendable {
     case refused(String)
 }
 
-protocol LinkSessionHost: AnyObject {
-    /// Four digits to show for `phoneName`. Called on the session executor; hop to main to draw it.
-    func sessionNeedsCode(_ session: LinkSession, phoneName: String, code: String)
-    func sessionCodeEnded(_ session: LinkSession)
-    func sessionWelcomed(_ session: LinkSession)
-    /// The phone's note list. Reply (any thread) with the IDs to fetch.
-    /// `trash` is the phone's Recently deleted (v1 phones), already stored in `session.peerTrash`.
-    func sessionNotes(_ session: LinkSession, notes: [NoteAnnounce], trash: [String]?, reply: @escaping @Sendable ([String]) -> Void)
-    /// v1: the phone wants this note. Stage a copy of it, or just the operations newer than `base` (the newest operation the
-    /// phone holds per author) when that is smaller, and reply (any thread).
-    func sessionExport(_ session: LinkSession, id: String, base: [String: String]?, reply: @escaping @Sendable (ExportOutcome) -> Void)
-    /// Delta sync: the newest operation ID per author the Mac holds for this note (empty when it has none). Reply on any thread.
-    func sessionHeads(_ session: LinkSession, id: String, reply: @escaping @Sendable ([String: String]) -> Void)
+/// Everything a session tells the app, as one stream (deepen-link-v2 R.1). Called on the session executor; the app's sink decides
+/// where each goes. Requests that need an answer carry their reply (any thread).
+enum LinkEvent: Sendable {
+    /// Four digits to show for `phoneName`: hop to main to draw them.
+    case needsCode(LinkSession, phoneName: String, code: String)
+    case codeEnded(LinkSession)
+    case welcomed(LinkSession)
+    /// The phone's note list. Reply with the IDs to fetch. `trash` is the phone's Recently deleted (v1 phones), already stored in `session.peerTrash`.
+    case notes(LinkSession, [NoteAnnounce], trash: [String]?, reply: @Sendable ([String]) -> Void)
+    /// v1: the phone wants this note. Stage a copy of it, or just the operations newer than `base` (the newest operation the phone
+    /// holds per author) when that is smaller, and reply.
+    case export(LinkSession, id: String, base: [String: String]?, reply: @Sendable (ExportOutcome) -> Void)
+    /// Delta sync: the newest operation ID per author the Mac holds for this note (empty when it has none).
+    case heads(LinkSession, id: String, reply: @Sendable ([String: String]) -> Void)
     /// v1: the phone installed a note and reports its operation set. Reply true if the Mac still differs and should ask for it.
-    func sessionHave(_ session: LinkSession, id: String, digest: String, reply: @escaping @Sendable (Bool) -> Void)
-    /// A verified file is staged at `file`. Install it and reply (any thread). The session deletes the file afterwards.
-    func sessionInstall(_ session: LinkSession, offer: FileOffer, file: URL, reply: @escaping @Sendable (InstallOutcome) -> Void)
-    func sessionViewing(_ session: LinkSession, id: String?)
-    func sessionPad(_ session: LinkSession, on: Bool)
-    /// The pad's mapping and whether it wants pictures (rework-v1 §V).
-    func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool)
-    func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double)
-    /// The phone asks for this pen frame, in canvas units.
-    func sessionFrame(_ session: LinkSession, rect: CGRect)
-    func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool)
-    func sessionClock(_ session: LinkSession, clock: ClockSync)
-    func sessionClosed(_ session: LinkSession)
-    /// A delta the Mac pushed unasked was refused: the note must be announced the ordinary way. Called on the session executor.
-    func sessionPushRefused(_ session: LinkSession, id: String)
-    func sessionLog(_ line: String)
-    /// Tablet tools (only with `tools` on both sides): the phone's tool state, a pen path for the eraser, lasso or typing, and its Undo or Redo.
-    func sessionTool(_ session: LinkSession, _ message: PadToolMessage)
-    func sessionPath(_ session: LinkSession, _ path: PadPath)
-    func sessionHistory(_ session: LinkSession, redo: Bool)
-}
-
-extension LinkSessionHost {
-    func sessionTool(_ session: LinkSession, _ message: PadToolMessage) {}
-    func sessionPath(_ session: LinkSession, _ path: PadPath) {}
-    func sessionHistory(_ session: LinkSession, redo: Bool) {}
-}
-
-extension LinkSessionHost {
-    func sessionPushRefused(_ session: LinkSession, id: String) {}
-    func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) {}
-    func sessionHeads(_ session: LinkSession, id: String, reply: @escaping @Sendable ([String: String]) -> Void) { reply([:]) }
-    func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) {}
-    func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) {}
-    func sessionFrame(_ session: LinkSession, rect: CGRect) {}
+    case have(LinkSession, id: String, digest: String, reply: @Sendable (Bool) -> Void)
+    /// A verified file is staged at `file`. Install it and reply. The session deletes the file afterwards.
+    case install(LinkSession, offer: FileOffer, file: URL, reply: @Sendable (InstallOutcome) -> Void)
+    /// A delta the Mac pushed unasked was refused: the note must be announced the ordinary way.
+    case pushRefused(LinkSession, id: String)
+    case clock(LinkSession, ClockSync)
+    /// The session is over. The sink untracks it before it hops.
+    case closed(LinkSession)
+    /// A message the session does not act on itself, as the core decoded it (`LinkSession.handle` says which ones come here).
+    case message(LinkSession, LinkMessage)
+    /// One log line. Safe from any thread: the sink does not hop for it.
+    case log(String)
 }
 
 final class LinkSession: @unchecked Sendable {
@@ -176,7 +154,8 @@ final class LinkSession: @unchecked Sendable {
     let config: Config
     private let store: PairedPhoneStore
     private let io: IO
-    weak var host: LinkSessionHost?
+    /// Where every event goes (deepen-link-v2 R.1). nil: nothing listens, and a request gets its fallback answer.
+    var events: (@Sendable (LinkEvent) -> Void)?
 
     private(set) var phase: Phase = .awaitingHello
     private(set) var phoneId: String?
@@ -254,43 +233,58 @@ final class LinkSession: @unchecked Sendable {
         }
     }
 
+    /// The one place every message a phone can send is sorted (deepen-link-v2 R.3), with no `default`: a new `LinkMessage` variant does
+    /// not build until it is put under one of the three headings. Each case either (1) is acted on here, (2) goes up as
+    /// `.message` for the app, after the checks that belong to the session (version, `tools`, a valid ID), or (3) is not something a
+    /// phone sends: logged once per kind and ignored. Before welcome only hello, code and bye are read.
     private func handle(_ control: LinkControl, at ns: UInt64) {
+        if phase != .ready { guard Self.opening(control) else { return } }
         switch control {
+        // 1. Handled by the session.
         case .hello(let device, let id, let token, let v, let delta, let push, let keep, let ptime, let tools): receiveHello(v: Int(v), device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools, at: ns)
         case .code(let code): receiveCode(code, at: ns)
         case .bye: cause = "bye"; shutdown(bye: nil)
-        default:
-            // Before welcome the Mac accepts only hello and code.
-            guard phase == .ready else { return }
-            switch control {
-            case .ping(let id, let at): send(.pong(id: id, at: at, now: Int64(ns / 1_000_000)))
-            case .pong(let id, _, let now): receivePong(id: UInt64(id), remoteNow: UInt64(now), at: ns)
-            case .notes(let list, let trash): receiveNotes(list, trash: trash)
-            case .want(let ids, let base): receiveWant(ids, base: base)
-            case .have(let id, let seq, let digest, _): receiveHave(id: id, seq: seq, digest: digest)
-            case .fileError(let xfer, let id, let reason): receiveFileError(xfer: xfer, id: id, reason: reason)
-            case .file(let offer): receiveFile(offer)
-            case .fileEnd(let xfer): receiveFileEnd(xfer: xfer)
-            case .viewing(let id):
-                if let id, !LinkIds.valid(id) { return }
-                host?.sessionViewing(self, id: id)
-            case .pointerMode(let v, let on): if peerVersion >= 1 { pointerOpen = on; host?.sessionPointerMode(self, version: Int(v), on: on) }
-            case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
-                if peerVersion >= 1 {
-                    io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts), decodedNs: ns))
-                }
-            case .pad(let on): padOpen = on; host?.sessionPad(self, on: on)
-            case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, UInt32(clamping: rev), vp) }
-            case .padMode(let local, let pics, let aspect, let read): host?.sessionPadMode(self, local: local, pics: pics, aspect: aspect, read: read)
-            case .scroll(let dx, let dy, let zoom): if peerVersion >= 1 { host?.sessionScroll(self, dx: dx, dy: dy, zoom: zoom) }
-            case .frame(let rect): host?.sessionFrame(self, rect: CGRect(rect))
-            case .tool(let message): if peerTools { host?.sessionTool(self, message) }
-            case .path(let path): if peerTools { host?.sessionPath(self, path) }
-            case .history(let redo): if peerTools { host?.sessionHistory(self, redo: redo) }
-            default: break  // unknown, or sent in the wrong direction: ignored
+        case .ping(let id, let at): send(.pong(id: id, at: at, now: Int64(ns / 1_000_000)))
+        case .pong(let id, _, let now): receivePong(id: UInt64(id), remoteNow: UInt64(now), at: ns)
+        case .notes(let list, let trash): receiveNotes(list, trash: trash)
+        case .want(let ids, let base): receiveWant(ids, base: base)
+        case .have(let id, let seq, let digest, _): receiveHave(id: id, seq: seq, digest: digest)
+        case .fileError(let xfer, let id, let reason): receiveFileError(xfer: xfer, id: id, reason: reason)
+        case .file(let offer): receiveFile(offer)
+        case .fileEnd(let xfer): receiveFileEnd(xfer: xfer)
+        case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, UInt32(clamping: rev), vp) }
+        case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
+            if peerVersion >= 1 {
+                io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts), decodedNs: ns))
             }
+        // 2. Handed to the app.
+        case .viewing(let id): if id == nil || LinkIds.valid(id!) { emit(.message(self, control)) }
+        case .pointerMode(_, let on): if peerVersion >= 1 { pointerOpen = on; emit(.message(self, control)) }
+        case .pad(let on): padOpen = on; emit(.message(self, control))
+        case .padMode, .frame: emit(.message(self, control))
+        case .scroll: if peerVersion >= 1 { emit(.message(self, control)) }
+        case .tool, .path, .history: if peerTools { emit(.message(self, control)) }
+        // 3. Not expected from a phone (the Mac's own messages, or sent in the wrong direction).
+        case .welcome, .pairRequest, .paired, .denied, .target, .udp, .pointerState, .strokeAck: notExpected(control)
         }
     }
+
+    /// The messages a phone may send before it is welcomed.
+    private static func opening(_ control: LinkControl) -> Bool {
+        if case .hello = control { return true }
+        if case .code = control { return true }
+        if case .bye = control { return true }
+        return false
+    }
+
+    /// One line per kind of message and session, with the kind's name and nothing of what it carried.
+    private var notExpectedSeen = Set<String>()
+    private func notExpected(_ control: LinkControl) {
+        let kind = String(String(describing: control).prefix { $0 != "(" })
+        if notExpectedSeen.insert(kind).inserted { log("not-expected-from-phone kind=\(kind)") }
+    }
+
+    private func emit(_ event: LinkEvent) { events?(event) }
 
     // MARK: Hello and pairing (3.1)
 
@@ -314,7 +308,7 @@ final class LinkSession: @unchecked Sendable {
             pairing = Pairing(code: PairedPhoneStore.newCode(), expiresNs: ns + LinkLimits.codeLifetimeNs)
             phase = .pairing
             send(.pairRequest)
-            host?.sessionNeedsCode(self, phoneName: phoneName, code: pairing!.code)
+            emit(.needsCode(self, phoneName: phoneName, code: pairing!.code))
         }
     }
 
@@ -340,7 +334,7 @@ final class LinkSession: @unchecked Sendable {
     private func endPairing() {
         guard pairing != nil else { return }
         pairing = nil
-        host?.sessionCodeEnded(self)
+        emit(.codeEnded(self))
     }
 
     private func welcome(at ns: UInt64) {
@@ -350,7 +344,7 @@ final class LinkSession: @unchecked Sendable {
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
         let first = watch.welcome(nowMs: ns / 1_000_000)
         plan.connected(version: Int32(peerVersion), delta: peerDelta, push: peerPush)
-        host?.sessionWelcomed(self)
+        emit(.welcomed(self))
         if peerVersion >= 1 {
             send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
         }
@@ -432,7 +426,7 @@ final class LinkSession: @unchecked Sendable {
     private func receivePong(id: UInt64, remoteNow: UInt64, at ns: UInt64) {
         guard watch.pong(id: id, remoteNowMs: remoteNow, nowMs: Double(ns) / 1e6) != nil else { return }
         clock = ClockSync(watch)
-        host?.sessionClock(self, clock: clock)
+        emit(.clock(self, clock))
     }
 
     // MARK: Note sync (3.3)
@@ -440,7 +434,7 @@ final class LinkSession: @unchecked Sendable {
     private var nowMs: UInt64 { nowNs / 1_000_000 }
 
     /// Carries out what the plan decided, in order. The plan never waits and never calls back: what takes time (reading heads,
-    /// exporting, merging) goes to the host, and its answer comes back here as an event on the session's executor.
+    /// exporting, merging) goes up as an event, and its answer comes back here as an event on the session's executor.
     private func run(_ actions: [SyncAction]) {
         for action in actions { execute(action) }
     }
@@ -460,7 +454,7 @@ final class LinkSession: @unchecked Sendable {
         case .acceptFile(let offer): accept(offer)
         case .apply(let ticket, let offer): apply(ticket, offer)
         case .delivered: break
-        case .pushRefused(let id): host?.sessionPushRefused(self, id: id)
+        case .pushRefused(let id): emit(.pushRefused(self, id: id))
         }
     }
 
@@ -474,20 +468,20 @@ final class LinkSession: @unchecked Sendable {
             run(plan.peerNotes(notes: list, trash: trash, nowMs: nowMs))
             notesTrash = nil
         } else {
-            // A link v0 phone announces sequences only: the host works out which differ, and the plan asks.
-            host?.sessionNotes(self, notes: list, trash: nil) { [self] ids in
+            // A link v0 phone announces sequences only: the app works out which differ, and the plan asks.
+            emit(.notes(self, list, trash: nil, reply: { [self] ids in
                 io.run { [self] in
                     guard phase == .ready else { return }
                     let by = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
                     run(plan.askFor(notes: ids.compactMap { by[$0] }, nowMs: nowMs))
                 }
-            }
+            }))
         }
     }
 
-    /// Which of these notes differ from the Mac's copy (and are not in its Recently deleted)? The host knows; the plan asks.
+    /// Which of these notes differ from the Mac's copy (and are not in its Recently deleted)? The app knows; the plan asks.
     private func compare(_ ticket: UInt64, _ notes: [NoteAnnounce], fromHave: Bool) {
-        guard let host else { return }
+        guard let events else { return }
         let answer: @Sendable ([String]) -> Void = { [self] ids in
             io.run { [self] in
                 guard phase == .ready else { return }
@@ -495,21 +489,21 @@ final class LinkSession: @unchecked Sendable {
             }
         }
         if fromHave, let note = notes.first, let digest = note.digest {
-            host.sessionHave(self, id: note.id, digest: digest) { differs in answer(differs ? [note.id] : []) }
+            events(.have(self, id: note.id, digest: digest, reply: { differs in answer(differs ? [note.id] : []) }))
         } else {
-            host.sessionNotes(self, notes: notes, trash: notesTrash, reply: answer)
+            events(.notes(self, notes, trash: notesTrash, reply: answer))
         }
     }
 
     /// Say what the Mac already holds so the phone can send just the rest. Nothing held asks for the note whole.
     private func readHeads(_ ticket: UInt64, id: String) {
-        guard let host else { run(plan.headsRead(ticket: ticket, heads: nil)); return }
-        host.sessionHeads(self, id: id) { [self] heads in
+        guard let events else { run(plan.headsRead(ticket: ticket, heads: nil)); return }
+        events(.heads(self, id: id, reply: { [self] heads in
             io.run { [self] in
                 guard phase == .ready else { return }
                 run(plan.headsRead(ticket: ticket, heads: heads.isEmpty ? nil : heads))
             }
-        }
+        }))
     }
 
     /// Link v1: the Mac's own notes list (split to fit the message limit): the first one of a connection (`all`) or what changed.
@@ -536,10 +530,10 @@ final class LinkSession: @unchecked Sendable {
         run(plan.peerWant(ids: ids, base: base, nowMs: nowMs))
     }
 
-    /// Stages a copy of the note, or just the operations newer than `base`, through the host.
+    /// Stages a copy of the note, or just the operations newer than `base`, through the app.
     private func export(_ ticket: UInt64, id: String, base: [String: String]?) {
-        guard let host else { run(plan.exportDone(ticket: ticket, result: .failed(reason: "no host"), nowMs: nowMs)); return }
-        host.sessionExport(self, id: id, base: base) { [self] outcome in
+        guard let events else { run(plan.exportDone(ticket: ticket, result: .failed(reason: "no host"), nowMs: nowMs)); return }
+        events(.export(self, id: id, base: base, reply: { [self] outcome in
             io.run { [self] in
                 switch outcome {
                 case .refused(let why):
@@ -557,7 +551,7 @@ final class LinkSession: @unchecked Sendable {
                                                                       heads: heads.isEmpty ? nil : heads, digest: digest), nowMs: nowMs))
                 }
             }
-        }
+        }))
     }
 
     private func dropStaged(_ ticket: UInt64) {
@@ -697,18 +691,18 @@ final class LinkSession: @unchecked Sendable {
         onFiles { t.failed = true; try? t.handle.close(); try? FileManager.default.removeItem(at: t.file) }
     }
 
-    /// A verified file is staged: the host installs or merges it.
+    /// A verified file is staged: the app installs or merges it.
     private func apply(_ ticket: UInt64, _ offer: FileOffer) {
         guard let t = verifying, t.offer.xfer == offer.xfer else { return }
         verifying = nil
-        guard let host else { try? FileManager.default.removeItem(at: t.file); return }
-        host.sessionInstall(self, offer: offer, file: t.file) { [self] outcome in
+        guard let events else { try? FileManager.default.removeItem(at: t.file); return }
+        events(.install(self, offer: offer, file: t.file, reply: { [self] outcome in
             io.run { [self] in
                 try? FileManager.default.removeItem(at: t.file)
                 guard phase == .ready else { return }
                 run(plan.applied(ticket: ticket, result: Self.result(of: outcome), nowMs: nowMs))
             }
-        }
+        }))
     }
 
     private static func result(of outcome: InstallOutcome) -> ApplyResult {
@@ -777,22 +771,22 @@ final class LinkSession: @unchecked Sendable {
         }
         endPairing()
         plan.closed()
-        nonisolated(unsafe) let host = host  // sessionLog is safe from any thread (the bridge only writes stderr)
+        let events = events  // `.log` is safe from any thread (the sink does not hop for it)
         for t in [transfer, verifying].compactMap({ $0 }) {
             // The partial file goes after any write of it still queued; the line says so once it is gone.
             onFiles {
                 t.failed = true; try? t.handle.close(); try? FileManager.default.removeItem(at: t.file)
-                host?.sessionLog("link: transfer-aborted id=\(t.offer.id) received=\(t.received) of=\(t.offer.size) partial-file-removed=\(!FileManager.default.fileExists(atPath: t.file.path))")
+                events?(.log("link: transfer-aborted id=\(t.offer.id) received=\(t.received) of=\(t.offer.size) partial-file-removed=\(!FileManager.default.fileExists(atPath: t.file.path))"))
             }
         }
         transfer = nil; verifying = nil
         for ticket in Array(staged.keys) { dropStaged(ticket) }
         finishOutgoing()
         phase = .closed
-        host?.sessionClosed(self)
+        emit(.closed(self))
     }
 
-    private func log(_ text: String) { host?.sessionLog("link: \(text)") }
+    private func log(_ text: String) { emit(.log("link: \(text)")) }
 }
 
 /// What the Mac asks of the phone. A v1 phone announces each note's operation-set digest: the Mac asks for any note

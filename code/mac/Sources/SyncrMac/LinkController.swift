@@ -82,70 +82,21 @@ final class LinkRegistry<Session: AnyObject> {
     var isEmpty: Bool { byPhone.isEmpty }
 }
 
-/// Receives session callbacks on connection queues and moves them to the main thread.
-final class LinkBridge: LinkSessionHost, @unchecked Sendable {
+/// The sink every session is given: the events of all connections arrive here on their queues, and each goes to the main thread
+/// once (deepen-link-v2 R.1). Two do not: a log line needs no hop, and a closed session is untracked before the hop.
+final class LinkBridge: @unchecked Sendable {
     weak var controller: LinkController?
     private let all = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: LinkSession]())
 
     var sessions: [LinkSession] { all.withLock { Array($0.values) } }
     func track(_ s: LinkSession) { all.withLock { $0[ObjectIdentifier(s)] = s } }
 
-    private func main(_ work: @escaping @MainActor @Sendable (LinkController) -> Void) {
+    func receive(_ event: LinkEvent) {
+        if case .log(let line) = event { controller?.sessionLog(line); return }
+        if case .closed(let session) = event { all.withLock { $0[ObjectIdentifier(session)] = nil } }
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { if let c = self?.controller { work(c) } }
+            MainActor.assumeIsolated { if let c = self?.controller { c.handle(event) } }
         }
-    }
-
-    func sessionNeedsCode(_ session: LinkSession, phoneName: String, code: String) {
-        main { [s = session] in $0.showCode(s, phone: phoneName, code: code) }
-    }
-    func sessionCodeEnded(_ session: LinkSession) {
-        let s = session
-        main { $0.hideCode(s) }
-    }
-    func sessionWelcomed(_ session: LinkSession) {
-        let s = session
-        main { $0.welcomed(s) }
-    }
-    func sessionNotes(_ session: LinkSession, notes: [NoteAnnounce], trash: [String]?, reply: @escaping @Sendable ([String]) -> Void) {
-        let s = session
-        main { $0.want(for: notes, from: s, reply: reply) }
-    }
-    func sessionInstall(_ session: LinkSession, offer: FileOffer, file: URL, reply: @escaping @Sendable (InstallOutcome) -> Void) {
-        let s = session
-        main { $0.install(offer, file: file, from: s, reply: reply) }
-    }
-    func sessionExport(_ session: LinkSession, id: String, base: [String: String]?, reply: @escaping @Sendable (ExportOutcome) -> Void) {
-        main { $0.export(id, base: base, reply: reply) }
-    }
-    func sessionHeads(_ session: LinkSession, id: String, reply: @escaping @Sendable ([String: String]) -> Void) {
-        main { $0.model.syncHeads(id) { reply($0) } }
-    }
-    func sessionPushRefused(_ session: LinkSession, id: String) { main { $0.pushRefused(id, from: session) } }
-    func sessionHave(_ session: LinkSession, id: String, digest: String, reply: @escaping @Sendable (Bool) -> Void) {
-        main { $0.peerHave(id, digest: digest, reply: reply) }
-    }
-    func sessionViewing(_ session: LinkSession, id: String?) { main { $0.phoneViewing(id) } }
-    func sessionPad(_ session: LinkSession, on: Bool) { main { $0.phonePad(on) } }
-    func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) { main { $0.phonePadMode(local: local, pics: pics, aspect: aspect, read: read) } }
-    func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) { main { $0.phoneScroll(dx: dx, dy: dy, zoom: zoom) } }
-    func sessionFrame(_ session: LinkSession, rect: CGRect) { main { $0.phoneFrame(rect) } }
-    func sessionTool(_ session: LinkSession, _ message: PadToolMessage) { main { $0.tools.adopt(message) } }
-    func sessionPath(_ session: LinkSession, _ path: PadPath) { main { $0.phonePath(path) } }
-    func sessionHistory(_ session: LinkSession, redo: Bool) { main { $0.phoneHistory(redo: redo) } }
-    func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) {
-        main { $0.pointerMode(session, version: version, on: on) }
-    }
-    func sessionClock(_ session: LinkSession, clock: ClockSync) { main { $0.clockUpdated(clock) } }
-    func sessionClosed(_ session: LinkSession) {
-        all.withLock { $0[ObjectIdentifier(session)] = nil }
-        let s = session
-        main { $0.closed(s) }
-    }
-    func sessionLog(_ line: String) {
-        // One line per lost connection is kept even without the debug flag (K.7): a real drop can then be read afterwards.
-        if line.hasPrefix("link: disconnect ") { controller?.recordDisconnect(line) }
-        controller?.log(line)
     }
 }
 
@@ -354,7 +305,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 pointer: { injector.receive($1, from: $0) })
             let session = LinkSession(config: .init(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
                                                     udpPort: server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max), memory: memory), store: store, io: io)
-            session.host = bridge
+            session.events = { [bridge] in bridge.receive($0) }
             bridge.track(session)
             return session
         }
@@ -443,6 +394,43 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if let s = registry.byPhone[phoneId] { let s = s; s.onExecutor { s.close(bye: "unpaired") } }
         for s in bridge.sessions where s.phoneId == phoneId { let s = s; s.onExecutor { s.close(bye: "unpaired") } }
         onStatus?()
+    }
+
+    // MARK: Session events (main thread)
+
+    /// The one place a session's events are handled (deepen-link-v2 R.1). No `default`: a new event is a build error until it is here.
+    func handle(_ event: LinkEvent) {
+        switch event {
+        case .needsCode(let session, let phone, let code): showCode(session, phone: phone, code: code)
+        case .codeEnded(let session): hideCode(session)
+        case .welcomed(let session): welcomed(session)
+        case .notes(let session, let notes, _, let reply): want(for: notes, from: session, reply: reply)
+        case .install(let session, let offer, let file, let reply): install(offer, file: file, from: session, reply: reply)
+        case .export(_, let id, let base, let reply): export(id, base: base, reply: reply)
+        case .heads(_, let id, let reply): model.syncHeads(id) { reply($0) }
+        case .have(_, let id, let digest, let reply): peerHave(id, digest: digest, reply: reply)
+        case .pushRefused(let session, let id): pushRefused(id, from: session)
+        case .clock(_, let clock): clockUpdated(clock)
+        case .closed(let session): closed(session)
+        case .message(let session, let message): phoneMessage(message, from: session)
+        case .log(let line): sessionLog(line)  // the bridge answers a log line without a hop; here for completeness
+        }
+    }
+
+    /// The messages the session hands up (the second heading of `LinkSession.handle`). Anything else it never sends here.
+    private func phoneMessage(_ message: LinkMessage, from session: LinkSession) {
+        switch message {
+        case .viewing(let id): phoneViewing(id)
+        case .pad(let on): phonePad(on)
+        case .padMode(let local, let pics, let aspect, let read): phonePadMode(local: local, pics: pics, aspect: aspect, read: read)
+        case .scroll(let dx, let dy, let zoom): phoneScroll(dx: dx, dy: dy, zoom: zoom)
+        case .frame(let rect): phoneFrame(CGRect(rect))
+        case .tool(let tool): tools.adopt(tool)
+        case .path(let path): phonePath(path)
+        case .history(let redo): phoneHistory(redo: redo)
+        case .pointerMode(let version, let on): pointerMode(session, version: Int(version), on: on)
+        default: log("link: message not handled by the app")
+        }
     }
 
     // MARK: Session callbacks (main thread)
@@ -929,6 +917,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     // MARK: Logging
+
+    /// A session's log line: one line per lost connection is kept even without the debug flag (K.7), so a real drop can be read afterwards.
+    nonisolated func sessionLog(_ line: String) {
+        if line.hasPrefix("link: disconnect ") { recordDisconnect(line) }
+        log(line)
+    }
 
     /// Single greppable lines on stderr, only with the debug flag (the one the replay uses). Never tokens.
     nonisolated func log(_ line: String) {

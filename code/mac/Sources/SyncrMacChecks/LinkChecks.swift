@@ -410,8 +410,8 @@ private func strokeKeepChecks() throws {
 
 // MARK: - Session rig (no socket)
 
-/// Drives one `LinkSession` synchronously: a recording `IO`, a host with canned answers, a manual clock.
-final class SessionRig: LinkSessionHost, @unchecked Sendable {
+/// Drives one `LinkSession` synchronously: a recording `IO`, an event sink with canned answers, a manual clock.
+final class SessionRig: @unchecked Sendable {
     let dir: URL
     let store: PairedPhoneStore
     var session: LinkSession!
@@ -460,16 +460,11 @@ final class SessionRig: LinkSessionHost, @unchecked Sendable {
     var frames: [CGRect] = []
     var pointerModes: [(Int, Bool)] = []
     var pointerPackets: [PointerPacket] = []
-    func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) { pointerModes.append((version, on)) }
-    func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) { padModes.append((local, pics, aspect, read)) }
-    func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) { scrolls.append((dx, dy, zoom)) }
-    func sessionFrame(_ session: LinkSession, rect: CGRect) { frames.append(rect) }
+    /// A message handed up that no field above records (a check then fails on it by name).
+    var handedUpOther: [LinkMessage] = []
     var toolMessages: [PadToolMessage] = []
     var paths: [PadPath] = []
     var histories: [Bool] = []
-    func sessionTool(_ session: LinkSession, _ message: PadToolMessage) { toolMessages.append(message) }
-    func sessionPath(_ session: LinkSession, _ path: PadPath) { paths.append(path) }
-    func sessionHistory(_ session: LinkSession, redo: Bool) { histories.append(redo) }
 
     /// Live frames go here too, on whatever thread `run` delivers them (the bulk check times them).
     var onLive: (@Sendable (Data) -> Void)?
@@ -492,7 +487,7 @@ final class SessionRig: LinkSessionHost, @unchecked Sendable {
             expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) },
             pointer: pointer ?? { [unowned self] _, packet in pointerPackets.append(packet) }))
-        session.host = self
+        session.events = { [unowned self] in receive($0) }
         session.start(atNs: now)
     }
     deinit { try? FileManager.default.removeItem(at: dir) }
@@ -519,25 +514,39 @@ final class SessionRig: LinkSessionHost, @unchecked Sendable {
         return token
     }
 
-    // LinkSessionHost
-    func sessionNeedsCode(_ session: LinkSession, phoneName: String, code: String) { codes.append((phoneName, code)); events.append("code") }
-    func sessionCodeEnded(_ session: LinkSession) { codeEnds += 1 }
-    func sessionWelcomed(_ session: LinkSession) { events.append("welcomed") }
-    func sessionNotes(_ session: LinkSession, notes: [NoteAnnounce], trash: [String]?, reply: @escaping @Sendable ([String]) -> Void) { notesSeen.append(notes); trashSeen.append(trash); reply(wantAnswer(notes)) }
-    func sessionExport(_ session: LinkSession, id: String, base: [String: String]?, reply: @escaping @Sendable (ExportOutcome) -> Void) { exportRequests.append(id); exportBases.append(base); reply(exportAnswer(id)) }
-    func sessionHeads(_ session: LinkSession, id: String, reply: @escaping @Sendable ([String: String]) -> Void) { reply(headsAnswer) }
-    func sessionHave(_ session: LinkSession, id: String, digest: String, reply: @escaping @Sendable (Bool) -> Void) { haveSeen.append((id, digest)); reply(haveDiffers) }
-    func sessionInstall(_ session: LinkSession, offer: FileOffer, file: URL, reply: @escaping @Sendable (InstallOutcome) -> Void) {
-        installed.append((offer, (try? Data(contentsOf: file).count) ?? -1))
-        if holdInstall { heldInstall = reply; heldAnswer = installAnswer(offer, file); return }
-        reply(installAnswer(offer, file))
+    /// The event stream: every event the session emits is recorded in the field it always had, and a request is answered from the canned answers.
+    func receive(_ event: LinkEvent) {
+        switch event {
+        case .needsCode(_, let phone, let code): codes.append((phone, code)); events.append("code")
+        case .codeEnded: codeEnds += 1
+        case .welcomed: events.append("welcomed")
+        case .notes(_, let notes, let trash, let reply): notesSeen.append(notes); trashSeen.append(trash); reply(wantAnswer(notes))
+        case .export(_, let id, let base, let reply): exportRequests.append(id); exportBases.append(base); reply(exportAnswer(id))
+        case .heads(_, _, let reply): reply(headsAnswer)
+        case .have(_, let id, let digest, let reply): haveSeen.append((id, digest)); reply(haveDiffers)
+        case .install(_, let offer, let file, let reply):
+            installed.append((offer, (try? Data(contentsOf: file).count) ?? -1))
+            if holdInstall { heldInstall = reply; heldAnswer = installAnswer(offer, file); return }
+            reply(installAnswer(offer, file))
+        case .pushRefused(_, let id): pushRefused.append(id)
+        case .clock(_, let clock): clocks.append(clock)
+        case .closed: events.append("closed")
+        case .log(let line): logs.append(line)
+        case .message(_, let message):
+            switch message {
+            case .viewing(let id): viewing.append(id)
+            case .pad(let on): pad.append(on)
+            case .padMode(let local, let pics, let aspect, let read): padModes.append((local, pics, aspect, read))
+            case .scroll(let dx, let dy, let zoom): scrolls.append((dx, dy, zoom))
+            case .frame(let rect): frames.append(CGRect(rect))
+            case .tool(let tool): toolMessages.append(tool)
+            case .path(let path): paths.append(path)
+            case .history(let redo): histories.append(redo)
+            case .pointerMode(let version, let on): pointerModes.append((Int(version), on))
+            default: handedUpOther.append(message)
+            }
+        }
     }
-    func sessionViewing(_ session: LinkSession, id: String?) { viewing.append(id) }
-    func sessionPad(_ session: LinkSession, on: Bool) { pad.append(on) }
-    func sessionClock(_ session: LinkSession, clock: ClockSync) { clocks.append(clock) }
-    func sessionClosed(_ session: LinkSession) { events.append("closed") }
-    func sessionLog(_ line: String) { logs.append(line) }
-    func sessionPushRefused(_ session: LinkSession, id: String) { pushRefused.append(id) }
 }
 
 private func controlsList(_ data: Data) -> [LinkControl] { controls(data) }
@@ -1904,7 +1913,47 @@ private func padChecks() throws {
     try targetChecks()
     try padChecks()
     try toolsChecks()
+    try relayChecks()
     try loopbackEndToEnd()
+}
+
+// MARK: - One stream of events (deepen-link-v2 R)
+
+/// Every kind of message a phone can send is sorted in one place: acted on by the session, handed up as one `.message` event, or not
+/// expected (logged once per kind). Messages that are not a phone's are ignored with one line, however often they come.
+private func relayChecks() throws {
+    let rig = SessionRig()
+    try rig.welcome(v: 1, delta: true, push: true, ptime: true, tools: true)
+    rig.logs.removeAll()
+    let wire = WireRect(x: 1, y: 2, w: 300, h: 150)
+    let tool = PadToolMessage(tool: "pen", pen: "pen", sizes: [:], inks: [:], lassoBox: false, n: 1)
+    let path = PadPath(kind: "erase", id: "P1", note: "N1", sheet: "S1", space: "canvas", pts: [1, 2, 3, 4], phase: "begin")
+    let handedUp: [LinkMessage] = [.viewing("A"), .pad(on: true), .padMode(local: true, pics: true, aspect: 2.05, read: false), .scroll(dx: 1, dy: 2, zoom: 1),
+                                   .frame(rect: wire), .tool(tool: tool), .path(path: path), .history(redo: true), .pointerMode(v: 1, on: true)]
+    for message in handedUp { rig.feed(message) }
+    try check(rig.viewing == ["A"] && rig.pad == [true] && rig.padModes.count == 1 && rig.scrolls.count == 1 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)]
+              && rig.toolMessages == [tool] && rig.paths == [path] && rig.histories == [true] && rig.pointerModes.count == 1 && rig.handedUpOther.isEmpty,
+              "every message the session hands up arrives as one event carrying the message")
+    try check(rig.logs.isEmpty, "a handed-up message logs nothing")
+    // The Mac's own messages, sent by a phone, are not acted on: one line per kind.
+    let wrongWay: [LinkMessage] = [.pairRequest, .denied(left: 1), .udp(port: 1, key: "0000000000000001"), .pointerState(v: 1, ready: true, message: "x"),
+                                   .strokeAck(id: "A", ok: true, why: nil), .target(info: nil)]
+    for message in wrongWay + wrongWay { rig.feed(message) }
+    let lines = rig.logs.filter { $0.contains("not-expected-from-phone") }
+    try check(lines.count == 6 && Set(lines).count == 6, "six kinds not expected from a phone: one line each, however often they come (\(lines))")
+    try check(!lines.contains { $0.contains("0000000000000001") || $0.contains("\"x\"") }, "a line names the kind and nothing of what it carried")
+    try check(rig.viewing == ["A"] && rig.pad == [true] && rig.handedUpOther.isEmpty, "they changed nothing and went nowhere")
+    // Before welcome only hello, code and bye are read: a message to hand up is not.
+    let early = SessionRig()
+    early.hello()
+    early.feed(.viewing("A")); early.feed(.pad(on: true)); early.feed(.pairRequest)
+    try check(early.viewing.isEmpty && early.pad.isEmpty && !early.logs.contains { $0.contains("not-expected") }, "before welcome nothing is sorted: hello, code and bye only")
+    // A session nobody listens to answers a request with its fallback and never crashes.
+    let deaf = SessionRig()
+    _ = try deaf.welcome(v: 1, delta: true)
+    deaf.session.events = nil
+    deaf.feed(.viewing("A")); deaf.feed(.want(["N1"], base: nil))
+    try check(deaf.viewing.isEmpty && !deaf.closed, "with no sink an event is dropped and the session carries on")
 }
 
 // MARK: - Tablet tools (tablet-tools-v1 W, B.6)
