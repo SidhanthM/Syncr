@@ -106,3 +106,151 @@ func pointerTraceChecks() throws {
     recorder.reset()
     try check(recorder.report().contains("packets=0 events=0 late=0 dropped=0 gaps=0"), "reset clears everything")
 }
+
+/// Deepen-link-v2 T.2: the injector, off the main thread. Nothing here posts an event: every event goes to the check's sink, and the
+/// cursor, displays and clocks are the check's.
+@MainActor func pointerInjectorChecks() throws {
+    final class Rig {
+        let injector = PointerInjector()
+        var events: [CGEventType] = []
+        var now: UInt64 = 10_000_000_000
+        var seconds = 100.0
+        var listed = 0
+        init() {
+            injector.sink = { [unowned self] in events.append($0.type) }
+            injector.cursor = { CGPoint(x: 100, y: 100) }
+            injector.listDisplays = { [unowned self] in listed += 1; return [CGRect(x: 0, y: 0, width: 1000, height: 800)] }
+            injector.nowNs = { [unowned self] in now }
+            injector.nowSeconds = { [unowned self] in seconds }
+        }
+        func packet(_ seq: UInt64, dx: Double = 0, sy: Double = 0, buttons: Int = 0, click: Int = 0, readAgoMs: Double = 1, sentAgoMs: Double? = nil) -> PointerPacket {
+            var p = PointerPacket(seq: seq, dx: dx, dy: 0, sx: 0, sy: sy, buttons: buttons, click: click)
+            p.readNs = now - UInt64(readAgoMs * 1e6)
+            if let ago = sentAgoMs { p.sentOnMacMs = Double(now) / 1e6 - ago }
+            return p
+        }
+    }
+    let a = SessionRig(), b = SessionRig()
+
+    // A late packet (by the Mac's clock since the read) moves nothing and presses nothing; a release still releases.
+    var r = Rig()
+    r.injector.arm(a.session)
+    r.injector.receive(r.packet(1, dx: 5, buttons: 1), from: a.session)
+    try check(r.events == [.leftMouseDragged, .leftMouseDown] || r.events == [.mouseMoved, .leftMouseDown], "a fresh press moves and presses (\(r.events))")
+    r.events = []
+    r.injector.receive(r.packet(2, dx: 9, buttons: 1, readAgoMs: 250), from: a.session)
+    try check(r.events.isEmpty && r.injector.buttonHeld, "a late packet in a drag neither moves nor releases (\(r.events))")
+    r.injector.receive(r.packet(3, dx: 9, buttons: 0, readAgoMs: 250), from: a.session)
+    try check(r.events == [.leftMouseUp] && !r.injector.buttonHeld, "a late release still releases (\(r.events))")
+    r.events = []
+    r.injector.receive(r.packet(4, dx: 9, buttons: 1, click: 1, readAgoMs: 250), from: a.session)
+    try check(r.events.isEmpty && !r.injector.buttonHeld, "a late press or click does nothing: no button held (\(r.events))")
+    try check(r.injector.armedSession === a.session, "a late packet never ends the session")
+
+    // Late by the phone's `ts` (placed on the Mac's clock), though it was read a moment ago.
+    r.injector.receive(r.packet(5, dx: 3, buttons: 1, sentAgoMs: 260), from: a.session)
+    try check(r.events.isEmpty && !r.injector.buttonHeld, "a packet late by ts is neutered (\(r.events))")
+    r.injector.receive(r.packet(6, dx: 3, sentAgoMs: 150), from: a.session)
+    try check(r.events == [.mouseMoved], "a packet 150 ms old by ts moves (\(r.events))")
+
+    // The `seq` rule stays: an old or repeated packet makes nothing.
+    r.events = []
+    r.injector.receive(r.packet(6, dx: 3), from: a.session); r.injector.receive(r.packet(2, dx: 3), from: a.session)
+    try check(r.events.isEmpty, "an old seq is refused")
+
+    // A session that is not the armed one is refused, and holds nothing.
+    r.injector.receive(r.packet(100, dx: 3, buttons: 1), from: b.session)
+    try check(r.events.isEmpty && !r.injector.buttonHeld, "a foreign session makes no events and holds no button")
+    try check(!r.injector.disarm(b.session) && r.injector.armedSession === a.session, "a foreign session cannot disarm the armed one")
+
+    // Disarm mid-drag: the button is released at once and later packets from that session are refused.
+    r = Rig(); r.injector.arm(a.session)
+    r.injector.receive(r.packet(1, dx: 2, buttons: 1), from: a.session)
+    r.injector.receive(r.packet(2, dx: 2, buttons: 1), from: a.session)
+    try check(r.injector.buttonHeld, "dragging")
+    r.events = []
+    try check(r.injector.disarm(a.session), "the armed session disarms")
+    try check(r.events == [.leftMouseUp] && !r.injector.buttonHeld, "disarm mid-drag releases the button (\(r.events))")
+    r.injector.receive(r.packet(3, dx: 2, buttons: 1), from: a.session)
+    try check(r.events == [.leftMouseUp] && r.injector.armedSession == nil, "after disarm nothing is injected")
+
+    // A scroll open at disarm is ended, and a new arm starts its `seq` over.
+    r = Rig(); r.injector.arm(a.session)
+    r.injector.receive(r.packet(7, sy: 12), from: a.session)
+    r.events = []
+    r.injector.disarm(a.session)
+    try check(r.events == [.scrollWheel], "disarm ends an open scroll (\(r.events))")
+    r.injector.arm(a.session); r.events = []
+    r.injector.receive(r.packet(1, dx: 1), from: a.session)
+    try check(r.events == [.mouseMoved], "a new arm starts seq again")
+
+    // The lease (main thread, every 100 ms): a held drag gone quiet, and Accessibility asked there rather than per packet.
+    r = Rig(); r.injector.arm(a.session)
+    r.injector.receive(r.packet(1, dx: 1, buttons: 1), from: a.session)
+    r.seconds += 1.0
+    try check(r.injector.lease(trusted: true) == .ok, "a drag quiet for 1 s is kept")
+    r.seconds += 0.3
+    try check(r.injector.lease(trusted: true) == .timedOut, "a drag quiet past 1.2 s times out")
+    try check(r.injector.lease(trusted: false) == .permissionLost, "the lease finds Accessibility removed")
+    r.events = []
+    r.injector.receive(r.packet(2, dx: 1, buttons: 1), from: a.session)
+    try check(r.events.isEmpty, "with Accessibility removed no packet is injected before the session is stopped")
+    r.injector.disarm(a.session)
+    try check(!r.injector.buttonHeld, "stopping after the lease leaves no button held")
+    try check(PointerInjector().lease(trusted: true) == .idle, "nothing armed: idle")
+
+    // The display list is kept between packets and listed again after a display change.
+    r = Rig(); r.injector.arm(a.session)
+    for seq in 1...20 { r.injector.receive(r.packet(UInt64(seq), dx: 1), from: a.session) }
+    try check(r.listed == 1, "displays are listed once for many packets (\(r.listed))")
+    r.injector.displaysDidChange()
+    r.injector.receive(r.packet(21, dx: 1), from: a.session)
+    try check(r.listed == 2, "a display change lists them again (\(r.listed))")
+    r.injector.disarm(a.session)
+
+    try pointerMainBlockedCheck()
+}
+
+/// The main thread blocked for 100 ms while packets arrive: each is still built within 1 ms of its read (deepen-link-v2 amendment to T).
+/// The packets go through a real session on another queue, as the connection's queue does, into the injector.
+@MainActor private func pointerMainBlockedCheck() throws {
+    final class Times: @unchecked Sendable {
+        let lock = NSLock()
+        var read: [UInt64: UInt64] = [:]
+        var built: [UInt64] = []
+        var seq: UInt64 = 0
+    }
+    let times = Times()
+    let injector = PointerInjector()
+    injector.cursor = { CGPoint(x: 100, y: 100) }
+    injector.listDisplays = { [CGRect(x: 0, y: 0, width: 1000, height: 800)] }
+    let rig = SessionRig(pointer: { session, packet in injector.receive(packet, from: session) })
+    try rig.welcome(v: 1)
+    injector.arm(rig.session)
+    injector.sink = { _ in
+        let now = monotonicNs()
+        times.lock.withLock { if let r = times.read[times.seq] { times.built.append(now - r) } }
+    }
+    let queue = DispatchQueue(label: "check.pointer.connection", qos: .userInteractive)
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) let session: LinkSession = rig.session
+    queue.async {
+        for i in 1...25 {
+            let seq = UInt64(i)
+            let read = monotonicNs()
+            times.lock.withLock { times.seq = seq; times.read[seq] = read }
+            session.pointerReadNs = read
+            session.receive(.control(.pointer(PointerPacket(seq: seq, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0))), at: monotonicNs())
+            Thread.sleep(forTimeInterval: 0.004)
+        }
+        done.signal()
+    }
+    Thread.sleep(forTimeInterval: 0.1)  // the main thread is busy for 100 ms while the packets arrive
+    done.wait()
+    injector.disarm(rig.session)
+    let built = times.lock.withLock { times.built }
+    let worst = Double(built.max() ?? .max) / 1e6
+    try check(built.count == 25, "every packet was built while the main thread was blocked (\(built.count) of 25)")
+    try check(worst < 1.0, String(format: "every packet built within 1 ms of its read with main blocked (worst %.3f ms)", worst))
+    print(String(format: "Pointer with the main thread blocked 100 ms: 25 packets, read to built worst %.3f ms", worst))
+}

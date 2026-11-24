@@ -136,16 +136,6 @@ final class LinkBridge: LinkSessionHost, @unchecked Sendable {
     func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) {
         main { $0.pointerMode(session, version: version, on: on) }
     }
-    func sessionPointer(_ session: LinkSession, packet: PointerPacket) {
-        let received = monotonicNs()
-        main { controller in
-            if monotonicNs() &- received > 200_000_000 {
-                if PointerTrace.enabled, controller.remotePointer.recording { PointerTrace.recorder.dropped(packet, late: true) }
-                controller.remotePointer.request(session, version: 1, on: false)
-            }
-            else { controller.pointerInput(session, packet: packet) }
-        }
-    }
     func sessionClock(_ session: LinkSession, clock: ClockSync) { main { $0.clockUpdated(clock) } }
     func sessionClosed(_ session: LinkSession) {
         all.withLock { $0[ObjectIdentifier(session)] = nil }
@@ -234,10 +224,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         return remotePointer.debugArm(session)
     }
     func debugDisarmPointer() { remotePointer.stopAll() }
-    fileprivate func pointerInput(_ session: LinkSession, packet: PointerPacket) {
-        guard registry.phoneId(of: session) != nil else { return }
-        remotePointer.receive(packet, from: session)
-    }
     private var server: LinkServer?
     private var pairingSession: LinkSession?
     private var pendingFollow: String?
@@ -348,7 +334,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let name = macName, macId = settings.macId
         let server = LinkServer(config: .init(port: options.port, loopbackOnly: options.loopbackOnly, advertise: options.advertise,
                                               macName: name, macId: macId))
-        let bridge = bridge, store = store, engine = live.engine, staging = stagingDir, epochs = epochs, memory = syncMemory
+        let bridge = bridge, store = store, engine = live.engine, staging = stagingDir, epochs = epochs, memory = syncMemory, injector = remotePointer.injector
         server.makeSession = { [weak server] connection in
             let epoch = epochs.withLock { n -> UInt32 in n &+= 1; if n == 0 { n = 1 }; return n }
             // Incoming note bytes are written and hashed here, never on the queue that reads live frames.
@@ -363,7 +349,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
                 penActive: { engine.penActive(within: LinkLimits.timings.macHoldMs * 1_000_000) },
                 expectResend: { engine.expectResend(strokeId: $0, rev: $1, vp: $2) },
-                files: { files.async(execute: $0) })
+                files: { files.async(execute: $0) },
+                // Trackpad packets go from the connection's queue to the injector: no hop to the main thread (deepen-link-v2 T.2).
+                pointer: { injector.receive($1, from: $0) })
             let session = LinkSession(config: .init(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
                                                     udpPort: server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max), memory: memory), store: store, io: io)
             session.host = bridge

@@ -65,28 +65,19 @@ struct PointerResume {
     }
 }
 
-/// Only the explicitly approved paired connection may inject pointer events. No keyboard input.
+/// Only the explicitly approved paired connection may inject pointer events. No keyboard input. This is the main-thread half: consent,
+/// the Accessibility check, the resume window and the lease timer. Packets go from the connection's queue straight to `injector`, which
+/// owns the armed session and everything a packet touches (deepen-link-v2 T.2).
 @MainActor final class RemotePointer {
     private var resume = PointerResume()
-    private weak var owner: LinkSession?
+    /// Thread-safe; the session factory hands it to every connection.
+    nonisolated let injector = PointerInjector()
+    private var owner: LinkSession? { injector.armedSession }
     /// A phone has Mac control (Trackpad mode) right now.
     var isOn: Bool { owner != nil }
     private weak var pending: LinkSession?
     private var consent: NSAlert?
     private var consentID = UUID()
-    private var leftDown = false
-    private var dragClickCount = 1
-    private lazy var scroll = ScrollEmitter(natural: ScrollEmitter.systemNatural) { [weak self] frame in
-        guard let self else { return }
-        if let override = self.postScroll { override(frame) } else { self.post(frame) }
-    }
-    /// Replaced by the checks so scroll frames can be read instead of posted.
-    var postScroll: ((ScrollFrame) -> Void)?
-    /// Debug only (`DebugControl`'s `pointer-arm`): every event is built as always and counted here, and none is posted.
-    private(set) var recording = false
-    private var recorded = 0
-    private var sequence: UInt64 = 0
-    private var lastInput = CACurrentMediaTime()
     private var timer: Timer?
 
     func request(_ session: LinkSession, version: Int, on: Bool) {
@@ -127,64 +118,23 @@ struct PointerResume {
         else { finish(alert.runModal()) }
     }
 
-    /// Debug only: arms this phone's session without the consent sheet and sets the recorder in place of the final post. The Accessibility
-    /// check still runs for every packet (its answer is ignored), so the measured path costs what the posting one does. False when a phone
-    /// already has control.
+    /// Debug only: arms this phone's session without the consent sheet, with the recorder in place of the final post. False when a
+    /// phone already has control.
     func debugArm(_ session: LinkSession) -> Bool {
         guard PointerTrace.enabled, owner == nil, pending == nil else { return false }
-        recording = true; recorded = 0
         PointerTrace.recorder.reset()
-        grant(session)
+        grant(session, recording: true)
         return true
     }
 
-    private func grant(_ session: LinkSession) {
-        owner = session; sequence = 0; lastInput = CACurrentMediaTime()
+    private func grant(_ session: LinkSession, recording: Bool = false) {
+        injector.arm(session, recording: recording)
         report(session, true, "Trackpad connected")
+        timer?.invalidate()
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkLease() }
         }
         self.timer = timer; RunLoop.main.add(timer, forMode: .common)
-    }
-
-    func receive(_ incoming: PointerPacket, from session: LinkSession) {
-        let injectorNs = PointerTrace.enabled ? monotonicNs() : 0
-        guard owner === session, incoming.seq > sequence else { if PointerTrace.enabled, recording { PointerTrace.recorder.dropped(incoming, late: false) }; return }
-        // A packet that sat in the socket through a Mac stall keeps only what is safe late: a release, the end of a scroll.
-        let packet = incoming.droppingLateMotion(buttonDown: leftDown)
-        let trusted = AXIsProcessTrusted()
-        guard trusted || recording else { stop(session); report(session, false, "Accessibility permission was removed."); return }
-        sequence = packet.seq; lastInput = CACurrentMediaTime()
-        // Moving, pressing or clicking is never part of a scroll: close it first so the page settles before the cursor acts.
-        if packet.dx != 0 || packet.dy != 0 || packet.buttons != 0 || packet.click != 0 { scroll.end() }
-        let source = CGEventSource(stateID: .hidSystemState)
-        let current = CGEvent(source: nil)?.location ?? .zero
-        let wanted = CGPoint(x: current.x + packet.dx, y: current.y + packet.dy)
-        let point = nearestScreenPoint(wanted)
-        if packet.dx != 0 || packet.dy != 0 {
-            mouse(leftDown ? .leftMouseDragged : .mouseMoved, point, .left, source: source, dx: packet.dx, dy: packet.dy)
-        }
-        let pressed = packet.buttons == 1
-        let wasDown = leftDown
-        if pressed != leftDown {
-            if pressed { dragClickCount = packet.click == 3 ? 2 : 1 }
-            mouse(pressed ? .leftMouseDown : .leftMouseUp, point, .left, source: source, count: dragClickCount)
-            leftDown = pressed
-        }
-        if !leftDown && !wasDown && packet.click != 0 {
-            let button: CGMouseButton = packet.click == 2 ? .right : .left
-            let count = packet.click == 3 ? 2 : 1
-            for i in 1...count {
-                mouse(button == .right ? .rightMouseDown : .leftMouseDown, point, button, source: source, count: i)
-                mouse(button == .right ? .rightMouseUp : .leftMouseUp, point, button, source: source, count: i)
-            }
-        }
-        if packet.sx != 0 || packet.sy != 0 { scroll.add(sx: packet.sx, sy: packet.sy, now: lastInput) }
-        if packet.scrollEnd { scroll.end() }
-        if recording, PointerTrace.enabled {
-            PointerTrace.recorder.built(packet, injector: injectorNs, built: monotonicNs(), events: recorded)
-            recorded = 0
-        }
     }
 
     /// Ends the session and releases every button and scroll. `resumable`: the link dropped under it, so the same phone may take it
@@ -199,9 +149,8 @@ struct PointerResume {
             }
             consent = nil
         }
-        guard owner === session else { return }
-        scroll.end(); releaseButton(); owner = nil; timer?.invalidate(); timer = nil
-        recording = false
+        guard injector.disarm(session) else { return }
+        timer?.invalidate(); timer = nil
     }
 
     func forget(phone: String) { resume.forget(phone: phone) }
@@ -210,20 +159,25 @@ struct PointerResume {
         resume.forgetAll()
         if let pending { stop(pending) }
         if let owner { stop(owner) }
-        releaseButton()
+        injector.releaseAll()
     }
 
+    /// Every 100 ms while a phone has control: the Accessibility answer is asked here, not per packet.
     private func checkLease() {
-        guard let owner else { timer?.invalidate(); timer = nil; scroll.end(); releaseButton(); return }
-        scroll.tick(now: CACurrentMediaTime())
-        if leftDown && CACurrentMediaTime() - lastInput > 1.2 {
+        guard let owner else { timer?.invalidate(); timer = nil; injector.releaseAll(); return }
+        switch injector.lease(trusted: AXIsProcessTrusted()) {
+        case .idle, .ok: break
+        case .timedOut:
             stop(owner)
             report(owner, false, "Trackpad paused after an input timeout. Retry to continue.")
+        case .permissionLost:
+            stop(owner)
+            report(owner, false, "Accessibility permission was removed.")
         }
     }
 
     /// A continuous (pixel) scroll event at the cursor, phased like a real trackpad's so apps scroll smoothly and settle.
-    static func scrollEvent(_ frame: ScrollFrame, at point: CGPoint, source: CGEventSource?) -> CGEvent? {
+    nonisolated static func scrollEvent(_ frame: ScrollFrame, at point: CGPoint, source: CGEventSource?) -> CGEvent? {
         guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
                                   wheel1: frame.dy, wheel2: frame.dx, wheel3: 0) else { return nil }
         event.location = point
@@ -231,39 +185,6 @@ struct PointerResume {
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: frame.phase.rawValue)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 0)
         return event
-    }
-
-    private func post(_ frame: ScrollFrame) {
-        let source = CGEventSource(stateID: .hidSystemState)
-        if let event = Self.scrollEvent(frame, at: CGEvent(source: nil)?.location ?? .zero, source: source) { deliver(event) }
-    }
-
-    /// The one place an event leaves: posted to the system, or, with the debug recorder armed, only counted.
-    private func deliver(_ event: CGEvent) {
-        if recording { recorded += 1; return }
-        event.post(tap: .cghidEventTap)
-    }
-
-    private func releaseButton() {
-        if leftDown { mouse(.leftMouseUp, CGEvent(source: nil)?.location ?? .zero, .left, source: CGEventSource(stateID: .hidSystemState), count: dragClickCount) }
-        leftDown = false
-    }
-
-    private func mouse(_ type: CGEventType, _ point: CGPoint, _ button: CGMouseButton, source: CGEventSource?, dx: Double = 0, dy: Double = 0, count: Int = 1) {
-        guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { return }
-        event.setIntegerValueField(.mouseEventClickState, value: Int64(count))
-        event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
-        event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
-        deliver(event)
-    }
-
-    private func nearestScreenPoint(_ point: CGPoint) -> CGPoint {
-        var displays = [CGDirectDisplayID](repeating: 0, count: 32); var count: UInt32 = 0
-        guard CGGetActiveDisplayList(32, &displays, &count) == .success else { return point }
-        let rects = displays.prefix(Int(count)).map(CGDisplayBounds)
-        if rects.contains(where: { $0.contains(point) }) { return point }
-        return rects.map { r in CGPoint(x: min(max(point.x, r.minX), r.maxX - 1), y: min(max(point.y, r.minY), r.maxY - 1)) }
-            .min { hypot($0.x - point.x, $0.y - point.y) < hypot($1.x - point.x, $1.y - point.y) } ?? point
     }
 
     private func report(_ session: LinkSession, _ ready: Bool, _ message: String) {

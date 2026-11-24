@@ -133,10 +133,22 @@ struct PointerPacket: Equatable, Sendable {
     var scrollEnd = false
     /// The phone's clock when it sent the packet (`ts` on the wire, only with a negotiated `ptime`); nil from an older phone.
     var sentMs: UInt64? = nil
-    /// Set by the session, not the wire: the packet reached the Mac later than `LinkLimits.pointerMaxAgeMs` after it was sent.
+    /// Set by the session, not the wire: when the socket delivered the packet's bytes (`monotonicNs`; 0 when unknown).
+    var readNs: UInt64 = 0
+    /// Set by the session, not the wire: the phone's `ts` on the Mac's clock (ms), only with `ptime` and a clock offset.
+    var sentOnMacMs: Double? = nil
+    /// Set by the injector, not the wire: the packet was late when it got there (`late(atNs:)`).
     var stale = false
     /// Debug only (`PointerTrace`): when the Mac read and decoded the packet. Nil in a normal run.
     var trace: PointerTrace.Stamps? = nil
+
+    /// The one lateness rule on the Mac (deepen-link-v2 T.1.5): older than `LinkLimits.pointerMaxAgeMs` at [now] by the Mac's own clock
+    /// since the socket read, or by the phone's `ts` when it can be placed on the Mac's clock. Without either, never late.
+    func late(atNs now: UInt64) -> Bool {
+        if readNs != 0, now > readNs, Double(now - readNs) / 1e6 > LinkLimits.pointerMaxAgeMs { return true }
+        if let sent = sentOnMacMs, Double(now) / 1e6 - sent > LinkLimits.pointerMaxAgeMs { return true }
+        return false
+    }
 
     /// What a late packet may still do: nothing that moves, scrolls, presses or clicks, since those would land after the finger
     /// moved on. A release and the end of a scroll always go through (fail-closed: a button is never left down). A late packet
@@ -144,7 +156,7 @@ struct PointerPacket: Equatable, Sendable {
     func droppingLateMotion(buttonDown: Bool) -> PointerPacket {
         guard stale else { return self }
         return PointerPacket(seq: seq, dx: 0, dy: 0, sx: 0, sy: 0, buttons: buttons == 0 ? 0 : (buttonDown ? 1 : 0), click: 0,
-                             scrollEnd: scrollEnd, sentMs: sentMs, stale: true, trace: trace)
+                             scrollEnd: scrollEnd, sentMs: sentMs, readNs: readNs, sentOnMacMs: sentOnMacMs, stale: true, trace: trace)
     }
 }
 

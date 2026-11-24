@@ -54,7 +54,6 @@ protocol LinkSessionHost: AnyObject {
     /// The phone asks for this pen frame, in canvas units.
     func sessionFrame(_ session: LinkSession, rect: CGRect)
     func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool)
-    func sessionPointer(_ session: LinkSession, packet: PointerPacket)
     func sessionClock(_ session: LinkSession, clock: ClockSync)
     func sessionClosed(_ session: LinkSession)
     /// A delta the Mac pushed unasked was refused: the note must be announced the ordinary way. Called on the session executor.
@@ -75,7 +74,6 @@ extension LinkSessionHost {
 extension LinkSessionHost {
     func sessionPushRefused(_ session: LinkSession, id: String) {}
     func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) {}
-    func sessionPointer(_ session: LinkSession, packet: PointerPacket) {}
     func sessionHeads(_ session: LinkSession, id: String, reply: @escaping @Sendable ([String: String]) -> Void) { reply([:]) }
     func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) {}
     func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) {}
@@ -124,6 +122,9 @@ final class LinkSession: @unchecked Sendable {
         var files: ((@escaping @Sendable () -> Void) -> Void)? = nil
         /// Writes one chunk of an incoming file (checks slow it down).
         var diskWrite: @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) }
+        /// A trackpad packet from this session, on the session's executor: straight to the injector, with no hop to the main thread
+        /// (deepen-link-v2 T.2). nil: packets are ignored.
+        var pointer: ((LinkSession, PointerPacket) -> Void)? = nil
     }
 
     /// A transfer small enough to go while the pen is writing (latency-v1 T.3); a larger one waits for the pen to rest.
@@ -276,9 +277,7 @@ final class LinkSession: @unchecked Sendable {
             case .pointerMode(let v, let on): if peerVersion >= 1 { pointerOpen = on; host?.sessionPointerMode(self, version: Int(v), on: on) }
             case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
                 if peerVersion >= 1 {
-                    var packet = PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts)
-                    if PointerTrace.enabled { packet.trace = pointerStamps(for: packet, readNs: pointerReadNs, decodedNs: ns) }
-                    host?.sessionPointer(self, packet: markingLate(packet, at: ns))
+                    io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts), decodedNs: ns))
                 }
             case .pad(let on): padOpen = on; host?.sessionPad(self, on: on)
             case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, UInt32(clamping: rev), vp) }
@@ -367,24 +366,20 @@ final class LinkSession: @unchecked Sendable {
 
     // MARK: Clock (3.2)
 
-    /// Debug only: when the socket reader last got bytes (set by the connection before it decodes them), for `PointerTrace`.
+    /// When the socket reader last got bytes (set by the connection before it decodes them): a trackpad packet's age starts here.
     var pointerReadNs: UInt64 = 0
 
-    /// Debug only: the stamps `PointerTrace` keeps for one packet, with the phone's `ts` placed on the Mac's clock when it can be.
-    private func pointerStamps(for packet: PointerPacket, readNs: UInt64, decodedNs: UInt64) -> PointerTrace.Stamps {
-        var sentOnMac: Double?, offset: Double?
-        if peerPointerTime, let sent = packet.sentMs, let onMac = watch.localMsFromPeerMs(ms: Double(sent)) { sentOnMac = onMac; offset = onMac - Double(sent) }
-        return PointerTrace.Stamps(read: readNs == 0 ? decodedNs : readNs, decoded: decodedNs, sentOnMacMs: sentOnMac, offsetMs: offset,
-                                   sentMs: packet.sentMs.map { Double($0) })
-    }
-
-    /// A pointer packet's age by the phone's clock, using the offset the pings give. Without `ptime`, a stamp, or an offset
-    /// there is nothing to judge by and the packet is as today's: only the Mac's own receive time counts.
-    func markingLate(_ packet: PointerPacket, at ns: UInt64) -> PointerPacket {
-        guard peerPointerTime, let sent = packet.sentMs, let sentOnMac = watch.localMsFromPeerMs(ms: Double(sent)) else { return packet }
-        var p = packet
-        p.stale = Double(ns) / 1e6 - sentOnMac > LinkLimits.pointerMaxAgeMs
-        return p
+    /// What the injector needs to judge a packet's age, with no core call: the read time, and the phone's `ts` on the Mac's clock from
+    /// the offset the last pong left (`clock`), only when the phone said `ptime`. Debug only: the `PointerTrace` stamps.
+    func placed(_ incoming: PointerPacket, decodedNs: UInt64) -> PointerPacket {
+        var packet = incoming
+        packet.readNs = pointerReadNs == 0 ? decodedNs : pointerReadNs
+        if peerPointerTime, let sent = packet.sentMs { packet.sentOnMacMs = clock.macMs(fromPhoneMs: Double(sent)) }
+        if PointerTrace.enabled {
+            packet.trace = PointerTrace.Stamps(read: packet.readNs, decoded: decodedNs, sentOnMacMs: packet.sentOnMacMs,
+                                               offsetMs: packet.sentOnMacMs.map { $0 - Double(packet.sentMs ?? 0) }, sentMs: packet.sentMs.map { Double($0) })
+        }
+        return packet
     }
 
     func tick(atNs ns: UInt64) {

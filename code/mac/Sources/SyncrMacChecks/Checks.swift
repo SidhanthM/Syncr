@@ -176,7 +176,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if let at = CommandLine.arguments.firstIndex(of: "--pairing-shots"), at + 1 < CommandLine.arguments.count { try pairingScreenshots(into: URL(fileURLWithPath: CommandLine.arguments[at + 1])); return }
             if CommandLine.arguments.contains("--pairing") { try pairingWindowChecks(); print("Pairing window checks: OK"); return }
             if CommandLine.arguments.contains("--link") { try linkChecks(); print("Phone link checks: OK"); return }
-            if CommandLine.arguments.contains("--pointer") { try pointerScrollChecks(); try pointerResumeChecks(); try pointerTraceChecks(); print("Pointer scroll checks: OK (phases, remainders, direction, idle end, event fields, wire, resume, trace)"); return }
+            if CommandLine.arguments.contains("--pointer") { try pointerScrollChecks(); try pointerResumeChecks(); try pointerTraceChecks(); try pointerInjectorChecks(); print("Pointer scroll checks: OK (phases, remainders, direction, idle end, event fields, wire, resume, trace, injector off main)"); return }
             if CommandLine.arguments.contains("--editor") { try editorRuleChecks(); return }
             if CommandLine.arguments.contains("--dry-cache") { try dryCachePixelChecks(); print("Dry cache checks: OK"); return }
             if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
@@ -216,6 +216,7 @@ func viewportAndOffscreenMeshPixels() throws {
             try pointerScrollChecks()
             try pointerResumeChecks()
             try pointerTraceChecks()
+            try pointerInjectorChecks()
             try penGlyphChecks()
             try stickyTitleChecks()
             try codeHighlightChecks()

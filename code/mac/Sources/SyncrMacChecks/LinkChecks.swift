@@ -323,29 +323,38 @@ private func latePointerChecks() throws {
     func packet(_ seq: UInt64, dx: Double = 0, sy: Double = 0, buttons: Int = 0, click: Int = 0, ageMs: UInt64, end: Bool = false) -> PointerPacket {
         PointerPacket(seq: seq, dx: dx, dy: 0, sx: 0, sy: sy, buttons: buttons, click: click, scrollEnd: end, sentMs: phoneNow() - ageMs)
     }
+    // The session places each packet for the injector's one rule (T.1.5): read time, and `ts` on the Mac's clock. No core call.
     // The Mac stalls for one second and then reads what was already in the socket.
     let sent = packet(1, dx: 4, ageMs: 0)
     rig.now += 1_000_000_000
     rig.feed(.pointer(sent)); rig.feed(.pointer(packet(2, dx: 4, ageMs: 5)))
-    try check(rig.pointerPackets.count == 2 && rig.pointerPackets[0].stale, "a packet sent before a one second stall is late when the Mac reads it")
+    try check(rig.pointerPackets.count == 2 && rig.pointerPackets[0].late(atNs: rig.now) && !rig.pointerPackets[1].late(atNs: rig.now), "a packet sent before a one second stall is late when the Mac reads it")
+    try check(rig.pointerPackets[0].readNs == rig.now, "the read time travels with the packet")
+    try check(abs((rig.pointerPackets[0].sentOnMacMs ?? 0) - (Double(rig.now) / 1e6 - 1000)) < 6, "ts is placed on the Mac's clock by the pong's offset")
     // Fresh packets are not touched.
     rig.pointerPackets = []
     rig.feed(.pointer(packet(3, dx: 4, ageMs: 50)))
-    try check(rig.pointerPackets.first?.stale == false, "a packet 50 ms old is fresh")
+    try check(rig.pointerPackets.first?.late(atNs: rig.now) == false, "a packet 50 ms old is fresh")
     rig.feed(.pointer(packet(4, dx: 4, ageMs: 199)))
-    try check(rig.pointerPackets.last?.stale == false, "just inside the limit is fresh")
+    try check(rig.pointerPackets.last?.late(atNs: rig.now) == false, "just inside the limit is fresh")
     rig.feed(.pointer(packet(5, dx: 4, ageMs: 260)))
-    try check(rig.pointerPackets.last?.stale == true, "past the limit is late")
-    // Without a stamp, or without the negotiation, nothing changes: today's behaviour.
+    try check(rig.pointerPackets.last?.late(atNs: rig.now) == true, "past the limit is late")
+    // Without a stamp, or without the negotiation, only the Mac's own clock judges.
     rig.feed(.pointer(PointerPacket(seq: 6, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))
-    try check(rig.pointerPackets.last?.stale == false, "an unstamped packet is never judged")
+    try check(rig.pointerPackets.last?.sentOnMacMs == nil && rig.pointerPackets.last?.late(atNs: rig.now) == false, "an unstamped packet is judged by the read alone")
     let noOffset = SessionRig(); try noOffset.welcome(v: 1, ptime: true)
     noOffset.feed(.pointer(PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, sentMs: 1)))
-    try check(noOffset.pointerPackets.last?.stale == false, "before the first pong there is no offset and nothing is judged")
+    try check(noOffset.pointerPackets.last?.sentOnMacMs == nil, "before the first pong there is no offset and ts is not used")
     let old = SessionRig(); try old.welcome(v: 1)
     old.feed(.pointerMode(v: 1, on: true))
     old.feed(.pointer(PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, sentMs: 1)))
-    try check(old.pointerPackets.last?.stale == false, "a stamp from a phone that did not negotiate is ignored")
+    try check(old.pointerPackets.last?.sentOnMacMs == nil, "a stamp from a phone that did not negotiate is ignored")
+    // The Mac's own clock: a packet that waited on this side past the limit is late with or without a stamp.
+    var waited = PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)
+    waited.readNs = 1_000_000_000
+    try check(!waited.late(atNs: 1_000_000_000 + UInt64(LinkLimits.pointerMaxAgeMs * 1e6)), "exactly the limit since the read is not late")
+    try check(waited.late(atNs: 1_000_000_000 + UInt64(LinkLimits.pointerMaxAgeMs * 1e6) + 1_000_000), "past the limit since the read is late")
+    try check(LinkLimits.pointerMaxAgeMs == Double(linkTimings().pointerMaxAgeMs), "the limit is the core's")
 
     // What a late packet may still do.
     let late = { (p: PointerPacket) in PointerPacket(seq: p.seq, dx: p.dx, dy: p.dy, sx: p.sx, sy: p.sy, buttons: p.buttons, click: p.click, scrollEnd: p.scrollEnd, sentMs: p.sentMs, stale: true) }
@@ -402,7 +411,7 @@ private func strokeKeepChecks() throws {
 // MARK: - Session rig (no socket)
 
 /// Drives one `LinkSession` synchronously: a recording `IO`, a host with canned answers, a manual clock.
-private final class SessionRig: LinkSessionHost, @unchecked Sendable {
+final class SessionRig: LinkSessionHost, @unchecked Sendable {
     let dir: URL
     let store: PairedPhoneStore
     var session: LinkSession!
@@ -452,7 +461,6 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
     var pointerModes: [(Int, Bool)] = []
     var pointerPackets: [PointerPacket] = []
     func sessionPointerMode(_ session: LinkSession, version: Int, on: Bool) { pointerModes.append((version, on)) }
-    func sessionPointer(_ session: LinkSession, packet: PointerPacket) { pointerPackets.append(packet) }
     func sessionPadMode(_ session: LinkSession, local: Bool, pics: Bool, aspect: Double, read: Bool) { padModes.append((local, pics, aspect, read)) }
     func sessionScroll(_ session: LinkSession, dx: Double, dy: Double, zoom: Double) { scrolls.append((dx, dy, zoom)) }
     func sessionFrame(_ session: LinkSession, rect: CGRect) { frames.append(rect) }
@@ -468,7 +476,7 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
 
     init(store: PairedPhoneStore? = nil, epoch: UInt32 = 7, dir: URL? = nil, udp: (port: UInt16, key: UInt64)? = nil,
          run: ((@escaping @Sendable () -> Void) -> Void)? = nil, files: ((@escaping @Sendable () -> Void) -> Void)? = nil,
-         diskWrite: (@Sendable (FileHandle, Data) throws -> Void)? = nil) {
+         diskWrite: (@Sendable (FileHandle, Data) throws -> Void)? = nil, pointer: ((LinkSession, PointerPacket) -> Void)? = nil) {
         let d = dir ?? temp()
         self.dir = d
         self.store = store ?? PairedPhoneStore(folder: d.appendingPathComponent("state"))
@@ -482,7 +490,8 @@ private final class SessionRig: LinkSessionHost, @unchecked Sendable {
             liveDatagram: { [unowned self] data, _ in datagrams.append(data) },
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
             expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
-            diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) }))
+            diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) },
+            pointer: pointer ?? { [unowned self] _, packet in pointerPackets.append(packet) }))
         session.host = self
         session.start(atNs: now)
     }
@@ -1712,7 +1721,7 @@ private func padChecks() throws {
     try pointerRig.welcome(v: 1)
     try check(pointerRig.controls.contains(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control.")), "pointer capability is advertised only after welcome")
     pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
-    try check(pointerRig.pointerModes.count == 1 && pointerRig.pointerPackets == [pointerPacket], "authenticated pointer request reaches the consent-gated host")
+    try check(pointerRig.pointerModes.count == 1 && pointerRig.pointerPackets.map({ var p = $0; p.readNs = 0; return p }) == [pointerPacket], "authenticated pointer request reaches the consent-gated host")
     let oldPointerRig = SessionRig(); try oldPointerRig.welcome(v: 0)
     oldPointerRig.feed(.pointerMode(v: 1, on: true)); oldPointerRig.feed(.pointer(pointerPacket))
     try check(oldPointerRig.pointerModes.isEmpty && oldPointerRig.pointerPackets.isEmpty, "v0 does not participate in the pointer extension")

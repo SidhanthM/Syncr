@@ -68,3 +68,24 @@ The existing Wi-Fi link remains version 1 (compatible note sync and pen streams)
 - `pointer`: `v=1`, monotonic `seq`, bounded finite `dx/dy/sx/sy`, `buttons` (0 or left-held=1), `click` (0=none, 1=left, 2=right, 3=double-left/second-contact drag). Relative values are logical screen points, not backing pixels.
 
 Pointer controls use paired TCP with control-message priority, not the preview UDP path. Queued pointer packets are capped and expire after 200 ms; overflow/stall disables control rather than replay old clicks. Buttons are current state, never toggles. Cancel, mode changes, panels, background, resize and disconnect release an active drag. The Mac also ends a held drag after a 1.2-second input timeout; stationary drags send a 150-ms heartbeat. Permission loss refuses further input.
+
+### Where each rule lives
+
+A packet goes from the touch event into one queue (the link's control queue, stamped when `pointerInput` is called), is judged once when the link thread reaches it, and on the Mac goes from the connection's queue straight to the injector: it never waits for the Mac's main thread. The age limit and the queue cap are the core's (`link_timings()`: `pointer_max_age_ms` 200, `pointer_queue_max` 64); no copy is typed in Kotlin or Swift.
+
+| Rule | Side | Where |
+|---|---|---|
+| Not sent unless connected, pointer mode wanted and the Mac said ready | Phone, link thread | `LinkSession.nextPointerSeq` |
+| Waited over 200 ms since `pointerInput`, or over 64 waiting: every waiting packet is dropped, `pointermode` off goes in their place, pointer mode stays off until the app asks again (Retry) | Phone, link thread | `SendScheduler.pointerPacket` |
+| `pointermode` off drops the packets still waiting before it | Phone | `SendScheduler.sendControl` |
+| Motion that waited is merged: same buttons, no click, no scroll end, not motion with scroll, within ±2048; a click, a button change or a scroll end is never merged or moved | Phone, link thread | `SendScheduler.merge` |
+| `ts` is the time `pointerInput` was called (only when the Mac said `ptime`) | Phone | `SendScheduler.queuePointer` |
+| Only after `welcome`, link v1 | Mac, connection queue | `LinkSession.handle` |
+| Only the armed session; `seq` must rise | Mac, connection queue | `PointerInjector.receive` |
+| Late: over 200 ms since the socket read, or since the phone's `ts` when `ptime` and a clock offset exist. A late packet moves, scrolls, presses and clicks nothing; a release and a scroll end still go through; the session carries on | Mac, connection queue | `PointerPacket.late`, `droppingLateMotion` |
+| Accessibility asked every 100 ms, not per packet; once removed, packets are refused and the session ends | Mac, main (lease timer) | `RemotePointer.checkLease`, `PointerInjector.lease` |
+| A held drag with no packet for 1.2 s ends the session; a scroll quiet for 150 ms is ended | Mac, main (lease timer) | `PointerInjector.lease`, `ScrollEmitter.tick` |
+| Buttons and scroll released on disarm, close and lease expiry | Mac | `PointerInjector.disarm`, `releaseAll` |
+| Consent, the Accessibility prompt, one phone at a time, resume after a drop | Mac, main | `RemotePointer.request` |
+
+Gone: the phone's second queue (an inbox task per packet) with its own 64-packet cap and 200 ms check; the Mac's 200 ms rule across the hop to the main thread (which ended the session), and the hop itself. Touch moves are delivered as they arrive (`TrackpadView.UNBUFFERED_TOUCH`), not once per display frame.
