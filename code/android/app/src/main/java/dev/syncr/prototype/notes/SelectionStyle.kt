@@ -62,7 +62,7 @@ object Thickness {
     fun position(factor: Float): Float =
         (Math.log((factor.coerceIn(MIN, MAX) / MIN).toDouble()) / Math.log((MAX / MIN).toDouble())).toFloat()
 
-    private val WIDTHS by lazy { floatArrayOf(inkNumbers.widthSmall, inkNumbers.widthMedium, inkNumbers.widthLarge) }
+    private val WIDTHS = floatArrayOf(inkNumbers.widthSmall, inkNumbers.widthMedium, inkNumbers.widthLarge)
 
     /** The brush size whose width is nearest [size]'s width times [factor] (nearest by ratio). */
     fun sizeFor(size: BrushSize, factor: Float): BrushSize {

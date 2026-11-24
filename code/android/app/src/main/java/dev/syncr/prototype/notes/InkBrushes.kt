@@ -25,8 +25,8 @@ import java.util.concurrent.ConcurrentHashMap
 import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.brush.BrushFamily as InkFamily
 
-/** The core's ink numbers (pressure curve, speed damping, brush widths, eraser reach), read once like `pageRules`. */
-internal val inkNumbers: InkNumbers by lazy { dev.syncr.core.inkNumbers() }
+/** The core's ink numbers (pressure curve, speed damping, brush widths, eraser reach), read once when this file's class loads, so the pen's path reads a plain field. */
+internal val inkNumbers: InkNumbers = dev.syncr.core.inkNumbers()
 
 /** A brush's nominal width in canvas units. Highlighters are five times wider. */
 fun brushWidth(brush: Brush): Float {
@@ -117,7 +117,7 @@ object InkStyles {
      * already give a usable line, typical writing lands mid-range, and the last stretch of force adds
      * width slowly, like a flexing nib.
      */
-    val PRESSURE_CURVE: FloatArray by lazy { inkNumbers.pressureCurve.toFloatArray() }
+    val PRESSURE_CURVE: FloatArray = inkNumbers.pressureCurve.toFloatArray()
 
     /** The same curve Ink evaluates, for tests and nominal widths. */
     fun pressureCurve(p: Float): Float {
