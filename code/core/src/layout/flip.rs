@@ -248,7 +248,8 @@ pub struct NotePageExtent {
 
 /// Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
 /// `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
-/// is not centred under 4800 units of paper) but keeps its own width and height in the result.
+/// is not centred under 4800 units of paper) but keeps its own width and height in the result, and a strip is
+/// spaced by those real widths.
 #[uniffi::export]
 pub fn layout_note_pages(pages: Vec<NotePageExtent>, mode: PageMode, flip: bool) -> Vec<PageRect> {
     let single = mode == PageMode::Single;
@@ -260,11 +261,12 @@ pub fn layout_note_pages(pages: Vec<NotePageExtent>, mode: PageMode, flip: bool)
             height: p.height,
         })
         .collect();
-    let rects = layout_pages(extents, mode, DEFAULT_PAGE_GAP);
-    let placed = if flip { layout_strip(rects, FLIP_GAP) } else { rects };
-    placed
+    // Placed by the column, then sized by the paper: the strip's pitch is the widest real page, so the next row
+    // never lands on the old page's 4800 units.
+    let sized: Vec<PageRect> = layout_pages(extents, mode, DEFAULT_PAGE_GAP)
         .into_iter()
         .zip(&pages)
         .map(|(r, p)| PageRect { width: p.width, height: p.height, ..r })
-        .collect()
+        .collect();
+    if flip { layout_strip(sized, FLIP_GAP) } else { sized }
 }

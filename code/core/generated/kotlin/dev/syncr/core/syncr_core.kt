@@ -1546,7 +1546,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_layout_note_pages() and 0xFFFF) != 22647) {
+    if ((lib.uniffi_syncr_core_checksum_func_layout_note_pages() and 0xFFFF) != 27065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_layout_strip() and 0xFFFF) != 1574) {
@@ -21564,7 +21564,8 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
         /**
          * Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
          * `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
-         * is not centred under 4800 units of paper) but keeps its own width and height in the result.
+         * is not centred under 4800 units of paper) but keeps its own width and height in the result, and a strip is
+         * spaced by those real widths.
          */ fun `layoutNotePages`(`pages`: List<NotePageExtent>, `mode`: PageMode, `flip`: kotlin.Boolean): List<PageRect> {
             return FfiConverterSequenceTypePageRect.lift(
     uniffiRustCall() { _status ->

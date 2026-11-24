@@ -17744,7 +17744,8 @@ public func flipDecision(t: PullThresholds, axis: PullAxis, pull: Float, velocit
 /**
  * Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
  * `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
- * is not centred under 4800 units of paper) but keeps its own width and height in the result.
+ * is not centred under 4800 units of paper) but keeps its own width and height in the result, and a strip is
+ * spaced by those real widths.
  */
 public func layoutNotePages(pages: [NotePageExtent], mode: PageMode, flip: Bool) -> [PageRect]  {
     return try!  FfiConverterSequenceTypePageRect.lift(try! rustCall() {
@@ -18164,7 +18165,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_layout_note_pages() != 22647) {
+    if (uniffi_syncr_core_checksum_func_layout_note_pages() != 27065) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_layout_strip() != 1574) {
