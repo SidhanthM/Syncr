@@ -689,6 +689,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_highlight_languages(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_flip_decision(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_note_pages(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_strip(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_page_rules(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_pull_thresholds(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_layout_margins(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_canvas_cards(
@@ -716,6 +726,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_oklch_uses_theme_ink(
     ): Int
     external fun uniffi_syncr_core_checksum_func_resolve_custom_ink(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_plan_add_page(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_plan_rotate_pages(
     ): Int
     external fun uniffi_syncr_core_checksum_func_default_page_gap(
     ): Int
@@ -1319,6 +1333,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_highlight_languages(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_strip(`rects`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_page_rules(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_pull_thresholds(`viewWidth`: Float,`zoomPercent`: Float,`input`: RustBuffer.ByValue,`density`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_margins(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_canvas_cards(`anchors`: RustBuffer.ByValue,`cards`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
@@ -1346,6 +1370,10 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_oklch_uses_theme_ink(`ink`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_func_resolve_custom_ink(`ink`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_plan_add_page(`note`: RustBuffer.ByValue,`slot`: RustBuffer.ByValue,`size`: RustBuffer.ByValue,`operationId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_plan_rotate_pages(`note`: RustBuffer.ByValue,`sheetIds`: RustBuffer.ByValue,`quarters`: Int,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_default_page_gap(uniffi_out_err: UniffiRustCallStatus, 
     ): Float
@@ -1515,6 +1543,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_highlight_languages() and 0xFFFF) != 36342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_layout_note_pages() and 0xFFFF) != 22647) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_layout_strip() and 0xFFFF) != 1574) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_page_rules() and 0xFFFF) != 21469) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_pull_thresholds() and 0xFFFF) != 64109) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_layout_margins() and 0xFFFF) != 51277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1555,6 +1598,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_resolve_custom_ink() and 0xFFFF) != 12835) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_plan_add_page() and 0xFFFF) != 7328) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_plan_rotate_pages() and 0xFFFF) != 48748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_default_page_gap() and 0xFFFF) != 39746) {
@@ -7249,6 +7298,47 @@ public object FfiConverterTypeSyncrLibrary: FfiConverter<SyncrLibrary, Long> {
 
 
 
+/**
+ * The command that adds a page, and the new page's sheet.
+ */
+data class AddPagePlan (
+    var `command`: Command
+    , 
+    var `sheetId`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAddPagePlan: FfiConverterRustBuffer<AddPagePlan> {
+    override fun read(buf: ByteBuffer): AddPagePlan {
+        return AddPagePlan(
+            FfiConverterTypeCommand.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AddPagePlan) = (
+            FfiConverterTypeCommand.allocationSize(value.`command`) +
+            FfiConverterString.allocationSize(value.`sheetId`)
+    )
+
+    override fun write(value: AddPagePlan, buf: ByteBuffer) {
+            FfiConverterTypeCommand.write(value.`command`, buf)
+            FfiConverterString.write(value.`sheetId`, buf)
+    }
+}
+
+
+
 data class Affine (
     var `a`: kotlin.Double
     , 
@@ -9330,6 +9420,57 @@ public object FfiConverterTypeNoteEntry: FfiConverterRustBuffer<NoteEntry> {
 
 
 
+/**
+ * A live page's size and whether it is the old auto-height page.
+ */
+data class NotePageExtent (
+    var `sheetId`: kotlin.String
+    , 
+    var `width`: kotlin.Float
+    , 
+    var `height`: kotlin.Float
+    , 
+    var `autoHeight`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNotePageExtent: FfiConverterRustBuffer<NotePageExtent> {
+    override fun read(buf: ByteBuffer): NotePageExtent {
+        return NotePageExtent(
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NotePageExtent) = (
+            FfiConverterString.allocationSize(value.`sheetId`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`height`) +
+            FfiConverterBoolean.allocationSize(value.`autoHeight`)
+    )
+
+    override fun write(value: NotePageExtent, buf: ByteBuffer) {
+            FfiConverterString.write(value.`sheetId`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`height`, buf)
+            FfiConverterBoolean.write(value.`autoHeight`, buf)
+    }
+}
+
+
+
 data class NoteSnapshot (
     var `noteId`: kotlin.String
     , 
@@ -9932,6 +10073,47 @@ public object FfiConverterTypePadToolMessage: FfiConverterRustBuffer<PadToolMess
 
 
 /**
+ * A page size in note units.
+ */
+data class PageDims (
+    var `width`: kotlin.Float
+    , 
+    var `height`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePageDims: FfiConverterRustBuffer<PageDims> {
+    override fun read(buf: ByteBuffer): PageDims {
+        return PageDims(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PageDims) = (
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`height`)
+    )
+
+    override fun write(value: PageDims, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`height`, buf)
+    }
+}
+
+
+
+/**
  * One live page's size. The caller leaves tombstoned pages out.
  */
 data class PageExtent (
@@ -10033,6 +10215,206 @@ public object FfiConverterTypePageRect: FfiConverterRustBuffer<PageRect> {
             FfiConverterFloat.write(value.`y`, buf)
             FfiConverterFloat.write(value.`width`, buf)
             FfiConverterFloat.write(value.`height`, buf)
+    }
+}
+
+
+
+/**
+ * Every number a person meets in the page views, read once per app like `wire_limits()`.
+ */
+data class PageRules (
+    /**
+     * Between pages of a layout (16 xnotes px).
+     */
+    var `pageGap`: kotlin.Float
+    , 
+    /**
+     * Between rows of a paginated strip.
+     */
+    var `flipGap`: kotlin.Float
+    , 
+    /**
+     * Space the view may show left and right of the pages, and above and below them in scroll mode.
+     */
+    var `sideMargin`: kotlin.Float
+    , 
+    var `verticalMargin`: kotlin.Float
+    , 
+    /**
+     * Note units per xnotes px (1600 / 1240.157); xnotes zoom percentages are relative to it.
+     */
+    var `unitsPerXnotesPx`: kotlin.Float
+    , 
+    /**
+     * Zoom limits and the button step, as a factor of 100%; the fit-width snap is a share.
+     */
+    var `minZoom`: kotlin.Float
+    , 
+    var `maxZoom`: kotlin.Float
+    , 
+    var `zoomStep`: kotlin.Float
+    , 
+    var `fitSnap`: kotlin.Float
+    , 
+    /**
+     * A note written before pages: one column this wide, this tall to start with, the phone showing
+     * `legacy_phone_column` of it.
+     */
+    var `legacyWidth`: kotlin.Float
+    , 
+    var `legacyViewHeight`: kotlin.Float
+    , 
+    var `legacyPhoneColumn`: kotlin.Float
+    , 
+    /**
+     * The size of a page added after the legacy page (A4, portrait).
+     */
+    var `newPageWidth`: kotlin.Float
+    , 
+    var `newPageHeight`: kotlin.Float
+    , 
+    /**
+     * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
+     * (xnotes percent), the share that adds a page past the last row.
+     */
+    var `flipMinDp`: kotlin.Float
+    , 
+    var `flipFraction`: kotlin.Float
+    , 
+    var `flipBoostFrom`: kotlin.Float
+    , 
+    var `flipBoostTo`: kotlin.Float
+    , 
+    var `flipBoost`: kotlin.Float
+    , 
+    var `addFraction`: kotlin.Float
+    , 
+    /**
+     * Vertical pull: the pull is resisted by `resist`, stretches up to `max_stretch` and adds a page
+     * once the stretch reaches `trigger`.
+     */
+    var `resist`: kotlin.Float
+    , 
+    var `maxStretch`: kotlin.Float
+    , 
+    var `trigger`: kotlin.Float
+    , 
+    /**
+     * A flick (dp per second, within `flick_window_ms` of the last movement) needs `flick_share` of the
+     * pull; a reversal of `veto_dp_per_s` cancels the flip.
+     */
+    var `flickDpPerS`: kotlin.Float
+    , 
+    var `flickShare`: kotlin.Float
+    , 
+    var `flickWindowMs`: kotlin.UInt
+    , 
+    var `vetoDpPerS`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
+    override fun read(buf: ByteBuffer): PageRules {
+        return PageRules(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PageRules) = (
+            FfiConverterFloat.allocationSize(value.`pageGap`) +
+            FfiConverterFloat.allocationSize(value.`flipGap`) +
+            FfiConverterFloat.allocationSize(value.`sideMargin`) +
+            FfiConverterFloat.allocationSize(value.`verticalMargin`) +
+            FfiConverterFloat.allocationSize(value.`unitsPerXnotesPx`) +
+            FfiConverterFloat.allocationSize(value.`minZoom`) +
+            FfiConverterFloat.allocationSize(value.`maxZoom`) +
+            FfiConverterFloat.allocationSize(value.`zoomStep`) +
+            FfiConverterFloat.allocationSize(value.`fitSnap`) +
+            FfiConverterFloat.allocationSize(value.`legacyWidth`) +
+            FfiConverterFloat.allocationSize(value.`legacyViewHeight`) +
+            FfiConverterFloat.allocationSize(value.`legacyPhoneColumn`) +
+            FfiConverterFloat.allocationSize(value.`newPageWidth`) +
+            FfiConverterFloat.allocationSize(value.`newPageHeight`) +
+            FfiConverterFloat.allocationSize(value.`flipMinDp`) +
+            FfiConverterFloat.allocationSize(value.`flipFraction`) +
+            FfiConverterFloat.allocationSize(value.`flipBoostFrom`) +
+            FfiConverterFloat.allocationSize(value.`flipBoostTo`) +
+            FfiConverterFloat.allocationSize(value.`flipBoost`) +
+            FfiConverterFloat.allocationSize(value.`addFraction`) +
+            FfiConverterFloat.allocationSize(value.`resist`) +
+            FfiConverterFloat.allocationSize(value.`maxStretch`) +
+            FfiConverterFloat.allocationSize(value.`trigger`) +
+            FfiConverterFloat.allocationSize(value.`flickDpPerS`) +
+            FfiConverterFloat.allocationSize(value.`flickShare`) +
+            FfiConverterUInt.allocationSize(value.`flickWindowMs`) +
+            FfiConverterFloat.allocationSize(value.`vetoDpPerS`)
+    )
+
+    override fun write(value: PageRules, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`pageGap`, buf)
+            FfiConverterFloat.write(value.`flipGap`, buf)
+            FfiConverterFloat.write(value.`sideMargin`, buf)
+            FfiConverterFloat.write(value.`verticalMargin`, buf)
+            FfiConverterFloat.write(value.`unitsPerXnotesPx`, buf)
+            FfiConverterFloat.write(value.`minZoom`, buf)
+            FfiConverterFloat.write(value.`maxZoom`, buf)
+            FfiConverterFloat.write(value.`zoomStep`, buf)
+            FfiConverterFloat.write(value.`fitSnap`, buf)
+            FfiConverterFloat.write(value.`legacyWidth`, buf)
+            FfiConverterFloat.write(value.`legacyViewHeight`, buf)
+            FfiConverterFloat.write(value.`legacyPhoneColumn`, buf)
+            FfiConverterFloat.write(value.`newPageWidth`, buf)
+            FfiConverterFloat.write(value.`newPageHeight`, buf)
+            FfiConverterFloat.write(value.`flipMinDp`, buf)
+            FfiConverterFloat.write(value.`flipFraction`, buf)
+            FfiConverterFloat.write(value.`flipBoostFrom`, buf)
+            FfiConverterFloat.write(value.`flipBoostTo`, buf)
+            FfiConverterFloat.write(value.`flipBoost`, buf)
+            FfiConverterFloat.write(value.`addFraction`, buf)
+            FfiConverterFloat.write(value.`resist`, buf)
+            FfiConverterFloat.write(value.`maxStretch`, buf)
+            FfiConverterFloat.write(value.`trigger`, buf)
+            FfiConverterFloat.write(value.`flickDpPerS`, buf)
+            FfiConverterFloat.write(value.`flickShare`, buf)
+            FfiConverterUInt.write(value.`flickWindowMs`, buf)
+            FfiConverterFloat.write(value.`vetoDpPerS`, buf)
     }
 }
 
@@ -10652,6 +11034,104 @@ public object FfiConverterTypePreviewFrame: FfiConverterRustBuffer<PreviewFrame>
             FfiConverterUInt.write(value.`sequence`, buf)
             FfiConverterULong.write(value.`sentMs`, buf)
             FfiConverterTypePreviewBody.write(value.`body`, buf)
+    }
+}
+
+
+
+/**
+ * The numbers one pull is judged by, in the units the pull is held in (see [`PullInput`]). Taken when
+ * the pull starts and kept for the gesture; the per-event comparison and the haptic stay native.
+ */
+data class PullThresholds (
+    var `input`: PullInput
+    , 
+    /**
+     * Sideways pull that flips a row.
+     */
+    var `flip`: kotlin.Float
+    , 
+    /**
+     * Sideways pull past the last row that adds a page.
+     */
+    var `add`: kotlin.Float
+    , 
+    /**
+     * Sideways pull that flips when the finger left in a flick; 0 when there is no flick.
+     */
+    var `flickFlip`: kotlin.Float
+    , 
+    /**
+     * Speed (px/s) of a flick; 0 when there is none.
+     */
+    var `flickSpeed`: kotlin.Float
+    , 
+    /**
+     * Speed (px/s) of a reversal that cancels the flip; 0 when there is none.
+     */
+    var `vetoSpeed`: kotlin.Float
+    , 
+    var `flickWindowMs`: kotlin.UInt
+    , 
+    /**
+     * Downward pull that adds a page (the stretch's trigger, in the pull's own units).
+     */
+    var `verticalAdd`: kotlin.Float
+    , 
+    /**
+     * The most the view is stretched sideways (resisted), in px.
+     */
+    var `stretchCap`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePullThresholds: FfiConverterRustBuffer<PullThresholds> {
+    override fun read(buf: ByteBuffer): PullThresholds {
+        return PullThresholds(
+            FfiConverterTypePullInput.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PullThresholds) = (
+            FfiConverterTypePullInput.allocationSize(value.`input`) +
+            FfiConverterFloat.allocationSize(value.`flip`) +
+            FfiConverterFloat.allocationSize(value.`add`) +
+            FfiConverterFloat.allocationSize(value.`flickFlip`) +
+            FfiConverterFloat.allocationSize(value.`flickSpeed`) +
+            FfiConverterFloat.allocationSize(value.`vetoSpeed`) +
+            FfiConverterUInt.allocationSize(value.`flickWindowMs`) +
+            FfiConverterFloat.allocationSize(value.`verticalAdd`) +
+            FfiConverterFloat.allocationSize(value.`stretchCap`)
+    )
+
+    override fun write(value: PullThresholds, buf: ByteBuffer) {
+            FfiConverterTypePullInput.write(value.`input`, buf)
+            FfiConverterFloat.write(value.`flip`, buf)
+            FfiConverterFloat.write(value.`add`, buf)
+            FfiConverterFloat.write(value.`flickFlip`, buf)
+            FfiConverterFloat.write(value.`flickSpeed`, buf)
+            FfiConverterFloat.write(value.`vetoSpeed`, buf)
+            FfiConverterUInt.write(value.`flickWindowMs`, buf)
+            FfiConverterFloat.write(value.`verticalAdd`, buf)
+            FfiConverterFloat.write(value.`stretchCap`, buf)
     }
 }
 
@@ -17131,6 +17611,42 @@ public object FfiConverterTypeOperationLookup : FfiConverterRustBuffer<Operation
 
 
 
+enum class PageFlip {
+    
+    STAY,
+    PREVIOUS,
+    NEXT,
+    ADD;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePageFlip: FfiConverterRustBuffer<PageFlip> {
+    override fun read(buf: ByteBuffer) = try {
+        PageFlip.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PageFlip) = 4UL
+
+    override fun write(value: PageFlip, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class PageMode {
     
     /**
@@ -17203,6 +17719,96 @@ public object FfiConverterTypePagePattern: FfiConverterRustBuffer<PagePattern> {
 
     override fun write(value: PagePattern, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Where a new page goes.
+ */
+sealed class PageSlot {
+    
+    object First : PageSlot()
+    
+    
+    object Last : PageSlot()
+    
+    
+    data class After(
+        val `sheetId`: kotlin.String) : PageSlot()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePageSlot : FfiConverterRustBuffer<PageSlot>{
+    override fun read(buf: ByteBuffer): PageSlot {
+        return when(buf.getInt()) {
+            1 -> PageSlot.First
+            2 -> PageSlot.Last
+            3 -> PageSlot.After(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: PageSlot): ULong = when(value) {
+        is PageSlot.First -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PageSlot.Last -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is PageSlot.After -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`sheetId`)
+            )
+        }
+    }
+
+    override fun write(value: PageSlot, buf: ByteBuffer) {
+        when(value) {
+            is PageSlot.First -> {
+                buf.putInt(1)
+                Unit
+            }
+            is PageSlot.Last -> {
+                buf.putInt(2)
+                Unit
+            }
+            is PageSlot.After -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`sheetId`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -17743,6 +18349,85 @@ public object FfiConverterTypePreviewDropReason: FfiConverterRustBuffer<PreviewD
     override fun allocationSize(value: PreviewDropReason) = 4UL
 
     override fun write(value: PreviewDropReason, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class PullAxis {
+    
+    /**
+     * Sideways, in a paginated note: flips a row or adds a page past the last.
+     */
+    HORIZONTAL,
+    /**
+     * Down past the end of a scrolled note: adds a page.
+     */
+    VERTICAL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePullAxis: FfiConverterRustBuffer<PullAxis> {
+    override fun read(buf: ByteBuffer) = try {
+        PullAxis.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PullAxis) = 4UL
+
+    override fun write(value: PullAxis, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What is pulling. The two keep their own feel: a touch pull is held raw and may flick or reverse; a
+ * scroll pull (trackpad) is held already resisted by half, so it needs about twice the travel, and has
+ * no flick or veto.
+ */
+
+enum class PullInput {
+    
+    TOUCH,
+    SCROLL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePullInput: FfiConverterRustBuffer<PullInput> {
+    override fun read(buf: ByteBuffer) = try {
+        PullInput.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PullInput) = 4UL
+
+    override fun write(value: PullInput, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -18663,6 +19348,38 @@ public object FfiConverterOptionalTypeCanvasBackgroundView: FfiConverterRustBuff
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCommand: FfiConverterRustBuffer<Command?> {
+    override fun read(buf: ByteBuffer): Command? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCommand.read(buf)
+    }
+
+    override fun allocationSize(value: Command?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCommand.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Command?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCommand.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCompanionSettingsView: FfiConverterRustBuffer<CompanionSettingsView?> {
     override fun read(buf: ByteBuffer): CompanionSettingsView? {
         if (buf.get().toInt() == 0) {
@@ -18749,6 +19466,38 @@ public object FfiConverterOptionalTypeOklch: FfiConverterRustBuffer<Oklch?> {
         } else {
             buf.put(1)
             FfiConverterTypeOklch.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePageDims: FfiConverterRustBuffer<PageDims?> {
+    override fun read(buf: ByteBuffer): PageDims? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePageDims.read(buf)
+    }
+
+    override fun allocationSize(value: PageDims?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePageDims.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PageDims?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePageDims.write(value, buf)
         }
     }
 }
@@ -19979,6 +20728,34 @@ public object FfiConverterSequenceTypeNoteEntry: FfiConverterRustBuffer<List<Not
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeNotePageExtent: FfiConverterRustBuffer<List<NotePageExtent>> {
+    override fun read(buf: ByteBuffer): List<NotePageExtent> {
+        val len = buf.getInt()
+        return List<NotePageExtent>(len) {
+            FfiConverterTypeNotePageExtent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NotePageExtent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNotePageExtent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NotePageExtent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNotePageExtent.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer<List<NoteSummary>> {
     override fun read(buf: ByteBuffer): List<NoteSummary> {
         val len = buf.getInt()
@@ -20764,6 +21541,89 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
 
         /**
+         * What letting go does. `pull` is how far past the edge (px, positive toward the next row or down);
+         * `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
+         * (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
+         */ fun `flipDecision`(`t`: PullThresholds, `axis`: PullAxis, `pull`: kotlin.Float, `velocity`: kotlin.Float, `ageMs`: kotlin.Long, `last`: kotlin.Boolean): PageFlip {
+            return FfiConverterTypePageFlip.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_flip_decision(
+    
+        
+        FfiConverterTypePullThresholds.lower(`t`),
+        FfiConverterTypePullAxis.lower(`axis`),
+        FfiConverterFloat.lower(`pull`),
+        FfiConverterFloat.lower(`velocity`),
+        FfiConverterLong.lower(`ageMs`),
+        FfiConverterBoolean.lower(`last`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
+         * `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
+         * is not centred under 4800 units of paper) but keeps its own width and height in the result.
+         */ fun `layoutNotePages`(`pages`: List<NotePageExtent>, `mode`: PageMode, `flip`: kotlin.Boolean): List<PageRect> {
+            return FfiConverterSequenceTypePageRect.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_layout_note_pages(
+    
+        
+        FfiConverterSequenceTypeNotePageExtent.lower(`pages`),
+        FfiConverterTypePageMode.lower(`mode`),
+        FfiConverterBoolean.lower(`flip`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Paginated mode: the rows `layout_pages` made, side by side. Every row sits at a fixed pitch of the
+         * widest row plus `gap` and starts at the top, each keeping its own horizontal centring.
+         */ fun `layoutStrip`(`rects`: List<PageRect>, `gap`: kotlin.Float): List<PageRect> {
+            return FfiConverterSequenceTypePageRect.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_layout_strip(
+    
+        
+        FfiConverterSequenceTypePageRect.lower(`rects`),
+        FfiConverterFloat.lower(`gap`),_status)
+}
+    )
+    }
+    
+ fun `pageRules`(): PageRules {
+            return FfiConverterTypePageRules.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_page_rules(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * `view_width` in px, `zoom_percent` the xnotes percent, `density` px per dp (1 where the pull is in
+         * points).
+         */ fun `pullThresholds`(`viewWidth`: kotlin.Float, `zoomPercent`: kotlin.Float, `input`: PullInput, `density`: kotlin.Float): PullThresholds {
+            return FfiConverterTypePullThresholds.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_pull_thresholds(
+    
+        
+        FfiConverterFloat.lower(`viewWidth`),
+        FfiConverterFloat.lower(`zoomPercent`),
+        FfiConverterTypePullInput.lower(`input`),
+        FfiConverterFloat.lower(`density`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Places every item in one pass. Each card goes in the lane whose last card ends higher
          * (ties go left) so it stays closest to its passage, at its passage's top or `spacing` under
          * the lane's last card, whichever is lower. Same input, same output on every platform.
@@ -20965,6 +21825,48 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
         
         FfiConverterTypeOklch.lower(`ink`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
+         * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
+         * `operation_id` and `sheet_id` are the new IDs the caller minted.
+         */
+    @Throws(CoreException::class) fun `planAddPage`(`note`: NoteSnapshot, `slot`: PageSlot, `size`: PageDims?, `operationId`: kotlin.String, `sheetId`: kotlin.String): AddPagePlan {
+            return FfiConverterTypeAddPagePlan.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_plan_add_page(
+    
+        
+        FfiConverterTypeNoteSnapshot.lower(`note`),
+        FfiConverterTypePageSlot.lower(`slot`),
+        FfiConverterOptionalTypePageDims.lower(`size`),
+        FfiConverterString.lower(`operationId`),
+        FfiConverterString.lower(`sheetId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
+         * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
+         * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
+         * rotation are kept. None when the turn is a whole one.
+         */
+    @Throws(CoreException::class) fun `planRotatePages`(`note`: NoteSnapshot, `sheetIds`: List<kotlin.String>, `quarters`: kotlin.Int, `operationId`: kotlin.String): Command? {
+            return FfiConverterOptionalTypeCommand.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_plan_rotate_pages(
+    
+        
+        FfiConverterTypeNoteSnapshot.lower(`note`),
+        FfiConverterSequenceString.lower(`sheetIds`),
+        FfiConverterInt.lower(`quarters`),
+        FfiConverterString.lower(`operationId`),_status)
 }
     )
     }

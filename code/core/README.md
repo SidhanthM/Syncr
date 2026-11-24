@@ -21,6 +21,7 @@ Contracts: `tasks/contracts/offline-api.md`, `canvas-amendment.md`, `mac-api.md`
 | `reducer.rs` | In-memory projection (`State`): applies commands and holds the per-author undo/redo stacks |
 | `pages.rs`, `pages_types.rs` | Notes and canvases v1: the page reducer, page and canvas styles, waypoints, read-time legacy page, `page_sizes`, `match_size` |
 | `layout/pages.rs` | `layout_pages` and `layout_canvas_cards` (vectors in `code/shared/layout/pages-v1.json` and `canvas-cards-v1.json`) |
+| `layout/flip.rs`, `page_plan.rs` | What a person does to pages, decided once: `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_strip` and `layout_note_pages` (the paginated strip, legacy placing), `plan_add_page` and `plan_rotate_pages` (one `Marks` command from a snapshot). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
 | `text.rs` | Text validation, mutations, compact splice inverses and the future anchor-adjustment hook |
 | `validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
 | `canonical.rs` | SYNO v1 canonical operation bytes |

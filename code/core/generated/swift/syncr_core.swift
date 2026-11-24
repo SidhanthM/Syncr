@@ -3799,6 +3799,63 @@ public func FfiConverterTypeSyncrLibrary_lower(_ value: SyncrLibrary) -> UInt64 
 
 
 
+/**
+ * The command that adds a page, and the new page's sheet.
+ */
+public struct AddPagePlan: Equatable, Hashable {
+    public var command: Command
+    public var sheetId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(command: Command, sheetId: String) {
+        self.command = command
+        self.sheetId = sheetId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AddPagePlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAddPagePlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AddPagePlan {
+        return
+            try AddPagePlan(
+                command: FfiConverterTypeCommand.read(from: &buf), 
+                sheetId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AddPagePlan, into buf: inout [UInt8]) {
+        FfiConverterTypeCommand.write(value.command, into: &buf)
+        FfiConverterString.write(value.sheetId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAddPagePlan_lift(_ buf: RustBuffer) throws -> AddPagePlan {
+    return try FfiConverterTypeAddPagePlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAddPagePlan_lower(_ value: AddPagePlan) -> RustBuffer {
+    return FfiConverterTypeAddPagePlan.lower(value)
+}
+
+
 public struct Affine: Equatable, Hashable {
     public var a: Double
     public var b: Double
@@ -6500,6 +6557,71 @@ public func FfiConverterTypeNoteEntry_lower(_ value: NoteEntry) -> RustBuffer {
 }
 
 
+/**
+ * A live page's size and whether it is the old auto-height page.
+ */
+public struct NotePageExtent: Equatable, Hashable {
+    public var sheetId: String
+    public var width: Float
+    public var height: Float
+    public var autoHeight: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sheetId: String, width: Float, height: Float, autoHeight: Bool) {
+        self.sheetId = sheetId
+        self.width = width
+        self.height = height
+        self.autoHeight = autoHeight
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NotePageExtent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNotePageExtent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NotePageExtent {
+        return
+            try NotePageExtent(
+                sheetId: FfiConverterString.read(from: &buf), 
+                width: FfiConverterFloat.read(from: &buf), 
+                height: FfiConverterFloat.read(from: &buf), 
+                autoHeight: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NotePageExtent, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.sheetId, into: &buf)
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.height, into: &buf)
+        FfiConverterBool.write(value.autoHeight, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNotePageExtent_lift(_ buf: RustBuffer) throws -> NotePageExtent {
+    return try FfiConverterTypeNotePageExtent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNotePageExtent_lower(_ value: NotePageExtent) -> RustBuffer {
+    return FfiConverterTypeNotePageExtent.lower(value)
+}
+
+
 public struct NoteSnapshot: Equatable, Hashable {
     public var noteId: String
     public var title: String
@@ -7240,6 +7362,63 @@ public func FfiConverterTypePadToolMessage_lower(_ value: PadToolMessage) -> Rus
 
 
 /**
+ * A page size in note units.
+ */
+public struct PageDims: Equatable, Hashable {
+    public var width: Float
+    public var height: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: Float, height: Float) {
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PageDims: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePageDims: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageDims {
+        return
+            try PageDims(
+                width: FfiConverterFloat.read(from: &buf), 
+                height: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PageDims, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageDims_lift(_ buf: RustBuffer) throws -> PageDims {
+    return try FfiConverterTypePageDims.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageDims_lower(_ value: PageDims) -> RustBuffer {
+    return FfiConverterTypePageDims.lower(value)
+}
+
+
+/**
  * One live page's size. The caller leaves tombstoned pages out.
  */
 public struct PageExtent: Equatable, Hashable {
@@ -7373,6 +7552,231 @@ public func FfiConverterTypePageRect_lift(_ buf: RustBuffer) throws -> PageRect 
 #endif
 public func FfiConverterTypePageRect_lower(_ value: PageRect) -> RustBuffer {
     return FfiConverterTypePageRect.lower(value)
+}
+
+
+/**
+ * Every number a person meets in the page views, read once per app like `wire_limits()`.
+ */
+public struct PageRules: Equatable, Hashable {
+    /**
+     * Between pages of a layout (16 xnotes px).
+     */
+    public var pageGap: Float
+    /**
+     * Between rows of a paginated strip.
+     */
+    public var flipGap: Float
+    /**
+     * Space the view may show left and right of the pages, and above and below them in scroll mode.
+     */
+    public var sideMargin: Float
+    public var verticalMargin: Float
+    /**
+     * Note units per xnotes px (1600 / 1240.157); xnotes zoom percentages are relative to it.
+     */
+    public var unitsPerXnotesPx: Float
+    /**
+     * Zoom limits and the button step, as a factor of 100%; the fit-width snap is a share.
+     */
+    public var minZoom: Float
+    public var maxZoom: Float
+    public var zoomStep: Float
+    public var fitSnap: Float
+    /**
+     * A note written before pages: one column this wide, this tall to start with, the phone showing
+     * `legacy_phone_column` of it.
+     */
+    public var legacyWidth: Float
+    public var legacyViewHeight: Float
+    public var legacyPhoneColumn: Float
+    /**
+     * The size of a page added after the legacy page (A4, portrait).
+     */
+    public var newPageWidth: Float
+    public var newPageHeight: Float
+    /**
+     * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
+     * (xnotes percent), the share that adds a page past the last row.
+     */
+    public var flipMinDp: Float
+    public var flipFraction: Float
+    public var flipBoostFrom: Float
+    public var flipBoostTo: Float
+    public var flipBoost: Float
+    public var addFraction: Float
+    /**
+     * Vertical pull: the pull is resisted by `resist`, stretches up to `max_stretch` and adds a page
+     * once the stretch reaches `trigger`.
+     */
+    public var resist: Float
+    public var maxStretch: Float
+    public var trigger: Float
+    /**
+     * A flick (dp per second, within `flick_window_ms` of the last movement) needs `flick_share` of the
+     * pull; a reversal of `veto_dp_per_s` cancels the flip.
+     */
+    public var flickDpPerS: Float
+    public var flickShare: Float
+    public var flickWindowMs: UInt32
+    public var vetoDpPerS: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Between pages of a layout (16 xnotes px).
+         */pageGap: Float, 
+        /**
+         * Between rows of a paginated strip.
+         */flipGap: Float, 
+        /**
+         * Space the view may show left and right of the pages, and above and below them in scroll mode.
+         */sideMargin: Float, verticalMargin: Float, 
+        /**
+         * Note units per xnotes px (1600 / 1240.157); xnotes zoom percentages are relative to it.
+         */unitsPerXnotesPx: Float, 
+        /**
+         * Zoom limits and the button step, as a factor of 100%; the fit-width snap is a share.
+         */minZoom: Float, maxZoom: Float, zoomStep: Float, fitSnap: Float, 
+        /**
+         * A note written before pages: one column this wide, this tall to start with, the phone showing
+         * `legacy_phone_column` of it.
+         */legacyWidth: Float, legacyViewHeight: Float, legacyPhoneColumn: Float, 
+        /**
+         * The size of a page added after the legacy page (A4, portrait).
+         */newPageWidth: Float, newPageHeight: Float, 
+        /**
+         * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
+         * (xnotes percent), the share that adds a page past the last row.
+         */flipMinDp: Float, flipFraction: Float, flipBoostFrom: Float, flipBoostTo: Float, flipBoost: Float, addFraction: Float, 
+        /**
+         * Vertical pull: the pull is resisted by `resist`, stretches up to `max_stretch` and adds a page
+         * once the stretch reaches `trigger`.
+         */resist: Float, maxStretch: Float, trigger: Float, 
+        /**
+         * A flick (dp per second, within `flick_window_ms` of the last movement) needs `flick_share` of the
+         * pull; a reversal of `veto_dp_per_s` cancels the flip.
+         */flickDpPerS: Float, flickShare: Float, flickWindowMs: UInt32, vetoDpPerS: Float) {
+        self.pageGap = pageGap
+        self.flipGap = flipGap
+        self.sideMargin = sideMargin
+        self.verticalMargin = verticalMargin
+        self.unitsPerXnotesPx = unitsPerXnotesPx
+        self.minZoom = minZoom
+        self.maxZoom = maxZoom
+        self.zoomStep = zoomStep
+        self.fitSnap = fitSnap
+        self.legacyWidth = legacyWidth
+        self.legacyViewHeight = legacyViewHeight
+        self.legacyPhoneColumn = legacyPhoneColumn
+        self.newPageWidth = newPageWidth
+        self.newPageHeight = newPageHeight
+        self.flipMinDp = flipMinDp
+        self.flipFraction = flipFraction
+        self.flipBoostFrom = flipBoostFrom
+        self.flipBoostTo = flipBoostTo
+        self.flipBoost = flipBoost
+        self.addFraction = addFraction
+        self.resist = resist
+        self.maxStretch = maxStretch
+        self.trigger = trigger
+        self.flickDpPerS = flickDpPerS
+        self.flickShare = flickShare
+        self.flickWindowMs = flickWindowMs
+        self.vetoDpPerS = vetoDpPerS
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PageRules: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageRules {
+        return
+            try PageRules(
+                pageGap: FfiConverterFloat.read(from: &buf), 
+                flipGap: FfiConverterFloat.read(from: &buf), 
+                sideMargin: FfiConverterFloat.read(from: &buf), 
+                verticalMargin: FfiConverterFloat.read(from: &buf), 
+                unitsPerXnotesPx: FfiConverterFloat.read(from: &buf), 
+                minZoom: FfiConverterFloat.read(from: &buf), 
+                maxZoom: FfiConverterFloat.read(from: &buf), 
+                zoomStep: FfiConverterFloat.read(from: &buf), 
+                fitSnap: FfiConverterFloat.read(from: &buf), 
+                legacyWidth: FfiConverterFloat.read(from: &buf), 
+                legacyViewHeight: FfiConverterFloat.read(from: &buf), 
+                legacyPhoneColumn: FfiConverterFloat.read(from: &buf), 
+                newPageWidth: FfiConverterFloat.read(from: &buf), 
+                newPageHeight: FfiConverterFloat.read(from: &buf), 
+                flipMinDp: FfiConverterFloat.read(from: &buf), 
+                flipFraction: FfiConverterFloat.read(from: &buf), 
+                flipBoostFrom: FfiConverterFloat.read(from: &buf), 
+                flipBoostTo: FfiConverterFloat.read(from: &buf), 
+                flipBoost: FfiConverterFloat.read(from: &buf), 
+                addFraction: FfiConverterFloat.read(from: &buf), 
+                resist: FfiConverterFloat.read(from: &buf), 
+                maxStretch: FfiConverterFloat.read(from: &buf), 
+                trigger: FfiConverterFloat.read(from: &buf), 
+                flickDpPerS: FfiConverterFloat.read(from: &buf), 
+                flickShare: FfiConverterFloat.read(from: &buf), 
+                flickWindowMs: FfiConverterUInt32.read(from: &buf), 
+                vetoDpPerS: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PageRules, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.pageGap, into: &buf)
+        FfiConverterFloat.write(value.flipGap, into: &buf)
+        FfiConverterFloat.write(value.sideMargin, into: &buf)
+        FfiConverterFloat.write(value.verticalMargin, into: &buf)
+        FfiConverterFloat.write(value.unitsPerXnotesPx, into: &buf)
+        FfiConverterFloat.write(value.minZoom, into: &buf)
+        FfiConverterFloat.write(value.maxZoom, into: &buf)
+        FfiConverterFloat.write(value.zoomStep, into: &buf)
+        FfiConverterFloat.write(value.fitSnap, into: &buf)
+        FfiConverterFloat.write(value.legacyWidth, into: &buf)
+        FfiConverterFloat.write(value.legacyViewHeight, into: &buf)
+        FfiConverterFloat.write(value.legacyPhoneColumn, into: &buf)
+        FfiConverterFloat.write(value.newPageWidth, into: &buf)
+        FfiConverterFloat.write(value.newPageHeight, into: &buf)
+        FfiConverterFloat.write(value.flipMinDp, into: &buf)
+        FfiConverterFloat.write(value.flipFraction, into: &buf)
+        FfiConverterFloat.write(value.flipBoostFrom, into: &buf)
+        FfiConverterFloat.write(value.flipBoostTo, into: &buf)
+        FfiConverterFloat.write(value.flipBoost, into: &buf)
+        FfiConverterFloat.write(value.addFraction, into: &buf)
+        FfiConverterFloat.write(value.resist, into: &buf)
+        FfiConverterFloat.write(value.maxStretch, into: &buf)
+        FfiConverterFloat.write(value.trigger, into: &buf)
+        FfiConverterFloat.write(value.flickDpPerS, into: &buf)
+        FfiConverterFloat.write(value.flickShare, into: &buf)
+        FfiConverterUInt32.write(value.flickWindowMs, into: &buf)
+        FfiConverterFloat.write(value.vetoDpPerS, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageRules_lift(_ buf: RustBuffer) throws -> PageRules {
+    return try FfiConverterTypePageRules.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageRules_lower(_ value: PageRules) -> RustBuffer {
+    return FfiConverterTypePageRules.lower(value)
 }
 
 
@@ -8170,6 +8574,134 @@ public func FfiConverterTypePreviewFrame_lift(_ buf: RustBuffer) throws -> Previ
 #endif
 public func FfiConverterTypePreviewFrame_lower(_ value: PreviewFrame) -> RustBuffer {
     return FfiConverterTypePreviewFrame.lower(value)
+}
+
+
+/**
+ * The numbers one pull is judged by, in the units the pull is held in (see [`PullInput`]). Taken when
+ * the pull starts and kept for the gesture; the per-event comparison and the haptic stay native.
+ */
+public struct PullThresholds: Equatable, Hashable {
+    public var input: PullInput
+    /**
+     * Sideways pull that flips a row.
+     */
+    public var flip: Float
+    /**
+     * Sideways pull past the last row that adds a page.
+     */
+    public var add: Float
+    /**
+     * Sideways pull that flips when the finger left in a flick; 0 when there is no flick.
+     */
+    public var flickFlip: Float
+    /**
+     * Speed (px/s) of a flick; 0 when there is none.
+     */
+    public var flickSpeed: Float
+    /**
+     * Speed (px/s) of a reversal that cancels the flip; 0 when there is none.
+     */
+    public var vetoSpeed: Float
+    public var flickWindowMs: UInt32
+    /**
+     * Downward pull that adds a page (the stretch's trigger, in the pull's own units).
+     */
+    public var verticalAdd: Float
+    /**
+     * The most the view is stretched sideways (resisted), in px.
+     */
+    public var stretchCap: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(input: PullInput, 
+        /**
+         * Sideways pull that flips a row.
+         */flip: Float, 
+        /**
+         * Sideways pull past the last row that adds a page.
+         */add: Float, 
+        /**
+         * Sideways pull that flips when the finger left in a flick; 0 when there is no flick.
+         */flickFlip: Float, 
+        /**
+         * Speed (px/s) of a flick; 0 when there is none.
+         */flickSpeed: Float, 
+        /**
+         * Speed (px/s) of a reversal that cancels the flip; 0 when there is none.
+         */vetoSpeed: Float, flickWindowMs: UInt32, 
+        /**
+         * Downward pull that adds a page (the stretch's trigger, in the pull's own units).
+         */verticalAdd: Float, 
+        /**
+         * The most the view is stretched sideways (resisted), in px.
+         */stretchCap: Float) {
+        self.input = input
+        self.flip = flip
+        self.add = add
+        self.flickFlip = flickFlip
+        self.flickSpeed = flickSpeed
+        self.vetoSpeed = vetoSpeed
+        self.flickWindowMs = flickWindowMs
+        self.verticalAdd = verticalAdd
+        self.stretchCap = stretchCap
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PullThresholds: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePullThresholds: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PullThresholds {
+        return
+            try PullThresholds(
+                input: FfiConverterTypePullInput.read(from: &buf), 
+                flip: FfiConverterFloat.read(from: &buf), 
+                add: FfiConverterFloat.read(from: &buf), 
+                flickFlip: FfiConverterFloat.read(from: &buf), 
+                flickSpeed: FfiConverterFloat.read(from: &buf), 
+                vetoSpeed: FfiConverterFloat.read(from: &buf), 
+                flickWindowMs: FfiConverterUInt32.read(from: &buf), 
+                verticalAdd: FfiConverterFloat.read(from: &buf), 
+                stretchCap: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PullThresholds, into buf: inout [UInt8]) {
+        FfiConverterTypePullInput.write(value.input, into: &buf)
+        FfiConverterFloat.write(value.flip, into: &buf)
+        FfiConverterFloat.write(value.add, into: &buf)
+        FfiConverterFloat.write(value.flickFlip, into: &buf)
+        FfiConverterFloat.write(value.flickSpeed, into: &buf)
+        FfiConverterFloat.write(value.vetoSpeed, into: &buf)
+        FfiConverterUInt32.write(value.flickWindowMs, into: &buf)
+        FfiConverterFloat.write(value.verticalAdd, into: &buf)
+        FfiConverterFloat.write(value.stretchCap, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePullThresholds_lift(_ buf: RustBuffer) throws -> PullThresholds {
+    return try FfiConverterTypePullThresholds.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePullThresholds_lower(_ value: PullThresholds) -> RustBuffer {
+    return FfiConverterTypePullThresholds.lower(value)
 }
 
 
@@ -13689,6 +14221,86 @@ public func FfiConverterTypeOperationLookup_lower(_ value: OperationLookup) -> R
 
 
 
+public enum PageFlip: Equatable, Hashable {
+    
+    case stay
+    case previous
+    case next
+    case add
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PageFlip: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePageFlip: FfiConverterRustBuffer {
+    typealias SwiftType = PageFlip
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageFlip {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .stay
+        
+        case 2: return .previous
+        
+        case 3: return .next
+        
+        case 4: return .add
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PageFlip, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .stay:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .previous:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .next:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .add:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageFlip_lift(_ buf: RustBuffer) throws -> PageFlip {
+    return try FfiConverterTypePageFlip.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageFlip_lower(_ value: PageFlip) -> RustBuffer {
+    return FfiConverterTypePageFlip.lower(value)
+}
+
+
+
+
 public enum PageMode: Equatable, Hashable {
     
     /**
@@ -13846,6 +14458,85 @@ public func FfiConverterTypePagePattern_lift(_ buf: RustBuffer) throws -> PagePa
 #endif
 public func FfiConverterTypePagePattern_lower(_ value: PagePattern) -> RustBuffer {
     return FfiConverterTypePagePattern.lower(value)
+}
+
+
+
+/**
+ * Where a new page goes.
+ */
+
+public enum PageSlot: Equatable, Hashable {
+    
+    case first
+    case last
+    case after(sheetId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PageSlot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePageSlot: FfiConverterRustBuffer {
+    typealias SwiftType = PageSlot
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageSlot {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .first
+        
+        case 2: return .last
+        
+        case 3: return .after(sheetId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PageSlot, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .first:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .last:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .after(sheetId):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(sheetId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageSlot_lift(_ buf: RustBuffer) throws -> PageSlot {
+    return try FfiConverterTypePageSlot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePageSlot_lower(_ value: PageSlot) -> RustBuffer {
+    return FfiConverterTypePageSlot.lower(value)
 }
 
 
@@ -14352,6 +15043,149 @@ public func FfiConverterTypePreviewDropReason_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypePreviewDropReason_lower(_ value: PreviewDropReason) -> RustBuffer {
     return FfiConverterTypePreviewDropReason.lower(value)
+}
+
+
+
+
+public enum PullAxis: Equatable, Hashable {
+    
+    /**
+     * Sideways, in a paginated note: flips a row or adds a page past the last.
+     */
+    case horizontal
+    /**
+     * Down past the end of a scrolled note: adds a page.
+     */
+    case vertical
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PullAxis: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePullAxis: FfiConverterRustBuffer {
+    typealias SwiftType = PullAxis
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PullAxis {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .horizontal
+        
+        case 2: return .vertical
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PullAxis, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .horizontal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .vertical:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePullAxis_lift(_ buf: RustBuffer) throws -> PullAxis {
+    return try FfiConverterTypePullAxis.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePullAxis_lower(_ value: PullAxis) -> RustBuffer {
+    return FfiConverterTypePullAxis.lower(value)
+}
+
+
+
+/**
+ * What is pulling. The two keep their own feel: a touch pull is held raw and may flick or reverse; a
+ * scroll pull (trackpad) is held already resisted by half, so it needs about twice the travel, and has
+ * no flick or veto.
+ */
+
+public enum PullInput: Equatable, Hashable {
+    
+    case touch
+    case scroll
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PullInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePullInput: FfiConverterRustBuffer {
+    typealias SwiftType = PullInput
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PullInput {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .touch
+        
+        case 2: return .scroll
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PullInput, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .touch:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .scroll:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePullInput_lift(_ buf: RustBuffer) throws -> PullInput {
+    return try FfiConverterTypePullInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePullInput_lower(_ value: PullInput) -> RustBuffer {
+    return FfiConverterTypePullInput.lower(value)
 }
 
 
@@ -15064,6 +15898,30 @@ fileprivate struct FfiConverterOptionTypeCanvasBackgroundView: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCommand: FfiConverterRustBuffer {
+    typealias SwiftType = Command?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCommand.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCommand.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCompanionSettingsView: FfiConverterRustBuffer {
     typealias SwiftType = CompanionSettingsView?
 
@@ -15128,6 +15986,30 @@ fileprivate struct FfiConverterOptionTypeOklch: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeOklch.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePageDims: FfiConverterRustBuffer {
+    typealias SwiftType = PageDims?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePageDims.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePageDims.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -16143,6 +17025,31 @@ fileprivate struct FfiConverterSequenceTypeNoteEntry: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNotePageExtent: FfiConverterRustBuffer {
+    typealias SwiftType = [NotePageExtent]
+
+    public static func write(_ value: [NotePageExtent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNotePageExtent.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NotePageExtent] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NotePageExtent]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNotePageExtent.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer {
     typealias SwiftType = [NoteSummary]
 
@@ -16817,6 +17724,74 @@ public func highlightLanguages() -> [String]  {
 })
 }
 /**
+ * What letting go does. `pull` is how far past the edge (px, positive toward the next row or down);
+ * `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
+ * (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
+ */
+public func flipDecision(t: PullThresholds, axis: PullAxis, pull: Float, velocity: Float, ageMs: Int64, last: Bool) -> PageFlip  {
+    return try!  FfiConverterTypePageFlip_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_flip_decision(
+        FfiConverterTypePullThresholds_lower(t),
+        FfiConverterTypePullAxis_lower(axis),
+        FfiConverterFloat.lower(pull),
+        FfiConverterFloat.lower(velocity),
+        FfiConverterInt64.lower(ageMs),
+        FfiConverterBool.lower(last),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
+ * `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
+ * is not centred under 4800 units of paper) but keeps its own width and height in the result.
+ */
+public func layoutNotePages(pages: [NotePageExtent], mode: PageMode, flip: Bool) -> [PageRect]  {
+    return try!  FfiConverterSequenceTypePageRect.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_layout_note_pages(
+        FfiConverterSequenceTypeNotePageExtent.lower(pages),
+        FfiConverterTypePageMode_lower(mode),
+        FfiConverterBool.lower(flip),uniffiCallStatus
+    )
+})
+}
+/**
+ * Paginated mode: the rows `layout_pages` made, side by side. Every row sits at a fixed pitch of the
+ * widest row plus `gap` and starts at the top, each keeping its own horizontal centring.
+ */
+public func layoutStrip(rects: [PageRect], gap: Float) -> [PageRect]  {
+    return try!  FfiConverterSequenceTypePageRect.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_layout_strip(
+        FfiConverterSequenceTypePageRect.lower(rects),
+        FfiConverterFloat.lower(gap),uniffiCallStatus
+    )
+})
+}
+public func pageRules() -> PageRules  {
+    return try!  FfiConverterTypePageRules_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_page_rules(uniffiCallStatus
+    )
+})
+}
+/**
+ * `view_width` in px, `zoom_percent` the xnotes percent, `density` px per dp (1 where the pull is in
+ * points).
+ */
+public func pullThresholds(viewWidth: Float, zoomPercent: Float, input: PullInput, density: Float) -> PullThresholds  {
+    return try!  FfiConverterTypePullThresholds_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_pull_thresholds(
+        FfiConverterFloat.lower(viewWidth),
+        FfiConverterFloat.lower(zoomPercent),
+        FfiConverterTypePullInput_lower(input),
+        FfiConverterFloat.lower(density),uniffiCallStatus
+    )
+})
+}
+/**
  * Places every item in one pass. Each card goes in the lane whose last card ends higher
  * (ties go left) so it stays closest to its passage, at its passage's top or `spacing` under
  * the lane's last card, whichever is lower. Same input, same output on every platform.
@@ -16976,6 +17951,40 @@ public func resolveCustomInk(ink: Oklch) -> ResolvedInk  {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_resolve_custom_ink(
         FfiConverterTypeOklch_lower(ink),uniffiCallStatus
+    )
+})
+}
+/**
+ * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
+ * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
+ * `operation_id` and `sheet_id` are the new IDs the caller minted.
+ */
+public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, operationId: String, sheetId: String)throws  -> AddPagePlan  {
+    return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_plan_add_page(
+        FfiConverterTypeNoteSnapshot_lower(note),
+        FfiConverterTypePageSlot_lower(slot),
+        FfiConverterOptionTypePageDims.lower(size),
+        FfiConverterString.lower(operationId),
+        FfiConverterString.lower(sheetId),uniffiCallStatus
+    )
+})
+}
+/**
+ * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
+ * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
+ * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
+ * rotation are kept. None when the turn is a whole one.
+ */
+public func planRotatePages(note: NoteSnapshot, sheetIds: [String], quarters: Int32, operationId: String)throws  -> Command?  {
+    return try  FfiConverterOptionTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_plan_rotate_pages(
+        FfiConverterTypeNoteSnapshot_lower(note),
+        FfiConverterSequenceString.lower(sheetIds),
+        FfiConverterInt32.lower(quarters),
+        FfiConverterString.lower(operationId),uniffiCallStatus
     )
 })
 }
@@ -17152,6 +18161,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_highlight_languages() != 36342) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_layout_note_pages() != 22647) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_layout_strip() != 1574) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_page_rules() != 21469) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_pull_thresholds() != 64109) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_layout_margins() != 51277) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17192,6 +18216,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_resolve_custom_ink() != 12835) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_plan_add_page() != 7328) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_plan_rotate_pages() != 48748) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_default_page_gap() != 39746) {

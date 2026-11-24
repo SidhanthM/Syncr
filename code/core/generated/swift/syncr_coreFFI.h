@@ -1003,6 +1003,32 @@ RustBuffer uniffi_syncr_core_fn_func_highlight_languages(RustCallStatus *_Nonnul
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
+RustBuffer uniffi_syncr_core_fn_func_flip_decision(RustBuffer t, RustBuffer axis, float pull, float velocity, int64_t age_ms, int8_t last, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
+RustBuffer uniffi_syncr_core_fn_func_layout_note_pages(RustBuffer pages, RustBuffer mode, int8_t flip, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
+RustBuffer uniffi_syncr_core_fn_func_layout_strip(RustBuffer rects, float gap, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
+RustBuffer uniffi_syncr_core_fn_func_page_rules(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PULL_THRESHOLDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PULL_THRESHOLDS
+RustBuffer uniffi_syncr_core_fn_func_pull_thresholds(float view_width, float zoom_percent, RustBuffer input, float density, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
 RustBuffer uniffi_syncr_core_fn_func_layout_margins(RustBuffer input, RustCallStatus *_Nonnull out_status
@@ -1073,6 +1099,16 @@ int8_t uniffi_syncr_core_fn_func_oklch_uses_theme_ink(RustBuffer ink, RustCallSt
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_CUSTOM_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_CUSTOM_INK
 RustBuffer uniffi_syncr_core_fn_func_resolve_custom_ink(RustBuffer ink, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
+RustBuffer uniffi_syncr_core_fn_func_plan_add_page(RustBuffer note, RustBuffer slot, RustBuffer size, RustBuffer operation_id, RustBuffer sheet_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
+RustBuffer uniffi_syncr_core_fn_func_plan_rotate_pages(RustBuffer note, RustBuffer sheet_ids, int32_t quarters, RustBuffer operation_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
@@ -1450,6 +1486,36 @@ uint16_t uniffi_syncr_core_checksum_func_highlight_languages(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
+uint16_t uniffi_syncr_core_checksum_func_flip_decision(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
+uint16_t uniffi_syncr_core_checksum_func_layout_note_pages(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
+uint16_t uniffi_syncr_core_checksum_func_layout_strip(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
+uint16_t uniffi_syncr_core_checksum_func_page_rules(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PULL_THRESHOLDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PULL_THRESHOLDS
+uint16_t uniffi_syncr_core_checksum_func_pull_thresholds(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_MARGINS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_MARGINS
 uint16_t uniffi_syncr_core_checksum_func_layout_margins(void
@@ -1531,6 +1597,18 @@ uint16_t uniffi_syncr_core_checksum_func_oklch_uses_theme_ink(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_CUSTOM_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_CUSTOM_INK
 uint16_t uniffi_syncr_core_checksum_func_resolve_custom_ink(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
+uint16_t uniffi_syncr_core_checksum_func_plan_add_page(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
+uint16_t uniffi_syncr_core_checksum_func_plan_rotate_pages(void
     
 );
 #endif

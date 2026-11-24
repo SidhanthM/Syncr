@@ -39,6 +39,9 @@ mod oklch;
 mod outbox;
 #[cfg(test)]
 mod outbox_tests;
+mod page_plan;
+#[cfg(test)]
+mod page_plan_tests;
 mod pages;
 #[cfg(test)]
 mod pages_tests;
@@ -90,6 +93,7 @@ pub use oklch::{
     resolve_custom_ink,
 };
 pub use outbox::{KeptStroke, OutboxCounts, OutboxReport, PersistReport, StrokeOutbox, StrokeVerdict};
+pub use page_plan::*;
 pub use pages_types::*;
 pub use picture::{filter_picture, picture_display_list};
 pub use picture_types::*;
