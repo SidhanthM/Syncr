@@ -4,8 +4,8 @@ import SyncrCore
 /// The page commands of a Note, each one command (so one undo step). They run on the library's worker with a note handle,
 /// read the note fresh, and throw the core's own message when it refuses (the last page cannot be deleted).
 enum PageActions {
-    /// A4 portrait, short side first, in note units.
-    static let a4 = (width: Float(1600), height: Float(2262.9))
+    /// A4 portrait, short side first, in note units: the core's new-page size.
+    static var a4: (width: Float, height: Float) { (PageNumbers.rules.newPageWidth, PageNumbers.rules.newPageHeight) }
 
     private static func base(_ head: EntityHead) -> Base { NotebookController.base(head) }
     private static func submit(_ note: Note, _ dependencies: [String], _ mutations: [MarkMutation]) throws {
@@ -13,23 +13,13 @@ enum PageActions {
     }
     private static func live(_ snapshot: NoteSnapshot) -> [PageView] { snapshot.pages.filter { !$0.tombstone } }
 
-    /// The size a page added after `page` has: its own, unless it is the old auto-height page (then A4).
-    static func newPageSize(after page: PageView?) -> (width: Float, height: Float) {
-        guard let page, !page.autoHeight else { return a4 }
-        return (page.width, page.height)
-    }
-
-    /// Adds a blank page after `after` (the last page when nil). Returns its sheet ID.
+    /// Adds a blank page after `after` (the last page when nil), sized like it (A4 after the old page) unless `size` says. The core
+    /// composes the command. Returns its sheet ID.
     @discardableResult static func add(_ note: Note, after: String?, size: (width: Float, height: Float)? = nil) throws -> String {
-        let snapshot = try note.snapshot()
-        let pages = live(snapshot)
-        let prev = after.flatMap { id in pages.first { $0.sheetId == id } } ?? pages.last
-        guard let prev else { throw ViewerError.unknownSheet }
-        guard let sheet = snapshot.sheets.first(where: { $0.id == prev.sheetId }) else { throw ViewerError.unknownSheet }
-        let size = size ?? newPageSize(after: prev)
-        let id = newId()
-        try submit(note, [sheet.creationOperationId], [.addPage(sheetId: id, after: prev.sheetId, width: size.width, height: size.height)])
-        return id
+        let plan = try planAddPage(note: try note.snapshot(), slot: after.map { .after(sheetId: $0) } ?? .last,
+                                   size: size.map { PageDims(width: $0.width, height: $0.height) }, operationId: newId(), sheetId: newId())
+        _ = try note.submit(command: plan.command)
+        return plan.sheetId
     }
 
     /// Resizes without moving or scaling the content.
@@ -66,13 +56,6 @@ enum PageActions {
     }
 
     private static func apply(_ t: Affine, _ x: Double, _ y: Double) -> (Double, Double) { (t.a * x + t.c * y + t.tx, t.b * x + t.d * y + t.ty) }
-    /// `outer` after `inner`.
-    static func compose(_ outer: Affine, _ inner: Affine) -> Affine {
-        Affine(a: outer.a * inner.a + outer.c * inner.b, b: outer.b * inner.a + outer.d * inner.b,
-               c: outer.a * inner.c + outer.c * inner.d, d: outer.b * inner.c + outer.d * inner.d,
-               tx: outer.a * inner.tx + outer.c * inner.ty + outer.tx, ty: outer.b * inner.tx + outer.d * inner.ty + outer.ty)
-    }
-
     /// Copies of the pages, with their ink and free text, placed after the last of them. The copies are added in reverse so each
     /// lands right after the last picked page and they keep their order. The core cannot add content to a sheet created in the
     /// same command (a command cannot depend on itself), so this is two commands: the pages, then what is on them.
@@ -111,34 +94,11 @@ enum PageActions {
         if !content.isEmpty { try submit(note, deps, content) }
     }
 
-    /// A quarter turn (`quarters` 1 clockwise, 3 anticlockwise, 2 half): the page's size swaps and the ink turns with it.
-    /// Text boxes keep upright; their corner moves with the page.
+    /// A quarter turn (`quarters` 1 clockwise, 3 anticlockwise, 2 half): the page's size swaps and the ink turns with it. Text boxes
+    /// keep upright and keep their scale; their corner moves with the page. The core composes the command.
     static func rotate(_ note: Note, sheet: String, quarters: Int) throws {
-        let snapshot = try note.snapshot()
-        guard let page = live(snapshot).first(where: { $0.sheetId == sheet }) else { throw ViewerError.unknownSheet }
-        let turns = ((quarters % 4) + 4) % 4
-        guard turns != 0 else { return }
-        let w = Double(page.width), h = Double(page.height)
-        let swap = turns % 2 == 1
-        let turn: Affine = switch turns {
-        case 1: Affine(a: 0, b: 1, c: -1, d: 0, tx: h, ty: 0)
-        case 2: Affine(a: -1, b: 0, c: 0, d: -1, tx: w, ty: h)
-        default: Affine(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: w)
-        }
-        var deps = [page.head.operationId]
-        var mutations: [MarkMutation] = [.resizePage(sheetId: sheet, base: base(page.head), width: swap ? page.height : page.width, height: swap ? page.width : page.height)]
-        for stroke in snapshot.strokes where stroke.sheetId == sheet && !stroke.tombstone {
-            deps.append(stroke.head.operationId)
-            mutations.append(.transformStroke(markId: stroke.id, base: base(stroke.head), transform: compose(turn, stroke.transform)))
-        }
-        for text in snapshot.textBlocks where text.sheetId == sheet && !text.tombstone {
-            deps.append(text.head.operationId)
-            let here = (Double(text.originX) + text.transform.tx, Double(text.originY) + text.transform.ty)
-            let there = apply(turn, here.0, here.1)
-            mutations.append(.transformText(markId: text.id, base: base(text.head),
-                transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: there.0 - Double(text.originX), ty: there.1 - Double(text.originY))))
-        }
-        try submit(note, deps, mutations)
+        guard let command = try planRotatePages(note: try note.snapshot(), sheetIds: [sheet], quarters: Int32(quarters), operationId: newId()) else { return }
+        _ = try note.submit(command: command)
     }
 
     /// The note's page style (ruling, paper) for every page that has no style of its own.

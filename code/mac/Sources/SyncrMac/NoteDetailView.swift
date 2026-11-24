@@ -46,7 +46,14 @@ import SyncrCore
     private var pullY: CGFloat = 0, pullX: CGFloat = 0
     private var pullArmed = false
     private var pullTimer: Timer?
-    static let pullResist: CGFloat = 0.5, pullMax: CGFloat = 320, pullTrigger: CGFloat = 250
+    /// The numbers this pull is judged by, taken from the core when it starts and dropped when the fingers lift.
+    private var pullNumbers: PagePull?
+    private var pullRule: PagePull {
+        if let pullNumbers { return pullNumbers }
+        let made = PagePull(width: canvas.bounds.width, zoomPercent: NoteGeometry.percent(zoom: viewport.zoom, view: canvas.bounds.size))
+        pullNumbers = made
+        return made
+    }
     /// Add a page after the last one (the pull past the end), and the thumbnail sidebar's actions.
     var onAddPageAtEnd: (() -> Void)?
     var onPageAction: ((PageStripAction, [String]) -> Void)?
@@ -1164,7 +1171,7 @@ import SyncrCore
     func debugShot(width: Int) -> CGImage? { padPicture(region: visibleCanvasRect, width: width) }
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
     func resetViewport(opening: Bool = false) {
-        centred = false; slide?.invalidate(); slide = nil; viewport = Viewport(); flipRow = 0; pullY = 0; pullX = 0
+        centred = false; slide?.invalidate(); slide = nil; viewport = Viewport(); flipRow = 0; pullY = 0; pullX = 0; pullNumbers = nil
         pendingFit = opening
         requestRedraw()
     }
@@ -1373,7 +1380,6 @@ import SyncrCore
                                            minLeft: 0, region: flipRegion) else { return (false, false, false) }
         return (viewport.left >= r.left.upperBound - 0.5, viewport.left <= r.left.lowerBound + 0.5, viewport.top >= r.top.upperBound - 0.5)
     }
-    private var isLastRow: Bool { flipRow >= geometry.rows.count - 1 }
 
     /// A gesture that goes on past an edge stretches the view instead (resisting by half) until it is let go. Returns true when
     /// it took the movement. A scroll note adds a page after a long pull at its end; a flipped note flips (or adds a page at
@@ -1386,9 +1392,7 @@ import SyncrCore
             let towards = CGFloat(x)
             if pullX != 0 || (touching && ((towards > 0 && e.right) || (towards < 0 && e.left)) && abs(x) >= abs(y)) {
                 guard touching || pullX != 0 else { return false }
-                let before = pullX
-                pullX = min(max(pullX + towards * Self.pullResist, -canvas.bounds.width * 0.4), canvas.bounds.width * 0.4)
-                if before != 0 && pullX * before < 0 { pullX = 0 }
+                pullX = pullRule.sideways(pullX, by: towards)
                 move(0, 0)
                 return true
             }
@@ -1397,11 +1401,11 @@ import SyncrCore
         guard y != 0 else { return false }
         if pullY > 0 || (touching && y > 0 && e.bottom && abs(y) >= abs(x)) {
             guard touching || pullY > 0 else { return false }
-            pullY = min(max(pullY + CGFloat(y) * Self.pullResist, 0), Self.pullMax)
-            if pullY >= Self.pullTrigger, !pullArmed {
+            pullY = pullRule.down(pullY, by: CGFloat(y))
+            if pullRule.armed(down: pullY), !pullArmed {
                 pullArmed = true
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-            } else if pullY < Self.pullTrigger { pullArmed = false }
+            } else if !pullRule.armed(down: pullY) { pullArmed = false }
             move(0, 0)
             return true
         }
@@ -1413,16 +1417,10 @@ import SyncrCore
         let y = pullY, x = pullX
         guard y != 0 || x != 0 else { return }
         pullArmed = false
-        if y >= Self.pullTrigger { onAddPageAtEnd?() }
-        if x != 0 {
-            let width = canvas.bounds.width
-            let zoomPercent = NoteGeometry.percent(zoom: viewport.zoom, view: canvas.bounds.size)
-            // xnotes' PaginatedFlipPolicy: max(75, 9% of the width), 1.2 times that between 125% and 250% zoom; 22% adds a page.
-            let flipAt = max(75, width * 0.09) * (zoomPercent >= 125 && zoomPercent <= 250 ? 1.2 : 1)
-            if x > 0, isLastRow, x >= width * 0.22 { onAddPageAtEnd?() }
-            else if x > 0, !isLastRow, x >= flipAt { showRow(flipRow + 1) }
-            else if x < 0, flipRow > 0, -x >= flipAt { showRow(flipRow - 1) }
-        }
+        let outcome = pullRule.ending(x: x, y: y, row: flipRow, rows: geometry.rows.count)
+        pullNumbers = nil
+        if outcome.addPage { onAddPageAtEnd?() }
+        if let row = outcome.showRow { showRow(row) }
         springBack()
     }
     private func springBack() {
@@ -1568,7 +1566,7 @@ import SyncrCore
         var zoom = min(range.upperBound, max(range.lowerBound, value))
         if !geometry.isCanvas, !geometry.hasLegacyPage, let page = activePage {
             let fit = NoteGeometry.zoom(visibleWidth: Float(page.rect.width + 2 * NoteGeometry.sideMargin), view: canvas.bounds.size)
-            if abs(zoom / fit - 1) < 0.05 { zoom = fit }
+            if abs(zoom / fit - 1) < PageNumbers.rules.fitSnap { zoom = fit }
         }
         return zoom
     }
