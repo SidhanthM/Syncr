@@ -54,6 +54,9 @@ pub struct LinkTimings {
     pub pointer_max_age_ms: u64,
     /// More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
     pub pointer_queue_max: u32,
+    /// Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
+    /// than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+    pub hitch_gap_us: u64,
 }
 
 #[uniffi::export]
@@ -81,6 +84,7 @@ pub fn link_timings() -> LinkTimings {
         mac_small_transfer_bytes: 64 * 1024,
         pointer_max_age_ms: 200,
         pointer_queue_max: 64,
+        hitch_gap_us: 33_400,
     }
 }
 

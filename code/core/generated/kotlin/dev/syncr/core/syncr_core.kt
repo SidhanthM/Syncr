@@ -785,6 +785,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_wet_drop(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_wet_samples(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_wet_take(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_begin(
@@ -1065,6 +1067,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_inkin_wet_drop(`ptr`: Long,`strokeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_method_inkin_wet_samples(`ptr`: Long,`strokeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkin_wet_take(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_clone_inkout(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1701,6 +1705,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 39969) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 51163) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_take() and 0xFFFF) != 55545) {
@@ -2628,6 +2635,12 @@ public interface InkInInterface {
     fun `wetDrop`(`strokeId`: kotlin.String)
     
     /**
+     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+     */
+    fun `wetSamples`(`strokeId`: kotlin.String): SampleChannels?
+    
+    /**
      * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
      * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
      */
@@ -2916,6 +2929,24 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
 }
     }
     
+    
+
+    
+    /**
+     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+     */override fun `wetSamples`(`strokeId`: kotlin.String): SampleChannels? {
+            return FfiConverterOptionalTypeSampleChannels.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_samples(
+        it,
+        
+        FfiConverterString.lower(`strokeId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -8852,6 +8883,7 @@ public object FfiConverterTypeInkNumbers: FfiConverterRustBuffer<InkNumbers> {
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
+ * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
  */
 data class InkSend (
     var `bytes`: kotlin.ByteArray
@@ -8863,6 +8895,8 @@ data class InkSend (
     var `body`: kotlin.UByte
     , 
     var `queuedPreview`: kotlin.ULong
+    , 
+    var `number`: kotlin.UInt?
     
 ){
     
@@ -8884,6 +8918,7 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterUInt.read(buf),
             FfiConverterUByte.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterOptionalUInt.read(buf),
         )
     }
 
@@ -8892,7 +8927,8 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterUInt.allocationSize(value.`streamLen`) +
             FfiConverterUInt.allocationSize(value.`datagramLen`) +
             FfiConverterUByte.allocationSize(value.`body`) +
-            FfiConverterULong.allocationSize(value.`queuedPreview`)
+            FfiConverterULong.allocationSize(value.`queuedPreview`) +
+            FfiConverterOptionalUInt.allocationSize(value.`number`)
     )
 
     override fun write(value: InkSend, buf: ByteBuffer) {
@@ -8901,6 +8937,7 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterUInt.write(value.`datagramLen`, buf)
             FfiConverterUByte.write(value.`body`, buf)
             FfiConverterULong.write(value.`queuedPreview`, buf)
+            FfiConverterOptionalUInt.write(value.`number`, buf)
     }
 }
 
@@ -9053,6 +9090,12 @@ data class LinkTimings (
      * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
      */
     var `pointerQueueMax`: kotlin.UInt
+    , 
+    /**
+     * Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
+     * than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+     */
+    var `hitchGapUs`: kotlin.ULong
     
 ){
     
@@ -9091,6 +9134,7 @@ public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -9116,7 +9160,8 @@ public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
             FfiConverterULong.allocationSize(value.`macHoldMs`) +
             FfiConverterULong.allocationSize(value.`macSmallTransferBytes`) +
             FfiConverterULong.allocationSize(value.`pointerMaxAgeMs`) +
-            FfiConverterUInt.allocationSize(value.`pointerQueueMax`)
+            FfiConverterUInt.allocationSize(value.`pointerQueueMax`) +
+            FfiConverterULong.allocationSize(value.`hitchGapUs`)
     )
 
     override fun write(value: LinkTimings, buf: ByteBuffer) {
@@ -9142,6 +9187,7 @@ public object FfiConverterTypeLinkTimings: FfiConverterRustBuffer<LinkTimings> {
             FfiConverterULong.write(value.`macSmallTransferBytes`, buf)
             FfiConverterULong.write(value.`pointerMaxAgeMs`, buf)
             FfiConverterUInt.write(value.`pointerQueueMax`, buf)
+            FfiConverterULong.write(value.`hitchGapUs`, buf)
     }
 }
 
@@ -15526,13 +15572,16 @@ sealed class InkEvent {
     
     /**
      * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
-     * monotonic time of the frame (earliest merged frame).
+     * monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
+     * [`crate::InkSend::number`]), None for a frame of another connection; `by_datagram` says the second path brought it first.
      */
     data class SamplesAppended(
         val `strokeId`: kotlin.String, 
         val `firstIndex`: kotlin.UInt, 
         val `count`: kotlin.UInt, 
-        val `sentMs`: kotlin.ULong) : InkEvent()
+        val `sentMs`: kotlin.ULong, 
+        val `frame`: kotlin.UInt?, 
+        val `byDatagram`: kotlin.Boolean) : InkEvent()
         
     {
         
@@ -15636,6 +15685,8 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterUInt.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterULong.read(buf),
+                FfiConverterOptionalUInt.read(buf),
+                FfiConverterBoolean.read(buf),
                 )
             3 -> InkEvent.StrokeEnded(
                 FfiConverterString.read(buf),
@@ -15684,6 +15735,8 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 + FfiConverterUInt.allocationSize(value.`firstIndex`)
                 + FfiConverterUInt.allocationSize(value.`count`)
                 + FfiConverterULong.allocationSize(value.`sentMs`)
+                + FfiConverterOptionalUInt.allocationSize(value.`frame`)
+                + FfiConverterBoolean.allocationSize(value.`byDatagram`)
             )
         }
         is InkEvent.StrokeEnded -> {
@@ -15753,6 +15806,8 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterUInt.write(value.`firstIndex`, buf)
                 FfiConverterUInt.write(value.`count`, buf)
                 FfiConverterULong.write(value.`sentMs`, buf)
+                FfiConverterOptionalUInt.write(value.`frame`, buf)
+                FfiConverterBoolean.write(value.`byDatagram`, buf)
                 Unit
             }
             is InkEvent.StrokeEnded -> {
@@ -19395,6 +19450,38 @@ public object FfiConverterTypeWatchClose: FfiConverterRustBuffer<WatchClose> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
     override fun read(buf: ByteBuffer): kotlin.ULong? {
         if (buf.get().toInt() == 0) {
@@ -19897,6 +19984,38 @@ public object FfiConverterOptionalTypeRgba: FfiConverterRustBuffer<Rgba?> {
         } else {
             buf.put(1)
             FfiConverterTypeRgba.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSampleChannels: FfiConverterRustBuffer<SampleChannels?> {
+    override fun read(buf: ByteBuffer): SampleChannels? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSampleChannels.read(buf)
+    }
+
+    override fun allocationSize(value: SampleChannels?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSampleChannels.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SampleChannels?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSampleChannels.write(value, buf)
         }
     }
 }

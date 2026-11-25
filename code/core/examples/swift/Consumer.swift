@@ -179,7 +179,7 @@ func previewStream() throws {
     }
     try check(events.count == 4, "four events")
     guard case .hoverMoved = events[0], case .strokeStarted = events[1],
-          case .samplesAppended(_, _, let count, _) = events[2], case .strokeEnded = events[3] else {
+          case .samplesAppended(_, _, let count, _, _, _) = events[2], case .strokeEnded = events[3] else {
         throw SmokeFailure(description: "unexpected preview events \(events)")
     }
     try check(count == 2, "both samples arrived")

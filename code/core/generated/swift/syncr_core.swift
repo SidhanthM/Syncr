@@ -722,6 +722,12 @@ public protocol InkInProtocol: AnyObject, Sendable {
     func wetDrop(strokeId: String) 
     
     /**
+     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+     */
+    func wetSamples(strokeId: String)  -> SampleChannels?
+    
+    /**
      * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
      * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
      */
@@ -920,6 +926,20 @@ open func wetDrop(strokeId: String)  {try! rustCall() {
         FfiConverterString.lower(strokeId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+     */
+open func wetSamples(strokeId: String) -> SampleChannels?  {
+    return try!  FfiConverterOptionTypeSampleChannels.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inkin_wet_samples(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(strokeId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -5770,6 +5790,7 @@ public func FfiConverterTypeInkNumbers_lower(_ value: InkNumbers) -> RustBuffer 
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
+ * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
  */
 public struct InkSend: Equatable, Hashable {
     public var bytes: Data
@@ -5777,15 +5798,17 @@ public struct InkSend: Equatable, Hashable {
     public var datagramLen: UInt32
     public var body: UInt8
     public var queuedPreview: UInt64
+    public var number: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(bytes: Data, streamLen: UInt32, datagramLen: UInt32, body: UInt8, queuedPreview: UInt64) {
+    public init(bytes: Data, streamLen: UInt32, datagramLen: UInt32, body: UInt8, queuedPreview: UInt64, number: UInt32?) {
         self.bytes = bytes
         self.streamLen = streamLen
         self.datagramLen = datagramLen
         self.body = body
         self.queuedPreview = queuedPreview
+        self.number = number
     }
 
     
@@ -5808,7 +5831,8 @@ public struct FfiConverterTypeInkSend: FfiConverterRustBuffer {
                 streamLen: FfiConverterUInt32.read(from: &buf), 
                 datagramLen: FfiConverterUInt32.read(from: &buf), 
                 body: FfiConverterUInt8.read(from: &buf), 
-                queuedPreview: FfiConverterUInt64.read(from: &buf)
+                queuedPreview: FfiConverterUInt64.read(from: &buf), 
+                number: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -5818,6 +5842,7 @@ public struct FfiConverterTypeInkSend: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.datagramLen, into: &buf)
         FfiConverterUInt8.write(value.body, into: &buf)
         FfiConverterUInt64.write(value.queuedPreview, into: &buf)
+        FfiConverterOptionUInt32.write(value.number, into: &buf)
     }
 }
 
@@ -5984,6 +6009,11 @@ public struct LinkTimings: Equatable, Hashable {
      * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
      */
     public var pointerQueueMax: UInt32
+    /**
+     * Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
+     * than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+     */
+    public var hitchGapUs: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -6035,7 +6065,11 @@ public struct LinkTimings: Equatable, Hashable {
          */pointerMaxAgeMs: UInt64, 
         /**
          * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
-         */pointerQueueMax: UInt32) {
+         */pointerQueueMax: UInt32, 
+        /**
+         * Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
+         * than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+         */hitchGapUs: UInt64) {
         self.deadIdleMs = deadIdleMs
         self.deadActiveMs = deadActiveMs
         self.pingIdleMs = pingIdleMs
@@ -6058,6 +6092,7 @@ public struct LinkTimings: Equatable, Hashable {
         self.macSmallTransferBytes = macSmallTransferBytes
         self.pointerMaxAgeMs = pointerMaxAgeMs
         self.pointerQueueMax = pointerQueueMax
+        self.hitchGapUs = hitchGapUs
     }
 
     
@@ -6097,7 +6132,8 @@ public struct FfiConverterTypeLinkTimings: FfiConverterRustBuffer {
                 macHoldMs: FfiConverterUInt64.read(from: &buf), 
                 macSmallTransferBytes: FfiConverterUInt64.read(from: &buf), 
                 pointerMaxAgeMs: FfiConverterUInt64.read(from: &buf), 
-                pointerQueueMax: FfiConverterUInt32.read(from: &buf)
+                pointerQueueMax: FfiConverterUInt32.read(from: &buf), 
+                hitchGapUs: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -6124,6 +6160,7 @@ public struct FfiConverterTypeLinkTimings: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.macSmallTransferBytes, into: &buf)
         FfiConverterUInt64.write(value.pointerMaxAgeMs, into: &buf)
         FfiConverterUInt32.write(value.pointerQueueMax, into: &buf)
+        FfiConverterUInt64.write(value.hitchGapUs, into: &buf)
     }
 }
 
@@ -12889,9 +12926,10 @@ public enum InkEvent: Equatable, Hashable {
     )
     /**
      * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
-     * monotonic time of the frame (earliest merged frame).
+     * monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
+     * [`crate::InkSend::number`]), None for a frame of another connection; `by_datagram` says the second path brought it first.
      */
-    case samplesAppended(strokeId: String, firstIndex: UInt32, count: UInt32, sentMs: UInt64
+    case samplesAppended(strokeId: String, firstIndex: UInt32, count: UInt32, sentMs: UInt64, frame: UInt32?, byDatagram: Bool
     )
     case strokeEnded(strokeId: String, totalSamples: UInt32
     )
@@ -12941,7 +12979,7 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         case 1: return .strokeStarted(strokeId: try FfiConverterString.read(from: &buf), noteId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
         )
         
-        case 2: return .samplesAppended(strokeId: try FfiConverterString.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
+        case 2: return .samplesAppended(strokeId: try FfiConverterString.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf), frame: try FfiConverterOptionUInt32.read(from: &buf), byDatagram: try FfiConverterBool.read(from: &buf)
         )
         
         case 3: return .strokeEnded(strokeId: try FfiConverterString.read(from: &buf), totalSamples: try FfiConverterUInt32.read(from: &buf)
@@ -12979,12 +13017,14 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
             FfiConverterTypeCoordinateSpace.write(space, into: &buf)
             
         
-        case let .samplesAppended(strokeId,firstIndex,count,sentMs):
+        case let .samplesAppended(strokeId,firstIndex,count,sentMs,frame,byDatagram):
             writeInt(&buf, Int32(2))
             FfiConverterString.write(strokeId, into: &buf)
             FfiConverterUInt32.write(firstIndex, into: &buf)
             FfiConverterUInt32.write(count, into: &buf)
             FfiConverterUInt64.write(sentMs, into: &buf)
+            FfiConverterOptionUInt32.write(frame, into: &buf)
+            FfiConverterBool.write(byDatagram, into: &buf)
             
         
         case let .strokeEnded(strokeId,totalSamples):
@@ -15995,6 +16035,30 @@ public func FfiConverterTypeWatchClose_lower(_ value: WatchClose) -> RustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
     typealias SwiftType = UInt64?
 
@@ -16371,6 +16435,30 @@ fileprivate struct FfiConverterOptionTypeRgba: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeRgba.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSampleChannels: FfiConverterRustBuffer {
+    typealias SwiftType = SampleChannels?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSampleChannels.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSampleChannels.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -18594,6 +18682,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 39969) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 51163) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 55545) {

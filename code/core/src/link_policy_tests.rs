@@ -56,6 +56,7 @@ fn the_timings_are_the_contracts() {
     assert_eq!((t.phone_hold_ms, t.phone_open_stroke_hold_ms, t.phone_small_transfer_bytes), (400, 3_000, 16_384));
     assert_eq!((t.mac_hold_ms, t.mac_small_transfer_bytes), (2_500, 65_536));
     assert_eq!((t.pointer_max_age_ms, t.pointer_queue_max), (200, 64));
+    assert_eq!(t.hitch_gap_us, 33_400);
 }
 
 #[test]

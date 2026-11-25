@@ -452,6 +452,7 @@ impl Run {
 /// What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
 /// bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
 /// (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
+/// `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct InkSend {
     pub bytes: Vec<u8>,
@@ -459,6 +460,7 @@ pub struct InkSend {
     pub datagram_len: u32,
     pub body: u8,
     pub queued_preview: u64,
+    pub number: Option<u32>,
 }
 
 #[derive(Default)]
@@ -773,8 +775,10 @@ impl InkOut {
             let mut bytes = item.bytes;
             let stream_len = bytes.len();
             let mut datagram_len = 0;
+            let mut numbered = None;
             if s.welcomed {
                 let number = s.next_number;
+                numbered = Some(number);
                 s.next_number = number.wrapping_add(1);
                 if let Some(key) = s.key {
                     let st = &mut *s;
@@ -800,6 +804,7 @@ impl InkOut {
                 datagram_len: datagram_len as u32,
                 body: item.body,
                 queued_preview: s.preview_bytes as u64,
+                number: numbered,
             });
         }
         let bytes = s.durable.pop_front()?;
@@ -810,6 +815,7 @@ impl InkOut {
             datagram_len: 0,
             body: 0,
             queued_preview: 0,
+            number: None,
         })
     }
 

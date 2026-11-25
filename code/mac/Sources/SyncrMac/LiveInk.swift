@@ -572,7 +572,7 @@ final class LiveInk: @unchecked Sendable {
                 ink.wetBegin(strokeId: id, view: space == .viewRelative ? WetView(view) : nil)
                 order.append(id)
                 onPenSeen?(brush)
-            case .samplesAppended(let id, _, _, let sentMs):
+            case .samplesAppended(let id, _, _, let sentMs, _, _):
                 guard wet[id] != nil else { continue }
                 dirty.append(id); visible.append(item.ns)
                 lock.lock(); let offset = clockOffsetMs; lock.unlock()

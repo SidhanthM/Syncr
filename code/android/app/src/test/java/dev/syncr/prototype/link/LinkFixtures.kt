@@ -94,7 +94,7 @@ class FakeOut : PreviewOut {
 
 /** [message] as the core hands live ink out: its length in front, no datagram. */
 fun ink(message: ByteArray, body: UByte, queued: Long) =
-    InkSend(Wire.frame(message), (message.size + 4).toUInt(), 0u, body, queued.toULong())
+    InkSend(Wire.frame(message), (message.size + 4).toUInt(), 0u, body, queued.toULong(), null)
 
 /** The first index of a packed batch. */
 fun batchFirst(batch: ByteArray): Int = java.nio.ByteBuffer.wrap(batch).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(0)

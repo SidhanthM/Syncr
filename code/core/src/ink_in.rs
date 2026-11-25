@@ -46,12 +46,15 @@ pub enum InkEvent {
         space: CoordinateSpace,
     },
     /// `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
-    /// monotonic time of the frame (earliest merged frame).
+    /// monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
+    /// [`crate::InkSend::number`]), None for a frame of another connection; `by_datagram` says the second path brought it first.
     SamplesAppended {
         stroke_id: Id,
         first_index: u32,
         count: u32,
         sent_ms: u64,
+        frame: Option<u32>,
+        by_datagram: bool,
     },
     StrokeEnded {
         stroke_id: Id,
@@ -284,6 +287,8 @@ struct InState {
     epoch: u32,
     /// The connection's datagram key; 0 takes none.
     key: u64,
+    /// The number of the frame being handed to the receiver and whether a datagram brought it; None outside the race.
+    current: Option<(u32, bool)>,
 }
 
 impl InState {
@@ -323,6 +328,8 @@ impl InState {
                         first_index,
                         count: channels.x.len() as u32,
                         sent_ms,
+                        frame: self.current.map(|(n, _)| n),
+                        by_datagram: self.current.is_some_and(|(_, d)| d),
                     }
                 }
                 PreviewEvent::StrokeEnded {
@@ -363,13 +370,21 @@ impl InState {
         }
     }
 
+    /// A frame of the race, numbered `number`, brought first by a datagram or the connection.
+    fn numbered(&mut self, bytes: &[u8], number: u32, datagram: bool, now_ms: u64, out: &mut Vec<InkEvent>) {
+        self.current = Some((number, datagram));
+        self.frame(bytes, now_ms, out);
+        self.current = None;
+    }
+
     /// Hands on the frames held for the gap that just closed.
     fn drain(&mut self, now_ms: u64, out: &mut Vec<InkEvent>) {
         while let Some(f) = self.race.early.remove(&self.race.next) {
-            self.race.next = self.race.next.wrapping_add(1);
+            let number = self.race.next;
+            self.race.next = number.wrapping_add(1);
             self.race.from_datagrams += 1;
             if f.first() == Some(&KIND_PREVIEW) {
-                self.frame(&f, now_ms, out);
+                self.numbered(&f, number, true, now_ms, out);
             }
         }
     }
@@ -397,7 +412,7 @@ impl InState {
                 self.race.next = seq.wrapping_add(1);
                 let next = self.race.next;
                 self.race.early.retain(|&k, _| k >= next);
-                self.frame(bytes, now_ms, &mut out);
+                self.numbered(bytes, seq, false, now_ms, &mut out);
                 self.drain(now_ms, &mut out);
             }
             Some(&KIND_CHUNK) => match self.reassembly.accept(bytes, now_ms) {
@@ -439,7 +454,7 @@ impl InState {
                 self.race.next = seq.wrapping_add(1);
                 self.race.from_datagrams += 1;
                 if f[0] == KIND_PREVIEW {
-                    self.frame(f, now_ms, &mut out);
+                    self.numbered(f, seq, true, now_ms, &mut out);
                 }
                 self.drain(now_ms, &mut out);
             } else if seq - self.race.next <= RACE_WINDOW && self.race.early.len() < RACE_HELD {
@@ -470,6 +485,7 @@ impl InkIn {
                 race: Race::default(),
                 epoch,
                 key: 0,
+                current: None,
             }),
         })
     }
@@ -541,6 +557,21 @@ impl InkIn {
     /// The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
     pub fn wet_drop(&self, stroke_id: Id) {
         lock(&self.state).wet.remove(&stroke_id);
+    }
+
+    /// The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+    /// recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+    pub fn wet_samples(&self, stroke_id: Id) -> Option<SampleChannels> {
+        let s = lock(&self.state);
+        let w = s.wet.get(&stroke_id)?;
+        Some(SampleChannels {
+            x: w.x.clone(),
+            y: w.y.clone(),
+            pressure: w.pressure.clone(),
+            elapsed_ms: w.elapsed.clone(),
+            tilt: None,
+            orientation: None,
+        })
     }
 
     /// No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.

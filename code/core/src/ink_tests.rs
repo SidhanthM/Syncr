@@ -761,6 +761,74 @@ fn a_frame_too_large_for_a_datagram_goes_by_the_connection_only() {
     );
 }
 
+/// hitch-hunt H.2: the phone's frame numbers reach the Mac's samples events, with the path that brought each frame first, so
+/// the two sides' records join by number.
+#[test]
+fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    offer(&q, &begin(&id, 0));
+    assert_eq!(q.pop().unwrap().number, None, "not welcomed: no number");
+    q.welcomed();
+    q.second_path(9);
+    offer(&q, &begin(&id, 1));
+    for k in 0..5u32 {
+        offer(&q, &samples_frame(&id, 2 + k, k * 4, 4));
+    }
+    let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
+    assert_eq!(
+        sends.iter().map(|s| s.number).collect::<Vec<_>>(),
+        (0..6).map(Some).collect::<Vec<_>>()
+    );
+    let stream = |s: &InkSend| message(s);
+    let datagram = |s: &InkSend| s.bytes[s.stream_len as usize..].to_vec();
+    let r = InkIn::new(7);
+    r.reset(7, 9);
+    let mut got = vec![];
+    let mut take = |ev: Vec<InkEvent>| {
+        for e in ev {
+            if let InkEvent::SamplesAppended { frame, by_datagram, first_index, .. } = e {
+                got.push((frame, by_datagram, first_index));
+            }
+        }
+    };
+    take(r.accept_stream(stream(&sends[0]), 0)); // Begin, frame 0
+    take(r.accept_datagram(datagram(&sends[1]), 0)); // frame 1 by datagram first
+    take(r.accept_stream(stream(&sends[1]), 0)); // its stream copy changes nothing
+    take(r.accept_stream(stream(&sends[2]), 0)); // frame 2 by the connection
+    take(r.accept_datagram(datagram(&sends[4]), 0)); // frame 4's datagram (with frame 3): 3 then 4, both by datagram
+    take(r.accept_stream(stream(&sends[3]), 0));
+    take(r.accept_stream(stream(&sends[4]), 0));
+    take(r.accept_stream(stream(&sends[5]), 0)); // frame 5 by the connection
+    assert_eq!(
+        got,
+        vec![(Some(1), true, 0), (Some(2), false, 4), (Some(3), true, 8), (Some(4), true, 12), (Some(5), false, 16)]
+    );
+    // Before it is drawn the samples are kept as they came; the hitch recorder reads them back.
+    let kept = r.wet_samples(id.clone()).unwrap();
+    assert_eq!(kept.x.len(), 20);
+    assert_eq!(kept.elapsed_ms, chans(0, 20, false).elapsed_ms);
+    assert!(r.wet_samples(stroke(99)).is_none());
+}
+
+#[test]
+fn a_frame_of_another_connection_has_no_number() {
+    let r = InkIn::new(7);
+    r.reset(8, 0);
+    let id = S1.to_string();
+    // Epoch 7 frames reach an epoch 8 receiver: the receiver's own rules decide; nothing is numbered.
+    for ev in [
+        r.accept_stream(encode_preview_frame(begin(&id, 0)).unwrap(), 0),
+        r.accept_stream(encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap(), 0),
+    ] {
+        for e in ev {
+            if let InkEvent::SamplesAppended { frame, .. } = e {
+                assert_eq!(frame, None);
+            }
+        }
+    }
+}
+
 /// Frame `n` of a race case: a Hover frame of `epoch` with sequence n + 1 and x = n.
 fn raced(n: u32, epoch: u32) -> Vec<u8> {
     let mut f = hover(n + 1, n as f32);
@@ -1119,7 +1187,9 @@ fn compare_with_old(
                 stroke_id: id.clone(),
                 first_index: at,
                 count: n,
-                sent_ms: 1000 + u64::from(seq)
+                sent_ms: 1000 + u64::from(seq),
+                frame: Some(seq),
+                by_datagram: false,
             }]
         );
         old.append(&part);
