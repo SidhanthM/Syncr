@@ -105,6 +105,10 @@ enum StrokeAnswer: Equatable, Sendable {
         let generation = model.generation
         model.appendLiveStroke(commit, view: frozen ?? viewport()) { [weak self] result in
             guard let self else { return }
+            #if SYNCR_HITCH
+            let hitchStart = monotonicNs()
+            defer { HitchRecorder.shared.endSpan("commit", hitchStart) }
+            #endif
             switch result {
             case .success(let stroke):
                 // One main-thread block: the committed stroke goes in and the preview comes out, so

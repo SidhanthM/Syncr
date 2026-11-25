@@ -508,6 +508,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     fileprivate func clockUpdated(_ clock: ClockSync) {
         latestClock = clock
         live.engine.setClockOffset(clock.offsetMs)
+        #if SYNCR_HITCH
+        if let rtt = clock.latestRttMs { HitchRecorder.shared.ping(rttMs: rtt) }
+        #endif
     }
 
     // MARK: Note sync (link v1: two-way, the Mac is primary)
@@ -802,6 +805,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func sendPicture() {
         guard padOn, padMode?.pics == true, let since = pictureDirtySince,
               let session = registry.sessions.first(where: { $0.peerVersion >= 1 }) else { pictureDirtySince = nil; return }
+        #if SYNCR_HITCH
+        if HitchSwitches.noPadPicture { pictureDirtySince = nil; return }
+        #endif
         let now = Double(monotonicNs()) / 1e6
         if now - lastPictureAt < Self.pictureIntervalMs { schedulePicture(after: Self.pictureIntervalMs - (now - lastPictureAt)); return }
         if now - since < 1500, live.engine.strokeOpen || live.engine.penActive(within: 120_000_000) { schedulePicture(after: 100); return }

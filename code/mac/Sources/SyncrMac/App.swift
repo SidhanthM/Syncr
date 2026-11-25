@@ -17,6 +17,9 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppPreferences.shared.applyAppearance()
+        #if SYNCR_HITCH
+        HitchHunt.start()
+        #endif
         controller = MainWindowController(model: model, workspace: workspace)
         NSApplication.shared.mainMenu = MainMenu.build(target: controller)
         if AppPreferences.shared.values.restoreSession { workspace.restoreSession() }

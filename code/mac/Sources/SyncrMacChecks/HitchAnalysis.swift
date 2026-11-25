@@ -1,0 +1,1 @@
+../SyncrMac/HitchAnalysis.swift

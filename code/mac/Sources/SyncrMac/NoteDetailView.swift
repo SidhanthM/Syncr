@@ -508,6 +508,10 @@ import SyncrCore
     }
     override func layout() { super.layout(); recentre(); positionText(); live?.viewChanged(viewport) }
     private func positionText() {
+        #if SYNCR_HITCH
+        let hitchStart = monotonicNs()
+        defer { HitchRecorder.shared.endSpan("text positioning", hitchStart) }
+        #endif
         let viewport = displayedViewport
         guard textLayer.bounds.width > 0 else { return }
         // Panning is a direct manipulation, not an animated layout change. Keep
@@ -667,6 +671,10 @@ import SyncrCore
     /// A picture of `region` (canvas units) as the note looks now: the ink from the renderer, then the typed text and
     /// the companion's notes from the views over it. Main thread; a few milliseconds. Nil without a GPU or a note.
     func padPicture(region: CGRect, width: Int) -> CGImage? {
+        #if SYNCR_HITCH
+        let hitchStart = monotonicNs()
+        defer { HitchRecorder.shared.endSpan("pad picture", hitchStart) }
+        #endif
         guard let renderer, let device, model.drawing != nil, region.width > 1, region.height > 1, textLayer.bounds.width > 0 else { return nil }
         let w = min(2048, max(64, width)), h = min(2048, max(32, Int((CGFloat(w) * region.height / region.width).rounded())))
         if padTexture?.width != w || padTexture?.height != h {
@@ -1204,6 +1212,17 @@ import SyncrCore
         live.zoomBy = { [weak self] factor in self?.padZoom(factor) }
         live.showPadFrame = { [weak self] rect in self?.padFrame = rect }
         live.padPicture = { [weak self] region, width in self?.padPicture(region: region, width: width) }
+        #if SYNCR_HITCH
+        // H.6: a pad picture rendered as the link renders one, held `ms` longer inside the same labelled work.
+        HitchStall.picture = { [weak self] ms in
+            guard let self else { return }
+            let start = monotonicNs()
+            _ = self.padPicture(region: self.visibleCanvasRect, width: 1024)
+            usleep(UInt32(ms) * 1000)
+            HitchRecorder.shared.endSpan("pad picture", start)
+        }
+        HitchMarks.shared.redraw = { [weak self] in self?.requestRedraw() }
+        #endif
         live.pageBottom = { [weak self] in
             guard let self else { return 0 }
             return CGFloat(max(self.model.drawing?.lowestInk ?? 0, self.documentVisible ? Float(self.documentEditor.textView.frame.maxY) : 0))
@@ -1298,7 +1317,17 @@ import SyncrCore
         if !configured, let layer = canvas.layer as? CAMetalLayer { configure(layer); configured = true }
         let frameViewport = viewport
         var transaction = mode == .arrivalTransaction
-        if mode == .arrivalAdaptive, let layer = canvas.layer as? CAMetalLayer {
+        #if SYNCR_HITCH
+        // Hitch hunt switch: plain arrival, never the window's transaction.
+        let arrivalOnly = HitchSwitches.arrivalOnly
+        if arrivalOnly, let layer = canvas.layer as? CAMetalLayer, layer.presentsWithTransaction {
+            layer.presentsWithTransaction = false; layer.displaySyncEnabled = false; transaction = false
+        }
+        let wet = HitchMarks.shared.overlay(wet, note: model.shownNote, device: device)
+        #else
+        let arrivalOnly = false
+        #endif
+        if mode == .arrivalAdaptive, !arrivalOnly, let layer = canvas.layer as? CAMetalLayer {
             transaction = presentPolicy.transaction(viewport: frameViewport, size: canvas.bounds.size,
                                                     animating: slide != nil || canvas.inLiveResize)
             // Same settings as the fixed modes, chosen for this frame only.
@@ -1321,6 +1350,13 @@ import SyncrCore
         }
         var stage: (@Sendable (String, UInt64) -> Void)?
         if !times.isEmpty, let engine { stage = engine.stageSink(times, cold: cold, sent: sent) }
+        #if SYNCR_HITCH
+        if let sink = HitchRecorder.shared.takeSink() {
+            sink("drawable", monotonicNs())
+            let inner = stage
+            stage = { name, ns in inner?(name, ns); sink(name, ns) }
+        }
+        #endif
         if let bench = panBench {
             let inner = stage
             bench.add { $0.frames += 1 }

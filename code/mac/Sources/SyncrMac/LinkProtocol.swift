@@ -233,6 +233,10 @@ struct LinkFrameDecoder {
         case 0x50: return .preview(Data(buffer[m..<(m + n)]))
         case 0x43: return .strokeCommit(Data(buffer[m..<(m + n)]))
         case 0x4A:
+            #if SYNCR_HITCH
+            // The phone's development build sends its hitch ring at pen-up in a message the core does not know (a release Mac ignores it).
+            if HitchRecorder.shared.phoneRing(Data(buffer[m..<(m + n)])) { return .ignored("hitch_ring") }
+            #endif
             let decoded = try LinkCodec.decode(Data(buffer[m..<(m + n)]))
             skipped &+= decoded.skipped
             if let control = decoded.message { return .control(control) }

@@ -407,7 +407,11 @@ import SyncrCore
             // The link the "Pair a phone" window would show as its QR code, for an emulator that opens it with an intent.
             let made = link.pairingLink(); say("pair-url \(made.link?.url ?? "none (\(made.reason))")")
         case "link": if words.count == 2 { link.setEnabled(words[1] == "on"); say("ack link \(words[1])") }
-        default: say("unknown-command \(line)")
+        default:
+            #if SYNCR_HITCH
+            if HitchControl.handle(words, say: { [weak self] in self?.say($0) }) { return }
+            #endif
+            say("unknown-command \(line)")
         }
     }
 

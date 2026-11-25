@@ -42,6 +42,9 @@ import AppKit
         add("Companion", [command(.askSyncr), command(.drawSelection), command(.askAllReaders), .separator(), command(.undoCompanion), command(.redoCompanion), .separator(), command(.lastCompanionRequest), command(.companionSettings)])
         add("Phone", [command(.pairPhone), command(.phoneLink), command(.followPhone), .separator(), command(.forgetPhone)])
         add("Window", [plain("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")])
+        #if SYNCR_HITCH
+        bar.addItem(HitchHunt.menu())
+        #endif
         return bar
     }
 }

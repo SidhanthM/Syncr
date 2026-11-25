@@ -1,0 +1,288 @@
+#if SYNCR_HITCH
+import Foundation
+
+// Development builds only (hitch-hunt-v1 H.1, H.3): finding the pauses in one stroke's live ink and naming where each began.
+// Pure: every time comes in as a number (ms), nothing here reads a clock, so the checks drive it with made-up timelines.
+
+enum HitchCause: String, CaseIterable, Sendable {
+    case phone, link, macIngest = "mac-ingest", macMain = "mac-main", display
+    var title: String {
+        switch self {
+        case .phone: "Phone"
+        case .link: "Link"
+        case .macIngest: "Mac ingest"
+        case .macMain: "Mac main thread"
+        case .display: "Display"
+        }
+    }
+}
+
+/// One live samples frame of a stroke, with every stage time known for it. Mac times are ms on the Mac's monotonic clock, phone
+/// times ms on the phone's; the two are never compared directly.
+struct HitchFrame: Sendable {
+    var number: UInt32
+    /// The second path brought it first.
+    var datagram: Bool
+    /// Its samples: indices `first ..< first + count` of the stroke.
+    var first: Int
+    var count: Int
+    /// The phone's time in the frame's header: when its link thread queued the batch (whole ms).
+    var queued: Double
+    /// From the phone's ring at pen-up, when it came: the socket write's start and end, and whether a datagram went too.
+    var writeStart: Double?
+    var writeEnd: Double?
+    var phoneDatagram: Bool?
+    var read: Double
+    var ingest: Double
+    var published: Double?
+    var take: Int?
+    /// Frozen pieces of the live stroke when this frame was published.
+    var pieces: Int = 0
+}
+
+/// One drawn frame of the Mac's view: when the main thread took the wet frame, got a drawable, encoded, the GPU finished, and the
+/// frame was presented (`real`: a true presented time, else the handler's time).
+struct HitchTake: Sendable {
+    var id: Int
+    var draw: Double
+    var drawable: Double?
+    var encoded: Double?
+    var gpu: Double?
+    var presented: Double?
+    var real = true
+}
+
+/// A pass of the Mac's main run loop longer than 8 ms, with the labelled work that ran in it.
+struct HitchBusy: Sendable { var start: Double; var end: Double; var labels: [String] }
+/// Labelled main-thread work (a pad picture render, text positioning, a stroke commit, ...).
+struct HitchSpan: Sendable { var label: String; var start: Double; var end: Double }
+struct HitchPing: Sendable { var at: Double; var rtt: Double }
+/// The phone's link thread stopped for this long (phone ms).
+struct HitchPause: Sendable { var at: Double; var length: Double }
+/// The phone's Wi-Fi once a second (phone ms): signal dBm, link speed Mbit/s, frequency MHz.
+struct HitchRadio: Sendable { var at: Double; var rssi: Int; var mbps: Int; var mhz: Int }
+
+struct HitchInput: Sendable {
+    var stroke: String
+    /// Pen time of every sample (ms since the stroke began, on the phone's clock).
+    var elapsed: [Double]
+    var frames: [HitchFrame]
+    var takes: [Int: HitchTake]
+    var busy: [HitchBusy] = []
+    var spans: [HitchSpan] = []
+    var pings: [HitchPing] = []
+    var pauses: [HitchPause] = []
+    var radio: [HitchRadio] = []
+    /// Whether the phone's ring came (its write times are then in `frames`).
+    var phoneRing = false
+    /// H.1's threshold (`link_timings().hitch_gap_us`), ms.
+    var gapMs: Double
+    /// One refresh of the Mac's panel: a gap the pen's own pause explains to within this is no hitch.
+    var frameMs: Double = 1000.0 / 60
+}
+
+/// One stage-to-stage step of a frame's way, and how much later the first frame after the gap took it than the last one before.
+struct HitchHop: Sendable { var name: String; var cause: HitchCause; var detail: String; var growth: Double }
+
+struct Hitch: Sendable {
+    var cause: HitchCause
+    /// The step it began at (`long write`, `pad picture`, ...).
+    var detail: String
+    /// No new ink presented for this long: what the owner saw.
+    var gapMs: Double
+    /// How much later the first frame after the gap took the step that caused it, against the last frame before: the stall itself,
+    /// to within one frame's spacing.
+    var stallMs: Double
+    /// Mac main thread: the longest run-loop pass inside the gap.
+    var heldMs: Double?
+    /// The last present before the gap (Mac ms).
+    var from: Double
+    var to: Double
+    var before: UInt32
+    var after: UInt32
+    /// The samples whose ink waited: drawn red after pen-up.
+    var marks: Range<Int>
+    /// The pen time those samples cover, ms.
+    var marksPenMs: Double
+    var hops: [HitchHop]
+    /// Frames the stream and the datagrams brought first, among those the gap held.
+    var stream: Int
+    var datagrams: Int
+    /// Of those, frames the phone sent no datagram for (too large for one, or no second path).
+    var noDatagram: Int
+    var rttNear: Double?
+    var rttMax: Double?
+    var padPicture: Bool
+    var labels: [String]
+    var penMsSoFar: Double
+    var samplesSoFar: Int
+    var pieces: Int
+    var phonePause: Double?
+    var radio: HitchRadio?
+    var presentedReal: Bool
+}
+
+struct HitchStroke: Sendable {
+    var stroke: String
+    var samples: Int
+    /// Pen time from the first sample to the last, ms.
+    var durationMs: Double
+    var hitches: [Hitch]
+    var phoneRing: Bool
+}
+
+enum HitchAnalysis {
+    /// H.5's gap histogram: 33 to 50, 50 to 100, 100 to 250, over 250 ms.
+    static func histogram(_ gaps: [Double]) -> [Int] {
+        [gaps.filter { $0 <= 50 }.count, gaps.filter { $0 > 50 && $0 <= 100 }.count, gaps.filter { $0 > 100 && $0 <= 250 }.count, gaps.filter { $0 > 250 }.count]
+    }
+
+    /// A frame's stamp at each step, in order. Nil where it is not known (no ring, not drawn).
+    private static func stages(_ f: HitchFrame, _ t: HitchTake?, pen: Double) -> [(String, Double?)] {
+        [("pen", pen), ("phone queued", f.queued), ("phone write start", f.writeStart), ("phone write end", f.writeEnd),
+         ("Mac read", f.read), ("Mac ingest start", f.ingest), ("Mac published", f.published), ("Mac draw start", t?.draw),
+         ("drawable", t?.drawable), ("encoded", t?.encoded), ("presented", t?.presented)]
+    }
+
+    private static func hopCause(_ from: String, _ to: String) -> (HitchCause, String) {
+        switch to {
+        case "phone queued": (.phone, "link thread late")
+        case "phone write start": (.phone, "queued behind other sends")
+        case "phone write end": (.phone, "long write")
+        case "Mac read": (.link, "late on the network")
+        case "Mac ingest start": (.macIngest, "ingest queue wait")
+        case "Mac published": (.macIngest, "core and buffers")
+        case "Mac draw start": (.macMain, "main thread late")
+        case "drawable": (.display, "waiting for a drawable")
+        case "encoded": (.macMain, "render")
+        default: (.display, "presented late")
+        }
+    }
+
+    static func analyse(_ input: HitchInput) -> HitchStroke {
+        let elapsed = input.elapsed
+        let duration = (elapsed.last ?? 0) - (elapsed.first ?? 0)
+        func pen(_ i: Int) -> Double { elapsed.isEmpty ? 0 : elapsed[min(max(0, i), elapsed.count - 1)] }
+
+        // Frames of a take that was never presented show in the next presented one (its wet frame holds everything before it).
+        let ordered = input.takes.values.sorted { $0.draw < $1.draw }
+        var shownIn: [Int: Int] = [:]
+        var waiting: [Int] = []
+        for t in ordered {
+            waiting.append(t.id)
+            if t.presented != nil { for w in waiting { shownIn[w] = t.id }; waiting = [] }
+        }
+        var groups: [Int: [HitchFrame]] = [:]
+        for f in input.frames { if let t = f.take, let shown = shownIn[t] { groups[shown, default: []].append(f) } }
+        let drawn = groups.keys.compactMap { id -> (HitchTake, [HitchFrame])? in
+            guard let t = input.takes[id], t.presented != nil else { return nil }
+            return (t, groups[id]!)
+        }.sorted { ($0.0.presented!, $0.0.draw) < ($1.0.presented!, $1.0.draw) }
+        // Drawables presented at the same refresh are one present on screen: their frames join the earliest-drawn one's.
+        var presents: [(HitchTake, [HitchFrame])] = []
+        for (t, fs) in drawn {
+            if let last = presents.last, t.presented! - last.0.presented! < 1 { presents[presents.count - 1].1 += fs } else { presents.append((t, fs)) }
+        }
+        presents = presents.map { ($0.0, $0.1.sorted { $0.number < $1.number }) }
+
+        var hitches: [Hitch] = []
+        var shownTo = 0
+        var lastBefore: HitchFrame?
+        for (k, (take, frames)) in presents.enumerated() {
+            defer {
+                shownTo = max(shownTo, frames.map { $0.first + $0.count }.max() ?? 0)
+                if let top = frames.max(by: { $0.number < $1.number }), top.number >= (lastBefore?.number ?? 0) { lastBefore = top }
+            }
+            guard k > 0, let n = lastBefore, let m = frames.first else { continue }
+            let prev = presents[k - 1].0
+            let gap = take.presented! - prev.presented!
+            let newTo = frames.map { $0.first + $0.count }.max() ?? 0
+            guard gap > input.gapMs, newTo > shownTo, shownTo > 0 else { continue }
+            // The pen's own pause between the last sample shown and the next: a gap it explains is no hitch.
+            let penGap = pen(shownTo) - pen(shownTo - 1)
+            guard gap - penGap > input.frameMs else { continue }
+
+            let sn = stages(n, input.takes[shownIn[n.take ?? -1] ?? -1] ?? prev, pen: pen(n.first))
+            let mTake = input.takes[shownIn[m.take ?? -1] ?? -1] ?? take
+            let sm = stages(m, mTake, pen: pen(m.first))
+            var hops: [HitchHop] = []
+            var lastName: String?, lastN = 0.0, lastM = 0.0
+            for (i, (name, vm)) in sm.enumerated() {
+                guard let vm, let vn = sn[i].1 else { continue }
+                if let from = lastName {
+                    let (cause, detail) = hopCause(from, name)
+                    hops.append(HitchHop(name: "\(from) -> \(name)", cause: cause, detail: detail, growth: (vm - vn) - (lastM - lastN)))
+                }
+                lastName = name; lastN = vn; lastM = vm
+            }
+            guard var top = hops.max(by: { $0.growth < $1.growth }) else { continue }
+
+            // Main thread or display: the take before this one may have held the main thread back while it was still on the GPU.
+            let busy = input.busy.filter { $0.end > (m.published ?? m.read) && $0.start < take.draw }
+            if top.name.hasSuffix("-> Mac draw start") {
+                let before = ordered.last { $0.draw < take.draw }
+                if busy.isEmpty, let gpu = before?.gpu, gpu > (m.published ?? m.read), gpu > take.draw - 2 {
+                    top.cause = .display; top.detail = "previous frame still on the GPU"
+                }
+            }
+            let window = (prev.presented!, take.presented!)
+            let spans = input.spans.filter { $0.end > window.0 && $0.start < window.1 }
+            let labels = Array(Set(busy.flatMap(\.labels) + spans.map(\.label))).sorted()
+            if top.cause == .macMain {
+                let held = busy.max { ($0.end - $0.start) < ($1.end - $1.start) }
+                top.detail = held?.labels.first ?? spans.max { ($0.end - $0.start) < ($1.end - $1.start) }?.label ?? "other"
+            }
+            let nearPing = input.pings.min { abs($0.at - window.0) < abs($1.at - window.0) }
+            let pings = input.pings.filter { abs($0.at - window.0) < 2000 }
+            let pause = input.pauses.filter { $0.at + $0.length > m.queued - gap && $0.at < m.queued + gap }.map(\.length).max()
+            // A long run-loop pass is the main thread's stall measured directly; a frame's growth only bounds it to its spacing.
+            let held = busy.map { $0.end - $0.start }.max()
+            hitches.append(Hitch(
+                cause: top.cause, detail: top.detail, gapMs: gap, stallMs: top.cause == .macMain ? max(held ?? top.growth, top.growth) : top.growth,
+                heldMs: top.cause == .macMain ? held : nil,
+                from: window.0, to: window.1, before: n.number, after: m.number, marks: shownTo..<newTo, marksPenMs: pen(newTo - 1) - pen(shownTo), hops: hops,
+                stream: frames.filter { !$0.datagram }.count, datagrams: frames.filter(\.datagram).count,
+                noDatagram: frames.filter { $0.phoneDatagram == false }.count,
+                rttNear: nearPing?.rtt, rttMax: pings.map(\.rtt).max(),
+                padPicture: spans.contains { $0.label == "pad picture" } || busy.contains { $0.labels.contains("pad picture") },
+                labels: labels, penMsSoFar: pen(shownTo - 1) - pen(0), samplesSoFar: shownTo, pieces: n.pieces,
+                phonePause: pause, radio: input.radio.min { abs($0.at - m.queued) < abs($1.at - m.queued) },
+                presentedReal: take.real && prev.real))
+        }
+        return HitchStroke(stroke: input.stroke, samples: elapsed.count, durationMs: duration, hitches: hitches, phoneRing: input.phoneRing)
+    }
+
+    /// H.3's record: the cause, the gap, the context, and the stage times of every frame from one second before the gap to one
+    /// second after (Mac stages from the last present before it, phone stages from the frame before it).
+    static func record(_ h: Hitch, _ input: HitchInput, date: Date = Date()) -> [String: Any] {
+        func r(_ v: Double?) -> Any { v.map { ($0 * 100).rounded() / 100 } ?? NSNull() }
+        let base = h.from
+        let phoneBase = input.frames.first { $0.number == h.before }?.queued ?? 0
+        let around = input.frames.filter { $0.read > base - 1000 && $0.read < h.to + 1000 }
+        let frames: [[String: Any]] = around.map { f in
+            let t = f.take.flatMap { input.takes[$0] }
+            var o: [String: Any] = ["n": f.number, "path": f.datagram ? "datagram" : "stream", "samples": [f.first, f.first + f.count],
+                                    "queued": r(f.queued - phoneBase), "read": r(f.read - base), "ingest": r(f.ingest - base),
+                                    "published": r(f.published.map { $0 - base }), "draw": r(t.map { $0.draw - base }),
+                                    "drawable": r(t?.drawable.map { $0 - base }), "encoded": r(t?.encoded.map { $0 - base }),
+                                    "presented": r(t?.presented.map { $0 - base }), "pieces": f.pieces]
+            if let s = f.writeStart, let e = f.writeEnd { o["write_start"] = r(s - phoneBase); o["write_end"] = r(e - phoneBase) }
+            if let d = f.phoneDatagram { o["phone_datagram"] = d }
+            return o
+        }
+        var context: [String: Any] = ["stroke_ms_so_far": r(h.penMsSoFar), "samples_so_far": h.samplesSoFar, "pieces": h.pieces,
+                                      "pad_picture_in_flight": h.padPicture, "main_thread_labels": h.labels,
+                                      "rtt_near_ms": r(h.rttNear), "rtt_max_2s_ms": r(h.rttMax), "phone_ring": input.phoneRing,
+                                      "phone_link_thread_pause_ms": r(h.phonePause), "presented_times_real": h.presentedReal]
+        if let w = h.radio { context["wifi"] = ["rssi_dbm": w.rssi, "link_mbps": w.mbps, "mhz": w.mhz] }
+        return [
+            "at": ISO8601DateFormatter().string(from: date), "stroke": input.stroke, "cause": h.cause.rawValue, "detail": h.detail,
+            "gap_ms": r(h.gapMs), "stall_ms": r(h.stallMs), "held_ms": r(h.heldMs), "frames_before_after": [h.before, h.after],
+            "marked_samples": [h.marks.lowerBound, h.marks.upperBound], "marked_pen_ms": r(h.marksPenMs),
+            "paths": ["stream": h.stream, "datagram": h.datagrams, "phone_sent_no_datagram": h.noDatagram],
+            "hops": h.hops.map { ["hop": $0.name, "growth_ms": r($0.growth)] },
+            "context": context, "frames": frames,
+        ]
+    }
+}
+#endif
