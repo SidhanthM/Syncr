@@ -129,15 +129,18 @@ class Outgoing internal constructor() {
     /** Live ink still queued behind this message (live ink only). */
     var queuedPreview = 0L
         private set
+    /** A live ink frame's number from welcome (the Mac counts it by the same); -1 for none. */
+    var number = -1
+        private set
 
     internal fun message(message: ByteArray): Outgoing {
-        bytes = message; streamLen = message.size; framed = false; datagramLen = 0; body = 0; queuedPreview = 0
+        bytes = message; streamLen = message.size; framed = false; datagramLen = 0; body = 0; queuedPreview = 0; number = -1
         return this
     }
 
     internal fun ink(send: InkSend): Outgoing {
         bytes = send.bytes; streamLen = send.streamLen.toInt(); framed = true; datagramLen = send.datagramLen.toInt()
-        body = send.body.toInt(); queuedPreview = send.queuedPreview.toLong()
+        body = send.body.toInt(); queuedPreview = send.queuedPreview.toLong(); number = send.number?.toInt() ?: -1
         return this
     }
 }

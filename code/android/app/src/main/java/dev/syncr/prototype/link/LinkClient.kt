@@ -542,7 +542,11 @@ class LinkClient(
             sess.start()
             reader.start()
             cfg.ids?.topUp()
+            var parked = false
             while (running && !closing && !s.isClosed) {
+                val tap = LinkTaps.tap
+                tap?.pass(cfg.clock.nowNs(), parked)
+                parked = false
                 drainInbox()
                 gate.tick()
                 sync.tick()
@@ -551,12 +555,17 @@ class LinkClient(
                     cfg.ids?.topUp()
                     LockSupport.parkNanos(50_000_000L)
                     if (PenTrace.enabled) PenTrace.wokeNs = cfg.clock.nowNs()
+                    parked = true
                     continue
                 }
                 val poppedNs = if (PenTrace.enabled && message.body != 0) cfg.clock.nowNs() else 0L
+                val tapStart = if (tap != null && message.body != 0) cfg.clock.nowNs().also { tap.writing(message.body, message.number, it) } else 0L
                 // The core numbers preview frames from welcome, as the Mac does, and puts the datagram after the frame's bytes.
                 if (message.datagramLen > 0) datagrams?.send(message.bytes, message.streamLen, message.datagramLen)
                 writer.write(message)
+                if (tap != null && message.body != 0) {
+                    tap.written(message.body, message.number, tapStart, cfg.clock.nowNs(), message.datagramLen > 0 && datagrams != null)?.forEach { writer.write(it) }
+                }
                 // The typed message the scheduler just encoded: nothing parses its own output.
                 val sent = scheduler.lastControl
                 if (sent is LinkMessage.Pad) {

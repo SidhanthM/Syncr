@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Development builds only (hitch-hunt-v1): installs the link's hitch recorder at start. Release builds have no such provider. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="dev.syncr.prototype.link.HitchTapInstaller"
+            android:authorities="${applicationId}.hitchtap"
+            android:exported="false" />
+    </application>
+</manifest>
