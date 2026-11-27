@@ -25,6 +25,8 @@ struct HitchFrame: Sendable {
     var datagram: Bool
     /// Bluetooth (the third path) brought it first (Bluetooth ink v1).
     var bluetooth: Bool = false
+    /// When a Bluetooth payload with this frame reached the Mac, first or not (ms, Mac clock); nil when none did.
+    var bluetoothRead: Double? = nil
     /// Its samples: indices `first ..< first + count` of the stroke.
     var first: Int
     var count: Int
@@ -137,6 +139,10 @@ struct HitchStroke: Sendable {
     var phoneRing: Bool
     /// Frames of the stroke each path brought first: stream, datagram, Bluetooth (Bluetooth ink v1).
     var paths: [Int] = [0, 0, 0]
+    /// For each frame Bluetooth also brought: how long after the first arrival its Bluetooth copy came, ms (0 when it was first).
+    var bluetoothBehind: [Double] = []
+    /// Frames Bluetooth never brought.
+    var bluetoothMissing = 0
 }
 
 enum HitchAnalysis {
@@ -278,7 +284,8 @@ enum HitchAnalysis {
         let paths = [input.frames.filter { !$0.datagram && !$0.bluetooth }.count, input.frames.filter(\.datagram).count,
                      input.frames.filter(\.bluetooth).count]
         return HitchStroke(stroke: input.stroke, samples: elapsed.count, durationMs: duration, hitches: hitches, phoneRing: input.phoneRing,
-                           paths: paths)
+                           paths: paths, bluetoothBehind: input.frames.compactMap { f in f.bluetoothRead.map { max(0, $0 - f.read) } },
+                           bluetoothMissing: input.frames.filter { $0.bluetoothRead == nil }.count)
     }
 
     /// H.3's record: the cause, the gap, the context, and the stage times of every frame from one second before the gap to one
@@ -298,6 +305,7 @@ enum HitchAnalysis {
             if let s = f.writeStart, let e = f.writeEnd { o["write_start"] = r(s - phoneBase); o["write_end"] = r(e - phoneBase) }
             if let d = f.phoneDatagram { o["phone_datagram"] = d }
             if let b = f.phoneBluetooth { o["phone_bluetooth"] = b == 1 ? "taken" : "not taken"; o["phone_bluetooth_ms"] = r(f.phoneBluetoothMs) }
+            if let b = f.bluetoothRead { o["bt_read"] = r(b - base) }
             return o
         }
         var context: [String: Any] = ["stroke_ms_so_far": r(h.penMsSoFar), "samples_so_far": h.samplesSoFar, "pieces": h.pieces,

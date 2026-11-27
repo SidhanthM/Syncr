@@ -82,6 +82,18 @@ final class HitchRecorder: @unchecked Sendable {
     /// Bluetooth ink v1: Bluetooth payloads that reached the Mac (whether or not their frames were first), for the trial summary.
     private var bluetoothPayloads = 0
     func bluetoothPayload() { lock.lock(); bluetoothPayloads += 1; lock.unlock() }
+    /// When each frame's Bluetooth copy reached the Mac (first or not), by frame number in this connection; the last 8,192.
+    private var bluetoothAt: [UInt32: UInt64] = [:]
+    private var bluetoothOrder: [UInt32] = []
+    func bluetoothArrived(first: UInt32, count: Int, ns: UInt64) {
+        lock.lock(); defer { lock.unlock() }
+        for i in 0..<count {
+            let n = first &+ UInt32(i)
+            guard bluetoothAt[n] == nil else { continue }
+            bluetoothAt[n] = ns; bluetoothOrder.append(n)
+        }
+        if bluetoothOrder.count > 8192 { for n in bluetoothOrder.prefix(bluetoothOrder.count - 8192) { bluetoothAt[n] = nil }; bluetoothOrder.removeFirst(bluetoothOrder.count - 8192) }
+    }
     var bluetoothPayloadCount: Int { lock.lock(); defer { lock.unlock() }; return bluetoothPayloads }
     private var byNumber: [UInt32: (String, Int)] = [:]
     private var unpublished: [(String, Int)] = []
@@ -197,7 +209,7 @@ final class HitchRecorder: @unchecked Sendable {
     }
 
     func connectionReset() {
-        lock.lock(); byNumber = [:]; unpublished = []; ringParts = [:]; lock.unlock()
+        lock.lock(); byNumber = [:]; unpublished = []; ringParts = [:]; bluetoothAt = [:]; bluetoothOrder = []; lock.unlock()
     }
 
     // MARK: Context (main thread, connection queue)
@@ -304,7 +316,8 @@ final class HitchRecorder: @unchecked Sendable {
         lock.lock()
         guard let log = strokes.removeValue(forKey: id) else { lock.unlock(); return }
         let used = Set(log.frames.compactMap(\.take))
-        let input = HitchInput(stroke: id, elapsed: log.elapsed, frames: log.frames, takes: takes.filter { used.contains($0.key) || $0.value.draw >= (log.frames.first?.read ?? 0) },
+        let frames = log.frames.map { f -> HitchFrame in var f = f; f.bluetoothRead = bluetoothAt[f.number].map(ms); return f }
+        let input = HitchInput(stroke: id, elapsed: log.elapsed, frames: frames, takes: takes.filter { used.contains($0.key) || $0.value.draw >= (log.frames.first?.read ?? 0) },
                                busy: busy, spans: spans, pings: pings, pauses: pauses, radio: radio, phoneRing: log.ring, gapMs: Self.gapMs)
         for (n, entry) in byNumber where entry.0 == id { byNumber[n] = nil }
         lock.unlock()

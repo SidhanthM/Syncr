@@ -117,6 +117,9 @@ final class HitchMarks: @unchecked Sendable {
         let rings = strokes.filter(\.phoneRing).count
         let paths = (0..<3).map { i in strokes.reduce(0) { $0 + $1.paths[i] } }
         let held = [hitches.reduce(0) { $0 + $1.stream }, hitches.reduce(0) { $0 + $1.datagrams }, hitches.reduce(0) { $0 + $1.bluetooth }]
+        let behind = strokes.flatMap(\.bluetoothBehind).sorted()
+        func q(_ p: Double) -> String { behind.isEmpty ? "-" : String(format: "%.1f", behind[min(behind.count - 1, Int(Double(behind.count) * p))]) }
+        let missing = strokes.reduce(0) { $0 + $1.bluetoothMissing }
         return """
         ## \(name), \(f.string(from: from)) to \(t.string(from: to))
 
@@ -124,6 +127,7 @@ final class HitchMarks: @unchecked Sendable {
         - Gaps: 33 to 50 ms: \(h[0]) · 50 to 100 ms: \(h[1]) · 100 to 250 ms: \(h[2]) · over 250 ms: \(h[3])
         - By cause: \(byCause)
         - Frames first by path: stream \(paths[0]) · datagram \(paths[1]) · Bluetooth \(paths[2]); of the frames the hitches held: stream \(held[0]) · datagram \(held[1]) · Bluetooth \(held[2]); Bluetooth payloads received: \(bluetoothPayloads)
+        - Bluetooth behind the first path (ms): p50 \(q(0.5)) · p90 \(q(0.9)) · p99 \(q(0.99)) · max \(behind.last.map { String(format: "%.1f", $0) } ?? "-"); frames Bluetooth never brought: \(missing)
         - Switches on: \(switches.isEmpty ? "none" : switches.joined(separator: ", "))
         - Strokes of 10 s or longer: \(long.count), of them with no hitch: \(long.filter { $0.hitches.isEmpty }.count)
         - The bar (decision 15): ten strokes of 10 seconds, zero hitches. \(met ? "Met." : "Not met.")
@@ -246,7 +250,7 @@ final class HitchMarks: @unchecked Sendable {
             HitchRecorder.shared.afterAnalyses {
                 let strokes = HitchRecorder.shared.analysed()
                 let parts = strokes.map { s in
-                    "stroke=\(s.stroke) pen-ms=\(Int(s.durationMs)) samples=\(s.samples) ring=\(s.phoneRing ? "phone" : "none") paths=\(s.paths.map(String.init).joined(separator: "/")) hitches=\(s.hitches.count)"
+                    "stroke=\(s.stroke) pen-ms=\(Int(s.durationMs)) samples=\(s.samples) ring=\(s.phoneRing ? "phone" : "none") paths=\(s.paths.map(String.init).joined(separator: "/")) bt-behind-p50=\(s.bluetoothBehind.isEmpty ? "-" : String(format: "%.1f", s.bluetoothBehind.sorted()[s.bluetoothBehind.count / 2])) bt-missing=\(s.bluetoothMissing) hitches=\(s.hitches.count)"
                         + s.hitches.map { h in
                             String(format: " [cause=%@ detail=%@ gap=%.1f stall=%.1f marks=%d-%d pen-span=%.1f phone-pause=%.1f]", h.cause.rawValue, h.detail.replacingOccurrences(of: " ", with: "_"),
                                    h.gapMs, h.stallMs, h.marks.lowerBound, h.marks.upperBound, h.marksPenMs, h.phonePause ?? 0)
