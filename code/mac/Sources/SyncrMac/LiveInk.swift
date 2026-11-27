@@ -346,14 +346,10 @@ final class LiveInk: @unchecked Sendable {
     func receive(bluetooth payload: Data, at ns: UInt64) {
         #if SYNCR_HITCH
         HitchRecorder.shared.bluetoothPayload()
-        // Each frame's Bluetooth arrival, first or not: the payload's first number (u32 BE after the key) and its frames.
+        // Each frame's Bluetooth arrival, first or not: the payload's first number and how many frames the core reads in it.
         lock.lock(); let key = keyValue; lock.unlock()
-        if payload.count > 12, payload.prefix(8).reduce(UInt64(0), { $0 << 8 | UInt64($1) }) == key {
-            let b = [UInt8](payload)
-            let first = UInt32(b[8]) << 24 | UInt32(b[9]) << 16 | UInt32(b[10]) << 8 | UInt32(b[11])
-            var at = 12, count = 0
-            while at + 2 <= b.count { at += 2 + (Int(b[at]) << 8 | Int(b[at + 1])); if at <= b.count { count += 1 } }
-            HitchRecorder.shared.bluetoothArrived(first: first, count: count, ns: ns)
+        if let read = decodeBluetoothInk(payload: payload), read.key == key {
+            HitchRecorder.shared.bluetoothArrived(first: read.first, count: read.frames.count, ns: ns)
         }
         if HitchSwitches.noBluetooth { return }
         #endif

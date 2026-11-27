@@ -10,9 +10,9 @@ interface InkCarrier {
     val payload: Int
 
     /**
-     * One frame's payload ([length] bytes of [bytes] from [offset]: key, frame number, the frame with its length), copied and queued.
-     * The carrier writes from its own thread, packing consecutive waiting frames into one write. False when it was not taken (not
-     * ready). Never blocks on the radio.
+     * One frame's payload ([length] bytes of [bytes] from [offset]: the core's compact layout, see [INK_PAYLOAD_HEAD]), copied and
+     * queued. The carrier writes from its own thread, packing consecutive waiting frames into one write. False when it was not
+     * taken (not ready). Never blocks on the radio.
      */
     fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean
 
@@ -31,9 +31,10 @@ fun interface InkCarrierFactory {
 const val BLUETOOTH_INK_CHARACTERISTIC = "53796e63-0001-4b8a-9c1e-6c6976652d69"
 
 /**
- * Packs the frames waiting for the radio into one write: the first payload whole (key, number, its frame with its length), then
- * the frame of each payload after it while the numbers run on and the write stays within [limit]. Takes what it packs off
- * [queue]; returns the write and how many frames it holds, or null when nothing waits. Each payload is one frame (the core's).
+ * Packs the frames waiting for the radio into one write: the first payload whole, then each payload after it without its head
+ * (the part past [INK_PAYLOAD_HEAD]: that frame's own bytes), while the numbers run on, the frames share their epoch and IDs, and
+ * the write stays within [limit]. Takes what it packs off [queue]; returns the write and how many frames it holds, or null when
+ * nothing waits. Each payload is one frame (the core's `InkOut.pop`); the Mac's core rebuilds every frame from the write.
  */
 fun packInkPayloads(queue: ArrayDeque<ByteArray>, limit: Int): Pair<ByteArray, Int>? {
     val first = queue.removeFirstOrNull() ?: return null
@@ -43,25 +44,43 @@ fun packInkPayloads(queue: ArrayDeque<ByteArray>, limit: Int): Pair<ByteArray, I
     var n = 1
     while (true) {
         val p = queue.firstOrNull() ?: break
-        if (inkPayloadNumber(p) != number + 1 || out.size() + p.size - INK_PAYLOAD_HEADER > limit) break
-        out.write(p, INK_PAYLOAD_HEADER, p.size - INK_PAYLOAD_HEADER)
+        if (inkPayloadNumber(p) != number + 1 || !sameInk(first, p) || out.size() + p.size - INK_PAYLOAD_HEAD > limit) break
+        out.write(p, INK_PAYLOAD_HEAD, p.size - INK_PAYLOAD_HEAD)
         queue.removeFirst(); number++; n++
     }
     return out.toByteArray() to n
 }
 
-/** Key u64 and first frame number u32 (big-endian) in front of a payload's frames. */
+/** Key u64 and first frame number u32 (big-endian) in front of a payload. */
 const val INK_PAYLOAD_HEADER = 12
+
+/** After the header: the epoch and the note, sheet and stroke IDs. Frames go in one write only when these are the same. */
+const val INK_PAYLOAD_SAME = 52
+
+/**
+ * Everything in front of a payload's own frame: the header, the shared part, and 17 bytes of running values (where the frame
+ * before it left off), which a frame packed after that one does not need. The core's `ink_compact.rs` defines the layout.
+ */
+const val INK_PAYLOAD_HEAD = INK_PAYLOAD_HEADER + INK_PAYLOAD_SAME + 17
 
 /** The first frame number of a payload. */
 fun inkPayloadNumber(p: ByteArray): Int =
     ((p[8].toInt() and 0xff) shl 24) or ((p[9].toInt() and 0xff) shl 16) or ((p[10].toInt() and 0xff) shl 8) or (p[11].toInt() and 0xff)
 
+private fun sameInk(a: ByteArray, b: ByteArray): Boolean {
+    if (a.size < INK_PAYLOAD_HEAD || b.size < INK_PAYLOAD_HEAD) return false
+    for (i in INK_PAYLOAD_HEADER until INK_PAYLOAD_HEADER + INK_PAYLOAD_SAME) if (a[i] != b[i]) return false
+    return true
+}
+
 /**
- * The Bluetooth carrier's queue (Bluetooth ink v1): one-frame payloads waiting for the radio, with the two limits that keep them
+ * The Bluetooth carrier's queue (Bluetooth ink v1): one-frame payloads waiting for the radio, with the limits that keep them
  * fresh. A frame that waited longer than [staleNs] is dropped (a late Bluetooth copy is no use: the other paths have it by then).
- * Writes are paced to [rate] bytes a second, because the phone's stack takes writes faster than the air carries them and holds the
- * excess in a queue of its own, where frames would grow late unseen. Not thread-safe: the carrier holds its lock around it.
+ * Writes are paced to a rate in bytes a second, because the phone's stack takes writes faster than the air carries them and holds
+ * the excess in a queue of its own, where frames would grow late unseen. And a write starts no sooner than a gather time after the
+ * one before it, so the frames of that time share one write and its 81-byte head: the radio sends once a connection interval
+ * anyway, and a write for each frame would spend three quarters of the air on heads. Not thread-safe: the carrier holds its lock
+ * around it.
  */
 class InkSendQueue(
     private val capacity: Int = 64,
@@ -71,6 +90,7 @@ class InkSendQueue(
     private val times = ArrayDeque<Long>()
     private var tokens = 0.0
     private var lastNs = Long.MIN_VALUE
+    private var wroteNs = Long.MIN_VALUE
     /** Frames dropped because the queue was full, or because they went stale waiting. */
     var overflowed = 0L
         private set
@@ -88,14 +108,15 @@ class InkSendQueue(
     sealed interface Next
     /** Write [bytes]: [count] frames packed. */
     class Write(val bytes: ByteArray, val count: Int) : Next
-    /** The budget is short: look again in [ns]. */
+    /** The budget is short, or the last write was less than the gather time ago: look again in [ns]. */
     class Wait(val ns: Long) : Next
     data object Empty : Next
 
-    /** At [nowNs], what to write within [limit] bytes at [rate] bytes a second. */
-    fun next(nowNs: Long, limit: Int, rate: Int): Next {
+    /** At [nowNs], what to write within [limit] bytes at [rate] bytes a second, no sooner than [gatherNs] after the last write. */
+    fun next(nowNs: Long, limit: Int, rate: Int, gatherNs: Long = 0): Next {
         while (times.isNotEmpty() && nowNs - times.first() > staleNs) { frames.removeFirst(); times.removeFirst(); stale++ }
         val head = frames.firstOrNull() ?: return Empty
+        if (wroteNs != Long.MIN_VALUE && nowNs - wroteNs < gatherNs) return Wait(gatherNs - (nowNs - wroteNs))
         val burst = 2.0 * limit
         tokens = if (lastNs == Long.MIN_VALUE) burst else minOf(burst, tokens + (nowNs - lastNs) * rate / 1e9)
         lastNs = nowNs
@@ -104,6 +125,7 @@ class InkSendQueue(
         val (bytes, n) = packInkPayloads(frames, minOf(limit, tokens.toInt()))!!
         repeat(before - frames.size) { times.removeFirst() }
         tokens -= bytes.size
+        wroteNs = nowNs
         return Write(bytes, n)
     }
 }

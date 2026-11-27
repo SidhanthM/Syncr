@@ -673,8 +673,8 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 public protocol InkInProtocol: AnyObject, Sendable {
     
     /**
-     * One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
-     * not read, changes nothing.
+     * One Bluetooth LE payload of the third path: key first, then the compact layout (what its frames share once, then each
+     * frame's own part). One that is not this connection's, or does not read, changes nothing.
      */
     func acceptBluetooth(payload: Data, nowMs: UInt64)  -> [InkEvent]
     
@@ -814,8 +814,8 @@ public convenience init(epoch: UInt32) {
 
     
     /**
-     * One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
-     * not read, changes nothing.
+     * One Bluetooth LE payload of the third path: key first, then the compact layout (what its frames share once, then each
+     * frame's own part). One that is not this connection's, or does not read, changes nothing.
      */
 open func acceptBluetooth(payload: Data, nowMs: UInt64) -> [InkEvent]  {
     return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
@@ -4107,6 +4107,68 @@ public func FfiConverterTypeAuthorHead_lower(_ value: AuthorHead) -> RustBuffer 
 }
 
 
+/**
+ * A Bluetooth LE payload of live ink, read: its key, the number of its first frame, and its frames as they went on the
+ * connection.
+ */
+public struct BluetoothInkFrames: Equatable, Hashable {
+    public var key: UInt64
+    public var first: UInt32
+    public var frames: [Data]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: UInt64, first: UInt32, frames: [Data]) {
+        self.key = key
+        self.first = first
+        self.frames = frames
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BluetoothInkFrames: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBluetoothInkFrames: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BluetoothInkFrames {
+        return
+            try BluetoothInkFrames(
+                key: FfiConverterUInt64.read(from: &buf), 
+                first: FfiConverterUInt32.read(from: &buf), 
+                frames: FfiConverterSequenceData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BluetoothInkFrames, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.key, into: &buf)
+        FfiConverterUInt32.write(value.first, into: &buf)
+        FfiConverterSequenceData.write(value.frames, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBluetoothInkFrames_lift(_ buf: RustBuffer) throws -> BluetoothInkFrames {
+    return try FfiConverterTypeBluetoothInkFrames.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBluetoothInkFrames_lower(_ value: BluetoothInkFrames) -> RustBuffer {
+    return FfiConverterTypeBluetoothInkFrames.lower(value)
+}
+
+
 public struct Brush: Equatable, Hashable {
     public var family: BrushFamily
     public var size: BrushSize
@@ -5866,9 +5928,11 @@ public func FfiConverterTypeInkNumbers_lower(_ value: InkNumbers) -> RustBuffer 
 /**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
- * Bluetooth LE payload for the third: this frame alone in the datagram layout. The phone's carrier packs the consecutive frames
- * waiting for the radio into one write (the header of the first, then each frame with its length), so nothing is sent twice
- * and the Mac gets every frame in order. `body` is the preview frame's body kind
+ * Bluetooth LE payload for the third: this frame alone in the compact layout (81 bytes that say whose frame it is and where
+ * the one before it left off, then the frame's own part, 27 bytes for one pen sample with tilt and orientation). The phone's
+ * carrier packs the consecutive frames waiting for the radio into one write (the first payload whole, then the part after
+ * the first 81 bytes of each one after it, while bytes 12 to 63 are the same), so nothing is sent twice and the Mac gets
+ * every frame in order. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
  * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
  */
@@ -16364,6 +16428,54 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeBluetoothInkFrames: FfiConverterRustBuffer {
+    typealias SwiftType = BluetoothInkFrames?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBluetoothInkFrames.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBluetoothInkFrames.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCanvasBackgroundView: FfiConverterRustBuffer {
     typealias SwiftType = CanvasBackgroundView?
 
@@ -18280,6 +18392,34 @@ public func highlightLanguages() -> [String]  {
 })
 }
 /**
+ * Reads a Bluetooth LE payload of live ink without checking whose it is. None when it does not read. The Mac's
+ * [`crate::InkIn::accept_bluetooth`] reads and checks the payloads it takes; this is for tools and tests.
+ */
+public func decodeBluetoothInk(payload: Data) -> BluetoothInkFrames?  {
+    return try!  FfiConverterOptionTypeBluetoothInkFrames.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_decode_bluetooth_ink(
+        FfiConverterData.lower(payload),uniffiCallStatus
+    )
+})
+}
+/**
+ * One Bluetooth LE payload holding these preview frames (each as [`crate::encode_preview_frame`] makes it), numbered on from
+ * `first`: what the frames share once, then each frame's own part. None when there is no frame, more than 64, or they do not
+ * share their epoch, note, sheet and stroke. The phone's [`crate::InkOut`] makes the payloads it sends; this is for tools and
+ * tests.
+ */
+public func encodeBluetoothInk(key: UInt64, first: UInt32, frames: [Data]) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_encode_bluetooth_ink(
+        FfiConverterUInt64.lower(key),
+        FfiConverterUInt32.lower(first),
+        FfiConverterSequenceData.lower(frames),uniffiCallStatus
+    )
+})
+}
+/**
  * What letting go does. `pull` is how far past the edge (px, positive toward the next row or down);
  * `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
  * (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
@@ -18731,6 +18871,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_highlight_languages() != 36342) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_decode_bluetooth_ink() != 9729) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_encode_bluetooth_ink() != 498) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -18839,7 +18985,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_wire_limits() != 31558) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 20963) {
+    if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 62534) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_accept_datagram() != 46703) {

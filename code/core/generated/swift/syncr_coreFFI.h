@@ -1045,6 +1045,16 @@ RustBuffer uniffi_syncr_core_fn_func_highlight_languages(RustCallStatus *_Nonnul
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_BLUETOOTH_INK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_BLUETOOTH_INK
+RustBuffer uniffi_syncr_core_fn_func_decode_bluetooth_ink(RustBuffer payload, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_BLUETOOTH_INK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_BLUETOOTH_INK
+RustBuffer uniffi_syncr_core_fn_func_encode_bluetooth_ink(uint64_t key, uint32_t first, RustBuffer frames, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
 RustBuffer uniffi_syncr_core_fn_func_flip_decision(RustBuffer t, RustBuffer axis, float pull, float velocity, int64_t age_ms, int8_t last, RustCallStatus *_Nonnull out_status
@@ -1543,6 +1553,18 @@ uint16_t uniffi_syncr_core_checksum_func_highlight_code(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HIGHLIGHT_LANGUAGES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HIGHLIGHT_LANGUAGES
 uint16_t uniffi_syncr_core_checksum_func_highlight_languages(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_BLUETOOTH_INK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_BLUETOOTH_INK
+uint16_t uniffi_syncr_core_checksum_func_decode_bluetooth_ink(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_BLUETOOTH_INK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_BLUETOOTH_INK
+uint16_t uniffi_syncr_core_checksum_func_encode_bluetooth_ink(void
     
 );
 #endif

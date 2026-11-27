@@ -1,7 +1,8 @@
 //! Live ink in (deepen-link I.2): the Mac's one object for live ink bytes, from any path.
 //!
 //! Preview frames arrive on the connection (always, in order) and, when they are on, as datagrams of the second path and as
-//! Bluetooth LE payloads of the third (Bluetooth ink v1 B.1; same layout and key as a datagram). Those two come sooner when the
+//! Bluetooth LE payloads of the third (Bluetooth ink v1; the same key, the compact layout of `ink_compact.rs`, each frame
+//! rebuilt as the connection carries it). Those two come sooner when the
 //! connection stalls on a lost packet, but possibly lost, repeated or out of order. Both sides number the preview frames of a
 //! connection from zero at `welcome`; each frame is handed on once, in order, from whichever path brings it first. Nothing is
 //! dropped by this: the connection delivers every frame eventually. Durable stroke chunks come on the connection only.
@@ -456,15 +457,39 @@ impl InState {
         out
     }
 
-    /// A datagram or a Bluetooth payload (`path`): the same layout and key.
-    fn datagram(&mut self, datagram: &[u8], path: InkPath, now_ms: u64) -> Vec<InkEvent> {
-        let mut out = vec![];
-        if datagram.len() <= 8 || datagram.len() > MAX_DATAGRAM_IN || self.key == 0 {
-            return out;
+    /// Whether a datagram or Bluetooth payload is this connection's: its length and its key.
+    fn keyed(&self, bytes: &[u8]) -> bool {
+        if bytes.len() <= 8 || bytes.len() > MAX_DATAGRAM_IN || self.key == 0 {
+            return false;
         }
         let mut key = [0u8; 8];
-        key.copy_from_slice(&datagram[..8]);
-        if u64::from_be_bytes(key) != self.key {
+        key.copy_from_slice(&bytes[..8]);
+        u64::from_be_bytes(key) == self.key
+    }
+
+    /// Frame `seq` from a datagram or a Bluetooth payload (`path`): handed on when it is the next, held when it is past a gap.
+    fn raced(&mut self, seq: u32, f: &[u8], path: InkPath, now_ms: u64, out: &mut Vec<InkEvent>) {
+        if seq < self.race.next {
+            return;
+        }
+        if seq == self.race.next {
+            self.race.next = seq.wrapping_add(1);
+            self.race.count(path);
+            if f[0] == KIND_PREVIEW {
+                self.numbered(f, seq, path, now_ms, out);
+            }
+            self.drain(now_ms, out);
+        } else if seq - self.race.next <= RACE_WINDOW
+            && self.race.early.len() < RACE_HELD
+            && !self.race.early.contains_key(&seq)
+        {
+            self.race.early.insert(seq, (f.to_vec(), path));
+        }
+    }
+
+    fn datagram(&mut self, datagram: &[u8], now_ms: u64) -> Vec<InkEvent> {
+        let mut out = vec![];
+        if !self.keyed(datagram) {
             return out;
         }
         // Anything malformed is ignored: the connection still has it all.
@@ -472,23 +497,22 @@ impl InState {
             return out;
         };
         for (i, f) in frames.into_iter().enumerate() {
-            let seq = first.wrapping_add(i as u32);
-            if seq < self.race.next {
-                continue;
-            }
-            if seq == self.race.next {
-                self.race.next = seq.wrapping_add(1);
-                self.race.count(path);
-                if f[0] == KIND_PREVIEW {
-                    self.numbered(f, seq, path, now_ms, &mut out);
-                }
-                self.drain(now_ms, &mut out);
-            } else if seq - self.race.next <= RACE_WINDOW
-                && self.race.early.len() < RACE_HELD
-                && !self.race.early.contains_key(&seq)
-            {
-                self.race.early.insert(seq, (f.to_vec(), path));
-            }
+            self.raced(first.wrapping_add(i as u32), f, InkPath::Datagram, now_ms, &mut out);
+        }
+        out
+    }
+
+    /// A Bluetooth payload: the compact layout, each frame rebuilt as the connection carries it.
+    fn bluetooth(&mut self, payload: &[u8], now_ms: u64) -> Vec<InkEvent> {
+        let mut out = vec![];
+        if !self.keyed(payload) {
+            return out;
+        }
+        let Some((_, first, frames)) = crate::ink_compact::read(payload) else {
+            return out;
+        };
+        for (i, f) in frames.iter().enumerate() {
+            self.raced(first.wrapping_add(i as u32), f, InkPath::Bluetooth, now_ms, &mut out);
         }
         out
     }
@@ -526,13 +550,13 @@ impl InkIn {
 
     /// One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
     pub fn accept_datagram(&self, datagram: Vec<u8>, now_ms: u64) -> Vec<InkEvent> {
-        lock(&self.state).datagram(&datagram, InkPath::Datagram, now_ms)
+        lock(&self.state).datagram(&datagram, now_ms)
     }
 
-    /// One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
-    /// not read, changes nothing.
+    /// One Bluetooth LE payload of the third path: key first, then the compact layout (what its frames share once, then each
+    /// frame's own part). One that is not this connection's, or does not read, changes nothing.
     pub fn accept_bluetooth(&self, payload: Vec<u8>, now_ms: u64) -> Vec<InkEvent> {
-        lock(&self.state).datagram(&payload, InkPath::Bluetooth, now_ms)
+        lock(&self.state).bluetooth(&payload, now_ms)
     }
 
     /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.

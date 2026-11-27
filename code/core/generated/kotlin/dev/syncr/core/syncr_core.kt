@@ -693,6 +693,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_highlight_languages(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_decode_bluetooth_ink(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_encode_bluetooth_ink(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_flip_decision(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_note_pages(
@@ -1367,6 +1371,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_highlight_languages(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_decode_bluetooth_ink(`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_encode_bluetooth_ink(`key`: Long,`first`: Int,`frames`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1585,6 +1593,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_highlight_languages() and 0xFFFF) != 36342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_decode_bluetooth_ink() and 0xFFFF) != 9729) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_encode_bluetooth_ink() and 0xFFFF) != 498) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1693,7 +1707,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 31558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 20963) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 62534) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_datagram() and 0xFFFF) != 46703) {
@@ -2614,8 +2628,8 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface InkInInterface {
     
     /**
-     * One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
-     * not read, changes nothing.
+     * One Bluetooth LE payload of the third path: key first, then the compact layout (what its frames share once, then each
+     * frame's own part). One that is not this connection's, or does not read, changes nothing.
      */
     fun `acceptBluetooth`(`payload`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent>
     
@@ -2806,8 +2820,8 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
 
     
     /**
-     * One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
-     * not read, changes nothing.
+     * One Bluetooth LE payload of the third path: key first, then the compact layout (what its frames share once, then each
+     * frame's own part). One that is not this connection's, or does not read, changes nothing.
      */override fun `acceptBluetooth`(`payload`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent> {
             return FfiConverterSequenceTypeInkEvent.lift(
     callWithHandle {
@@ -7649,6 +7663,53 @@ public object FfiConverterTypeAuthorHead: FfiConverterRustBuffer<AuthorHead> {
 
 
 
+/**
+ * A Bluetooth LE payload of live ink, read: its key, the number of its first frame, and its frames as they went on the
+ * connection.
+ */
+data class BluetoothInkFrames (
+    var `key`: kotlin.ULong
+    , 
+    var `first`: kotlin.UInt
+    , 
+    var `frames`: List<kotlin.ByteArray>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBluetoothInkFrames: FfiConverterRustBuffer<BluetoothInkFrames> {
+    override fun read(buf: ByteBuffer): BluetoothInkFrames {
+        return BluetoothInkFrames(
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BluetoothInkFrames) = (
+            FfiConverterULong.allocationSize(value.`key`) +
+            FfiConverterUInt.allocationSize(value.`first`) +
+            FfiConverterSequenceByteArray.allocationSize(value.`frames`)
+    )
+
+    override fun write(value: BluetoothInkFrames, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`key`, buf)
+            FfiConverterUInt.write(value.`first`, buf)
+            FfiConverterSequenceByteArray.write(value.`frames`, buf)
+    }
+}
+
+
+
 data class Brush (
     var `family`: BrushFamily
     , 
@@ -9003,9 +9064,11 @@ public object FfiConverterTypeInkNumbers: FfiConverterRustBuffer<InkNumbers> {
 /**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
- * Bluetooth LE payload for the third: this frame alone in the datagram layout. The phone's carrier packs the consecutive frames
- * waiting for the radio into one write (the header of the first, then each frame with its length), so nothing is sent twice
- * and the Mac gets every frame in order. `body` is the preview frame's body kind
+ * Bluetooth LE payload for the third: this frame alone in the compact layout (81 bytes that say whose frame it is and where
+ * the one before it left off, then the frame's own part, 27 bytes for one pen sample with tilt and orientation). The phone's
+ * carrier packs the consecutive frames waiting for the radio into one write (the first payload whole, then the part after
+ * the first 81 bytes of each one after it, while bytes 12 to 63 are the same), so nothing is sent twice and the Mac gets
+ * every frame in order. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
  * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
  */
@@ -19851,6 +19914,70 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeBluetoothInkFrames: FfiConverterRustBuffer<BluetoothInkFrames?> {
+    override fun read(buf: ByteBuffer): BluetoothInkFrames? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeBluetoothInkFrames.read(buf)
+    }
+
+    override fun allocationSize(value: BluetoothInkFrames?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeBluetoothInkFrames.allocationSize(value)
+        }
+    }
+
+    override fun write(value: BluetoothInkFrames?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeBluetoothInkFrames.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeCanvasBackgroundView: FfiConverterRustBuffer<CanvasBackgroundView?> {
     override fun read(buf: ByteBuffer): CanvasBackgroundView? {
         if (buf.get().toInt() == 0) {
@@ -22153,6 +22280,40 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     UniffiLib.uniffi_syncr_core_fn_func_highlight_languages(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Reads a Bluetooth LE payload of live ink without checking whose it is. None when it does not read. The Mac's
+         * [`crate::InkIn::accept_bluetooth`] reads and checks the payloads it takes; this is for tools and tests.
+         */ fun `decodeBluetoothInk`(`payload`: kotlin.ByteArray): BluetoothInkFrames? {
+            return FfiConverterOptionalTypeBluetoothInkFrames.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_decode_bluetooth_ink(
+    
+        
+        FfiConverterByteArray.lower(`payload`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * One Bluetooth LE payload holding these preview frames (each as [`crate::encode_preview_frame`] makes it), numbered on from
+         * `first`: what the frames share once, then each frame's own part. None when there is no frame, more than 64, or they do not
+         * share their epoch, note, sheet and stroke. The phone's [`crate::InkOut`] makes the payloads it sends; this is for tools and
+         * tests.
+         */ fun `encodeBluetoothInk`(`key`: kotlin.ULong, `first`: kotlin.UInt, `frames`: List<kotlin.ByteArray>): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_encode_bluetooth_ink(
+    
+        
+        FfiConverterULong.lower(`key`),
+        FfiConverterUInt.lower(`first`),
+        FfiConverterSequenceByteArray.lower(`frames`),_status)
 }
     )
     }

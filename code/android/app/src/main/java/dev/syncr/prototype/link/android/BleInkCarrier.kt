@@ -24,7 +24,7 @@ import androidx.annotation.RequiresApi
 import dev.syncr.prototype.link.BLUETOOTH_INK_CHARACTERISTIC
 import dev.syncr.prototype.link.InkCarrier
 import dev.syncr.prototype.link.InkCarrierFactory
-import dev.syncr.prototype.link.INK_PAYLOAD_HEADER
+import dev.syncr.prototype.link.INK_PAYLOAD_HEAD
 import dev.syncr.prototype.link.InkSendQueue
 import java.util.UUID
 
@@ -32,12 +32,13 @@ import java.util.UUID
  * Bluetooth ink v1 B.2: the phone's Bluetooth LE carrier, in the role the B.0 probe chose (the phone central, writing without
  * response to the Mac, which advertises the connection's own service). No pairing or bonding.
  *
- * Each payload the core hands over is one frame in the datagram layout. They wait in an [InkSendQueue]; one write at a time goes
- * from this carrier's thread, and each write packs every consecutive frame waiting that fits (the first payload's header, then each
- * frame with its length), so nothing is sent twice and the Mac can use every frame in order. Writes are paced to what the air
- * carries (about 14 KB/s at 1M PHY, as B.0 measured; twice that at 2M, asked for at connect) and a frame that waited over 40 ms is
- * dropped, so Bluetooth stays fresh or stays out of the way. The link thread only copies and queues ([offer]) and reads
- * [payload]. Dropped or out of range: [payload] goes to 0 and the carrier looks again.
+ * Each payload the core hands over is one frame in its compact layout. They wait in an [InkSendQueue]; one write goes each
+ * connection interval from this carrier's thread, packing every consecutive frame waiting that fits (the first payload whole,
+ * then each later frame's own bytes), so nothing is sent twice and the Mac can use every frame in order. The pen makes about 470
+ * frames a second: gathered so, they are about 18 KB/s. Writes are also paced to a budget (28 KB/s at 2M PHY, which the Mac
+ * agrees at connect; half at 1M) and a frame that waited over 40 ms is dropped, so Bluetooth stays fresh or stays out of the way.
+ * The link thread only copies and queues ([offer]) and reads [payload]. Dropped or out of range: [payload] goes to 0 and the
+ * carrier looks again.
  */
 @RequiresApi(33)
 @SuppressLint("MissingPermission") // [BleInkCarriers.factory] opens one only with the permissions granted
@@ -85,7 +86,7 @@ class BleInkCarrier(
         }
 
     override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean {
-        if (payload == 0 || length > payload || length <= INK_PAYLOAD_HEADER) return false
+        if (payload == 0 || length > payload || length <= INK_PAYLOAD_HEAD) return false
         val copy = bytes.copyOfRange(offset, offset + length)
         val start = synchronized(lock) {
             queue.add(copy, SystemClock.elapsedRealtimeNanos())
@@ -98,7 +99,7 @@ class BleInkCarrier(
     /** On this carrier's thread: the next write, packing the consecutive frames waiting; idle when none wait. */
     private fun next() {
         val (value, count, g, ch) = synchronized(lock) {
-            when (val n = queue.next(SystemClock.elapsedRealtimeNanos(), payload, if (phy == 2) RATE_2M else RATE_1M)) {
+            when (val n = queue.next(SystemClock.elapsedRealtimeNanos(), payload, if (phy == 2) RATE_2M else RATE_1M, gatherNs())) {
                 is InkSendQueue.Write -> Pack(n.bytes, n.count, gatt, data)
                 is InkSendQueue.Wait -> { handler.postDelayed({ next() }, (n.ns / 1_000_000).coerceAtLeast(1)); return }
                 InkSendQueue.Empty -> { busy = false; return }
@@ -110,6 +111,10 @@ class BleInkCarrier(
         // Refused (the stack's queue full, or the link going): those frames go by the other paths; try the next ones shortly.
         else { synchronized(lock) { refused++; refusedFrames += count }; handler.postDelayed({ next() }, 4) }
     }
+
+    /** One write a connection interval (15 ms until the stack says what it is; never under 7.5 ms or over 30). */
+    private fun gatherNs(): Long =
+        (if (intervalUnits > 0) intervalUnits * 1_250_000L else 15_000_000L).coerceIn(7_500_000L, 30_000_000L)
 
     private data class Pack(val value: ByteArray, val count: Int, val gatt: BluetoothGatt?, val data: BluetoothGattCharacteristic?)
 
@@ -220,7 +225,10 @@ class BleInkCarrier(
     }
 
     private companion object {
-        /** Bytes a second the air carries: B.0 measured 14.4 KB/s clean at 1M PHY; 2M is twice the symbol rate. */
+        /**
+         * Bytes a second the carrier allows itself. Unpaced, the air carried 26 to 40 KB/s at 2M PHY on the S23 and the owner's
+         * Mac (2026-11-27); 1M is taken as half. Compact frames gathered once an interval need about 18 KB/s.
+         */
         const val RATE_1M = 14_000
         const val RATE_2M = 28_000
     }

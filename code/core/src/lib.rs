@@ -26,6 +26,7 @@ mod image;
 #[cfg(test)]
 mod image_tests;
 mod image_types;
+mod ink_compact;
 mod ink_in;
 #[cfg(test)]
 mod ink_tests;
@@ -81,6 +82,7 @@ pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, t
 pub use error::{CoreError, CoreResult};
 pub use highlight::{CodeSpan, CodeToken, highlight_code, highlight_languages};
 pub use image_types::*;
+pub use ink_compact::{BluetoothInkFrames, decode_bluetooth_ink, encode_bluetooth_ink};
 pub use ink_in::{InkEvent, InkIn, InkPath, WetUpdate, WetView};
 pub use ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
 pub use layout::*;

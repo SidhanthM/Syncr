@@ -1,6 +1,7 @@
 //! Live ink seam (deepen-link I.4): the phone's `InkOut`/`InkStroke` and the Mac's `InkIn`, against today's frame codec and
 //! the shared datagram and race vectors.
 use crate::{
+    ink_compact,
     ink_in::parse_datagram,
     ink_out::write_datagram,
     preview::{MAX_FRAME_BYTES, MAX_QUEUED_PREVIEW_BYTES},
@@ -867,16 +868,15 @@ fn race_vectors() {
                     .collect();
                 let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
                 let k = step.get("key_hex").map_or(key, key_of);
-                let mut datagram = vec![];
-                assert!(
-                    write_datagram(&mut datagram, k, d[0].as_u64().unwrap() as u32, &refs),
-                    "{name}"
-                );
-                events.extend(if bluetooth {
-                    r.accept_bluetooth(datagram, 5)
+                let first = d[0].as_u64().unwrap() as u32;
+                if bluetooth {
+                    let payload = ink_compact::write(k, first, &refs).expect(name);
+                    events.extend(r.accept_bluetooth(payload, 5));
                 } else {
-                    r.accept_datagram(datagram, 5)
-                });
+                    let mut datagram = vec![];
+                    assert!(write_datagram(&mut datagram, k, first, &refs), "{name}");
+                    events.extend(r.accept_datagram(datagram, 5));
+                }
             }
         }
         let delivered: Vec<u64> = events
@@ -906,23 +906,47 @@ fn race_vectors() {
     }
 }
 
-// ------------------------------------------------------------------ Bluetooth ink v1 B.1: the third path
+// ------------------------------------------------------------------ Bluetooth ink v1: the third path, compact frames
 
 /// The Bluetooth payload a send carries, after the stream bytes and the datagram.
 fn bluetooth(s: &InkSend) -> &[u8] {
-    &s.bytes[(s.stream_len + s.datagram_len) as usize..]
+    let b = &s.bytes[(s.stream_len + s.datagram_len) as usize..];
+    assert_eq!(b.len(), s.bluetooth_len as usize);
+    b
 }
 
-/// The frame numbers in a Bluetooth payload with key `key`.
+/// The frame numbers in a send's Bluetooth payload with key `key`, each frame being the one written to the connection.
 fn payload_frames(s: &InkSend, key: u64) -> Vec<u32> {
     let b = bluetooth(s);
-    assert_eq!(b.len(), s.bluetooth_len as usize);
     if b.is_empty() {
         return vec![];
     }
-    assert_eq!(u64::from_be_bytes(b[..8].try_into().unwrap()), key);
-    let (first, frames) = parse_datagram(&b[8..]).unwrap();
-    (0..frames.len() as u32).map(|i| first + i).collect()
+    let (k, first, frames) = ink_compact::read(b).unwrap();
+    assert_eq!(k, key);
+    assert_eq!(frames, vec![message(s)], "the frame written to the connection, byte for byte");
+    vec![first]
+}
+
+/// The writes the phone's carrier makes of these sends: the first payload whole, then the part after the head of each payload
+/// that follows on (the next number, the same epoch and IDs), within `limit` bytes.
+fn carrier_writes(sends: &[InkSend], limit: usize) -> Vec<Vec<u8>> {
+    let number = |b: &[u8]| u32::from_be_bytes(b[8..12].try_into().unwrap());
+    let same = |b: &[u8]| b[ink_compact::KEYED..ink_compact::KEYED + ink_compact::SAME].to_vec();
+    let mut writes: Vec<Vec<u8>> = vec![];
+    let mut last: Option<(u32, Vec<u8>)> = None;
+    for s in sends {
+        let b = bluetooth(s);
+        if b.is_empty() {
+            continue;
+        }
+        let follows = matches!(&last, Some((n, sm)) if number(b) == n + 1 && *sm == same(b));
+        match writes.last_mut() {
+            Some(w) if follows && w.len() + b.len() - ink_compact::HEAD <= limit => w.extend_from_slice(&b[ink_compact::HEAD..]),
+            _ => writes.push(b.to_vec()),
+        }
+        last = Some((number(b), same(b)));
+    }
+    writes
 }
 
 #[test]
@@ -933,10 +957,7 @@ fn each_bluetooth_payload_carries_its_own_frame_once() {
     q.welcomed();
     let before = q.pop().unwrap();
     assert_eq!(before.bluetooth_len, 0, "not on yet");
-    // A payload that takes exactly one 4-sample frame with the 12-byte head and its 2-byte length: the carrier packs more.
-    let size = encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap().len() as u32;
-    let payload = 12 + 2 + size;
-    q.bluetooth_path(5, payload);
+    q.bluetooth_path(5, 512);
     for k in 0..7u32 {
         offer(&q, &samples_frame(&id, 1 + k, k * 4, 4));
     }
@@ -944,8 +965,8 @@ fn each_bluetooth_payload_carries_its_own_frame_once() {
     let numbers: Vec<Vec<u32>> = sends.iter().map(|s| payload_frames(s, 5)).collect();
     assert_eq!(numbers, (1..=7).map(|n| vec![n]).collect::<Vec<_>>());
     for s in &sends {
-        assert_eq!(s.bluetooth_len, payload, "the frame alone, in the datagram layout");
-        assert_eq!(&bluetooth(s)[14..], &message(s)[..], "the frame written to the connection");
+        // The head, then flags, one byte of time, the count, and four samples of four channels.
+        assert_eq!(s.bluetooth_len as usize, ink_compact::HEAD + 3 + 4 * 4 * 4, "the frame alone, in the compact layout");
         assert_eq!(s.datagram_len, 0, "the second path is off: Bluetooth alone");
     }
     assert_eq!(q.bluetooth_skipped_frames(), 0);
@@ -957,8 +978,7 @@ fn a_small_payload_takes_one_frame_and_a_frame_too_large_is_left_to_the_other_pa
     let id = S1.to_string();
     q.welcomed();
     q.second_path(9);
-    let size = encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap().len() as u32;
-    q.bluetooth_path(9, 12 + 2 + size + 10); // a 4-sample frame fits, a 20-sample one does not
+    q.bluetooth_path(9, (ink_compact::HEAD + 3 + 4 * 4 * 4 + 30) as u32); // a 4-sample frame fits, a 20-sample one does not
     offer(&q, &samples_frame(&id, 1, 0, 4));
     offer(&q, &samples_frame(&id, 2, 4, 4));
     offer(&q, &samples_frame(&id, 3, 8, 20)); // too large for that payload, fine for a datagram
@@ -968,6 +988,8 @@ fn a_small_payload_takes_one_frame_and_a_frame_too_large_is_left_to_the_other_pa
     assert_eq!(numbers, vec![vec![0], vec![1], vec![], vec![3]]);
     assert!(sends.iter().all(|s| s.datagram_len > 0), "the datagrams carry on");
     assert_eq!(q.bluetooth_skipped_frames(), 1);
+    // The frame after the one left out does not follow on from the last one sent: it says its index and sequence in full.
+    assert_eq!(sends[3].bluetooth_len as usize, ink_compact::HEAD + 1 + 12 + 2 + 7 + 4 * 4 * 4);
     // A payload of 0 turns the path off; a reset turns it off too.
     q.bluetooth_path(9, 0);
     offer(&q, &samples_frame(&id, 5, 32, 4));
@@ -1006,10 +1028,10 @@ fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
     wrong[7] ^= 1;
     take(r.accept_bluetooth(wrong, 0)); // another key: nothing
     take(r.accept_stream(message(&sends[0]), 0)); // Begin by the connection
-    let mut packed = bluetooth(&sends[1]).to_vec(); // frames 1 and 2 packed as the carrier packs them
-    packed.extend_from_slice(&bluetooth(&sends[2])[12..]);
+    let packed = carrier_writes(&sends[1..3], 512); // frames 1 and 2 packed as the carrier packs them
+    assert_eq!(packed.len(), 1);
     take(r.accept_bluetooth(bluetooth(&sends[0]).to_vec(), 0)); // frame 0 (Begin): the connection brought it already
-    take(r.accept_bluetooth(packed, 0)); // 1 and 2 by Bluetooth
+    take(r.accept_bluetooth(packed[0].clone(), 0)); // 1 and 2 by Bluetooth
     take(r.accept_datagram(datagram(&sends[2]), 0)); // already there
     take(r.accept_datagram(datagram(&sends[3]), 0)); // frame 3 by datagram
     for s in &sends[1..] {
@@ -1022,6 +1044,147 @@ fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
     assert_eq!((r.bluetooth_frames(), r.datagram_frames()), (2, 1));
     r.reset(8, 10);
     assert_eq!(r.bluetooth_frames(), 0);
+}
+
+/// A pen stroke as the S Pen makes it: one sample a frame with tilt and orientation, a frame every 2 ms.
+fn pen_frame(id: &Id, seq: u32) -> PreviewFrame {
+    let mut f = frame(
+        Some(id.clone()),
+        seq,
+        PreviewBody::Samples { first_index: seq - 1, channels: chans(seq - 1, 1, true) },
+    );
+    f.sent_ms = 5_000 + 2 * u64::from(seq);
+    f
+}
+
+#[test]
+fn packed_bluetooth_writes_rebuild_every_frame_byte_for_byte_at_a_quarter_of_the_size() {
+    let q = InkOut::new();
+    q.welcomed();
+    q.bluetooth_path(3, 512);
+    let (a, b) = (stroke(1), stroke(2));
+    // Two strokes with a hover between: Begin, pen samples, End; then one that is cancelled.
+    offer(&q, &begin(&a, 0));
+    for seq in 1..=40 {
+        offer(&q, &pen_frame(&a, seq));
+    }
+    offer(&q, &end(&a, 41, 40));
+    offer(&q, &hover(1, 4.0));
+    offer(&q, &begin(&b, 0));
+    for seq in 1..=3 {
+        offer(&q, &pen_frame(&b, seq));
+    }
+    offer(&q, &frame(Some(b.clone()), 4, PreviewBody::Cancel));
+    let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
+    assert_eq!(sends.len(), 48);
+    assert!(sends.iter().all(|s| s.bluetooth_len > 0));
+    // A pen frame that follows on: the head, then 27 bytes (flags, time, count, six values) for a 99-byte frame.
+    assert_eq!(message(&sends[5]).len(), 99);
+    assert_eq!(sends[5].bluetooth_len as usize, ink_compact::HEAD + 27);
+
+    let writes = carrier_writes(&sends, 512);
+    // Stroke a (42 frames, split by the 512-byte limit), the hover, stroke b.
+    let read: Vec<(u32, Vec<Vec<u8>>)> = writes
+        .iter()
+        .map(|w| {
+            assert!(w.len() <= 512);
+            let (key, first, frames) = ink_compact::read(w).unwrap();
+            assert_eq!(key, 3);
+            (first, frames)
+        })
+        .collect();
+    assert_eq!(read.iter().map(|(first, f)| (*first, f.len())).collect::<Vec<_>>(), vec![(0, 15), (15, 15), (30, 12), (42, 1), (43, 5)]);
+    let rebuilt: Vec<Vec<u8>> = read.into_iter().flat_map(|(_, f)| f).collect();
+    assert_eq!(rebuilt, sends.iter().map(message).collect::<Vec<_>>(), "every frame as the connection carries it");
+    // The second write holds 15 pen frames in 81 + 15 x 27 bytes, where the same frames are 15 x 99 on the connection.
+    assert_eq!(writes[1].len(), ink_compact::HEAD + 15 * 27);
+
+    // The Mac takes the writes alone (no frame by the connection) and hands on every frame in order.
+    let r = InkIn::new(7);
+    r.reset(7, 3);
+    let mut samples = 0;
+    for w in writes {
+        for e in r.accept_bluetooth(w, 0) {
+            if let InkEvent::SamplesAppended { count, path, .. } = e {
+                assert_eq!(path, InkPath::Bluetooth);
+                samples += count;
+            }
+        }
+    }
+    assert_eq!((samples, r.bluetooth_frames()), (43, 48));
+}
+
+#[test]
+fn a_bluetooth_frame_that_does_not_follow_on_says_its_time_and_sequence_in_full() {
+    let id = S1.to_string();
+    let mut frames = vec![];
+    // Sent 300 ms later, sent earlier, a sequence that jumps, an index that jumps, other channels, 300 samples in one frame.
+    for (seq, sent, first, n, extra) in
+        [(1u32, 1_000u64, 0u32, 2u32, false), (2, 1_300, 2, 2, false), (3, 1_200, 4, 2, false), (9, 1_201, 6, 2, false), (10, 1_202, 20, 2, false), (11, 1_203, 22, 1, true), (12, 1_204, 23, 300, true)]
+    {
+        let mut f = frame(Some(id.clone()), seq, PreviewBody::Samples { first_index: first, channels: chans(first, n, extra) });
+        f.sent_ms = sent;
+        frames.push(encode_preview_frame(f).unwrap());
+    }
+    let payload = encode_bluetooth_ink(77, 5, frames.clone()).unwrap();
+    assert_eq!(decode_bluetooth_ink(payload), Some(BluetoothInkFrames { key: 77, first: 5, frames: frames.clone() }));
+    // Frames of another stroke, no frame, too many frames, bytes that are not a preview frame: no payload.
+    let other = encode_preview_frame(samples_frame(&stroke(3), 1, 0, 1)).unwrap();
+    assert_eq!(encode_bluetooth_ink(77, 5, vec![frames[0].clone(), other]), None);
+    assert_eq!(encode_bluetooth_ink(77, 5, vec![]), None);
+    assert_eq!(encode_bluetooth_ink(77, 5, vec![frames[0].clone(); 65]), None);
+    assert_eq!(encode_bluetooth_ink(77, 5, vec![vec![0x43; 80]]), None);
+    assert!(encode_bluetooth_ink(77, 5, vec![frames[0].clone(); 64]).is_some());
+}
+
+#[test]
+fn a_bluetooth_payload_that_does_not_read_changes_nothing_and_never_panics() {
+    let id = S1.to_string();
+    let frames: Vec<Vec<u8>> = (1..=4).map(|seq| encode_preview_frame(pen_frame(&id, seq)).unwrap()).collect();
+    let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
+    let good = ink_compact::write(9, 0, &refs).unwrap();
+    let r = InkIn::new(7);
+    r.reset(7, 9);
+    // Cut anywhere: either it reads as fewer whole frames or it does not read; never a frame that was not sent.
+    for cut in 0..good.len() {
+        if let Some((_, _, got)) = ink_compact::read(&good[..cut]) {
+            assert!(got.len() < 4 && got[..] == frames[..got.len()], "cut at {cut}");
+        }
+    }
+    // Every single byte spoiled, in a payload with this connection's key: handed to the receiver, nothing panics.
+    for at in 8..good.len() {
+        for bit in [0x01u8, 0x10, 0x80] {
+            let mut bad = good.clone();
+            bad[at] ^= bit;
+            let _ = r.accept_bluetooth(bad, 0);
+        }
+    }
+    // Unknown flag bits, a run that is not samples, a run of no samples, more than 64 frames: not read.
+    let item = ink_compact::HEAD;
+    for flags in [good[item] | 0x20, good[item] | 0x80, (good[item] & !7) | 3] {
+        let mut bad = good.clone();
+        bad[item] = flags;
+        assert_eq!(ink_compact::read(&bad), None, "flags {flags:#x}");
+    }
+    let mut none = good.clone();
+    none[item + 2] = 0;
+    assert_eq!(ink_compact::read(&none), None);
+    let mut many = good[..item].to_vec();
+    for _ in 0..65 {
+        many.extend_from_slice(&[4, 1, 0, 0]); // a Cancel 1 ms after the one before, no body
+    }
+    assert_eq!(ink_compact::read(&many), None);
+    assert_eq!(ink_compact::read(&many[..item + 64 * 4]).map(|(_, _, f)| f.len()), Some(64));
+    assert_eq!(ink_compact::read(&good[..item]), None, "a head with no frame");
+    // The good payload still reads after all that.
+    let fresh = InkIn::new(7);
+    fresh.reset(7, 9);
+    let events = fresh.accept_bluetooth(good, 0);
+    assert!(
+        !events.iter().any(|e| matches!(e, InkEvent::SamplesAppended { .. } | InkEvent::Malformed)),
+        "samples of a stroke that never began are the receiver's to refuse: {events:?}"
+    );
+    assert_eq!(fresh.bluetooth_frames(), 4);
 }
 
 #[test]

@@ -5,6 +5,11 @@ import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.LinkMessage
+import dev.syncr.core.decodeBluetoothInk
+import dev.syncr.core.encodeBluetoothInk
+import dev.syncr.core.encodePreviewFrame
+import dev.syncr.core.PreviewBody
+import dev.syncr.core.PreviewFrame
 import dev.syncr.core.newId
 import java.io.File
 import java.nio.ByteBuffer
@@ -77,14 +82,11 @@ class BluetoothCarrierTest {
         mirror.end()
     }
 
-    /** The frames of a payload (the datagram layout): key, first number, then each frame with its u16 length. */
+    /** The frames of a payload, as the Mac's core rebuilds them: the first one's number, then each frame as the connection carries it. */
     private fun frames(payload: ByteArray): Pair<Int, List<ByteArray>> {
-        val b = ByteBuffer.wrap(payload)
-        assertEquals("the connection's key", key, b.long)
-        val first = b.int
-        val out = ArrayList<ByteArray>()
-        while (b.hasRemaining()) { val n = b.short.toInt() and 0xffff; out += ByteArray(n).also { b.get(it) } }
-        return first to out
+        val read = decodeBluetoothInk(payload) ?: error("a payload the core does not read")
+        assertEquals("the connection's key", key, read.key.toLong())
+        return read.first.toInt() to read.frames
     }
 
     @Test fun theMacsOfferOpensTheCarrierAndEachFrameIsOfferedOnce() {
@@ -122,48 +124,111 @@ class BluetoothCarrierTest {
         assertTrue("closed with the connection", carrier.closed)
     }
 
-    /** The carrier's packing: consecutive one-frame payloads become one write within the limit; a gap or the limit starts the next. */
+    /** Frame [n] of [stroke] as the connection carries it (a Cancel: the packer never reads past the head). */
+    private fun cancelFrame(stroke: String, n: Int): ByteArray =
+        encodePreviewFrame(PreviewFrame(7u, note, sheet, stroke, n.toUInt(), 1_000uL + n.toULong(), PreviewBody.Cancel))
+
+    /** The one-frame payload the core would hand the carrier for frame [n] (a write of that frame alone). */
+    private fun one(stroke: String, n: Int): ByteArray = encodeBluetoothInk(key.toULong(), n.toUInt(), listOf(cancelFrame(stroke, n)))!!
+
+    /** The carrier's packing: consecutive one-frame payloads of one stroke become one write within the limit; a gap, another stroke or the limit starts the next. */
     @Test fun waitingFramesArePackedIntoOneWriteInOrderUpToTheLimit() {
-        fun one(n: Int, size: Int) = ByteBuffer.allocate(14 + size).putLong(key).putInt(n).putShort(size.toShort())
-            .put(ByteArray(size) { n.toByte() }).array()
-        val queue = ArrayDeque(listOf(one(5, 100), one(6, 100), one(7, 100), one(8, 100), one(10, 100), one(11, 100)))
-        val (first, n1) = packInkPayloads(queue, 12 + 3 * 102)!!
+        val (a, b) = newId() to newId()
+        val item = one(a, 5).size - INK_PAYLOAD_HEAD
+        // These payloads are each made to stand alone, so their times do not run on from each other as the core's own do (the
+        // next test packs those and reads them back). The packer only ever copies the bytes past the head.
+        val queue = ArrayDeque(listOf(one(a, 5), one(a, 6), one(a, 7), one(a, 8), one(a, 10), one(a, 11), one(b, 12), one(b, 13)))
+        val (first, n1) = packInkPayloads(queue, INK_PAYLOAD_HEAD + 3 * item)!!
         assertEquals("three fit", 3, n1)
-        val (start, fs) = frames(first)
-        assertEquals(5, start)
-        assertEquals(listOf(5, 6, 7), fs.map { it[0].toInt() })
+        assertEquals("the first payload whole, then two frames' own bytes", INK_PAYLOAD_HEAD + 3 * item, first.size)
+        assertEquals(5, inkPayloadNumber(first))
         val (second, n2) = packInkPayloads(queue, 512)!!
         assertEquals("frame 9 is missing: 8 goes alone", 1, n2)
-        assertEquals(8, frames(second).first)
+        assertEquals(8, inkPayloadNumber(second))
         val (third, n3) = packInkPayloads(queue, 512)!!
-        assertEquals(2, n3)
-        assertEquals(10 to listOf(10, 11), frames(third).let { (s, f) -> s to f.map { it[0].toInt() } })
+        assertEquals("frame 12 is another stroke's: 10 and 11 go without it", 2, n3)
+        assertEquals(10, inkPayloadNumber(third))
+        val (fourth, n4) = packInkPayloads(queue, 512)!!
+        assertEquals(2, n4)
+        assertEquals(12, inkPayloadNumber(fourth))
         assertEquals(null, packInkPayloads(queue, 512))
+    }
+
+    /** What the core hands over packs into writes the core reads back as the frames written to the connection. */
+    @Test fun packedWritesOfTheCoresPayloadsReadBackAsTheFramesWritten() {
+        start { _, _ -> carrier }
+        mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))
+        carrier.payload = 512
+        assertTrue(mac.await { logs.any { it == "third path on: preview frames also go by Bluetooth, payload 512" } })
+        val before = mac.previews.size
+        stroke(40f)
+        assertTrue(mac.await { mac.previews.size == before + 5 && carrier.offers.size == 5 })
+        val queue = ArrayDeque(carrier.offers.toList())
+        val (write, n) = packInkPayloads(queue, 512)!!
+        assertEquals("one stroke's five frames in one write", 5, n)
+        val (first, fs) = frames(write)
+        assertEquals(before, first)
+        val written = mac.previews.toList().drop(before)
+        for (i in 0 until 5) assertArrayEquals("frame $i as the connection carries it", written[i], fs[i])
+        assertTrue("smaller than the frames alone: ${write.size} against ${written.sumOf { it.size }}", write.size < written.sumOf { it.size } / 2)
     }
 
     /** The carrier's queue keeps Bluetooth fresh: writes paced to the air's rate, a frame that waited over 40 ms dropped. */
     @Test fun theSendQueuePacesWritesAndDropsStaleFrames() {
-        fun one(n: Int, size: Int) = ByteBuffer.allocate(14 + size).putLong(key).putInt(n).putShort(size.toShort())
-            .put(ByteArray(size)).array()
+        fun one(n: Int, own: Int) = ByteBuffer.allocate(INK_PAYLOAD_HEAD + own).putLong(key).putInt(n).array()
         val q = InkSendQueue()
         val ms = 1_000_000L
-        for (n in 0 until 12) q.add(one(n, 86), 0) // 100-byte payloads, 88 bytes each when packed after the first
-        // The budget starts full (two payloads' worth, 1,024 bytes): a write of at most 512 takes five frames (100 + 4 x 88 = 452).
+        for (n in 0 until 12) q.add(one(n, 85), 0) // 166-byte payloads, 85 bytes each when packed after the first
+        // The budget starts full (two writes' worth, 1,024 bytes): a write of at most 512 takes five frames (166 + 4 x 85 = 506).
         assertEquals(5, (q.next(0, 512, 14_000) as InkSendQueue.Write).count)
-        // 572 left, plus 14 bytes for 1 ms: five more.
+        // 518 left, plus 14 bytes for 1 ms: five more.
         assertEquals(5, (q.next(1 * ms, 512, 14_000) as InkSendQueue.Write).count)
-        // 148 left at 2 ms: one frame fits, a second would not.
-        assertEquals(1, (q.next(2 * ms, 512, 14_000) as InkSendQueue.Write).count)
-        // 62 at 3 ms, short of a 100-byte frame: wait about the 3 ms the air needs for the rest.
-        val wait = q.next(3 * ms, 512, 14_000) as InkSendQueue.Wait
-        assertTrue("about the time 38 bytes take: ${wait.ns}", wait.ns in 1 * ms..5 * ms)
-        // The last frame waited past 40 ms by then: dropped, nothing to write.
+        // 40 at 2 ms, short of a 166-byte payload: wait about the 9 ms the air needs for the rest.
+        val wait = q.next(2 * ms, 512, 14_000) as InkSendQueue.Wait
+        assertTrue("about the time 126 bytes take: ${wait.ns}", wait.ns in 8 * ms..10 * ms)
+        // The last two frames waited past 40 ms by then: dropped, nothing to write.
         assertEquals(InkSendQueue.Empty, q.next(41 * ms, 512, 14_000))
-        assertEquals(1L, q.stale)
+        assertEquals(2L, q.stale)
         // A full queue drops its oldest.
         repeat(70) { q.add(one(100 + it, 10), 50 * ms) }
         assertEquals(64, q.size)
         assertEquals(6L, q.overflowed)
+    }
+
+    /** One write a gather time: the frames that came meanwhile share it, and the first frame after a quiet spell goes at once. */
+    @Test fun writesAreGatheredSoTheFramesOfAnIntervalShareOne() {
+        fun one(n: Int) = ByteBuffer.allocate(INK_PAYLOAD_HEAD + 27).putLong(key).putInt(n).array()
+        val q = InkSendQueue()
+        val ms = 1_000_000L
+        val gather = 15 * ms
+        var n = 0
+        var writes = 0
+        var bytes = 0
+        val counts = ArrayList<Int>()
+        // A pen frame about every 2 ms for a second. As the carrier does, look when a frame is queued while idle, and again when
+        // a wait runs out; a write's callback (here: at once) looks for the next.
+        val step = 2_128_000L // 470 frames a second
+        var frameAt = 0L
+        var wakeAt = Long.MAX_VALUE
+        var busy = false
+        fun look(t: Long) {
+            when (val next = q.next(t, 512, 28_000, gather)) {
+                is InkSendQueue.Write -> { writes++; bytes += next.bytes.size; counts += next.count; look(t) }
+                is InkSendQueue.Wait -> { assertTrue("waits no longer than the gather time: ${next.ns}", next.ns in 1..gather); wakeAt = t + next.ns }
+                InkSendQueue.Empty -> busy = false
+            }
+        }
+        while (frameAt < 1_000 * ms) {
+            if (wakeAt <= frameAt) { val t = wakeAt; wakeAt = Long.MAX_VALUE; look(t); continue }
+            q.add(one(n++), frameAt)
+            if (!busy) { busy = true; look(frameAt) }
+            frameAt += step
+        }
+        assertEquals("the first frame goes at once, alone", 1, counts.first())
+        assertTrue("one write an interval: $writes", writes in 66..68)
+        assertTrue("every later write carries the interval's frames: ${counts.drop(1).distinct()}", counts.drop(1).all { it in 7..8 })
+        assertEquals("nothing stale, nothing dropped", 0L, q.stale + q.overflowed)
+        assertTrue("about 18 KB/s, under the 28 KB/s budget: $bytes", bytes in 16_000..20_000)
     }
 
     @Test fun withNoCarrierOnThisPhoneTheOfferIsLoggedAndWiFiCarriesOn() {

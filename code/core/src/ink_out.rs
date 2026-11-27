@@ -6,8 +6,8 @@
 //!
 //! [`InkOut`] encodes a frame once, when it is queued, with the stream's 4-byte length already in front; those bytes are what
 //! [`InkOut::pop`] hands back. While the second path is on, the same call appends the datagram (key, frame number, the
-//! previous frame and this one), and while the third path is on, the Bluetooth LE payload (Bluetooth ink v1 B.1: the datagram
-//! layout with this frame alone; the phone's carrier packs consecutive waiting frames into one write). Frames are numbered from
+//! previous frame and this one), and while the third path is on, the Bluetooth LE payload (Bluetooth ink v1: this frame alone in
+//! the compact layout of `ink_compact.rs`; the phone's carrier packs consecutive waiting frames into one write). Frames are numbered from
 //! [`InkOut::welcomed`], the same point the Mac counts from.
 //!
 //! [`InkStroke`] collects the samples of a stroke that will be committed, whatever happens to its preview, and builds the
@@ -21,6 +21,7 @@ use crate::{
         MAX_FRAME_BYTES, MAX_QUEUED_DURABLE_BYTES, MAX_QUEUED_PREVIEW_BYTES,
         PREVIEW_PROTOCOL_VERSION, SAMPLES_FIXED, brush_bytes, id_bytes, lock, space_byte,
     },
+    ink_compact::Compact,
     samples,
 };
 use std::{
@@ -453,9 +454,11 @@ impl Run {
 
 /// What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
 /// bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
-/// Bluetooth LE payload for the third: this frame alone in the datagram layout. The phone's carrier packs the consecutive frames
-/// waiting for the radio into one write (the header of the first, then each frame with its length), so nothing is sent twice
-/// and the Mac gets every frame in order. `body` is the preview frame's body kind
+/// Bluetooth LE payload for the third: this frame alone in the compact layout (81 bytes that say whose frame it is and where
+/// the one before it left off, then the frame's own part, 27 bytes for one pen sample with tilt and orientation). The phone's
+/// carrier packs the consecutive frames waiting for the radio into one write (the first payload whole, then the part after
+/// the first 81 bytes of each one after it, while bytes 12 to 63 are the same), so nothing is sent twice and the Mac gets
+/// every frame in order. `body` is the preview frame's body kind
 /// (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
 /// `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -490,6 +493,8 @@ struct OutState {
     bluetooth: Option<(u64, usize)>,
     /// Frames too large for one Bluetooth payload, left to the other paths.
     bluetooth_skipped: u64,
+    /// The third path's running values, from one frame's payload to the next.
+    compact: Compact,
 }
 
 impl OutState {
@@ -768,6 +773,7 @@ impl InkOut {
     /// link's ATT payload, capped at the datagram limit). A `payload` of 0 turns the path off.
     pub fn bluetooth_path(&self, key: u64, payload: u32) {
         let mut s = lock(&self.state);
+        s.compact.reset();
         s.bluetooth = (payload > 0).then(|| (key, (payload as usize).min(crate::wire::MAX_DATAGRAM as usize)));
     }
 
@@ -784,6 +790,7 @@ impl InkOut {
         s.key = None;
         s.has_previous = false;
         s.bluetooth = None;
+        s.compact.reset();
     }
 
     /// The next thing to send: preview first, then durable chunks; None when nothing is queued.
@@ -822,7 +829,7 @@ impl InkOut {
                     st.scratch.clear();
                     st.scratch.extend_from_slice(&bytes[PREFIX..stream_len]);
                     let before = bytes.len();
-                    if DATAGRAM_HEADER + 2 + st.scratch.len() <= payload && write_datagram(&mut bytes, key, number, &[&st.scratch]) {
+                    if st.compact.payload(&mut bytes, key, number, &st.scratch, payload) {
                         bluetooth_len = bytes.len() - before;
                     } else {
                         st.bluetooth_skipped += 1;

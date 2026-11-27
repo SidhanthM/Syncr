@@ -1741,13 +1741,13 @@ private func padChecks() throws {
     for (r, why) in [(btOld, "a v0 phone"), (btOff, "a Mac with the carrier off")] {
         try check(!r.controls.contains { if case .bluetooth = $0 { true } else { false } }, "\(why) is not offered Bluetooth")
     }
-    // The engine races Bluetooth payloads (the datagram layout) with the other paths and counts what they brought first.
+    // The engine races Bluetooth payloads (the core's compact layout) with the other paths and counts what they brought first.
     engine.reset(epoch: 5, key: 11, wait: true)
     func hover5(_ n: UInt32) throws -> Data {
         try encodePreviewFrame(frame: PreviewFrame(epoch: 5, noteId: note, sheetId: sheet, strokeId: nil, sequence: n + 1, sentMs: 0, body: .hover(x: Float(n), y: 2)))
     }
-    engine.receive(bluetooth: dgram(key: 11, first: 0, [try hover5(0), try hover5(1)]), at: monotonicNs())
-    engine.receive(bluetooth: dgram(key: 12, first: 2, [try hover5(2)]), at: monotonicNs())  // another key: ignored
+    engine.receive(bluetooth: encodeBluetoothInk(key: 11, first: 0, frames: [try hover5(0), try hover5(1)])!, at: monotonicNs())
+    engine.receive(bluetooth: encodeBluetoothInk(key: 12, first: 2, frames: [try hover5(2)])!, at: monotonicNs())  // another key: ignored
     engine.receive(datagram: dgram(key: 11, first: 1, [try hover5(1), try hover5(2)]), at: monotonicNs())
     for n in 0..<3 { engine.receive(try hover5(UInt32(n)), at: monotonicNs()) }
     engine.waitIdle()
@@ -1761,7 +1761,7 @@ private func padChecks() throws {
     for n in 0..<4 { engine.receive(try hover6(UInt32(n)), at: monotonicNs()) }  // frames 0 to 3 by the connection; no Bluetooth for 0 and 1
     engine.waitIdle()
     let shown = engine.currentFrame.hover
-    engine.receive(bluetooth: dgram(key: 13, first: 2, [try hover6(2), try hover6(3)]), at: monotonicNs())  // late
+    engine.receive(bluetooth: encodeBluetoothInk(key: 13, first: 2, frames: [try hover6(2), try hover6(3)])!, at: monotonicNs())  // late
     engine.waitIdle()
     try check(engine.currentFrame.hover == shown && shown?.x == 3 && engine.bluetoothFrames() == 0 && engine.stats.malformed == 0,
               "late and missing Bluetooth payloads change nothing on screen (\(String(describing: engine.currentFrame.hover)))")
