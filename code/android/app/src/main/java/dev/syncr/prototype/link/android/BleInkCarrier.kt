@@ -23,15 +23,19 @@ import androidx.annotation.RequiresApi
 import dev.syncr.prototype.link.BLUETOOTH_INK_CHARACTERISTIC
 import dev.syncr.prototype.link.InkCarrier
 import dev.syncr.prototype.link.InkCarrierFactory
+import dev.syncr.prototype.link.INK_PAYLOAD_HEADER
+import dev.syncr.prototype.link.packInkPayloads
 import java.util.UUID
 
 /**
  * Bluetooth ink v1 B.2: the phone's Bluetooth LE carrier, in the role the B.0 probe chose (the phone central, writing without
- * response to the Mac, which advertises the connection's own service). One write at a time: the next goes from the write's
- * callback, and while one is pending only the newest payload is kept (each repeats the latest frames). No pairing or bonding.
+ * response to the Mac, which advertises the connection's own service). No pairing or bonding.
  *
- * The link thread calls [offer] (one binder call when idle, else a swap under a lock) and reads [payload]; everything else runs on
- * this carrier's own thread and the stack's callbacks. Dropped or out of range: [payload] goes to 0 and the carrier looks again.
+ * Each payload the core hands over is one frame in the datagram layout. They wait in a queue; one write at a time goes from this
+ * carrier's thread, and each write packs every consecutive frame waiting that fits (the first payload's header, then each frame
+ * with its length), so nothing is sent twice and the Mac can use every frame in order. A queue that overflows drops the oldest
+ * (the Mac then waits for the other paths past that frame). The link thread only copies and queues ([offer]) and reads
+ * [payload]. Dropped or out of range: [payload] goes to 0 and the carrier looks again.
  */
 @RequiresApi(33)
 @SuppressLint("MissingPermission") // [BleInkCarriers.factory] opens one only with the permissions granted
@@ -58,9 +62,10 @@ class BleInkCarrier(
     private var gatt: BluetoothGatt? = null
     private var data: BluetoothGattCharacteristic? = null
     private var busy = false
-    private var pending: ByteArray? = null
-    private var sent = 0L
-    private var replaced = 0L
+    private val queue = ArrayDeque<ByteArray>()
+    private var writes = 0L
+    private var frames = 0L
+    private var dropped = 0L
     private var refused = 0L
     private var scanning = false
     private var mtuPayload = 20
@@ -68,36 +73,35 @@ class BleInkCarrier(
     override val status: String
         get() = synchronized(lock) {
             val interval = if (intervalUnits > 0) " interval ${intervalUnits * 1.25} ms" else ""
-            "bluetooth $state$interval payload $payload sent $sent replaced $replaced refused $refused"
+            "bluetooth $state$interval payload $payload writes $writes frames $frames dropped $dropped refused $refused"
         }
 
     override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean {
-        if (payload == 0 || length > payload) return false
+        if (payload == 0 || length > payload || length <= INK_PAYLOAD_HEADER) return false
         val copy = bytes.copyOfRange(offset, offset + length)
-        synchronized(lock) {
-            if (busy) {
-                if (pending != null) replaced++
-                pending = copy
-                return true
-            }
-            busy = true
+        val start = synchronized(lock) {
+            if (queue.size >= QUEUE) { queue.removeFirst(); dropped++ }
+            queue.addLast(copy)
+            (!busy).also { if (it) busy = true }
         }
-        write(copy)
+        if (start) handler.post { next() }
         return true
     }
 
-    private fun write(value: ByteArray) {
-        val (g, ch) = synchronized(lock) { gatt to data }
+    /** On this carrier's thread: the next write, packing the consecutive frames waiting; idle when none wait. */
+    private fun next() {
+        val (value, count, g, ch) = synchronized(lock) {
+            val (bytes, n) = packInkPayloads(queue, payload) ?: run { busy = false; return }
+            Pack(bytes, n, gatt, data)
+        }
         val ok = g != null && ch != null &&
             g.writeCharacteristic(ch, value, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
-        synchronized(lock) { if (ok) sent++ else { refused++; busy = false; pending = null } }
+        if (ok) synchronized(lock) { writes++; frames += count }
+        // Refused (the stack's queue full, or the link going): those frames go by the other paths; try the next ones shortly.
+        else { synchronized(lock) { refused++; dropped += count }; handler.postDelayed({ next() }, 4) }
     }
 
-    /** The write's callback: the stack takes the next one. */
-    private fun next() {
-        val value = synchronized(lock) { pending.also { pending = null; if (it == null) busy = false } } ?: return
-        write(value)
-    }
+    private data class Pack(val value: ByteArray, val count: Int, val gatt: BluetoothGatt?, val data: BluetoothGattCharacteristic?)
 
     override fun close() {
         if (closed) return
@@ -153,7 +157,7 @@ class BleInkCarrier(
 
     private fun lost(why: String) {
         payload = 0
-        val g = synchronized(lock) { gatt.also { gatt = null; data = null; busy = false; pending = null } }
+        val g = synchronized(lock) { gatt.also { gatt = null; data = null; busy = false; queue.clear() } }
         runCatching { g?.close() }
         state = why
         log("bluetooth $why")
@@ -194,6 +198,11 @@ class BleInkCarrier(
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) = next()
+    }
+
+    private companion object {
+        /** Frames waiting for the radio, at most: about 270 ms of pen at 240 frames a second. */
+        const val QUEUE = 64
     }
 
     init { handler.post { scan() } }

@@ -19,7 +19,7 @@ import org.junit.Test
 /**
  * Bluetooth ink v1 B.2 on the host: a real LinkClient and the real core against [FakeMac], with a fake carrier in place of the
  * radio. The Mac's `bluetooth` message opens the carrier; once it says it is ready, each live frame's payload (the core's, key
- * first, ending with that frame) is offered before the frame's write; a carrier that pauses turns the path off; closing ends it.
+ * first, that frame alone) is offered before the frame's write; a carrier that pauses turns the path off; closing ends it.
  */
 class BluetoothCarrierTest {
     private class FakeCarrier : InkCarrier {
@@ -65,7 +65,7 @@ class BluetoothCarrierTest {
     }
 
     @After fun tearDown() {
-        client.stop(wait = true)
+        if (::client.isInitialized) client.stop(wait = true)
         mac.close()
         temp.deleteRecursively()
     }
@@ -87,7 +87,7 @@ class BluetoothCarrierTest {
         return first to out
     }
 
-    @Test fun theMacsOfferOpensTheCarrierAndEachFrameIsOfferedWithTheLatestFramesThatFit() {
+    @Test fun theMacsOfferOpensTheCarrierAndEachFrameIsOfferedOnce() {
         start { s, _ -> services += s; carrier }
         mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))
         assertTrue("opened", mac.await { services.isNotEmpty() })
@@ -108,7 +108,7 @@ class BluetoothCarrierTest {
             val (first, fs) = frames(payload)
             assertArrayEquals("each payload ends with the frame written to the connection", written[i], fs.last())
             assertEquals("numbered from welcome, consecutive", before + i, first + fs.size - 1)
-            assertTrue("it repeats the frames before it that fit: ${fs.size}", fs.size in minOf(i + 1, 2)..(i + 1))
+            assertEquals("one frame a payload: the carrier packs consecutive ones into a write", 1, fs.size)
         }
 
         carrier.payload = 0
@@ -120,6 +120,25 @@ class BluetoothCarrierTest {
 
         client.stop(wait = true)
         assertTrue("closed with the connection", carrier.closed)
+    }
+
+    /** The carrier's packing: consecutive one-frame payloads become one write within the limit; a gap or the limit starts the next. */
+    @Test fun waitingFramesArePackedIntoOneWriteInOrderUpToTheLimit() {
+        fun one(n: Int, size: Int) = ByteBuffer.allocate(14 + size).putLong(key).putInt(n).putShort(size.toShort())
+            .put(ByteArray(size) { n.toByte() }).array()
+        val queue = ArrayDeque(listOf(one(5, 100), one(6, 100), one(7, 100), one(8, 100), one(10, 100), one(11, 100)))
+        val (first, n1) = packInkPayloads(queue, 12 + 3 * 102)!!
+        assertEquals("three fit", 3, n1)
+        val (start, fs) = frames(first)
+        assertEquals(5, start)
+        assertEquals(listOf(5, 6, 7), fs.map { it[0].toInt() })
+        val (second, n2) = packInkPayloads(queue, 512)!!
+        assertEquals("frame 9 is missing: 8 goes alone", 1, n2)
+        assertEquals(8, frames(second).first)
+        val (third, n3) = packInkPayloads(queue, 512)!!
+        assertEquals(2, n3)
+        assertEquals(10 to listOf(10, 11), frames(third).let { (s, f) -> s to f.map { it[0].toInt() } })
+        assertEquals(null, packInkPayloads(queue, 512))
     }
 
     @Test fun withNoCarrierOnThisPhoneTheOfferIsLoggedAndWiFiCarriesOn() {
