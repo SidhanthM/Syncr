@@ -179,6 +179,8 @@ final class HitchRecorder: @unchecked Sendable {
         case "drawable": t.drawable = ms(ns)
         case "encoded": t.encoded = ms(ns)
         case "gpu done": t.gpu = ms(ns)
+        case "transaction": t.transaction = true
+        case "cache rebuilt": t.rebuilt = true
         case "presented": if t.presented == nil { t.presented = ms(ns); t.real = true }
         case "presented (handler time)": if t.presented == nil { t.presented = ms(ns); t.real = false }
         default: return

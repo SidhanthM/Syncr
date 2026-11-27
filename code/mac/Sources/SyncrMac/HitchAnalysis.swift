@@ -48,7 +48,8 @@ struct HitchFrame: Sendable {
 }
 
 /// One drawn frame of the Mac's view: when the main thread took the wet frame, got a drawable, encoded, the GPU finished, and the
-/// frame was presented (`real`: a true presented time, else the handler's time).
+/// frame was presented (`real`: a true presented time, else the handler's time). `transaction`: it was presented with the window's
+/// Core Animation transaction (the adaptive mode's choice for a moving view); `rebuilt`: it redrew the committed ink into the cache.
 struct HitchTake: Sendable {
     var id: Int
     var draw: Double
@@ -57,6 +58,8 @@ struct HitchTake: Sendable {
     var gpu: Double?
     var presented: Double?
     var real = true
+    var transaction = false
+    var rebuilt = false
 }
 
 /// A pass of the Mac's main run loop longer than 8 ms, with the labelled work that ran in it.
@@ -306,6 +309,10 @@ enum HitchAnalysis {
             if let d = f.phoneDatagram { o["phone_datagram"] = d }
             if let b = f.phoneBluetooth { o["phone_bluetooth"] = b == 1 ? "taken" : "not taken"; o["phone_bluetooth_ms"] = r(f.phoneBluetoothMs) }
             if let b = f.bluetoothRead { o["bt_read"] = r(b - base) }
+            if let g = t?.gpu { o["gpu_done"] = r(g - base) }
+            if t?.real == false { o["handler_time"] = true }
+            if t?.transaction == true { o["transaction"] = true }
+            if t?.rebuilt == true { o["rebuilt"] = true }
             return o
         }
         var context: [String: Any] = ["stroke_ms_so_far": r(h.penMsSoFar), "samples_so_far": h.samplesSoFar, "pieces": h.pieces,

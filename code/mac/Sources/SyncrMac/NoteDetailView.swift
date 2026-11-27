@@ -1205,7 +1205,17 @@ import SyncrCore
     func attach(_ live: LiveInkCoordinator) {
         self.live = live
         live.viewport = { [weak self] in self?.viewport ?? Viewport() }
-        live.onWake = { [weak self] in self?.onCompanionActivity?(true); self?.stickyActivity(); self?.wake() }
+        live.onWake = { [weak self] in
+            #if SYNCR_HITCH
+            // Name the work at each wake, so a long main-thread pass at pen-down is not just "other".
+            var t = monotonicNs()
+            self?.onCompanionActivity?(true); HitchRecorder.shared.endSpan("companion activity", t); t = monotonicNs()
+            self?.stickyActivity(); HitchRecorder.shared.endSpan("sticky title", t); t = monotonicNs()
+            self?.wake(); HitchRecorder.shared.endSpan("draw", t)
+            #else
+            self?.onCompanionActivity?(true); self?.stickyActivity(); self?.wake()
+            #endif
+        }
         live.onStatus = { [weak self] text in self?.onLiveStatus?(text) }
         live.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
         live.scrollBy = { [weak self] dx, dy in self?.padScroll(dx: dx, dy: dy) }
@@ -1281,7 +1291,13 @@ import SyncrCore
         if inFlight { again = true; return }
         let taken = live.engine.take()
         guard taken.frame.version != lastVersion || linkDirty || !taken.times.isEmpty else { return }
+        #if SYNCR_HITCH
+        let waitStart = monotonicNs()
+        #endif
         guard let drawable = layer.nextDrawable() else { linkDirty = true; return }
+        #if SYNCR_HITCH
+        HitchRecorder.shared.endSpan("waiting for a drawable", waitStart)
+        #endif
         lastVersion = taken.frame.version; linkDirty = false; inFlight = true
         let wasIdle = lastDrawnEmpty
         lastDrawnEmpty = taken.frame.isEmpty
@@ -1352,11 +1368,15 @@ import SyncrCore
         var stage: (@Sendable (String, UInt64) -> Void)?
         if !times.isEmpty, let engine { stage = engine.stageSink(times, cold: cold, sent: sent) }
         #if SYNCR_HITCH
+        var hitchSink: (@Sendable (String, UInt64) -> Void)?
         if let sink = HitchRecorder.shared.takeSink() {
             sink("drawable", monotonicNs())
+            if transaction { sink("transaction", monotonicNs()) }
             let inner = stage
             stage = { name, ns in inner?(name, ns); sink(name, ns) }
+            hitchSink = sink
         }
+        let cacheBuilds = renderer.dryCacheBuilds
         #endif
         if let bench = panBench {
             let inner = stage
@@ -1370,6 +1390,9 @@ import SyncrCore
             try renderer.render(model.drawing, wet: wet, viewport: frameViewport, dark: dark, target: drawable.texture,
                                 presenting: drawable, completion: failed, stage: stage,
                                 afterScheduled: transaction, cacheDry: !moving)
+            #if SYNCR_HITCH
+            if renderer.dryCacheBuilds != cacheBuilds { hitchSink?("cache rebuilt", monotonicNs()) }
+            #endif
             displayedViewport = frameViewport
             positionText()
             if panTrace != nil { tracePan(ink: frameViewport, transaction: transaction) }
