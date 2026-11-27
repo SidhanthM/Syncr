@@ -141,6 +141,31 @@ class BluetoothCarrierTest {
         assertEquals(null, packInkPayloads(queue, 512))
     }
 
+    /** The carrier's queue keeps Bluetooth fresh: writes paced to the air's rate, a frame that waited over 40 ms dropped. */
+    @Test fun theSendQueuePacesWritesAndDropsStaleFrames() {
+        fun one(n: Int, size: Int) = ByteBuffer.allocate(14 + size).putLong(key).putInt(n).putShort(size.toShort())
+            .put(ByteArray(size)).array()
+        val q = InkSendQueue()
+        val ms = 1_000_000L
+        for (n in 0 until 12) q.add(one(n, 86), 0) // 100-byte payloads, 88 bytes each when packed after the first
+        // The budget starts full (two payloads' worth, 1,024 bytes): a write of at most 512 takes five frames (100 + 4 x 88 = 452).
+        assertEquals(5, (q.next(0, 512, 14_000) as InkSendQueue.Write).count)
+        // 572 left, plus 14 bytes for 1 ms: five more.
+        assertEquals(5, (q.next(1 * ms, 512, 14_000) as InkSendQueue.Write).count)
+        // 148 left at 2 ms: one frame fits, a second would not.
+        assertEquals(1, (q.next(2 * ms, 512, 14_000) as InkSendQueue.Write).count)
+        // 62 at 3 ms, short of a 100-byte frame: wait about the 3 ms the air needs for the rest.
+        val wait = q.next(3 * ms, 512, 14_000) as InkSendQueue.Wait
+        assertTrue("about the time 38 bytes take: ${wait.ns}", wait.ns in 1 * ms..5 * ms)
+        // The last frame waited past 40 ms by then: dropped, nothing to write.
+        assertEquals(InkSendQueue.Empty, q.next(41 * ms, 512, 14_000))
+        assertEquals(1L, q.stale)
+        // A full queue drops its oldest.
+        repeat(70) { q.add(one(100 + it, 10), 50 * ms) }
+        assertEquals(64, q.size)
+        assertEquals(6L, q.overflowed)
+    }
+
     @Test fun withNoCarrierOnThisPhoneTheOfferIsLoggedAndWiFiCarriesOn() {
         start(null)
         mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))

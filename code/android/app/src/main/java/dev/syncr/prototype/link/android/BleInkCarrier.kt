@@ -19,22 +19,24 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelUuid
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import dev.syncr.prototype.link.BLUETOOTH_INK_CHARACTERISTIC
 import dev.syncr.prototype.link.InkCarrier
 import dev.syncr.prototype.link.InkCarrierFactory
 import dev.syncr.prototype.link.INK_PAYLOAD_HEADER
-import dev.syncr.prototype.link.packInkPayloads
+import dev.syncr.prototype.link.InkSendQueue
 import java.util.UUID
 
 /**
  * Bluetooth ink v1 B.2: the phone's Bluetooth LE carrier, in the role the B.0 probe chose (the phone central, writing without
  * response to the Mac, which advertises the connection's own service). No pairing or bonding.
  *
- * Each payload the core hands over is one frame in the datagram layout. They wait in a queue; one write at a time goes from this
- * carrier's thread, and each write packs every consecutive frame waiting that fits (the first payload's header, then each frame
- * with its length), so nothing is sent twice and the Mac can use every frame in order. A queue that overflows drops the oldest
- * (the Mac then waits for the other paths past that frame). The link thread only copies and queues ([offer]) and reads
+ * Each payload the core hands over is one frame in the datagram layout. They wait in an [InkSendQueue]; one write at a time goes
+ * from this carrier's thread, and each write packs every consecutive frame waiting that fits (the first payload's header, then each
+ * frame with its length), so nothing is sent twice and the Mac can use every frame in order. Writes are paced to what the air
+ * carries (about 14 KB/s at 1M PHY, as B.0 measured; twice that at 2M, asked for at connect) and a frame that waited over 40 ms is
+ * dropped, so Bluetooth stays fresh or stays out of the way. The link thread only copies and queues ([offer]) and reads
  * [payload]. Dropped or out of range: [payload] goes to 0 and the carrier looks again.
  */
 @RequiresApi(33)
@@ -62,26 +64,31 @@ class BleInkCarrier(
     private var gatt: BluetoothGatt? = null
     private var data: BluetoothGattCharacteristic? = null
     private var busy = false
-    private val queue = ArrayDeque<ByteArray>()
+    private val queue = InkSendQueue()
     private var writes = 0L
     private var frames = 0L
-    private var dropped = 0L
     private var refused = 0L
+    private var refusedFrames = 0L
+    private var bytes = 0L
+    private var since = 0L
+    @Volatile private var phy = 1
     private var scanning = false
     private var mtuPayload = 20
 
     override val status: String
         get() = synchronized(lock) {
             val interval = if (intervalUnits > 0) " interval ${intervalUnits * 1.25} ms" else ""
-            "bluetooth $state$interval payload $payload writes $writes frames $frames dropped $dropped refused $refused"
+            val secs = if (since > 0) (SystemClock.elapsedRealtimeNanos() - since) / 1e9 else 0.0
+            val rate = if (secs > 1) " ${(bytes / secs / 1000).toInt()} KB/s" else ""
+            "bluetooth $state$interval ${phy}M payload $payload writes $writes frames $frames$rate stale ${queue.stale} " +
+                "overflow ${queue.overflowed} refused $refusedFrames"
         }
 
     override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean {
         if (payload == 0 || length > payload || length <= INK_PAYLOAD_HEADER) return false
         val copy = bytes.copyOfRange(offset, offset + length)
         val start = synchronized(lock) {
-            if (queue.size >= QUEUE) { queue.removeFirst(); dropped++ }
-            queue.addLast(copy)
+            queue.add(copy, SystemClock.elapsedRealtimeNanos())
             (!busy).also { if (it) busy = true }
         }
         if (start) handler.post { next() }
@@ -91,14 +98,17 @@ class BleInkCarrier(
     /** On this carrier's thread: the next write, packing the consecutive frames waiting; idle when none wait. */
     private fun next() {
         val (value, count, g, ch) = synchronized(lock) {
-            val (bytes, n) = packInkPayloads(queue, payload) ?: run { busy = false; return }
-            Pack(bytes, n, gatt, data)
+            when (val n = queue.next(SystemClock.elapsedRealtimeNanos(), payload, if (phy == 2) RATE_2M else RATE_1M)) {
+                is InkSendQueue.Write -> Pack(n.bytes, n.count, gatt, data)
+                is InkSendQueue.Wait -> { handler.postDelayed({ next() }, (n.ns / 1_000_000).coerceAtLeast(1)); return }
+                InkSendQueue.Empty -> { busy = false; return }
+            }
         }
         val ok = g != null && ch != null &&
             g.writeCharacteristic(ch, value, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
-        if (ok) synchronized(lock) { writes++; frames += count }
+        if (ok) synchronized(lock) { writes++; frames += count; bytes += value.size; if (since == 0L) since = SystemClock.elapsedRealtimeNanos() }
         // Refused (the stack's queue full, or the link going): those frames go by the other paths; try the next ones shortly.
-        else { synchronized(lock) { refused++; dropped += count }; handler.postDelayed({ next() }, 4) }
+        else { synchronized(lock) { refused++; refusedFrames += count }; handler.postDelayed({ next() }, 4) }
     }
 
     private data class Pack(val value: ByteArray, val count: Int, val gatt: BluetoothGatt?, val data: BluetoothGattCharacteristic?)
@@ -158,6 +168,7 @@ class BleInkCarrier(
     private fun lost(why: String) {
         payload = 0
         val g = synchronized(lock) { gatt.also { gatt = null; data = null; busy = false; queue.clear() } }
+        phy = 1
         runCatching { g?.close() }
         state = why
         log("bluetooth $why")
@@ -170,10 +181,18 @@ class BleInkCarrier(
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 state = "connected"
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                // Twice the air rate where both ends take it (the Mac's answer comes in onPhyUpdate).
+                g.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_OPTION_NO_PREFERRED)
                 g.requestMtu(517)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 lost("dropped (status $status)")
             }
+        }
+
+        override fun onPhyUpdate(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
+            phy = if (txPhy == BluetoothDevice.PHY_LE_2M) 2 else 1
+            log("bluetooth phy tx ${txPhy}M rx ${rxPhy}M")
+            onStatus(this@BleInkCarrier.status)
         }
 
         /** Hidden in the SDK but called by the stack: the connection interval in 1.25 ms units. */
@@ -201,8 +220,9 @@ class BleInkCarrier(
     }
 
     private companion object {
-        /** Frames waiting for the radio, at most: about 270 ms of pen at 240 frames a second. */
-        const val QUEUE = 64
+        /** Bytes a second the air carries: B.0 measured 14.4 KB/s clean at 1M PHY; 2M is twice the symbol rate. */
+        const val RATE_1M = 14_000
+        const val RATE_2M = 28_000
     }
 
     init { handler.post { scan() } }

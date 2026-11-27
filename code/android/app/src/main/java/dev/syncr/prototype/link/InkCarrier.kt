@@ -56,3 +56,54 @@ const val INK_PAYLOAD_HEADER = 12
 /** The first frame number of a payload. */
 fun inkPayloadNumber(p: ByteArray): Int =
     ((p[8].toInt() and 0xff) shl 24) or ((p[9].toInt() and 0xff) shl 16) or ((p[10].toInt() and 0xff) shl 8) or (p[11].toInt() and 0xff)
+
+/**
+ * The Bluetooth carrier's queue (Bluetooth ink v1): one-frame payloads waiting for the radio, with the two limits that keep them
+ * fresh. A frame that waited longer than [staleNs] is dropped (a late Bluetooth copy is no use: the other paths have it by then).
+ * Writes are paced to [rate] bytes a second, because the phone's stack takes writes faster than the air carries them and holds the
+ * excess in a queue of its own, where frames would grow late unseen. Not thread-safe: the carrier holds its lock around it.
+ */
+class InkSendQueue(
+    private val capacity: Int = 64,
+    private val staleNs: Long = 40_000_000L,
+) {
+    private val frames = ArrayDeque<ByteArray>()
+    private val times = ArrayDeque<Long>()
+    private var tokens = 0.0
+    private var lastNs = Long.MIN_VALUE
+    /** Frames dropped because the queue was full, or because they went stale waiting. */
+    var overflowed = 0L
+        private set
+    var stale = 0L
+        private set
+    val size get() = frames.size
+
+    fun add(payload: ByteArray, nowNs: Long) {
+        if (frames.size >= capacity) { frames.removeFirst(); times.removeFirst(); overflowed++ }
+        frames.addLast(payload); times.addLast(nowNs)
+    }
+
+    fun clear() { frames.clear(); times.clear() }
+
+    sealed interface Next
+    /** Write [bytes]: [count] frames packed. */
+    class Write(val bytes: ByteArray, val count: Int) : Next
+    /** The budget is short: look again in [ns]. */
+    class Wait(val ns: Long) : Next
+    data object Empty : Next
+
+    /** At [nowNs], what to write within [limit] bytes at [rate] bytes a second. */
+    fun next(nowNs: Long, limit: Int, rate: Int): Next {
+        while (times.isNotEmpty() && nowNs - times.first() > staleNs) { frames.removeFirst(); times.removeFirst(); stale++ }
+        val head = frames.firstOrNull() ?: return Empty
+        val burst = 2.0 * limit
+        tokens = if (lastNs == Long.MIN_VALUE) burst else minOf(burst, tokens + (nowNs - lastNs) * rate / 1e9)
+        lastNs = nowNs
+        if (tokens < head.size) return Wait(((head.size - tokens) * 1e9 / rate).toLong().coerceAtLeast(500_000L))
+        val before = frames.size
+        val (bytes, n) = packInkPayloads(frames, minOf(limit, tokens.toInt()))!!
+        repeat(before - frames.size) { times.removeFirst() }
+        tokens -= bytes.size
+        return Write(bytes, n)
+    }
+}
