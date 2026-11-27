@@ -23,6 +23,11 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
     private val starts = LongArray(cap)
     private val lengths = IntArray(cap)
     private val datagrams = BooleanArray(cap)
+    /** Bluetooth ink v1: per entry, 0 no payload, 1 the carrier took it, 2 it did not; and the offer's length in µs. */
+    private val bluetooth = ByteArray(cap)
+    private val bluetoothUs = IntArray(cap)
+    private var nextBluetooth: Byte = 0
+    private var nextBluetoothUs = 0
     private var head = 0L // entries written so far
     private var strokeFrom = -1L
 
@@ -60,9 +65,15 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
         }
     }
 
+    override fun bluetooth(number: Int, sent: Boolean, startNs: Long, endNs: Long) {
+        nextBluetooth = if (sent) 1 else 2
+        nextBluetoothUs = ((endNs - startNs) / 1000).toInt()
+    }
+
     override fun written(body: Int, number: Int, startNs: Long, endNs: Long, datagram: Boolean): List<ByteArray>? {
         val i = (head % cap).toInt()
         numbers[i] = number; starts[i] = startNs; lengths[i] = ((endNs - startNs) / 1000).toInt(); datagrams[i] = datagram
+        bluetooth[i] = nextBluetooth; bluetoothUs[i] = nextBluetoothUs; nextBluetooth = 0; nextBluetoothUs = 0
         head++
         if (radio != null && endNs - lastRadio > 1_000_000_000L) {
             lastRadio = endNs
@@ -93,14 +104,18 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
             // Numbers and write starts as differences from the one before (the first from 0 and from base), write lengths in µs.
             var prevN = 0L; var prevS = base
             val n = StringBuilder(); val s = StringBuilder(); val w = StringBuilder(); val d = StringBuilder()
+            val bt = StringBuilder(); val bw = StringBuilder(); var anyBluetooth = false
             for (k in a until b) {
                 val i = (k % cap).toInt()
                 val num = numbers[i].toLong(); val st = starts[i] / 1000
-                if (k > a) { n.append(','); s.append(','); w.append(',') }
+                if (k > a) { n.append(','); s.append(','); w.append(','); bw.append(',') }
                 n.append(if (k == a) num else num - prevN); s.append(st - prevS); w.append(lengths[i]); d.append(if (datagrams[i]) '1' else '0')
+                bt.append(('0' + bluetooth[i].toInt())); bw.append(bluetoothUs[i]); if (bluetooth[i].toInt() != 0) anyBluetooth = true
                 prevN = num; prevS = st
             }
             sb.append(",\"n\":[").append(n).append("],\"s\":[").append(s).append("],\"w\":[").append(w).append("],\"d\":\"").append(d).append('"')
+            // Bluetooth ink v1, only when a payload was offered: per frame 0 none, 1 taken, 2 not taken, and the offer's µs.
+            if (anyBluetooth) sb.append(",\"b\":\"").append(bt).append("\",\"bw\":[").append(bw).append(']')
             if (p == 0) {
                 val t0 = starts[(first % cap).toInt()]
                 val ps = (maxOf(0L, pauses - pauseAt.size) until pauses).map { (it % pauseAt.size).toInt() }.filter { pauseAt[it] + pauseLen[it] >= t0 }

@@ -113,6 +113,8 @@ interface PreviewOut {
     fun welcomed()
     /** The Mac takes preview frames as datagrams too, starting with [key]. */
     fun secondPath(key: Long)
+    /** The Mac takes preview frames by Bluetooth LE too, payloads starting with [key] of at most [payload] bytes (0: off). */
+    fun bluetoothPath(key: Long, payload: Int) {}
     /** The connection ended: everything queued goes, with the numbering and the second path. */
     fun reset()
 }
@@ -130,6 +132,7 @@ class CorePreviewOut(private val queue: InkOut = InkOut()) : PreviewOut {
     override fun queuedPreviewBytes(): Long = queue.queuedPreviewBytes().toLong()
     override fun welcomed() = queue.welcomed()
     override fun secondPath(key: Long) = queue.secondPath(key.toULong())
+    override fun bluetoothPath(key: Long, payload: Int) = queue.bluetoothPath(key.toULong(), payload.coerceAtLeast(0).toUInt())
     override fun reset() = queue.reset()
 }
 

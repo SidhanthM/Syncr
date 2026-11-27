@@ -8,6 +8,12 @@ enum class TabletOrientation { LANDSCAPE, PORTRAIT, AUTO }
 /** Wi-Fi Pen/Trackpad choices, persisted locally in SharedPreferences. */
 class TabletSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("tablet_mode", Context.MODE_PRIVATE)
+    private val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    /** Bluetooth ink v1: live ink also goes by Bluetooth LE. On by default in development builds, off in release until accepted. */
+    var bluetoothInk: Boolean
+        get() = prefs.getBoolean(KEY_BLUETOOTH, debuggable)
+        set(value) = prefs.edit { putBoolean(KEY_BLUETOOTH, value) }
 
     var trackpad: Boolean
         get() = prefs.getBoolean("trackpad", false)
@@ -63,6 +69,7 @@ class TabletSettings(context: Context) {
         private const val KEY_SCROLL_ACCELERATION = "scroll_acceleration"
         private const val KEY_TRAIL = "trail_ms"
         private const val KEY_LOCAL = "stream_local"
+        private const val KEY_BLUETOOTH = "bluetooth_ink"
         private const val KEY_PICTURE_LARGE = "picture_large"
         private const val KEY_FRAME_W = "frame_width"
     }

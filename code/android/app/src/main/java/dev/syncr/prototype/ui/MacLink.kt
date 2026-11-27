@@ -121,6 +121,7 @@ fun MacLinkSection() {
     } else if (ui.connected) {
         Text("Notes copy to the Mac after each save, and the Mac shows the note you are writing in.",
             style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs))
+        ui.bluetooth?.let { Text(it.replaceFirstChar(Char::uppercase), style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs)) }
     } else {
         ui.status.message?.takeIf { ui.pairedMac == null }?.let {
             Text(it, style = Syncr.type.caption, color = c.destructive, modifier = Modifier.padding(top = Space.xs))

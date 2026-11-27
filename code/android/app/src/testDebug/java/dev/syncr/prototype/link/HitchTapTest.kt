@@ -52,6 +52,25 @@ class HitchTapTest {
         assertNull("a cancelled stroke sends nothing", tap.written(HitchTap.BEGIN, 0, t, t, true).also { tap.written(HitchTap.CANCEL, 1, t, t, true) })
     }
 
+    /** Bluetooth ink v1 B.2: each frame's Bluetooth offer (taken or not, and how long it took) goes with the stroke's ring. */
+    @Test fun eachFramesBluetoothOfferIsSentWithTheStroke() {
+        val plain = HitchTap()
+        plain.written(HitchTap.BEGIN, 0, 0, 1_000, true)
+        val none = decode(plain.written(HitchTap.END, 1, 10_000, 11_000, true)!!)[0]
+        assertNull("no payload offered: the ring is as before", none["b"])
+        val tap = HitchTap()
+        var t = 1_000_000_000L
+        tap.written(HitchTap.BEGIN, 0, t, t + 1_000, true)
+        for (k in 1..4) {
+            t += 4_166_000
+            if (k != 2) tap.bluetooth(k, sent = k != 3, startNs = t, endNs = t + 150_000L * k)
+            tap.written(HitchTap.SAMPLES, k, t, t + 100_000, true)
+        }
+        val part = decode(tap.written(HitchTap.END, 5, t + 4_166_000, t + 4_200_000, true)!!)[0]
+        assertEquals("010210", part["b"])
+        assertEquals(listOf(0L, 150L, 0L, 450L, 600L, 0L), part["bw"])
+    }
+
     @Test fun linkThreadPausesOver8msAreSentWithTheStroke() {
         val tap = HitchTap()
         var t = 5_000_000_000L

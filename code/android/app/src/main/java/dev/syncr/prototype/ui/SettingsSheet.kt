@@ -1,6 +1,9 @@
 package dev.syncr.prototype.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.syncr.prototype.link.android.BleInkCarriers
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -123,6 +126,12 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
     var trail by remember { mutableFloatStateOf(tablet.trailMs.toFloat()) }
     var local by remember { mutableStateOf(tablet.streamLocal) }
     var tuning by remember { mutableStateOf(tablet.trackpadTuning) }
+    // Shown on only with "Nearby devices" granted, so turning it on is the moment the phone asks (Bluetooth ink v1).
+    var bluetooth by remember { mutableStateOf(tablet.bluetoothInk && BleInkCarriers.supported && BleInkCarriers.granted(context)) }
+    val askNearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val ok = result.values.all { it }
+        bluetooth = ok; tablet.bluetoothInk = ok
+    }
     fun app(change: (AppPreferences) -> AppPreferences) = AppPreferencesStore.update(context, change)
     fun ink(change: (InkPreferences) -> InkPreferences) = InkPreferencesStore.update(context, change)
 
@@ -176,6 +185,14 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
             SettingsChoices("Starts as", listOf(true, false), local, label = { if (it) "Local" else "Whole view" },
                 detail = { if (it) "A frame on the Mac's page that you move with two fingers." else "The pad covers the Mac's whole view." }) { next ->
                 local = next; tablet.streamLocal = next
+            }
+            SectionLabel("Live ink")
+            if (BleInkCarriers.supported) {
+                SettingsSwitch("Bluetooth for live ink", "Your writing also goes to the Mac by Bluetooth, so a Wi-Fi pause doesn't hold it up. " +
+                    "Asks to find nearby devices. Takes effect when the phone next connects.", bluetooth) { on ->
+                    if (on && !BleInkCarriers.granted(context)) askNearby.launch(BleInkCarriers.permissions)
+                    else { bluetooth = on; tablet.bluetoothInk = on }
+                }
             }
             SettingsSlider("Trail length", (trail - TabletSettings.TRAIL_MIN_MS) / (TabletSettings.TRAIL_MAX_MS - TabletSettings.TRAIL_MIN_MS),
                 "Short", "Long", valueText = "${trail.roundToInt()} ms",

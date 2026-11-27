@@ -13,6 +13,9 @@ interface LinkTap {
 
     /** It was written ([datagram]: a datagram went first). Returns messages to write now (after a stroke's End), or null. */
     fun written(body: Int, number: Int, startNs: Long, endNs: Long, datagram: Boolean): List<ByteArray>?
+
+    /** Bluetooth ink v1: this frame's Bluetooth payload was offered before its write ([sent]: the carrier took it), from [startNs] to [endNs]. */
+    fun bluetooth(number: Int, sent: Boolean, startNs: Long, endNs: Long) {}
 }
 
 object LinkTaps {

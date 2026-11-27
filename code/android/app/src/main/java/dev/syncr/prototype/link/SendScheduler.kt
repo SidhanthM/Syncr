@@ -123,6 +123,9 @@ class Outgoing internal constructor() {
     /** The datagram's bytes right after the stream message; 0 for none. */
     var datagramLen = 0
         private set
+    /** The Bluetooth payload's bytes right after the datagram; 0 for none (Bluetooth ink v1). */
+    var bluetoothLen = 0
+        private set
     /** A live ink frame's body kind (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover); 0 for a durable chunk or any other message. */
     var body = 0
         private set
@@ -134,12 +137,13 @@ class Outgoing internal constructor() {
         private set
 
     internal fun message(message: ByteArray): Outgoing {
-        bytes = message; streamLen = message.size; framed = false; datagramLen = 0; body = 0; queuedPreview = 0; number = -1
+        bytes = message; streamLen = message.size; framed = false; datagramLen = 0; bluetoothLen = 0; body = 0; queuedPreview = 0; number = -1
         return this
     }
 
     internal fun ink(send: InkSend): Outgoing {
         bytes = send.bytes; streamLen = send.streamLen.toInt(); framed = true; datagramLen = send.datagramLen.toInt()
+        bluetoothLen = send.bluetoothLen.toInt()
         body = send.body.toInt(); queuedPreview = send.queuedPreview.toLong(); number = send.number?.toInt() ?: -1
         return this
     }

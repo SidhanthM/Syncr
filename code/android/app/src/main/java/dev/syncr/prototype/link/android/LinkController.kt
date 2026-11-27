@@ -25,6 +25,7 @@ import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
 import dev.syncr.prototype.tablet.PadTools
+import dev.syncr.prototype.tablet.TabletSettings
 import dev.syncr.prototype.ui.SharedTools
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -87,6 +88,8 @@ data class LinkUi(
     val tools: Boolean = false,
     /** The pairing screen's subject while one is open (a scanned code, or a Mac picked from the list); null otherwise. */
     val pairing: PairingTarget? = null,
+    /** Bluetooth ink v1: the third carrier's state for this connection; null when it is off or not offered. */
+    val bluetooth: String? = null,
 ) {
     val connected get() = status.phase == Phase.CONNECTED
 }
@@ -448,6 +451,7 @@ class LinkController private constructor(private val app: Application) {
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
             log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory,
+            bluetooth = BleInkCarriers.factory(app, { TabletSettings(app).bluetoothInk }) { line -> ui.update { it.copy(bluetooth = line) } },
         )
         lateinit var self: LinkClient
         val listener: (LinkEvent) -> Unit = { event ->
@@ -459,7 +463,8 @@ class LinkController private constructor(private val app: Application) {
                         // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
                         if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget(); picture.value = null }
                         ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
-                            pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus()) }
+                            pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
+                            bluetooth = if (status.phase == Phase.CONNECTED) it.bluetooth else null) }
                         updateWifiLock()
                     }
                 }

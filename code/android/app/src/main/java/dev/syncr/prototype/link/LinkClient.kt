@@ -71,6 +71,8 @@ class ClientConfig(
     val linkVersion: Int = Messages.VERSION,
     /** False keeps every preview frame on the connection alone (tests of the single path). */
     val datagrams: Boolean = true,
+    /** Bluetooth ink v1: opens the third carrier when the Mac offers it; null keeps it off (tests, phones without it). */
+    val bluetooth: InkCarrierFactory? = null,
     /** Disk reads and writes of note transfers (tests slow them down). */
     val disk: BulkDisk = BulkDisk.REAL,
     /** The longest this phone's own slow disk (the reader held, see [LinkClient]) keeps the watchdog from counting the Mac's silence. */
@@ -171,6 +173,10 @@ class LinkClient(
     @Volatile private var currentScheduler: SendScheduler? = null
     @Volatile private var lastFileInbound = 0L
     private var datagrams: DatagramPath? = null
+    /** Bluetooth ink v1: this connection's third carrier, its key, and the payload the core was last told. Link thread. */
+    private var carrier: InkCarrier? = null
+    private var carrierKey = 0L
+    private var carrierPayload = 0
     @Volatile private var appOpen: String? = null
     @Volatile private var appNotes: List<NoteMeta> = emptyList()
 
@@ -402,8 +408,13 @@ class LinkClient(
                 if (datagrams != null) cfg.out.secondPath(event.key)
                 cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port ${event.port}" else "second path unavailable; the connection carries on alone")
             }
-            // Bluetooth ink v1: the carrier that takes this is B.2; until then the connection and the datagrams carry on.
-            is LinkEvent.Bluetooth -> cfg.log("Mac offers Bluetooth for live ink (not used by this build)")
+            is LinkEvent.Bluetooth -> {
+                if (carrier != null) return
+                val factory = cfg.bluetooth ?: return cfg.log("Mac offers Bluetooth for live ink; off on this phone")
+                carrier = factory.open(event.service, cfg.log)
+                carrierKey = event.key
+                cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
+            }
             is LinkEvent.Log -> cfg.log(event.line)
             is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Picture -> listener(event)
@@ -550,6 +561,14 @@ class LinkClient(
                 tap?.pass(cfg.clock.nowNs(), parked)
                 parked = false
                 drainInbox()
+                carrier?.let { c ->
+                    val p = c.payload
+                    if (p != carrierPayload) {
+                        carrierPayload = p
+                        cfg.out.bluetoothPath(carrierKey, p)
+                        cfg.log(if (p > 0) "third path on: preview frames also go by Bluetooth, payload $p" else "third path paused: ${c.status}")
+                    }
+                }
                 gate.tick()
                 sync.tick()
                 val message = scheduler.poll()
@@ -564,6 +583,11 @@ class LinkClient(
                 val tapStart = if (tap != null && message.body != 0) cfg.clock.nowNs().also { tap.writing(message.body, message.number, it) } else 0L
                 // The core numbers preview frames from welcome, as the Mac does, and puts the datagram after the frame's bytes.
                 if (message.datagramLen > 0) datagrams?.send(message.bytes, message.streamLen, message.datagramLen)
+                if (message.bluetoothLen > 0) {
+                    val bt0 = if (tap != null) cfg.clock.nowNs() else 0L
+                    val took = carrier?.offer(message.bytes, message.streamLen + message.datagramLen, message.bluetoothLen) == true
+                    tap?.bluetooth(message.number, took, bt0, cfg.clock.nowNs())
+                }
                 writer.write(message)
                 if (tap != null && message.body != 0) {
                     tap.written(message.body, message.number, tapStart, cfg.clock.nowNs(), message.datagramLen > 0 && datagrams != null)?.forEach { writer.write(it) }
@@ -605,6 +629,9 @@ class LinkClient(
             closeSocket()
             datagrams?.let { cfg.log("second path closed datagrams=${it.sent}"); it.close() }
             datagrams = null
+            carrier?.let { cfg.log("third path closed: ${it.status}"); it.close() }
+            carrier = null
+            carrierPayload = 0
             session = null
             currentScheduler = null
             currentSync = null
