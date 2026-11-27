@@ -79,6 +79,10 @@ final class HitchRecorder: @unchecked Sendable {
     }
     // Guarded by `lock`.
     private var strokes: [String: StrokeLog] = [:]
+    /// Bluetooth ink v1: Bluetooth payloads that reached the Mac (whether or not their frames were first), for the trial summary.
+    private var bluetoothPayloads = 0
+    func bluetoothPayload() { lock.lock(); bluetoothPayloads += 1; lock.unlock() }
+    var bluetoothPayloadCount: Int { lock.lock(); defer { lock.unlock() }; return bluetoothPayloads }
     private var byNumber: [UInt32: (String, Int)] = [:]
     private var unpublished: [(String, Int)] = []
     private var undrawn: [(String, Int)] = []

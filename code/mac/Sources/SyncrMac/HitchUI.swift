@@ -66,10 +66,14 @@ final class HitchMarks: @unchecked Sendable {
     private(set) var name: String?
     private var started = Date()
     private var strokes: [HitchStroke] = []
+    private var payloadsAtStart = 0
     /// Called with every summary line written (the debug control prints it).
     var onSummary: ((String) -> Void)?
 
-    func start(_ name: String) { self.name = name.isEmpty ? "trial" : name; started = Date(); strokes = [] }
+    func start(_ name: String) {
+        self.name = name.isEmpty ? "trial" : name; started = Date(); strokes = []
+        payloadsAtStart = HitchRecorder.shared.bluetoothPayloadCount
+    }
     func discard() { name = nil; strokes = [] }
 
     func add(_ stroke: HitchStroke) {
@@ -84,7 +88,8 @@ final class HitchMarks: @unchecked Sendable {
     @discardableResult
     func end() -> String? {
         guard let name else { return nil }
-        let text = Self.summary(name: name, from: started, to: Date(), strokes: strokes)
+        let text = Self.summary(name: name, from: started, to: Date(), strokes: strokes,
+                                bluetoothPayloads: HitchRecorder.shared.bluetoothPayloadCount - payloadsAtStart)
         HitchFiles.append(text + "\n", to: "trials.md")
         onSummary?(Self.line(name: name, strokes: strokes))
         self.name = nil; strokes = []
@@ -93,7 +98,7 @@ final class HitchMarks: @unchecked Sendable {
 
     static func histogram(_ gaps: [Double]) -> [Int] { HitchAnalysis.histogram(gaps) }
 
-    static func summary(name: String, from: Date, to: Date, strokes: [HitchStroke]) -> String {
+    static func summary(name: String, from: Date, to: Date, strokes: [HitchStroke], bluetoothPayloads: Int = 0) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"
         let t = DateFormatter(); t.locale = f.locale; t.dateFormat = "HH:mm"
         let hitches = strokes.flatMap(\.hitches)
@@ -118,7 +123,7 @@ final class HitchMarks: @unchecked Sendable {
         - Strokes of 5 s or longer: \(strokes.count) (the phone's ring came for \(rings)); hitches: \(hitches.count); worst gap: \(worst.map { String(format: "%.1f ms", $0) } ?? "none")
         - Gaps: 33 to 50 ms: \(h[0]) · 50 to 100 ms: \(h[1]) · 100 to 250 ms: \(h[2]) · over 250 ms: \(h[3])
         - By cause: \(byCause)
-        - Frames first by path: stream \(paths[0]) · datagram \(paths[1]) · Bluetooth \(paths[2]); of the frames the hitches held: stream \(held[0]) · datagram \(held[1]) · Bluetooth \(held[2])
+        - Frames first by path: stream \(paths[0]) · datagram \(paths[1]) · Bluetooth \(paths[2]); of the frames the hitches held: stream \(held[0]) · datagram \(held[1]) · Bluetooth \(held[2]); Bluetooth payloads received: \(bluetoothPayloads)
         - Switches on: \(switches.isEmpty ? "none" : switches.joined(separator: ", "))
         - Strokes of 10 s or longer: \(long.count), of them with no hitch: \(long.filter { $0.hitches.isEmpty }.count)
         - The bar (decision 15): ten strokes of 10 seconds, zero hitches. \(met ? "Met." : "Not met.")

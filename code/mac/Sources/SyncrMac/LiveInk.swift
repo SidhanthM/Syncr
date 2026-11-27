@@ -343,6 +343,7 @@ final class LiveInk: @unchecked Sendable {
     /// One Bluetooth LE payload of the third path (Bluetooth ink v1), key included, from the Bluetooth queue: no hop on the way.
     func receive(bluetooth payload: Data, at ns: UInt64) {
         #if SYNCR_HITCH
+        HitchRecorder.shared.bluetoothPayload()
         if HitchSwitches.noBluetooth { return }
         #endif
         enqueue(payload, ns, path: .bluetooth)
