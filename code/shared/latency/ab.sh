@@ -20,6 +20,9 @@
 # already have theirs (a fresh checkout cannot build it; see HANDOFF.md). One JSON summary is written to <A>/code/.latency/ab-<stamp>.json.
 #
 # Variables: PASSES (6), FORCE (0), NOBUILD (0), KEEP (0, keep the per-pass folders), SYNCR_JOIN_FAULTS (0: no random cuts or soak).
+# A_ENV / B_ENV: environment for one side's runs, `NAME=value` words, so one checkout can be both sides (two Mac builds copied out
+# with their library, each named by SYNCR_MAC_BIN; SYNCR_HITCH_OFF=1 leaves the phone's hitch recorder out), e.g.
+#   NOBUILD=1 A_ENV="SYNCR_MAC_BIN=/tmp/off/SyncrMac SYNCR_HITCH_OFF=1" B_ENV="SYNCR_MAC_BIN=/tmp/on/SyncrMac" code/shared/latency/ab.sh . . pad
 set -uo pipefail
 
 [[ $# -ge 2 ]] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -80,8 +83,10 @@ fi
 pass_of() { echo "$T/$1-$2"; }   # side, pass
 run_side() {  # side checkout pass
   local side="$1" ck="$2" n="$3" out; out="$(pass_of "$side" "$n")"; mkdir -p "$out"
-  echo "== pass $n: $side ($ck) power: $(pmset -g batt 2>/dev/null | awk -F"'" 'NR == 1 { print $2 }')"
-  (cd "$ck" && OUT="$out" RUNS=1 NOBUILD=1 SYNCR_JOIN_FAULTS="$SYNCR_JOIN_FAULTS" caffeinate -dims bash code/shared/latency/run.sh "${COMMON[@]}" > "$out/run.log" 2>&1)
+  local envs; if [[ "$side" == A ]]; then envs="${A_ENV:-}"; else envs="${B_ENV:-}"; fi
+  echo "== pass $n: $side ($ck${envs:+ with $envs}) power: $(pmset -g batt 2>/dev/null | awk -F"'" 'NR == 1 { print $2 }')"
+  # shellcheck disable=SC2086 # envs is NAME=value words on purpose
+  (cd "$ck" && env $envs OUT="$out" RUNS=1 NOBUILD=1 SYNCR_JOIN_FAULTS="$SYNCR_JOIN_FAULTS" caffeinate -dims bash code/shared/latency/run.sh "${COMMON[@]}" > "$out/run.log" 2>&1)
   local status=$?
   ls "$out"/latency-*.json >/dev/null 2>&1 || { echo "pass $n $side: no summary (exit $status):"; tail -15 "$out/run.log"; }
 }
@@ -108,7 +113,8 @@ for side in 'AB':
 names = sorted(set(series['A']) | set(series['B']))
 head = f"power: {power}" + ("   on battery: presented times are not valid (the presented, gpu-done and send-to-presented rows are for the record only)" if on_battery else "")
 print('\n' + head)
-print(f"A = {a}\nB = {b}\n{passes} alternating passes each ({fails['A']} of A and {fails['B']} of B gave nothing); per pass the harness's own p50 and p95; median [min-max] over passes, ms\n")
+import os
+print(f"A = {a} {os.environ.get('A_ENV', '')}\nB = {b} {os.environ.get('B_ENV', '')}\n{passes} alternating passes each ({fails['A']} of A and {fails['B']} of B gave nothing); per pass the harness's own p50 and p95; median [min-max] over passes, ms\n")
 def cell(vs):
     if not vs: return f"{'-':>20}"
     return f"{statistics.median(vs):7.3f} [{min(vs):.3f}-{max(vs):.3f}]".rjust(26)
