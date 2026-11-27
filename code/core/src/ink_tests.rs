@@ -787,8 +787,8 @@ fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
     let mut got = vec![];
     let mut take = |ev: Vec<InkEvent>| {
         for e in ev {
-            if let InkEvent::SamplesAppended { frame, by_datagram, first_index, .. } = e {
-                got.push((frame, by_datagram, first_index));
+            if let InkEvent::SamplesAppended { frame, path, first_index, .. } = e {
+                got.push((frame, path, first_index));
             }
         }
     };
@@ -802,7 +802,13 @@ fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
     take(r.accept_stream(stream(&sends[5]), 0)); // frame 5 by the connection
     assert_eq!(
         got,
-        vec![(Some(1), true, 0), (Some(2), false, 4), (Some(3), true, 8), (Some(4), true, 12), (Some(5), false, 16)]
+        vec![
+            (Some(1), InkPath::Datagram, 0),
+            (Some(2), InkPath::Stream, 4),
+            (Some(3), InkPath::Datagram, 8),
+            (Some(4), InkPath::Datagram, 12),
+            (Some(5), InkPath::Stream, 16)
+        ]
     );
     // Before it is drawn the samples are kept as they came; the hitch recorder reads them back.
     let kept = r.wet_samples(id.clone()).unwrap();
@@ -851,7 +857,8 @@ fn race_vectors() {
             } else if let Some(n) = step.get("stream_other_epoch") {
                 events.extend(r.accept_stream(raced(n.as_u64().unwrap() as u32, 6), 5));
             } else {
-                let d = &step["datagram"];
+                let bluetooth = step.get("bluetooth").is_some();
+                let d = if bluetooth { &step["bluetooth"] } else { &step["datagram"] };
                 let frames: Vec<Vec<u8>> = d[1]
                     .as_array()
                     .unwrap()
@@ -865,7 +872,11 @@ fn race_vectors() {
                     write_datagram(&mut datagram, k, d[0].as_u64().unwrap() as u32, &refs),
                     "{name}"
                 );
-                events.extend(r.accept_datagram(datagram, 5));
+                events.extend(if bluetooth {
+                    r.accept_bluetooth(datagram, 5)
+                } else {
+                    r.accept_datagram(datagram, 5)
+                });
             }
         }
         let delivered: Vec<u64> = events
@@ -887,7 +898,129 @@ fn race_vectors() {
             case["from_datagrams"].as_u64().unwrap(),
             "{name}"
         );
+        assert_eq!(
+            r.bluetooth_frames(),
+            case.get("from_bluetooth").map_or(0, |n| n.as_u64().unwrap()),
+            "{name}"
+        );
     }
+}
+
+// ------------------------------------------------------------------ Bluetooth ink v1 B.1: the third path
+
+/// The Bluetooth payload a send carries, after the stream bytes and the datagram.
+fn bluetooth(s: &InkSend) -> &[u8] {
+    &s.bytes[(s.stream_len + s.datagram_len) as usize..]
+}
+
+/// The frame numbers in a Bluetooth payload with key `key`.
+fn payload_frames(s: &InkSend, key: u64) -> Vec<u32> {
+    let b = bluetooth(s);
+    assert_eq!(b.len(), s.bluetooth_len as usize);
+    if b.is_empty() {
+        return vec![];
+    }
+    assert_eq!(u64::from_be_bytes(b[..8].try_into().unwrap()), key);
+    let (first, frames) = parse_datagram(&b[8..]).unwrap();
+    (0..frames.len() as u32).map(|i| first + i).collect()
+}
+
+#[test]
+fn each_bluetooth_payload_carries_the_latest_frames_that_fit() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    offer(&q, &begin(&id, 0));
+    q.welcomed();
+    let before = q.pop().unwrap();
+    assert_eq!(before.bluetooth_len, 0, "not on yet");
+    // A payload that takes exactly four 4-sample frames with the 12-byte head and their 2-byte lengths.
+    let size = encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap().len() as u32;
+    let payload = 12 + 4 * (2 + size);
+    q.bluetooth_path(5, payload);
+    for k in 0..7u32 {
+        offer(&q, &samples_frame(&id, 1 + k, k * 4, 4));
+    }
+    let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
+    let numbers: Vec<Vec<u32>> = sends.iter().map(|s| payload_frames(s, 5)).collect();
+    assert_eq!(
+        numbers,
+        vec![vec![1], vec![1, 2], vec![1, 2, 3], vec![1, 2, 3, 4], vec![2, 3, 4, 5], vec![3, 4, 5, 6], vec![4, 5, 6, 7]]
+    );
+    for s in &sends {
+        assert!(s.bluetooth_len <= payload);
+        assert_eq!(s.datagram_len, 0, "the second path is off: Bluetooth alone");
+    }
+    assert_eq!(q.bluetooth_skipped_frames(), 0);
+}
+
+#[test]
+fn a_small_payload_takes_one_frame_and_a_frame_too_large_is_left_to_the_other_paths() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    q.welcomed();
+    q.second_path(9);
+    let size = encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap().len() as u32;
+    q.bluetooth_path(9, 12 + 2 + size + 2 + size - 1); // one 4-sample frame fits, two do not
+    offer(&q, &samples_frame(&id, 1, 0, 4));
+    offer(&q, &samples_frame(&id, 2, 4, 4));
+    offer(&q, &samples_frame(&id, 3, 8, 20)); // too large for that payload, fine for a datagram
+    offer(&q, &samples_frame(&id, 4, 28, 4));
+    let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
+    let numbers: Vec<Vec<u32>> = sends.iter().map(|s| payload_frames(s, 9)).collect();
+    assert_eq!(numbers, vec![vec![0], vec![1], vec![], vec![3]]);
+    assert!(sends.iter().all(|s| s.datagram_len > 0), "the datagrams carry on");
+    assert_eq!(q.bluetooth_skipped_frames(), 1);
+    // A payload of 0 turns the path off; a reset turns it off too.
+    q.bluetooth_path(9, 0);
+    offer(&q, &samples_frame(&id, 5, 32, 4));
+    assert_eq!(q.pop().unwrap().bluetooth_len, 0);
+    q.bluetooth_path(9, 512);
+    q.reset();
+    q.welcomed();
+    offer(&q, &samples_frame(&id, 6, 36, 4));
+    assert_eq!(q.pop().unwrap().bluetooth_len, 0, "reset turns the third path off");
+}
+
+#[test]
+fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
+    let q = InkOut::new();
+    let id = S1.to_string();
+    q.welcomed();
+    q.second_path(9);
+    q.bluetooth_path(9, 512);
+    offer(&q, &begin(&id, 0));
+    for k in 0..4u32 {
+        offer(&q, &samples_frame(&id, 1 + k, k * 4, 4));
+    }
+    let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
+    let r = InkIn::new(7);
+    r.reset(7, 9);
+    let mut got = vec![];
+    let mut take = |ev: Vec<InkEvent>| {
+        for e in ev {
+            if let InkEvent::SamplesAppended { frame, path, .. } = e {
+                got.push((frame.unwrap(), path));
+            }
+        }
+    };
+    let datagram = |s: &InkSend| s.bytes[s.stream_len as usize..(s.stream_len + s.datagram_len) as usize].to_vec();
+    let mut wrong = bluetooth(&sends[2]).to_vec();
+    wrong[7] ^= 1;
+    take(r.accept_bluetooth(wrong, 0)); // another key: nothing
+    take(r.accept_stream(message(&sends[0]), 0)); // Begin by the connection
+    take(r.accept_bluetooth(bluetooth(&sends[2]).to_vec(), 0)); // frames 0 to 2: 1 and 2 by Bluetooth
+    take(r.accept_datagram(datagram(&sends[2]), 0)); // already there
+    take(r.accept_datagram(datagram(&sends[3]), 0)); // frame 3 by datagram
+    for s in &sends[1..] {
+        take(r.accept_stream(message(s), 0)); // the connection's copies: only frame 4 is new
+    }
+    assert_eq!(
+        got,
+        vec![(1, InkPath::Bluetooth), (2, InkPath::Bluetooth), (3, InkPath::Datagram), (4, InkPath::Stream)]
+    );
+    assert_eq!((r.bluetooth_frames(), r.datagram_frames()), (2, 1));
+    r.reset(8, 10);
+    assert_eq!(r.bluetooth_frames(), 0);
 }
 
 #[test]
@@ -1189,7 +1322,7 @@ fn compare_with_old(
                 count: n,
                 sent_ms: 1000 + u64::from(seq),
                 frame: Some(seq),
-                by_datagram: false,
+                path: InkPath::Stream,
             }]
         );
         old.append(&part);

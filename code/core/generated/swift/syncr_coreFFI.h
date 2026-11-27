@@ -258,6 +258,11 @@ void uniffi_syncr_core_fn_free_inkin(uint64_t handle, RustCallStatus *_Nonnull o
 uint64_t uniffi_syncr_core_fn_constructor_inkin_new(uint32_t epoch, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_ACCEPT_BLUETOOTH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_ACCEPT_BLUETOOTH
+RustBuffer uniffi_syncr_core_fn_method_inkin_accept_bluetooth(uint64_t ptr, RustBuffer payload, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_ACCEPT_DATAGRAM
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_ACCEPT_DATAGRAM
 RustBuffer uniffi_syncr_core_fn_method_inkin_accept_datagram(uint64_t ptr, RustBuffer datagram, uint64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -266,6 +271,11 @@ RustBuffer uniffi_syncr_core_fn_method_inkin_accept_datagram(uint64_t ptr, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_ACCEPT_STREAM
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_ACCEPT_STREAM
 RustBuffer uniffi_syncr_core_fn_method_inkin_accept_stream(uint64_t ptr, RustBuffer frame, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_BLUETOOTH_FRAMES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_BLUETOOTH_FRAMES
+uint64_t uniffi_syncr_core_fn_method_inkin_bluetooth_frames(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_COMMIT
@@ -337,6 +347,16 @@ uint64_t uniffi_syncr_core_fn_constructor_inkout_new(RustCallStatus *_Nonnull ou
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_BEGIN
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_BEGIN
 int8_t uniffi_syncr_core_fn_method_inkout_begin(uint64_t ptr, uint64_t stroke, uint32_t sequence, uint64_t sent_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_BLUETOOTH_PATH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_BLUETOOTH_PATH
+void uniffi_syncr_core_fn_method_inkout_bluetooth_path(uint64_t ptr, uint64_t key, uint32_t payload, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_BLUETOOTH_SKIPPED_FRAMES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_BLUETOOTH_SKIPPED_FRAMES
+uint64_t uniffi_syncr_core_fn_method_inkout_bluetooth_skipped_frames(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKOUT_CANCEL
@@ -1742,6 +1762,12 @@ uint16_t uniffi_syncr_core_checksum_func_wire_limits(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_ACCEPT_BLUETOOTH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_ACCEPT_BLUETOOTH
+uint16_t uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_ACCEPT_DATAGRAM
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_ACCEPT_DATAGRAM
 uint16_t uniffi_syncr_core_checksum_method_inkin_accept_datagram(void
@@ -1751,6 +1777,12 @@ uint16_t uniffi_syncr_core_checksum_method_inkin_accept_datagram(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_ACCEPT_STREAM
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_ACCEPT_STREAM
 uint16_t uniffi_syncr_core_checksum_method_inkin_accept_stream(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_BLUETOOTH_FRAMES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKIN_BLUETOOTH_FRAMES
+uint16_t uniffi_syncr_core_checksum_method_inkin_bluetooth_frames(void
     
 );
 #endif
@@ -1817,6 +1849,18 @@ uint16_t uniffi_syncr_core_checksum_method_inkin_wet_take(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKOUT_BEGIN
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKOUT_BEGIN
 uint16_t uniffi_syncr_core_checksum_method_inkout_begin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKOUT_BLUETOOTH_PATH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKOUT_BLUETOOTH_PATH
+uint16_t uniffi_syncr_core_checksum_method_inkout_bluetooth_path(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKOUT_BLUETOOTH_SKIPPED_FRAMES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKOUT_BLUETOOTH_SKIPPED_FRAMES
+uint16_t uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames(void
     
 );
 #endif

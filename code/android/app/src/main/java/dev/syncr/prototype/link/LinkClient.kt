@@ -402,6 +402,8 @@ class LinkClient(
                 if (datagrams != null) cfg.out.secondPath(event.key)
                 cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port ${event.port}" else "second path unavailable; the connection carries on alone")
             }
+            // Bluetooth ink v1: the carrier that takes this is B.2; until then the connection and the datagrams carry on.
+            is LinkEvent.Bluetooth -> cfg.log("Mac offers Bluetooth for live ink (not used by this build)")
             is LinkEvent.Log -> cfg.log(event.line)
             is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Picture -> listener(event)

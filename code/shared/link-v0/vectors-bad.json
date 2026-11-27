@@ -633,6 +633,24 @@
    "outcome": "error"
   },
   {
+   "name": "bluetooth_service_uppercase",
+   "rule": "Hex is accepted in either case and kept lowercase",
+   "body": "{\"t\":\"bluetooth\",\"service\":\"5C1D7E4F-0A1B-4C2D-9E3F-53796E637201\",\"key\":\"00ff10aabbccdd01\"}",
+   "outcome": "json:{\"t\":\"bluetooth\",\"service\":\"5c1d7e4f-0a1b-4c2d-9e3f-53796e637201\",\"key\":\"00ff10aabbccdd01\"}"
+  },
+  {
+   "name": "bluetooth_service_not_a_uuid",
+   "rule": "A required field of a known message that is missing or wrong is an error",
+   "body": "{\"t\":\"bluetooth\",\"service\":\"5c1d7e4f0a1b4c2d9e3f53796e637201\",\"key\":\"00ff10aabbccdd01\"}",
+   "outcome": "error"
+  },
+  {
+   "name": "bluetooth_key_missing",
+   "rule": "A required field of a known message that is missing or wrong is an error",
+   "body": "{\"t\":\"bluetooth\",\"service\":\"5c1d7e4f-0a1b-4c2d-9e3f-53796e637201\"}",
+   "outcome": "error"
+  },
+  {
    "name": "padmode_aspect_zero",
    "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
    "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":0}",

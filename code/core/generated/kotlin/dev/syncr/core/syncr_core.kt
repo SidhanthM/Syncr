@@ -765,9 +765,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_wire_limits(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_datagram(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_stream(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkin_bluetooth_frames(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_commit(
     ): Int
@@ -790,6 +794,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_inkin_wet_take(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_begin(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_bluetooth_path(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_cancel(
     ): Int
@@ -1047,10 +1055,14 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_constructor_inkin_new(`epoch`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_syncr_core_fn_method_inkin_accept_bluetooth(`ptr`: Long,`payload`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkin_accept_datagram(`ptr`: Long,`datagram`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkin_accept_stream(`ptr`: Long,`frame`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inkin_bluetooth_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_syncr_core_fn_method_inkin_commit(`ptr`: Long,`strokeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkin_datagram_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1079,6 +1091,10 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_method_inkout_begin(`ptr`: Long,`stroke`: Long,`sequence`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_syncr_core_fn_method_inkout_bluetooth_path(`ptr`: Long,`key`: Long,`payload`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_inkout_bluetooth_skipped_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_syncr_core_fn_method_inkout_cancel(`ptr`: Long,`stroke`: Long,`sequence`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_method_inkout_commit(`ptr`: Long,`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1677,10 +1693,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 31558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 20963) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_datagram() and 0xFFFF) != 46703) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_stream() and 0xFFFF) != 5148) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() and 0xFFFF) != 31618) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_commit() and 0xFFFF) != 43244) {
@@ -1692,7 +1714,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkin_epoch() and 0xFFFF) != 14520) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 38038) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 34902) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 40571) {
@@ -1714,6 +1736,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_begin() and 0xFFFF) != 16676) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_path() and 0xFFFF) != 37441) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() and 0xFFFF) != 56087) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_cancel() and 0xFFFF) != 23735) {
@@ -2580,10 +2608,16 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 /**
  * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
- * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+ * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the
  * paths.
  */
 public interface InkInInterface {
+    
+    /**
+     * One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
+     * not read, changes nothing.
+     */
+    fun `acceptBluetooth`(`payload`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent>
     
     /**
      * One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
@@ -2594,6 +2628,11 @@ public interface InkInInterface {
      * One message read from the connection (preview frame or durable chunk, kind byte first).
      */
     fun `acceptStream`(`frame`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent>
+    
+    /**
+     * Frames Bluetooth brought before any other path did, since the last reset.
+     */
+    fun `bluetoothFrames`(): kotlin.ULong
     
     /**
      * The durable stroke exists: drop its preview (if any) and ignore its late frames.
@@ -2609,7 +2648,8 @@ public interface InkInInterface {
     
     /**
      * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
-     * abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+     * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
+     * (0: none) are adopted.
      */
     fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong): List<InkEvent>
     
@@ -2651,7 +2691,7 @@ public interface InkInInterface {
 
 /**
  * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
- * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+ * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the
  * paths.
  */
 open class InkIn: Disposable, AutoCloseable, InkInInterface
@@ -2766,6 +2806,25 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
 
     
     /**
+     * One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
+     * not read, changes nothing.
+     */override fun `acceptBluetooth`(`payload`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent> {
+            return FfiConverterSequenceTypeInkEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_accept_bluetooth(
+        it,
+        
+        FfiConverterByteArray.lower(`payload`),
+        FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
      */override fun `acceptDatagram`(`datagram`: kotlin.ByteArray, `nowMs`: kotlin.ULong): List<InkEvent> {
             return FfiConverterSequenceTypeInkEvent.lift(
@@ -2794,6 +2853,22 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
         
         FfiConverterByteArray.lower(`frame`),
         FfiConverterULong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Frames Bluetooth brought before any other path did, since the last reset.
+     */override fun `bluetoothFrames`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkin_bluetooth_frames(
+        it,
+        _status)
 }
     }
     )
@@ -2849,7 +2924,8 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
     
     /**
      * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
-     * abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+     * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
+     * (0: none) are adopted.
      */override fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong): List<InkEvent> {
             return FfiConverterSequenceTypeInkEvent.lift(
     callWithHandle {
@@ -3113,6 +3189,17 @@ public interface InkOutInterface {
     fun `begin`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean
     
     /**
+     * The Mac takes preview frames by Bluetooth LE too: each payload starts with `key` and holds at most `payload` bytes (the
+     * link's ATT payload, capped at the datagram limit). A `payload` of 0 turns the path off.
+     */
+    fun `bluetoothPath`(`key`: kotlin.ULong, `payload`: kotlin.UInt)
+    
+    /**
+     * Frames too large for one Bluetooth payload since creation; they went by the other paths only.
+     */
+    fun `bluetoothSkippedFrames`(): kotlin.ULong
+    
+    /**
      * Queues the stroke's Cancel frame: the Mac drops its preview.
      */
     fun `cancel`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean
@@ -3300,6 +3387,40 @@ open class InkOut: Disposable, AutoCloseable, InkOutInterface
         FfiConverterTypeInkStroke.lower(`stroke`),
         FfiConverterUInt.lower(`sequence`),
         FfiConverterULong.lower(`sentMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The Mac takes preview frames by Bluetooth LE too: each payload starts with `key` and holds at most `payload` bytes (the
+     * link's ATT payload, capped at the datagram limit). A `payload` of 0 turns the path off.
+     */override fun `bluetoothPath`(`key`: kotlin.ULong, `payload`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_bluetooth_path(
+        it,
+        
+        FfiConverterULong.lower(`key`),
+        FfiConverterUInt.lower(`payload`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Frames too large for one Bluetooth payload since creation; they went by the other paths only.
+     */override fun `bluetoothSkippedFrames`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inkout_bluetooth_skipped_frames(
+        it,
+        _status)
 }
     }
     )
@@ -8881,7 +9002,9 @@ public object FfiConverterTypeInkNumbers: FfiConverterRustBuffer<InkNumbers> {
 
 /**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
- * bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
+ * bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
+ * Bluetooth LE payload for the third (each payload carries the latest frames that fit, so one that is not sent is covered by
+ * the next). `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
  * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
  */
@@ -8897,6 +9020,8 @@ data class InkSend (
     var `queuedPreview`: kotlin.ULong
     , 
     var `number`: kotlin.UInt?
+    , 
+    var `bluetoothLen`: kotlin.UInt = 0u 
     
 ){
     
@@ -8919,6 +9044,7 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterUByte.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalUInt.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -8928,7 +9054,8 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterUInt.allocationSize(value.`datagramLen`) +
             FfiConverterUByte.allocationSize(value.`body`) +
             FfiConverterULong.allocationSize(value.`queuedPreview`) +
-            FfiConverterOptionalUInt.allocationSize(value.`number`)
+            FfiConverterOptionalUInt.allocationSize(value.`number`) +
+            FfiConverterUInt.allocationSize(value.`bluetoothLen`)
     )
 
     override fun write(value: InkSend, buf: ByteBuffer) {
@@ -8938,6 +9065,7 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterUByte.write(value.`body`, buf)
             FfiConverterULong.write(value.`queuedPreview`, buf)
             FfiConverterOptionalUInt.write(value.`number`, buf)
+            FfiConverterUInt.write(value.`bluetoothLen`, buf)
     }
 }
 
@@ -15573,7 +15701,7 @@ sealed class InkEvent {
     /**
      * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
      * monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
-     * [`crate::InkSend::number`]), None for a frame of another connection; `by_datagram` says the second path brought it first.
+     * [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
      */
     data class SamplesAppended(
         val `strokeId`: kotlin.String, 
@@ -15581,7 +15709,7 @@ sealed class InkEvent {
         val `count`: kotlin.UInt, 
         val `sentMs`: kotlin.ULong, 
         val `frame`: kotlin.UInt?, 
-        val `byDatagram`: kotlin.Boolean) : InkEvent()
+        val `path`: dev.syncr.core.InkPath) : InkEvent()
         
     {
         
@@ -15686,7 +15814,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterUInt.read(buf),
                 FfiConverterULong.read(buf),
                 FfiConverterOptionalUInt.read(buf),
-                FfiConverterBoolean.read(buf),
+                FfiConverterTypeInkPath.read(buf),
                 )
             3 -> InkEvent.StrokeEnded(
                 FfiConverterString.read(buf),
@@ -15736,7 +15864,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 + FfiConverterUInt.allocationSize(value.`count`)
                 + FfiConverterULong.allocationSize(value.`sentMs`)
                 + FfiConverterOptionalUInt.allocationSize(value.`frame`)
-                + FfiConverterBoolean.allocationSize(value.`byDatagram`)
+                + FfiConverterTypeInkPath.allocationSize(value.`path`)
             )
         }
         is InkEvent.StrokeEnded -> {
@@ -15807,7 +15935,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterUInt.write(value.`count`, buf)
                 FfiConverterULong.write(value.`sentMs`, buf)
                 FfiConverterOptionalUInt.write(value.`frame`, buf)
-                FfiConverterBoolean.write(value.`byDatagram`, buf)
+                FfiConverterTypeInkPath.write(value.`path`, buf)
                 Unit
             }
             is InkEvent.StrokeEnded -> {
@@ -15846,6 +15974,53 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * The path that brought a preview frame first.
+ */
+
+enum class InkPath {
+    
+    /**
+     * The connection.
+     */
+    STREAM,
+    /**
+     * A datagram of the second path (UDP over Wi-Fi).
+     */
+    DATAGRAM,
+    /**
+     * A Bluetooth LE payload of the third path.
+     */
+    BLUETOOTH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkPath: FfiConverterRustBuffer<InkPath> {
+    override fun read(buf: ByteBuffer) = try {
+        InkPath.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkPath) = 4UL
+
+    override fun write(value: InkPath, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -16113,6 +16288,21 @@ sealed class LinkMessage {
         companion object
     }
     
+    /**
+     * Mac (Bluetooth ink v1): preview frames may also go by Bluetooth LE. The Mac advertises `service`, a UUID made for this
+     * connection (lowercase, never the pairing token), and takes payloads in the datagram layout starting with `key`
+     * (16 hex characters).
+     */
+    data class Bluetooth(
+        val `service`: kotlin.String, 
+        val `key`: kotlin.String) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
     data class PointerMode(
         val `v`: kotlin.Int, 
         val `on`: kotlin.Boolean) : LinkMessage()
@@ -16323,16 +16513,20 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterInt.read(buf),
                 FfiConverterString.read(buf),
                 )
-            23 -> LinkMessage.PointerMode(
+            23 -> LinkMessage.Bluetooth(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            24 -> LinkMessage.PointerMode(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            24 -> LinkMessage.PointerState(
+            25 -> LinkMessage.PointerState(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterString.read(buf),
                 )
-            25 -> LinkMessage.Pointer(
+            26 -> LinkMessage.Pointer(
                 FfiConverterLong.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -16343,23 +16537,23 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalLong.read(buf),
                 )
-            26 -> LinkMessage.StrokeAck(
+            27 -> LinkMessage.StrokeAck(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            27 -> LinkMessage.StrokeRev(
+            28 -> LinkMessage.StrokeRev(
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterOptionalSequenceDouble.read(buf),
                 )
-            28 -> LinkMessage.Tool(
+            29 -> LinkMessage.Tool(
                 FfiConverterTypePadToolMessage.read(buf),
                 )
-            29 -> LinkMessage.Path(
+            30 -> LinkMessage.Path(
                 FfiConverterTypePadPath.read(buf),
                 )
-            30 -> LinkMessage.History(
+            31 -> LinkMessage.History(
                 FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -16551,6 +16745,14 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             (
                 4UL
                 + FfiConverterInt.allocationSize(value.`port`)
+                + FfiConverterString.allocationSize(value.`key`)
+            )
+        }
+        is LinkMessage.Bluetooth -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`service`)
                 + FfiConverterString.allocationSize(value.`key`)
             )
         }
@@ -16772,21 +16974,27 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
-            is LinkMessage.PointerMode -> {
+            is LinkMessage.Bluetooth -> {
                 buf.putInt(23)
+                FfiConverterString.write(value.`service`, buf)
+                FfiConverterString.write(value.`key`, buf)
+                Unit
+            }
+            is LinkMessage.PointerMode -> {
+                buf.putInt(24)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`on`, buf)
                 Unit
             }
             is LinkMessage.PointerState -> {
-                buf.putInt(24)
+                buf.putInt(25)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`ready`, buf)
                 FfiConverterString.write(value.`message`, buf)
                 Unit
             }
             is LinkMessage.Pointer -> {
-                buf.putInt(25)
+                buf.putInt(26)
                 FfiConverterLong.write(value.`seq`, buf)
                 FfiConverterDouble.write(value.`dx`, buf)
                 FfiConverterDouble.write(value.`dy`, buf)
@@ -16799,31 +17007,31 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.StrokeAck -> {
-                buf.putInt(26)
+                buf.putInt(27)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterBoolean.write(value.`ok`, buf)
                 FfiConverterOptionalString.write(value.`why`, buf)
                 Unit
             }
             is LinkMessage.StrokeRev -> {
-                buf.putInt(27)
+                buf.putInt(28)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterLong.write(value.`rev`, buf)
                 FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
                 Unit
             }
             is LinkMessage.Tool -> {
-                buf.putInt(28)
+                buf.putInt(29)
                 FfiConverterTypePadToolMessage.write(value.`tool`, buf)
                 Unit
             }
             is LinkMessage.Path -> {
-                buf.putInt(29)
+                buf.putInt(30)
                 FfiConverterTypePadPath.write(value.`path`, buf)
                 Unit
             }
             is LinkMessage.History -> {
-                buf.putInt(30)
+                buf.putInt(31)
                 FfiConverterBoolean.write(value.`redo`, buf)
                 Unit
             }

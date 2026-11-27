@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "Deepen-link I.4: the second path for preview frames, now built by the phone's core (`InkOut.pop`) and read by the Mac's (`InkIn.accept_datagram`). `datagrams`, `datagrams_none` and `payload_bad`: the layout (key u64 BE, first frame number u32 BE, then each frame with its u16 BE length; at most 1,400 bytes and 16 frames; `payload_bad` is the part after the key). `phone`: frames queued and popped one at a time (`frame`), with `welcomed`, `second_path` and `reset` between; `pops` lists, per popped frame, the datagram that went with it as [first number, [frame indexes]] or null, frame i being the i-th frame queued in the case. `race`: the Mac's ordering of the two paths; frame n is a Hover frame of the current epoch with sequence n + 1 and x = n, `stream` reads it from the connection, `datagram` [first, [n...]] carries those frames (with the case's key unless `key_hex` says otherwise), `stream_other_epoch` is frame n of an older connection; `delivered` is the frames handed on, in order, and `from_datagrams` how many of them the datagrams brought first.",
+ "note": "Deepen-link I.4: the second path for preview frames, now built by the phone's core (`InkOut.pop`) and read by the Mac's (`InkIn.accept_datagram`). `datagrams`, `datagrams_none` and `payload_bad`: the layout (key u64 BE, first frame number u32 BE, then each frame with its u16 BE length; at most 1,400 bytes and 16 frames; `payload_bad` is the part after the key). `phone`: frames queued and popped one at a time (`frame`), with `welcomed`, `second_path` and `reset` between; `pops` lists, per popped frame, the datagram that went with it as [first number, [frame indexes]] or null, frame i being the i-th frame queued in the case. `race`: the Mac's ordering of the two paths; frame n is a Hover frame of the current epoch with sequence n + 1 and x = n, `stream` reads it from the connection, `datagram` [first, [n...]] carries those frames (with the case's key unless `key_hex` says otherwise), `stream_other_epoch` is frame n of an older connection; `delivered` is the frames handed on, in order, and `from_datagrams` how many of them the datagrams brought first. Bluetooth ink v1 B.1: `bluetooth` [first, [n...]] is a Bluetooth LE payload of the third path (the datagram layout and key), and `from_bluetooth` (0 when absent) how many frames it brought first.",
  "key_hex": "00ff10aabbccdd01",
  "datagrams": [
   {
@@ -1572,6 +1572,266 @@
     66
    ],
    "from_datagrams": 64
+  },
+  {
+   "name": "Bluetooth first: the other paths' copies are skipped",
+   "steps": [
+    {
+     "bluetooth": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "bluetooth": [
+      0,
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "stream": 1
+    }
+   ],
+   "delivered": [
+    0,
+    1
+   ],
+   "from_datagrams": 0,
+   "from_bluetooth": 2
+  },
+  {
+   "name": "three paths in any order: each frame once, from whichever brought it first",
+   "steps": [
+    {
+     "datagram": [
+      0,
+      [
+       0
+      ]
+     ]
+    },
+    {
+     "bluetooth": [
+      0,
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "datagram": [
+      1,
+      [
+       1,
+       2
+      ]
+     ]
+    },
+    {
+     "bluetooth": [
+      1,
+      [
+       1,
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "stream": 3
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "from_datagrams": 1,
+   "from_bluetooth": 2
+  },
+  {
+   "name": "frames held from Bluetooth follow when a datagram fills the gap",
+   "steps": [
+    {
+     "bluetooth": [
+      2,
+      [
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "datagram": [
+      0,
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "stream": 3
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "from_datagrams": 2,
+   "from_bluetooth": 2
+  },
+  {
+   "name": "overlapping Bluetooth payloads (the latest frames each time) hand each frame on once",
+   "steps": [
+    {
+     "bluetooth": [
+      0,
+      [
+       0,
+       1,
+       2
+      ]
+     ]
+    },
+    {
+     "bluetooth": [
+      1,
+      [
+       1,
+       2,
+       3
+      ]
+     ]
+    },
+    {
+     "bluetooth": [
+      2,
+      [
+       2,
+       3,
+       4
+      ]
+     ]
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    },
+    {
+     "stream": 3
+    },
+    {
+     "stream": 4
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "from_datagrams": 0,
+   "from_bluetooth": 5
+  },
+  {
+   "name": "a Bluetooth payload with another key is ignored",
+   "steps": [
+    {
+     "bluetooth": [
+      0,
+      [
+       0
+      ]
+     ],
+     "key_hex": "0000000000000007"
+    },
+    {
+     "stream": 0
+    },
+    {
+     "stream": 1
+    }
+   ],
+   "delivered": [
+    0,
+    1
+   ],
+   "from_datagrams": 0,
+   "from_bluetooth": 0
+  },
+  {
+   "name": "no Bluetooth at all: the connection and the datagrams carry on",
+   "steps": [
+    {
+     "stream": 0
+    },
+    {
+     "datagram": [
+      1,
+      [
+       1
+      ]
+     ]
+    },
+    {
+     "stream": 1
+    },
+    {
+     "stream": 2
+    }
+   ],
+   "delivered": [
+    0,
+    1,
+    2
+   ],
+   "from_datagrams": 1,
+   "from_bluetooth": 0
   }
  ]
 }

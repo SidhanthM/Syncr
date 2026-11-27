@@ -332,6 +332,13 @@ pub enum LinkMessage {
         port: i32,
         key: String,
     },
+    /// Mac (Bluetooth ink v1): preview frames may also go by Bluetooth LE. The Mac advertises `service`, a UUID made for this
+    /// connection (lowercase, never the pairing token), and takes payloads in the datagram layout starting with `key`
+    /// (16 hex characters).
+    Bluetooth {
+        service: String,
+        key: String,
+    },
     PointerMode {
         v: i32,
         on: bool,
@@ -814,6 +821,10 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
             w = Writer::begin(prefix, "udp");
             w.int("port", *port as i64).str("key", key);
         }
+        M::Bluetooth { service, key } => {
+            w = Writer::begin(prefix, "bluetooth");
+            w.str("service", service).str("key", key);
+        }
         M::PointerMode { v, on } => {
             w = Writer::begin(prefix, "pointermode");
             w.int("v", *v as i64).bool("on", *on);
@@ -1113,6 +1124,21 @@ impl Obj<'_> {
         }
     }
 
+    /// A UUID (8-4-4-4-12 hex digits) in either case, kept lowercase.
+    fn uuid(&self, key: &str) -> R<String> {
+        match self.get(key) {
+            Some(Value::String(s))
+                if s.len() == 36
+                    && s.char_indices().all(|(i, c)| {
+                        if [8, 13, 18, 23].contains(&i) { c == '-' } else { c.is_ascii_hexdigit() }
+                    }) =>
+            {
+                Ok(s.to_ascii_lowercase())
+            }
+            _ => bad("a UUID field is missing or malformed"),
+        }
+    }
+
     fn one_of(&self, key: &str, allowed: &[&str]) -> R<String> {
         match self.get(key) {
             Some(Value::String(s)) if allowed.contains(&s.as_str()) => Ok(s.clone()),
@@ -1376,6 +1402,10 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
                 key: m.hex("key", 16)?,
             }
         }
+        "bluetooth" => M::Bluetooth {
+            service: m.uuid("service")?,
+            key: m.hex("key", 16)?,
+        },
         "pointermode" => M::PointerMode {
             v: m.small("v", 100)?,
             on: m.boolean("on")?,

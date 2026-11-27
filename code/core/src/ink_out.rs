@@ -6,7 +6,9 @@
 //!
 //! [`InkOut`] encodes a frame once, when it is queued, with the stream's 4-byte length already in front; those bytes are what
 //! [`InkOut::pop`] hands back. While the second path is on, the same call appends the datagram (key, frame number, the
-//! previous frame and this one). Frames are numbered from [`InkOut::welcomed`], the same point the Mac counts from.
+//! previous frame and this one), and while the third path is on, the Bluetooth LE payload (Bluetooth ink v1 B.1: the datagram
+//! layout with as many of the latest frames as the link's payload takes). Frames are numbered from [`InkOut::welcomed`], the
+//! same point the Mac counts from.
 //!
 //! [`InkStroke`] collects the samples of a stroke that will be committed, whatever happens to its preview, and builds the
 //! `StrokeCommit` at pen-up, repairing values the sample format refuses (deepen-link S.2.4).
@@ -14,6 +16,7 @@ use crate::{
     Brush, CoordinateSpace, CoreError, CoreResult, Id, SampleChannels,
     commit::StrokeCommit,
     error::{invalid, limit},
+    ink_in::DATAGRAM_FRAMES,
     preview::{
         BODY_BEGIN, BODY_CANCEL, BODY_END, BODY_HOVER, BODY_SAMPLES, HEADER, KIND_PREVIEW,
         MAX_FRAME_BYTES, MAX_QUEUED_DURABLE_BYTES, MAX_QUEUED_PREVIEW_BYTES,
@@ -450,7 +453,9 @@ impl Run {
 }
 
 /// What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
-/// bytes), then, when `datagram_len` is not zero, the datagram for the second path. `body` is the preview frame's body kind
+/// bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
+/// Bluetooth LE payload for the third (each payload carries the latest frames that fit, so one that is not sent is covered by
+/// the next). `body` is the preview frame's body kind
 /// (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
 /// `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -461,6 +466,8 @@ pub struct InkSend {
     pub body: u8,
     pub queued_preview: u64,
     pub number: Option<u32>,
+    #[uniffi(default = 0)]
+    pub bluetooth_len: u32,
 }
 
 #[derive(Default)]
@@ -479,6 +486,12 @@ struct OutState {
     previous: Vec<u8>,
     has_previous: bool,
     scratch: Vec<u8>,
+    /// The third path's key and the largest payload the link takes; None while it is off.
+    bluetooth: Option<(u64, usize)>,
+    /// The latest frames handed out while the third path is on (no prefix), oldest first, the last numbered `next_number - 1`.
+    recent: VecDeque<Vec<u8>>,
+    /// Frames too large for one Bluetooth payload, left to the other paths.
+    bluetooth_skipped: u64,
 }
 
 impl OutState {
@@ -744,6 +757,7 @@ impl InkOut {
         s.welcomed = true;
         s.next_number = 0;
         s.has_previous = false;
+        s.recent.clear();
     }
 
     /// The Mac takes preview frames as datagrams too, each starting with `key`.
@@ -751,6 +765,14 @@ impl InkOut {
         let mut s = lock(&self.state);
         s.key = Some(key);
         s.has_previous = false;
+    }
+
+    /// The Mac takes preview frames by Bluetooth LE too: each payload starts with `key` and holds at most `payload` bytes (the
+    /// link's ATT payload, capped at the datagram limit). A `payload` of 0 turns the path off.
+    pub fn bluetooth_path(&self, key: u64, payload: u32) {
+        let mut s = lock(&self.state);
+        s.bluetooth = (payload > 0).then(|| (key, (payload as usize).min(crate::wire::MAX_DATAGRAM as usize)));
+        s.recent.clear();
     }
 
     /// The connection ended: everything queued goes (a kept stroke is sent again at the next welcome), the numbering and the
@@ -765,6 +787,8 @@ impl InkOut {
         s.next_number = 0;
         s.key = None;
         s.has_previous = false;
+        s.bluetooth = None;
+        s.recent.clear();
     }
 
     /// The next thing to send: preview first, then durable chunks; None when nothing is queued.
@@ -775,6 +799,7 @@ impl InkOut {
             let mut bytes = item.bytes;
             let stream_len = bytes.len();
             let mut datagram_len = 0;
+            let mut bluetooth_len = 0;
             let mut numbered = None;
             if s.welcomed {
                 let number = s.next_number;
@@ -797,6 +822,34 @@ impl InkOut {
                     std::mem::swap(&mut st.previous, &mut st.scratch);
                     st.has_previous = true;
                 }
+                if let Some((key, payload)) = s.bluetooth {
+                    let st = &mut *s;
+                    let mut frame = if st.recent.len() >= DATAGRAM_FRAMES {
+                        st.recent.pop_front().unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    frame.clear();
+                    frame.extend_from_slice(&bytes[PREFIX..stream_len]);
+                    st.recent.push_back(frame);
+                    // As many of the latest frames as fit, newest last.
+                    let mut size = DATAGRAM_HEADER;
+                    let mut take = 0;
+                    for f in st.recent.iter().rev() {
+                        if size + 2 + f.len() > payload {
+                            break;
+                        }
+                        size += 2 + f.len();
+                        take += 1;
+                    }
+                    let frames: Vec<&[u8]> = st.recent.iter().skip(st.recent.len() - take).map(Vec::as_slice).collect();
+                    let before = bytes.len();
+                    if take > 0 && write_datagram(&mut bytes, key, number.wrapping_sub(take as u32 - 1), &frames) {
+                        bluetooth_len = bytes.len() - before;
+                    } else {
+                        st.bluetooth_skipped += 1;
+                    }
+                }
             }
             return Some(InkSend {
                 bytes,
@@ -805,6 +858,7 @@ impl InkOut {
                 body: item.body,
                 queued_preview: s.preview_bytes as u64,
                 number: numbered,
+                bluetooth_len: bluetooth_len as u32,
             });
         }
         let bytes = s.durable.pop_front()?;
@@ -816,6 +870,7 @@ impl InkOut {
             body: 0,
             queued_preview: 0,
             number: None,
+            bluetooth_len: 0,
         })
     }
 
@@ -830,6 +885,11 @@ impl InkOut {
     /// Preview frames discarded under pressure since creation (merged frames are not drops).
     pub fn dropped_preview_frames(&self) -> u64 {
         lock(&self.state).dropped
+    }
+
+    /// Frames too large for one Bluetooth payload since creation; they went by the other paths only.
+    pub fn bluetooth_skipped_frames(&self) -> u64 {
+        lock(&self.state).bluetooth_skipped
     }
 }
 

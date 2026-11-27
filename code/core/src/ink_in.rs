@@ -1,11 +1,13 @@
-//! Live ink in (deepen-link I.2): the Mac's one object for live ink bytes, from either path.
+//! Live ink in (deepen-link I.2): the Mac's one object for live ink bytes, from any path.
 //!
-//! Preview frames arrive twice: on the connection (always, in order) and as datagrams of the second path (sooner when the
-//! connection stalls on a lost packet, but possibly lost, repeated or out of order). Both sides number the preview frames of a
+//! Preview frames arrive on the connection (always, in order) and, when they are on, as datagrams of the second path and as
+//! Bluetooth LE payloads of the third (Bluetooth ink v1 B.1; same layout and key as a datagram). Those two come sooner when the
+//! connection stalls on a lost packet, but possibly lost, repeated or out of order. Both sides number the preview frames of a
 //! connection from zero at `welcome`; each frame is handed on once, in order, from whichever path brings it first. Nothing is
 //! dropped by this: the connection delivers every frame eventually. Durable stroke chunks come on the connection only.
 //!
-//! One call per frame or datagram ([`InkIn::accept_stream`], [`InkIn::accept_datagram`]) returns what happened as
+//! One call per frame, datagram or payload ([`InkIn::accept_stream`], [`InkIn::accept_datagram`],
+//! [`InkIn::accept_bluetooth`]) returns what happened as
 //! [`InkEvent`]s. Limits are checked inside. No clocks (callers pass `now_ms`), no sockets, no disk.
 //!
 //! Wet ink (deepen-link I.3): the samples of each live stroke stay here, and [`InkIn::wet_take`] turns what changed into mesh
@@ -35,6 +37,17 @@ pub(crate) const DATAGRAM_FRAMES: usize = 16;
 /// The largest datagram taken (the phone sends at most `wire_limits().max_datagram`).
 const MAX_DATAGRAM_IN: usize = 1500;
 
+/// The path that brought a preview frame first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum InkPath {
+    /// The connection.
+    Stream,
+    /// A datagram of the second path (UDP over Wi-Fi).
+    Datagram,
+    /// A Bluetooth LE payload of the third path.
+    Bluetooth,
+}
+
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum InkEvent {
     StrokeStarted {
@@ -47,14 +60,14 @@ pub enum InkEvent {
     },
     /// `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
     /// monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
-    /// [`crate::InkSend::number`]), None for a frame of another connection; `by_datagram` says the second path brought it first.
+    /// [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
     SamplesAppended {
         stroke_id: Id,
         first_index: u32,
         count: u32,
         sent_ms: u64,
         frame: Option<u32>,
-        by_datagram: bool,
+        path: InkPath,
     },
     StrokeEnded {
         stroke_id: Id,
@@ -267,15 +280,27 @@ pub(crate) fn parse_datagram(payload: &[u8]) -> Option<(u32, Vec<&[u8]>)> {
     (!frames.is_empty()).then_some((first, frames))
 }
 
-/// The ordering of the two paths. Numbers wrap like the phone's u32 counter.
+/// The ordering of the paths. Numbers wrap like the phone's u32 counter.
 #[derive(Default)]
 struct Race {
     /// The next frame to hand on.
     next: u32,
     /// Preview frames read from the connection so far.
     streamed: u32,
-    early: HashMap<u32, Vec<u8>>,
+    /// Frames past a gap, with the path that brought them.
+    early: HashMap<u32, (Vec<u8>, InkPath)>,
     from_datagrams: u64,
+    from_bluetooth: u64,
+}
+
+impl Race {
+    fn count(&mut self, path: InkPath) {
+        match path {
+            InkPath::Datagram => self.from_datagrams += 1,
+            InkPath::Bluetooth => self.from_bluetooth += 1,
+            InkPath::Stream => {}
+        }
+    }
 }
 
 struct InState {
@@ -285,10 +310,10 @@ struct InState {
     race: Race,
     /// The connection's epoch: only its preview frames take part in the race.
     epoch: u32,
-    /// The connection's datagram key; 0 takes none.
+    /// The connection's key for datagrams and Bluetooth payloads; 0 takes none.
     key: u64,
-    /// The number of the frame being handed to the receiver and whether a datagram brought it; None outside the race.
-    current: Option<(u32, bool)>,
+    /// The number of the frame being handed to the receiver and the path that brought it; None outside the race.
+    current: Option<(u32, InkPath)>,
 }
 
 impl InState {
@@ -329,7 +354,7 @@ impl InState {
                         count: channels.x.len() as u32,
                         sent_ms,
                         frame: self.current.map(|(n, _)| n),
-                        by_datagram: self.current.is_some_and(|(_, d)| d),
+                        path: self.current.map_or(InkPath::Stream, |(_, p)| p),
                     }
                 }
                 PreviewEvent::StrokeEnded {
@@ -370,21 +395,21 @@ impl InState {
         }
     }
 
-    /// A frame of the race, numbered `number`, brought first by a datagram or the connection.
-    fn numbered(&mut self, bytes: &[u8], number: u32, datagram: bool, now_ms: u64, out: &mut Vec<InkEvent>) {
-        self.current = Some((number, datagram));
+    /// A frame of the race, numbered `number`, brought first by `path`.
+    fn numbered(&mut self, bytes: &[u8], number: u32, path: InkPath, now_ms: u64, out: &mut Vec<InkEvent>) {
+        self.current = Some((number, path));
         self.frame(bytes, now_ms, out);
         self.current = None;
     }
 
     /// Hands on the frames held for the gap that just closed.
     fn drain(&mut self, now_ms: u64, out: &mut Vec<InkEvent>) {
-        while let Some(f) = self.race.early.remove(&self.race.next) {
+        while let Some((f, path)) = self.race.early.remove(&self.race.next) {
             let number = self.race.next;
             self.race.next = number.wrapping_add(1);
-            self.race.from_datagrams += 1;
+            self.race.count(path);
             if f.first() == Some(&KIND_PREVIEW) {
-                self.numbered(&f, number, true, now_ms, out);
+                self.numbered(&f, number, path, now_ms, out);
             }
         }
     }
@@ -412,7 +437,7 @@ impl InState {
                 self.race.next = seq.wrapping_add(1);
                 let next = self.race.next;
                 self.race.early.retain(|&k, _| k >= next);
-                self.numbered(bytes, seq, false, now_ms, &mut out);
+                self.numbered(bytes, seq, InkPath::Stream, now_ms, &mut out);
                 self.drain(now_ms, &mut out);
             }
             Some(&KIND_CHUNK) => match self.reassembly.accept(bytes, now_ms) {
@@ -431,7 +456,8 @@ impl InState {
         out
     }
 
-    fn datagram(&mut self, datagram: &[u8], now_ms: u64) -> Vec<InkEvent> {
+    /// A datagram or a Bluetooth payload (`path`): the same layout and key.
+    fn datagram(&mut self, datagram: &[u8], path: InkPath, now_ms: u64) -> Vec<InkEvent> {
         let mut out = vec![];
         if datagram.len() <= 8 || datagram.len() > MAX_DATAGRAM_IN || self.key == 0 {
             return out;
@@ -452,13 +478,16 @@ impl InState {
             }
             if seq == self.race.next {
                 self.race.next = seq.wrapping_add(1);
-                self.race.from_datagrams += 1;
+                self.race.count(path);
                 if f[0] == KIND_PREVIEW {
-                    self.numbered(f, seq, true, now_ms, &mut out);
+                    self.numbered(f, seq, path, now_ms, &mut out);
                 }
                 self.drain(now_ms, &mut out);
-            } else if seq - self.race.next <= RACE_WINDOW && self.race.early.len() < RACE_HELD {
-                self.race.early.insert(seq, f.to_vec());
+            } else if seq - self.race.next <= RACE_WINDOW
+                && self.race.early.len() < RACE_HELD
+                && !self.race.early.contains_key(&seq)
+            {
+                self.race.early.insert(seq, (f.to_vec(), path));
             }
         }
         out
@@ -466,7 +495,7 @@ impl InState {
 }
 
 /// The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
-/// queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the two
+/// queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the
 /// paths.
 #[derive(uniffi::Object)]
 pub struct InkIn {
@@ -497,7 +526,13 @@ impl InkIn {
 
     /// One datagram of the second path, key first. One that is not this connection's, or does not read, changes nothing.
     pub fn accept_datagram(&self, datagram: Vec<u8>, now_ms: u64) -> Vec<InkEvent> {
-        lock(&self.state).datagram(&datagram, now_ms)
+        lock(&self.state).datagram(&datagram, InkPath::Datagram, now_ms)
+    }
+
+    /// One Bluetooth LE payload of the third path: the datagram layout, key first. One that is not this connection's, or does
+    /// not read, changes nothing.
+    pub fn accept_bluetooth(&self, payload: Vec<u8>, now_ms: u64) -> Vec<InkEvent> {
+        lock(&self.state).datagram(&payload, InkPath::Bluetooth, now_ms)
     }
 
     /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
@@ -523,7 +558,8 @@ impl InkIn {
     }
 
     /// A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
-    /// abandoned, the numbering of both paths starts again, and `epoch` and the datagram `key` (0: none) are adopted.
+    /// abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
+    /// (0: none) are adopted.
     pub fn reset(&self, epoch: u32, key: u64) -> Vec<InkEvent> {
         let mut s = lock(&self.state);
         s.reassembly.reset();
@@ -544,6 +580,11 @@ impl InkIn {
     /// Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
     pub fn datagram_frames(&self) -> u64 {
         lock(&self.state).race.from_datagrams
+    }
+
+    /// Frames Bluetooth brought before any other path did, since the last reset.
+    pub fn bluetooth_frames(&self) -> u64 {
+        lock(&self.state).race.from_bluetooth
     }
 
     /// The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.

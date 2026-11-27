@@ -136,6 +136,7 @@ fn every_message_type_has_a_vector() {
         "scroll",
         "frame",
         "udp",
+        "bluetooth",
         "pointermode",
         "pointerstate",
         "pointer",

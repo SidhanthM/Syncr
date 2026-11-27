@@ -475,7 +475,7 @@ class LinkController private constructor(private val app: Application) {
                 is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
                 is LinkEvent.Picture -> receivePicture(event.message)
                 // The client acts on these itself, and nothing here asked for them.
-                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
+                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
             }
         }
         val c = LinkClient(config, ::endpointFor, listener)

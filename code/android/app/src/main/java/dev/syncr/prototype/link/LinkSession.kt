@@ -27,6 +27,8 @@ sealed interface LinkEvent {
     data class Close(val reason: String, val fatal: Boolean) : LinkEvent
     /** The Mac also takes preview frames as datagrams on [port], each starting with [key]. */
     data class Datagrams(val port: Int, val key: Long) : LinkEvent
+    /** The Mac also takes preview frames by Bluetooth LE: it advertises [service] for this connection; payloads start with [key]. */
+    data class Bluetooth(val service: String, val key: Long) : LinkEvent
     /** One line for the link's log. */
     data class Log(val line: String) : LinkEvent
 
@@ -158,6 +160,9 @@ class LinkSession(
             }
             is LinkMessage.Udp -> if (phase == Phase.CONNECTED && version >= 1) {
                 events(LinkEvent.Datagrams(c.port, java.lang.Long.parseUnsignedLong(c.key, 16)))
+            }
+            is LinkMessage.Bluetooth -> if (phase == Phase.CONNECTED && version >= 1) {
+                events(LinkEvent.Bluetooth(c.service, java.lang.Long.parseUnsignedLong(c.key, 16)))
             }
             is LinkMessage.PointerState -> if (phase == Phase.CONNECTED && peerVersion >= 1) {
                 val discovered = pointerStatus.version == 0

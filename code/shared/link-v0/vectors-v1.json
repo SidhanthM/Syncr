@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Deepen-link S.4, all optional and ignored by a peer that does not know them: `stroke_ack` `why` (`later|gone|readonly|unplaceable|invalid`; absent with `ok:false` is an older Mac); `target` `vp` and `stroke_rev` `vp` (the Mac's viewport for the revision as [left, top, zoom, unbounded 0 or 1]: opaque to the phone, sent only to a phone that keeps strokes, handed back as it came; write whole numbers with a decimal point so the phone's encoder reproduces them). Each field has a vector with it and one without (`target_no_vp`, `stroke_ack_refused`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it). Deepen-link C.4: a vector for every message type and optional field: `ptime`, `pointer` (motion, scroll, click, `se`, `ts`), `pointermode`, `pointerstate`, `padmode`, `scroll`, `frame`, `udp`, `target` with rects, `page` and `vp`. `framed_hex` is the phone's writer output (the key order the core's codec reproduces byte for byte); rects, `frame`, `scroll` and `page.h` are written rounded to 0.1, so the values here are whole tenths.",
+ "note": "link v1 additions (sync-v1.md; stroke keeping, link K.4: hello and welcome `keep`, `stroke_ack`, `stroke_rev`). Deepen-link S.4, all optional and ignored by a peer that does not know them: `stroke_ack` `why` (`later|gone|readonly|unplaceable|invalid`; absent with `ok:false` is an older Mac); `target` `vp` and `stroke_rev` `vp` (the Mac's viewport for the revision as [left, top, zoom, unbounded 0 or 1]: opaque to the phone, sent only to a phone that keeps strokes, handed back as it came; write whole numbers with a decimal point so the phone's encoder reproduces them). Each field has a vector with it and one without (`target_no_vp`, `stroke_ack_refused`, `stroke_rev`). Same rules as vectors.json. tablet-tools-v1 (W): hello and welcome `tools`, `tool`, `path`, `history`. Fixed here where the contract left a field open: `sizes` values are the phone's BrushSize names (small|medium|large); `inks` values are the phone's ink text (`named:INK|RED|GREEN|BLUE|ORANGE`, or `oklch:l,c,h`, the text InkCodec stores); `space` is `canvas` or `view`; `rev` (u32, optional) is the target revision a `view` path was taken at; `pts` are numbers (whole or not); at most 4096 numbers, an even count; `ack` (u32, optional) on `tool` is the newest `n` the sender had taken from its peer when it made the change: the phone sends it, and the Mac drops a phone change whose `ack` is below the last `n` it sent itself (the two crossed; the Mac's stands and the phone adopts it). Deepen-link C.4: a vector for every message type and optional field: `ptime`, `pointer` (motion, scroll, click, `se`, `ts`), `pointermode`, `pointerstate`, `padmode`, `scroll`, `frame`, `udp`, `target` with rects, `page` and `vp`. `framed_hex` is the phone's writer output (the key order the core's codec reproduces byte for byte); rects, `frame`, `scroll` and `page.h` are written rounded to 0.1, so the values here are whole tenths. Bluetooth ink v1 B.1: `bluetooth` (the Mac's `service` UUID for this connection, kept lowercase, and the payload `key`, 16 hex).",
  "vectors": [
   {
    "name": "hello_v1",
@@ -685,6 +685,15 @@
     "key": "00ff10aabbccdd01"
    },
    "framed_hex": "000000324a7b2274223a22756470222c22706f7274223a35303132332c226b6579223a2230306666313061616262636364643031227d"
+  },
+  {
+   "name": "bluetooth",
+   "json": {
+    "t": "bluetooth",
+    "service": "5c1d7e4f-0a1b-4c2d-9e3f-53796e637201",
+    "key": "00ff10aabbccdd01"
+   },
+   "framed_hex": "0000005c4a7b2274223a22626c7565746f6f7468222c2273657276696365223a2235633164376534662d306131622d346332642d396533662d353337393665363337323031222c226b6579223a2230306666313061616262636364643031227d"
   },
   {
    "name": "target_rects_vp",

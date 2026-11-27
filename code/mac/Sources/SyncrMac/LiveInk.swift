@@ -611,8 +611,8 @@ final class LiveInk: @unchecked Sendable {
                 lock.lock(); let offset = clockOffsetMs; lock.unlock()
                 if let offset, sentMs > 0 { pendingSent.append(UInt64(max(0, (Double(sentMs) - offset) * 1e6))) }
                 #if SYNCR_HITCH
-                if case .samplesAppended(_, let first, let count, _, let number?, let byDatagram) = event {
-                    HitchRecorder.shared.frameRead(stroke: id, number: number, datagram: byDatagram, readNs: item.ns, ingestNs: hitchIngestNs,
+                if case .samplesAppended(_, let first, let count, _, let number?, let path) = event {
+                    HitchRecorder.shared.frameRead(stroke: id, number: number, datagram: path == .datagram, readNs: item.ns, ingestNs: hitchIngestNs,
                                                    queuedMs: sentMs, first: first, count: count)
                 }
                 #endif
