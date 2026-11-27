@@ -11,6 +11,7 @@
 <key>NSHighResolutionCapable</key><true/>
 <key>NSSpeechRecognitionUsageDescription</key><string>Dictate into your note or a companion thread using on-device speech recognition.</string>
 <key>NSMicrophoneUsageDescription</key><string>Record your voice only while you dictate into Syncr.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Syncr receives your phone's pen strokes by Bluetooth as well as Wi-Fi, so your writing keeps flowing when Wi-Fi pauses.</string>
 <!-- File types: opening any of them imports a copy into the library and opens it. -->
 <key>UTExportedTypeDeclarations</key><array>
 <dict>

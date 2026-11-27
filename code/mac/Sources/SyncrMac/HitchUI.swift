@@ -110,12 +110,15 @@ final class HitchMarks: @unchecked Sendable {
         let met = long.count >= 10 && long.allSatisfy { $0.hitches.isEmpty }
         let switches = HitchSwitches.all.filter { HitchSwitches.isOn($0.name) }.map(\.title)
         let rings = strokes.filter(\.phoneRing).count
+        let paths = (0..<3).map { i in strokes.reduce(0) { $0 + $1.paths[i] } }
+        let held = [hitches.reduce(0) { $0 + $1.stream }, hitches.reduce(0) { $0 + $1.datagrams }, hitches.reduce(0) { $0 + $1.bluetooth }]
         return """
         ## \(name), \(f.string(from: from)) to \(t.string(from: to))
 
         - Strokes of 5 s or longer: \(strokes.count) (the phone's ring came for \(rings)); hitches: \(hitches.count); worst gap: \(worst.map { String(format: "%.1f ms", $0) } ?? "none")
         - Gaps: 33 to 50 ms: \(h[0]) · 50 to 100 ms: \(h[1]) · 100 to 250 ms: \(h[2]) · over 250 ms: \(h[3])
         - By cause: \(byCause)
+        - Frames first by path: stream \(paths[0]) · datagram \(paths[1]) · Bluetooth \(paths[2]); of the frames the hitches held: stream \(held[0]) · datagram \(held[1]) · Bluetooth \(held[2])
         - Switches on: \(switches.isEmpty ? "none" : switches.joined(separator: ", "))
         - Strokes of 10 s or longer: \(long.count), of them with no hitch: \(long.filter { $0.hitches.isEmpty }.count)
         - The bar (decision 15): ten strokes of 10 seconds, zero hitches. \(met ? "Met." : "Not met.")

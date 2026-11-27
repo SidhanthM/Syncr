@@ -295,6 +295,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 liveReceive: { engine.receive($0, at: $1) },
                 liveReset: { engine.reset(epoch: $0, key: $1, wait: true) },
                 liveDatagram: { engine.receive(datagram: $0, at: $1) },
+                bluetoothOpen: { [weak self] in
+                    let service = UUID()
+                    let log: (String) -> Void = { line in self?.log("link: " + line) }
+                    return BluetoothInk.shared.open(service: service, log: log, receive: { engine.receive(bluetooth: $0, at: $1) }) ? service : nil
+                },
                 run: { block in connection.queue.async(execute: block) },
                 sendBulk: { connection.sendBulk($0, done: $1) },
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
@@ -488,6 +493,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         guard wasRegistered else { return }
         log("link: disconnected phone=\"\(session.phoneName)\"")
         log("link: second-path frames=\(live.engine.datagramFrames(epoch: session.config.epoch))")
+        if let service = session.bluetoothService { BluetoothInk.shared.close(service: service) }
         logLatency("session end")
         if registry.isEmpty { endMirror(closing: session.config.epoch) }
         onStatus?()

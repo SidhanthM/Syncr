@@ -482,7 +482,7 @@ final class SessionRig: @unchecked Sendable {
     /// Live frames go here too, on whatever thread `run` delivers them (the bulk check times them).
     var onLive: (@Sendable (Data) -> Void)?
 
-    init(store: PairedPhoneStore? = nil, epoch: UInt32 = 7, dir: URL? = nil, udp: (port: UInt16, key: UInt64)? = nil,
+    init(store: PairedPhoneStore? = nil, epoch: UInt32 = 7, dir: URL? = nil, udp: (port: UInt16, key: UInt64)? = nil, bluetooth: UUID? = nil,
          run: ((@escaping @Sendable () -> Void) -> Void)? = nil, files: ((@escaping @Sendable () -> Void) -> Void)? = nil,
          diskWrite: (@Sendable (FileHandle, Data) throws -> Void)? = nil, pointer: ((LinkSession, PointerPacket) -> Void)? = nil) {
         let d = dir ?? temp()
@@ -496,6 +496,7 @@ final class SessionRig: @unchecked Sendable {
             liveReceive: { [unowned self] data, _ in live.append(data); onLive?(data) },
             liveReset: { [unowned self] epoch, key in resetEpochs.append(epoch); resetKeys.append(key); events.append("reset") },
             liveDatagram: { [unowned self] data, _ in datagrams.append(data) },
+            bluetoothOpen: bluetooth.map { service in { service } },
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
             expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) },
@@ -1728,6 +1729,30 @@ private func padChecks() throws {
     try check(engine.datagramFrames(epoch: 3) == 1 && engine.datagramFrames(epoch: 4) == 0, "an ended connection's count is kept for its disconnect line")
     let old = SessionRig(udp: (50_123, 7)); try old.welcome()
     try check(!old.controls.contains { if case .udp = $0 { true } else { false } }, "a v0 phone is not told about datagrams")
+    // Bluetooth ink v1 B.3: a third path. At welcome the session offers the Bluetooth service it opened, with the connection's key;
+    // a v0 phone, or a Mac whose Bluetooth carrier is off (nothing opened), sends no such message.
+    let service = UUID(uuidString: "5C1D7E4F-0A1B-4C2D-9E3F-53796E637201")!
+    let bt = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01), bluetooth: service); try bt.welcome(v: 1)
+    try check(bt.controls.contains(.bluetooth(service: "5c1d7e4f-0a1b-4c2d-9e3f-53796e637201", key: "00ff10aabbccdd01")),
+              "welcome is followed by the Bluetooth service and the key")
+    try check(bt.session.bluetoothService == service, "the session keeps its service to close with it")
+    let btOld = SessionRig(udp: (50_123, 7), bluetooth: service); try btOld.welcome()
+    let btOff = SessionRig(udp: (50_123, 7)); try btOff.welcome(v: 1)
+    for (r, why) in [(btOld, "a v0 phone"), (btOff, "a Mac with the carrier off")] {
+        try check(!r.controls.contains { if case .bluetooth = $0 { true } else { false } }, "\(why) is not offered Bluetooth")
+    }
+    // The engine races Bluetooth payloads (the datagram layout) with the other paths and counts what they brought first.
+    engine.reset(epoch: 5, key: 11, wait: true)
+    func hover5(_ n: UInt32) throws -> Data {
+        try encodePreviewFrame(frame: PreviewFrame(epoch: 5, noteId: note, sheetId: sheet, strokeId: nil, sequence: n + 1, sentMs: 0, body: .hover(x: Float(n), y: 2)))
+    }
+    engine.receive(bluetooth: dgram(key: 11, first: 0, [try hover5(0), try hover5(1)]), at: monotonicNs())
+    engine.receive(bluetooth: dgram(key: 12, first: 2, [try hover5(2)]), at: monotonicNs())  // another key: ignored
+    engine.receive(datagram: dgram(key: 11, first: 1, [try hover5(1), try hover5(2)]), at: monotonicNs())
+    for n in 0..<3 { engine.receive(try hover5(UInt32(n)), at: monotonicNs()) }
+    engine.waitIdle()
+    try check(engine.bluetoothFrames() == 2 && engine.datagramFrames(epoch: 5) == 1, "Bluetooth brought frames 0 and 1 first, a datagram frame 2 (\(engine.bluetoothFrames()), \(engine.datagramFrames(epoch: 5)))")
+    try check(engine.currentFrame.hover?.x == 2 && engine.stats.malformed == 0, "drawn in order, each once")
     // The pad's messages reach the host; an older Mac build's absence of them is the phone's concern.
     rig.feed(.padMode(local: true, pics: true, aspect: 2.05, read: false)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
     try check(rig.padModes.count == 1 && rig.padModes[0].aspect == 2.05 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)], "padmode and frame reach the host")

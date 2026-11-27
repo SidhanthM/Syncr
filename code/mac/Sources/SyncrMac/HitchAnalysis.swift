@@ -23,6 +23,8 @@ struct HitchFrame: Sendable {
     var number: UInt32
     /// The second path brought it first.
     var datagram: Bool
+    /// Bluetooth (the third path) brought it first (Bluetooth ink v1).
+    var bluetooth: Bool = false
     /// Its samples: indices `first ..< first + count` of the stroke.
     var first: Int
     var count: Int
@@ -32,6 +34,9 @@ struct HitchFrame: Sendable {
     var writeStart: Double?
     var writeEnd: Double?
     var phoneDatagram: Bool?
+    /// From the ring: whether the phone offered a Bluetooth payload with it (1 taken, 2 not taken) and how long the offer took, ms.
+    var phoneBluetooth: Int? = nil
+    var phoneBluetoothMs: Double? = nil
     var read: Double
     var ingest: Double
     var published: Double?
@@ -105,9 +110,10 @@ struct Hitch: Sendable {
     /// The pen time those samples cover, ms.
     var marksPenMs: Double
     var hops: [HitchHop]
-    /// Frames the stream and the datagrams brought first, among those the gap held.
+    /// Frames the stream, the datagrams and Bluetooth brought first, among those the gap held.
     var stream: Int
     var datagrams: Int
+    var bluetooth: Int = 0
     /// Of those, frames the phone sent no datagram for (too large for one, or no second path).
     var noDatagram: Int
     var rttNear: Double?
@@ -129,6 +135,8 @@ struct HitchStroke: Sendable {
     var durationMs: Double
     var hitches: [Hitch]
     var phoneRing: Bool
+    /// Frames of the stroke each path brought first: stream, datagram, Bluetooth (Bluetooth ink v1).
+    var paths: [Int] = [0, 0, 0]
 }
 
 enum HitchAnalysis {
@@ -258,7 +266,8 @@ enum HitchAnalysis {
                 cause: top.cause, detail: top.detail, gapMs: gap, stallMs: stall,
                 heldMs: top.cause == .macMain ? held : nil,
                 from: window.0, to: window.1, before: n.number, after: m.number, marks: shownTo..<markTo, marksPenMs: pen(markTo - 1) - pen(shownTo), hops: hops,
-                stream: frames.filter { !$0.datagram }.count, datagrams: frames.filter(\.datagram).count,
+                stream: frames.filter { !$0.datagram && !$0.bluetooth }.count, datagrams: frames.filter(\.datagram).count,
+                bluetooth: frames.filter(\.bluetooth).count,
                 noDatagram: frames.filter { $0.phoneDatagram == false }.count,
                 rttNear: nearPing?.rtt, rttMax: pings.map(\.rtt).max(),
                 padPicture: spans.contains { $0.label == "pad picture" } || busy.contains { $0.labels.contains("pad picture") },
@@ -266,7 +275,10 @@ enum HitchAnalysis {
                 phonePause: pause, radio: input.radio.min { abs($0.at - m.queued) < abs($1.at - m.queued) },
                 presentedReal: take.real && prev.real))
         }
-        return HitchStroke(stroke: input.stroke, samples: elapsed.count, durationMs: duration, hitches: hitches, phoneRing: input.phoneRing)
+        let paths = [input.frames.filter { !$0.datagram && !$0.bluetooth }.count, input.frames.filter(\.datagram).count,
+                     input.frames.filter(\.bluetooth).count]
+        return HitchStroke(stroke: input.stroke, samples: elapsed.count, durationMs: duration, hitches: hitches, phoneRing: input.phoneRing,
+                           paths: paths)
     }
 
     /// H.3's record: the cause, the gap, the context, and the stage times of every frame from one second before the gap to one
@@ -278,13 +290,14 @@ enum HitchAnalysis {
         let around = input.frames.filter { $0.read > base - 1000 && $0.read < h.to + 1000 }
         let frames: [[String: Any]] = around.map { f in
             let t = f.take.flatMap { input.takes[$0] }
-            var o: [String: Any] = ["n": f.number, "path": f.datagram ? "datagram" : "stream", "samples": [f.first, f.first + f.count],
+            var o: [String: Any] = ["n": f.number, "path": f.bluetooth ? "bluetooth" : f.datagram ? "datagram" : "stream", "samples": [f.first, f.first + f.count],
                                     "queued": r(f.queued - phoneBase), "read": r(f.read - base), "ingest": r(f.ingest - base),
                                     "published": r(f.published.map { $0 - base }), "draw": r(t.map { $0.draw - base }),
                                     "drawable": r(t?.drawable.map { $0 - base }), "encoded": r(t?.encoded.map { $0 - base }),
                                     "presented": r(t?.presented.map { $0 - base }), "pieces": f.pieces]
             if let s = f.writeStart, let e = f.writeEnd { o["write_start"] = r(s - phoneBase); o["write_end"] = r(e - phoneBase) }
             if let d = f.phoneDatagram { o["phone_datagram"] = d }
+            if let b = f.phoneBluetooth { o["phone_bluetooth"] = b == 1 ? "taken" : "not taken"; o["phone_bluetooth_ms"] = r(f.phoneBluetoothMs) }
             return o
         }
         var context: [String: Any] = ["stroke_ms_so_far": r(h.penMsSoFar), "samples_so_far": h.samplesSoFar, "pieces": h.pieces,
@@ -296,7 +309,7 @@ enum HitchAnalysis {
             "at": ISO8601DateFormatter().string(from: date), "stroke": input.stroke, "cause": h.cause.rawValue, "detail": h.detail,
             "gap_ms": r(h.gapMs), "stall_ms": r(h.stallMs), "held_ms": r(h.heldMs), "frames_before_after": [h.before, h.after],
             "marked_samples": [h.marks.lowerBound, h.marks.upperBound], "marked_pen_ms": r(h.marksPenMs),
-            "paths": ["stream": h.stream, "datagram": h.datagrams, "phone_sent_no_datagram": h.noDatagram],
+            "paths": ["stream": h.stream, "datagram": h.datagrams, "bluetooth": h.bluetooth, "phone_sent_no_datagram": h.noDatagram],
             "hops": h.hops.map { ["hop": $0.name, "growth_ms": r($0.growth)] },
             "context": context, "frames": frames,
         ]

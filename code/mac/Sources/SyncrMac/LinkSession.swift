@@ -86,6 +86,9 @@ final class LinkSession: @unchecked Sendable {
         /// A datagram of this connection's second path, key included, and its receive time. Called on the datagram queue: it goes
         /// straight to the live ink inbox, which puts the two paths' frames in order.
         var liveDatagram: (Data, UInt64) -> Void = { _, _ in }
+        /// Bluetooth ink v1: at welcome, starts advertising a Bluetooth service for this connection and returns its UUID (nil: no
+        /// Bluetooth carrier, by setting or because it cannot run here). Its payloads go straight to the live ink inbox.
+        var bluetoothOpen: (() -> UUID?)? = nil
         /// Runs a block on the session's executor (for replies from other threads).
         var run: (@escaping @Sendable () -> Void) -> Void
         /// Sends one file chunk and calls back when it has left, so control and preview messages queue behind at most one chunk.
@@ -345,6 +348,10 @@ final class LinkSession: @unchecked Sendable {
         io.liveReset(config.epoch, config.udpKey)
         send(.welcome(v: Int32(min(peerVersion, LinkLimits.version)), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
+        if peerVersion >= 1, config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() {
+            bluetoothService = service
+            send(.bluetooth(service: service.uuidString.lowercased(), key: String(format: "%016llx", config.udpKey)))
+        }
         let first = watch.welcome(nowMs: ns / 1_000_000)
         plan.connected(version: Int32(peerVersion), delta: peerDelta, push: peerPush)
         emit(.welcomed(self))
@@ -730,6 +737,9 @@ final class LinkSession: @unchecked Sendable {
     /// A datagram routed to this connection by its key. Safe from the datagram queue: it touches no session state and hands the
     /// datagram on as it is; the live ink engine checks the key and puts the frames of both paths in order.
     func receiveDatagram(_ datagram: Data, at ns: UInt64) { io.liveDatagram(datagram, ns) }
+
+    /// Bluetooth ink v1: the service this connection advertised after welcome, if any (closed with the connection).
+    private(set) var bluetoothService: UUID?
 
     /// A framed picture (`PadPicture.framed`). One travels at a time; a newer one replaces one still waiting.
     func sendPicture(_ framed: Data) {

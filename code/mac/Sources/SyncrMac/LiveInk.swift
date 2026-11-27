@@ -198,7 +198,7 @@ final class LiveInk: @unchecked Sendable {
     /// A commit whose stroke ID was already taken (the phone sent it again). The coordinator says whether it was saved. Ingest queue.
     var onCommitDuplicate: (@Sendable (String) -> Void)?
 
-    private struct Item { let bytes: Data; let ns: UInt64; let view: Viewport; var datagram = false }
+    private struct Item { let bytes: Data; let ns: UInt64; let view: Viewport; var path: InkPath = .stream }
     private let ingest = DispatchQueue(label: "dev.syncr.mac.liveink", qos: .userInteractive)
     private let lock = NSLock()
     // Guarded by `lock`.
@@ -330,20 +330,28 @@ final class LiveInk: @unchecked Sendable {
     }
 
     /// One encoded frame read from the connection and when it arrived (`monotonicNs()` clock).
-    func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, datagram: false) }
+    func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, path: .stream) }
 
     /// One datagram of the second path, key included, from the datagram queue: no hop on the way.
     func receive(datagram: Data, at ns: UInt64) {
         #if SYNCR_HITCH
         if HitchSwitches.noDatagrams { return }
         #endif
-        enqueue(datagram, ns, datagram: true)
+        enqueue(datagram, ns, path: .datagram)
     }
 
-    private func enqueue(_ bytes: Data, _ ns: UInt64, datagram: Bool) {
+    /// One Bluetooth LE payload of the third path (Bluetooth ink v1), key included, from the Bluetooth queue: no hop on the way.
+    func receive(bluetooth payload: Data, at ns: UInt64) {
+        #if SYNCR_HITCH
+        if HitchSwitches.noBluetooth { return }
+        #endif
+        enqueue(payload, ns, path: .bluetooth)
+    }
+
+    private func enqueue(_ bytes: Data, _ ns: UInt64, path: InkPath) {
         lock.lock()
         lastReceiveNs = ns
-        inbox.append(Item(bytes: bytes, ns: ns, view: view, datagram: datagram))
+        inbox.append(Item(bytes: bytes, ns: ns, view: view, path: path))
         let schedule = !draining
         draining = true
         lock.unlock()
@@ -351,6 +359,9 @@ final class LiveInk: @unchecked Sendable {
     }
 
     /// Frames the second path brought before the connection did, in the connection of `epoch` (for its disconnect line).
+    /// Frames Bluetooth brought first in the current connection (Bluetooth ink v1).
+    func bluetoothFrames() -> Int { Int(ink.bluetoothFrames()) }
+
     func datagramFrames(epoch: UInt32) -> Int {
         lock.lock(); let current = epochValue, saved = datagramCounts[epoch]; lock.unlock()
         return current == epoch ? Int(ink.datagramFrames()) : saved ?? 0
@@ -573,7 +584,11 @@ final class LiveInk: @unchecked Sendable {
     private func process(_ item: Item, dirty: inout [String], changed: inout Bool, visible: inout [UInt64]) {
         bump { $0.framesReceived += 1 }
         let ms = item.ns / 1_000_000
-        let events = item.datagram ? ink.acceptDatagram(datagram: item.bytes, nowMs: ms) : ink.acceptStream(frame: item.bytes, nowMs: ms)
+        let events = switch item.path {
+        case .stream: ink.acceptStream(frame: item.bytes, nowMs: ms)
+        case .datagram: ink.acceptDatagram(datagram: item.bytes, nowMs: ms)
+        case .bluetooth: ink.acceptBluetooth(payload: item.bytes, nowMs: ms)
+        }
         apply(events, item, &dirty, &changed, &visible)
     }
 
@@ -612,7 +627,7 @@ final class LiveInk: @unchecked Sendable {
                 if let offset, sentMs > 0 { pendingSent.append(UInt64(max(0, (Double(sentMs) - offset) * 1e6))) }
                 #if SYNCR_HITCH
                 if case .samplesAppended(_, let first, let count, _, let number?, let path) = event {
-                    HitchRecorder.shared.frameRead(stroke: id, number: number, datagram: path == .datagram, readNs: item.ns, ingestNs: hitchIngestNs,
+                    HitchRecorder.shared.frameRead(stroke: id, number: number, path: path, readNs: item.ns, ingestNs: hitchIngestNs,
                                                    queuedMs: sentMs, first: first, count: count)
                 }
                 #endif

@@ -17,8 +17,10 @@ enum HitchSwitches {
     static var noPadPicture: Bool { isOn("pad-picture-off") }
     static var noDatagrams: Bool { isOn("datagrams-off") }
     static var arrivalOnly: Bool { isOn("arrival-only") }
+    /// Bluetooth ink v1: no Bluetooth carrier (the next connection is not offered one; payloads already coming are dropped).
+    static var noBluetooth: Bool { isOn("bluetooth-off") }
     static let all: [(name: String, title: String)] = [
-        ("pad-picture-off", "Pad picture off"), ("datagrams-off", "Datagram path off"),
+        ("pad-picture-off", "Pad picture off"), ("datagrams-off", "Datagram path off"), ("bluetooth-off", "Bluetooth carrier off"),
         ("arrival-only", "Stream-only present (no adaptive mode)"),
     ]
 }
@@ -110,11 +112,11 @@ final class HitchRecorder: @unchecked Sendable {
         if strokes[id] == nil { strokes[id] = StrokeLog(id: id) }
     }
 
-    func frameRead(stroke: String, number: UInt32, datagram: Bool, readNs: UInt64, ingestNs: UInt64, queuedMs: UInt64, first: UInt32, count: UInt32) {
+    func frameRead(stroke: String, number: UInt32, path: InkPath, readNs: UInt64, ingestNs: UInt64, queuedMs: UInt64, first: UInt32, count: UInt32) {
         lock.lock(); defer { lock.unlock() }
         guard let log = strokes[stroke], !log.ended else { return }
         if log.frames.count >= 50_000 { return }
-        log.frames.append(HitchFrame(number: number, datagram: datagram, first: Int(first), count: Int(count), queued: Double(queuedMs),
+        log.frames.append(HitchFrame(number: number, datagram: path == .datagram, bluetooth: path == .bluetooth, first: Int(first), count: Int(count), queued: Double(queuedMs),
                                      read: ms(readNs), ingest: ms(ingestNs)))
         log.lastNumber = max(log.lastNumber, number)
         byNumber[number] = (stroke, log.frames.count - 1)
@@ -264,6 +266,8 @@ final class HitchRecorder: @unchecked Sendable {
             let ws = (o["s"] as? [NSNumber])?.map(\.doubleValue) ?? []
             let wl = (o["w"] as? [NSNumber])?.map(\.doubleValue) ?? []
             let dg = Array((o["d"] as? String) ?? "")
+            let bt = Array((o["b"] as? String) ?? "")
+            let bw = (o["bw"] as? [NSNumber])?.map(\.doubleValue) ?? []
             var number: Int64 = 0, start = base
             for i in 0..<min(n.count, ws.count, wl.count) {
                 number = i == 0 ? n[0] : number + n[i]
@@ -272,6 +276,10 @@ final class HitchRecorder: @unchecked Sendable {
                 log.frames[k].writeStart = start / 1000
                 log.frames[k].writeEnd = (start + wl[i]) / 1000
                 if i < dg.count { log.frames[k].phoneDatagram = dg[i] == "1" }
+                if i < bt.count, let b = bt[i].wholeNumberValue, b != 0 {
+                    log.frames[k].phoneBluetooth = b
+                    if i < bw.count { log.frames[k].phoneBluetoothMs = bw[i] / 1000 }
+                }
                 touched.insert(s)
             }
             for p in (o["p"] as? [[NSNumber]]) ?? [] where p.count == 2 {
