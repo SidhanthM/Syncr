@@ -79,8 +79,8 @@ private fun sameInk(a: ByteArray, b: ByteArray): Boolean {
  * Writes are paced to a rate in bytes a second, because the phone's stack takes writes faster than the air carries them and holds
  * the excess in a queue of its own, where frames would grow late unseen. And a write starts no sooner than a gather time after the
  * one before it, so the frames of that time share one write and its 81-byte head: the radio sends once a connection interval
- * anyway, and a write for each frame would spend three quarters of the air on heads. Not thread-safe: the carrier holds its lock
- * around it.
+ * anyway, and a write for each frame would spend three quarters of the air on heads. The carrier gathers for half an interval, so
+ * every radio slot has a write waiting. Not thread-safe: the carrier holds its lock around it.
  */
 class InkSendQueue(
     private val capacity: Int = 64,

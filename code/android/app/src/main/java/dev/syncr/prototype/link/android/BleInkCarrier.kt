@@ -32,11 +32,13 @@ import java.util.UUID
  * Bluetooth ink v1 B.2: the phone's Bluetooth LE carrier, in the role the B.0 probe chose (the phone central, writing without
  * response to the Mac, which advertises the connection's own service). No pairing or bonding.
  *
- * Each payload the core hands over is one frame in its compact layout. They wait in an [InkSendQueue]; one write goes each
+ * Each payload the core hands over is one frame in its compact layout. They wait in an [InkSendQueue]; a write goes twice each
  * connection interval from this carrier's thread, packing every consecutive frame waiting that fits (the first payload whole,
- * then each later frame's own bytes), so nothing is sent twice and the Mac can use every frame in order. The pen makes about 470
- * frames a second: gathered so, they are about 18 KB/s. Writes are also paced to a budget (28 KB/s at 2M PHY, which the Mac
- * agrees at connect; half at 1M) and a frame that waited over 40 ms is dropped, so Bluetooth stays fresh or stays out of the way.
+ * then each later frame's own bytes), so nothing is sent twice and the Mac can use every frame in order. Twice, because with one
+ * write an interval a write that just misses its radio slot leaves the slot empty, and the Mac may then sleep through the next
+ * one (the owner's trial of 2026-11-27 16:42: a fifth of the arrivals 30 ms or more apart). The pen makes about 470 frames a
+ * second: gathered so, they are about 23 KB/s. Writes are also paced to a budget (28 KB/s at 2M PHY, which the Mac agrees at
+ * connect; half at 1M) and a frame that waited over 40 ms is dropped, so Bluetooth stays fresh or stays out of the way.
  * The link thread only copies and queues ([offer]) and reads [payload]. Dropped or out of range: [payload] goes to 0 and the
  * carrier looks again.
  */
@@ -58,6 +60,8 @@ class BleInkCarrier(
     @Volatile override var payload = 0
         private set
     @Volatile private var intervalUnits = 0
+    @Volatile private var latency = -1
+    private var priorityAsks = 0
     @Volatile private var state = "looking for the Mac"
         set(value) { field = value; onStatus(status) }
 
@@ -78,7 +82,7 @@ class BleInkCarrier(
 
     override val status: String
         get() = synchronized(lock) {
-            val interval = if (intervalUnits > 0) " interval ${intervalUnits * 1.25} ms" else ""
+            val interval = if (intervalUnits > 0) " interval ${intervalUnits * 1.25} ms" + (if (latency >= 0) " latency $latency" else "") else ""
             val secs = if (since > 0) (SystemClock.elapsedRealtimeNanos() - since) / 1e9 else 0.0
             val rate = if (secs > 1) " ${(bytes / secs / 1000).toInt()} KB/s" else ""
             "bluetooth $state$interval ${phy}M payload $payload writes $writes frames $frames$rate stale ${queue.stale} " +
@@ -112,9 +116,9 @@ class BleInkCarrier(
         else { synchronized(lock) { refused++; refusedFrames += count }; handler.postDelayed({ next() }, 4) }
     }
 
-    /** One write a connection interval (15 ms until the stack says what it is; never under 7.5 ms or over 30). */
+    /** Two writes a connection interval (taken as 15 ms until the stack says what it is): never under 3.75 ms apart or over 15. */
     private fun gatherNs(): Long =
-        (if (intervalUnits > 0) intervalUnits * 1_250_000L else 15_000_000L).coerceIn(7_500_000L, 30_000_000L)
+        (if (intervalUnits > 0) intervalUnits * 625_000L else 7_500_000L).coerceIn(3_750_000L, 15_000_000L)
 
     private data class Pack(val value: ByteArray, val count: Int, val gatt: BluetoothGatt?, val data: BluetoothGattCharacteristic?)
 
@@ -174,6 +178,8 @@ class BleInkCarrier(
         payload = 0
         val g = synchronized(lock) { gatt.also { gatt = null; data = null; busy = false; queue.clear() } }
         phy = 1
+        latency = -1
+        priorityAsks = 0
         runCatching { g?.close() }
         state = why
         log("bluetooth $why")
@@ -204,6 +210,9 @@ class BleInkCarrier(
         @Suppress("unused", "UNUSED_PARAMETER")
         fun onConnectionUpdated(g: BluetoothGatt, interval: Int, latency: Int, timeout: Int, status: Int) {
             intervalUnits = interval
+            this@BleInkCarrier.latency = latency
+            // The Mac asks for a latency of 1 after connecting (it may then skip a slot); ask again for none, twice at most.
+            if (latency > 0 && priorityAsks < 2) { priorityAsks++; g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
             onStatus(this@BleInkCarrier.status)
         }
 
@@ -227,7 +236,7 @@ class BleInkCarrier(
     private companion object {
         /**
          * Bytes a second the carrier allows itself. Unpaced, the air carried 26 to 40 KB/s at 2M PHY on the S23 and the owner's
-         * Mac (2026-11-27); 1M is taken as half. Compact frames gathered once an interval need about 18 KB/s.
+         * Mac (2026-11-27); 1M is taken as half. Compact frames gathered twice an interval need about 23 KB/s.
          */
         const val RATE_1M = 14_000
         const val RATE_2M = 28_000

@@ -195,12 +195,12 @@ class BluetoothCarrierTest {
         assertEquals(6L, q.overflowed)
     }
 
-    /** One write a gather time: the frames that came meanwhile share it, and the first frame after a quiet spell goes at once. */
-    @Test fun writesAreGatheredSoTheFramesOfAnIntervalShareOne() {
+    /** One write a gather time (half a connection interval): the frames that came meanwhile share it, and the first frame after a quiet spell goes at once. */
+    @Test fun writesAreGatheredTwiceAConnectionInterval() {
         fun one(n: Int) = ByteBuffer.allocate(INK_PAYLOAD_HEAD + 27).putLong(key).putInt(n).array()
         val q = InkSendQueue()
         val ms = 1_000_000L
-        val gather = 15 * ms
+        val gather = 7_500_000L
         var n = 0
         var writes = 0
         var bytes = 0
@@ -225,10 +225,10 @@ class BluetoothCarrierTest {
             frameAt += step
         }
         assertEquals("the first frame goes at once, alone", 1, counts.first())
-        assertTrue("one write an interval: $writes", writes in 66..68)
-        assertTrue("every later write carries the interval's frames: ${counts.drop(1).distinct()}", counts.drop(1).all { it in 7..8 })
+        assertTrue("two writes an interval: $writes", writes in 132..135)
+        assertTrue("every later write carries the frames of its 7.5 ms: ${counts.drop(1).distinct()}", counts.drop(1).all { it in 3..4 })
         assertEquals("nothing stale, nothing dropped", 0L, q.stale + q.overflowed)
-        assertTrue("about 18 KB/s, under the 28 KB/s budget: $bytes", bytes in 16_000..20_000)
+        assertTrue("about 23 KB/s, under the 28 KB/s budget: $bytes", bytes in 22_000..25_000)
     }
 
     @Test fun withNoCarrierOnThisPhoneTheOfferIsLoggedAndWiFiCarriesOn() {
