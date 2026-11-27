@@ -67,6 +67,12 @@ final class Sink {
     var onFirst: (() -> Void)?
     var onEnd: (() -> Void)?
 
+    /// A Bluetooth value may carry several packets back to back.
+    func receivedBatch(_ d: Data, at: UInt64) {
+        var i = d.startIndex
+        while i + packetSize <= d.endIndex { received(d[i..<(i + packetSize)], at: at); i += packetSize }
+    }
+
     func received(_ d: Data, at: UInt64) {
         guard let p = Packet(d) else { return }
         lock.lock()
@@ -296,11 +302,13 @@ final class MacCentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         let cs = s.characteristics ?? []
         data = cs.first { $0.uuid == dataID }; psm = cs.first { $0.uuid == psmID }
         guard let addr = cs.first(where: { $0.uuid == addrID }) else { return say("address characteristic missing") }
-        p.writeValue(address.data(using: .utf8)!, for: addr, type: .withResponse)
+        // The address, and the link's payload so the phone can pack several packets into one notification.
+        let payload = p.maximumWriteValueLength(for: .withoutResponse)
+        p.writeValue("\(address)|\(payload)".data(using: .utf8)!, for: addr, type: .withResponse)
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor ch: CBCharacteristic, error: Error?) {
-        say("sent UDP address \(address); Mac max write \(p.maximumWriteValueLength(for: .withoutResponse))")
+        say("sent UDP address \(address) and payload \(p.maximumWriteValueLength(for: .withoutResponse))")
         if mode.l2cap, let psm { p.readValue(for: psm) } else if let data { p.setNotifyValue(true, for: data) }
     }
 
@@ -311,7 +319,7 @@ final class MacCentral: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
         let at = nowUs()
         guard let v = ch.value else { return }
-        if ch.uuid == dataID { return sink.received(v, at: at) }
+        if ch.uuid == dataID { return sink.receivedBatch(v, at: at) }
         if ch.uuid == psmID, v.count >= 2 {
             let n = CBL2CAPPSM(v[v.startIndex]) | CBL2CAPPSM(v[v.startIndex + 1]) << 8
             say("phone L2CAP PSM \(n); opening")
@@ -388,7 +396,7 @@ final class MacPeripheral: NSObject, CBPeripheralManagerDelegate {
         let at = nowUs()
         for r in requests {
             firstContact(m, r.central)
-            if let v = r.value { sink.received(v, at: at) }
+            if let v = r.value { sink.receivedBatch(v, at: at) }
         }
     }
 

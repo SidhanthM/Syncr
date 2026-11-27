@@ -92,35 +92,44 @@ private interface Carrier {
     fun close()
 }
 
-/** GATT notification or write-without-response: one outstanding operation at a time, the next on its callback. */
+/**
+ * GATT notification or write-without-response: one outstanding operation at a time, the next on its callback. Each
+ * operation carries every waiting packet that fits the link's payload (the product would pack frames the same way).
+ */
 private class GattCarrier(private val packets: Packets, private val send: (ByteArray) -> Int) : Carrier {
     private val lock = Object()
     private val queue = ArrayDeque<ByteArray>()
     private var busy = false
-    var refused = 0
 
     override fun offer(p: ByteArray) {
-        synchronized(lock) {
-            if (busy) {
-                if (queue.size >= Probe.QUEUE) packets.dropped.incrementAndGet() else queue.addLast(p)
-                return
-            }
+        val batch = synchronized(lock) {
+            if (queue.size >= Probe.QUEUE) packets.dropped.incrementAndGet() else queue.addLast(p)
+            if (busy) return
             busy = true
+            take()
         }
-        go(p)
+        go(batch)
     }
 
     /** Called from the stack's callback when the last operation is done. */
     fun sent() {
-        val next = synchronized(lock) { queue.removeFirstOrNull().also { if (it == null) busy = false } } ?: return
-        go(next)
+        val batch = synchronized(lock) { take().also { if (it == null) busy = false } } ?: return
+        go(batch)
     }
 
-    private fun go(p: ByteArray) {
-        Packets.stampSend(p)
-        if (send(p) != BluetoothStatusCodes.SUCCESS) {
-            refused++
-            packets.dropped.incrementAndGet()
+    private fun take(): List<ByteArray>? {
+        if (queue.isEmpty()) return null
+        val fit = (packets.payload / Probe.SIZE).coerceIn(1, queue.size)
+        return List(fit) { queue.removeFirst() }
+    }
+
+    private fun go(batch: List<ByteArray>?) {
+        batch ?: return
+        batch.forEach(Packets::stampSend)
+        val bytes = ByteArray(batch.size * Probe.SIZE)
+        batch.forEachIndexed { i, p -> p.copyInto(bytes, i * Probe.SIZE) }
+        if (send(bytes) != BluetoothStatusCodes.SUCCESS) {
+            packets.dropped.addAndGet(batch.size)
             sent()
         }
     }
@@ -251,7 +260,9 @@ class BleProbe(private val context: Context, private val mode: Mode, private val
     }
 
     private fun takeAddress(bytes: ByteArray?) {
-        val text = bytes?.toString(Charsets.UTF_8) ?: return
+        val whole = bytes?.toString(Charsets.UTF_8) ?: return
+        val text = whole.substringBefore('|')
+        whole.substringAfter('|', "").toIntOrNull()?.let { if (!mode.l2cap) packets.payload = it }
         val host = text.substringBeforeLast(':')
         val port = text.substringAfterLast(':').toIntOrNull() ?: return
         udpTarget = InetSocketAddress(host, port)
