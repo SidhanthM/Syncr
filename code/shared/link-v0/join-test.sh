@@ -8,6 +8,8 @@
 #   SYNCR_MAC_BIN=<path> ...                    # run that Mac executable (the latency harness's release build) instead
 #   SYNCR_JOIN_ONLY=latency ...                 # only the steps the latency harness needs (see JoinTest.kt); `hitch`: the hitch recorder's proof
 # The Mac writes hitch records (development builds) into the temp folder's `hitches`, never ~/Library/Logs.
+# The Mac window opens at a fixed size (SYNCR_JOIN_WINDOW, an NSWindow frame string), not the size `swift run SyncrMac` last saved:
+# an unbundled SyncrMac keeps its window frame in the `SyncrMac` defaults, shared with the owner's own runs.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -42,7 +44,7 @@ mkdir -p "$S/maclib"
 
 echo "== start the Mac app (port $PORT, library $S/maclib)"
 SYNCR_HITCH_DIR="$S/hitches" SYNCR_MAC_LIBRARY_FOLDER="$S/maclib" SYNCR_MAC_DEBUG_REPLAY=1 SYNCR_MAC_DEBUG_CONTROL="$S/control" SYNCR_MAC_LINK_PORT="$PORT" \
-  "$MAC_BIN" >"$S/mac.log" 2>&1 &
+  "$MAC_BIN" -"NSWindow Frame SyncrMainWindow" "${SYNCR_JOIN_WINDOW:-120 60 1280 848 0 0 1710 1074}" >"$S/mac.log" 2>&1 &
 MAC_PID=$!
 for _ in $(seq 1 100); do
   grep -q "link: listening port=$PORT" "$S/mac.log" 2>/dev/null && grep -q "link: control ready" "$S/mac.log" 2>/dev/null && break
