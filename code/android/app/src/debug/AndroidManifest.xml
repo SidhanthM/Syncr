@@ -1,10 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Development builds only (hitch-hunt-v1): installs the link's hitch recorder at start. Release builds have no such provider. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Bluetooth ink v1 B.0 spike (development builds only): the BLE probe screen asks for "Nearby devices" when a mode is chosen. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="31" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <application>
         <provider
             android:name="dev.syncr.prototype.link.HitchTapInstaller"
             android:authorities="${applicationId}.hitchtap"
             android:exported="false" />
+        <activity
+            android:name="dev.syncr.prototype.bleprobe.BleProbeActivity"
+            android:exported="true"
+            android:label="Syncr BLE probe"
+            android:taskAffinity="dev.syncr.prototype.bleprobe">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
