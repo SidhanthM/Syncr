@@ -926,28 +926,26 @@ fn payload_frames(s: &InkSend, key: u64) -> Vec<u32> {
 }
 
 #[test]
-fn each_bluetooth_payload_carries_the_latest_frames_that_fit() {
+fn each_bluetooth_payload_carries_its_own_frame_once() {
     let q = InkOut::new();
     let id = S1.to_string();
     offer(&q, &begin(&id, 0));
     q.welcomed();
     let before = q.pop().unwrap();
     assert_eq!(before.bluetooth_len, 0, "not on yet");
-    // A payload that takes exactly four 4-sample frames with the 12-byte head and their 2-byte lengths.
+    // A payload that takes exactly one 4-sample frame with the 12-byte head and its 2-byte length: the carrier packs more.
     let size = encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap().len() as u32;
-    let payload = 12 + 4 * (2 + size);
+    let payload = 12 + 2 + size;
     q.bluetooth_path(5, payload);
     for k in 0..7u32 {
         offer(&q, &samples_frame(&id, 1 + k, k * 4, 4));
     }
     let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
     let numbers: Vec<Vec<u32>> = sends.iter().map(|s| payload_frames(s, 5)).collect();
-    assert_eq!(
-        numbers,
-        vec![vec![1], vec![1, 2], vec![1, 2, 3], vec![1, 2, 3, 4], vec![2, 3, 4, 5], vec![3, 4, 5, 6], vec![4, 5, 6, 7]]
-    );
+    assert_eq!(numbers, (1..=7).map(|n| vec![n]).collect::<Vec<_>>());
     for s in &sends {
-        assert!(s.bluetooth_len <= payload);
+        assert_eq!(s.bluetooth_len, payload, "the frame alone, in the datagram layout");
+        assert_eq!(&bluetooth(s)[14..], &message(s)[..], "the frame written to the connection");
         assert_eq!(s.datagram_len, 0, "the second path is off: Bluetooth alone");
     }
     assert_eq!(q.bluetooth_skipped_frames(), 0);
@@ -960,7 +958,7 @@ fn a_small_payload_takes_one_frame_and_a_frame_too_large_is_left_to_the_other_pa
     q.welcomed();
     q.second_path(9);
     let size = encode_preview_frame(samples_frame(&id, 1, 0, 4)).unwrap().len() as u32;
-    q.bluetooth_path(9, 12 + 2 + size + 2 + size - 1); // one 4-sample frame fits, two do not
+    q.bluetooth_path(9, 12 + 2 + size + 10); // a 4-sample frame fits, a 20-sample one does not
     offer(&q, &samples_frame(&id, 1, 0, 4));
     offer(&q, &samples_frame(&id, 2, 4, 4));
     offer(&q, &samples_frame(&id, 3, 8, 20)); // too large for that payload, fine for a datagram
@@ -1008,7 +1006,10 @@ fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
     wrong[7] ^= 1;
     take(r.accept_bluetooth(wrong, 0)); // another key: nothing
     take(r.accept_stream(message(&sends[0]), 0)); // Begin by the connection
-    take(r.accept_bluetooth(bluetooth(&sends[2]).to_vec(), 0)); // frames 0 to 2: 1 and 2 by Bluetooth
+    let mut packed = bluetooth(&sends[1]).to_vec(); // frames 1 and 2 packed as the carrier packs them
+    packed.extend_from_slice(&bluetooth(&sends[2])[12..]);
+    take(r.accept_bluetooth(bluetooth(&sends[0]).to_vec(), 0)); // frame 0 (Begin): the connection brought it already
+    take(r.accept_bluetooth(packed, 0)); // 1 and 2 by Bluetooth
     take(r.accept_datagram(datagram(&sends[2]), 0)); // already there
     take(r.accept_datagram(datagram(&sends[3]), 0)); // frame 3 by datagram
     for s in &sends[1..] {

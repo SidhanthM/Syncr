@@ -5866,8 +5866,9 @@ public func FfiConverterTypeInkNumbers_lower(_ value: InkNumbers) -> RustBuffer 
 /**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
  * bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
- * Bluetooth LE payload for the third (each payload carries the latest frames that fit, so one that is not sent is covered by
- * the next). `body` is the preview frame's body kind
+ * Bluetooth LE payload for the third: this frame alone in the datagram layout. The phone's carrier packs the consecutive frames
+ * waiting for the radio into one write (the header of the first, then each frame with its length), so nothing is sent twice
+ * and the Mac gets every frame in order. `body` is the preview frame's body kind
  * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
  * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
  */
