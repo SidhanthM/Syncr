@@ -31,6 +31,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    buildTypes {
+        // Bluetooth ink v1 B.0 spike: the BLE probe as its own app beside Syncr (src/probe). Throwaway.
+        create("probe") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".bleprobe"
+            matchingFallbacks += "debug"
+        }
+    }
     buildFeatures { compose = true }
     sourceSets["main"].java.srcDir("../../core/generated/kotlin")
     sourceSets["main"].jniLibs.srcDir("../../core/generated/jniLibs")
