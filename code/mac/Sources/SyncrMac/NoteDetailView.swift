@@ -1213,12 +1213,13 @@ import SyncrCore
         live.showPadFrame = { [weak self] rect in self?.padFrame = rect }
         live.padPicture = { [weak self] region, width in self?.padPicture(region: region, width: width) }
         #if SYNCR_HITCH
-        // H.6: a pad picture rendered as the link renders one, held `ms` longer inside the same labelled work.
+        // H.6: a pad picture rendered as the link renders one, held until `ms` have passed, inside the same labelled work.
         HitchStall.picture = { [weak self] ms in
             guard let self else { return }
             let start = monotonicNs()
             _ = self.padPicture(region: self.visibleCanvasRect, width: 1024)
-            usleep(UInt32(ms) * 1000)
+            let spent = (monotonicNs() - start) / 1_000_000
+            if spent < UInt64(ms) { usleep(UInt32(UInt64(ms) - spent) * 1000) }
             HitchRecorder.shared.endSpan("pad picture", start)
         }
         HitchMarks.shared.redraw = { [weak self] in self?.requestRedraw() }

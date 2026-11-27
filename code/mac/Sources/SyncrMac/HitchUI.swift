@@ -240,8 +240,8 @@ final class HitchMarks: @unchecked Sendable {
                 let parts = strokes.map { s in
                     "stroke=\(s.stroke) pen-ms=\(Int(s.durationMs)) samples=\(s.samples) ring=\(s.phoneRing ? "phone" : "none") hitches=\(s.hitches.count)"
                         + s.hitches.map { h in
-                            String(format: " [cause=%@ detail=%@ gap=%.1f stall=%.1f marks=%d-%d pen-span=%.1f]", h.cause.rawValue, h.detail.replacingOccurrences(of: " ", with: "_"),
-                                   h.gapMs, h.stallMs, h.marks.lowerBound, h.marks.upperBound, h.marksPenMs)
+                            String(format: " [cause=%@ detail=%@ gap=%.1f stall=%.1f marks=%d-%d pen-span=%.1f phone-pause=%.1f]", h.cause.rawValue, h.detail.replacingOccurrences(of: " ", with: "_"),
+                                   h.gapMs, h.stallMs, h.marks.lowerBound, h.marks.upperBound, h.marksPenMs, h.phonePause ?? 0)
                         }.joined()
                 }
                 let line = "hitch-report strokes=\(strokes.count) hitches=\(strokes.reduce(0) { $0 + $1.hitches.count }) marks=\(HitchMarks.shared.count)"

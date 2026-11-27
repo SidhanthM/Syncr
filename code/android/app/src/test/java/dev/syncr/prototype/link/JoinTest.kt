@@ -263,12 +263,12 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     /** The nanosecond stamp of the sample [play] is handing out (its `timeMs` is this in ms): what a device gives as `eventTimeNanos`. */
     private var playNs = 0L
 
-    /** Plays [count] samples at 240 Hz in real time, 4 to a batch (the S Pen's 60 batches a second). */
-    private fun play(count: Int, from: Int = 0, total: Int = count, sample: (i: Int, timeMs: Long, endOfBatch: Boolean) -> Unit) {
+    /** Plays [count] samples at 240 Hz in real time, [batch] to a batch (4: the S Pen's 60 batches a second). */
+    private fun play(count: Int, from: Int = 0, total: Int = count, batch: Int = 4, sample: (i: Int, timeMs: Long, endOfBatch: Boolean) -> Unit) {
         val start = System.nanoTime()
         var i = 0
         while (i < count) {
-            val batchEnd = minOf(i + 4, count)
+            val batchEnd = minOf(i + batch, count)
             val due = start + (batchEnd - 1) * 1_000_000_000L / 240
             while (System.nanoTime() < due) Thread.sleep(0, 200_000)
             while (i < batchEnd) { playNs = start + i * 1_000_000_000L / 240; sample(from + i, playNs / 1_000_000, i == batchEnd - 1); i++ }
@@ -367,6 +367,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
     private lateinit var current: Session
 
+    /**
+     * The phone's hitch recorder (hitch-hunt-v1), from the debug source set: installed for the whole run, as a development build has
+     * it, unless `SYNCR_HITCH_OFF=1` (the latency harness's recorder-off side). Found by name so this file also compiles without it.
+     */
+    private val hitchTap: LinkTap? = if (System.getenv("SYNCR_HITCH_OFF") == "1") null else runCatching {
+        Class.forName("dev.syncr.prototype.link.HitchTap").getConstructor(Function0::class.java).newInstance(null) as LinkTap
+    }.getOrNull()
+
     // ------------------------------------------------------------------ the script
 
     /**
@@ -378,6 +386,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         when (it) {
             "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
             "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
+            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H2", "H2b", "H3", "H4", "H5", "H6")
             else -> listOf(it)
         }
     }?.toSet()
@@ -395,6 +404,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private fun check(ok: Boolean, why: () -> String) { if (!ok) throw Fail(why()) }
 
     fun run(): Boolean {
+        LinkTaps.tap = hitchTap
+        print("JOIN info phone hitch recorder ${if (hitchTap != null) "on" else "off"}")
         val root = File(work, "library").also { it.mkdirs() }
         o.fixture.listFiles()!!.filter { it.extension == "syncr" || it.name == "library.sqlite3" }.forEach { it.copyTo(File(root, it.name)) }
         lib = Probe.Library(root)
@@ -1006,6 +1017,103 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info L bulk: the Mac's copy of $note1 is $big bytes; it had ${if (macHas(m, "have-in id=$note1")) "already" else "not yet"} been confirmed when the strokes ended")
                 cur.client.setPad(false)
                 awaitEqual(note1, 120_000)
+            }
+
+            // ---- hitch-hunt-v1 H.6: the recorder tells the truth. A 60 ms stall at each of five places in turn, in a 3 s pad stroke whose
+            // samples go one to a frame (so a frame's lateness measures the stall to within 4 ms), is one hitch with the right cause, a
+            // stall within 10 ms of 60 and red marks over the samples it held; ten 10 s strokes with no stall have none.
+            val tap = hitchTap
+            fun hitchSetup() {
+                macNote(macNoteId)
+                run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
+                if (!cur.target.usable) cur.client.setPad(true)
+                check(poll { cur.target.usable && cur.target.noteId == macNoteId }) { "no writable pad target on $macNoteId (${cur.target})" }
+                check(tap != null) { "the phone's hitch recorder is not installed (debug classes missing, or SYNCR_HITCH_OFF=1)" }
+                run { val m = mark(); control("hitch-reset"); awaitLog(m, "ack hitch-reset", 10_000) }
+            }
+            fun hitchStroke(seconds: Int, row: Int) {
+                val pen = StreamPen(cur.feed, cur.ids, { cur.target }, { brush(BrushFamily.PEN, InkColour.INK) })
+                var started = false
+                val n = seconds * 240
+                play(n, batch = 1) { k, t, last ->
+                    val u = k / (n - 1f)
+                    val x = 400f + 4000f * u; val y = 500f + 160f * (row % 12) + 60f * sin(u * 9 * PI).toFloat()
+                    if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
+                    if (last && started) pen.flush()
+                }
+                check(started) { "the pad could not start a stroke: ${pen.problem()}" }
+                check(pen.up()) { "the stroke was cancelled" }
+            }
+            /** The Mac's `hitch-report` once it has analysed [strokes] strokes. */
+            fun hitchReport(strokes: Int): String {
+                var line = ""
+                check(poll(15_000, every = 250) {
+                    val m = mark(); control("hitch-report"); line = awaitLog(m, "^link: hitch-report ", 10_000)
+                    Regex("strokes=(\\d+)").find(line)?.groupValues?.get(1)?.toInt() == strokes
+                }) { "the Mac never analysed $strokes strokes: $line" }
+                return line
+            }
+            class Found(val cause: String, val detail: String, val gap: Double, val stall: Double, val marks: IntRange, val penSpan: Double, val phonePause: Double)
+            fun hitches(line: String) = Regex("""\[cause=(\S+) detail=(\S+) gap=([\d.]+) stall=([\d.-]+) marks=(\d+)-(\d+) pen-span=([\d.-]+) phone-pause=([\d.-]+)]""").findAll(line).map {
+                val g = it.groupValues
+                Found(g[1], g[2], g[3].toDouble(), g[4].toDouble(), g[5].toInt() until g[6].toInt(), g[7].toDouble(), g[8].toDouble())
+            }.toList()
+            fun switch(name: String, on: Boolean) { val m = mark(); control("hitch-switch $name ${if (on) "on" else "off"}"); awaitLog(m, "ack hitch-switch $name", 10_000) }
+            val stalls = listOf(
+                Triple("H1", "phone-write", Pair("phone", "long_write")),
+                Triple("H2", "read", Pair("link", null)),
+                Triple("H3", "ingest", Pair("mac-ingest", null)),
+                Triple("H4", "main", Pair("mac-main", "injected_stall")),
+                Triple("H5", "picture", Pair("mac-main", "pad_picture")),
+            )
+            for ((name, place, want) in stalls) {
+                step("$name hitch recorder: a 60 ms stall at $place is one hitch named ${want.first}${want.second?.let { " ($it)" } ?: ""}, its stall within 10 ms, its samples marked red") {
+                    hitchSetup()
+                    // The datagrams carry the ink around a stalled stream read (H2b): the stream alone shows the stall.
+                    if (place == "read") switch("datagrams-off", true)
+                    if (place == "phone-write") tap!!.javaClass.getMethod("armWriteStall", Int::class.java, Int::class.java).invoke(tap, 60, 1500)
+                    else run { val m = mark(); control("hitch-stall $place 60 1500"); awaitLog(m, "ack hitch-stall $place", 10_000) }
+                    try { hitchStroke(3, 0) } finally { if (place == "read") switch("datagrams-off", false) }
+                    val line = hitchReport(1)
+                    print("JOIN info $name ${line.substringAfter("hitch-report ")}")
+                    val found = hitches(line)
+                    check(line.contains("ring=phone")) { "the phone's ring never joined the Mac's record: $line" }
+                    check(found.size == 1) { "${found.size} hitches, wanted exactly one: $line" }
+                    val h = found[0]
+                    check(h.cause == want.first) { "cause ${h.cause} (${h.detail}), wanted ${want.first}: $line" }
+                    want.second?.let { check(h.detail == it) { "detail ${h.detail}, wanted $it: $line" } }
+                    check(kotlin.math.abs(h.stall - 60) <= 10) { "stall ${h.stall} ms, wanted 60 +/- 10: $line" }
+                    check(h.gap > 33.4) { "gap ${h.gap} ms is under the threshold: $line" }
+                    check((Regex("marks=(\\d+)").find(line)?.groupValues?.get(1)?.toInt() ?: 0) >= 1) { "no red mark was made: $line" }
+                    // The samples sent during the stall: the pen time the marked samples cover is the stall, give or take a frame or two.
+                    check(h.penSpan in 40.0..95.0) { "the marked samples cover ${h.penSpan} ms of pen time, wanted about 60: $line" }
+                }
+            }
+            step("H2b hitch recorder: with the datagram path on, a 60 ms stall of the Mac's stream read is no hitch (the datagrams bring the ink)") {
+                hitchSetup()
+                run { val m = mark(); control("hitch-stall read 60 1500"); awaitLog(m, "ack hitch-stall read", 10_000) }
+                hitchStroke(3, 0)
+                val line = hitchReport(1)
+                print("JOIN info H2b ${line.substringAfter("hitch-report ")}")
+                check(hitches(line).isEmpty()) { "a hitch although the datagrams were on: $line" }
+            }
+            step("H6 hitch recorder: ten 10 s strokes with no stall have no hitch; the trial summary says so") {
+                hitchSetup()
+                run { val m = mark(); control("hitch-trial start join-no-stall"); awaitLog(m, "ack hitch-trial start", 10_000) }
+                repeat(10) { k -> hitchStroke(10, k); Thread.sleep(300) }
+                val line = hitchReport(10)
+                val m = mark(); control("hitch-trial end")
+                val trial = awaitLog(m, "^link: hitch-trial ", 20_000)
+                print("JOIN info H6 ${trial.substringAfter("link: ")}")
+                val found = hitches(line)
+                // The phone here is a host JVM, which now and then stops whole for tens of ms (its pen player stops with it). Such a hitch is
+                // true: it is allowed only as a Phone hitch that the phone's own record of its link thread stopping (as long, give or take
+                // 10 ms) backs up. Any Mac or link hitch fails the step.
+                val unexplained = found.filterNot { it.cause == "phone" && kotlin.math.abs(it.phonePause - it.stall) <= 10 }
+                for (h in found) print("JOIN info H6 hitch cause=${h.cause}/${h.detail} gap=${h.gap} stall=${h.stall} phone-link-thread-pause=${h.phonePause}")
+                check(unexplained.isEmpty()) { "${unexplained.size} hitches with no stall: ${unexplained.joinToString { "${it.cause}/${it.detail} gap=${it.gap} stall=${it.stall} phone-pause=${it.phonePause}" }}" }
+                check(trial.contains("strokes=10 hitches=${found.size}")) { "the trial summary does not count ten strokes and ${found.size} hitches: $trial" }
+                check(Regex("ring=phone").findAll(line).count() == 10) { "the phone's ring did not join every stroke: $line" }
             }
 
             step("P trackpad packets through the real Mac: 120 a second for 2 s, idle and while the Mac sends a large note; the Mac stamps each stage and builds every event without posting one") {

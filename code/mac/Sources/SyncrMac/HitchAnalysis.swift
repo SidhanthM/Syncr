@@ -185,6 +185,13 @@ enum HitchAnalysis {
         }
         presents = presents.map { ($0.0, $0.1.sorted { $0.number < $1.number }) }
 
+        // Each frame's pen-to-present time on two clocks: only its distance from the stroke's usual one means anything. A frame later
+        // than usual by more than a refresh after a gap waited for the same stall, even when it came in a later present.
+        var lateness: [UInt32: Double] = [:]
+        for (t, fs) in presents { for f in fs { lateness[f.number] = t.presented! - pen(f.first) } }
+        let usual = lateness.values.sorted().dropFirst(lateness.count / 2).first ?? 0
+        let byNumber = input.frames.sorted { $0.number < $1.number }
+
         var hitches: [Hitch] = []
         var shownTo = 0
         var lastBefore: HitchFrame?
@@ -225,22 +232,32 @@ enum HitchAnalysis {
                     top.cause = .display; top.detail = "previous frame still on the GPU"
                 }
             }
+            var markTo = newTo
+            if let at = byNumber.firstIndex(where: { $0.number == m.number }) {
+                for f in byNumber[at...] {
+                    guard let l = lateness[f.number], l > usual + input.frameMs else { break }
+                    markTo = max(markTo, f.first + f.count)
+                }
+            }
             let window = (prev.presented!, take.presented!)
             let spans = input.spans.filter { $0.end > window.0 && $0.start < window.1 }
             let labels = Array(Set(busy.flatMap(\.labels) + spans.map(\.label))).sorted()
-            if top.cause == .macMain {
-                let held = busy.max { ($0.end - $0.start) < ($1.end - $1.start) }
-                top.detail = held?.labels.first ?? spans.max { ($0.end - $0.start) < ($1.end - $1.start) }?.label ?? "other"
-            }
+            // Mac main thread: the named work is the longest labelled work inside the longest run-loop pass (else in the gap).
+            let pass = busy.max { ($0.end - $0.start) < ($1.end - $1.start) }
+            let inPass = pass.map { p in input.spans.filter { $0.end > p.start && $0.start < p.end } } ?? spans
+            let work = inPass.max { ($0.end - $0.start) < ($1.end - $1.start) }
+            if top.cause == .macMain { top.detail = work?.label ?? pass?.labels.first ?? "other" }
             let nearPing = input.pings.min { abs($0.at - window.0) < abs($1.at - window.0) }
             let pings = input.pings.filter { abs($0.at - window.0) < 2000 }
             let pause = input.pauses.filter { $0.at + $0.length > m.queued - gap && $0.at < m.queued + gap }.map(\.length).max()
-            // A long run-loop pass is the main thread's stall measured directly; a frame's growth only bounds it to its spacing.
-            let held = busy.map { $0.end - $0.start }.max()
+            // Main thread: the named work's own length is the stall, measured directly (a frame's growth only bounds it to the frames'
+            // spacing); without labelled work, the run-loop pass. `held` is the whole pass, which may hold more than the named work.
+            let held = pass.map { $0.end - $0.start }
+            let stall = top.cause == .macMain ? (work.map { $0.end - $0.start } ?? held ?? top.growth) : top.growth
             hitches.append(Hitch(
-                cause: top.cause, detail: top.detail, gapMs: gap, stallMs: top.cause == .macMain ? max(held ?? top.growth, top.growth) : top.growth,
+                cause: top.cause, detail: top.detail, gapMs: gap, stallMs: stall,
                 heldMs: top.cause == .macMain ? held : nil,
-                from: window.0, to: window.1, before: n.number, after: m.number, marks: shownTo..<newTo, marksPenMs: pen(newTo - 1) - pen(shownTo), hops: hops,
+                from: window.0, to: window.1, before: n.number, after: m.number, marks: shownTo..<markTo, marksPenMs: pen(markTo - 1) - pen(shownTo), hops: hops,
                 stream: frames.filter { !$0.datagram }.count, datagrams: frames.filter(\.datagram).count,
                 noDatagram: frames.filter { $0.phoneDatagram == false }.count,
                 rttNear: nearPing?.rtt, rttMax: pings.map(\.rtt).max(),
