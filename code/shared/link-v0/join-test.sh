@@ -6,7 +6,8 @@
 #   code/shared/link-v0/join-test.sh            # builds both sides if needed, then runs once
 #   KEEP=1 code/shared/link-v0/join-test.sh     # keep the temp folder (logs) and print its path
 #   SYNCR_MAC_BIN=<path> ...                    # run that Mac executable (the latency harness's release build) instead
-#   SYNCR_JOIN_ONLY=latency ...                 # only the steps the latency harness needs (see JoinTest.kt); `hitch`: the hitch recorder's proof
+#   SYNCR_JOIN_ONLY=latency ...                 # only the steps the latency harness needs (see JoinTest.kt); `hitch`: the hitch recorder's proof;
+#                                               # `ble`: Bluetooth ink's third path, with a loopback socket for the radio (SYNCR_MAC_FAKE_BLUETOOTH)
 # The Mac writes hitch records (development builds) into the temp folder's `hitches`, never ~/Library/Logs.
 # The Mac window opens at a fixed size (SYNCR_JOIN_WINDOW, an NSWindow frame string), not the size `swift run SyncrMac` last saved:
 # an unbundled SyncrMac keeps its window frame in the `SyncrMac` defaults, shared with the owner's own runs.
@@ -43,7 +44,7 @@ mkdir -p "$S/maclib"
 : > "$S/control"
 
 echo "== start the Mac app (port $PORT, library $S/maclib)"
-SYNCR_HITCH_DIR="$S/hitches" SYNCR_MAC_LIBRARY_FOLDER="$S/maclib" SYNCR_MAC_DEBUG_REPLAY=1 SYNCR_MAC_DEBUG_CONTROL="$S/control" SYNCR_MAC_LINK_PORT="$PORT" \
+SYNCR_MAC_FAKE_BLUETOOTH=1 SYNCR_HITCH_DIR="$S/hitches" SYNCR_MAC_LIBRARY_FOLDER="$S/maclib" SYNCR_MAC_DEBUG_REPLAY=1 SYNCR_MAC_DEBUG_CONTROL="$S/control" SYNCR_MAC_LINK_PORT="$PORT" \
   "$MAC_BIN" -"NSWindow Frame SyncrMainWindow" "${SYNCR_JOIN_WINDOW:-120 60 1280 848 0 0 1710 1074}" >"$S/mac.log" 2>&1 &
 MAC_PID=$!
 for _ in $(seq 1 100); do

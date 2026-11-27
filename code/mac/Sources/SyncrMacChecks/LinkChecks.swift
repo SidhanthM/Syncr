@@ -1753,6 +1753,18 @@ private func padChecks() throws {
     engine.waitIdle()
     try check(engine.bluetoothFrames() == 2 && engine.datagramFrames(epoch: 5) == 1, "Bluetooth brought frames 0 and 1 first, a datagram frame 2 (\(engine.bluetoothFrames()), \(engine.datagramFrames(epoch: 5)))")
     try check(engine.currentFrame.hover?.x == 2 && engine.stats.malformed == 0, "drawn in order, each once")
+    // A late Bluetooth payload (its frames already came by another path) or a missing one changes nothing on screen.
+    engine.reset(epoch: 6, key: 13, wait: true)
+    func hover6(_ n: UInt32) throws -> Data {
+        try encodePreviewFrame(frame: PreviewFrame(epoch: 6, noteId: note, sheetId: sheet, strokeId: nil, sequence: n + 1, sentMs: 0, body: .hover(x: Float(n), y: 3)))
+    }
+    for n in 0..<4 { engine.receive(try hover6(UInt32(n)), at: monotonicNs()) }  // frames 0 to 3 by the connection; no Bluetooth for 0 and 1
+    engine.waitIdle()
+    let shown = engine.currentFrame.hover
+    engine.receive(bluetooth: dgram(key: 13, first: 2, [try hover6(2), try hover6(3)]), at: monotonicNs())  // late
+    engine.waitIdle()
+    try check(engine.currentFrame.hover == shown && shown?.x == 3 && engine.bluetoothFrames() == 0 && engine.stats.malformed == 0,
+              "late and missing Bluetooth payloads change nothing on screen (\(String(describing: engine.currentFrame.hover)))")
     // The pad's messages reach the host; an older Mac build's absence of them is the phone's concern.
     rig.feed(.padMode(local: true, pics: true, aspect: 2.05, read: false)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
     try check(rig.padModes.count == 1 && rig.padModes[0].aspect == 2.05 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)], "padmode and frame reach the host")

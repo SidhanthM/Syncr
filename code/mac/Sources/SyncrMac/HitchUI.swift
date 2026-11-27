@@ -241,7 +241,7 @@ final class HitchMarks: @unchecked Sendable {
             HitchRecorder.shared.afterAnalyses {
                 let strokes = HitchRecorder.shared.analysed()
                 let parts = strokes.map { s in
-                    "stroke=\(s.stroke) pen-ms=\(Int(s.durationMs)) samples=\(s.samples) ring=\(s.phoneRing ? "phone" : "none") hitches=\(s.hitches.count)"
+                    "stroke=\(s.stroke) pen-ms=\(Int(s.durationMs)) samples=\(s.samples) ring=\(s.phoneRing ? "phone" : "none") paths=\(s.paths.map(String.init).joined(separator: "/")) hitches=\(s.hitches.count)"
                         + s.hitches.map { h in
                             String(format: " [cause=%@ detail=%@ gap=%.1f stall=%.1f marks=%d-%d pen-span=%.1f phone-pause=%.1f]", h.cause.rawValue, h.detail.replacingOccurrences(of: " ", with: "_"),
                                    h.gapMs, h.stallMs, h.marks.lowerBound, h.marks.upperBound, h.marksPenMs, h.phonePause ?? 0)

@@ -328,6 +328,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func listening(_ port: UInt16) {
         self.port = port
         log("link: listening port=\(port)")
+        #if SYNCR_HITCH
+        if let fake = FakeRadio.shared { log("link: fake-bluetooth port=\(fake.port)") }
+        #endif
         onStatus?()
     }
 

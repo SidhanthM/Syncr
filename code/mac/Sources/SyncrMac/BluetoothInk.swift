@@ -16,8 +16,13 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
     /// The characteristic inside each connection's service. Same in both apps (`BLUETOOTH_INK_CHARACTERISTIC` on the phone).
     static var characteristic: CBUUID { CBUUID(string: "53796E63-0001-4B8A-9C1E-6C6976652D69") }
 
-    /// This process may use Bluetooth: it runs from a bundle whose Info.plist has the usage description.
-    static var allowedHere: Bool { Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil }
+    /// This process may use Bluetooth: it runs from a bundle whose Info.plist has the usage description (or the joined test's fake).
+    static var allowedHere: Bool {
+        #if SYNCR_HITCH
+        if FakeRadio.shared != nil { return true }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil
+    }
 
     /// On by default in development builds; release builds keep it off until the owner accepts it (contract rule 6).
     static var enabled: Bool {
@@ -59,6 +64,9 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
             withdrawCurrent()
             offer = Offer(service: s, data: data, receive: receive)
             writes = 0
+            #if SYNCR_HITCH
+            if let fake = FakeRadio.shared { fake.route = { [weak self] payload, ns in self?.queue.async { self?.fakeWrite(payload, ns) } }; return }
+            #endif
             if let manager { if manager.state == .poweredOn { publish() } }
             else { manager = CBPeripheralManager(delegate: self, queue: queue); watch() }
         }
@@ -102,6 +110,15 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
         }
     }
 
+    #if SYNCR_HITCH
+    /// The joined test's fake radio: a payload as if the phone had written it (on `queue`).
+    private func fakeWrite(_ payload: Data, _ ns: UInt64) {
+        guard let offer else { return }
+        writes += 1
+        offer.receive(payload, ns)
+    }
+    #endif
+
     // MARK: CBPeripheralManagerDelegate (on `queue`)
 
     func peripheralManagerDidUpdateState(_ m: CBPeripheralManager) {
@@ -138,3 +155,46 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
         }
     }
 }
+
+#if SYNCR_HITCH
+/// Bluetooth ink v1 B.4, development builds only: with `SYNCR_MAC_FAKE_BLUETOOTH=1` the joined test stands in for the radio. A
+/// loopback UDP socket takes each datagram as one Bluetooth payload, stamped when it is read, and hands it to the connection's
+/// offer exactly as a write from the phone would be. CoreBluetooth is never created. The port is logged at listen time.
+final class FakeRadio: @unchecked Sendable {
+    nonisolated(unsafe) static let shared: FakeRadio? = ProcessInfo.processInfo.environment["SYNCR_MAC_FAKE_BLUETOOTH"] == "1" ? FakeRadio() : nil
+    let port: UInt16
+    private let fd: Int32
+    private let lock = NSLock()
+    nonisolated(unsafe) private var routeValue: ((Data, UInt64) -> Void)?
+    var route: ((Data, UInt64) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return routeValue }
+        set { lock.lock(); routeValue = newValue; lock.unlock() }
+    }
+
+    private init?() {
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        guard fd >= 0 else { return nil }
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1"); addr.sin_port = 0
+        let bound = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        guard bound == 0 else { close(fd); return nil }
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
+        self.fd = fd
+        port = UInt16(bigEndian: addr.sin_port)
+        let t = Thread { [self] in
+            var buf = [UInt8](repeating: 0, count: 2048)
+            while true {
+                let n = recv(fd, &buf, buf.count, 0)
+                let ns = monotonicNs()
+                if n <= 0 { break }
+                route?(Data(buf[0..<n]), ns)
+            }
+        }
+        t.name = "syncr-fake-bluetooth"
+        t.qualityOfService = .userInteractive
+        t.start()
+    }
+}
+#endif

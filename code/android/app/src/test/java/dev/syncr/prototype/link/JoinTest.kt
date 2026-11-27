@@ -49,6 +49,45 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private lateinit var storeFile: File
     private val sessions = ArrayList<Session>()
 
+    /**
+     * Bluetooth ink v1 B.4: the phone's carrier with the radio stood in for. A development Mac started with
+     * `SYNCR_MAC_FAKE_BLUETOOTH=1` reads each loopback datagram on its `fake-bluetooth` port as one Bluetooth payload. Off (payload 0)
+     * until a B step turns it on, so the other steps run with Wi-Fi alone; [delayMs] holds each payload back, [dropEvery] drops
+     * every n-th, [wrongKey] spoils the key.
+     */
+    private inner class FakeAir : InkCarrierFactory {
+        @Volatile var on = false
+        @Volatile var delayMs = 0L
+        @Volatile var dropEvery = 0
+        @Volatile var wrongKey = false
+        @Volatile var offered = 0
+        val port: Int? by lazy { macLines().firstNotNullOfOrNull { Regex("link: fake-bluetooth port=(\\d+)").find(it)?.groupValues?.get(1)?.toInt() } }
+        private val later = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "join-fake-air").apply { isDaemon = true } }
+
+        override fun open(service: String, log: (String) -> Unit): InkCarrier? {
+            val to = port ?: return null
+            val socket = java.net.DatagramSocket()
+            val address = java.net.InetSocketAddress("127.0.0.1", to)
+            return object : InkCarrier {
+                override val payload get() = if (on) 512 else 0
+                override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean {
+                    val n = ++offered
+                    if (dropEvery > 0 && n % dropEvery == 0) return true
+                    val copy = bytes.copyOfRange(offset, offset + length)
+                    if (wrongKey) copy[7] = (copy[7].toInt() xor 1).toByte()
+                    val send = Runnable { runCatching { socket.send(java.net.DatagramPacket(copy, copy.size, address)) } }
+                    if (delayMs > 0) later.schedule(send, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS) else send.run()
+                    return true
+                }
+                override val status get() = "fake air ${if (on) "on" else "off"}"
+                override fun close() { socket.close() }
+            }
+        }
+
+        fun reset() { delayMs = 0; dropEvery = 0; wrongKey = false }
+    }
+    private val air = FakeAir()
+
     // ------------------------------------------------------------------ the Mac, as seen from here
 
     private fun macLines(): List<String> = try { o.macLog.readLines() } catch (_: IOException) { emptyList() }
@@ -199,7 +238,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
         init {
             val config = ClientConfig("Syncr join test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
-                { logs += it }, transport = transport, ids = ids, linkVersion = version)
+                { logs += it }, transport = transport, ids = ids, linkVersion = version, bluetooth = air)
             client = LinkClient(config, { p -> endpoint.copy(name = p.macName, macId = p.macId) }, { event ->
                 when (event) {
                     is LinkEvent.Status -> {
@@ -387,6 +426,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
             "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
             "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H2", "H2b", "H3", "H4", "H5", "H6")
+            "ble" -> listOf("a1", "a2", "c1", "f1", "j0", "B1", "B2", "B3")
             else -> listOf(it)
         }
     }?.toSet()
@@ -1096,6 +1136,66 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val line = hitchReport(1)
                 print("JOIN info H2b ${line.substringAfter("hitch-report ")}")
                 check(hitches(line).isEmpty()) { "a hitch although the datagrams were on: $line" }
+            }
+            // ---- Bluetooth ink v1 B.4: the third path on loopback (the fake air above in place of the radio).
+            /** The frames of the report's one stroke that each path brought first: stream, datagram, Bluetooth. */
+            fun paths(line: String) = Regex("paths=(\\d+)/(\\d+)/(\\d+)").find(line)?.groupValues?.drop(1)?.map(String::toInt) ?: listOf(-1, -1, -1)
+            /** Runs [body] with the fake air on, set up by [setup] before it turns on; waits for the phone to take the third path. */
+            fun withAir(setup: () -> Unit = {}, body: () -> Unit) {
+                check(air.port != null) { "the Mac has no fake-bluetooth port (SYNCR_MAC_FAKE_BLUETOOTH=1 on a development build)" }
+                check(poll { cur.logs.any { it.startsWith("third path: looking") } }) { "the Mac never offered Bluetooth to this connection" }
+                val seen = cur.logs.count { it.startsWith("third path on:") }
+                air.offered = 0
+                setup()
+                air.on = true
+                try {
+                    check(poll { cur.logs.count { it.startsWith("third path on:") } > seen }) { "the phone never turned the third path on" }
+                    body()
+                } finally {
+                    // Off first, and only once the phone has paused the path its settings go back: the stroke's last frames may still
+                    // be queued when the body returns.
+                    val paused = cur.logs.count { it.startsWith("third path paused") }
+                    air.on = false
+                    poll { cur.logs.count { it.startsWith("third path paused") } > paused }
+                    air.reset()
+                }
+            }
+            step("B1 Bluetooth carrier: with the datagrams off and the Mac's stream read stalled 60 ms, the Bluetooth payloads bring the ink: no hitch") {
+                hitchSetup()
+                switch("datagrams-off", true)
+                try {
+                    withAir {
+                        run { val m = mark(); control("hitch-stall read 60 1500"); awaitLog(m, "ack hitch-stall read", 10_000) }
+                        hitchStroke(3, 0)
+                    }
+                } finally { switch("datagrams-off", false) }
+                val line = hitchReport(1)
+                print("JOIN info B1 ${line.substringAfter("hitch-report ")}")
+                check(hitches(line).isEmpty()) { "a hitch although Bluetooth was carrying the ink: $line" }
+                check(paths(line)[2] > 0) { "Bluetooth brought no frame first: $line" }
+                check(Regex("samples=720 ").containsMatchIn(line)) { "the stroke did not arrive whole: $line" }
+            }
+            step("B2 Bluetooth carrier: late (40 ms) and missing (every other) Bluetooth payloads change nothing: no hitch, every sample, no frame by Bluetooth") {
+                hitchSetup()
+                withAir({ air.delayMs = 40; air.dropEvery = 2 }) {
+                    hitchStroke(3, 0)
+                    Thread.sleep(200) // the late payloads land after the stroke
+                }
+                val line = hitchReport(1)
+                print("JOIN info B2 ${line.substringAfter("hitch-report ")}")
+                check(hitches(line).isEmpty()) { "late Bluetooth payloads made a hitch: $line" }
+                check(Regex("samples=720 ").containsMatchIn(line)) { "the stroke did not arrive whole: $line" }
+                check(paths(line)[2] == 0) { "a 40 ms late payload was first: $line" }
+            }
+            step("B3 Bluetooth carrier: payloads with another key are dropped unread (the datagrams off, so only the key keeps them out)") {
+                hitchSetup()
+                switch("datagrams-off", true)
+                try { withAir({ air.wrongKey = true }) { hitchStroke(3, 0) } } finally { switch("datagrams-off", false) }
+                print("JOIN info B3 payloads offered ${air.offered}")
+                val line = hitchReport(1)
+                print("JOIN info B3 ${line.substringAfter("hitch-report ")}")
+                check(paths(line)[2] == 0 && paths(line)[1] == 0) { "a payload with the wrong key was taken: $line" }
+                check(Regex("samples=720 ").containsMatchIn(line)) { "the stroke did not arrive whole: $line" }
             }
             step("H6 hitch recorder: ten 10 s strokes with no stall have no hitch; the trial summary says so") {
                 hitchSetup()
