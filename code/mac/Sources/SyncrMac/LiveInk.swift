@@ -49,14 +49,19 @@ enum PresentMode: String {
 /// live resize) is running. Moving frames and the one frame after them go through the transaction, so text, ink, margin
 /// content and the pad outline always change viewport together; a stable view presents like `arrival`. It only looks at
 /// frames already being drawn: nothing here schedules a frame.
+///
+/// A frame that carries fresh pen ink (`ink`) never goes through the transaction, whatever the view is doing: the
+/// transaction costs the pen one or two refreshes, and the owner's strokes each began with a few such frames (2026-11-27;
+/// with every frame presented on arrival, 2026-11-28, no stroke did). The view's motion is still followed, so the frames
+/// around the ink are judged as before.
 struct PresentPolicy {
     private var last: Viewport?
     private var lastSize = CGSize.zero
     private var settling = false
-    mutating func transaction(viewport: Viewport, size: CGSize, animating: Bool) -> Bool {
+    mutating func transaction(viewport: Viewport, size: CGSize, animating: Bool, ink: Bool = false) -> Bool {
         let moving = animating || (last.map { $0 != viewport } ?? false) || (lastSize != .zero && lastSize != size)
         defer { last = viewport; lastSize = size; settling = moving }
-        return moving || settling
+        return (moving || settling) && !ink
     }
 }
 

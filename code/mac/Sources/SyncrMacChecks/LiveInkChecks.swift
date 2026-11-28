@@ -730,6 +730,12 @@ private final class DoneFlag: @unchecked Sendable {
     _ = policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false)
     try check(!policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false), "adaptive: and settles")
     try check(policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: true), "adaptive: an animation in flight counts as moving even when this frame did not move")
+    // Fresh pen ink is presented on arrival whatever the view does; the frames around it are still judged by the view's motion.
+    view.top += 7
+    try check(!policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false, ink: true), "adaptive: a frame with fresh ink never goes through the transaction, even on a moving view")
+    try check(policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false), "adaptive: the frame after it, with no ink, settles through the transaction as after any move")
+    try check(!policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false, ink: true)
+              && !policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false), "adaptive: and a still view with ink presents like arrival")
     try check(PresentMode.current == .arrivalAdaptive || ProcessInfo.processInfo.environment["SYNCR_MAC_PRESENT_MODE"] != nil, "adaptive is the default mode")
 }
 

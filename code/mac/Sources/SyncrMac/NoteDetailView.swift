@@ -1346,7 +1346,7 @@ import SyncrCore
         #endif
         if mode == .arrivalAdaptive, !arrivalOnly, let layer = canvas.layer as? CAMetalLayer {
             transaction = presentPolicy.transaction(viewport: frameViewport, size: canvas.bounds.size,
-                                                    animating: slide != nil || canvas.inLiveResize)
+                                                    animating: slide != nil || canvas.inLiveResize, ink: !times.isEmpty)
             // Same settings as the fixed modes, chosen for this frame only.
             if layer.presentsWithTransaction != transaction { layer.presentsWithTransaction = transaction; layer.displaySyncEnabled = transaction }
         }
