@@ -262,9 +262,9 @@ class PointerActivity : ComponentActivity() {
         return Appearance.fromStored(stored).isDark(system)
     }
 
-    /** What the pad asks of the Mac: pictures of what it covers, and its shape. Nothing before the shape is known. */
+    /** What the pad asks of the Mac: its shape, and no pictures (the pad draws the note itself). Nothing before the shape is known. */
     private fun pushPadWish() {
-        link.setPadWish(if (!settings.trackpad && padAspect > 0) PadWish(settings.streamLocal && !ui.streamRead, pics = true, aspect = padAspect, read = ui.streamRead) else null)
+        link.setPadWish(if (!settings.trackpad && padAspect > 0) PadWish(settings.streamLocal && !ui.streamRead, pics = false, aspect = padAspect, read = ui.streamRead) else null)
     }
 
     /** The Mac starts a new frame at half its view; ask once for the width used last time, around the same centre. */
