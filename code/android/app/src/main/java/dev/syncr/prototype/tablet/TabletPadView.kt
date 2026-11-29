@@ -36,8 +36,8 @@ import dev.syncr.prototype.notes.CanvasRect as SheetRect
 
 /**
  * The Tablet mode pad (design §8.7, the `tablet-screen` mock): pure black, one thin solid outline round the
- * active area, a short rose trail fading toward its tail, and a one-line caption in the area's bottom-right
- * corner. Nothing else is drawn; settings live in the tool bubble, which sits in the right margin.
+ * active area, the note drawn from the phone's copy, and a one-line caption in the area's bottom-right
+ * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn; settings live in the tool bubble, which sits in the right margin.
  * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. The only finger input on the pad
  * is a two-finger drag (Local mode: moves and, pinched, resizes the pen frame) and a tap on the picture of what
  * the pad covers.
@@ -65,7 +65,6 @@ class TabletPadView(
     private var tapX = 0f
     private var tapY = 0f
     private var link = LinkState.NOT_CONNECTED
-    private var trailMs = TabletSettings.TRAIL_DEFAULT_MS
     var inputEnabled = true
         set(value) { if (!value) releaseAll(); field = value }
 
@@ -165,10 +164,6 @@ class TabletPadView(
         return if (asked != null && (gesturing || SystemClock.uptimeMillis() < askedUntil)) asked else target.frame
     }
 
-    // Fading trail: x, y, time (uptime ms), stroke-start flag.
-    private val trail = ArrayDeque<TrailPoint>()
-    private class TrailPoint(val x: Float, val y: Float, val t: Long, val starts: Boolean)
-
     // Sizes follow the mock's 528 × 238 screen, one unit = height / 238, kept within comfortable limits.
     private var unit = dp(1.7f)
     private fun u(v: Float, min: Float, max: Float) = (v * unit).coerceIn(dp(min), dp(max))
@@ -176,10 +171,6 @@ class TabletPadView(
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1f); color = Color.argb(41, 255, 255, 255) // white at 16%
     }
-    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = ACCENT
-    }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
     private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val mapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val captionPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -192,7 +183,8 @@ class TabletPadView(
         addView(wet.view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    // Every touch and hover is the pad's; the wet layer only draws.
+    // Every touch and hover is the pad's; the wet layer only draws. The pad sets no pointer icon and overrides no icon resolution, so
+    // the system shows its own S Pen hover cursor over it (consuming the hover event does not hide that cursor).
     override fun onInterceptTouchEvent(e: MotionEvent) = true
     override fun onInterceptHoverEvent(e: MotionEvent) = true
 
@@ -210,8 +202,6 @@ class TabletPadView(
         contentDescription = description
         invalidate()
     }
-
-    fun setTrailMs(ms: Long) { trailMs = ms }
 
     /** Stream: write inside the pen frame (Local) or over the whole view. A stroke in progress is released first. */
     fun setLocal(wanted: Boolean) {
@@ -459,7 +449,7 @@ class TabletPadView(
         penId = id; lastX = x; lastY = y
         hoverX = Float.NaN
         gestureTool = if (paths != null) penTool else PenTool.INK
-        if (gestureTool == PenTool.INK) addTrail(x, y, starts = true) else pathDown(e, index)
+        if (gestureTool != PenTool.INK) pathDown(e, index)
         if (gestureTool != PenTool.INK) { invalidate(); return }
         val pen = stream ?: return
         streamDown(pen, e, index)
@@ -546,13 +536,6 @@ class TabletPadView(
         invalidate()
     }
 
-    /** Pad pixels per canvas unit: the pen frame in Local mode, else the Mac's view (what the eraser's ring is measured in). */
-    private fun pixelsPerUnit(): Float {
-        val a = mapper?.activeArea ?: return 0f
-        val w = (strokeFrame ?: frame)?.w ?: target.view?.w ?: return 0f
-        return if (w > 0) (a.width / w).toFloat() else 0f
-    }
-
     // ---- Stream ----
 
     private fun streamDown(pen: StreamPen, e: MotionEvent, i: Int) {
@@ -625,7 +608,6 @@ class TabletPadView(
         val f = strokeFrame
         for (h in 0 until e.historySize) {
             lastX = e.getHistoricalX(i, h); lastY = e.getHistoricalY(i, h)
-            addTrail(lastX, lastY, starts = false)
             val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
             val historyNs = e.penTimeNanos(h)
             pen.move(x, y, e.getHistoricalPressure(i, h),
@@ -633,7 +615,6 @@ class TabletPadView(
                 historyNs / 1_000_000L, historyNs)
         }
         lastX = e.getX(i); lastY = e.getY(i)
-        addTrail(lastX, lastY, starts = false)
         val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
         val nowNs = e.penTimeNanos()
         pen.move(x, y, e.getPressure(i),
@@ -724,20 +705,15 @@ class TabletPadView(
                     val pen = if (paths != null && penTool != PenTool.INK) null else stream
                     val m = mapper
                     if (pen != null && m != null) { val f = frame; pen.hover(streamX(m, f, e.x), streamY(m, f, e.y), e.eventTime) }
-                    invalidate()
+                    if (penTool == PenTool.TYPE) invalidate() // only Typing's ring follows the hover
                 }
             }
-            MotionEvent.ACTION_HOVER_EXIT -> { hoverX = Float.NaN; invalidate() }
+            MotionEvent.ACTION_HOVER_EXIT -> { hoverX = Float.NaN; if (penTool == PenTool.TYPE) invalidate() }
         }
         return true
     }
 
     // ---- drawing ----
-
-    private fun addTrail(x: Float, y: Float, starts: Boolean) {
-        trail.addLast(TrailPoint(x, y, SystemClock.uptimeMillis(), starts))
-        invalidate()
-    }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.BLACK)
@@ -750,7 +726,7 @@ class TabletPadView(
         canvas.drawRoundRect(a.left.toFloat() + inset, a.top.toFloat() + inset, a.right.toFloat() - inset, a.bottom.toFloat() - inset,
             r, r, outlinePaint)
         if (!readMode) drawMap(canvas, a)
-        if (paths != null && gestureOrToolIsPath()) drawPathTool(canvas) else drawTrail(canvas)
+        if (paths != null && gestureOrToolIsPath()) drawPathTool(canvas)
         drawCatchingUp(canvas, a)
         drawCaption(canvas, a)
     }
@@ -858,37 +834,10 @@ class TabletPadView(
 
     private fun gestureOrToolIsPath() = if (penId != -1) gestureTool != PenTool.INK else penTool != PenTool.INK
 
-    /** What the pad shows of a path tool's pen ([PadPathPen.draw]); ink keeps the fading trail ([drawTrail]). */
+    /** What the pad shows of a path tool's pen ([PadPathPen.draw]). The ink pen shows nothing of its own: the wet stroke, and the system's hover cursor. */
     private fun drawPathTool(canvas: Canvas) {
-        trail.clear()
         val down = penId != -1
-        pathPen.pixelsPerUnit = pixelsPerUnit()
-        pathPen.draw(canvas, if (down) gestureTool else penTool, if (down) lastX else hoverX, if (down) lastY else hoverY, down, ACCENT, u(2.5f, 2f, 3.5f)) { x, y ->
-            dotPaint.alpha = if (down) 255 else 150; canvas.drawCircle(x, y, u(4f, 3f, 6f), dotPaint); dotPaint.alpha = 255
-        }
-    }
-
-    /** The trail fades from transparent at its tail to the accent at the tip (`url(#trail-fade)`), then expires. */
-    private fun drawTrail(canvas: Canvas) {
-        val now = SystemClock.uptimeMillis()
-        while (trail.isNotEmpty() && now - trail.first().t > trailMs) trail.removeFirst()
-        trailPaint.strokeWidth = u(3f, 2f, 4f)
-        val n = trail.size
-        var prev: TrailPoint? = null
-        trail.forEachIndexed { i, p ->
-            val q = prev
-            if (q != null && !p.starts) {
-                val along = i.toFloat() / (n - 1).coerceAtLeast(1)
-                val age = 1f - (now - p.t).toFloat() / trailMs
-                trailPaint.alpha = (255 * (along * age.coerceIn(0f, 1f))).toInt()
-                canvas.drawLine(q.x, q.y, p.x, p.y, trailPaint)
-            }
-            prev = p
-        }
-        dotPaint.alpha = 255
-        if (penId != -1) canvas.drawCircle(lastX, lastY, u(4f, 3f, 6f), dotPaint)
-        else if (!hoverX.isNaN()) { dotPaint.alpha = 150; canvas.drawCircle(hoverX, hoverY, u(4f, 3f, 6f), dotPaint); dotPaint.alpha = 255 }
-        if (trail.isNotEmpty()) postInvalidateOnAnimation()
+        pathPen.draw(canvas, if (down) gestureTool else penTool, if (down) lastX else hoverX, if (down) lastY else hoverY, down, ACCENT, u(2.5f, 2f, 3.5f))
     }
 
     /**

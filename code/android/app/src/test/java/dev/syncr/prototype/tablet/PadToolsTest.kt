@@ -50,12 +50,4 @@ class PadToolsTest {
         val (_, typing) = PadTools.fromWire(wire.copy(tool = "typing"), prefs, pen)
         assertTrue(typing.typing && !typing.eraser && !typing.lasso)
     }
-
-    @Test fun theEraserRingIsTheMacsReachAtTheMapping() {
-        // 3 pad pixels per canvas unit: 12 units of reach is a 36 px ring; unknown mapping falls back to 14 dp; extremes are kept sensible.
-        assertEquals(36f, PadPathPen.eraserRing(3f, density = 2f), 1e-4f)
-        assertEquals(28f, PadPathPen.eraserRing(0f, density = 2f), 1e-4f)
-        assertEquals(8f, PadPathPen.eraserRing(0.1f, density = 2f), 1e-4f)
-        assertEquals(96f, PadPathPen.eraserRing(50f, density = 2f), 1e-4f)
-    }
 }

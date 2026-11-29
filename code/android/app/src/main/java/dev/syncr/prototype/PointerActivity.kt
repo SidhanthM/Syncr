@@ -117,7 +117,6 @@ class PointerActivity : ComponentActivity() {
         }
 
         pad = TabletPadView(this, onMapperChanged = { m -> if (!settings.trackpad) ui = ui.copy(area = m.activeArea) })
-        pad.setTrailMs(settings.trailMs)
         pad.setStream(link.streamPen)
         pad.setLocal(settings.streamLocal)
         pad.onScroll = { dx, dy, zoom -> link.requestScroll(dx, dy, zoom) }
@@ -195,8 +194,7 @@ class PointerActivity : ComponentActivity() {
         setTrail = { ms ->
             settings.trailMs = ms
             ui = ui.copy(trailMs = settings.trailMs)
-            pad.setTrailMs(settings.trailMs)
-            trackpad.trailMs = settings.trailMs
+                trackpad.trailMs = settings.trailMs
         },
         setTrackpad = { on -> setTrackpad(on); syncTools() },
         setOrientation = { orientation ->

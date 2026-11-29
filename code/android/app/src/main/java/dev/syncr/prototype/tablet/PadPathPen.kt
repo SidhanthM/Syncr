@@ -8,22 +8,19 @@ import android.graphics.Path
 import android.os.SystemClock
 import android.view.View
 import dev.syncr.prototype.link.PadPaths
-import dev.syncr.prototype.notes.CanvasScene
 
 /** Where a path goes: the Mac's note and sheet, its units (`canvas` in Local mode, else `view` at target revision [rev]) and the map into them. */
 internal class PathTarget(val note: String, val sheet: String, val space: String, val rev: Long?, val x: (Float) -> Float, val y: (Float) -> Float)
 
 /**
  * The pad's pen under Eraser, Lasso and Typing (tablet-tools-v1 P.4): what it does goes to the Mac as `path` messages through
- * [paths], never as ink, and the pad draws its own trail for it: the eraser a hollow ring at the pen as wide as the Mac erases at the
- * current mapping, the lasso a dashed trail that stays until the Mac's next picture or [LASSO_HOLD_MS], Typing a small ring at the
+ * [paths], never as ink, and the pad draws its own trail for it: the eraser nothing (the system's hover cursor, and the pad hides what it
+ * touches, [PadEraseHide]), the lasso a dashed trail that stays until the Mac's next picture or [LASSO_HOLD_MS], Typing a small ring at the
  * tap. Main thread only; nothing here waits on the link.
  */
 internal class PadPathPen(private val view: View, private val density: Float) {
     /** Set while the connection carries `tools`. */
     var paths: PadPaths? = null
-    /** Pad pixels per canvas unit at the current mapping, for the eraser's ring; 0 when the Mac has not said what the pad covers. */
-    var pixelsPerUnit = 0f
     /** The gesture in progress is being sent (the Mac had a writable note when the pen came down). */
     private var sending = false
     private var target: PathTarget? = null
@@ -39,8 +36,6 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = dp(1.5f) }
 
     private fun dp(v: Float) = v * density
-
-    private val eraserRing: Float get() = eraserRing(pixelsPerUnit, density)
 
     /** Pen down with [tool] at pad pixel ([x], [y]); [send] is null when the Mac has nothing writable (the pad shows the pen, nothing is sent). */
     fun down(tool: TabletPadView.PenTool, x: Float, y: Float, send: PathTarget?) {
@@ -85,10 +80,10 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     fun toolChanged(next: TabletPadView.PenTool) { if (next != TabletPadView.PenTool.SELECT) lasso.clear() }
 
     /**
-     * Draws [tool]'s trail with the pen at ([x], [y]) (NaN: not over the pad); [down] while it touches. Under the Lasso the pen itself
-     * is the ink trail's dot, drawn by [dot].
+     * Draws [tool]'s trail with the pen at ([x], [y]) (NaN: not over the pad); [down] while it touches. The Lasso has no mark at the pen
+     * (the system's hover cursor shows it): only its dashed trail.
      */
-    fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, lassoWidth: Float, dot: (Float, Float) -> Unit) {
+    fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, lassoWidth: Float) {
         val now = SystemClock.uptimeMillis()
         if (lassoEndedAt != 0L && now - lassoEndedAt > LASSO_HOLD_MS) { lasso.clear(); lassoEndedAt = 0L }
         if (tool == TabletPadView.PenTool.SELECT || lasso.isNotEmpty()) {
@@ -106,9 +101,8 @@ internal class PadPathPen(private val view: View, private val density: Float) {
         if (!x.isNaN()) {
             ringPaint.alpha = if (down) 230 else 130
             when (tool) {
-                TabletPadView.PenTool.ERASE -> canvas.drawCircle(x, y, eraserRing, ringPaint)
                 TabletPadView.PenTool.TYPE -> canvas.drawCircle(x, y, dp(7f), ringPaint)
-                else -> dot(x, y)
+                else -> Unit // the Eraser and the Lasso have no mark at the pen: the system's hover cursor
             }
         }
         if (down && tool == TabletPadView.PenTool.SELECT) view.postInvalidateOnAnimation()
@@ -121,14 +115,5 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     companion object {
         /** The lasso's dashed trail stays this long after the pen lifts when no picture of the Mac's comes sooner. */
         const val LASSO_HOLD_MS = 2_000L
-        /** The eraser's ring before the Mac has said what the pad covers, and the sizes it is kept within. */
-        const val ERASER_RING_DP = 14f
-        const val ERASER_RING_MIN_DP = 4f
-        const val ERASER_RING_MAX_DP = 48f
-
-        /** The eraser's ring in pad pixels: the Mac's reach beyond a stroke's edge at the mapping, within what a pen tip can sensibly show. */
-        fun eraserRing(pixelsPerUnit: Float, density: Float): Float =
-            if (pixelsPerUnit > 0f) (CanvasScene.ERASER_RADIUS * pixelsPerUnit).coerceIn(ERASER_RING_MIN_DP * density, ERASER_RING_MAX_DP * density)
-            else ERASER_RING_DP * density
     }
 }
