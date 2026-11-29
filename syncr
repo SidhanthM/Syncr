@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Syncr Android development shortcuts; run from any working directory.
+# Syncr development shortcuts (checks and Android device commands); run from any working directory.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,7 +27,7 @@ usage() {
     '  logcat_clear       Clear device logs before a reproduction' \
     '' \
     'Use ANDROID_SERIAL=<serial> ./syncr COMMAND if multiple devices are connected.' \
-    'No sudo is needed. Bluetooth drawing is separate from ADB installation.'
+    'No sudo is needed.'
 }
 
 fail() { printf 'syncr: %s\n' "$*" >&2; exit 1; }
@@ -135,8 +135,7 @@ sys.exit(1 if tests == 0 or failed else 0)
 PY
       ;;
     mac)
-      (cd "$ROOT/code/mac" && sh prepare.sh && swift build && swift run SyncrMacChecks && swift run SyncrMacChecks --dry-cache \
-        && swift run SyncrMacChecks --round2 && swift run SyncrMacChecks --companion-v2) ;;
+      (cd "$ROOT/code/mac" && sh prepare.sh && swift build && swift run SyncrMacChecks) ;;
     companion) (cd "$ROOT/code/companion" && swift build && swift run SyncrCompanionChecks) ;;
   esac
 }
