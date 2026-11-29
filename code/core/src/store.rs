@@ -32,14 +32,43 @@ pub(crate) const BRUSH_NOTE_VERSION: u32 = 8;
 /// v9: a Canvas, pages, page styles, canvas background or waypoints. Lazy on the first such
 /// commit, except a Canvas, which is created at v9.
 pub(crate) const PAGES_NOTE_VERSION: u32 = 9;
-/// Every marker table of v5..v8, created idempotently: the chain below v9 is marker-checked,
-/// so a lower note gets all of them at once.
-pub(crate) const MARKERS_V8: &str = "CREATE TABLE IF NOT EXISTS companion_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO companion_format VALUES (1); CREATE TABLE IF NOT EXISTS picture_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO picture_format VALUES (1); CREATE TABLE IF NOT EXISTS images(image_id TEXT PRIMARY KEY, bytes BLOB NOT NULL); CREATE TABLE IF NOT EXISTS brush_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO brush_format VALUES (1);";
+/// The marker tables, each created idempotently. Macros, so the batches below are single literals.
+macro_rules! companion_marker {
+    () => {
+        "CREATE TABLE IF NOT EXISTS companion_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO companion_format VALUES (1);"
+    };
+}
+macro_rules! picture_marker {
+    () => {
+        "CREATE TABLE IF NOT EXISTS picture_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO picture_format VALUES (1);"
+    };
+}
+macro_rules! image_markers {
+    () => {
+        concat!(companion_marker!(), " ", picture_marker!(), " CREATE TABLE IF NOT EXISTS images(image_id TEXT PRIMARY KEY, bytes BLOB NOT NULL);")
+    };
+}
+pub(crate) const MARKER_COMPANION: &str = companion_marker!();
+pub(crate) const MARKER_PICTURE: &str = picture_marker!();
+/// What the first image commit creates: the images table and the markers below it.
+pub(crate) const MARKERS_IMAGE: &str = image_markers!();
+/// Every marker table of v5..v8: the chain below v9 is marker-checked, so a lower note gets
+/// all of them at once.
+pub(crate) const MARKERS_V8: &str = concat!(image_markers!(), " CREATE TABLE IF NOT EXISTS brush_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO brush_format VALUES (1);");
 pub(crate) const MARKER_V9: &str = "CREATE TABLE IF NOT EXISTS pages_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO pages_format VALUES (1);";
 /// Copies of notes taken just before their v3 upgrade, inside the library root:
 /// `<root>/.backups/<NOTE_ID>.v<old version>.<unix ms>.syncr`.
 pub(crate) const BACKUP_DIR: &str = ".backups";
 pub(crate) const BACKUP_TEMP_PREFIX: &str = ".syncr-backup-";
+
+/// A note at or past the left version must hold the table on the right.
+const REQUIRED_TABLES: [(u32, &str); 5] = [
+    (PAGES_NOTE_VERSION, "pages_format"),
+    (BRUSH_NOTE_VERSION, "brush_format"),
+    (COMPANION_NOTE_VERSION, "companion_format"),
+    (PICTURE_NOTE_VERSION, "picture_format"),
+    (IMAGE_NOTE_VERSION, "images"),
+];
 
 const NOTE_SCHEMA: &str = "
     CREATE TABLE document(singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL);
@@ -96,35 +125,14 @@ pub(crate) fn open(path: &Path, writable: bool) -> CoreResult<Connection> {
 /// `open_note` upgrades them (see [upgrade]) before writing.
 pub(crate) fn check_version(db: &Connection) -> CoreResult<u32> {
     let version = check_version_supported(db, PAGES_NOTE_VERSION)?;
-    if version >= PAGES_NOTE_VERSION {
-        let marked: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='pages_format')", [], |r| r.get(0)).map_err(storage)?;
-        if !marked {
-            return Err(unsupported("Unsupported note schema version"));
+    for (from, table) in REQUIRED_TABLES {
+        if version < from {
+            continue;
         }
-    }
-    if version >= BRUSH_NOTE_VERSION {
-        let marked: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='brush_format')", [], |r| r.get(0)).map_err(storage)?;
-        if !marked {
-            return Err(unsupported("Unsupported note schema version"));
-        }
-    }
-    if version >= COMPANION_NOTE_VERSION {
-        let marked: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_format')", [], |r| r.get(0)).map_err(storage)?;
-        if !marked {
-            return Err(unsupported("Unsupported note schema version"));
-        }
-    }
-    if version >= PICTURE_NOTE_VERSION {
-        let marked: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='picture_format')", [], |r| r.get(0)).map_err(storage)?;
-        if !marked {
-            return Err(unsupported("Unsupported note schema version"));
-        }
-    }
-    if version >= IMAGE_NOTE_VERSION {
         let marked: bool = db
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='images')",
-                [],
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+                [table],
                 |r| r.get(0),
             )
             .map_err(storage)?;
@@ -146,6 +154,14 @@ pub(crate) fn check_version_supported(db: &Connection, maximum: u32) -> CoreResu
         return Err(invalid("Not a supported Syncr note"));
     }
     Ok(version)
+}
+/// Raises the note's `user_version` to `version`; never lowers it.
+pub(crate) fn raise_version(db: &Connection, version: u32) -> CoreResult<()> {
+    if check_version(db)? < version {
+        db.pragma_update(None, "user_version", version)
+            .map_err(storage)?;
+    }
+    Ok(())
 }
 /// Upgrades a v1/v2 note to v3 (one canvas) and returns the backup it took, or None when
 /// the note is already v3. First a standalone copy of the unmodified note is published,

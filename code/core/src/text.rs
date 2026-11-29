@@ -124,11 +124,7 @@ impl State {
                 text,
                 style,
             } => {
-                if self.strokes.iter().any(|s| s.id == *mark_id)
-                    || self.text_blocks.iter().any(|b| b.id == *mark_id)
-                    || self.companion_items.iter().any(|v| v.id == *mark_id)
-                    || self.images.iter().any(|v| v.id == *mark_id)
-                {
+                if self.mark_id_taken(mark_id) {
                     return Err(collision());
                 }
                 if self.text_blocks.len() >= MAX_TEXT_BLOCKS {

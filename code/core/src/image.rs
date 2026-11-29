@@ -1,7 +1,7 @@
 //! Container admission and image reducer. Pixel decoding belongs to the apps.
 use crate::{
     error::{collision, invalid, limit, missing, stale},
-    reducer::{Action, State, check_base, head, require},
+    reducer::{Action, State, check_base, check_history_head, head, require},
     *,
 };
 use std::collections::HashSet;
@@ -240,11 +240,7 @@ impl State {
                 ..
             } = m
             {
-                if self.images.iter().any(|v| v.id == *image_id)
-                    || self.strokes.iter().any(|v| v.id == *image_id)
-                    || self.text_blocks.iter().any(|v| v.id == *image_id)
-                    || self.companion_items.iter().any(|v| v.id == *image_id)
-                {
+                if self.mark_id_taken(image_id) {
                     return Err(collision());
                 }
                 if self.images.len() >= MAX_IMAGES {
@@ -312,16 +308,9 @@ impl State {
             }
             h.undo.push(Action {
                 operation: op.clone(),
-                before: vec![],
-                after: vec![],
-                text_before: vec![],
-                text_after: vec![],
-                companion_before: vec![],
-                companion_after: vec![],
                 image_before: before,
                 image_after: after,
-                page_before: vec![],
-                page_after: vec![],
+                ..Default::default()
             });
             h.redo.clear();
         }
@@ -340,10 +329,7 @@ impl State {
                 .iter()
                 .find(|c| c.id == v.id)
                 .ok_or_else(stale)?;
-            if h.expected.get(&v.id) != Some(&current.head.operation_id) {
-                return Err(stale());
-            }
-            require(deps, &current.head.operation_id)?;
+            check_history_head(&h.expected, &v.id, &current.head, deps)?;
         }
         Ok(())
     }

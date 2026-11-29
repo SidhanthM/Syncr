@@ -2,7 +2,7 @@
 //! waypoints (K3), and the read-time presentation of a note written before pages (K4).
 use crate::{
     error::{collision, invalid, missing, stale},
-    reducer::{Sheet, State, check_base, head, require},
+    reducer::{Sheet, State, check_base, check_history_head, head, require},
     *,
 };
 use serde::{Deserialize, Serialize};
@@ -289,11 +289,7 @@ impl State {
                 .iter()
                 .find(|s| s.id == e.sheet_id)
                 .ok_or_else(stale)?;
-            let current = sheet.page_head();
-            if h.expected.get(&e.sheet_id) != Some(&current.operation_id) {
-                return Err(stale());
-            }
-            require(deps, &current.operation_id)?;
+            check_history_head(&h.expected, &e.sheet_id, &sheet.page_head(), deps)?;
         }
         Ok(())
     }

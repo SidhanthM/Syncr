@@ -139,34 +139,26 @@ fn write_commit(
             params![command.operation_id, store::json(&candidate.text_effects)?],
         )
         .map_err(storage)?;
-        if store::check_version(tx)? < store::TEXT_NOTE_VERSION {
-            tx.pragma_update(None, "user_version", store::TEXT_NOTE_VERSION)
-                .map_err(storage)?;
-        }
+        store::raise_version(tx, store::TEXT_NOTE_VERSION)?;
     }
     if matches!(
         command.body,
         CommandBody::CompanionMarks { .. } | CommandBody::SetCompanionSettings { .. }
     ) {
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS companion_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO companion_format VALUES (1);").map_err(storage)?;
-        if store::check_version(tx)? < store::COMPANION_NOTE_VERSION {
-            tx.pragma_update(None, "user_version", store::COMPANION_NOTE_VERSION)
-                .map_err(storage)?;
-        }
+        tx.execute_batch(store::MARKER_COMPANION)
+            .map_err(storage)?;
+        store::raise_version(tx, store::COMPANION_NOTE_VERSION)?;
         if let CommandBody::CompanionMarks { mutations } = &command.body
             && mutations
                 .iter()
                 .any(|m| matches!(m.body, CompanionBody::Picture { .. }))
         {
-            tx.execute_batch("CREATE TABLE IF NOT EXISTS picture_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO picture_format VALUES (1);").map_err(storage)?;
-            if store::check_version(tx)? < store::PICTURE_NOTE_VERSION {
-                tx.pragma_update(None, "user_version", store::PICTURE_NOTE_VERSION)
-                    .map_err(storage)?;
-            }
+            tx.execute_batch(store::MARKER_PICTURE).map_err(storage)?;
+            store::raise_version(tx, store::PICTURE_NOTE_VERSION)?;
         }
     }
     if let CommandBody::ImageMarks { mutations } = &command.body {
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS companion_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO companion_format VALUES (1); CREATE TABLE IF NOT EXISTS picture_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO picture_format VALUES (1); CREATE TABLE IF NOT EXISTS images(image_id TEXT PRIMARY KEY, bytes BLOB NOT NULL);").map_err(storage)?;
+        tx.execute_batch(store::MARKERS_IMAGE).map_err(storage)?;
         for mutation in mutations {
             if let ImageMutation::Add {
                 image_id, bytes, ..
@@ -179,10 +171,7 @@ fn write_commit(
                 .map_err(storage)?;
             }
         }
-        if store::check_version(tx)? < store::IMAGE_NOTE_VERSION {
-            tx.pragma_update(None, "user_version", store::IMAGE_NOTE_VERSION)
-                .map_err(storage)?;
-        }
+        store::raise_version(tx, store::IMAGE_NOTE_VERSION)?;
     }
     if let CommandBody::Marks { mutations } = &command.body
         && mutations.iter().any(|m| match m {

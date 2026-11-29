@@ -2,7 +2,7 @@
 //! its single splice path. Entity history is isolated by the submitter's author ID.
 use crate::{
     error::{collision, invalid, limit, missing, stale},
-    reducer::{Action, State, check_base, head, require},
+    reducer::{Action, State, check_base, check_history_head, head, require},
     *,
 };
 use std::collections::HashSet;
@@ -283,11 +283,7 @@ impl State {
                 }
                 value.clone()
             } else {
-                if !matches!(m.base, Base::Absent)
-                    || self.strokes.iter().any(|v| v.id == m.id)
-                    || self.text_blocks.iter().any(|v| v.id == m.id)
-                    || self.images.iter().any(|v| v.id == m.id)
-                {
+                if !matches!(m.base, Base::Absent) || self.mark_id_taken(&m.id) {
                     return Err(collision());
                 }
                 if self.companion_items.len() >= 10000 {
@@ -323,16 +319,9 @@ impl State {
         }
         history.undo.push(Action {
             operation: op.clone(),
-            before: vec![],
-            after: vec![],
-            text_before: vec![],
-            text_after: vec![],
             companion_before: before,
             companion_after: after,
-            image_before: vec![],
-            image_after: vec![],
-            page_before: vec![],
-            page_after: vec![],
+            ..Default::default()
         });
         history.redo.clear();
         Ok(())
@@ -424,10 +413,7 @@ impl State {
                 .iter()
                 .find(|c| c.id == v.id)
                 .ok_or_else(stale)?;
-            if h.expected.get(&v.id) != Some(&current.head.operation_id) {
-                return Err(stale());
-            }
-            require(deps, &current.head.operation_id)?;
+            check_history_head(&h.expected, &v.id, &current.head, deps)?;
         }
         Ok(())
     }

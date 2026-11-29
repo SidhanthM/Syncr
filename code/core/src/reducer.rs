@@ -68,7 +68,7 @@ impl Sheet {
         }
     }
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Action {
     pub operation: Id,
     pub before: Vec<StrokeView>,
@@ -95,6 +95,19 @@ pub(crate) struct History {
     pub undo: Vec<Action>,
     pub redo: Vec<Action>,
     pub expected: BTreeMap<Id, Id>,
+}
+/// Undo and redo may replace entity `id` only while it still has the head its history last
+/// gave it (`History::expected`), and the command must depend on that head.
+pub(crate) fn check_history_head(
+    expected: &BTreeMap<Id, Id>,
+    id: &str,
+    current: &EntityHead,
+    deps: &HashSet<&str>,
+) -> CoreResult<()> {
+    if expected.get(id) != Some(&current.operation_id) {
+        return Err(stale());
+    }
+    require(deps, &current.operation_id)
 }
 #[derive(Serialize, Deserialize)]
 pub(crate) struct MarkEffect {
@@ -512,15 +525,20 @@ impl State {
             after,
             text_before,
             text_after,
-            companion_before: vec![],
-            companion_after: vec![],
-            image_before: vec![],
-            image_after: vec![],
             page_before,
             page_after,
+            ..Default::default()
         });
         history.redo.clear();
         Ok(())
+    }
+
+    /// Whether a stroke, text block, companion item or picture already has this ID.
+    pub(crate) fn mark_id_taken(&self, id: &str) -> bool {
+        self.strokes.iter().any(|v| v.id == id)
+            || self.text_blocks.iter().any(|v| v.id == id)
+            || self.companion_items.iter().any(|v| v.id == id)
+            || self.images.iter().any(|v| v.id == id)
     }
 
     /// Adds a stroke; returns (inverse, added). The inverse of an add is its tombstone.
@@ -533,11 +551,7 @@ impl State {
         author: &str,
         deps: &HashSet<&str>,
     ) -> CoreResult<(StrokeView, StrokeView)> {
-        if self.strokes.iter().any(|s| s.id == *mark_id)
-            || self.text_blocks.iter().any(|b| b.id == *mark_id)
-            || self.companion_items.iter().any(|v| v.id == *mark_id)
-            || self.images.iter().any(|v| v.id == *mark_id)
-        {
+        if self.mark_id_taken(mark_id) {
             return Err(collision());
         }
         let sheet = self
@@ -649,10 +663,7 @@ impl State {
                 .iter()
                 .find(|v| v.id == s.id)
                 .ok_or_else(stale)?;
-            if history.expected.get(&s.id) != Some(&current.head.operation_id) {
-                return Err(stale());
-            }
-            require(deps, &current.head.operation_id)?;
+            check_history_head(&history.expected, &s.id, &current.head, deps)?;
         }
         let text_desired = if redo {
             &action.text_after
@@ -665,10 +676,7 @@ impl State {
                 .iter()
                 .find(|b| b.id == edit.mark_id)
                 .ok_or_else(stale)?;
-            if history.expected.get(&edit.mark_id) != Some(&current.head.operation_id) {
-                return Err(stale());
-            }
-            require(deps, &current.head.operation_id)?;
+            check_history_head(&history.expected, &edit.mark_id, &current.head, deps)?;
         }
         let text_desired = text_desired.clone();
         for s in desired {
