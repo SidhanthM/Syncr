@@ -161,7 +161,7 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
 /// loopback UDP socket takes each datagram as one Bluetooth payload, stamped when it is read, and hands it to the connection's
 /// offer exactly as a write from the phone would be. CoreBluetooth is never created. The port is logged at listen time.
 final class FakeRadio: @unchecked Sendable {
-    nonisolated(unsafe) static let shared: FakeRadio? = ProcessInfo.processInfo.environment["SYNCR_MAC_FAKE_BLUETOOTH"] == "1" ? FakeRadio() : nil
+    static let shared: FakeRadio? = ProcessInfo.processInfo.environment["SYNCR_MAC_FAKE_BLUETOOTH"] == "1" ? FakeRadio() : nil
     let port: UInt16
     private let fd: Int32
     private let lock = NSLock()

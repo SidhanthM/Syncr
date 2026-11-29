@@ -44,7 +44,7 @@ enum StrokeAnswer: Equatable, Sendable {
     private var saved: [String] = []
     private var savedSet: Set<String> = []
     /// The pad (rework-v1 §V): what the note view shows in canvas units, scrolling it by canvas units, the pen frame's
-    /// outline (nil hides it), a picture of a canvas region at a pixel width, and the page's lowest content.
+    /// outline (nil hides it) and the page's lowest content.
     var visibleRect: () -> CGRect = { .zero }
     var scrollBy: (CGFloat, CGFloat) -> Void = { _, _ in }
     /// Multiplies the view's zoom (Read on the pad).

@@ -15,9 +15,8 @@ extension Viewport {
     func canvasPoint(_ x: Float, _ y: Float) -> (Float, Float) { (unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom) }
 }
 
-/// What a live-ink frame is allowed to draw into: the note open in the active tab, if writable.
-/// The future session layer will tell the phone this note's ID and sheet ID; until then frames are
-/// matched against it here and everything else is dropped and counted.
+/// What a live-ink frame is allowed to draw into: the note open in the active tab, if writable. A frame for
+/// anything else is dropped and counted.
 struct LiveTarget: Equatable, Sendable {
     var noteId: String?
     var writable: Bool
@@ -369,10 +368,10 @@ final class LiveInk: @unchecked Sendable {
         if schedule { ingest.async { [self] in drain() } }
     }
 
-    /// Frames the second path brought before the connection did, in the connection of `epoch` (for its disconnect line).
     /// Frames Bluetooth brought first in the current connection (Bluetooth ink v1).
     func bluetoothFrames() -> Int { Int(ink.bluetoothFrames()) }
 
+    /// Frames the second path brought before the connection did, in the connection of `epoch` (for its disconnect line).
     func datagramFrames(epoch: UInt32) -> Int {
         lock.lock(); let current = epochValue, saved = datagramCounts[epoch]; lock.unlock()
         return current == epoch ? Int(ink.datagramFrames()) : saved ?? 0

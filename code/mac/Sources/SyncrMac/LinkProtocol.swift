@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCore
 
-// Wi-Fi link v0 wire format (tasks/contracts/wifi-link-v0.md, section 2 and 3). The control messages are the core's
+// Wi-Fi link v0 wire format (tasks/archive/contracts/wifi-link-v0.md, section 2 and 3). The control messages are the core's
 // `LinkMessage`: one definition, one writer and one reader for both ends (deepen-link C). What stays here is the stream
 // framing, the file chunk header and the pointer packet's lateness policy. No sockets, no clocks, no UI. Everything here treats
 // its input as hostile.
@@ -247,7 +247,7 @@ struct LinkFrameDecoder {
         }
     }
 
-    /// Frames a file chunk (the phone sends these; used by checks).
+    /// Frames a file chunk (each end sends them).
     static func fileChunk(xfer: UInt32, index: UInt32, data: Data) -> Data {
         var out = Data()
         let n = UInt32(9 + data.count)

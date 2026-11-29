@@ -55,8 +55,8 @@ import Foundation
     let end = PointerPacket(seq: 9, dx: 0, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, scrollEnd: true)
     try check(try roundTripped(LinkControl.pointer(end)) == .pointer(end), "scroll end round-trips")
     try check(writtenJSON(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))["se"] == nil, "ordinary packets carry no se key")
-    guard case .pointer(let old) = try parseControl(#"{"t":"pointer","v":1,"seq":2,"dx":0,"dy":0,"sx":3,"sy":4,"buttons":0,"click":0}"#) else { throw CheckFailure(description: "legacy pointer packet did not parse") }
-    try check(!old.scrollEnd && old.sy == 4, "a packet from a phone without se is still a plain scroll")
+    guard case .pointer(_, _, _, _, let oldScrollY, _, _, let oldScrollEnd, _) = try parseControl(#"{"t":"pointer","v":1,"seq":2,"dx":0,"dy":0,"sx":3,"sy":4,"buttons":0,"click":0}"#) else { throw CheckFailure(description: "legacy pointer packet did not parse") }
+    try check(!oldScrollEnd && oldScrollY == 4, "a packet from a phone without se is still a plain scroll")
 }
 
 /// Link K.3: after a drop an approved Trackpad session may be taken up again, once, by the same phone, for a short while.
@@ -233,7 +233,7 @@ func pointerTraceChecks() throws {
     }
     let queue = DispatchQueue(label: "check.pointer.connection", qos: .userInteractive)
     let done = DispatchSemaphore(value: 0)
-    nonisolated(unsafe) let session: LinkSession = rig.session
+    let session: LinkSession = rig.session
     queue.async {
         for i in 1...25 {
             let seq = UInt64(i)

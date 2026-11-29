@@ -6,7 +6,7 @@ import Metal
 import Network
 import SyncrCore
 
-// Wi-Fi link v0, Mac side (tasks/contracts/wifi-link-v0.md section 6, item 1). Framing and hostile
+// Wi-Fi link v0, Mac side (tasks/archive/contracts/wifi-link-v0.md section 6, item 1). Framing and hostile
 // input, every shared vector, pairing, clock maths, the sync state machine, mirror mode, the Stream
 // target and finally a real loopback socket through the Network.framework layer with a Swift fake
 // phone. Everything runs on disposable libraries and binds to 127.0.0.1 only.
@@ -665,7 +665,7 @@ private func pairingChecks() throws {
     try check(PairedPhoneStore.sameToken("ab", "ab") && !PairedPhoneStore.sameToken("ab", "ac") && !PairedPhoneStore.sameToken("ab", "abc"), "token comparison")
 }
 
-// MARK: - Delta sync (tasks/contracts/sync-delta.md)
+// MARK: - Delta sync (tasks/archive/contracts/sync-delta.md)
 
 @MainActor private func deltaChecks() throws {
     let heads = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"]
@@ -1600,7 +1600,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     try check(link.enabled, "link back on")
 }
 
-// MARK: - The pad: pen frame, pictures, the datagram path (rework-v1 §V)
+// MARK: - The pad: pen frame, the datagram and Bluetooth paths (rework-v1 §V)
 
 private func padChecks() throws {
     // The frame is fractions of the view: it starts at half the width, centred, at the top, in the pad's shape.
@@ -1751,7 +1751,7 @@ private func padChecks() throws {
     oldPointerRig.feed(.pointerMode(v: 1, on: true)); oldPointerRig.feed(.pointer(pointerPacket))
     try check(oldPointerRig.pointerModes.isEmpty && oldPointerRig.pointerPackets.isEmpty, "v0 does not participate in the pointer extension")
 
-    // Wire: the target's additions, the phone's two messages, and the picture.
+    // Wire: the target's additions, and the pad's and the pointer's messages.
     var info = TargetInfo(note: "N1", sheet: "S1", writable: true, rev: 3)
     try check(writtenJSON(.target(TargetInfo(note: "N1", sheet: "S1", writable: true, rev: 3))).count == 5, "a target without pad additions is the v0 message")
     info.frame = WireRect(CGRect(x: 650.5, y: 0, width: 1300, height: 634.6)); info.view = WireRect(view); info.pageHeight = 4000.25
@@ -1776,8 +1776,6 @@ private func padChecks() throws {
     }
     try check(lenient.frame == nil && lenient.view == nil, "a broken addition is dropped, the target kept")
 }
-
-// MARK: - Entry
 
 // MARK: - Live frames behind an incoming file (remaining-v1 L.5)
 
