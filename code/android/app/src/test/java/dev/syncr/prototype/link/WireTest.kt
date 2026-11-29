@@ -124,13 +124,12 @@ class WireTest {
         assertEquals(l.fileChunkData.toInt(), Wire.FILE_CHUNK_DATA)
         assertEquals(l.fileHeader.toInt(), Wire.FILE_HEADER)
         assertEquals(l.maxFileBytes.toLong(), Wire.MAX_FILE_BYTES)
-        assertEquals(l.pictureHeader.toInt(), Wire.PICTURE_HEADER)
         assertEquals(l.referenceWidth, StreamMapping.WIDTH, 0.0)
         assertEquals(l.referenceHeight, StreamMapping.HEIGHT, 0.0)
         assertEquals(l.pointerBound, POINTER_BOUND, 0.0)
         // The numbers the contract fixes.
         assertEquals(65_536, Wire.MAX_MESSAGE); assertEquals(65_000, Wire.FILE_CHUNK_DATA); assertEquals(9, Wire.FILE_HEADER)
-        assertEquals(26, Wire.PICTURE_HEADER); assertEquals(1400, l.maxDatagram.toInt())
+        assertEquals(1400, l.maxDatagram.toInt())
         assertEquals(4800.0, StreamMapping.WIDTH, 0.0); assertEquals(3000.0, StreamMapping.HEIGHT, 0.0); assertEquals(2048.0, POINTER_BOUND, 0.0)
     }
 
@@ -318,21 +317,6 @@ class WireTest {
             val message = hex(v["message_hex"] as String) + ByteArray(((v["extra_data_bytes"] as? Long) ?: 0L).toInt())
             try { Wire.parseFileChunk(message); fail(v["name"] as String) } catch (_: LinkProtocolException) { }
         }
-    }
-
-    @Test fun picturesMatchTheBinaryVectors() {
-        for (v in list("pictures")) {
-            val name = v["name"] as String
-            val message = hex(v["message_hex"] as String)
-            val p = Wire.parsePicture(message) ?: throw AssertionError("$name: unusable")
-            assertEquals(name, v["rev"] as Long, p.rev)
-            assertEquals(name, v["saved"] as Long, p.saved)
-            assertEquals(name, (v["kind"] as Long).toInt(), p.kind)
-            val region = (v["region"] as List<*>).map { (it as Number).toDouble() }
-            assertEquals(name, CanvasRect(region[0], region[1], region[2], region[3]), p.region)
-            assertArrayEquals(name, hex(v["image_hex"] as String), message.copyOfRange(Wire.PICTURE_HEADER, message.size))
-        }
-        for (v in list("bad_pictures")) assertNull(v["name"] as String, Wire.parsePicture(hex(v["message_hex"] as String)))
     }
 
     @Test fun everyMessageThePhoneSendsParsesBackToTheSameValues() {

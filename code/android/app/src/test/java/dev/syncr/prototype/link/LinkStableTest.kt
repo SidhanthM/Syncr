@@ -286,7 +286,7 @@ class LinkStableTest {
         val c = client()
         pair(c)
         c.setPad(true)
-        c.setPadWish(PadWish(local = true, pics = false, aspect = 1.6))
+        c.setPadWish(PadWish(local = true, aspect = 1.6))
         mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
         assertTrue(mac.await { targets.lastOrNull()?.frame != null })
         val n = mac.connections.get()

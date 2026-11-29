@@ -16,7 +16,7 @@ S Pen input writes into the note open in Syncr on the Mac, saved there rather th
 
 - **Local:** maps onto a pen frame on the Mac page. Two fingers move the frame; pinch resizes it.
 - **Whole view:** covers the Mac's current canvas view with uniform scaling.
-- **The pad draws the note itself** (native pad v1 N.2, `tablet/PadNote.kt`): the phone's own synced copy of the Mac's note, through the notes screen's renderer, in the phone's theme. Local: the pen frame's rectangle; Read: the Mac's view. The pad asks the Mac for no picture (`padmode` `pics: false`); a picture that still arrives is decoded and drawn as before until N.5 removes that code. With no copy yet the pad shows blank paper (still writable) and, after a second, "catching up". The pad's own stroke (Local) is drawn wet with the pen it is sent with by the notes screen's wet layer, stays as dry ink in the note after pen-up, and gives way to the copy's stroke in the frame the copy holds it (matched by ID); a stroke the Mac refuses leaves the pad, and one the copy never gets leaves after two minutes of connected time (`tablet/PadInkHandover.kt`).
+- **The pad draws the note itself** (native pad v1 N.2, `tablet/PadNote.kt`): the phone's own synced copy of the Mac's note, through the notes screen's renderer, in the phone's theme. Local: the pen frame's rectangle; Read: the Mac's view. The Mac sends no picture of the note any more (N.5 removed the `0x53` message, the picture's decoding and drawing, and the thumbnail; `padmode` still writes `pics: false` so an older Mac sends none). An older build of either app paired with a newer one shows no note on the pad. With no copy yet the pad shows blank paper (still writable) and, after a second, "catching up". The pad's own stroke (Local) is drawn wet with the pen it is sent with by the notes screen's wet layer, stays as dry ink in the note after pen-up, and gives way to the copy's stroke in the frame the copy holds it (matched by ID); a stroke the Mac refuses leaves the pad, and one the copy never gets leaves after two minutes of connected time (`tablet/PadInkHandover.kt`).
 - The copy only changes when sync applies something: the link owns the notes repository for the app's life (`LinkController.notes`), so it syncs whichever screen is in front.
 - Cancel, second pen, resize, focus loss or pause drops an unfinished stroke. Changes to target/sheet/writability/revision cancel a stroke rather than commit against stale coordinates.
 
@@ -58,7 +58,7 @@ Values save when the slider is released or adjusted through accessibility, survi
 
 Choosing Trackpad requests local approval on the Mac. The Mac must allow that paired phone and have **System Settings → Privacy & Security → Accessibility → Syncr** enabled. The OS permission prompt is requested only after clicking Allow on the Mac, not on connection or startup. After granting permission use **Retry Trackpad** on the phone. One connection may control the pointer at a time. Closing Trackpad or disconnecting ends its approval; reconnecting requires approval again.
 
-Status distinguishes pairing/offline, an older Mac without pointer support, Mac approval, Accessibility permission, and ready. Trackpad does not enable Pen's `pad` state, request note pictures, or create a note. There is no keyboard injection.
+Status distinguishes pairing/offline, an older Mac without pointer support, Mac approval, Accessibility permission, and ready. Trackpad does not enable Pen's `pad` state, or create a note. There is no keyboard injection.
 
 ## Versioned pointer extension
 

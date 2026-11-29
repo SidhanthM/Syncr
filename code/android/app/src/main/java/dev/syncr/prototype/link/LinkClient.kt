@@ -131,7 +131,7 @@ class LinkClient(
     private val cfg: ClientConfig,
     /** Where to look for the paired Mac when nothing was chosen by hand (discovery, last address). */
     private val endpointFor: (Pairing) -> Endpoint?,
-    /** The app's one callback (see [LinkEvent]): link thread, except [LinkEvent.Picture] (reader thread). */
+    /** The app's one callback (see [LinkEvent]): link thread. */
     private val listener: (LinkEvent) -> Unit,
 ) : LinkLoop {
     @Volatile private var running = false
@@ -419,7 +419,7 @@ class LinkClient(
             }
             is LinkEvent.Log -> cfg.log(event.line)
             is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool,
-            is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Picture -> listener(event)
+            is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> listener(event)
         }
     }
 
@@ -698,10 +698,6 @@ class LinkClient(
                     post { if (id == connId) sess.onFileChunk(message) }
                     // The disk is behind: stop reading until it catches up, so a big note never piles up in memory.
                     waitForDisk(s, files)
-                    continue
-                }
-                if (Wire.kind(message) == Wire.KIND_PICTURE) {
-                    listener(LinkEvent.Picture(message))
                     continue
                 }
                 if (Wire.kind(message) != Wire.KIND_CONTROL) continue // the Mac sends no preview or stroke-commit frames

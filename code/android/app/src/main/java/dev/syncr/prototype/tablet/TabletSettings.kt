@@ -44,11 +44,6 @@ class TabletSettings(context: Context) {
         get() = prefs.getBoolean(KEY_LOCAL, true)
         set(value) = prefs.edit { putBoolean(KEY_LOCAL, value) }
 
-    /** Stream: the picture of what the pad covers fills the pad (true) or sits in its corner. */
-    var pictureLarge: Boolean
-        get() = prefs.getBoolean(KEY_PICTURE_LARGE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PICTURE_LARGE, value) }
-
     /** Local: the pen frame's width last used, in canvas units; 0 until one was chosen. */
     var frameWidth: Float
         get() = prefs.getFloat(KEY_FRAME_W, 0f)
@@ -70,7 +65,6 @@ class TabletSettings(context: Context) {
         private const val KEY_TRAIL = "trail_ms"
         private const val KEY_LOCAL = "stream_local"
         private const val KEY_BLUETOOTH = "bluetooth_ink"
-        private const val KEY_PICTURE_LARGE = "picture_large"
         private const val KEY_FRAME_W = "frame_width"
     }
 }

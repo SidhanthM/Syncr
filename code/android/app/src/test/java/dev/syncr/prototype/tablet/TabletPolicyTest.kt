@@ -40,11 +40,5 @@ class TabletPolicyTest {
         assertEquals("M2mac · Stream · Wi-Fi", LinkStatus.padCaption("M2mac", state.problem))
     }
 
-    @Test fun aRestingPalmCannotActivateThePictureJustAfterPenUp() {
-        assertEquals(false, tabletCaptionTapAllowed(true, 2000, 1000))
-        assertEquals(false, tabletCaptionTapAllowed(false, 1299, 1000))
-        assertEquals(true, tabletCaptionTapAllowed(false, 1300, 1000))
-    }
-
     private val ready = StreamTarget("note", "sheet", true, 7)
 }

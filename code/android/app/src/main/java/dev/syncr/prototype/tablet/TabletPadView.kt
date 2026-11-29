@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.ink.strokes.Stroke
@@ -23,7 +22,6 @@ import dev.syncr.prototype.link.FrameMapping
 import dev.syncr.prototype.link.StreamMapping
 import dev.syncr.prototype.link.StreamPen
 import dev.syncr.prototype.link.StreamTarget
-import dev.syncr.prototype.link.android.PadPicture
 import dev.syncr.prototype.link.android.penTimeNanos
 import dev.syncr.prototype.notes.InkBrushes
 import dev.syncr.prototype.notes.InkPreferencesStore
@@ -39,15 +37,14 @@ import dev.syncr.prototype.notes.CanvasRect as SheetRect
  * active area, the note drawn from the phone's copy, and a one-line caption in the area's bottom-right
  * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn; settings live in the tool bubble, which sits in the right margin.
  * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. The only finger input on the pad
- * is a two-finger drag (Local mode: moves and, pinched, resizes the pen frame) and a tap on the picture of what
- * the pad covers.
+ * is a two-finger drag (Local mode: moves and, pinched, resizes the pen frame).
  *
  * Stream in Local mode (rework-v1 §V): the active area is the pen frame, a rectangle of the Mac's page with the pad's
  * shape. The Mac owns it; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
  * is the phone's own copy of it, drawn by the notes screen's renderer ([PadNoteLayer], native pad v1 N.2). The pen's own stroke
  * is drawn wet with the brush it is sent with, by the notes screen's wet layer ([WetInkBridge]), stays as dry ink in the note
  * after pen-up, and becomes the copy's stroke in the frame the copy holds it ([PadInkHandover]), so what is on the pad never waits
- * for the Mac. The picture the Mac used to send is still decoded and drawn when one arrives, but the pad no longer asks for one.
+ * for the Mac. The Mac sends no picture of the note: the pad draws it itself.
  */
 @SuppressLint("ViewConstructor")
 class TabletPadView(
@@ -59,11 +56,6 @@ class TabletPadView(
 
     // Configuration, set by the activity.
     private var caption = ""
-    private val tapSlop = ViewConfiguration.get(context).scaledTouchSlop
-    /** A finger tap in progress on the picture; 0 when there is none. */
-    private var tap = 0
-    private var tapX = 0f
-    private var tapY = 0f
     private var link = LinkState.NOT_CONNECTED
     var inputEnabled = true
         set(value) { if (!value) releaseAll(); field = value }
@@ -116,9 +108,6 @@ class TabletPadView(
     private var gestureSpan0 = 0f
     /** The frame the stroke in progress began with: a stroke keeps its mapping whatever the Mac scrolls meanwhile. */
     private var strokeFrame: CanvasRect? = null
-    private var picture: PadPicture? = null
-    private var pictureLarge = true
-    private val pictureBounds = RectF()
     /** The pen Stream writes with ([LinkController.penBrush]); the wet stroke is drawn with it. Null: no wet stroke. */
     var penBrush: (() -> Brush)? = null
 
@@ -142,7 +131,7 @@ class TabletPadView(
     /** When the target note was first seen with no copy on the phone (uptime ms); 0 while there is one, or no target. */
     private var copyMissingSince = 0L
 
-    // Read on the pad: the picture of the Mac's view is scrolled and pinched, nothing is written.
+    // Read on the pad: the note's view is scrolled and pinched, nothing is written.
     private var readMode = false
     private var readN = 0
     private var readX = 0f
@@ -160,8 +149,6 @@ class TabletPadView(
     var onFrameRequest: (CanvasRect) -> Unit = {}
     /** The pad's usable shape (width over height) is known or changed. */
     var onPadShape: (Double) -> Unit = {}
-    /** The picture was tapped: now large (true) or in the corner. */
-    var onPictureLarge: (Boolean) -> Unit = {}
 
     private val frame: CanvasRect? get() {
         if (!localWanted) return null
@@ -176,7 +163,6 @@ class TabletPadView(
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1f); color = Color.argb(41, 255, 255, 255) // white at 16%
     }
-    private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val mapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val captionPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(140, 255, 255, 255) // white at 55%
@@ -268,24 +254,14 @@ class TabletPadView(
         if (copyMissingSince == 0L) { copyMissingSince = SystemClock.uptimeMillis(); postInvalidateDelayed(CATCHING_UP_MS + 20) }
     }
 
-    /** Read on the pad (true) or write (false). A stroke in progress is released and the picture waits for one of the right kind. */
+    /** Read on the pad (true) or write (false). A stroke in progress is released. */
     fun setRead(on: Boolean) {
         if (on == readMode) return
         releaseAll()
         readMode = on
         readN = 0; pendDx = 0f; pendDy = 0f; pendZoom = 1.0
-        picture = null
         invalidate()
     }
-
-    fun setPicture(next: PadPicture?) {
-        if (next != null && (next.kind == 3) != readMode) return
-        picture = next
-        if (next != null) pathPen.pictureArrived()
-        invalidate()
-    }
-
-    fun setPictureLarge(large: Boolean) { pictureLarge = large; invalidate() }
 
     /**
      * A new connection. With a Mac that keeps strokes ([keepsStrokes]) the kept ones are sent again and stay until the copy has them;
@@ -349,28 +325,6 @@ class TabletPadView(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (!inputEnabled) return true
         if (readMode) return readTouch(e)
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && !isPen(e, 0) && tabletCaptionTapAllowed(penId != -1, e.eventTime, lastPenUp)) {
-            val hit = when {
-                picture != null && pictureBounds.contains(e.x, e.y) -> TAP_PICTURE
-                else -> 0
-            }
-            if (hit != 0) { tap = hit; tapX = e.x; tapY = e.y; return true }
-        }
-        if (tap != 0) {
-            when (e.actionMasked) {
-                MotionEvent.ACTION_UP -> {
-                    val which = tap
-                    tap = 0
-                    if (which == TAP_PICTURE && pictureBounds.contains(e.x, e.y)) { pictureLarge = !pictureLarge; onPictureLarge(pictureLarge); invalidate() }
-                    return true
-                }
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> tap = 0
-                MotionEvent.ACTION_MOVE -> {
-                    if (kotlin.math.abs(e.x - tapX) > tapSlop || kotlin.math.abs(e.y - tapY) > tapSlop) tap = 0
-                    return true
-                }
-            }
-        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
@@ -442,7 +396,7 @@ class TabletPadView(
         val dx = pendDx; val dy = pendDy; val zoom = pendZoom
         if (dx == 0f && dy == 0f && zoom == 1.0) return
         pendDx = 0f; pendDy = 0f; pendZoom = 1.0
-        val region = picture?.region ?: target.view ?: return
+        val region = target.view ?: return
         val k = region.w / readRect.width().coerceAtLeast(1f)
         lastScrollMs = now
         // The page follows the fingers: dragging right shows what is to the left, so the Mac's view moves the other way.
@@ -481,7 +435,6 @@ class TabletPadView(
 
     /** Drops the stroke in progress and stops any gesture. Called on cancel, pause, focus loss, bubble and panel open. */
     fun releaseAll() {
-        tap = 0
         if (penId != -1) {
             lastPenUp = SystemClock.uptimeMillis()
             if (gestureTool != PenTool.INK) pathUp(canceled = true) else {
@@ -754,7 +707,6 @@ class TabletPadView(
         val r = u(10f, 8f, 16f)
         val inset = outlinePaint.strokeWidth / 2
         drawNote(canvas, a)
-        drawPicture(canvas, a)
         canvas.drawRoundRect(a.left.toFloat() + inset, a.top.toFloat() + inset, a.right.toFloat() - inset, a.bottom.toFloat() - inset,
             r, r, outlinePaint)
         if (!readMode) drawMap(canvas, a)
@@ -791,55 +743,6 @@ class TabletPadView(
         captionPaint.color = Color.argb(150, 120, 120, 120)
         canvas.drawText("catching up", a.left.toFloat() + edge, a.top.toFloat() + edge + captionPaint.textSize, captionPaint)
         captionPaint.color = resting
-    }
-
-    /**
-     * The Mac's picture of what the pad covers. Large: under the pen, placed by the canvas region it shows, so a frame
-     * that has moved since slides the old picture until the next arrives. Small: a thumbnail in the top-left corner.
-     * A tap on the thumbnail, or on the corner mark of the large picture, switches between the two.
-     */
-    private fun drawPicture(canvas: Canvas, a: PadRect) {
-        val p = picture ?: run { pictureBounds.setEmpty(); return }
-        val edge = u(8f, 8f, 14f)
-        if (readMode) {
-            // The whole of the Mac's view, as large as the pad allows, nothing else on it.
-            val s = minOf(a.width / p.bitmap.width, a.height / p.bitmap.height).toFloat()
-            val w = p.bitmap.width * s; val h = p.bitmap.height * s
-            val x = (a.left + (a.width - w) / 2).toFloat(); val y = (a.top + (a.height - h) / 2).toFloat()
-            readRect.set(x, y, x + w, y + h)
-            pictureBounds.setEmpty()
-            picturePaint.alpha = 255
-            canvas.drawBitmap(p.bitmap, null, readRect, picturePaint)
-            return
-        }
-        if (pictureLarge) {
-            val f = frame
-            val dest = if (f != null) RectF(
-                FrameMapping.toPadX(a, f, p.region.x), FrameMapping.toPadY(a, f, p.region.y),
-                FrameMapping.toPadX(a, f, p.region.right), FrameMapping.toPadY(a, f, p.region.bottom))
-            else RectF(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
-            canvas.save()
-            canvas.clipRect(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
-            picturePaint.alpha = 215
-            canvas.drawBitmap(p.bitmap, null, dest, picturePaint)
-            canvas.restore()
-            // The corner mark: a small frame within a frame, "make this small".
-            val s = dp(18f)
-            val x = a.left.toFloat() + edge; val y = a.top.toFloat() + edge
-            mapPaint.style = Paint.Style.STROKE; mapPaint.strokeWidth = dp(1.2f); mapPaint.color = Color.argb(150, 255, 255, 255)
-            canvas.drawRoundRect(x, y, x + s, y + s * 0.7f, dp(2f), dp(2f), mapPaint)
-            canvas.drawRoundRect(x, y, x + s * 0.5f, y + s * 0.35f, dp(1f), dp(1f), mapPaint)
-            pictureBounds.set(x - dp(16f), y - dp(16f), x + s + dp(20f), y + s + dp(20f))
-        } else {
-            val w = (a.width * 0.3).toFloat().coerceIn(dp(120f), dp(260f))
-            val h = w * p.bitmap.height / p.bitmap.width.coerceAtLeast(1)
-            val x = a.left.toFloat() + edge; val y = a.top.toFloat() + edge
-            pictureBounds.set(x, y, x + w, y + h)
-            picturePaint.alpha = 235
-            canvas.drawBitmap(p.bitmap, null, pictureBounds, picturePaint)
-            mapPaint.style = Paint.Style.STROKE; mapPaint.strokeWidth = dp(1f); mapPaint.color = Color.argb(90, 255, 255, 255)
-            canvas.drawRect(pictureBounds, mapPaint)
-        }
     }
 
     /** Local: where the pen frame sits in the Mac's window, bottom-left. The window is the outline, the frame the fill. */
@@ -896,7 +799,6 @@ class TabletPadView(
     companion object {
         /** Room kept free on each side of the active area; the tool bubble docks in the right one. */
         const val BUBBLE_ZONE_DP = 88f
-        private const val TAP_PICTURE = 2
         /** How long the asked-for frame stays on the pad after a gesture, for the Mac's answer to arrive. */
         private const val ASKED_HOLD_MS = 450L
         /** The wet stroke is drawn only while the active area has the pen frame's shape to within this (it always has, outside a resize). */

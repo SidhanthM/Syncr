@@ -227,8 +227,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         val wanted = CopyOnWriteArrayList<String>()
         val delivered = CopyOnWriteArrayList<Pair<String, Long>>()
         val logs = CopyOnWriteArrayList<String>()
-        /** Pictures of what the pad covers: header, size of the whole message, whether the image starts as a JPEG does. */
-        val pictures = CopyOnWriteArrayList<Triple<Wire.PictureHeader, Int, Boolean>>()
         val transport = CuttingTransport()
         val outDir = File(work, "out-${sessions.size}")
         val feed = PenFeed()
@@ -255,12 +253,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                         if (cutOnWant >= 0) { transport.current?.armIn(cutOnWant); cutOnWant = -1 }
                     }
                     is LinkEvent.Delivered -> delivered += event.id to event.seq
-                    is LinkEvent.Picture -> {
-                        val message = event.message
-                        Wire.parsePicture(message)?.let {
-                            pictures += Triple(it, message.size, message[Wire.PICTURE_HEADER] == 0xff.toByte() && message[Wire.PICTURE_HEADER + 1] == 0xd8.toByte())
-                        }
-                    }
                     else -> Unit
                 }
             })
@@ -550,7 +542,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         when (it) {
             "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
             "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
-            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H1b", "H2", "H2b", "H3", "H4", "H5", "H6")
+            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H1b", "H2", "H2b", "H3", "H4", "H6")
             "ble" -> listOf("a1", "a2", "c1", "f1", "j0", "B1", "B2", "B3", "K1")
             else -> listOf(it)
         }
@@ -1170,14 +1162,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     return (num(phone, "p95")?.toDoubleOrNull() ?: 0.0) to (num(mac, "p95")?.toDoubleOrNull() ?: 0.0)
                 }
                 val idle = strokes("idle")
-                // Pictures on (remaining-v1 V.2): the pad in Local mode asks for them, and the Mac renders one now and then; the ink path must not notice.
-                cur.client.setPadWish(PadWish(local = true, pics = true, aspect = 2.0))
-                check(poll { cur.target.frame != null }) { "no pen frame for the pictures run: ${cur.target}" }
-                val withPictures = strokes("pictures-on")
-                print("JOIN info L pictures on, p95 pen-to-write ${withPictures.first} vs idle ${idle.first}; send-to-presented ${withPictures.second} vs ${idle.second}")
-                check(withPictures.first <= idle.first * 2 + 5 && withPictures.second <= idle.second * 2 + 15) { "pictures slowed the ink: $withPictures against $idle" }
-                cur.client.setPadWish(PadWish(local = false, pics = false, aspect = 2.0))
-                check(poll { cur.target.frame == null }) { "the frame stayed after the pictures run" }
                 // A large note goes from the Mac to the phone while the pad writes: 200 long strokes (several MB) on note1 (j7 leaves note2 in the phone's Recently deleted).
                 val m = mark()
                 control("sync-bulk $note1 200")
@@ -1305,7 +1289,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                         val moved = d.cards.mapNotNull { c -> before[c.id]?.let { Math.max(Math.abs(it.x - c.x), Math.abs(it.y - c.y)) } }
                         print("JOIN info N0 N3 ${f.name}: the Mac's cards between opening the note and a reflow: ${moved.size} compared, worst move ${"%.1f".format(moved.maxOrNull() ?: 0.0)} units, ${moved.count { it > 12 }} moved over 12")
                     }
-                    run { val sh = mark(); control("shot ${File(out, "mac-pad-picture-${f.name}.png").absolutePath} 1400"); awaitLog(sh, "shot ", 20_000) }
                     val snapshot = lib.snapshot(f.id)
                     val metrics = NativePadLayout.metrics(d)
                     run {
@@ -1339,7 +1322,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info N0 N3 files in $out")
             }
 
-            // ---- hitch-hunt-v1 H.6: the recorder tells the truth. A 60 ms stall at each of five places in turn, in a 3 s pad stroke whose
+            // ---- hitch-hunt-v1 H.6: the recorder tells the truth. A 60 ms stall at each of four places in turn, in a 3 s pad stroke whose
             // samples go one to a frame (so a frame's lateness measures the stall to within 4 ms), is one hitch with the right cause, a
             // stall within 10 ms of 60 and red marks over the samples it held; ten 10 s strokes with no stall have none.
             val tap = hitchTap
@@ -1384,7 +1367,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 Triple("H2", "read", Pair("link", null)),
                 Triple("H3", "ingest", Pair("mac-ingest", null)),
                 Triple("H4", "main", Pair("mac-main", "injected_stall")),
-                Triple("H5", "picture", Pair("mac-main", "pad_picture")),
             )
             for ((name, place, want) in stalls) {
                 step("$name hitch recorder: a 60 ms stall at $place is one hitch named ${want.first}${want.second?.let { " ($it)" } ?: ""}, its stall within 10 ms, its samples marked red") {
@@ -1575,7 +1557,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 macNote(macNoteId)
                 control("view 0 0 1.5")
                 cur.client.setPad(true)
-                cur.client.setPadWish(PadWish(local = true, pics = true, aspect = 2.0))
+                cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
                 check(poll { cur.target.usable && cur.target.frame != null && cur.target.view?.x == 0.0 }) { "no pen frame in the target, or the view never settled: ${cur.target}" }
                 val f = cur.target.frame!!; val v = cur.target.view!!
                 print("JOIN info p1 frame=$f view=$v page=${cur.target.pageHeight}")
@@ -1613,30 +1595,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(off.all { it <= 40f }) { "the stroke's canvas bounds $b are not near $wantBounds" }
                 control("view 0 0 1.5")
             }
-            step("p3 pictures: one shows the frame with the saved stroke counted; none is sent while nothing changes") {
-                check(poll { cur.target.view?.y == 0.0 }) { "the view did not return: ${cur.target.view}" }
-                val f = cur.target.frame!!
-                check(poll(8_000) { cur.pictures.lastOrNull()?.let { (h, _, _) -> h.saved >= 1 && Math.abs(h.region.x - f.x) < 1 && Math.abs(h.region.y - f.y) < 1 && Math.abs(h.region.w - f.w) < 1 } == true }) {
-                    "no picture of the frame $f with the stroke in it; got ${cur.pictures.map { "${it.first.region} saved=${it.first.saved}" }}"
-                }
-                val (h, size, jpeg) = cur.pictures.last()
-                print("JOIN info p3 pictures=${cur.pictures.size} last=${size} bytes rev=${h.rev} saved=${h.saved} region=${h.region}")
-                check(jpeg && size <= Wire.MAX_MESSAGE) { "the picture is not a JPEG in one message (size $size)" }
-                Thread.sleep(600)
-                val n = cur.pictures.size
-                Thread.sleep(1_500)
-                check(cur.pictures.size == n) { "pictures kept arriving with nothing changing: $n -> ${cur.pictures.size}" }
-            }
             step("p4 a frame asked for below the view makes the Mac's view follow; the frame stays in sight") {
                 val v = cur.target.view!!; val f = cur.target.frame!!
-                val n = cur.pictures.size
                 cur.client.requestFrame(CanvasRect(f.x, v.bottom + 200, f.w, f.h))
                 check(poll { cur.target.frame != f }) { "the Mac did not answer the request" }
                 Thread.sleep(300)
                 val t = cur.target; val nf = t.frame!!; val nv = t.view!!
                 print("JOIN info p4 view ${v.y} -> ${nv.y}, frame ${f.y} -> ${nf.y}")
                 check(nf.y >= nv.y - 0.5 && nf.bottom <= nv.bottom + 0.5 && nf.y > f.y) { "frame $nf is not inside the view $nv, or did not move down" }
-                check(poll(5_000) { cur.pictures.size > n }) { "no new picture after the frame moved" }
             }
             step("p4b the pen frame at full view and at actual size: a stroke lands inside it at the mapped place (the moved frame is p2)") {
                 macNote(macNoteId)
@@ -1669,20 +1635,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 control("view 0 0 1.5")
                 check(poll { cur.target.view?.y == 0.0 }) { "view: ${cur.target.view}" }
             }
-            step("p4d a text edit on the Mac sends a new picture") {
-                // A picture is sent only when what is inside the frame changed, so the frame has to cover the text: the whole view, caret at the start.
-                control("view 0 0 1.5")
-                check(poll { cur.target.view?.y == 0.0 }) { "the view did not return to the top: ${cur.target.view}" }
-                val top = cur.target.view!!
-                cur.client.requestFrame(CanvasRect(maxOf(0.0, top.x), top.y, 3_000.0, 1_500.0)) // the top of the page, where the text goes
-                check(poll { cur.target.frame?.let { it.w > 1_000 && it.y < 1.0 } == true }) { "no large frame at the top: ${cur.target.frame}" }
-                control("caret 0")
-                // The scroll of the step before may still be sending a last picture: wait until none has come for a second.
-                var n = cur.pictures.size
-                check(poll(15_000, every = 1_000) { val quiet = cur.pictures.size == n; n = cur.pictures.size; quiet }) { "pictures kept coming with nothing changing" }
-                control("insert \"pad snippet text \"")
-                check(poll(8_000) { cur.pictures.size > n }) { "no picture after a text edit on the Mac" }
-            }
             step("p4e a canvas has no edge: the pen frame goes past 4800 and below the origin, and a stroke lands there") {
                 val m = mark()
                 control("newcanvas Pad canvas")
@@ -1707,14 +1659,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 macNote(macNoteId)
                 check(poll { cur.target.noteId == macNoteId && cur.target.frame != null && cur.target.pageHeight != null }) { "the page came back without its extent: ${cur.target}" }
             }
-            step("p4f Read on the pad: the Mac scrolls and zooms, a picture of its view arrives, and nothing is written") {
+            step("p4f Read on the pad: the Mac scrolls and zooms, and nothing is written") {
                 macNote(macNoteId)
                 control("view 0 0 1.5")
                 val before = report()
                 val m = mark()
-                cur.client.setPadWish(PadWish(local = false, pics = true, aspect = 2.0, read = true))
+                cur.client.setPadWish(PadWish(local = false, aspect = 2.0, read = true))
                 check(poll { cur.target.frame == null && cur.target.view?.y == 0.0 }) { "the frame stayed in Read: ${cur.target}" }
-                check(poll(8_000) { cur.pictures.lastOrNull()?.first?.kind == 3 }) { "no picture of the view; got ${cur.pictures.map { it.first.kind }}" }
                 val v0 = cur.target.view!!
                 cur.client.requestScroll(0.0, 200.0, 1.0)
                 check(poll { (cur.target.view?.y ?: 0.0) > v0.y + 50 }) { "the Mac's view did not scroll: $v0 -> ${cur.target.view}" }
@@ -1722,14 +1673,11 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 cur.client.requestScroll(0.0, 0.0, 2.0)
                 check(poll { cur.target.view?.let { it.w < v1.w * 0.6 } == true }) { "the Mac's view did not zoom: $v1 -> ${cur.target.view}" }
                 val v2 = cur.target.view!!
-                check(poll(8_000) { cur.pictures.lastOrNull()?.first?.let { it.kind == 3 && Math.abs(it.region.w - v2.w) < 1 && Math.abs(it.region.y - v2.y) < 1 } == true }) {
-                    "the picture is not of the view $v2: ${cur.pictures.lastOrNull()?.first?.region}"
-                }
                 val after = report()
                 print("JOIN info p4f view ${v0.y},${v0.w} -> ${v1.y} -> ${v2.w}; strokes ${before.strokes} -> ${after.strokes}, seq ${before.seq} -> ${after.seq}")
                 check(after.strokes == before.strokes && after.seq == before.seq && !macHas(m, "stroke-saved")) { "Read wrote something: $before -> $after" }
                 // Back to Edit: the place is kept and the pen frame returns.
-                cur.client.setPadWish(PadWish(local = true, pics = true, aspect = 2.0))
+                cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
                 check(poll { cur.target.frame != null }) { "no pen frame after switching back to Edit" }
                 check(Math.abs(cur.target.view!!.y - v2.y) < 1 && Math.abs(cur.target.view!!.w - v2.w) < 1) { "the place was lost: $v2 -> ${cur.target.view}" }
                 control("view 0 0 1.5")
@@ -1753,7 +1701,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     cur.client.sendPath(msg("end", pts.takeLast(1)))
                 }
                 step("w1 tools: both sides carry them, and a tool chosen on the phone is the Mac's tool") {
-                    cur.client.setPadWish(PadWish(local = true, pics = true, aspect = 2.0))
+                    cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
                     check(poll { cur.toolsOn }) { "the connection does not carry tools" }
                     macNote(macNoteId)
                     check(poll { cur.target.usable && cur.target.frame != null }) { "no pen frame: ${cur.target}" }
@@ -1820,7 +1768,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             }
 
             step("p5 whole view again: the frame goes; the second path was offered and the connection lost or doubled nothing") {
-                cur.client.setPadWish(PadWish(local = false, pics = true, aspect = 2.0))
+                cur.client.setPadWish(PadWish(local = false, aspect = 2.0))
                 check(poll { cur.target.frame == null && cur.target.view != null }) { "the frame stayed after padmode local=false: ${cur.target}" }
                 cur.client.setPad(false)
                 check(cur.logs.any { it.startsWith("second path on") }) { "the phone was never offered the datagram path; logs: ${cur.logs.filter { it.contains("path") }}" }

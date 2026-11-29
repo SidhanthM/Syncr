@@ -16,7 +16,7 @@ class PadFrameTest {
         val target = testTarget("N1", "S1", true, 7, frame, view, 5200.5)
         assertEquals(target, Messages.parse(target.encode()))
         assertEquals(testTarget("N1", "S1", true, 7), Messages.parse(testTarget("N1", "S1", true, 7).encode()))
-        for (c in listOf(LinkMessage.PadMode(true, true, 2.05), LinkMessage.Frame(frame.toWire()), LinkMessage.Udp(50123, "00ff10aabbccdd01"))) {
+        for (c in listOf(LinkMessage.PadMode(true, 2.05), LinkMessage.Frame(frame.toWire()), LinkMessage.Udp(50123, "00ff10aabbccdd01"))) {
             assertEquals(c, Messages.parse(c.encode()))
         }
     }
@@ -83,19 +83,6 @@ class PadFrameTest {
         assertFalse(tabletFrameGestureAllowed(local = false, penDown = false, eventTime = 1000, lastPenUp = 0, fingers = 2))
     }
 
-    @Test fun pictureHeaderIsReadAndBadOnesAreRefused() {
-        fun f32(v: Float) = java.nio.ByteBuffer.allocate(4).putFloat(v).array()
-        val message = byteArrayOf(Wire.KIND_PICTURE.toByte(), 1, 0, 0, 0, 9, 0, 0, 0, 4) + f32(650.5f) + f32(0f) + f32(1300f) + f32(634.5f) + byteArrayOf(-1, -40, 1)
-        val h = Wire.parsePicture(message)!!
-        assertEquals(9, h.rev); assertEquals(4, h.saved)
-        assertEquals(CanvasRect(650.5, 0.0, 1300.0, 634.5), h.region)
-        assertTrue(Wire.isKnownKind(Wire.KIND_PICTURE))
-        assertNull(Wire.parsePicture(message.copyOf(Wire.PICTURE_HEADER))) // no image
-        assertNull(Wire.parsePicture(message.clone().also { it[1] = 9 })) // unknown kind of picture
-        assertNull(Wire.parsePicture(byteArrayOf(Wire.KIND_PICTURE.toByte(), 1, 0, 0, 0, 9, 0, 0, 0, 4) + f32(0f) + f32(0f) + f32(0f) + f32(10f) + byteArrayOf(1)))
-        assertNull(Wire.parsePicture(byteArrayOf(Wire.KIND_PICTURE.toByte(), 1, 0, 0, 0, 9, 0, 0, 0, 4) + f32(Float.NaN) + f32(0f) + f32(5f) + f32(10f) + byteArrayOf(1)))
-    }
-
     @Test fun sharedVectorsForPagesAndCanvases() {
         val root = Json.parse(java.io.File("../../shared/link-v1/pad-frame-vectors.json").canonicalFile.readBytes()) as Map<*, *>
         fun nums(v: Any?) = (v as List<*>).map { (it as Number).toDouble() }
@@ -109,17 +96,13 @@ class PadFrameTest {
         }
     }
 
-    @Test fun readOnThePadMessagesAndViewPictures() {
-        val read = LinkMessage.PadMode(false, true, 2.0, read = true)
+    @Test fun readOnThePadMessages() {
+        val read = LinkMessage.PadMode(false, 2.0, read = true)
         assertEquals(read, Messages.parse(read.encode()))
-        assertEquals(false, (Messages.parse(LinkMessage.PadMode(true, true, 2.0).encode()) as LinkMessage.PadMode).read)
+        assertEquals(false, (Messages.parse(LinkMessage.PadMode(true, 2.0).encode()) as LinkMessage.PadMode).read)
         assertEquals(mapOf("t" to "scroll", "dx" to -12.5, "dy" to 400.0, "zoom" to 1.25), LinkMessage.Scroll(-12.5, 400.0, 1.25).json())
-        // A padmode from an older Mac or phone has no mode: Edit.
+        // A padmode from an older Mac or phone has no mode: Edit; its `pics` is read and ignored.
         val old = Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + """{"t":"padmode","local":true,"pics":true,"aspect":2}""".toByteArray()) as LinkMessage.PadMode
         assertFalse(old.read)
-        fun f32(v: Float) = java.nio.ByteBuffer.allocate(4).putFloat(v).array()
-        val view = byteArrayOf(Wire.KIND_PICTURE.toByte(), 3, 0, 0, 0, 9, 0, 0, 0, 0) + f32(0f) + f32(100f) + f32(3200f) + f32(2283f) + byteArrayOf(1, 2)
-        val h = Wire.parsePicture(view)!!
-        assertEquals(3, h.kind); assertEquals(CanvasRect(0.0, 100.0, 3200.0, 2283.0), h.region)
     }
 }

@@ -10,7 +10,7 @@ import dev.syncr.core.WatchPass
 
 /**
  * Everything the link tells the app, as one stream (deepen-link-v2 R.4): the session emits the first group, [LinkClient] acts on the
- * second and passes the rest on, and the app's one callback gets what is left. Called on the link thread, except [Picture] (reader thread).
+ * second and passes the rest on, and the app's one callback gets what is left. Called on the link thread.
  */
 sealed interface LinkEvent {
     // From the session; the client calms [Status] (see its StatusGate) before the app sees it.
@@ -39,12 +39,10 @@ sealed interface LinkEvent {
     data class Wanted(val ids: List<String>) : LinkEvent
     /** The Mac confirmed a note with `have`. */
     data class Delivered(val id: String, val seq: Long) : LinkEvent
-    /** A picture of what the pad covers (a whole `0x53` message). Reader thread: hand it on, do not decode here. */
-    class Picture(val message: ByteArray) : LinkEvent
 }
 
 /** What the pad asks of the Mac with `padmode`. */
-data class PadWish(val local: Boolean, val pics: Boolean, val aspect: Double, val read: Boolean = false)
+data class PadWish(val local: Boolean, val aspect: Double, val read: Boolean = false)
 
 /**
  * The client side of one connection, as a state machine (wifi-link-v0 §3). Link thread only; it never touches a socket:
@@ -226,7 +224,7 @@ class LinkSession(
 
     private fun sendPadWish() {
         val w = padWish ?: return
-        if (version >= 1) scheduler.sendControl(LinkMessage.PadMode(w.local, w.pics, w.aspect, w.read))
+        if (version >= 1) scheduler.sendControl(LinkMessage.PadMode(w.local, w.aspect, w.read))
     }
 
     private fun onBye(c: LinkMessage.Bye) {

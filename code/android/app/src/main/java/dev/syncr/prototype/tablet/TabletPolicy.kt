@@ -10,10 +10,6 @@ import dev.syncr.prototype.link.StreamTarget
 fun tabletFrameGestureAllowed(local: Boolean, penDown: Boolean, eventTime: Long, lastPenUp: Long, fingers: Int): Boolean =
     local && !penDown && fingers == 2 && eventTime - lastPenUp >= 300
 
-/** Keep a resting palm from activating the new caption control just after pen-up. */
-fun tabletCaptionTapAllowed(penDown: Boolean, eventTime: Long, lastPenUp: Long): Boolean =
-    !penDown && eventTime - lastPenUp >= 300
-
 enum class StreamAction(val label: String) {
     ENABLE("Turn on Mac link"), PAIR("Open Mac link settings"), RETRY_POINTER("Retry Trackpad"),
 }

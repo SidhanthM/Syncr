@@ -14,16 +14,12 @@ object Wire {
     const val KIND_CONTROL = 0x4A
     const val KIND_FILE = 0x46
 
-    /** Mac to phone: a picture of what the pad covers (rework-v1 §V.4). */
-    const val KIND_PICTURE = 0x53
-    val PICTURE_HEADER = limits.pictureHeader.toInt()
-
     /** Data bytes per file chunk. */
     val FILE_CHUNK_DATA = limits.fileChunkData.toInt()
     val FILE_HEADER = limits.fileHeader.toInt()
     val MAX_FILE_BYTES = limits.maxFileBytes.toLong()
 
-    fun isKnownKind(kind: Int) = kind == KIND_PREVIEW || kind == KIND_STROKE || kind == KIND_CONTROL || kind == KIND_FILE || kind == KIND_PICTURE
+    fun isKnownKind(kind: Int) = kind == KIND_PREVIEW || kind == KIND_STROKE || kind == KIND_CONTROL || kind == KIND_FILE
 
     /** [message] with its length prefix, as one array so it goes out in one write. */
     fun frame(message: ByteArray): ByteArray {
@@ -82,18 +78,6 @@ object Wire {
             throw LinkProtocolException("bad file chunk")
         }
         return FileChunk(getU32(message, 1), getU32(message, 5), message.copyOfRange(FILE_HEADER, message.size))
-    }
-
-    /** A picture's header: the target `rev` it was drawn at, pad strokes saved by then, and the pictured canvas region. */
-    class PictureHeader(val rev: Long, val saved: Long, val region: CanvasRect, val kind: Int = 1)
-
-    /** The header of a `0x53` message; the JPEG follows from [PICTURE_HEADER]. Null when it is not a usable picture. */
-    fun parsePicture(message: ByteArray): PictureHeader? {
-        if (kind(message) != KIND_PICTURE || message.size <= PICTURE_HEADER || message[1].toInt() != 1 && message[1].toInt() != 3) return null
-        fun f(at: Int) = java.lang.Float.intBitsToFloat(getU32(message, at).toInt()).toDouble()
-        val region = CanvasRect(f(10), f(14), f(18), f(22))
-        if (listOf(region.x, region.y, region.w, region.h).any { !it.isFinite() } || region.w <= 0 || region.h <= 0) return null
-        return PictureHeader(getU32(message, 2), getU32(message, 6), region, message[1].toInt())
     }
 
     private fun putU32(out: ByteArray, at: Int, v: Long) {

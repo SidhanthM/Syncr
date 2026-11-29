@@ -120,16 +120,11 @@ class PointerActivity : ComponentActivity() {
         pad.setStream(link.streamPen)
         pad.setLocal(settings.streamLocal)
         pad.onScroll = { dx, dy, zoom -> link.requestScroll(dx, dy, zoom) }
-        pad.setPictureLarge(settings.pictureLarge)
         pad.penBrush = { link.penBrush } // the pen the stroke is sent with
         pad.setTarget(linkUi.target)
-        pad.onPictureLarge = { settings.pictureLarge = it }
         pad.onFrameRequest = { frame -> link.requestFrame(frame); settings.frameWidth = frame.w.toFloat() }
         pad.onPadShape = { aspect -> if (aspect != padAspect) { padAspect = aspect; pushPadWish() } }
         refreshCaption()
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { link.pictures.collect { pad.setPicture(it) } }
-        }
         // The note under the pen is the phone's own copy of the Mac's note, drawn natively (native pad v1 N.2).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -261,9 +256,9 @@ class PointerActivity : ComponentActivity() {
         return Appearance.fromStored(stored).isDark(system)
     }
 
-    /** What the pad asks of the Mac: its shape, and no pictures (the pad draws the note itself). Nothing before the shape is known. */
+    /** What the pad asks of the Mac: its shape (the pad draws the note itself). Nothing before the shape is known. */
     private fun pushPadWish() {
-        link.setPadWish(if (!settings.trackpad && padAspect > 0) PadWish(settings.streamLocal && !ui.streamRead, pics = false, aspect = padAspect, read = ui.streamRead) else null)
+        link.setPadWish(if (!settings.trackpad && padAspect > 0) PadWish(settings.streamLocal && !ui.streamRead, aspect = padAspect, read = ui.streamRead) else null)
     }
 
     /** The Mac starts a new frame at half its view; ask once for the width used last time, around the same centre. */

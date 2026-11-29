@@ -15,7 +15,7 @@ internal class PathTarget(val note: String, val sheet: String, val space: String
 /**
  * The pad's pen under Eraser, Lasso and Typing (tablet-tools-v1 P.4): what it does goes to the Mac as `path` messages through
  * [paths], never as ink, and the pad draws its own trail for it: the eraser nothing (the system's hover cursor, and the pad hides what it
- * touches, [PadEraseHide]), the lasso a dashed trail that stays until the Mac's next picture or [LASSO_HOLD_MS], Typing a small ring at the
+ * touches, [PadEraseHide]), the lasso a dashed trail that stays for [LASSO_HOLD_MS], Typing a small ring at the
  * tap. Main thread only; nothing here waits on the link.
  */
 internal class PadPathPen(private val view: View, private val density: Float) {
@@ -68,13 +68,10 @@ internal class PadPathPen(private val view: View, private val density: Float) {
         target = null
         view.removeCallbacks(flush)
         if (tool == TabletPadView.PenTool.SELECT) {
-            // A tap leaves no lasso behind; a drawn one stays a moment, until the Mac's picture shows the selection.
+            // A tap leaves no lasso behind; a drawn one stays a moment, for the Mac's selection to show.
             if (canceled || lasso.size <= 4) lasso.clear() else { lassoEndedAt = SystemClock.uptimeMillis(); view.postInvalidateDelayed(LASSO_HOLD_MS + 20) }
         }
     }
-
-    /** A picture of the Mac's arrived: a finished lasso's trail has done its job. */
-    fun pictureArrived() { if (lassoEndedAt != 0L) { lasso.clear(); lassoEndedAt = 0L } }
 
     /** The tool changed while no pen is down: a lasso trail belongs to the Lasso only. */
     fun toolChanged(next: TabletPadView.PenTool) { if (next != TabletPadView.PenTool.SELECT) lasso.clear() }

@@ -103,9 +103,6 @@ data class LinkUi(
  */
 data class PairingTarget(val name: String, val endpoint: Endpoint? = null, val problem: String? = null)
 
-/** A decoded picture of what the pad covers: the canvas [region] it shows, drawn at target [rev] with [saved] pad strokes in it. */
-class PadPicture(val rev: Long, val saved: Long, val region: CanvasRect, val bitmap: android.graphics.Bitmap, val kind: Int = 1)
-
 /**
  * The app's one link to the Mac (wifi-link-v0). Owns the client, discovery and the Wi-Fi lock, and lives while the app is
  * in the foreground and the link is enabled: [bind] counts started activities, so going from the notes to the pad does not
@@ -197,11 +194,6 @@ class LinkController private constructor(private val app: Application) {
 
     @Volatile private var target = StreamTarget()
 
-    /** The newest picture of what the pad covers; null with no connection or before the first arrives. */
-    private val picture = MutableStateFlow<PadPicture?>(null)
-    val pictures: StateFlow<PadPicture?> = picture.asStateFlow()
-    private val newestPicture = java.util.concurrent.atomic.AtomicReference<ByteArray?>()
-    private val decoder = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "syncr-pad-picture").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     @Volatile private var padWish: PadWish? = null
     /** The pen frame the Mac last reported while the pad was open: a client made later (the app returned to the front) asks for it again. */
     @Volatile private var padFrame: CanvasRect? = null
@@ -296,7 +288,7 @@ class LinkController private constructor(private val app: Application) {
     /** Deletes this phone's pairing. The Mac keeps its own record until it forgets this phone there. */
     fun forget() {
         client?.forget() ?: store.forget()
-        target = StreamTarget(); picture.value = null
+        target = StreamTarget()
         ui.update { it.copy(pairedMac = null, status = SessionStatus(), target = target) }
     }
 
@@ -321,7 +313,7 @@ class LinkController private constructor(private val app: Application) {
     fun pointerOpened(on: Boolean) { pointerOn = on; client?.setPointer(on) }
     fun pointerInput(input: PointerInput) { client?.pointerInput(input) }
 
-    /** How the pad maps and whether it wants pictures (rework-v1 §V); null when the pad is not asking. */
+    /** How the pad maps (rework-v1 §V); null when the pad is not asking. */
     fun setPadWish(wish: PadWish?) {
         padWish = wish
         client?.setPadWish(wish)
@@ -332,19 +324,6 @@ class LinkController private constructor(private val app: Application) {
 
     /** Read on the pad: a finger or the pen moved or pinched the Mac's view. */
     fun requestScroll(dx: Double, dy: Double, zoom: Double) { client?.requestScroll(dx, dy, zoom) }
-
-    /** Reader thread: keep only the newest picture and decode it off every thread the pen depends on. */
-    private fun receivePicture(message: ByteArray) {
-        if (newestPicture.getAndSet(message) != null) return // a decode is already queued and will take this one
-        decoder.execute {
-            val bytes = newestPicture.getAndSet(null) ?: return@execute
-            val header = Wire.parsePicture(bytes) ?: return@execute
-            val bitmap = runCatching {
-                android.graphics.BitmapFactory.decodeByteArray(bytes, Wire.PICTURE_HEADER, bytes.size - Wire.PICTURE_HEADER)
-            }.getOrNull() ?: return@execute
-            if (ui.value.connected) picture.value = PadPicture(header.rev, header.saved, header.region, bitmap, header.kind)
-        }
-    }
 
     /** Remember the pen the notes are using, for Stream. */
     fun usePen(brush: Brush) {
@@ -510,7 +489,7 @@ class LinkController private constructor(private val app: Application) {
                     if (client === self) {
                         if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                         // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
-                        if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget(); picture.value = null }
+                        if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget() }
                         ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
                             pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
                             bluetooth = if (status.phase == Phase.CONNECTED) it.bluetooth else null) }
@@ -527,7 +506,6 @@ class LinkController private constructor(private val app: Application) {
                 is LinkEvent.Tools -> if (client === self) ui.update { it.copy(tools = event.on) }
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
                 is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
-                is LinkEvent.Picture -> receivePicture(event.message)
                 // The client acts on these itself, and nothing here asked for them.
                 is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
             }
@@ -551,7 +529,6 @@ class LinkController private constructor(private val app: Application) {
         client = null
         c.stop()
         target = StreamTarget()
-        picture.value = null
         ui.update { it.copy(status = SessionStatus(), found = emptyList(), target = target, pointer = PointerStatus(), tools = false) }
     }
 
