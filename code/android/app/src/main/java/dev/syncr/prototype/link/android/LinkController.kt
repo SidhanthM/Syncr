@@ -106,7 +106,8 @@ class PadPicture(val rev: Long, val saved: Long, val region: CanvasRect, val bit
 /**
  * The app's one link to the Mac (wifi-link-v0). Owns the client, discovery and the Wi-Fi lock, and lives while the app is
  * in the foreground and the link is enabled: [bind] counts started activities, so going from the notes to the pad does not
- * drop the connection. Off by default; nothing touches the network until the user turns it on in Settings.
+ * drop the connection, and a stop waits [LinkPolicy.STOP_GRACE_MS] so a screen Android makes again does not either. Off by
+ * default; nothing touches the network until the user turns it on in Settings.
  */
 class LinkController private constructor(private val app: Application) {
     private val prefs = app.getSharedPreferences("syncr-link", Context.MODE_PRIVATE)
@@ -367,9 +368,14 @@ class LinkController private constructor(private val app: Application) {
 
     // ---- Lifecycle ----
 
+    /** The stop waiting out [LinkPolicy.STOP_GRACE_MS] after the last screen stopped; cancelled when a screen starts again. */
+    private var pendingStop: Job? = null
+
     @Synchronized
     private fun reconcile() {
         if (LinkPolicy.shouldRun(ui.value.enabled, foreground)) {
+            pendingStop?.cancel()
+            pendingStop = null
             val f = finder ?: NsdFinder(app.getSystemService(NsdManager::class.java)) { found ->
                 ui.update { it.copy(found = found) }
                 // The paired Mac showed up (it restarted, or Wi-Fi is back): connect now, not at the next retry.
@@ -378,12 +384,27 @@ class LinkController private constructor(private val app: Application) {
             }.also { finder = it }
             f.start()
             if (client == null) startClient()
+        } else if (client != null && !LinkPolicy.stopsAtOnce(ui.value.enabled)) {
+            if (pendingStop == null) pendingStop = scope.launch { delay(LinkPolicy.STOP_GRACE_MS); stopAfterGrace() }
         } else {
+            pendingStop?.cancel()
+            pendingStop = null
             stopClient()
             finder?.stop()
         }
         updateWifiLock()
         watchNetwork(client != null)
+    }
+
+    /** The grace ran out: stop unless a screen started (or the link was switched on) meanwhile. */
+    @Synchronized
+    private fun stopAfterGrace() {
+        pendingStop = null
+        if (LinkPolicy.shouldRun(ui.value.enabled, foreground)) return
+        stopClient()
+        finder?.stop()
+        updateWifiLock()
+        watchNetwork(false)
     }
 
     /**
