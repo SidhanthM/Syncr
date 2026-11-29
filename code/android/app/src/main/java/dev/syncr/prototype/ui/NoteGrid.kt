@@ -57,15 +57,10 @@ internal fun rememberHomeState(): HomeState {
 
 /** Everything the page's body asks of its screen. */
 internal class HomeCallbacks(
-    val onFilter: (LibraryFilter) -> Unit,
-    val onNewNotebook: () -> Unit,
-    val onRenameNotebook: (String) -> Unit,
-    val onDeleteNotebook: (String) -> Unit,
     val onCreateNote: (title: String) -> Unit,
     val onCreateCanvas: (title: String) -> Unit,
     val onRestore: (String) -> Unit,
     val onPurge: (DeletedNoteSummary) -> Unit,
-    val onFindFocus: (Boolean) -> Unit,
 )
 
 /** Minimum card width: three columns on a phone (one beside the open folders panel), more on wide or landscape screens. */
@@ -91,7 +86,6 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
     val finding = query.isNotBlank()
     val started = ready && state.notes.isNotEmpty()
     if (started) remember { HomeEntrance.startOnce() }
-    val first = androidx.compose.runtime.key(started) { tileEntrance(0) }
     val flat = filter == LibraryFilter.Archived || sort == HomeSort.TITLE
     val feature = if (!finding && !flat && sort == HomeSort.RECENT && filter != LibraryFilter.Deleted && shown.size >= 3) shown.maxByOrNull { it.modifiedAtMs } else null
     val shelves = remember(shown, feature, now) {
@@ -105,7 +99,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
             KindRow(kind, sort, folder = when (filter) {
                 LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"; LibraryFilter.Deleted -> "Recently deleted"
                 is LibraryFilter.Notebook -> filter.name
-            }, enabled, first.progress, onKind, onSort)
+            }, enabled, onKind, onSort)
         }
         var index = 1
         when {
@@ -141,7 +135,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                     val start = index
                     index += sorted.size
                     items(sorted.size, key = { sorted[it].id }) { i ->
-                        DocTile(sorted[i], state.thumbnails[sorted[i].id], showNotebook, now, enabled, start + i, tile, centres)
+                        DocTile(sorted[i], state.thumbnails[sorted[i].id], now, enabled, start + i, tile, centres)
                     }
                 }
             }
@@ -160,7 +154,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                         index += notes.size
                         items(notes.size, key = { notes[it].id }) { i ->
                             val note = notes[i]
-                            DocTile(note, state.thumbnails[note.id], showNotebook, now, enabled, start + i, tile, centres)
+                            DocTile(note, state.thumbnails[note.id], now, enabled, start + i, tile, centres)
                         }
                     }
                 }

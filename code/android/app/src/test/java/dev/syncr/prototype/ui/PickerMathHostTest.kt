@@ -1,22 +1,26 @@
 package dev.syncr.prototype.ui
 
+import dev.syncr.core.Oklch
+import dev.syncr.prototype.notes.OklchInk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PickerMathHostTest {
+    private fun inGamut(l: Float, c: Float, h: Float) = OklchInk.inGamut(Oklch(l, c, h))
+
     @Test fun aGreyIsInGamutAtAnyLightness() {
-        for (l in listOf(0.1f, 0.5f, 0.9f)) assertTrue(PickerMath.inGamut(l, 0f, 0f))
+        for (l in listOf(0.1f, 0.5f, 0.9f)) assertTrue(inGamut(l, 0f, 0f))
     }
 
     @Test fun aVeryChromaticPointIsOutOfGamutAndSnapsByReducingChromaOnly() {
-        assertFalse(PickerMath.inGamut(0.5f, 0.37f, 200f))
+        assertFalse(inGamut(0.5f, 0.37f, 200f))
         val (l, c, h) = PickerMath.snap(0.5f, 0.37f, 200f)
         assertEquals(0.5f, l, 0f); assertEquals(200f, h, 0f)
         assertTrue(c < 0.37f && c > 0.02f)
-        assertTrue(PickerMath.inGamut(l, c, h))
-        assertFalse("just past the boundary is outside", PickerMath.inGamut(l, c + 0.01f, h))
+        assertTrue(inGamut(l, c, h))
+        assertFalse("just past the boundary is outside", inGamut(l, c + 0.01f, h))
     }
 
     @Test fun anInGamutPointDoesNotMove() {
@@ -25,11 +29,11 @@ class PickerMathHostTest {
     }
 
     @Test fun theRingColourIsReachableInEveryHue() {
-        for (h in 0 until 360 step 5) assertTrue("hue $h", PickerMath.inGamut(PickerMath.RING_L, PickerMath.RING_C, h.toFloat()))
+        for (h in 0 until 360 step 5) assertTrue("hue $h", inGamut(PickerMath.RING_L, PickerMath.RING_C, h.toFloat()))
     }
 
     @Test fun maxChromaIsZeroAtBlackAndWhite() {
-        assertEquals(0f, PickerMath.maxChroma(0f, 100f), 0f); assertEquals(0f, PickerMath.maxChroma(1f, 100f), 0f)
+        assertEquals(0f, OklchInk.maxChroma(0f, 100f), 0f); assertEquals(0f, OklchInk.maxChroma(1f, 100f), 0f)
     }
 
     @Test fun hueAtTurnsClockwiseFromTheRight() {

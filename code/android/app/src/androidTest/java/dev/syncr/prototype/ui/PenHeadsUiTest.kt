@@ -77,7 +77,7 @@ class PenHeadsUiTest {
         compose.setContent {
             SyncrTheme(dark) {
                 Column(Modifier.background(Syncr.colors.paper).padding(16.dp)) {
-                    InkPicker(current, recent, named, onChange = {}, onCommit = { current = it; saves++; named = null },
+                    InkPicker(current, recent, named, onCommit = { current = it; saves++; named = null },
                         onNamed = { named = it }, onClose = { closed++ })
                 }
             }

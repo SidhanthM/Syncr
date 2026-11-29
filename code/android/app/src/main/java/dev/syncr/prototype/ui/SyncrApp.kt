@@ -143,7 +143,6 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onTools = { tools = it }, onPaper = { paper = it },
             onUndo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(false) } },
             onRedo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(true) } },
-            onFit = { paper?.fit() },
             onMore = { tools = tools.folded(); overlay = Overlay.MORE }, onPage = { currentSheet = it })
         if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasEditorScreen(vm, state, dark, tools, actions, banner = banner)
         else NoteScreen(vm, state, dark, tools, viewSettings, actions, banner = banner, reading = reading, onReading = setReading)

@@ -48,7 +48,7 @@ private val ItemWidth = 72.dp
  */
 @Composable
 internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolean, onNote: (Offset) -> Unit, onCanvas: (Offset) -> Unit,
-    more: @Composable (dismiss: () -> Unit) -> Unit, modifier: Modifier = Modifier, onCentre: (Offset) -> Unit = {}) {
+    more: @Composable (dismiss: () -> Unit) -> Unit, modifier: Modifier = Modifier) {
     val c = Syncr.colors
     val reduced = Syncr.reducedMotion
     val progress = remember { Animatable(if (open) 1f else 0f) }
@@ -67,7 +67,7 @@ internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolea
             layout(w, disc) { p.place(0, 0) }
         }
         .floatingSurface(Radius.pill).border(2.dp, c.accent, Radius.pill)
-        .onGloballyPositioned { c0 -> centre = c0.localToWindow(Offset(c0.size.width - c0.size.height / 2f, c0.size.height / 2f)); onCentre(centre) }) {
+        .onGloballyPositioned { c0 -> centre = c0.localToWindow(Offset(c0.size.width - c0.size.height / 2f, c0.size.height / 2f)) }) {
         if (showing) Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
             BubbleItem(0, progress, "New note", "Note", PenArtData.NOTE, enabled) { onOpen(false); onNote(centre) }
             BubbleItem(1, progress, "New canvas", "Canvas", PenArtData.CANVAS, enabled) { onOpen(false); onCanvas(centre) }

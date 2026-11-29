@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -97,7 +96,7 @@ fun PenGlyph(head: Head = Head.FOUNTAIN) = PenHead(head, size = 34.dp)
  * (`.tb-btn.on`). Disabled buttons use the faint colour and say why in their label.
  */
 @Composable
-private fun BarItem(icon: ImageVector?, description: String, modifier: Modifier, selected: Boolean = false, width: Dp = TouchTarget,
+private fun BarItem(description: String, modifier: Modifier, selected: Boolean = false, width: Dp = TouchTarget,
     enabled: Boolean = true, onLongClick: (() -> Unit)? = null, head: Head? = null, art: PenArt? = null, onClick: () -> Unit) {
     val c = Syncr.colors
     // The selected tool's disc grows and fades in (and out) as the selection moves; no box at rest, never a square flash.
@@ -122,7 +121,6 @@ private fun BarItem(icon: ImageVector?, description: String, modifier: Modifier,
         if (head != null) PenHead(head, size = 32.dp, line = if (enabled) c.ink else c.faint,
             playKey = if (selected) true else null, freeze = if (selected) StippleDebug.freeze else null)
         else if (art != null) PenAction(art, if (enabled) c.ink else c.faint, size = 26.dp)
-        else if (icon != null) SyncrIcon(icon, if (enabled) c.ink else c.faint, size = 22.dp)
     }
 }
 
@@ -144,22 +142,22 @@ fun BubbleBarScope.NoteToolBar(brush: Brush, eraser: Boolean, typing: Boolean, c
     val n = 10
     val w = BarLayout.itemWidth(LocalConfiguration.current.screenWidthDp.toFloat()).dp
     Row(Modifier.padding(horizontal = BarLayout.PAD.dp, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        BarItem(null, if (pen) "${penHead.spoken}. Tap for sizes and colours" else penHead.spoken, Modifier.morphItem(0, n, active), pen, w,
+        BarItem(if (pen) "${penHead.spoken}. Tap for sizes and colours" else penHead.spoken, Modifier.morphItem(0, n, active), pen, w,
             onLongClick = onPenOptions, head = penHead, onClick = onPen)
-        BarItem(null, if (highlighter) "Highlighter. Tap for sizes and colours" else "Highlighter",
+        BarItem(if (highlighter) "Highlighter. Tap for sizes and colours" else "Highlighter",
             Modifier.morphItem(1, n, active), highlighter, w, onLongClick = onHighlighterOptions, head = Head.HIGHLIGHTER,
             onClick = onHighlighter)
-        BarItem(null, Head.ERASER.spoken, Modifier.morphItem(2, n, active), eraser && !lasso && !typing, w, head = Head.ERASER, onClick = onEraser)
-        BarItem(null, Head.LASSO.spoken, Modifier.morphItem(3, n, active), lasso && !typing, w, head = Head.LASSO, onClick = onLasso)
-        BarItem(null, Head.CARET.spoken, Modifier.morphItem(4, n, active), typing, w, head = Head.CARET, onClick = onTyping)
+        BarItem(Head.ERASER.spoken, Modifier.morphItem(2, n, active), eraser && !lasso && !typing, w, head = Head.ERASER, onClick = onEraser)
+        BarItem(Head.LASSO.spoken, Modifier.morphItem(3, n, active), lasso && !typing, w, head = Head.LASSO, onClick = onLasso)
+        BarItem(Head.CARET.spoken, Modifier.morphItem(4, n, active), typing, w, head = Head.CARET, onClick = onTyping)
         Box(Modifier.morphItem(5, n, active).size(BarLayout.GRIP.dp, TouchTarget).floatingDrag(onDrag, onRelease)
             .semantics { contentDescription = "Drag to move the tool bar" }, contentAlignment = Alignment.Center) {
             PenAction(PenArtData.GRIP, c.faint, size = 22.dp)
         }
         Box(Modifier.morphItem(6, n, active).size(BarLayout.SEPARATOR.dp, 24.dp).background(Syncr.colors.lineStrong))
-        BarItem(null, "Undo", Modifier.morphItem(7, n, active), width = w, enabled = canUndo, art = PenArtData.UNDO, onClick = onUndo)
-        BarItem(null, "Redo", Modifier.morphItem(8, n, active), width = w, enabled = canRedo, art = PenArtData.REDO, onClick = onRedo)
-        BarItem(null, "More: note, storage and modes", Modifier.morphItem(9, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
+        BarItem("Undo", Modifier.morphItem(7, n, active), width = w, enabled = canUndo, art = PenArtData.UNDO, onClick = onUndo)
+        BarItem("Redo", Modifier.morphItem(8, n, active), width = w, enabled = canRedo, art = PenArtData.REDO, onClick = onRedo)
+        BarItem("More: note, storage and modes", Modifier.morphItem(9, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
     }
 }
 

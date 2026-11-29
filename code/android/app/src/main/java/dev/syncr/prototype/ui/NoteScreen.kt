@@ -98,7 +98,6 @@ class NoteActions(
     val onPaper: (NoteCanvasView) -> Unit,
     val onUndo: () -> Unit,
     val onRedo: () -> Unit,
-    val onFit: () -> Unit,
     val onMore: () -> Unit,
     /** The page in view changed (its sheet ID), for the sidebar's current page. */
     val onPage: (String?) -> Unit = {},
@@ -107,7 +106,7 @@ class NoteActions(
 /**
  * The note (design "Canvas, resting"): one continuous canvas, and at rest only your writing and the tool dot.
  * Once the page's masthead scrolls off, a sticky title band keeps the note's name in reach and steps aside while
- * writing ([TitleBand]); a banner only when something needs attention, and the selection bar only while strokes are selected.
+ * writing ([TitleBand]); a banner only when something needs attention, and the selection's actions only while strokes are selected.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -179,7 +178,7 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
         if (!reading && TypingBar.bubbleVisible(editing, barShown)) {
             val bubbleActions = remember(actions, tools, editing) {
                 NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) contentId = null; actions.onTools(next) },
-                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onFit = actions.onFit, onMore = actions.onMore, onPage = actions.onPage)
+                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore, onPage = actions.onPage)
             }
             NoteBubble(state, tools, bubbleActions, temporaryEraser, onType = { view?.startTyping() })
         }
@@ -365,7 +364,7 @@ internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: Bu
         options = {
             if (displayed.lasso) LassoOptions(ink.lassoBox) { box -> InkPreferencesStore.update(context) { it.copy(lassoBox = box) } }
             else if (pickerOpen) InkPicker(ink.pickerStart(activeTool), ink.recentInks, (ink.inkFor(activeTool) as? Ink.Named)?.colour,
-                onChange = {}, onCommit = ::pickCustom,
+                onCommit = ::pickCustom,
                 onNamed = { colour ->
                     InkPreferencesStore.update(context) { it.withInk(activeTool, Ink.Named(colour)) }
                     onTools(tools.copy(brush = tools.brush.copy(colour = colour, customInk = null)))

@@ -42,22 +42,6 @@ object Radius {
 /** Minimum touch target for every control. */
 val TouchTarget = 48.dp
 
-/**
- * A resting card (design `.lib-thumb`, `.sx-card`): the card colour, a hairline edge and the design's soft
- * two-layer `--shadow`. In dark mode the shadow would vanish, so the edge does the work.
- */
-@Composable
-@ReadOnlyComposable
-fun Modifier.cardSurface(shape: Shape = Radius.card, color: Color = Syncr.colors.surface1): Modifier {
-    val c = Syncr.colors
-    return this
-        .then(if (c.dark) Modifier else Modifier
-            .dropShadow(shape, Shadow(radius = 2.dp, color = Color.Black, offset = DpOffset(0.dp, 1.dp), alpha = 0.03f))
-            .dropShadow(shape, Shadow(radius = 30.dp, color = Color.Black, offset = DpOffset(0.dp, 10.dp), alpha = 0.04f)))
-        .background(color, shape)
-        .border(1.dp, c.dots, shape)
-}
-
 /** The two raised levels of the surface ladder. */
 enum class Level { TWO, THREE }
 

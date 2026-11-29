@@ -103,7 +103,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
         if (TypingBar.bubbleVisible(editing, barShown)) {
             val bubbleActions = remember(actions, tools, editing) {
                 NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) contentId = null; actions.onTools(next) },
-                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onFit = actions.onFit, onMore = actions.onMore, onPage = actions.onPage)
+                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore, onPage = actions.onPage)
             }
             NoteBubble(state, tools, bubbleActions, temporaryEraser, onType = { view?.startTyping() })
         }
@@ -125,7 +125,7 @@ private fun CanvasBar(percent: Int, minimap: Boolean, onOut: () -> Unit, onIn: (
     val c = Syncr.colors
     Row(modifier.floatingSurface().padding(horizontal = Space.xs).semantics { contentDescription = "Canvas controls" },
         verticalAlignment = Alignment.CenterVertically) {
-        BarButton(CanvasIcons.Minus, "Zoom out", onOut)
+        BarButton(SyncrIcons.Minus, "Zoom out", onOut)
         Text("$percent%", style = Syncr.type.label, color = c.ink, maxLines = 1,
             modifier = Modifier.width(48.dp).semantics { contentDescription = "Zoom $percent percent" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         BarButton(SyncrIcons.Plus, "Zoom in", onIn)

@@ -165,10 +165,8 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             onShare = { actions.onShare(it.id) }, onSaveCopy = { actions.onSaveCopy(it.id) })
     }
     val calls = remember(actions) {
-        HomeCallbacks(onFilter = actions.onFilter, onNewNotebook = { dialog = LibraryDialog.NewNotebook },
-            onRenameNotebook = { dialog = LibraryDialog.RenameNotebook(it) }, onDeleteNotebook = { dialog = LibraryDialog.DeleteNotebook(it) },
-            onCreateNote = { title -> createNote(title, Offset.Zero) }, onCreateCanvas = { title -> createCanvas(title, Offset.Zero) },
-            onRestore = actions.onRestoreNote, onPurge = { dialog = LibraryDialog.Purge(it) }, onFindFocus = { findFocused = it })
+        HomeCallbacks(onCreateNote = { title -> createNote(title, Offset.Zero) }, onCreateCanvas = { title -> createCanvas(title, Offset.Zero) },
+            onRestore = actions.onRestoreNote, onPurge = { dialog = LibraryDialog.Purge(it) })
     }
     // Back, in order: the New menu, then the typed text, then the line itself.
     BackHandler(enabled = bubbleOpen || sidebarOpen || home.query.value.isNotEmpty() || findFocused) {

@@ -56,8 +56,6 @@ object SyncrIcons {
     val Plus = icon("Plus", "M12 5v14", "M5 12h14")
     /** A paged note: a sheet with its ruled lines. Straight lines, centred. */
     val NotePage = icon("NotePage", "M6.5 4h11v16h-11z", "M9.5 9h5", "M9.5 12h5", "M9.5 15h3")
-    /** A canvas: a plane with no edges, a cross of two straight lines through a frame. */
-    val CanvasPlane = icon("CanvasPlane", "M4 4h16v16H4z", "M4 12h16", "M12 4v16")
     val Minus = icon("Minus", "M5 12h14")
     val Close = icon("Close", "M6.5 6.5l11 11", "M17.5 6.5l-11 11")
     val Check = icon("Check", "M5 12.5l4.5 4.5L19 7.5")
@@ -85,8 +83,6 @@ object SyncrIcons {
     val HideKeyboard = icon("HideKeyboard", "M5 4.5h14A1.5 1.5 0 0 1 20.5 6v7a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 13V6A1.5 1.5 0 0 1 5 4.5z", "M9 18.5l3 2.5 3-2.5",
         filled = listOf(dot(7f, 8f, .9f), dot(10.5f, 8f, .9f), dot(14f, 8f, .9f), dot(17.5f, 8f, .9f), dot(7f, 11.2f, .9f), dot(17.5f, 11.2f, .9f)),
         extra = listOf(addPathNodes("M10 11.2h4")))
-    /** Type: a serif capital T, the tool that starts typing. */
-    val Type = icon("Type", "M6 7V5.5h12V7", "M12 5.5v13", "M9.5 18.5h5")
     /** Export: an arrow leaving a tray. */
     val Export = icon("Export", "M12 4v10.5", "M8 8l4-4 4 4", "M5 13.5V18.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-5")
 }

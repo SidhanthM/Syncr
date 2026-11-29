@@ -163,7 +163,7 @@ private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit, onPreview
     val ink by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
     var picker by remember { mutableStateOf(false) }
     if (picker) {
-        InkPicker(ink.pickerStart(InkTool.FOUNTAIN), ink.recentInks, null, onChange = {},
+        InkPicker(ink.pickerStart(InkTool.FOUNTAIN), ink.recentInks, null,
             onCommit = { oklch -> InkPreferencesStore.update(context) { it.withInk(InkTool.FOUNTAIN, Ink.Custom(oklch)) }; onChange(StyleChange.Ink(Ink.Custom(oklch))) },
             onNamed = { onChange(StyleChange.Ink(Ink.Named(it))) }, onClose = { picker = false })
         return

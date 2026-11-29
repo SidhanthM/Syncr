@@ -38,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -81,45 +80,41 @@ fun NewNoteScreen(notebook: String, initialName: String, initial: NewNoteChoice,
     var choice by remember { mutableStateOf(initial) }
     var name by remember { mutableStateOf(TextFieldValue(initialName, TextRange(0, initialName.length))) }
     val focus = remember { FocusRequester() }
-    var selectedOnFocus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val problem = choice.problem()
     val create = { if (problem == null) onCreate(name.text.trim().ifEmpty { initialName }, choice) }
     // A full-screen layer of the app window (not a Dialog window), so the status bar, cutout and keyboard insets apply.
     androidx.activity.compose.BackHandler(onBack = onClose)
-    run {
-        Column(Modifier.fillMaxSize().background(c.desk).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(SyncrIcons.Close, "Close", onClose)
-                Text("New note in $notebook", style = Syncr.type.label, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = Space.s))
-                PrimaryAction("Create", enabled = problem == null, modifier = Modifier.padding(end = Space.s), onClick = create)
-            }
-            BasicName(name, { name = it }, focus, onDone = create, selectOnFocus = !selectedOnFocus, onFocused = { selectedOnFocus = true },
-                modifier = Modifier.padding(horizontal = Space.page))
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val wide = maxWidth >= 720.dp
-                if (wide) Row(Modifier.fillMaxSize().padding(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
-                    Box(Modifier.weight(0.38f).fillMaxHeight().padding(vertical = Space.l), contentAlignment = Alignment.Center) {
-                        PagePreview(choice, Modifier.fillMaxWidth().height(this@BoxWithConstraints.maxHeight * 0.7f))
-                    }
-                    Column(Modifier.weight(0.62f).verticalScroll(rememberScrollState()).padding(vertical = Space.l)) { Controls(choice, problem) { choice = it } }
-                } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.page, vertical = Space.l)) {
-                    PagePreview(choice, Modifier.fillMaxWidth().height(180.dp))
-                    Column(Modifier.padding(top = Space.l)) { Controls(choice, problem) { choice = it } }
+    Column(Modifier.fillMaxSize().background(c.desk).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(SyncrIcons.Close, "Close", onClose)
+            Text("New note in $notebook", style = Syncr.type.label, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(horizontal = Space.s))
+            PrimaryAction("Create", enabled = problem == null, modifier = Modifier.padding(end = Space.s), onClick = create)
+        }
+        BasicName(name, { name = it }, focus, onDone = create, modifier = Modifier.padding(horizontal = Space.page))
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 720.dp
+            if (wide) Row(Modifier.fillMaxSize().padding(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
+                Box(Modifier.weight(0.38f).fillMaxHeight().padding(vertical = Space.l), contentAlignment = Alignment.Center) {
+                    PagePreview(choice, Modifier.fillMaxWidth().height(this@BoxWithConstraints.maxHeight * 0.7f))
                 }
+                Column(Modifier.weight(0.62f).verticalScroll(rememberScrollState()).padding(vertical = Space.l)) { Controls(choice, problem) { choice = it } }
+            } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.page, vertical = Space.l)) {
+                PagePreview(choice, Modifier.fillMaxWidth().height(180.dp))
+                Column(Modifier.padding(top = Space.l)) { Controls(choice, problem) { choice = it } }
             }
         }
     }
 }
 
-/** The name: large, one line, text selected the first time it takes focus, Done creates. */
+/** The name: large, one line, its text selected to begin with, Done creates. */
 @Composable
 private fun BasicName(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, focus: FocusRequester, onDone: () -> Unit,
-    selectOnFocus: Boolean, onFocused: () -> Unit, modifier: Modifier) {
+    modifier: Modifier) {
     var held by remember { mutableStateOf(value) }
     if (held.text != value.text) held = value
-    SyncrTextField(held, { held = it; onChange(it) }, modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { if (it.isFocused) onFocused() },
+    SyncrTextField(held, { held = it; onChange(it) }, modifier.fillMaxWidth().focusRequester(focus),
         label = "Name", singleLine = true, textStyle = Syncr.type.title,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }))
@@ -179,7 +174,7 @@ private fun SizeDropdown(choice: NewNoteChoice, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val mm = choice.millimetres()
     Box {
-        Row(Modifier.fillMaxWidth().heightIn48().clip(Radius.m).background(c.surface1, Radius.m).border(BorderStroke(1.dp, c.dots), Radius.m)
+        Row(Modifier.fillMaxWidth().height(TouchTarget).clip(Radius.m).background(c.surface1, Radius.m).border(BorderStroke(1.dp, c.dots), Radius.m)
             .clickable(role = Role.DropdownList) { open = true }.padding(horizontal = Space.m)
             .semantics { contentDescription = "Page size ${choice.size}" },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -194,8 +189,6 @@ private fun SizeDropdown(choice: NewNoteChoice, onPick: (String) -> Unit) {
         }
     }
 }
-
-private fun Modifier.heightIn48() = this.then(Modifier.height(TouchTarget))
 
 private fun fmt(mm: Float) = if (mm == mm.toInt().toFloat()) mm.toInt().toString() else "%.1f".format(mm)
 

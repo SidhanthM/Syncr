@@ -79,7 +79,7 @@ private fun EmptyArchivedPreview() = SyncrTheme(dark = isPreviewDark()) {
 @Composable
 private fun DocTilePreview() = PreviewSurface {
     Box(Modifier.width(160.dp)) {
-        DocTile(sampleNotes[2], null, showNotebook = true, now = NOW, enabled = true, index = 0,
+        DocTile(sampleNotes[2], null, now = NOW, enabled = true, index = 0,
             actions = TileActions({ _, _ -> }, {}, {}, {}, {}), centres = remember { TileCentres() })
     }
 }
@@ -119,10 +119,6 @@ private fun ToolBarPreview() = SyncrTheme(dark = isPreviewDark()) {
             options = { ToolOptions(Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK), {}, {}) })
     }
 }
-
-@ThemePreviews
-@Composable
-private fun SelectionBarPreview() = PreviewSurface { SelectionBar(3, {}, {}, {}) }
 
 @ThemePreviews
 @Composable

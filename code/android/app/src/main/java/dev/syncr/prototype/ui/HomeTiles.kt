@@ -57,7 +57,6 @@ import dev.syncr.prototype.stipple.Strands
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
-import dev.syncr.prototype.ui.theme.cardSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -147,7 +146,7 @@ private fun Modifier.sheetShadow(shape: androidx.compose.ui.graphics.Shape): Mod
 /** One document in a shelf of the grid. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Boolean, now: Long, enabled: Boolean, index: Int,
+internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enabled: Boolean, index: Int,
     actions: TileActions, centres: TileCentres, modifier: Modifier = Modifier) {
     val c = Syncr.colors
     val entrance = tileEntrance(index)

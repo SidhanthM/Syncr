@@ -2,14 +2,10 @@ package dev.syncr.prototype.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,27 +22,7 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
 
-/** Recently deleted: restore, or delete forever after confirming. Notes are removed after 30 days. */
-@Composable
-fun RecentlyDeletedList(deleted: List<DeletedNoteSummary>, now: Long, enabled: Boolean, ready: Boolean,
-    contentPadding: PaddingValues, onRestore: (String) -> Unit, onPurge: (DeletedNoteSummary) -> Unit) {
-    val c = Syncr.colors
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item(key = "about") {
-            Text("Deleted notes stay here for 30 days, then they're removed from this phone.",
-                style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(bottom = Space.s))
-        }
-        if (ready && deleted.isEmpty()) item(key = "empty") {
-            EmptyState(SyncrIcons.Trash, "Recently deleted is empty", "Notes you delete wait here before they're gone for good.",
-                art = EmptyArtData.search)
-        }
-        items(deleted, key = { it.id }) { note ->
-            DeletedRow(note, now, enabled, onRestore = { onRestore(note.id) }, onPurge = { onPurge(note) })
-            Hairline()
-        }
-    }
-}
-
+/** One note in Recently deleted: restore it, or delete it forever. */
 @Composable
 internal fun DeletedRow(note: DeletedNoteSummary, now: Long, enabled: Boolean, onRestore: () -> Unit, onPurge: () -> Unit) {
     val c = Syncr.colors

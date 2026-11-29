@@ -87,9 +87,6 @@ object PickerMath {
     const val RING_L = 0.72f
     const val RING_C = 0.1f
 
-    fun maxChroma(l: Float, h: Float): Float = OklchInk.maxChroma(l, h)
-    fun inGamut(l: Float, c: Float, h: Float): Boolean = OklchInk.inGamut(Oklch(l, c, h))
-
     /** The picked point snapped to the gamut: chroma is reduced at the same lightness and hue, nothing else moves. */
     fun snap(l: Float, c: Float, h: Float): Oklch =
         OklchInk.snapToGamut(Oklch(l.coerceIn(0f, 1f), c.coerceIn(0f, MAX_CHROMA), ((h % 360f) + 360f) % 360f))
@@ -156,17 +153,16 @@ private suspend fun fieldImage(h: Float, size: Int, dp: Float, paper: Int, dotCo
  * dither; a touch there snaps to the gamut boundary by reducing chroma. Five named inks stay as one-tap presets, with the
  * recent custom inks after them. Nothing loops; it dissolves in and out with the house stipple, in one 240 ms pass.
  *
- * [current] is the ink being edited, [onChange] reports every move (a preview), [onCommit] a finished choice
- * (lifting the finger, a recent ink), [onNamed] a preset, [onClose] after the closing dissolve has run.
+ * [current] is the ink being edited, [onCommit] hears a finished choice (lifting the finger, a recent ink), [onNamed] a preset,
+ * and [onClose] runs after the closing dissolve.
  */
 @Composable
-fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onChange: (Oklch) -> Unit, onCommit: (Oklch) -> Unit,
-    onNamed: (InkColour) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, closeRequest: Int = 0) {
+fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onCommit: (Oklch) -> Unit,
+    onNamed: (InkColour) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val c = Syncr.colors
     val reduced = Syncr.reducedMotion
     val presence = remember { Animatable(if (reduced) 1f else 0f) }
     val scope = rememberCoroutineScope()
-    val change by rememberUpdatedState(onChange)
     val commit by rememberUpdatedState(onCommit)
     val closed by rememberUpdatedState(onClose)
     LaunchedEffect(reduced) { if (reduced) presence.snapTo(1f) else presence.animateTo(1f, Motion.pickerIn()) }
@@ -176,7 +172,6 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onChange:
         closing = true
         scope.launch { if (!reduced) presence.animateTo(0f, Motion.pickerOut()); closed() }
     }
-    LaunchedEffect(closeRequest) { if (closeRequest > 0) close() }
     // Gesture handlers retain this state holder, not a replaced holder from a previous committed colour.
     var ink by remember { mutableStateOf(current) }
     var gestureStart by remember { mutableStateOf(current) }
@@ -184,9 +179,15 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onChange:
     LaunchedEffect(current) { ink = current }
     fun beginDrag() { gestureStart = ink; dragging = true }
     fun finishDrag() { dragging = false; commit(ink) }
-    fun cancelDrag() { dragging = false; ink = gestureStart; change(ink) }
+    fun cancelDrag() { dragging = false; ink = gestureStart }
     fun adjust(l: Float = ink.l, chroma: Float = ink.c, hue: Float = ink.h): Boolean {
         ink = PickerMath.snap(l, chroma, hue); commit(ink); return true
+    }
+    // A touch on the hue ring or the field, in a control [size] pixels big.
+    fun pickHue(p: Offset, size: IntSize) { ink = PickerMath.snap(ink.l, ink.c, PickerMath.hueAt(p.x - size.width / 2f, p.y - size.height / 2f)) }
+    fun pickField(p: Offset, size: IntSize) {
+        val (l, chroma) = PickerMath.fieldPoint(p.x / size.width, p.y / size.height)
+        ink = PickerMath.snap(l, chroma, ink.h)
     }
     // The field is built off the main thread; the old one stays on screen until the new hue's is ready.
     var field by remember { mutableStateOf<Pair<Int, ImageBitmap>?>(null) }
@@ -206,17 +207,9 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onChange:
                 progressBarRangeInfo = ProgressBarRangeInfo(ink.h, 0f..360f)
                 setProgress { adjust(hue = it) }
             }.pointerInput(Unit) {
-                fun at(p: Offset) {
-                    val h = PickerMath.hueAt(p.x - size.width / 2f, p.y - size.height / 2f)
-                    val (l, cc, hh) = PickerMath.snap(ink.l, ink.c, h)
-                    ink = Oklch(l, cc, hh); change(ink)
-                }
-                detectDragGestures(onDragStart = { beginDrag(); at(it) }, onDragEnd = { finishDrag() },
-                    onDragCancel = { cancelDrag() }) { event, _ -> event.consume(); at(event.position) }
-            }.pointerInput(Unit) { detectTapGestures { p ->
-                val h = PickerMath.hueAt(p.x - size.width / 2f, p.y - size.height / 2f)
-                val (l, cc, hh) = PickerMath.snap(ink.l, ink.c, h); ink = Oklch(l, cc, hh); commit(ink)
-            } }) {
+                detectDragGestures(onDragStart = { beginDrag(); pickHue(it, size) }, onDragEnd = { finishDrag() },
+                    onDragCancel = { cancelDrag() }) { event, _ -> event.consume(); pickHue(event.position, size) }
+            }.pointerInput(Unit) { detectTapGestures { p -> pickHue(p, size); commit(ink) } }) {
                 val stroke = ringWidth.toPx()
                 val rad = size.minDimension / 2 - stroke / 2
                 val steps = 90
@@ -246,17 +239,9 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onChange:
                     CustomAccessibilityAction("Decrease chroma") { adjust(chroma = ink.c - .02f) },
                 )
             }.pointerInput(Unit) {
-                fun at(p: Offset) {
-                    val (l, cc) = PickerMath.fieldPoint(p.x / size.width, p.y / size.height)
-                    val (sl, sc, sh) = PickerMath.snap(l, cc, ink.h)
-                    ink = Oklch(sl, sc, sh); change(ink)
-                }
-                detectDragGestures(onDragStart = { beginDrag(); at(it) }, onDragEnd = { finishDrag() },
-                    onDragCancel = { cancelDrag() }) { event, _ -> event.consume(); at(event.position) }
-            }.pointerInput(Unit) { detectTapGestures { p ->
-                val (l, cc) = PickerMath.fieldPoint(p.x / size.width, p.y / size.height)
-                val (sl, sc, sh) = PickerMath.snap(l, cc, ink.h); ink = Oklch(sl, sc, sh); commit(ink)
-            } }) {
+                detectDragGestures(onDragStart = { beginDrag(); pickField(it, size) }, onDragEnd = { finishDrag() },
+                    onDragCancel = { cancelDrag() }) { event, _ -> event.consume(); pickField(event.position, size) }
+            }.pointerInput(Unit) { detectTapGestures { p -> pickField(p, size); commit(ink) } }) {
                 field?.let { drawImage(it.second, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low) }
                 drawRect(c.lineStrong.copy(alpha = c.lineStrong.alpha * .7f), style = Stroke(.75.dp.toPx()))
                 val at = Offset(ink.c / PickerMath.MAX_CHROMA * size.width, (1f - ink.l) * size.height)

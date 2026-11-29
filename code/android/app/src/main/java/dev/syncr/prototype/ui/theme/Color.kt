@@ -14,8 +14,7 @@ val DustyRose = Color(0xffd39999)
 object PaperPalette {
     fun desk(dark: Boolean): Int = NotePalette.desk(dark)
     fun paper(dark: Boolean): Int = NotePalette.paper(dark)
-    /** Soft page shadow and hairline edge; dotted lines are reserved for lasso and selection. */
-    fun shadow(dark: Boolean): Int = if (dark) 0x66000000 else 0x1f000000
+    /** Hairline page edge; dotted lines are reserved for lasso and selection. */
     fun hairline(dark: Boolean): Int = if (dark) 0xff2c2c2f.toInt() else 0xffe6e4e0.toInt()
     fun quiet(dark: Boolean): Int = if (dark) 0xff8f8e88.toInt() else 0xff9b9b9b.toInt() // --faint
 }

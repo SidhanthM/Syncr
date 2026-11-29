@@ -131,18 +131,18 @@ internal fun FindLine(query: String, onQuery: (String) -> Unit, onGo: () -> Unit
  * sort word, which opens a small menu. The folder's name shows small above the row when it is not All.
  */
 @Composable
-internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: Boolean, entrance: () -> Float,
+internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: Boolean,
     onKind: (HomeKind) -> Unit, onSort: (HomeSort) -> Unit) {
     val c = Syncr.colors
     Column(Modifier.fillMaxWidth()) {
         if (folder != null) Text("In $folder", style = Syncr.type.meta, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = Space.xs))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HomeKind.entries.forEach { k -> FilterWord(k.label, kind == k, entrance = entrance) { onKind(k) } }
+            HomeKind.entries.forEach { k -> FilterWord(k.label, kind == k) { onKind(k) } }
             Box(Modifier.weight(1f))
             var menu by remember { mutableStateOf(false) }
             Box {
-                FilterWord(sort.label, false, quiet = true, description = "Sort: ${sort.label}. Opens a menu", enabled = enabled, entrance = entrance) { menu = true }
+                FilterWord(sort.label, false, quiet = true, description = "Sort: ${sort.label}. Opens a menu", enabled = enabled) { menu = true }
                 SyncrMenu(menu, { menu = false }) {
                     HomeSort.entries.forEach { s ->
                         Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).clickable(role = Role.Button) { menu = false; onSort(s) }
@@ -206,13 +206,12 @@ internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FilterWord(text: String, selected: Boolean, quiet: Boolean = false, description: String? = null, enabled: Boolean = true,
-    entrance: () -> Float, onLongClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    onClick: () -> Unit) {
     val c = Syncr.colors
     val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.82f) }
     val press = remember { MutableInteractionSource() }
     Box(Modifier.heightIn(min = TouchTarget).widthIn(min = TouchTarget).pressGrain(Radius.s, enabled = enabled)
-        .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onLongClickLabel = onLongClickLabel,
-            onLongClick = onLongClick, onClick = onClick)
+        .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onClick = onClick)
         .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected },
         contentAlignment = Alignment.Center) {
         Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = Space.s), horizontalAlignment = Alignment.CenterHorizontally) {
