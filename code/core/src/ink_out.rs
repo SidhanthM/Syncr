@@ -19,10 +19,10 @@ use crate::{
     preview::{
         BODY_BEGIN, BODY_CANCEL, BODY_END, BODY_HOVER, BODY_SAMPLES, HEADER, KIND_PREVIEW,
         MAX_FRAME_BYTES, MAX_QUEUED_DURABLE_BYTES, MAX_QUEUED_PREVIEW_BYTES,
-        PREVIEW_PROTOCOL_VERSION, SAMPLES_FIXED, brush_bytes, id_bytes, lock, space_byte,
+        PREVIEW_PROTOCOL_VERSION, SAMPLES_FIXED, brush_bytes, id_bytes, space_byte,
     },
     ink_compact::Compact,
-    samples,
+    lock, samples,
 };
 use std::{
     collections::{HashMap, VecDeque},

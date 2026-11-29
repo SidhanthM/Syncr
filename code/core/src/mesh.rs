@@ -186,7 +186,7 @@ const HIGHLIGHTER_SCALE: f32 = 5.0;
 /// How far past a stroke's own half-width the eraser reaches, in canvas units.
 const ERASER_RADIUS: f32 = 12.0;
 
-fn brush_width(brush: &Brush) -> f32 {
+pub(crate) fn brush_width(brush: &Brush) -> f32 {
     let base = match brush.size {
         BrushSize::Small => WIDTH_SMALL,
         BrushSize::Medium => WIDTH_MEDIUM,

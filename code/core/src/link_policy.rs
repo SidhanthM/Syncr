@@ -6,9 +6,10 @@
 //!
 //! Alive means any byte. "Active" (the short limit and the one-second ping) is one definition for both roles: a pad or the pointer
 //! open, the pen active, a note transfer in either direction, or file bytes received in the last [`LinkTimings::file_active_ms`].
+use crate::lock;
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex},
 };
 
 /// Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
@@ -155,10 +156,6 @@ pub struct LinkWatch {
     role: LinkRole,
     t: LinkTimings,
     state: Mutex<WatchState>,
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[uniffi::export]

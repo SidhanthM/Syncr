@@ -6,11 +6,11 @@
 //! operation count per author (u32 pairs, so the receiver can tell whether it ended up with
 //! at least as many operations from each author), operation count (u32), then per operation: ID, author, canonical bytes, payload JSON (each length-prefixed),
 //! extras count (u32) and per extra a kind byte (0 samples, 1 image), key and bytes.
-use super::sync::{Extra, LogRow, apply_row, table_fetch, fill_bytes};
+use super::sync::{Extra, LogRow, apply_row, fill_bytes, log_rows, read_note, table_fetch};
 use super::{Note, SyncrLibrary, lock};
 use crate::{
     error::{invalid, io, storage},
-    files, store, validation, *,
+    store, *,
 };
 use rusqlite::Connection;
 use std::{collections::HashMap, path::Path};
@@ -83,20 +83,7 @@ pub(super) fn heads(note: &Note) -> CoreResult<Vec<AuthorHead>> {
 }
 
 pub(super) fn note_heads(library: &SyncrLibrary, note_id: Id) -> CoreResult<Vec<AuthorHead>> {
-    validation::id(&note_id)?;
-    let mut cat = lock(&library.catalog)?;
-    if let Some(open) = cat.open_handle(&note_id)? {
-        drop(cat);
-        return heads(&open);
-    }
-    let published = library
-        .find_published(&mut cat, &note_id)?
-        .ok_or_else(crate::error::missing)?;
-    let db = store::open(&published.path, false)?;
-    let result = heads_of(&db);
-    drop(db);
-    files::remove_idle_sidecars(&published.path);
-    result
+    read_note(library, note_id, heads, heads_of)
 }
 
 fn author_counts(db: &Connection) -> CoreResult<Vec<(String, u32)>> {
@@ -137,22 +124,7 @@ pub(super) fn export_delta(
             .iter()
             .map(|h| (h.author_id.as_str(), h.newest_id.as_str()))
             .collect();
-        let mut statement = db
-            .prepare("SELECT id, author_id, canonical, payload FROM operations ORDER BY local_sequence")
-            .map_err(storage)?;
-        let rows = statement
-            .query_map([], |r| {
-                Ok(LogRow {
-                    id: r.get(0)?,
-                    author: r.get(1)?,
-                    canonical: r.get(2)?,
-                    payload: r.get(3)?,
-                })
-            })
-            .map_err(storage)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(storage)?;
-        let rows = rows
+        let rows = log_rows(db)?
             .into_iter()
             .filter(|row| match known.get(row.author.as_str()) {
                 Some(newest) => is_newer(&row.id, newest),
@@ -268,11 +240,7 @@ pub(super) fn merge_delta(note: &Note, delta_path: String) -> CoreResult<DeltaMe
     if delta_note != note_id {
         return Err(invalid("Delta is for a different note"));
     }
-    let mut report = MergeReport {
-        applied: 0,
-        duplicates: 0,
-        rejected: vec![],
-    };
+    let mut report = MergeReport::default();
     for DeltaRow { row, extras } in rows {
         if row.id == creation {
             continue;

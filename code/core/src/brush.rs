@@ -63,6 +63,24 @@ pub(crate) fn validate(b: &Brush) -> CoreResult<()> {
     Ok(())
 }
 
+/// The size and named-colour bytes, shared with canonical text styles.
+pub(crate) fn size_tag(size: &BrushSize) -> u8 {
+    match size {
+        BrushSize::Small => 0,
+        BrushSize::Medium => 1,
+        BrushSize::Large => 2,
+    }
+}
+pub(crate) fn colour_tag(colour: &InkColour) -> u8 {
+    match colour {
+        InkColour::Ink => 0,
+        InkColour::Red => 1,
+        InkColour::Green => 2,
+        InkColour::Blue => 3,
+        InkColour::Orange => 4,
+    }
+}
+
 pub(crate) fn encode(b: &Brush, out: &mut Vec<u8>) {
     let family = match (&b.family, b.pen_look()) {
         (BrushFamily::Highlighter, _) => 1,
@@ -71,11 +89,7 @@ pub(crate) fn encode(b: &Brush, out: &mut Vec<u8>) {
         (BrushFamily::Pen, PenLook::Fineliner) => 3,
     };
     out.push(family | if b.feel.is_some() { FEEL_FLAG } else { 0 });
-    out.push(match b.size {
-        BrushSize::Small => 0,
-        BrushSize::Medium => 1,
-        BrushSize::Large => 2,
-    });
+    out.push(size_tag(&b.size));
     match &b.custom_ink {
         Some(ink) => {
             out.push(CUSTOM_INK);
@@ -83,13 +97,7 @@ pub(crate) fn encode(b: &Brush, out: &mut Vec<u8>) {
                 out.extend_from_slice(&v.to_le_bytes());
             }
         }
-        None => out.push(match b.colour {
-            InkColour::Ink => 0,
-            InkColour::Red => 1,
-            InkColour::Green => 2,
-            InkColour::Blue => 3,
-            InkColour::Orange => 4,
-        }),
+        None => out.push(colour_tag(&b.colour)),
     }
     if let Some(feel) = &b.feel {
         out.extend_from_slice(&[feel.pressure, feel.smoothing, u8::from(feel.taper)]);

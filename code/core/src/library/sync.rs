@@ -126,17 +126,28 @@ pub(super) fn digest(note: &Note) -> CoreResult<SyncDigest> {
 }
 
 pub(super) fn note_sync_digest(library: &SyncrLibrary, note_id: Id) -> CoreResult<SyncDigest> {
+    read_note(library, note_id, digest, compute_digest)
+}
+
+/// Reads a note that may be closed: `open` on its live handle, else `closed` on its file
+/// opened read-only, after which the sidecars that open leaves are removed.
+pub(super) fn read_note<T>(
+    library: &SyncrLibrary,
+    note_id: Id,
+    open: fn(&Note) -> CoreResult<T>,
+    closed: fn(&Connection) -> CoreResult<T>,
+) -> CoreResult<T> {
     validation::id(&note_id)?;
     let mut cat = lock(&library.catalog)?;
-    if let Some(open) = cat.open_handle(&note_id)? {
+    if let Some(note) = cat.open_handle(&note_id)? {
         drop(cat);
-        return digest(&open);
+        return open(&note);
     }
     let published = library
         .find_published(&mut cat, &note_id)?
         .ok_or_else(crate::error::missing)?;
     let db = store::open(&published.path, false)?;
-    let result = compute_digest(&db);
+    let result = closed(&db);
     drop(db);
     files::remove_idle_sidecars(&published.path);
     result
@@ -179,8 +190,9 @@ pub(super) struct LogRow {
     pub(super) payload: String,
 }
 
-fn log_rows(copy: &Connection) -> CoreResult<Vec<LogRow>> {
-    let mut statement = copy
+/// The whole log, in commit order.
+pub(super) fn log_rows(db: &Connection) -> CoreResult<Vec<LogRow>> {
+    let mut statement = db
         .prepare("SELECT id, author_id, canonical, payload FROM operations ORDER BY local_sequence")
         .map_err(storage)?;
     statement
@@ -336,11 +348,7 @@ fn merge_from(note: &Note, copy: &Connection) -> CoreResult<MergeReport> {
     if copy_creation != own_creation {
         return Err(invalid("Copy has a different creation operation"));
     }
-    let mut report = MergeReport {
-        applied: 0,
-        duplicates: 0,
-        rejected: vec![],
-    };
+    let mut report = MergeReport::default();
     let mut fetch = table_fetch(copy);
     for row in log_rows(copy)? {
         if row.id == creation {

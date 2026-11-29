@@ -21,8 +21,8 @@ use crate::{
     Affine, Brush, CoordinateSpace, Id, PreviewDropReason, SampleChannels, StrokeMesh, StrokeStyle,
     commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
     mesh::{CurveMemo, default_stroke_style, tessellate_channels_with},
-    preview::{KIND_PREVIEW, MAX_FRAME_BYTES, PreviewEvent, RecvState, decode_frame, lock},
-    samples, validation,
+    preview::{KIND_PREVIEW, MAX_FRAME_BYTES, PreviewEvent, RecvState, decode_frame},
+    lock, samples, validation,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},

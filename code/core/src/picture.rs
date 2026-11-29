@@ -185,8 +185,8 @@ fn parse(input: &str) -> Result<Node> {
                         children: vec![],
                         text,
                     });
-                } else if !text.trim().is_empty() { /* Non-text character data is discarded. */
                 }
+                // Other character data is discarded.
             } else if !text.trim().is_empty() {
                 return malformed();
             }
@@ -613,14 +613,19 @@ pub(crate) fn document(svg: &str) -> Result<Node> {
     }
     Ok(root)
 }
+/// The display list of a filtered document that draws at least two items.
+fn admitted(root: &Node) -> Result<PictureDisplayList> {
+    let list = crate::picture_display::build(root)?;
+    if list.always.len() + list.steps.iter().map(|s| s.items.len()).sum::<usize>() < 2 {
+        return Err(PictureError::Empty);
+    }
+    Ok(list)
+}
 /// Canonical sanitization, with bounded reference expansion checked before admission.
 #[uniffi::export]
 pub fn filter_picture(svg: String) -> Result<String> {
     let root = document(&svg)?;
-    let display = crate::picture_display::build(&root)?;
-    if display.always.len() + display.steps.iter().map(|s| s.items.len()).sum::<usize>() < 2 {
-        return Err(PictureError::Empty);
-    }
+    admitted(&root)?;
     let mut out = String::new();
     serialize(&root, &mut out);
     if out.chars().count() > 24000 {
@@ -631,10 +636,5 @@ pub fn filter_picture(svg: String) -> Result<String> {
 /// Accepts untrusted SVG too: the same filtering/admission rules always apply.
 #[uniffi::export]
 pub fn picture_display_list(svg: String) -> Result<PictureDisplayList> {
-    let root = document(&svg)?;
-    let out = crate::picture_display::build(&root)?;
-    if out.always.len() + out.steps.iter().map(|s| s.items.len()).sum::<usize>() < 2 {
-        return Err(PictureError::Empty);
-    }
-    Ok(out)
+    admitted(&document(&svg)?)
 }

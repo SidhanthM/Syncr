@@ -32,7 +32,7 @@
 use crate::{
     Brush, CoordinateSpace, CoreError, CoreResult, Id,
     error::{invalid, limit, unsupported},
-    preview::{Reader, brush_bytes, bytes_id, id_bytes, read_brush, read_space, space_byte},
+    preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
     samples,
 };
 use std::sync::{Arc, Mutex};
@@ -45,7 +45,6 @@ const PAYLOAD_META: usize = 40;
 pub(crate) const CHUNK_DATA: usize = 64 * 1024 - HEADER;
 pub(crate) const MAX_PAYLOAD: usize =
     samples::MAX_SAMPLE_BYTES + PAYLOAD_META + crate::brush::MAX_BRUSH_BYTES - 3;
-pub(crate) const MAX_REASSEMBLY_BYTES: usize = 20 * 1024 * 1024;
 pub const REASSEMBLY_IDLE_MS: u64 = 30_000;
 
 /// One complete stroke. `samples` is a SYNS blob exactly as `encode_samples` makes it.
@@ -212,7 +211,7 @@ fn parse_payload(stroke_id: Id, payload: &[u8]) -> CoreResult<StrokeCommit> {
     let mut r = Reader::new(payload);
     let note_id = bytes_id(r.take(16)?);
     let sheet_id = bytes_id(r.take(16)?);
-    let brush = read_brush(&mut r)?;
+    let brush = crate::brush::decode(&mut r)?;
     let space = read_space(&mut r)?;
     let len = r.u32()? as usize;
     if len != r.remaining() {
@@ -261,9 +260,6 @@ impl Reassembly {
             }
             Some(_) => {}
             None => {
-                if chunk.payload_len > MAX_REASSEMBLY_BYTES {
-                    return Err(limit_retryable("Reassembly exceeds 20 MiB"));
-                }
                 self.current = Some(Transfer {
                     stroke_id: chunk.stroke_id.clone(),
                     crc: chunk.crc,
@@ -308,7 +304,7 @@ pub(crate) fn chunk_stroke_id(frame: &[u8]) -> Option<Id> {
 }
 
 /// Reassembles chunk frames into whole strokes. Yields a stroke only when every chunk has
-/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 20 MiB. The apps take chunks through
+/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 16 MiB of samples. The apps take chunks through
 /// `InkIn`, which holds the same state; this wrapper stays for the reassembler's own tests.
 pub struct StrokeReassembler {
     current: Mutex<Reassembly>,

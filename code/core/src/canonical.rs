@@ -69,18 +69,14 @@ impl Encoder {
         Ok(())
     }
     fn text_style(&mut self, style: &TextStyle) {
-        self.tag(match style.size {
-            BrushSize::Small => 0,
-            BrushSize::Medium => 1,
-            BrushSize::Large => 2,
-        });
-        self.tag(match style.colour {
-            InkColour::Ink => 0,
-            InkColour::Red => 1,
-            InkColour::Green => 2,
-            InkColour::Blue => 3,
-            InkColour::Orange => 4,
-        });
+        self.tag(crate::brush::size_tag(&style.size));
+        self.tag(crate::brush::colour_tag(&style.colour));
+    }
+    /// Exact IEEE bits: -0.0 and 0.0 are different operations.
+    fn affine(&mut self, t: &Affine) {
+        for v in [t.a, t.b, t.c, t.d, t.tx, t.ty] {
+            self.raw(&v.to_bits().to_le_bytes());
+        }
     }
     fn optional(&mut self, value: Option<&str>) -> CoreResult<()> {
         match value {
@@ -170,15 +166,12 @@ impl Encoder {
             MarkMutation::TransformStroke {
                 mark_id,
                 base,
-                transform: t,
+                transform,
             } => {
                 self.tag(3);
                 self.string(mark_id)?;
                 self.base(base)?;
-                // Exact IEEE bits: -0.0 and 0.0 are different operations.
-                for v in [t.a, t.b, t.c, t.d, t.tx, t.ty] {
-                    self.raw(&v.to_bits().to_le_bytes());
-                }
+                self.affine(transform);
             }
             MarkMutation::RestyleStroke {
                 mark_id,
@@ -250,14 +243,12 @@ impl Encoder {
             MarkMutation::TransformText {
                 mark_id,
                 base,
-                transform: t,
+                transform,
             } => {
                 self.tag(10);
                 self.string(mark_id)?;
                 self.base(base)?;
-                for v in [t.a, t.b, t.c, t.d, t.tx, t.ty] {
-                    self.raw(&v.to_bits().to_le_bytes());
-                }
+                self.affine(transform);
             }
             MarkMutation::RestyleText {
                 mark_id,

@@ -116,6 +116,12 @@ pub use wire::{
 
 uniffi::setup_scaffolding!("syncr_core");
 
+/// Locks state that is plain data: a poisoned lock only means another thread panicked
+/// mid-update. `library` has its own, which first repairs what the lock guards.
+pub(crate) fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[uniffi::export]
 pub fn new_id() -> Id {
     ulid::Ulid::generate().to_string()

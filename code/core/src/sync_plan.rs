@@ -14,6 +14,7 @@
 use crate::{
     LinkMessage, LinkRole, LinkTimings, NoteEntry,
     link_policy::link_timings,
+    lock,
     wire::{
         FileOffer, MAX_FILE_BYTES, MAX_FILE_CHUNK_DATA, MAX_NOTE_TITLE, MAX_TRASH_SENT, NOTES_BATCH_BYTES, NOTES_PER_MESSAGE,
         valid_hex, valid_id,
@@ -21,7 +22,7 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex},
 };
 
 /// At most this many notes wait to be sent to the peer.
@@ -215,10 +216,6 @@ pub struct SyncPlan {
     t: LinkTimings,
     memory: Arc<SyncMemory>,
     state: Mutex<PlanState>,
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn send(message: LinkMessage) -> SyncAction {

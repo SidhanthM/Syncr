@@ -33,11 +33,11 @@
 use crate::{
     Brush, CoreResult, Id, SampleChannels,
     error::{invalid, limit, unsupported},
-    samples, validation,
+    lock, samples, validation,
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex},
 };
 
 pub const PREVIEW_PROTOCOL_VERSION: u8 = 1;
@@ -186,10 +186,6 @@ pub(crate) fn brush_bytes(b: &Brush) -> Vec<u8> {
     out
 }
 
-pub(crate) fn read_brush(r: &mut Reader) -> CoreResult<Brush> {
-    crate::brush::decode(r)
-}
-
 pub(crate) fn space_byte(s: CoordinateSpace) -> u8 {
     match s {
         CoordinateSpace::Canvas => 0,
@@ -203,11 +199,6 @@ pub(crate) fn read_space(r: &mut Reader) -> CoreResult<CoordinateSpace> {
         1 => Ok(CoordinateSpace::ViewRelative),
         _ => Err(invalid("Unknown coordinate space")),
     }
-}
-
-pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A poisoned lock only means another thread panicked mid-update; the state is plain data.
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 // ---------------------------------------------------------------- codec
@@ -363,7 +354,7 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
     };
     let body = match kind {
         BODY_BEGIN => {
-            let brush = read_brush(&mut r)?;
+            let brush = crate::brush::decode(&mut r)?;
             let space = read_space(&mut r)?;
             PreviewBody::Begin {
                 brush,

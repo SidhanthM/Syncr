@@ -19,7 +19,7 @@ pub struct RejectedOperation {
     pub reason: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct MergeReport {
     pub applied: u32,
     pub duplicates: u32,

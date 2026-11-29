@@ -1,16 +1,9 @@
 //! The commands behind "add a page after this one" and "rotate this page" (deepen link v2, part G),
 //! composed once from a note snapshot for both apps. Each is one `Marks` command, so a page action and the
 //! content moves it needs are one undo step. The operations are of today's kinds; nothing stored changes.
-use crate::*;
+use crate::{error::invalid, *};
 
 const GONE: &str = "That page no longer exists.";
-
-fn invalid(detail: &str) -> CoreError {
-    CoreError::InvalidInput {
-        detail: detail.into(),
-        retryable: false,
-    }
-}
 
 fn live(note: &NoteSnapshot) -> impl Iterator<Item = &PageView> {
     note.pages.iter().filter(|p| !p.tombstone)

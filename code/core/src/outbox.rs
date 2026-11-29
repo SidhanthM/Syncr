@@ -12,14 +12,15 @@ use crate::{
     CoreResult, Id, StrokeCommit,
     commit::crc32,
     error::{invalid, io},
-    preview::{Reader, brush_bytes, bytes_id, id_bytes, read_brush, read_space, space_byte},
+    lock,
+    preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
 };
 use std::{
     collections::{HashSet, VecDeque},
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex},
 };
 
 const FILE_VERSION: u8 = 1;
@@ -115,10 +116,6 @@ pub struct StrokeOutbox {
     report: OutboxReport,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn file_name(id: &str) -> String {
     format!("{id}.{EXT}")
 }
@@ -167,7 +164,7 @@ fn decode_file(bytes: &[u8]) -> CoreResult<(KeptStroke, u64)> {
     let note_id = bytes_id(r.take(16)?);
     let sheet_id = bytes_id(r.take(16)?);
     let stroke_id = bytes_id(r.take(16)?);
-    let brush = read_brush(&mut r)?;
+    let brush = crate::brush::decode(&mut r)?;
     let space = read_space(&mut r)?;
     let rev = r.u64()?;
     let vp = match r.u8()? {

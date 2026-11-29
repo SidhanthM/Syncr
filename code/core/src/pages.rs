@@ -449,15 +449,7 @@ impl State {
                 continue;
             };
             let t = &s.transform;
-            let width = match s.brush.size {
-                BrushSize::Small => 2.0,
-                BrushSize::Medium => 4.0,
-                BrushSize::Large => 8.0,
-            } * if s.brush.family == BrushFamily::Highlighter {
-                5.0
-            } else {
-                1.0
-            };
+            let width = crate::mesh::brush_width(&s.brush);
             let radius = width / 2.0 * (t.b.hypot(t.d) as f32);
             for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
                 let y = t.b * f64::from(x) + t.d * f64::from(y) + t.ty;
