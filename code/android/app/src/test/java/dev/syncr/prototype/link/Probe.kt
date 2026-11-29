@@ -101,8 +101,32 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
         @Volatile var watch: String? = null
         val arrivals = CopyOnWriteArrayList<Pair<Long, Int>>()
         private fun noteArrival(id: String) {
+            val at = System.currentTimeMillis()
+            if (id == traceNote) {
+                val note = access.openNote(id)
+                val strokes = try { note.snapshot().strokes } finally { note.closeDurably() }
+                strokeTrace += StrokeCount(at, strokes.count { !it.tombstone }, strokes.count { it.tombstone })
+            }
             if (id != watch) return
             arrivals += System.currentTimeMillis() to documentText(id).length
+        }
+
+        /** Native pad N.0: what the copy of [traceNote] held (live and erased strokes) right after each merge into it, and when. */
+        class StrokeCount(val atMs: Long, val live: Int, val dead: Int)
+        @Volatile var traceNote: String? = null
+        val strokeTrace = CopyOnWriteArrayList<StrokeCount>()
+
+        /** A new empty note (a fixture for the layout measurement). */
+        @Synchronized fun create(title: String): String {
+            val request = dev.syncr.core.CreateNoteRequest(newId(), newId(), newId(), title, null, dev.syncr.core.NoteKind.NOTE)
+            access.create(request)
+            return request.noteId
+        }
+
+        /** Runs [body] on the open note [id] and closes it durably. */
+        @Synchronized fun <T> edit(id: String, body: (dev.syncr.prototype.notes.NoteAccess) -> T): T {
+            val note = access.openNote(id)
+            try { return body(note) } finally { note.closeDurably() }
         }
 
         private fun documentText(id: String): String {

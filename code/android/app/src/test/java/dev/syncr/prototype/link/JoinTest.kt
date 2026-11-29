@@ -404,6 +404,131 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         return (1..n).map { i -> seen.first { it.first >= base + i }.second - keys[i - 1] }
     }
 
+    // ------------------------------------------------------------------ native pad N.0: how late the phone's copy is, and whether it keeps coming
+
+    /** One measured series: ms from an edit to the phone's copy holding it; [lost] edits did not arrive within the wait. */
+    private class Series { val ms = CopyOnWriteArrayList<Long>(); @Volatile var lost = 0; fun add(v: Long) { if (v < 0) lost++ else ms += v } }
+    private val n0Series = LinkedHashMap<String, Series>()
+    private fun n0(name: String) = synchronized(n0Series) { n0Series.getOrPut(name) { Series() } }
+
+    private fun n0Out(): File = (System.getenv("SYNCR_JOIN_N0_OUT")?.let(::File) ?: File(work, "n0")).also { it.mkdirs() }
+
+    /** The host's load and power, to stand beside every number. */
+    private fun hostState(): String = try {
+        fun sh(vararg cmd: String) = ProcessBuilder(*cmd).redirectErrorStream(true).start().let { pr -> pr.inputStream.bufferedReader().readText().also { pr.waitFor() } }
+        val load = Regex("load averages?: ([\\d., ]+)").find(sh("/usr/bin/uptime"))?.groupValues?.get(1)?.trim() ?: "?"
+        val power = sh("/usr/bin/pmset", "-g", "batt").lineSequence().firstOrNull()?.removePrefix("Now drawing from ")?.trim() ?: "?"
+        "load $load, $power"
+    } catch (e: Exception) { "unknown (${e.message})" }
+
+    private fun n0Report(name: String) {
+        val s = n0(name); val v = s.ms.toList()
+        print("JOIN info N0 $name: ${summary(v)} lost=${s.lost}")
+        print("JOIN metric N0.$name p50=${pct(v, 0.5)} p95=${pct(v, 0.95)} max=${v.maxOrNull() ?: -1} ms n=${v.size}")
+        File(n0Out(), "latency-$name.csv").writeText(v.joinToString("\n") + "\n")
+    }
+
+    /** The wall-clock time of the first merge into the traced note, after trace entry [from], that left the copy with [live] live and [dead] erased strokes at least; -1 if none in [ms]. */
+    private fun copyHeld(from: Int, live: Int, dead: Int, ms: Long = 10_000): Long {
+        var at = -1L
+        poll(ms, every = 2) { at = lib.strokeTrace.drop(from).firstOrNull { it.live >= live && it.dead >= dead }?.atMs ?: -1L; at >= 0 }
+        return at
+    }
+
+    private fun stampEpoch(from: Int): Long = Regex("epoch=(\\d+)").find(awaitLog(from, "^link: stamp epoch=", 10_000))!!.groupValues[1].toLong()
+    private fun deadCount(note: String) = lib.snapshot(note).strokes.count { it.tombstone }
+
+    /** The Mac's first push of [note] at or after [epoch]: when its commit went out to the phone. */
+    private fun pushedAt(from: Int, note: String, epoch: Long): Long =
+        macSince(from).mapNotNull { Regex("link: push id=$note epoch=(\\d+)").find(it)?.groupValues?.get(1)?.toLong() }.firstOrNull { it >= epoch } ?: -1L
+
+    /** The pad writes one stroke across 600 canvas units from ([x0], [y0]) in real time; returns the wall-clock time just before pen-up. */
+    private fun padStroke(cur: Session, x0: Float, y0: Float, samples: Int = 120): Long {
+        val pen = StreamPen(cur.feed, cur.ids, { cur.target }, { brush(colour = InkColour.INK) })
+        var started = false
+        play(samples) { k, t, last ->
+            val u = k / (samples - 1f)
+            val x = x0 + 600f * u; val y = y0 + 80f * sin(u * 2 * PI).toFloat()
+            if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, dev.syncr.core.CoordinateSpace.CANVAS, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
+            if (last && started) pen.flush()
+        }
+        check(started) { "the pad could not start a stroke: ${pen.problem()}" }
+        val up = System.currentTimeMillis()
+        check(pen.up()) { "the stroke was cancelled" }
+        return up
+    }
+
+    /** One pad stroke and how long its copy took: [name] gets pen-up to the phone's copy, `$name-push` pen-up to the Mac's push. */
+    private fun timedPadStroke(cur: Session, note: String, name: String, y0: Float) {
+        val from = lib.strokeTrace.size; val base = lib.strokeCount(note); val m = mark()
+        val up = padStroke(cur, 800f, y0)
+        val at = copyHeld(from, base + 1, 0)
+        n0(name).add(if (at < 0) -1 else at - up)
+        pushedAt(m, note, up).let { if (it >= 0) n0("$name-push").add(it - up) }
+    }
+
+    /** A Mac typed letter burst: the existing per-keystroke measure. */
+    private fun timedMacTyping(note: String, name: String, n: Int, gapMs: Int) { macToPhone(note, n, gapMs).forEach { n0(name).add(it) } }
+
+    private fun timedMacStroke(note: String, name: String, x: Int, row: Int) {
+        val from = lib.strokeTrace.size; val base = lib.strokeCount(note); val m = mark()
+        control("stamp sync-stroke $note $x $row")
+        val at0 = stampEpoch(m)
+        val at = copyHeld(from, base + 1, 0)
+        n0(name).add(if (at < 0) -1 else at - at0)
+        pushedAt(m, note, at0).let { if (it >= 0) n0("$name-push").add(it - at0) }
+    }
+
+    private var gestures = 0
+    /** An erase made on the Mac (its own `ink-path` code, not the phone's) across the stroke `sync-stroke` made at ([x], [row]). */
+    private fun timedMacErase(note: String, name: String, x: Int, row: Int) {
+        val id = "n0-erase-${++gestures}"; val y = 1200 + row
+        val from = lib.strokeTrace.size; val dead = deadCount(note)
+        control("ink-path erase begin $id ${x - 40},$y")
+        val m = mark(); control("stamp ink-path erase end $id ${x + 640},$y")
+        val at0 = stampEpoch(m)
+        awaitLog(m, "ack ink-path", 10_000)
+        val at = copyHeld(from, 0, dead + 1)
+        n0(name).add(if (at < 0) -1 else at - at0)
+        pushedAt(m, note, at0).let { if (it >= 0) n0("$name-push").add(it - at0) }
+    }
+
+    /** The Mac's note with the pad in front of it: the state the contract asks about. */
+    private fun padInFront(cur: Session, note: String) {
+        macNote(note)
+        run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
+        cur.client.setPad(true)
+        check(poll { cur.target.usable && cur.target.noteId == note }) { "no writable pad target on $note (${cur.target})" }
+        lib.traceNote = note
+    }
+
+    /** The slots for Mac strokes to be erased: two columns, one every 250 units down. */
+    private fun slot(k: Int) = (if (k % 2 == 0) 100 else 800) to (k / 2) * 250
+
+    private fun addMacStrokes(note: String, name: String, n: Int, timed: Boolean) {
+        for (k in 0 until n) {
+            val (x, row) = slot(k)
+            if (timed) timedMacStroke(note, name, x, row) else {
+                val from = lib.strokeTrace.size; val base = lib.strokeCount(note)
+                control("sync-stroke $note $x $row")
+                check(copyHeld(from, base + 1, 0) >= 0) { "a Mac stroke never reached the phone's copy" }
+            }
+            if (timed) Thread.sleep(700)
+        }
+        awaitReport("the Mac does not hold every stroke yet") { it.strokes >= lib.strokeCount(note) }
+    }
+
+    /** The pad writes stroke after stroke (0.5 s each, 0.1 s between) on its own thread while [body] runs; the pen-up times are returned. */
+    private fun <T> whileWriting(cur: Session, ups: MutableList<Long>, body: () -> T): T {
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val problem = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val writer = Thread {
+            var k = 0
+            try { while (!stop.get()) { ups += padStroke(cur, 800f, 4000f + 40f * (k++ % 25)); Thread.sleep(100) } } catch (e: Throwable) { problem.set(e) }
+        }.apply { isDaemon = true; start() }
+        try { return body() } finally { stop.set(true); writer.join(5_000); problem.get()?.let { throw Fail("the pad's writer failed: $it") } }
+    }
+
     private lateinit var current: Session
 
     /**
@@ -434,11 +559,17 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     /** One line per measured series, for the latency harness: `JOIN metric <name> p50=… p95=… max=… n=…` (ms). */
     private fun metric(name: String, v: List<Long>) = print("JOIN metric $name ${summary(v)}")
 
+    /** A step that runs only when `SYNCR_JOIN_ONLY` names it: the native pad N.0 measurements take minutes and leave the pad on, so the full test skips them. */
+    private fun namedStep(name: String, body: () -> Unit) { if (only != null) step(name, body) }
+
     private fun step(name: String, body: () -> Unit) {
         if (only != null && name.substringBefore(' ') !in only) return
         try { body(); print("JOIN PASS $name") }
         catch (f: Fail) { failed++; print("JOIN FAIL $name: ${f.message}") }
-        catch (e: Exception) { failed++; print("JOIN FAIL $name: ${e.javaClass.simpleName}: ${e.message}") }
+        catch (e: Exception) {
+            failed++; print("JOIN FAIL $name: ${e.javaClass.simpleName}: ${e.message}")
+            if (System.getenv("SYNCR_JOIN_TRACE") == "1") e.stackTrace.take(8).forEach { print("JOIN trace   at $it") }
+        }
     }
 
     private fun check(ok: Boolean, why: () -> String) { if (!ok) throw Fail(why()) }
@@ -1057,6 +1188,155 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info L bulk: the Mac's copy of $note1 is $big bytes; it had ${if (macHas(m, "have-in id=$note1")) "already" else "not yet"} been confirmed when the strokes ended")
                 cur.client.setPad(false)
                 awaitEqual(note1, 120_000)
+            }
+
+            // ---- native pad v1 N.0: three facts before anything is built (tasks/contracts/native-pad-v1.md). Measurement only.
+            // N1: with the pad in front of a Mac note, do Mac edits keep reaching the phone's copy (SYNCR_JOIN_N1_SECONDS, default 240)?
+            // N2: how late is the copy, with the pen idle and with the pen writing? N3: how far apart are the two layouts?
+            namedStep("N1 native pad: with the pad in front, edits made on the Mac keep reaching the phone's copy for the whole run") {
+                current = cur
+                val seconds = System.getenv("SYNCR_JOIN_N1_SECONDS")?.toIntOrNull() ?: 240
+                print("JOIN info N0 N1 host: ${hostState()}; $seconds s")
+                macNote(macNoteId)
+                run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
+                control("insert \"seed \"")
+                check(poll { lib.documentTextOf(macNoteId).contains("seed") }) { "the Mac's first words never reached the phone" }
+                padInFront(cur, macNoteId)
+                val m0 = mark()
+                val connections = cur.statuses.size
+                val start = System.currentTimeMillis()
+                var cycle = 0
+                var slotOf = HashMap<Int, Pair<Int, Int>>()
+                while (System.currentTimeMillis() - start < seconds * 1000L) {
+                    val (x, row) = slot(cycle % 20)
+                    // The cycle: a stroke from the pad; three letters typed on the Mac; a Mac stroke; the Mac erases the stroke of one cycle ago.
+                    timedPadStroke(cur, macNoteId, "N1.pad-up-to-copy", 4000f + 40f * (cycle % 25))
+                    timedMacTyping(macNoteId, "N1.mac-typed-to-copy", 3, 250)
+                    if (cycle > 0) slotOf[cycle - 1]?.let { (px, prow) ->
+                        awaitReport("the Mac does not hold the stroke it is to erase") { it.strokes >= lib.strokeCount(macNoteId) }
+                        timedMacErase(macNoteId, "N1.mac-erase-to-copy", px, prow)
+                    }
+                    timedMacStroke(macNoteId, "N1.mac-stroke-to-copy", x, row); slotOf[cycle] = x to row
+                    check(cur.target.usable && cur.target.noteId == macNoteId) { "the pad lost its target during cycle $cycle: ${cur.target}" }
+                    check(cur.status.phase == Phase.CONNECTED) { "the phone left CONNECTED during cycle $cycle (${cur.status.phase}: ${cur.status.message})" }
+                    Thread.sleep(2_000)
+                    cycle++
+                }
+                val ran = (System.currentTimeMillis() - start) / 1000
+                awaitEqual(macNoteId, 30_000)
+                for (name in listOf("N1.pad-up-to-copy", "N1.pad-up-to-copy-push", "N1.mac-typed-to-copy", "N1.mac-stroke-to-copy", "N1.mac-stroke-to-copy-push", "N1.mac-erase-to-copy", "N1.mac-erase-to-copy-push")) n0Report(name)
+                val reconnects = macSince(m0).count { it.contains("link: connected phone=") }
+                print("JOIN info N0 N1: ran $ran s in $cycle cycles with the pad in front; digests equal at the end; Mac accepted $reconnects new connections; phone statuses ${cur.statuses.size - connections} new")
+                check(reconnects == 0) { "the connection was remade $reconnects times during the run" }
+                for (name in listOf("N1.pad-up-to-copy", "N1.mac-typed-to-copy", "N1.mac-stroke-to-copy", "N1.mac-erase-to-copy")) check(n0(name).lost == 0) { "$name: ${n0(name).lost} edits never reached the copy" }
+                print("JOIN info N0 N1 host after: ${hostState()}")
+            }
+
+            namedStep("N2 native pad: how late is the phone's copy (pen-up on the pad, a Mac edit), with the pen idle and with the pen writing") {
+                current = cur
+                val tag = System.getenv("SYNCR_JOIN_N2_TAG") ?: "N2"
+                print("JOIN info N0 $tag host: ${hostState()}")
+                padInFront(cur, macNoteId)
+                check(poll { lib.documentTextOf(macNoteId).contains("seed") || run { control("insert \"seed \""); false } }) { "no document text" }
+                run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
+                // ---- the pen idle: nothing else is happening on the pad
+                print("JOIN info N0 $tag idle begins")
+                repeat(20) { k -> timedPadStroke(cur, macNoteId, "$tag.idle.pad-up-to-copy", 4000f + 40f * (k % 25)); Thread.sleep(1_500) }
+                timedMacTyping(macNoteId, "$tag.idle.mac-typed-to-copy", 40, 800)
+                addMacStrokes(macNoteId, "$tag.idle.mac-stroke-to-copy", 20, timed = true)
+                for (k in 0 until 20) { val (x, row) = slot(k); timedMacErase(macNoteId, "$tag.idle.mac-erase-to-copy", x, row); Thread.sleep(1_200) }
+                // ---- the pen writing: strokes of 0.5 s with 0.1 s between, on the pad, for the whole of the Mac edits
+                print("JOIN info N0 $tag writing begins; host ${hostState()}")
+                addMacStrokes(macNoteId, "$tag.setup", 20, timed = false)
+                n0("$tag.setup").ms.clear()
+                val ups = CopyOnWriteArrayList<Long>()
+                // Pad strokes add live strokes and Mac erases turn live ones into erased ones: live plus erased only grows with the pad's strokes.
+                val from = lib.strokeTrace.size; val base = lib.strokeCount(macNoteId) + deadCount(macNoteId)
+                whileWriting(cur, ups) {
+                    timedMacTyping(macNoteId, "$tag.writing.mac-typed-to-copy", 40, 800)
+                    for (k in 0 until 20) { val (x, row) = slot(k); timedMacErase(macNoteId, "$tag.writing.mac-erase-to-copy", x, row); Thread.sleep(1_200) }
+                }
+                val n = ups.size
+                check(poll(15_000) { lib.strokeCount(macNoteId) + deadCount(macNoteId) >= base + n }) { "the copy holds ${lib.strokeCount(macNoteId) + deadCount(macNoteId) - base} of the $n strokes the pad wrote" }
+                val trace = lib.strokeTrace.drop(from)
+                for ((k, up) in ups.toList().withIndex()) n0("$tag.writing.pad-up-to-copy").add(trace.firstOrNull { it.live + it.dead >= base + k + 1 }?.atMs?.minus(up) ?: -1L)
+                for (name in n0Series.keys.filter { it.startsWith("$tag.") && !it.endsWith(".setup") }.toList()) n0Report(name)
+                print("JOIN info N0 $tag host after: ${hostState()}; the writing phase wrote $n pad strokes")
+                awaitEqual(macNoteId, 30_000)
+            }
+
+            namedStep("N3 native pad: the Mac's layout of fixture notes against the phone's typesetting with the Mac's metrics, in canvas units") {
+                current = cur
+                val out = n0Out()
+                print("JOIN info N0 N3 host: ${hostState()}")
+                val fixtures = NativePadLayout.makeFixtures(lib)
+                val m = mark()
+                cur.client.notesChanged(lib.list(), macNoteId)
+                for (f in fixtures) awaitLog(m, """link: note-installed id=${f.id} seq=""", 60_000)
+                control("ai-drawings on")
+                run { val d = mark(); control("front"); awaitLog(d, "ack front", 10_000) }
+                val summary = ArrayList<String>()
+                for (f in fixtures) {
+                    macNote(f.id)
+                    control("view 0 0 1")
+                    val file = File(work, "layout-${f.name}.json")
+                    fun settled(): NativePadLayout.Dump {
+                        var last: NativePadLayout.Dump? = null
+                        var stable = 0
+                        check(poll(60_000, every = 500) {
+                            file.delete(); val d0 = mark(); control("layout-dump ${file.absolutePath}"); awaitLog(d0, "ack layout-dump", 10_000)
+                            val d = NativePadLayout.parse(file.readText())
+                            val same = last?.let { l -> l.cards.size == d.cards.size && l.lines.size == d.lines.size && l.lines.zip(d.lines).all { (a, b) -> a.top == b.top } && l.cards.zip(d.cards).all { (a, b) -> a.x == b.x && a.y == b.y } } == true
+                            stable = if (same) stable + 1 else 0
+                            last = d
+                            d.cards.size >= f.cards && d.lines.isNotEmpty() && stable >= 2
+                        }) { "the Mac's layout of ${f.name} never settled with ${f.cards} cards: ${last?.cards?.size} cards" }
+                        return last!!
+                    }
+                    // As the Mac first draws the note after opening it, then after it places its cards again from the text as it is.
+                    val atOpen = settled()
+                    file.copyTo(File(out, "mac-layout-${f.name}-at-open.json"), overwrite = true)
+                    control("reflow")
+                    Thread.sleep(500)
+                    val d = settled()
+                    file.copyTo(File(out, "mac-layout-${f.name}.json"), overwrite = true)
+                    run {
+                        val before = atOpen.cards.associateBy { it.id }
+                        val moved = d.cards.mapNotNull { c -> before[c.id]?.let { Math.max(Math.abs(it.x - c.x), Math.abs(it.y - c.y)) } }
+                        print("JOIN info N0 N3 ${f.name}: the Mac's cards between opening the note and a reflow: ${moved.size} compared, worst move ${"%.1f".format(moved.maxOrNull() ?: 0.0)} units, ${moved.count { it > 12 }} moved over 12")
+                    }
+                    run { val sh = mark(); control("shot ${File(out, "mac-pad-picture-${f.name}.png").absolutePath} 1400"); awaitLog(sh, "shot ", 20_000) }
+                    val snapshot = lib.snapshot(f.id)
+                    val metrics = NativePadLayout.metrics(d)
+                    run {
+                        val editorTops = d.lines.associate { it.start to it.top }
+                        val diffs = d.marginLines.mapNotNull { l -> editorTops[l.first]?.let { it - l.third } }
+                        print("JOIN info N0 N3 ${f.name}: the lines the Mac hands its margin layout: ${d.marginLines.size} (the editor shows ${d.lines.size}); against the editor's own lines, ${diffs.size} share a start, worst top difference ${"%.1f".format(diffs.maxOfOrNull { Math.abs(it) } ?: 0.0)}")
+                    }
+                    print("JOIN info N0 N3 ${f.name}: Mac text scale ${d.textScale}, line spacing ${"%.3f".format(d.lineSpacing)}, column ${d.columnLeft}..${d.columnRight} (text width ${d.textWidth}), ${d.lines.size} lines, cards ${d.cards.groupingBy { it.kind }.eachCount()}, free blocks ${d.free.size}")
+                    val macHeights = d.cards.associate { it.id to it.h.toFloat() }
+                    val rows = ArrayList<String>()
+                    rows += "kind,variant,index,start,mac_top,phone_top,dy"
+                    fun variant(label: String, shaper: dev.syncr.prototype.notes.Shaper, policy: dev.syncr.core.MarginPolicy, heights: Map<String, Float>?) {
+                        val r = NativePadLayout.compare("${f.name}/$label", d, NativePadLayout.scene(snapshot, shaper, policy, heights), snapshot)
+                        print("JOIN info N0 N3 ${r.summary}")
+                        summary += "${f.name},$label,${r.maxLine},${r.maxCard},${r.brokenParagraphs}"
+                        if (label in listOf("mac-breaks-mac-heights", "own-breaks-desktop", "own-breaks-phone-policy")) rows += r.rows
+                        r.rows.filter { it.startsWith("#,") && it.contains("break differs") }.take(12).forEach { print("JOIN info N0 N3   ${it.removePrefix("#,")}") }
+                        if (label == "mac-breaks-mac-heights" || label == "own-breaks-desktop") r.rows.filter { it.startsWith("#,") && !it.contains("break differs") }.forEach { print("JOIN info N0 N3   ${it.removePrefix("#,")}") }
+                    }
+                    // The vertical formula alone: the Mac's own breaks and the Mac's own card heights.
+                    variant("mac-breaks-mac-heights", NativePadLayout.AdvanceShaper(metrics, 1f, forced = true), dev.syncr.core.MarginPolicy.DESKTOP, macHeights)
+                    // What the pad would draw: the phone's breaks (by the Mac's advances), the phone's card heights, the Mac's lanes.
+                    variant("own-breaks-desktop", NativePadLayout.AdvanceShaper(metrics, 1f), dev.syncr.core.MarginPolicy.DESKTOP, null)
+                    // What the notes screen draws today: the right lane only.
+                    variant("own-breaks-phone-policy", NativePadLayout.AdvanceShaper(metrics, 1f), dev.syncr.core.MarginPolicy.PHONE, null)
+                    // A wider or narrower font than the Mac's: the phone's own font is not measurable on a host.
+                    for (scale in listOf(0.94f, 0.97f, 1.03f, 1.06f)) variant("font-x$scale", NativePadLayout.AdvanceShaper(metrics, scale), dev.syncr.core.MarginPolicy.DESKTOP, null)
+                    NativePadLayout.write(out, "layout-${f.name}.csv", rows)
+                }
+                NativePadLayout.write(out, "layout-summary.csv", listOf("fixture,variant,worst_line_dy,worst_card_d,mac_lines_without_phone_start") + summary)
+                print("JOIN info N0 N3 files in $out")
             }
 
             // ---- hitch-hunt-v1 H.6: the recorder tells the truth. A 60 ms stall at each of five places in turn, in a 3 s pad stroke whose
