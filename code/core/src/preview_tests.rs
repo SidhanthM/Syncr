@@ -794,7 +794,7 @@ fn sixteen_mib_stroke_round_trips() {
     let mut r = Reassembly::default();
     let mut result = None;
     for (i, f) in frames.iter().enumerate() {
-        let got = r.accept(&f, i as u64).unwrap();
+        let got = r.accept(f, i as u64).unwrap();
         if i + 1 < frames.len() {
             assert!(got.is_none(), "no partial stroke");
             assert!(r.in_progress());
@@ -868,7 +868,7 @@ fn missing_chunk_never_yields_and_the_transfer_can_be_abandoned() {
         if i == 1 {
             continue;
         }
-        assert!(r.accept(&f, 0).unwrap().is_none());
+        assert!(r.accept(f, 0).unwrap().is_none());
     }
     assert!(r.in_progress());
     // Another stroke is refused, retryably, while this one holds the slot.
@@ -905,7 +905,7 @@ fn corrupted_payload_is_rejected_and_frees_the_slot() {
     bad[2][100] ^= 0x01;
     let mut err = None;
     for f in &bad {
-        match r.accept(&f, 0) {
+        match r.accept(f, 0) {
             Ok(None) => {}
             Ok(Some(_)) => panic!("corrupt stroke accepted"),
             Err(e) => err = Some(e),
@@ -916,7 +916,7 @@ fn corrupted_payload_is_rejected_and_frees_the_slot() {
     // The same stroke, retransmitted clean, now succeeds.
     let mut got = None;
     for f in &frames {
-        got = r.accept(&f, 1).unwrap();
+        got = r.accept(f, 1).unwrap();
     }
     assert_eq!(got.unwrap(), c);
 }
