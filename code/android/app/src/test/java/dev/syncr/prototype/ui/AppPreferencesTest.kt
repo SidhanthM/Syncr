@@ -5,18 +5,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class AppPreferencesTest {
-    /** A map standing in for SharedPreferences. */
-    private class MapValues(val map: MutableMap<String, Any> = mutableMapOf()) : PreferenceValues, PreferenceWriter {
-        override fun string(key: String) = map[key] as? String
-        override fun boolean(key: String, default: Boolean) = map[key] as? Boolean ?: default
-        override fun float(key: String, default: Float) = map[key] as? Float ?: default
-        override fun putString(key: String, value: String) { map[key] = value }
-        override fun putBoolean(key: String, value: Boolean) { map[key] = value }
-        override fun putFloat(key: String, value: Float) { map[key] = value }
-        override fun remove(key: String) { map.remove(key) }
-    }
+/** A map standing in for SharedPreferences. */
+internal class MapValues(val map: MutableMap<String, Any> = mutableMapOf()) : PreferenceValues, PreferenceWriter {
+    override fun string(key: String) = map[key] as? String
+    override fun boolean(key: String, default: Boolean) = map[key] as? Boolean ?: default
+    override fun float(key: String, default: Float) = map[key] as? Float ?: default
+    override fun putString(key: String, value: String) { map[key] = value }
+    override fun putBoolean(key: String, value: Boolean) { map[key] = value }
+    override fun putFloat(key: String, value: Float) { map[key] = value }
+    override fun remove(key: String) { map.remove(key) }
+}
 
+class AppPreferencesTest {
     @Test fun emptyStoreGivesDefaults() {
         val p = AppPreferencesStore.read(MapValues())
         assertEquals(AppPreferences().copy(bubbleX = p.bubbleX, bubbleY = p.bubbleY, padBubbleX = p.padBubbleX, padBubbleY = p.padBubbleY), p)
