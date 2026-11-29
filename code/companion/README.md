@@ -132,7 +132,7 @@ The runner always gates every case and answers only speak. It reports numerator/
 
 Live baseline on 2026-11-16: 24 gates + 11 answers = 35 Codex calls. Quiet 12/12; spoke 11/12; kind 7/12; passage 9/12 after offline containment rescore (original exact-equality scorer was 6/12). Five generated pictures remain uninspected. Preserve both original and rescored results; replay timings are not live timings. No subject-quality or on-screen claim follows from these numbers.
 
-Live E1 smoke: two calls total, no more planned. First uncovered missing final LF; sanitized real exchange is replayed by checks after the parser fix. Second measured first token **3.538s**, first complete item **4.046s**: it did **not** meet the 3s target. Baseline answer first-token median **2.690s** (range 2.055–8.818); first complete item median **5.527s** (3.133–8.828). Gate median **1.872s** (1.523–5.384), not uniformly under 2s. No live key-route or first-picture-step timing here. No P2 tuning calls. All 37 engine calls were recorded in `tasks/sketch-trial-2/live-calls.jsonl`.
+Live E1 smoke: two calls total, no more planned. First uncovered missing final LF; sanitized real exchange is replayed by checks after the parser fix. Second measured first token **3.538s**, first complete item **4.046s**: it did **not** meet the 3s target. Baseline answer first-token median **2.690s** (range 2.055–8.818); first complete item median **5.527s** (3.133–8.828). Gate median **1.872s** (1.523–5.384), not uniformly under 2s. No live key-route or first-picture-step timing here. No P2 tuning calls. All 37 engine calls were recorded in a local ledger that is not in the repository.
 
 ## What checks cover / do not cover
 

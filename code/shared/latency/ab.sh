@@ -17,7 +17,7 @@
 # Refuses to start on battery or with the display asleep or the screen locked (`pmset -g batt`; FORCE=1 overrides, and then every
 # table is headed "on battery: presented times are not valid"). Runs are wrapped in `caffeinate -dims`. Each checkout's Mac
 # release build and phone classes are refreshed first (unless NOBUILD=1); the Rust core is never built here: the checkouts must
-# already have theirs (a fresh checkout cannot build it; see HANDOFF.md). One JSON summary is written to <A>/code/.latency/ab-<stamp>.json.
+# already have theirs. One JSON summary is written to <A>/code/.latency/ab-<stamp>.json.
 #
 # Variables: PASSES (6), FORCE (0), NOBUILD (0), KEEP (0, keep the per-pass folders), SYNCR_JOIN_FAULTS (0: no random cuts or soak).
 # A_ENV / B_ENV: environment for one side's runs, `NAME=value` words, so one checkout can be both sides (two Mac builds copied out

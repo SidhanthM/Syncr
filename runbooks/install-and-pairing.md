@@ -102,7 +102,7 @@ swift run --package-path code/companion SyncrCompanionChecks
 cargo test --locked --manifest-path code/core/Cargo.toml
 ```
 
-For phone-to-Mac use, keep both apps open on the same Wi-Fi, enable **Phone Link** in the Mac phone menu and **Mac link** in Android Settings, select the Mac, and enter the pairing code shown by the Mac. Allow Local Network access if prompted. App pairing is separate from the ADB wireless-debugging pairing described below. The current app link is plain TCP, so use a trusted network.
+For phone-to-Mac use, keep both apps open on the same Wi-Fi. On the Mac choose **Phone → Pair a Phone…** and scan the QR code with the phone, which opens it in Syncr. Without the QR code, check that **Phone Link** is on in the Mac's Phone menu, turn on **Mac link** in Android Settings and select the Mac. Either way, enter on the phone the four-digit code the Mac then shows. Allow Local Network access if prompted. App pairing is separate from the ADB wireless-debugging pairing described below. The current app link is plain TCP, so use a trusted network.
 
 ## Use Syncr on the Android emulator
 
@@ -160,10 +160,10 @@ Do not uninstall the phone app or clear its storage: that would remove its local
 ```sh
 ./syncr build                              # Build the debug APK, no install
 ./syncr test                               # Run Android unit tests
-ANDROID_SERIAL=emulator-5554 ./syncr logcat        # SyncrHid and Android crashes; Ctrl+C stops streaming
+ANDROID_SERIAL=emulator-5554 ./syncr logcat        # SyncrLink status and Android crashes; Ctrl+C stops streaming
 ANDROID_SERIAL=emulator-5554 ./syncr logcat_errors # All device errors; Ctrl+C stops streaming
 ANDROID_SERIAL=emulator-5554 ./syncr logcat_clear  # Clear device logs before reproducing an issue
 ./syncr help                               # Full command list
 ```
 
-Replace `emulator-5554` with `PHONE_SERIAL` for phone logs. `logcat_clear` clears the selected device's **logs**, not app data. Bluetooth Pointer mode needs real Bluetooth hardware and is not validated by running Syncr in the emulator.
+Replace `emulator-5554` with `PHONE_SERIAL` for phone logs. `logcat_clear` clears the selected device's **logs**, not app data. Bluetooth ink needs real Bluetooth hardware and is not validated by running Syncr in the emulator.

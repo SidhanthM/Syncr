@@ -1,7 +1,7 @@
 # BLE probe (Bluetooth ink v1, B.0 spike)
 
-Throwaway measurement, not product code. The phone's "Syncr BLE probe" screen (development builds only,
-`code/android/app/src/debug/.../bleprobe/`) sends 60-byte stamped packets at 240 a second for 60 s by Bluetooth LE,
+Throwaway measurement, not product code. The phone's "Syncr BLE probe" screen (its own app, the `probe` build type,
+`code/android/app/src/probe/.../bleprobe/`) sends 60-byte stamped packets at 240 a second for 60 s by Bluetooth LE,
 and the same packets by UDP over Wi-Fi. This Mac receiver reports each path's arrival gaps in the hitch trial's
 buckets, the packets lost, and the connection interval the phone saw.
 

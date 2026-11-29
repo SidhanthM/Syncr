@@ -3,7 +3,8 @@
 # settings folder, replaying synthetic pen / highlighter / view-relative ink and printing the software latency
 # (frame received to drawable presented) per run and the median of runs.
 #
-#   code/shared/latency/present-ab.sh                      # arrival vs arrival-transaction, 3 runs each
+#   code/shared/latency/present-ab.sh                      # arrival vs arrival-transaction, 3 runs each (the app's own default is
+#                                                          # arrival-adaptive: name it in MODES to measure it)
 #   RUNS=5 MODES="arrival arrival-adaptive" code/shared/latency/present-ab.sh
 #   NOBUILD=1 ...                                          # reuse the existing release build
 #   KEEP=1 ...                                             # keep the temp folder (logs, summary.json) and print it
