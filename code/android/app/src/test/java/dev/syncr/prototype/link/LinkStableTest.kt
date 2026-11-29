@@ -83,10 +83,7 @@ class LinkStableTest {
 
     private fun pair(c: LinkClient) {
         c.start()
-        c.connect(mac.endpoint)
-        assertTrue(mac.await { phase() == Phase.NEEDS_CODE })
-        c.submitCode("4242")
-        assertTrue(mac.await { phase() == Phase.CONNECTED })
+        mac.pair(c, ::phase)
     }
 
     // ---- K.1: noticing a dead link, never a slow one

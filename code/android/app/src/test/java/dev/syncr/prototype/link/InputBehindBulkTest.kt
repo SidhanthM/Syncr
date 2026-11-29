@@ -15,7 +15,6 @@ import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.file.Files
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -154,7 +153,7 @@ class InputBehindBulkTest {
         private val ids = AtomicInteger()
         val pool = IdPool({ "stroke-${ids.incrementAndGet()}" })
         val logs = CopyOnWriteArrayList<String>()
-        @Volatile var connected = false
+        @Volatile var phase: Phase? = null
         @Volatile var pointerReady = false
         val client: LinkClient
 
@@ -192,7 +191,7 @@ class InputBehindBulkTest {
                 { logs += it }, transport = transport, ids = pool, datagrams = false, disk = SlowDisk(diskMs))
             client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
                 when (event) {
-                    is LinkEvent.Status -> connected = event.status.phase == Phase.CONNECTED
+                    is LinkEvent.Status -> phase = event.status.phase
                     is LinkEvent.Pointer -> pointerReady = event.status.ready
                     else -> Unit
                 }
@@ -200,10 +199,7 @@ class InputBehindBulkTest {
             clients += client
             client.notesChanged(notes.notes)
             client.start()
-            client.connect(mac.endpoint)
-            assertTrue("asked for a code", mac.await { mac.hellos.isNotEmpty() })
-            client.submitCode("4242")
-            assertTrue("connected", mac.await { connected })
+            mac.pair(client, { phase })
             client.setViewing("note-view")
             client.setPointer(true)
             mac.send(LinkMessage.PointerState(1, true, "ready"))
@@ -242,25 +238,6 @@ class InputBehindBulkTest {
                 client.pointerInput(PointerInput(dx = 1.0))
                 n++
             }
-        }
-
-        /** The Mac sends this phone a file of [size] bytes in 65,000-byte chunks at [RATE], on its own thread. */
-        fun macSends(size: Int): Thread {
-            val data = ByteArray(size) { (it % 249).toByte() }
-            val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
-            val chunks = (size + Wire.FILE_CHUNK_DATA - 1) / Wire.FILE_CHUNK_DATA
-            return Thread {
-                mac.send(testFile(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
-                val start = System.nanoTime(); var sent = 0L
-                for (i in 0 until chunks) {
-                    val n = minOf(Wire.FILE_CHUNK_DATA, size - i * Wire.FILE_CHUNK_DATA)
-                    val due = start + sent * 1_000_000_000L / RATE
-                    while (System.nanoTime() < due) LockSupport.parkNanos(due - System.nanoTime())
-                    mac.rawWrite(Wire.frame(Wire.fileChunk(77, i.toLong(), data.copyOfRange(i * Wire.FILE_CHUNK_DATA, i * Wire.FILE_CHUNK_DATA + n))))
-                    sent += n
-                }
-                mac.send(LinkMessage.FileEnd(77))
-            }.apply { isDaemon = true; start() }
         }
 
         /** The phone holds a large note the Mac lacks: it goes out at once, and is still going for a while. */
@@ -307,7 +284,7 @@ class InputBehindBulkTest {
         org.junit.Assume.assumeTrue(System.getenv("SYNCR_BULK_TEST") == "1")
         val (idlePen, idlePointer) = run("idle")
         val (outPen, outPointer) = run("bulk-out", setup = { it.phoneSends(24_000_000) })
-        val (inPen, inPointer) = run("bulk-in", setup = { it.macSends(16_000_000) })
+        val (inPen, inPointer) = run("bulk-in", setup = { it.mac.sendNote(16_000_000, RATE) })
         // The Mac stops reading for 3 s mid-stroke, and for 1 s while the trackpad moves (gesture safety: stale pointer motion
         // is dropped and pointer mode ends, never replayed).
         run("stalled-peer", during = {

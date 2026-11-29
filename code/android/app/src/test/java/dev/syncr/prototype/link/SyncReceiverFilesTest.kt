@@ -4,7 +4,6 @@ import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
-import java.security.MessageDigest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +29,7 @@ class SyncReceiverFilesTest {
     private fun sent(): List<LinkMessage> = generateSequence { scheduler.next() }.mapNotNull { Messages.parse(it) }.toList()
 
     private fun offer(data: ByteArray, chunk: Int): List<ByteArray> {
-        val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        val sha = sha256Hex(data)
         val n = (data.size + chunk - 1) / chunk
         receiver.onFile(testOffer(5, "n1", 2, data.size.toLong(), sha, n.toLong(), false))
         return (0 until n).map { i -> Wire.fileChunk(5, i.toLong(), data.copyOfRange(i * chunk, minOf(data.size, (i + 1) * chunk))) }
@@ -64,7 +63,7 @@ class SyncReceiverFilesTest {
         val r = SyncReceiver(source, scheduler, loop, clock, temp)
         r.onWelcome(v1 = true, delta = true)
         val data = ByteArray(300) { 1 }
-        val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        val sha = sha256Hex(data)
         r.onFile(testOffer(8, "n1", 2, 300, sha, 1, delta = true))
         r.onChunk(Wire.fileChunk(8, 0, data))
         r.onFileEnd(8)

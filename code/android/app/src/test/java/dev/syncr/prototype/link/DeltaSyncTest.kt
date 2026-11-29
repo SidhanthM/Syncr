@@ -1,9 +1,6 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
-import dev.syncr.core.FileOffer
-import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,28 +18,6 @@ class DeltaSyncTest {
         h.source.notes += notes
         h.session.start(); h.drain(); h.welcomeV1(delta = delta); h.loop.runPosted(); h.drain()
         return h
-    }
-
-    private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
-    /** One transfer as the Mac would collect it: the `file`, then its chunks and the bytes behind them. */
-    private class Sent {
-        var file: FileOffer? = null
-        val bytes = ByteArrayOutputStream()
-        var wire = 0L
-    }
-
-    private fun SessionHarness.collect(): Sent {
-        val s = Sent()
-        while (true) {
-            val m = scheduler.next() ?: break
-            s.wire += m.size + 4
-            when (Wire.kind(m)) {
-                Wire.KIND_CONTROL -> (Messages.parse(m) as? LinkMessage.File)?.let { s.file = it.offer }
-                Wire.KIND_FILE -> s.bytes.write(Wire.parseFileChunk(m).data)
-            }
-        }
-        return s
     }
 
     // ---- the wire ----
@@ -96,7 +71,7 @@ class DeltaSyncTest {
         assertEquals(listOf("a" to heads), h.source.exportedDeltas)
         assertTrue(sent.file!!.delta)
         assertEquals(756L, sent.file!!.size)
-        assertEquals(sha(h.source.deltas["a"]!!), sent.file!!.sha256)
+        assertEquals(sha256Hex(h.source.deltas["a"]!!), sent.file!!.sha256)
         assertArrayEquals(h.source.deltas["a"], sent.bytes.toByteArray())
         h.cleanup()
     }
@@ -220,7 +195,7 @@ class DeltaSyncTest {
     }
 
     private fun SessionHarness.deliver(xfer: Long, id: String, bytes: ByteArray, delta: Boolean) {
-        sync.receiver.onFile(testOffer(xfer, id, 3, bytes.size.toLong(), sha(bytes), 1, delta))
+        sync.receiver.onFile(testOffer(xfer, id, 3, bytes.size.toLong(), sha256Hex(bytes), 1, delta))
         sync.receiver.onChunk(Wire.fileChunk(xfer, 0, bytes))
         sync.receiver.onFileEnd(xfer)
         loop.runPosted()

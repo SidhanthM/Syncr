@@ -63,10 +63,7 @@ class BluetoothCarrierTest {
             if (event is LinkEvent.Status) statuses += event.status
         })
         client.start()
-        client.connect(mac.endpoint)
-        assertTrue(mac.await { statuses.lastOrNull()?.phase == Phase.NEEDS_CODE })
-        client.submitCode("4242")
-        assertTrue("connected", mac.await { statuses.lastOrNull()?.phase == Phase.CONNECTED })
+        mac.pair(client, { statuses.lastOrNull()?.phase })
     }
 
     @After fun tearDown() {

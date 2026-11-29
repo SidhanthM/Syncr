@@ -1,6 +1,7 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.InkSend
+import dev.syncr.core.FileOffer
 import dev.syncr.core.InkStroke
 import dev.syncr.core.LinkMessage
 import dev.syncr.core.PadToolMessage
@@ -8,8 +9,10 @@ import dev.syncr.core.PreviewBody
 import dev.syncr.core.PreviewFrame
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.StrokeCommit
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 
 class FakeClock(var now: Long = 1_000) : Clock {
     override fun nowMs() = now
@@ -121,6 +124,21 @@ fun SendScheduler.next(): ByteArray? = poll()?.message()
 
 val MAC_ID = "fedcba9876543210fedcba9876543210"
 
+/** SHA-256 in hex, as a `file` offer carries it. */
+fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+/** Everything one [SessionHarness.collect] took from the send queue, as the Mac would read it. */
+class Sent {
+    val controls = ArrayList<LinkMessage>()
+    /** The last `file` offered, its chunks in order, the bytes in them, and whether a `file_end` came. */
+    var file: FileOffer? = null
+    val chunks = ArrayList<Wire.FileChunk>()
+    val bytes = ByteArrayOutputStream()
+    var ended = false
+    /** Bytes on the wire, each message with its length in front. */
+    var wire = 0L
+}
+
 class NotesFixture : NoteSource {
     val notes = ArrayList<NoteMeta>()
     val contents = HashMap<String, ByteArray>()
@@ -205,6 +223,24 @@ class SessionHarness(
     }
 
     fun controls() = drain().filterIsInstance<LinkMessage>()
+
+    /** Everything queued to send, with a file transfer put back together. */
+    fun collect(): Sent {
+        val s = Sent()
+        while (true) {
+            val m = scheduler.next() ?: break
+            s.wire += m.size + 4
+            when (Wire.kind(m)) {
+                Wire.KIND_CONTROL -> Messages.parse(m)!!.also { c ->
+                    s.controls += c
+                    if (c is LinkMessage.File) s.file = c.offer
+                    if (c is LinkMessage.FileEnd) s.ended = true
+                }
+                Wire.KIND_FILE -> Wire.parseFileChunk(m).also { s.chunks += it; s.bytes.write(it.data) }
+            }
+        }
+        return s
+    }
 
     fun mac(c: LinkMessage) = session.onControl(c)
 

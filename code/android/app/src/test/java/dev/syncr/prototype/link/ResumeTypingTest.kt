@@ -1,9 +1,6 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
-import dev.syncr.core.FileOffer
-import java.io.ByteArrayOutputStream
-import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -18,19 +15,6 @@ class ResumeTypingTest {
     private val macHeld = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")
     private val typed = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT3")
     private val phoneDigest = NoteDigest("c".repeat(64), 9)
-
-    private class Sent { var file: FileOffer? = null; val bytes = ByteArrayOutputStream(); val controls = ArrayList<LinkMessage>() }
-    private fun SessionHarness.collect(): Sent {
-        val s = Sent()
-        while (true) {
-            val m = scheduler.next() ?: break
-            when (Wire.kind(m)) {
-                Wire.KIND_CONTROL -> Messages.parse(m)!!.also { c -> s.controls += c; if (c is LinkMessage.File) s.file = c.offer }
-                Wire.KIND_FILE -> s.bytes.write(Wire.parseFileChunk(m).data)
-            }
-        }
-        return s
-    }
 
     /** A phone that has just been welcomed again, with text typed into note "a" during the outage and the editor mid-store. */
     private fun resumed(busyChecks: Int): SessionHarness {
@@ -57,7 +41,7 @@ class ResumeTypingTest {
         assertTrue("the phone asks for the note, with its heads: ${first.controls}", want.size == 1 && want[0].base != null)
         // The Mac's delta arrives while the editor is mid-store: merged once the editor is quiet, not refused, nothing asked twice.
         val bytes = ByteArray(300) { 3 }
-        val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val sha = sha256Hex(bytes)
         h.mac(testFile(9, "a", 6, 300, sha, 1, delta = true))
         h.session.onFileChunk(Wire.fileChunk(9, 0, bytes))
         h.mac(LinkMessage.FileEnd(9)); h.loop.runPosted()
@@ -78,7 +62,7 @@ class ResumeTypingTest {
         val h = resumed(busyChecks = Int.MAX_VALUE)
         h.mac(LinkMessage.Notes(listOf(NoteMeta("a", 5, "A", "d".repeat(64), 4)))); h.loop.runPosted(); h.collect()
         val bytes = ByteArray(300) { 3 }
-        val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val sha = sha256Hex(bytes)
         h.source.deltaOutcome = CopyOutcome.Refused("the note has unsaved changes")
         h.mac(testFile(9, "a", 6, 300, sha, 1, delta = true))
         h.session.onFileChunk(Wire.fileChunk(9, 0, bytes))

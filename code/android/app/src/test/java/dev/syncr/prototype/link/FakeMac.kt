@@ -7,11 +7,12 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.LockSupport
+import org.junit.Assert.assertTrue
 
 /**
  * A Mac for tests: listens on 127.0.0.1, pairs with a four-digit code, asks for every note it lacks, checks each file's size
@@ -159,7 +160,7 @@ class FakeMac(
         transfer = null
         if (end.xfer != file.xfer) return
         val data = bytes.toByteArray()
-        val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        val sha = sha256Hex(data)
         val corrupt = corruptNextFile.also { corruptNextFile = false }
         if (corrupt || data.size.toLong() != file.size || next[0].toLong() != file.chunks || sha != file.sha256) {
             send(LinkMessage.FileError(file.xfer, file.id, "hash"))
@@ -168,6 +169,39 @@ class FakeMac(
             haveSeq[file.id] = file.seq
             send(LinkMessage.Have(file.id, file.seq))
         }
+    }
+
+    /**
+     * Connects [client], already started, to this Mac and pairs it with the code. [phase] is the newest phase the test's listener
+     * saw; [whenAsked] runs once the phone asks for the code, before the right one is typed.
+     */
+    fun pair(client: LinkClient, phase: () -> Phase?, whenAsked: () -> Unit = {}) {
+        client.connect(endpoint)
+        assertTrue("asked for a code", await { phase() == Phase.NEEDS_CODE })
+        whenAsked()
+        client.submitCode(code)
+        assertTrue("connected", await { phase() == Phase.CONNECTED })
+    }
+
+    /** Sends the phone a note of [size] bytes (`note-in`, transfer 77) in whole chunks on its own thread, at [rate] bytes a second when given. */
+    fun sendNote(size: Int, rate: Long? = null): Thread {
+        val data = ByteArray(size) { (it % 249).toByte() }
+        val sha = sha256Hex(data)
+        val chunks = (size + Wire.FILE_CHUNK_DATA - 1) / Wire.FILE_CHUNK_DATA
+        return Thread {
+            send(testFile(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
+            val start = System.nanoTime(); var sent = 0L
+            for (i in 0 until chunks) {
+                val n = minOf(Wire.FILE_CHUNK_DATA, size - i * Wire.FILE_CHUNK_DATA)
+                if (rate != null) {
+                    val due = start + sent * 1_000_000_000L / rate
+                    while (System.nanoTime() < due) LockSupport.parkNanos(due - System.nanoTime())
+                }
+                rawWrite(Wire.frame(Wire.fileChunk(77, i.toLong(), data.copyOfRange(i * Wire.FILE_CHUNK_DATA, i * Wire.FILE_CHUNK_DATA + n))))
+                sent += n
+            }
+            send(LinkMessage.FileEnd(77))
+        }.apply { isDaemon = true; start() }
     }
 
     /** Waits for [condition], polling; false on timeout. */

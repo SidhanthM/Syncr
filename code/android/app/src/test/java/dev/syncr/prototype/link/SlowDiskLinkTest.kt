@@ -4,7 +4,6 @@ import dev.syncr.core.LinkMessage
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
-import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -48,27 +47,12 @@ class SlowDiskLinkTest {
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event -> if (event is LinkEvent.Status) statuses += event.status })
         clients += c
         c.start()
-        c.connect(mac.endpoint)
-        assertTrue(mac.await { statuses.lastOrNull()?.phase == Phase.NEEDS_CODE })
-        c.submitCode("4242")
-        assertTrue(mac.await { statuses.lastOrNull()?.phase == Phase.CONNECTED })
+        mac.pair(c, { statuses.lastOrNull()?.phase })
         return c
     }
 
     /** The Mac sends a note the phone's disk cannot take: more than the 4 MB the reader allows to wait. */
-    private fun macSendsNote(size: Int = 6_000_000) {
-        val data = ByteArray(size) { (it % 249).toByte() }
-        val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
-        val chunks = (size + Wire.FILE_CHUNK_DATA - 1) / Wire.FILE_CHUNK_DATA
-        mac.send(testFile(77, "note-in", 9, size.toLong(), sha, chunks.toLong(), false))
-        Thread {
-            for (i in 0 until chunks) {
-                val n = minOf(Wire.FILE_CHUNK_DATA, size - i * Wire.FILE_CHUNK_DATA)
-                mac.rawWrite(Wire.frame(Wire.fileChunk(77, i.toLong(), data.copyOfRange(i * Wire.FILE_CHUNK_DATA, i * Wire.FILE_CHUNK_DATA + n))))
-            }
-            mac.send(LinkMessage.FileEnd(77))
-        }.apply { isDaemon = true; start() }
-    }
+    private fun macSendsNote(size: Int = 6_000_000) = mac.sendNote(size)
 
     private fun pings() = mac.controls.count { it is LinkMessage.Ping }
     private fun watchdogClosed() = logs.any { it.startsWith("disconnect cause=watchdog") }

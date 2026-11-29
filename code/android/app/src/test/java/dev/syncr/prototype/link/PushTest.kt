@@ -1,8 +1,6 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
-import dev.syncr.core.FileOffer
-import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,19 +35,6 @@ class PushTest {
         source.headsOf["a"] = typed
     }
     private val typed = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT1")
-
-    private class Sent { var file: FileOffer? = null; val bytes = ByteArrayOutputStream(); val controls = ArrayList<LinkMessage>() }
-    private fun SessionHarness.collect(): Sent {
-        val s = Sent()
-        while (true) {
-            val m = scheduler.next() ?: break
-            when (Wire.kind(m)) {
-                Wire.KIND_CONTROL -> Messages.parse(m)!!.also { c -> s.controls += c; if (c is LinkMessage.File) s.file = c.offer }
-                Wire.KIND_FILE -> s.bytes.write(Wire.parseFileChunk(m).data)
-            }
-        }
-        return s
-    }
 
     @Test fun theMacIsToldAboutPushInHelloAndWelcomeOnlyWhenItIsUsed() {
         assertFalse(testHello("x", "p".repeat(32), null, 1, delta = true).json().containsKey("push"))
@@ -152,7 +137,7 @@ class PushTest {
         h.teachHeads()
         val mac = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT0", "MACAUTHOR" to "01M7PEC69Z6M1T1WDDDTS8FRT9")
         val bytes = ByteArray(300) { 3 }
-        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val sha = sha256Hex(bytes)
         h.mac(testFile(9, "a", 6, 300, sha, 1, delta = true, heads = mac))
         h.session.onFileChunk(Wire.fileChunk(9, 0, bytes))
         h.mac(LinkMessage.FileEnd(9)); h.loop.runPosted()

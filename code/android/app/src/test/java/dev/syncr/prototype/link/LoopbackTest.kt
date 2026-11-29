@@ -56,13 +56,10 @@ class LoopbackTest {
 
     private fun lastPhase() = statuses.lastOrNull()?.phase
 
-    private fun pair() {
-        client.connect(mac.endpoint)
-        assertTrue("asked for a code", mac.await { lastPhase() == Phase.NEEDS_CODE })
+    /** Pairs, with one wrong code first. */
+    private fun pair() = mac.pair(client, ::lastPhase) {
         client.submitCode("0000")
         assertTrue(mac.await { statuses.lastOrNull()?.triesLeft == 4 })
-        client.submitCode("4242")
-        assertTrue("connected", mac.await { lastPhase() == Phase.CONNECTED })
     }
 
     @Test fun pairThenSyncThenMirrorThenStreamThenRecover() {
