@@ -71,14 +71,12 @@ struct LiveStats: Equatable, Sendable {
     var framesReceived = 0
     var malformed = 0
     var refusedNoNote = 0, refusedReadOnly = 0, refusedWrongNote = 0
-    var droppedCancelled = 0, droppedExpired = 0, droppedGap = 0, droppedReset = 0, droppedOther = 0
+    var droppedCancelled = 0, droppedExpired = 0
     var commitsReassembled = 0, commitsSaved = 0, commitsRefused = 0, commitsFailed = 0, duplicateCommits = 0
-    var tessellationErrors = 0
     var resets = 0
     var lastRefusal: LiveRefusal?
     var lastRefusalNs: UInt64 = 0
     var lastError: String?
-    var refused: Int { refusedNoNote + refusedReadOnly + refusedWrongNote }
 }
 
 /// Rolling window of frame-received to presented times. Software side only.
@@ -566,7 +564,7 @@ final class LiveInk: @unchecked Sendable {
                 guard let entry = wet[update.strokeId] else { continue }
                 if let error = update.error {
                     wet.removeValue(forKey: update.strokeId); order.removeAll { $0 == update.strokeId }
-                    bump { $0.tessellationErrors += 1; $0.lastError = error }
+                    bump { $0.lastError = error }
                     changed = true
                     continue
                 }
@@ -659,9 +657,7 @@ final class LiveInk: @unchecked Sendable {
                     switch reason {
                     case .cancelled: $0.droppedCancelled += 1
                     case .expired: $0.droppedExpired += 1
-                    case .gap: $0.droppedGap += 1
-                    case .reset: $0.droppedReset += 1
-                    default: $0.droppedOther += 1
+                    default: break
                     }
                 }
                 if wet.removeValue(forKey: id) != nil { order.removeAll { $0 == id }; changed = true }

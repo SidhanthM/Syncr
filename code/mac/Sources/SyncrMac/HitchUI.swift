@@ -34,7 +34,6 @@ final class HitchMarks: @unchecked Sendable {
     }
 
     var count: Int { lock.lock(); defer { lock.unlock() }; return meshes.values.reduce(0) { $0 + $1.count } }
-    func samplesMarked(note: String) -> Int { lock.lock(); defer { lock.unlock() }; return meshes[note]?.count ?? 0 }
 
     func clear() {
         lock.lock(); meshes = [:]; built = nil; lock.unlock()
@@ -96,13 +95,11 @@ final class HitchMarks: @unchecked Sendable {
         return text
     }
 
-    static func histogram(_ gaps: [Double]) -> [Int] { HitchAnalysis.histogram(gaps) }
-
     static func summary(name: String, from: Date, to: Date, strokes: [HitchStroke], bluetoothPayloads: Int = 0) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"
         let t = DateFormatter(); t.locale = f.locale; t.dateFormat = "HH:mm"
         let hitches = strokes.flatMap(\.hitches)
-        let h = histogram(hitches.map(\.gapMs))
+        let h = HitchAnalysis.histogram(hitches.map(\.gapMs))
         let worst = hitches.map(\.gapMs).max()
         let byCause = HitchCause.allCases.map { c -> String in
             let these = hitches.filter { $0.cause == c }
@@ -139,7 +136,7 @@ final class HitchMarks: @unchecked Sendable {
         let hitches = strokes.flatMap(\.hitches)
         let causes = HitchCause.allCases.map { c in "\(c.rawValue):\(hitches.filter { $0.cause == c }.count)" }.joined(separator: ",")
         return String(format: "hitch-trial name=%@ strokes=%d hitches=%d worst=%.1f hist=%@ causes=%@", name.replacingOccurrences(of: " ", with: "_"),
-                      strokes.count, hitches.count, hitches.map(\.gapMs).max() ?? 0, histogram(hitches.map(\.gapMs)).map(String.init).joined(separator: ","), causes)
+                      strokes.count, hitches.count, hitches.map(\.gapMs).max() ?? 0, HitchAnalysis.histogram(hitches.map(\.gapMs)).map(String.init).joined(separator: ","), causes)
     }
 }
 

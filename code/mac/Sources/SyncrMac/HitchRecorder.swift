@@ -61,13 +61,11 @@ final class HitchRecorder: @unchecked Sendable {
         let id: String
         var frames: [HitchFrame] = []
         var ended = false
-        var endedAt: UInt64 = 0
         var elapsed: [Double] = []
         var x: [Float] = [], y: [Float] = [], pressure: [Float] = []
         var brush: Brush?
         var note: String?
         var ring = false
-        var lastNumber: UInt32 = 0
         init(id: String) { self.id = id }
     }
     // Guarded by `lock`.
@@ -127,7 +125,6 @@ final class HitchRecorder: @unchecked Sendable {
         if log.frames.count >= 50_000 { return }
         log.frames.append(HitchFrame(number: number, datagram: path == .datagram, bluetooth: path == .bluetooth, first: Int(first), count: Int(count), queued: Double(queuedMs),
                                      read: ms(readNs), ingest: ms(ingestNs)))
-        log.lastNumber = max(log.lastNumber, number)
         byNumber[number] = (stroke, log.frames.count - 1)
         unpublished.append((stroke, log.frames.count - 1))
     }
@@ -188,7 +185,7 @@ final class HitchRecorder: @unchecked Sendable {
     func strokeEnded(_ id: String, samples: SampleChannels?, brush: Brush?, note: String?) {
         lock.lock()
         guard let log = strokes[id], !log.ended else { lock.unlock(); return }
-        log.ended = true; log.endedAt = monotonicNs()
+        log.ended = true
         if let samples {
             log.elapsed = samples.elapsedMs.map(Double.init); log.x = samples.x; log.y = samples.y; log.pressure = samples.pressure
         }

@@ -404,7 +404,6 @@ import SyncrCore
             // `camera [left top zoom]`: the canvas camera (note units, xnotes zoom); with numbers it sets it.
             if words.count == 4, let l = Double(words[1]), let t = Double(words[2]), let z = Double(words[3]) { detail.debugSetCamera(CanvasCamera(left: l, top: t, zoom: z)) }
             if let c = detail.debugCamera { say("camera \(c.left),\(c.top),\(c.zoom)") } else { say("camera none") }
-        case "fit": detail.fit(); say("ack fit")
         case "panel": if words.count == 2 { detail.debugCanvasPanels(words[1]); say("ack panel \(words[1])") }
         case "forget-phones": forgetPhones(); say("ack forget-phones")
         case "pair-url":

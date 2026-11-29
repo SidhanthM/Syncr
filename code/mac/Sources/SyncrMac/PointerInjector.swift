@@ -56,8 +56,6 @@ final class PointerInjector: @unchecked Sendable {
     var armedSession: LinkSession? { lock.withLock { armed } }
     /// A drag is held right now (checks).
     var buttonHeld: Bool { lock.withLock { leftDown } }
-    /// Debug only: events are built and counted, never posted (`pointer-arm`).
-    var isRecording: Bool { lock.withLock { recording } }
 
     /// Main: [session] may inject from now on. `recording` (debug only) counts events instead of posting them.
     func arm(_ session: LinkSession, recording: Bool = false) {

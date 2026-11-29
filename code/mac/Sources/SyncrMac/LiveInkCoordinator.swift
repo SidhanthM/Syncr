@@ -88,9 +88,6 @@ enum StrokeAnswer: Equatable, Sendable {
     func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
     func viewChanged(_ v: Viewport) { engine.setView(v); onViewport?(v) }
 
-    /// The transport-agnostic input, callable from any queue.
-    nonisolated func receive(_ bytes: Data, at ns: UInt64) { engine.receive(bytes, at: ns) }
-
     // MARK: Commit
 
     private func commit(_ commit: StrokeCommit, _ frozen: Viewport?) {

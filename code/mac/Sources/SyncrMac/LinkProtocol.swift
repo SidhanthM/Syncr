@@ -16,14 +16,11 @@ enum LinkLimits {
     static let version = 1
     static let oldestVersion = 0
     /// Sizes and counts the two ends agree on come from the core's `wire_limits()`, read once each (timings below are policy).
-    /// Entries per `notes` message (each is at most about 500 bytes; the message limit is 64 KiB).
-    static let notesPerMessage = Int(wireLimits().notesPerMessage)
     static let maxMessage = Int(wireLimits().maxMessage)
     static let maxFileChunk = Int(wireLimits().fileChunkData)
     static let maxFileBytes = UInt64(wireLimits().maxFileBytes)
-    /// The Stream reference: view-relative units across and down, which is also the canvas width.
+    /// The Stream reference: view-relative units across, which is also the canvas width.
     static let referenceWidth = CGFloat(wireLimits().referenceWidth)
-    static let referenceHeight = CGFloat(wireLimits().referenceHeight)
     /// What one `layout` message holds (native pad v1 N.3): lines over all its text blocks, and cards.
     static let layoutLines = Int(wireLimits().maxLayoutLines)
     static let layoutCards = Int(wireLimits().maxLayoutCards)
@@ -108,8 +105,6 @@ extension TargetInfo {
 }
 
 extension PadPath {
-    static let maxPoints = Int(wireLimits().maxPathNumbers)
-
     /// A path with no revision (canvas points).
     init(kind: String, id: String, note: String, sheet: String, space: String, pts: [Double], phase: String) {
         self.init(kind: kind, id: id, note: note, sheet: sheet, space: space, rev: nil, pts: pts, phase: phase)

@@ -138,7 +138,6 @@ final class LinkServer: @unchecked Sendable {
     var onFailed: (@Sendable (String) -> Void)?
     /// Builds the session for a new connection (on the connection's queue). The connection is started afterwards.
     var makeSession: (@Sendable (LinkConnection) -> LinkSession)?
-    private(set) var port: UInt16?
 
     // The datagram path for preview frames: the same port number over UDP. Each datagram starts with a session's key.
     private var datagrams: NWListener?
@@ -169,7 +168,7 @@ final class LinkServer: @unchecked Sendable {
         listener.stateUpdateHandler = { [weak self, weak listener] state in
             switch state {
             case .ready:
-                if let p = listener?.port?.rawValue { self?.port = p; self?.startDatagrams(on: p); self?.onListening?(p) }
+                if let p = listener?.port?.rawValue { self?.startDatagrams(on: p); self?.onListening?(p) }
             case .failed(let error): self?.onFailed?(error.localizedDescription)
             default: break
             }
@@ -244,7 +243,7 @@ final class LinkServer: @unchecked Sendable {
     }
 
     func stop() {
-        listener?.cancel(); listener = nil; port = nil
+        listener?.cancel(); listener = nil
         udpQueue.async { [self] in
             datagrams?.cancel(); datagrams = nil
             flows.forEach { $0.cancel() }; flows = []

@@ -20,7 +20,6 @@ struct ReplayPlan: @unchecked Sendable {
     let steps: [ReplayStep]
     /// What the phone sent, in the stroke's own coordinate space.
     let channels: SampleChannels
-    var durationMs: Double { steps.last?.atMs ?? 0 }
 }
 
 enum ReplayGenerator {

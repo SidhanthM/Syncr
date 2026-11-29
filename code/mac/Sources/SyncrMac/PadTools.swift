@@ -21,9 +21,6 @@ enum PadTool: String, CaseIterable, Sendable {
 enum PadPen: String, CaseIterable, Sendable {
     case fountain, ballpoint, fineliner
     var title: String { rawValue.capitalized }
-    var look: PenLook {
-        switch self { case .fountain: .fountain; case .ballpoint: .ballpoint; case .fineliner: .fineliner }
-    }
 }
 
 /// The four tools that draw, each with its own ink and size (as the phone's `InkTool`); also the Style panel's four pen types.

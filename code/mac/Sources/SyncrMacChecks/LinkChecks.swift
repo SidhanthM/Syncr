@@ -11,7 +11,6 @@ import SyncrCore
 // target and finally a real loopback socket through the Network.framework layer with a Swift fake
 // phone. Everything runs on disposable libraries and binds to 127.0.0.1 only.
 
-private let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
 private func temp() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("syncr-link-" + UUID().uuidString) }
 
 @MainActor private func pump(_ what: String, timeout: Double = 15, until condition: () -> Bool) throws {
@@ -680,8 +679,6 @@ private func pairingChecks() throws {
 }
 
 // MARK: - Delta sync (tasks/contracts/sync-delta.md)
-
-private func bytesOf(_ url: URL) -> Int { ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int) ?? -1 }
 
 @MainActor private func deltaChecks() throws {
     let heads = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"]
