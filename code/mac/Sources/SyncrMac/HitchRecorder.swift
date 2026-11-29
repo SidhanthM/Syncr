@@ -14,13 +14,12 @@ enum HitchSwitches {
     nonisolated(unsafe) private static var values: [String: Bool] = [:]
     static func isOn(_ name: String) -> Bool { lock.lock(); defer { lock.unlock() }; return values[name] ?? false }
     static func set(_ name: String, _ on: Bool) { lock.lock(); values[name] = on; lock.unlock() }
-    static var noPadPicture: Bool { isOn("pad-picture-off") }
     static var noDatagrams: Bool { isOn("datagrams-off") }
     static var arrivalOnly: Bool { isOn("arrival-only") }
     /// Bluetooth ink v1: no Bluetooth carrier (the next connection is not offered one; payloads already coming are dropped).
     static var noBluetooth: Bool { isOn("bluetooth-off") }
     static let all: [(name: String, title: String)] = [
-        ("pad-picture-off", "Pad picture off"), ("datagrams-off", "Datagram path off"), ("bluetooth-off", "Bluetooth carrier off"),
+        ("datagrams-off", "Datagram path off"), ("bluetooth-off", "Bluetooth carrier off"),
         ("arrival-only", "Stream-only present (no adaptive mode)"),
     ]
 }
@@ -30,9 +29,6 @@ enum HitchStall {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var armed: (place: String, ms: Int, after: Int)?
     nonisolated(unsafe) private static var anchor: UInt64?
-    /// Renders a pad picture on the main thread and holds it `ms` longer. Set by the note view.
-    nonisolated(unsafe) static var picture: (@MainActor (Int) -> Void)?
-
     static func arm(place: String, ms: Int, after: Int) { lock.lock(); armed = (place, ms, after); anchor = nil; lock.unlock() }
     static func strokeStarted(at ns: UInt64) { lock.lock(); if armed != nil, anchor == nil { anchor = ns }; lock.unlock() }
     /// The stall's length, once, when `place` is armed and its time in the stroke has come.
@@ -46,9 +42,6 @@ enum HitchStall {
     static func dispatchMain() {
         if let ms = due("main") {
             DispatchQueue.main.async { HitchRecorder.shared.span("injected stall") { usleep(UInt32(ms) * 1000) } }
-        }
-        if let ms = due("picture") {
-            DispatchQueue.main.async { MainActor.assumeIsolated { picture?(ms) } }
         }
     }
 }
@@ -216,7 +209,7 @@ final class HitchRecorder: @unchecked Sendable {
 
     // MARK: Context (main thread, connection queue)
 
-    /// Labelled main-thread work. Always timed; kept when it is a pad picture or longer than 1 ms.
+    /// Labelled main-thread work. Always timed; kept when it is longer than 1 ms.
     @discardableResult
     func span<T>(_ label: String, _ work: () throws -> T) rethrows -> T {
         let start = monotonicNs()
@@ -227,7 +220,7 @@ final class HitchRecorder: @unchecked Sendable {
     /// Ends labelled work begun at `start` (for a `defer` where wrapping the work would move code).
     func endSpan(_ label: String, _ start: UInt64) {
         let end = monotonicNs()
-        guard label == "pad picture" || end - start > 1_000_000 else { return }
+        guard end - start > 1_000_000 else { return }
         lock.lock(); spans.append(HitchSpan(label: label, start: ms(start), end: ms(end))); trim(&spans, end); lock.unlock()
     }
 

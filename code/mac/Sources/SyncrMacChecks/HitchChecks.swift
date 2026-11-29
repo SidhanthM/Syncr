@@ -77,7 +77,7 @@ func hitchChecks() throws {
         (Stall(stage: .writeEnd, at: 600, ms: 60), .phone, "long write"),
         (Stall(stage: .read, at: 600, ms: 60), .link, "late on the network"),
         (Stall(stage: .ingest, at: 600, ms: 60), .macIngest, "ingest queue wait"),
-        (Stall(stage: nil, draw: true, at: 600, ms: 60, label: "pad picture"), .macMain, "pad picture"),
+        (Stall(stage: nil, draw: true, at: 600, ms: 60, label: "text positioning"), .macMain, "text positioning"),
         (Stall(stage: nil, present: true, at: 600, ms: 60), .display, "presented late"),
     ]
     for (stall, cause, detail) in cases {

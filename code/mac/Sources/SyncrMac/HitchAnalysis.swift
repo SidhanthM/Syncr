@@ -64,7 +64,7 @@ struct HitchTake: Sendable {
 
 /// A pass of the Mac's main run loop longer than 8 ms, with the labelled work that ran in it.
 struct HitchBusy: Sendable { var start: Double; var end: Double; var labels: [String] }
-/// Labelled main-thread work (a pad picture render, text positioning, a stroke commit, ...).
+/// Labelled main-thread work (text positioning, a stroke commit, ...).
 struct HitchSpan: Sendable { var label: String; var start: Double; var end: Double }
 struct HitchPing: Sendable { var at: Double; var rtt: Double }
 /// The phone's link thread stopped for this long (phone ms).
@@ -96,7 +96,7 @@ struct HitchHop: Sendable { var name: String; var cause: HitchCause; var detail:
 
 struct Hitch: Sendable {
     var cause: HitchCause
-    /// The step it began at (`long write`, `pad picture`, ...).
+    /// The step it began at (`long write`, `injected stall`, ...).
     var detail: String
     /// No new ink presented for this long: what the owner saw.
     var gapMs: Double
@@ -123,7 +123,6 @@ struct Hitch: Sendable {
     var noDatagram: Int
     var rttNear: Double?
     var rttMax: Double?
-    var padPicture: Bool
     var labels: [String]
     var penMsSoFar: Double
     var samplesSoFar: Int
@@ -279,7 +278,6 @@ enum HitchAnalysis {
                 bluetooth: frames.filter(\.bluetooth).count,
                 noDatagram: frames.filter { $0.phoneDatagram == false }.count,
                 rttNear: nearPing?.rtt, rttMax: pings.map(\.rtt).max(),
-                padPicture: spans.contains { $0.label == "pad picture" } || busy.contains { $0.labels.contains("pad picture") },
                 labels: labels, penMsSoFar: pen(shownTo - 1) - pen(0), samplesSoFar: shownTo, pieces: n.pieces,
                 phonePause: pause, radio: input.radio.min { abs($0.at - m.queued) < abs($1.at - m.queued) },
                 presentedReal: take.real && prev.real))
@@ -316,7 +314,7 @@ enum HitchAnalysis {
             return o
         }
         var context: [String: Any] = ["stroke_ms_so_far": r(h.penMsSoFar), "samples_so_far": h.samplesSoFar, "pieces": h.pieces,
-                                      "pad_picture_in_flight": h.padPicture, "main_thread_labels": h.labels,
+                                      "main_thread_labels": h.labels,
                                       "rtt_near_ms": r(h.rttNear), "rtt_max_2s_ms": r(h.rttMax), "phone_ring": input.phoneRing,
                                       "phone_link_thread_pause_ms": r(h.phonePause), "presented_times_real": h.presentedReal]
         if let w = h.radio { context["wifi"] = ["rssi_dbm": w.rssi, "link_mbps": w.mbps, "mhz": w.mhz] }

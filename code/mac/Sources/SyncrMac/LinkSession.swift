@@ -200,8 +200,6 @@ final class LinkSession: @unchecked Sendable {
     private var outgoing: Outgoing?
     private var staged: [UInt64: Staged] = [:]
     private var chunkInFlight = false
-    private var pictureInFlight = false
-    private var pictureWaiting: Data?
     private var nowNs: UInt64 = 0
     /// The `trash` of the `notes` message being handled, handed on with the comparison it starts.
     private var notesTrash: [String]?
@@ -732,7 +730,7 @@ final class LinkSession: @unchecked Sendable {
         }
     }
 
-    // MARK: The pad's second path and its pictures
+    // MARK: The pad's second path
 
     /// A datagram routed to this connection by its key. Safe from the datagram queue: it touches no session state and hands the
     /// datagram on as it is; the live ink engine checks the key and puts the frames of both paths in order.
@@ -740,22 +738,6 @@ final class LinkSession: @unchecked Sendable {
 
     /// Bluetooth ink v1: the service this connection advertised after welcome, if any (closed with the connection).
     private(set) var bluetoothService: UUID?
-
-    /// A framed picture (`PadPicture.framed`). One travels at a time; a newer one replaces one still waiting.
-    func sendPicture(_ framed: Data) {
-        guard phase == .ready, peerVersion >= 1 else { return }
-        guard !pictureInFlight, let bulk = io.sendBulk else {
-            if io.sendBulk == nil { io.send(framed) } else { pictureWaiting = framed }
-            return
-        }
-        pictureInFlight = true
-        bulk(framed) { [self] in
-            io.run { [self] in
-                pictureInFlight = false
-                if let next = pictureWaiting { pictureWaiting = nil; sendPicture(next) }
-            }
-        }
-    }
 
     // MARK: Output and teardown
 
@@ -787,7 +769,7 @@ final class LinkSession: @unchecked Sendable {
         if phase == .ready || phase == .pairing {
             let sinceMs = nowNs >= lastInboundNs ? (nowNs - lastInboundNs) / 1_000_000 : 0
             let file = outgoing.map { max(0, Int64($0.offer.size) - Int64($0.nextIndex) * Int64(LinkLimits.maxFileChunk)) } ?? 0
-            log("disconnect cause=\(cause) since-inbound=\(sinceMs)ms active=\(isActive) queued=control/0 picture/\(pictureWaiting?.count ?? 0) file/\(file)B")
+            log("disconnect cause=\(cause) since-inbound=\(sinceMs)ms active=\(isActive) queued=control/0 file/\(file)B")
         }
         endPairing()
         plan.closed()

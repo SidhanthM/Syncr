@@ -127,12 +127,6 @@ import SyncrCore
             let v = detail.visibleCanvasRect
             say(String(format: "pad-read view=%.1f,%.1f,%.1f,%.1f", v.minX, v.minY, v.width, v.height))
         case "pad-whole": link.debugPad(local: false, aspect: 1.6, frame: nil); say("ack pad-whole")
-        case "pad-picture":
-            if words.count == 2 {
-                let started = monotonicNs()
-                let region = link.debugPicture(to: words[1])
-                say(region.map { String(format: "pad-picture ok region=%.1f,%.1f,%.1f,%.1f ms=%.1f", $0.minX, $0.minY, $0.width, $0.height, Double(monotonicNs() - started) / 1e6) } ?? "pad-picture failed")
-            }
         case "dictation-status": say(CompanionVoice.dictationAvailability)
         case "image-file": if words.count == 2, let data = try? Data(contentsOf: URL(fileURLWithPath: words[1])) { detail.documentEditor.textView.onImage?(data, detail.documentEditor.textView.selectedRange().location); say("ack image-file") }
         case "ai-mode": if words.count == 2, let mode = Int(words[1]), (0...2).contains(mode) { companion.debugMode(mode); say("ack ai-mode") }
@@ -312,12 +306,6 @@ import SyncrCore
             do { let id = try workspace.newNote(o); say("ack newpaged \(id)") } catch { say("newpaged-failed \(error.localizedDescription)") }
         case "pageop", "pages", "strip", "fit", "layout", "go", "scrollby", "scrollend":
             notebookAction(words[0], words.dropFirst().joined(separator: " "))
-        case "shot":
-            // `shot <png path> [width]`: what the canvas shows, ink and text together (the Metal view is not part of `snapshot`).
-            if words.count >= 2, let image = detail.debugShot(width: words.count > 2 ? Int(words[2]) ?? 1400 : 1400) {
-                let rep = NSBitmapImageRep(cgImage: image)
-                do { try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: words[1])); say("shot ok") } catch { say("shot failed") }
-            } else { say("shot failed") }
         case "save": detail.flushText(); notebook.flushAll { ok in self.say("saved ok=\(ok)") }
         case "drag-width": if words.count >= 2, let width = Double(words[1]) { detail.documentEditor.debugDragWidth(width, left: words.count > 2 && words[2] == "left"); say("ack drag-width") }
         case "drag-free": if words.count == 4, let index = Int(words[1]), let dx = Double(words[2]), let dy = Double(words[3]) { detail.debugDragFree(index, dx: dx, dy: dy); say("ack drag-free") }

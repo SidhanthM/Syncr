@@ -1,9 +1,7 @@
 import CoreGraphics
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
-// The pad's Local mode and its pictures (rework-v1 §V, as built 2026-11-16). Pure: no sockets, no views.
+// The pad's Local mode (rework-v1 §V, as built 2026-11-16). Pure: no sockets, no views.
 
 /// The pen frame: the rectangle of the note's canvas that the phone's pad covers in Local mode. It is kept as
 /// fractions of the Mac's visible view, so it follows the Mac's scrolling and zoom and never leaves the view; the
@@ -69,54 +67,5 @@ struct PadFrame: Equatable, Sendable {
         widthFraction = w / max(1, view.width)
         fx = u.width - w > 0.5 ? min(1, max(0, (rect.minX - u.minX) / (u.width - w))) : 0.5
         fy = u.height - h > 0.5 ? min(1, max(0, (rect.minY - u.minY) / (u.height - h))) : 0
-    }
-}
-
-/// A picture of what the pad covers, for the phone (message kind 0x53): kind, the target `rev` it was drawn at, how
-/// many pad strokes were saved by then (the phone drops its own copy of those), the pictured region in canvas units,
-/// then a JPEG. Never split: an image that would not fit is encoded smaller.
-enum PadPicture {
-    static let kind: UInt8 = 0x53
-    /// Picture kinds: 1 what the pen frame covers (the snippet), 2 the page map (not sent: the phone draws it from `target`), 3 the Mac's whole visible view (Read).
-    static let region: UInt8 = 1
-    static let view: UInt8 = 3
-    static let maxImage = 65_000
-
-    /// The whole message with its length prefix, or nil when the image is too large.
-    static func framed(rev: UInt32, saved: UInt32, region: CGRect, image: Data, kind: UInt8 = PadPicture.region) -> Data? {
-        guard !image.isEmpty, image.count <= maxImage else { return nil }
-        var body = Data([Self.kind, kind])
-        for v in [rev, saved] { body.append(contentsOf: [UInt8(v >> 24 & 255), UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255)]) }
-        for v in [region.minX, region.minY, region.width, region.height] {
-            let bits = Float(v).bitPattern
-            body.append(contentsOf: [UInt8(bits >> 24 & 255), UInt8(bits >> 16 & 255), UInt8(bits >> 8 & 255), UInt8(bits & 255)])
-        }
-        body.append(image)
-        let n = UInt32(body.count)
-        var out = Data([UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255)])
-        out.append(body)
-        return out
-    }
-
-    /// JPEG bytes that fit one message: quality drops first, then the size halves.
-    static func jpeg(_ image: CGImage) -> Data? {
-        var source = image
-        for _ in 0..<3 {
-            for quality in [0.6, 0.4, 0.25] {
-                let data = NSMutableData()
-                guard let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-                CGImageDestinationAddImage(dest, source, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-                guard CGImageDestinationFinalize(dest) else { return nil }
-                if data.length <= maxImage { return data as Data }
-            }
-            let w = source.width / 2, h = source.height / 2
-            guard w >= 32, h >= 32, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else { return nil }
-            ctx.interpolationQuality = .high
-            ctx.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h))
-            guard let smaller = ctx.makeImage() else { return nil }
-            source = smaller
-        }
-        return nil
     }
 }

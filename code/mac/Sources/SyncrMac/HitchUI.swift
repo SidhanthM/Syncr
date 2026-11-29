@@ -6,7 +6,7 @@ import SyncrCore
 // Development builds only (hitch-hunt-v1 H.4, H.5): the red pass, trials, the Hitch hunt menu and the joined test's commands.
 
 /// H.4: after pen-up, the parts of a stroke whose samples arrived during a hitch, drawn in red over the view. Kept in memory per
-/// note: never written into the note, never synced, never in the pad's picture (that render passes no wet layer). Gone on relaunch.
+/// note: never written into the note, never synced. Gone on relaunch.
 final class HitchMarks: @unchecked Sendable {
     static let shared = HitchMarks()
     static let red = Oklch(l: 0.62, c: 0.22, h: 27)
@@ -195,7 +195,7 @@ final class HitchMarks: @unchecked Sendable {
     @objc func startTrial(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "Start a hitch trial"
-        alert.informativeText = "Name it after what is different this time (baseline, AirDrop off, pad picture off, hotspot). Strokes of 5 seconds or longer count until End Trial."
+        alert.informativeText = "Name it after what is different this time (baseline, AirDrop off, hotspot). Strokes of 5 seconds or longer count until End Trial."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.placeholderString = "baseline"
         alert.accessoryView = field
@@ -231,7 +231,7 @@ final class HitchMarks: @unchecked Sendable {
 
 /// The joined test's commands (debug control, development builds only):
 ///   hitch-reset                      forget analysed strokes and red marks; end any trial without writing it
-///   hitch-stall <place> <ms> <after> one stall of <ms> at read|ingest|main|picture, <after> ms into the next stroke
+///   hitch-stall <place> <ms> <after> one stall of <ms> at read|ingest|main, <after> ms into the next stroke
 ///   hitch-report                     `link: hitch-report strokes=<n> hitches=<n> marks=<n> | <stroke line> | ...` once analyses are done
 ///   hitch-trial start <name> | end   a trial, as the menu runs one
 ///   hitch-switch <name> <on|off>     a switch of the menu
@@ -243,7 +243,7 @@ final class HitchMarks: @unchecked Sendable {
             HitchTrials.shared.discard()
             say("ack hitch-reset")
         case "hitch-stall":
-            guard words.count == 4, let ms = Int(words[2]), let after = Int(words[3]), ["read", "ingest", "main", "picture"].contains(words[1]) else { say("hitch-stall refused"); return true }
+            guard words.count == 4, let ms = Int(words[2]), let after = Int(words[3]), ["read", "ingest", "main"].contains(words[1]) else { say("hitch-stall refused"); return true }
             HitchStall.arm(place: words[1], ms: ms, after: after)
             say("ack hitch-stall \(words[1])")
         case "hitch-report":

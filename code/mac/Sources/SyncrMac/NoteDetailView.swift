@@ -117,7 +117,6 @@ import SyncrCore
     /// The pad's pen frame (Local mode), in canvas units; nil hides the outline.
     private var padFrame: CGRect? { didSet { if padFrame != oldValue { positionPadFrame() } } }
     private let padOutline = PadFrameOutline()
-    private var padTexture: MTLTexture?
     private var documentVisible = false
     /// Cards of stored companion items by item id, so one that goes (dismissed, undone) can dissolve out in place.
     private var cardIDs: [String: NSView] = [:]
@@ -668,44 +667,6 @@ import SyncrCore
         padOutline.isHidden = false
     }
 
-    /// A picture of `region` (canvas units) as the note looks now: the ink from the renderer, then the typed text and
-    /// the companion's notes from the views over it. Main thread; a few milliseconds. Nil without a GPU or a note.
-    func padPicture(region: CGRect, width: Int) -> CGImage? {
-        #if SYNCR_HITCH
-        let hitchStart = monotonicNs()
-        defer { HitchRecorder.shared.endSpan("pad picture", hitchStart) }
-        #endif
-        guard let renderer, let device, model.drawing != nil, region.width > 1, region.height > 1, textLayer.bounds.width > 0 else { return nil }
-        let w = min(2048, max(64, width)), h = min(2048, max(32, Int((CGFloat(w) * region.height / region.width).rounded())))
-        if padTexture?.width != w || padTexture?.height != h {
-            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
-            desc.usage = [.renderTarget, .shaderRead]; desc.storageMode = .shared
-            padTexture = device.makeTexture(descriptor: desc)
-        }
-        guard let texture = padTexture,
-              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-              let pixels = ctx.data else { return nil }
-        let page = canvasSize()
-        let fit = min(Float(w) / page.width, Float(h) / page.viewHeight)
-        let view = Viewport(left: Float(region.minX), top: Float(region.minY), zoom: Float(w) / (fit * Float(region.width)))
-        let dark = canvas.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        do { try renderer.render(model.drawing, wet: nil, viewport: view, dark: dark, target: texture) } catch { return nil }
-        texture.getBytes(pixels, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        // The text layer is flipped (origin at the top left) and laid out in points at the window's scale.
-        let scale = textLayer.bounds.width / CGFloat(viewport.visibleSize(textLayer.bounds.size).x)
-        let k = CGFloat(w) / (region.width * scale)
-        let outlineHidden = padOutline.isHidden
-        padOutline.isHidden = true
-        ctx.saveGState()
-        ctx.translateBy(x: 0, y: CGFloat(h)); ctx.scaleBy(x: k, y: -k)
-        ctx.translateBy(x: -(region.minX - CGFloat(viewport.left)) * scale, y: -(region.minY - CGFloat(viewport.top)) * scale)
-        textLayer.layer?.render(in: ctx)
-        ctx.restoreGState()
-        padOutline.isHidden = outlineHidden
-        return ctx.makeImage()
-    }
-
     func showCompanion(items: [CompanionItemView], colour: NSColor, controller: CompanionController, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
         let previousCards = companionCards, previousIDs = cardIDs
         companionOverlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
@@ -1216,8 +1177,6 @@ import SyncrCore
         guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
-    /// The canvas as the owner sees it, for check screenshots: `visibleCanvasRect` drawn the way the pad's picture is.
-    func debugShot(width: Int) -> CGImage? { padPicture(region: visibleCanvasRect, width: width) }
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
     func resetViewport(opening: Bool = false) {
         centred = false; slide?.invalidate(); slide = nil; viewport = Viewport(); flipRow = 0; pullY = 0; pullX = 0; pullNumbers = nil
@@ -1262,17 +1221,7 @@ import SyncrCore
         live.scrollBy = { [weak self] dx, dy in self?.padScroll(dx: dx, dy: dy) }
         live.zoomBy = { [weak self] factor in self?.padZoom(factor) }
         live.showPadFrame = { [weak self] rect in self?.padFrame = rect }
-        live.padPicture = { [weak self] region, width in self?.padPicture(region: region, width: width) }
         #if SYNCR_HITCH
-        // H.6: a pad picture rendered as the link renders one, held until `ms` have passed, inside the same labelled work.
-        HitchStall.picture = { [weak self] ms in
-            guard let self else { return }
-            let start = monotonicNs()
-            _ = self.padPicture(region: self.visibleCanvasRect, width: 1024)
-            let spent = (monotonicNs() - start) / 1_000_000
-            if spent < UInt64(ms) { usleep(UInt32(UInt64(ms) - spent) * 1000) }
-            HitchRecorder.shared.endSpan("pad picture", start)
-        }
         HitchMarks.shared.redraw = { [weak self] in self?.requestRedraw() }
         #endif
         live.pageBottom = { [weak self] in

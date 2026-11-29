@@ -50,7 +50,6 @@ enum StrokeAnswer: Equatable, Sendable {
     /// Multiplies the view's zoom (Read on the pad).
     var zoomBy: (CGFloat) -> Void = { _ in }
     var showPadFrame: (CGRect?) -> Void = { _ in }
-    var padPicture: (CGRect, Int) -> CGImage? = { _, _ in nil }
     var pageBottom: () -> CGFloat = { 0 }
     /// A phone is connected: previews for the shown read-only phone copy are drawn (mirror mode).
     var mirrorEnabled = false { didSet { if mirrorEnabled != oldValue { syncTarget() } } }

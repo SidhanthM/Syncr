@@ -148,17 +148,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The pen the phone last began a stroke with (look and ink); nil until it has written something this session.
     private(set) var penBrush: Brush?
     /// What the pad asked for with `padmode`; nil until it does (an older phone never does, and gets no pad additions).
-    private(set) var padMode: (local: Bool, pics: Bool, aspect: CGFloat, read: Bool)?
+    private(set) var padMode: (local: Bool, aspect: CGFloat, read: Bool)?
     /// The pen frame while the pad is in Local mode.
     private(set) var padFrame: PadFrame?
-    /// Pad strokes saved since this phone connected: the phone drops its own drawing of them once a picture shows them.
-    private var padSaved: UInt32 = 0
-    private var pictureWork: DispatchWorkItem?
-    private var pictureDirtySince: Double?
-    private var lastPictureAt = 0.0
-    private var lastPictureHash = 0
-    private let pictureQueue = DispatchQueue(label: "dev.syncr.mac.link.picture", qos: .utility)
-    static let pictureIntervalMs = 200.0, pictureWidth = 720
     /// The note the phone is writing in right now: the pad's target while it is open, else the note it views.
     var liveNote: String? { registry.sessions.isEmpty ? nil : (padOn ? workspace.active : viewing) }
     private let bridge = LinkBridge()
@@ -218,13 +210,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         publisher.recordView = { [engine = live.engine] rev, view in engine.recordView(view, rev: rev) }
         live.onViewport = { [weak self] _ in self?.publishTarget() }
         model.onCommit = { [weak self] id in self?.noteCommitted(id) }
-        model.onPeerMerge = { [weak self] id in if id == self?.workspace.active { self?.pictureChanged() } }
+        // Operations merged from the phone are not announced back (it already holds them): setting this keeps `onCommit` off for them.
+        model.onPeerMerge = { _ in }
         if let data = model.readState(Self.seenFile), let loaded = try? JSONDecoder().decode([String: [String: UInt64]].self, from: data) { seen = loaded }
         live.onStrokeResolved = { [weak self] stroke, answer in self?.ackStroke(stroke, answer) }
         live.onStrokeSaved = { [weak self] note, stroke in
             self?.log("link: stroke-saved note=\(note) stroke=\(stroke)")
-            self?.padSaved &+= 1
-            self?.pictureChanged()
         }
         live.engine.onStrokeEnded = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.scheduleLatencyLog() } }
@@ -430,7 +421,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         switch message {
         case .viewing(let id): phoneViewing(id)
         case .pad(let on): phonePad(on)
-        case .padMode(let local, let pics, let aspect, let read): phonePadMode(local: local, pics: pics, aspect: aspect, read: read)
+        case .padMode(let local, let aspect, let read): phonePadMode(local: local, aspect: aspect, read: read)
         case .scroll(let dx, let dy, let zoom): phoneScroll(dx: dx, dy: dy, zoom: zoom)
         case .frame(let rect): phoneFrame(CGRect(rect))
         case .tool(let tool): tools.adopt(tool)
@@ -617,7 +608,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     static let announceCoalesceMs = 10.0
 
     private func noteCommitted(_ id: String) {
-        if id == workspace.active { pictureChanged() }
         guard !announced.isEmpty else { return }
         dirty.insert(id)
         guard announceWork == nil else { return }
@@ -714,15 +704,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             do { _ = try workspace.newNote() } catch { log("link: pad-note-failed reason=\(error.localizedDescription)") }
         }
         if !on { padFrame = nil; live.engine.setHoverCanvas(false) }
-        else if let mode = padMode { phonePadMode(local: mode.local, pics: mode.pics, aspect: Double(mode.aspect), read: mode.read); return }
+        else if let mode = padMode { phonePadMode(local: mode.local, aspect: Double(mode.aspect), read: mode.read); return }
         publishTarget()
-        pictureChanged()
     }
 
     /// The pad says how it maps. Local: the pen writes inside a pen frame the Mac draws as an outline; otherwise the
     /// pad is the whole view, as before.
-    fileprivate func phonePadMode(local: Bool, pics: Bool, aspect: Double, read: Bool = false) {
-        padMode = (local, pics, PadFrame.cleanAspect(CGFloat(aspect)), read)
+    fileprivate func phonePadMode(local: Bool, aspect: Double, read: Bool = false) {
+        padMode = (local, PadFrame.cleanAspect(CGFloat(aspect)), read)
         if local && !read && padOn {
             var frame = padFrame ?? PadFrame(aspect: CGFloat(aspect))
             frame.aspect = PadFrame.cleanAspect(CGFloat(aspect))
@@ -730,9 +719,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             padFrame = frame
         } else { padFrame = nil }
         live.engine.setHoverCanvas(padFrame != nil)
-        log("link: padmode local=\(local) read=\(read) pics=\(pics) aspect=\(String(format: "%.3f", aspect))")
+        log("link: padmode local=\(local) read=\(read) aspect=\(String(format: "%.3f", aspect))")
         publishTarget()
-        pictureChanged()
     }
 
     /// The phone moved or resized the pen frame. It is sized to fit, the view scrolls so the frame stays in sight, and
@@ -748,7 +736,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         frame.place(sized, view: isCanvas ? before.offsetBy(dx: scroll.dx, dy: scroll.dy) : live.visibleRect())
         padFrame = frame
         publishTarget()
-        pictureChanged()
     }
 
     /// A canvas has no edges, so the pen frame is not held to the old page width on it.
@@ -760,12 +747,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if zoom != 1 { live.zoomBy(CGFloat(zoom)) }
         if abs(dx) > 0.001 || abs(dy) > 0.001 { live.scrollBy(CGFloat(dx), CGFloat(dy)) }
         publishTarget()
-        pictureChanged()
     }
 
     private func clearPad() {
-        padMode = nil; padFrame = nil; padSaved = 0
-        pictureWork?.cancel(); pictureWork = nil; pictureDirtySince = nil; lastPictureHash = 0
+        padMode = nil; padFrame = nil
         live.engine.setHoverCanvas(false)
         live.showPadFrame(nil)
     }
@@ -778,7 +763,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         guard !registry.isEmpty else { return }
         publisher.changed()
         live.showPadFrame(padOn ? padFrame?.rect(in: live.visibleRect()) : nil)
-        pictureChanged()
     }
 
     private func desiredTarget() -> TargetSnapshot {
@@ -794,70 +778,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         return target
     }
 
-    // MARK: Pictures of what the pad covers
-
-    /// What the pad covers changed, or may have: a picture goes to the phone soon, at most five a second, and waits
-    /// while the pen is down (the phone draws its own stroke meanwhile) unless it has been stale for a second and a half.
-    func pictureChanged() {
-        guard padOn, padMode?.pics == true, !registry.isEmpty else { return }
-        if pictureDirtySince == nil { pictureDirtySince = Double(monotonicNs()) / 1e6 }
-        guard pictureWork == nil else { return }
-        schedulePicture(after: 60)
-    }
-
-    private func schedulePicture(after ms: Double) {
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.pictureWork = nil; self?.sendPicture() } }
-        pictureWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000, execute: work)
-    }
-
-    private func sendPicture() {
-        guard padOn, padMode?.pics == true, let since = pictureDirtySince,
-              let session = registry.sessions.first(where: { $0.peerVersion >= 1 }) else { pictureDirtySince = nil; return }
-        #if SYNCR_HITCH
-        if HitchSwitches.noPadPicture { pictureDirtySince = nil; return }
-        #endif
-        let now = Double(monotonicNs()) / 1e6
-        if now - lastPictureAt < Self.pictureIntervalMs { schedulePicture(after: Self.pictureIntervalMs - (now - lastPictureAt)); return }
-        if now - since < 1500, live.engine.strokeOpen || live.engine.penActive(within: 120_000_000) { schedulePicture(after: 100); return }
-        guard let region = padRegion(), let image = live.padPicture(region, Self.pictureWidth) else { pictureDirtySince = nil; return }
-        pictureDirtySince = nil; lastPictureAt = now
-        let rev = publisher.rev, saved = padSaved, read = padMode?.read == true
-        pictureQueue.async { [weak self] in
-            guard let jpeg = PadPicture.jpeg(image) else { return }
-            var hasher = Hasher()
-            hasher.combine(jpeg); hasher.combine(region.minX); hasher.combine(region.minY); hasher.combine(region.width); hasher.combine(saved)
-            let hash = hasher.finalize()
-            DispatchQueue.main.async { MainActor.assumeIsolated {
-                guard let self, self.lastPictureHash != hash, let framed = PadPicture.framed(rev: rev, saved: saved, region: region, image: jpeg, kind: read ? PadPicture.view : PadPicture.region) else { return }
-                self.lastPictureHash = hash
-                self.log("link: picture rev=\(rev) saved=\(saved) bytes=\(jpeg.count) region=\(Int(region.minX)),\(Int(region.minY)),\(Int(region.width)),\(Int(region.height))")
-                session.onExecutor { session.sendPicture(framed) }
-            } }
-        }
-    }
-
-    /// The canvas the pad covers: the pen frame in Local mode, else the 4800 by 3000 reference window of the view.
-    private func padRegion() -> CGRect? {
-        guard workspace.active != nil, model.drawing != nil else { return nil }
-        if padMode?.read == true { return live.visibleRect() }
-        if let frame = padFrame { return frame.rect(in: live.visibleRect()) }
-        let v = live.viewport()
-        return CGRect(x: CGFloat(v.left), y: CGFloat(v.top), width: LinkLimits.referenceWidth / CGFloat(v.zoom), height: LinkLimits.referenceHeight / CGFloat(v.zoom))
-    }
-
-    /// For the debug control: writes the picture the phone would get now to `path` (a JPEG); the region it shows.
-    func debugPicture(to path: String) -> CGRect? {
-        guard let region = padRegion() ?? Optional(live.visibleRect()), let image = live.padPicture(region, Self.pictureWidth),
-              let jpeg = PadPicture.jpeg(image) else { return nil }
-        try? jpeg.write(to: URL(fileURLWithPath: path))
-        return region
-    }
-
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
     func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) {
         padOn = true
-        phonePadMode(local: local, pics: true, aspect: aspect, read: read)
+        phonePadMode(local: local, aspect: aspect, read: read)
         if let frame { phoneFrame(frame) }
         live.showPadFrame(padFrame?.rect(in: live.visibleRect()))
     }

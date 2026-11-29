@@ -187,7 +187,7 @@ private func badInputChecks() throws {
     }
 }
 
-/// The parts that stay native (file chunk, picture, datagram) against vectors-binary.json.
+/// The parts that stay native (file chunk, datagram) against vectors-binary.json.
 private func binaryVectorChecks() throws {
     let root = try sharedFile("vectors-binary.json")
     func prefixed(_ message: Data) -> Data {
@@ -208,13 +208,6 @@ private func binaryVectorChecks() throws {
         let message = Data(hex: v["message_hex"] as! String)! + Data(count: (v["extra_data_bytes"] as? Int) ?? 0)
         let read = try? frames(prefixed(message))
         try check(!(read ?? []).contains { if case .fileChunk = $0 { true } else { false } }, "\(v["name"] as! String): not a chunk")
-    }
-    for v in root["pictures"] as! [[String: Any]] {
-        let name = v["name"] as! String
-        let r = (v["region"] as! [Any]).map { ($0 as! NSNumber).doubleValue }
-        let framed = PadPicture.framed(rev: UInt32(v["rev"] as! UInt64), saved: UInt32(v["saved"] as! UInt64), region: CGRect(x: r[0], y: r[1], width: r[2], height: r[3]),
-                                       image: Data(hex: v["image_hex"] as! String)!, kind: UInt8(v["kind"] as! Int))
-        try check(framed == prefixed(Data(hex: v["message_hex"] as! String)!), "\(name): picture bytes")
     }
     // `datagrams`, `datagrams_none` and `payload_bad` are built and read by the core now (`InkOut`, `InkIn`): its Rust tests run them.
 }
@@ -468,7 +461,7 @@ final class SessionRig: @unchecked Sendable {
 
     var resends: [(String, UInt32)] = []
     var resendPlacements: [[Double]?] = []
-    var padModes: [(local: Bool, pics: Bool, aspect: Double, read: Bool)] = []
+    var padModes: [(local: Bool, aspect: Double, read: Bool)] = []
     var scrolls: [(dx: Double, dy: Double, zoom: Double)] = []
     var frames: [CGRect] = []
     var pointerModes: [(Int, Bool)] = []
@@ -551,7 +544,7 @@ final class SessionRig: @unchecked Sendable {
             switch message {
             case .viewing(let id): viewing.append(id)
             case .pad(let on): pad.append(on)
-            case .padMode(let local, let pics, let aspect, let read): padModes.append((local, pics, aspect, read))
+            case .padMode(let local, let aspect, let read): padModes.append((local, aspect, read))
             case .scroll(let dx, let dy, let zoom): scrolls.append((dx, dy, zoom))
             case .frame(let rect): frames.append(CGRect(rect))
             case .tool(let tool): toolMessages.append(tool)
@@ -1766,12 +1759,12 @@ private func padChecks() throws {
     try check(engine.currentFrame.hover == shown && shown?.x == 3 && engine.bluetoothFrames() == 0 && engine.stats.malformed == 0,
               "late and missing Bluetooth payloads change nothing on screen (\(String(describing: engine.currentFrame.hover)))")
     // The pad's messages reach the host; an older Mac build's absence of them is the phone's concern.
-    rig.feed(.padMode(local: true, pics: true, aspect: 2.05, read: false)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
+    rig.feed(.padMode(local: true, aspect: 2.05, read: false)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
     try check(rig.padModes.count == 1 && rig.padModes[0].aspect == 2.05 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)], "padmode and frame reach the host")
-    // Read on the pad: the mode and the scroll message reach the host; nonsense is refused; an old padmode is Edit.
-    rig.feed(.padMode(local: false, pics: true, aspect: 2, read: true)); rig.feed(.scroll(dx: 0, dy: 300, zoom: 1.5))
+    // Read on the pad: the mode and the scroll message reach the host; nonsense is refused; an old padmode is Edit (its `pics` is read and ignored).
+    rig.feed(.padMode(local: false, aspect: 2, read: true)); rig.feed(.scroll(dx: 0, dy: 300, zoom: 1.5))
     try check(rig.padModes.last?.read == true && rig.scrolls.count == 1 && rig.scrolls[0].dy == 300 && rig.scrolls[0].zoom == 1.5, "padmode read and scroll reach the host")
-    if case .padMode(_, _, _, let read) = try parseControl("{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}") { try check(!read, "a padmode without a mode is Edit") }
+    if case .padMode(_, _, let read) = try parseControl("{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}") { try check(!read, "a padmode without a mode is Edit") }
 
     // Pointer controls cannot reach a host before pairing; v0 remains unchanged.
     let pointerRig = SessionRig()
@@ -1792,7 +1785,7 @@ private func padChecks() throws {
     info.frame = WireRect(CGRect(x: 650.5, y: 0, width: 1300, height: 634.6)); info.view = WireRect(view); info.pageHeight = 4000.25
     guard case .target(let back?) = try roundTripped(.target(info)) else { throw CheckFailure(description: "target with additions did not parse") }
     try check(back.frame == info.frame && back.view == info.view && abs((back.pageHeight ?? 0) - 4000.3) < 0.001, "target additions round-trip to a tenth (\(back))")
-    for c in [LinkControl.padMode(local: false, pics: true, aspect: 1.9, read: true), .scroll(dx: -12.5, dy: 400, zoom: 1.25), .frame(CGRect(x: 10, y: 20.5, width: 300, height: 150)), .udp(port: 9, key: "0123456789abcdef"),
+    for c in [LinkControl.padMode(local: false, aspect: 1.9, read: true), .scroll(dx: -12.5, dy: 400, zoom: 1.25), .frame(CGRect(x: 10, y: 20.5, width: 300, height: 150)), .udp(port: 9, key: "0123456789abcdef"),
               .pointerMode(v: 1, on: true), .pointerState(v: 1, ready: false, message: "Allow on Mac"),
               .pointer(PointerPacket(seq: 7, dx: -1.25, dy: 9, sx: 2, sy: -8.5, buttons: 1, click: 3))] {
         try check(try roundTripped(c) == c, "\(c) round-trips")
@@ -1810,16 +1803,6 @@ private func padChecks() throws {
         throw CheckFailure(description: "target with broken additions did not parse")
     }
     try check(lenient.frame == nil && lenient.view == nil, "a broken addition is dropped, the target kept")
-    let picture = PadPicture.framed(rev: 9, saved: 4, region: CGRect(x: 650.5, y: 0, width: 1300, height: 634.5), image: Data([0xff, 0xd8, 1]))
-    try check(picture?.hex == "0000001d" + "5301" + "00000009" + "00000004" + "4422a000" + "00000000" + "44a28000" + "441ea000" + "ffd801", "picture message bytes (\(picture?.hex ?? "nil"))")
-    try check(PadPicture.framed(rev: 1, saved: 0, region: .zero, image: Data(count: PadPicture.maxImage + 1)) == nil && PadPicture.framed(rev: 1, saved: 0, region: .zero, image: Data()) == nil, "an oversize or empty image is not framed")
-    // A picture too detailed for one message comes out smaller, never split.
-    let side = 1400
-    var noise = [UInt8](repeating: 0, count: side * side * 4); var seed: UInt32 = 7
-    for i in noise.indices { seed = seed &* 1_664_525 &+ 1_013_904_223; noise[i] = UInt8(seed >> 24) }
-    let ctx = CGContext(data: &noise, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)
-    guard let image = ctx?.makeImage(), let jpeg = PadPicture.jpeg(image) else { throw CheckFailure(description: "noise picture did not encode") }
-    try check(jpeg.count <= PadPicture.maxImage && jpeg.prefix(2) == Data([0xff, 0xd8]), "a noisy 1400 px picture fits one message (\(jpeg.count) bytes)")
 }
 
 // MARK: - Entry
@@ -1979,7 +1962,7 @@ private func relayChecks() throws {
     let wire = WireRect(x: 1, y: 2, w: 300, h: 150)
     let tool = PadToolMessage(tool: "pen", pen: "pen", sizes: [:], inks: [:], lassoBox: false, n: 1)
     let path = PadPath(kind: "erase", id: "P1", note: "N1", sheet: "S1", space: "canvas", pts: [1, 2, 3, 4], phase: "begin")
-    let handedUp: [LinkMessage] = [.viewing("A"), .pad(on: true), .padMode(local: true, pics: true, aspect: 2.05, read: false), .scroll(dx: 1, dy: 2, zoom: 1),
+    let handedUp: [LinkMessage] = [.viewing("A"), .pad(on: true), .padMode(local: true, aspect: 2.05, read: false), .scroll(dx: 1, dy: 2, zoom: 1),
                                    .frame(rect: wire), .tool(tool: tool), .path(path: path), .history(redo: true), .pointerMode(v: 1, on: true)]
     for message in handedUp { rig.feed(message) }
     try check(rig.viewing == ["A"] && rig.pad == [true] && rig.padModes.count == 1 && rig.scrolls.count == 1 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)]
