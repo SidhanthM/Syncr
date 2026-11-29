@@ -1,7 +1,8 @@
 # Syncr Android
 
-Offline handwriting notes for the phone (S Pen first), plus **Tablet mode**: **Pen** writes into the Mac's note;
-**Trackpad** controls the Mac cursor with fingers. Both use the paired Wi-Fi Mac link, not Bluetooth. Kotlin + Compose, AndroidX Ink 1.0.0 for
+Offline-first handwriting and typed notes for the phone (S Pen first), plus **Tablet mode**: **Pen** writes into the Mac's note;
+**Trackpad** controls the Mac cursor with fingers. Both use the paired Wi-Fi Mac link; live ink can also go by
+Bluetooth LE as an extra path (Settings, "Bluetooth for live ink", on by default in development builds only). Kotlin + Compose, AndroidX Ink 1.0.0 for
 rendering, and the Rust core (`../core`) for all storage, history and validation through generated
 UniFFI/JNA bindings (`../core/generated/kotlin`, `../core/generated/jniLibs`, arm64-v8a only).
 
@@ -18,7 +19,7 @@ phone, transport or emulator is connected):
 ./syncr app_update                           # build, install and open
 ANDROID_SERIAL=emulator-5554 ./syncr app_update
 ANDROID_SERIAL=R5CW12345 ./syncr app_update
-./syncr logcat                               # SyncrHid + crashes
+./syncr logcat                               # SyncrLink + crashes
 ./syncr pair PHONE_IP:PAIRING_PORT && ./syncr connect PHONE_IP:DEBUG_PORT   # wireless debugging
 ```
 
@@ -27,7 +28,7 @@ From `code/android/`:
 ```sh
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-./gradlew :app:testDebugUnitTest -PsyncrNativeHost=true   # adds HostCoreIntegrationTest and LoopbackHostTest (the Mac link, real core) against the real Rust host lib
+./gradlew :app:testDebugUnitTest -PsyncrNativeHost=true   # adds HostCoreIntegrationTest and the *HostTest classes (real core, LoopbackHostTest included) against the Rust host lib
 python3 scripts/verify-apk.py                            # APK packs the current core .so, JNA, Ink; uncompressed arm64
 ./gradlew :app:lintDebug
 ./gradlew :app:connectedDebugAndroidTest                 # device/emulator only; installs the app
@@ -125,24 +126,34 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `ui/NewNoteScreen.kt`, `ui/PageSidebar.kt` | The New note screen; the page thumbnails sidebar. |
 | `notes/InkBrushes.kt`, `InkPreferences.kt` | Brush styles and Ink families; local rendering prefs. |
 | `notes/Thumbnails.kt`, `RecoveryExport.kt`, `Notebooks.kt`, `FingerTaps.kt` | Cards, recovery JSON, notebook names/filters, tap classifier. |
+| `editor/` | Typing rules, the slash menu, `[[` completion and one editing session's undo, as plain Kotlin. |
+| `canvas/` | Infinite canvases: viewport, grid index, minimap, saved views, per-device canvas settings. |
+| `companion/` | The phone's companion: what it asks, how it reads the answer, and the ChatGPT-plan sign-in and requests. |
+| `files/` | Sharing, saving a copy of, and importing or opening document files. |
+| `stipple/` | The ordered-dither stipple, page-change effects and feathered lines. |
+| `app/src/probe/` | The throwaway Bluetooth LE probe, in its own `probe` build type (`code/shared/ble-probe/`). |
 | `PointerActivity.kt`, `tablet/` | Portrait/landscape Pen and finger Trackpad modes; see [POINTER.md](POINTER.md). |
 | `link/` | The Mac link, plain JVM (no Android imports): wire framing and control messages, session state machine, sync sender, send scheduler, pen ring and frame pump, reconnect. |
 | `link/android/` | The Android shell of the link: `LinkController` (lifecycle, Wi-Fi lock, notes bridge), `NsdFinder`, `PrefsPairingStore`. UI: `ui/MacLink.kt`. |
 
 ## Mac link
 
-Phone to Mac over the local network, specified in `../../tasks/archive/contracts/wifi-link-v0.md` (frozen; the wire and the shared vectors in
-`../shared/link-v0/vectors.json` are the authority). **Plain TCP, no encryption** (owner decision, recorded in the contract): the
-pairing token and the notes are readable by anyone who can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it on.
+Phone and Mac over the local network. It began as `../../tasks/archive/contracts/wifi-link-v0.md`; the phone now speaks version 1, with
+two-way note sync. The codec and limits are in the core (`wire.rs`), with shared vectors in `../shared/link-v0/` and `link-v1/`.
+**Plain TCP, no encryption** (owner decision, recorded in the v0 contract): the pairing token and the notes are readable by anyone who
+can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it on.
 
 - **Lifecycle.** Connected only while the link is on and an activity is started (the notes and the Tablet pad count together, so going
-  between them keeps the session). `NsdManager` finds `_syncr._tcp`; a typed `host:port` is the fallback. Pairing is the four digits the
-  Mac shows (five tries); the token and the Mac's ID are kept in the app-private `syncr-link` preferences. Forget deletes them. While
-  connected the app holds a `WIFI_MODE_FULL_LOW_LATENCY` Wi-Fi lock. After a drop it retries after 1, 2, 4, 8, then every 10 seconds.
-- **Notes.** After `welcome` the whole manifest goes out; a changed note is announced 1.5 s after its last save, or at once when it closes.
-  The Mac asks (`want`); the phone makes the copy with the core's `export_copy` on the notes worker (never the pen thread), hashes it
-  (SHA-256), sends it in 65,000-byte chunks, one transfer at a time, and deletes the temp file (`cache/link-out`). One retry per
-  connection on `file_error`.
+  between them keeps the session; after the last screen stops there is a 3 s grace). `NsdManager` finds `_syncr._tcp`; a typed `host:port` is the fallback. Pairing is the four digits the
+  Mac shows (five tries); the token and the Mac's ID are kept in the app-private `syncr-link` preferences. Forget deletes them. The Mac's
+  "Pair a Phone" QR code is a `syncr://pair` link that opens the app with the Mac's address and ID (`link/PairLink.kt`). While
+  connected the app holds a `WIFI_MODE_FULL_LOW_LATENCY` Wi-Fi lock. After a drop it retries at once, then after 0.5, 1, 2, 4, 8 and
+  every 10 seconds, with jitter (`link/Backoff.kt`).
+- **Notes.** Sync is two-way and the Mac holds the primary copy. The core's `SyncPlan` decides what is announced, asked for, pushed and
+  retried (`link/SyncEngine.kt` carries it out). The phone sends either a whole copy (`export_copy`) or, when smaller, just the
+  operations the Mac lacks; it makes the file on the notes worker (never the pen thread), hashes it (SHA-256), sends it in 16 KiB
+  chunks, one transfer at a time, and deletes the temp file (`cache/link-out`). A file from the Mac is verified and applied to the
+  phone's library, waiting for the editor.
 - **Live mirror.** While you write in a note, one preview frame per input batch goes out in Canvas space with the stroke's real ID (the ID
   the stroke is then saved under), so the Mac's copy neither blinks nor doubles. Real samples only, never predicted points. Preview only:
   the next synced copy is the durable result.
@@ -157,8 +168,9 @@ pairing token and the notes are readable by anyone who can capture the Wi-Fi tra
   `wet.add`, `end` after `wet.finish`. The ring is a fixed array of preallocated slots written by the UI thread and published with one
   volatile store plus an `unpark`; no lock, no allocation, no core, disk or socket call (stroke IDs come from a pool filled on the link
   thread; `newId` is a core call). A full ring drops preview batches (the receiver sees an index gap and drops that preview cleanly) and
-  keeps room to end a stroke. Encoding, the core's `PreviewSendQueue`, the socket and files all run on the link thread. A dead or slow
-  Mac fills the ring and nothing else. A stroke only exists on the link when the link is up at pen-down.
+  keeps room to end a stroke; a stroke that will be committed keeps its samples in a `Spill`, the one path that allocates. Frames are
+  encoded by the core's `InkOut` on the link thread, and stream messages are written to the socket by their own thread
+  (`link/StreamWriter.kt`). A dead or slow Mac fills the ring and nothing else. A stroke only exists on the link when the link is up at pen-down.
 - **Latency.** Pen event time to socket write and ping round trip, as p50/p95/max under `SyncrLink` at stroke/session end, labelled with what
   they exclude (digitiser, display scan-out, Mac decode/present). The same line includes `wifi-lock-held`, requested lock mode, Wi-Fi link speed,
   frequency/band, RSSI and battery-saver state (a snapshot at report time, not per latency sample). Unreadable/redacted fields say `unavailable`.
@@ -171,9 +183,12 @@ pairing token and the notes are readable by anyone who can capture the Wi-Fi tra
   Rejection reasons pass through a bounded ring to a worker; successful-stroke logging is on the link worker. No logcat call is on the pen path.
   See [POINTER.md](POINTER.md) for exact working-stroke lines. Pairing tokens are never logged.
 
-**Permissions added:** `INTERNET` (TCP and NSD), `ACCESS_WIFI_STATE` (precaution for NSD; not known to be required), `WAKE_LOCK` (the
-Wi-Fi lock). All normal permissions: no runtime prompt. Not added: `CHANGE_WIFI_MULTICAST_STATE` (`NsdManager` does not need a
-`MulticastLock`). Newer Android releases are adding a runtime "local network" permission; this app targets 36 and does not request it.
+**Permissions.** `INTERNET` (TCP and NSD), `ACCESS_WIFI_STATE` (precaution for NSD; not known to be required), `ACCESS_NETWORK_STATE`
+(to reconnect when Wi-Fi comes back) and `WAKE_LOCK` (the Wi-Fi lock) are normal permissions with no prompt. Bluetooth ink adds
+`BLUETOOTH` and `BLUETOOTH_ADMIN` (up to Android 11), `BLUETOOTH_SCAN` (`neverForLocation`) and `BLUETOOTH_CONNECT`; turning on
+"Bluetooth for live ink" asks for "Nearby devices", and Bluetooth ink needs Android 13. Not added: `CHANGE_WIFI_MULTICAST_STATE`
+(`NsdManager` does not need a `MulticastLock`). Newer Android releases are adding a runtime "local network" permission; this app
+targets 36 and does not request it.
 
 ### Host probe
 
@@ -197,18 +212,16 @@ It prints one line per result, all starting `PROBE`: `library`, `status phase=â€
 
 **Link off by default.** `LinkPolicy.ENABLED_BY_DEFAULT` is false; `LinkController` creates the client (sockets), the discovery object and the Wi-Fi lock only when the link is switched on in Settings and an activity is started (`LinkPolicy.shouldRun`), and holds the lock only while connected (`LinkPolicy.wantsWifiLock`). Tested on the host in `MacLinkTextTest`; the Android-side wiring itself is read, not run.
 
-**Lint.** `lintDebug` reports 26 errors, none in link or UI code: 23 are in `HidController.kt` (Bluetooth HID, last changed 12 Oct: 12 `NewApi` for API 28 calls against minSdk 26, 11 `MissingPermission`) and 3 are `NewApi` (API 33 `Cleaner`) in the generated core bindings, which are not edited by hand. Left as they are.
-
 ## Rules
 
 **Threading.** Every core call (FFI, storage, codec, close) runs inside `CoreSession.work`/`background`:
 one IO dispatcher behind one mutex. Nothing touches the core on the UI thread. Staging edits only
 appends to state; delivery happens on the worker.
 
-**Text compatibility.** New core text blocks stay opaque on Android: not rendered or edited. Stroke commands and core `export_copy` preserve
-text blocks and their history; no note is rebuilt from the phone's stroke-only view. Undo/redo is disabled if its exact dependency set touches a
-text head (including a mixed text/ink batch), so the phone cannot accidentally edit hidden text. Phone recovery never stages text commands and
-fails explicitly if such a command is supplied, rather than omitting it. Existing core backups remain opaque complete note copies.
+**Text.** The phone draws and edits text blocks (`notes/TextCommands.kt`, `notes/CanvasTextInput.kt`). Stroke commands and core
+`export_copy` preserve text blocks and their history. The note's undo/redo is disabled when its exact dependency set touches a text head
+(including a mixed text/ink batch; `notes/TextCompatibility.kt`); an editing session has its own history (`editor/EditHistory.kt`).
+The recovery export writes text mutations as well as stroke ones.
 
 **Durability.**
 - A drawn stroke is not saved. Status says *Saving* until a core receipt is represented in a
@@ -230,7 +243,7 @@ fails explicitly if such a command is supplied, rather than omitting it. Existin
   canvas units; legacy sheets keep their fixed origins.
 - Palm rule: a finger landing within `palmMs` (setting, default 300 ms) of pen-up is ignored until
   it lifts. Pen contact abandons any finger gesture.
-- The eraser end, or the side button when "side button erases" is on, erases whole strokes.
+- The eraser end, or the side button held while Settings' "Side button" is "Hold to erase" (the default), erases whole strokes.
 - Pause, cancel, lost contact or a second pen cancels the gesture without saving.
 - Wet ink is Ink's `InProgressStrokesView` (pen only, front buffer). A finished stroke stays on
   the wet layer until Ink hands it over, then becomes dry ink in the same frame.
@@ -241,11 +254,7 @@ The instrumented tests (`app/src/androidTest`) compile but have not run on a dev
 checked on a real phone: S Pen pressure/tilt/orientation and the eraser end, palm rejection feel,
 wet/dry visual handoff and latency, the stylus hover icon (Android 14+; One UI may ignore it),
 rotation and Activity recreation, process death after a receipt, SAF recovery export with real
-providers, storage-full UI, JNA loading on device, and large-note performance. Pointer mode
+providers, storage-full UI, JNA loading on device, and large-note performance. Tablet mode
 hardware checks are listed in [POINTER.md](POINTER.md).
 
-Before this change the owner paired the real phone over Wi-Fi and mirrored 16 strokes to the Mac. The owner's prior log showed round trips
-p50 25 ms, p95 about 100 ms, max 383 ms; those are historical observations, not measurements of this build. Stream on the real pad has **not**
-been run. Still needs owner checks: new caption/action layout and touch targets on screen, real S Pen historical/hover/cancel input, the Wi-Fi
-lock's API report, radio metric availability on One UI, foreground reconnect/rotation, and whether the extra queue work is invisible in Perfetto.
 Host tests and joined loopback do not establish hardware latency or Wi-Fi behaviour.
