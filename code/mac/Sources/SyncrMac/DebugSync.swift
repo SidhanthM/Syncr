@@ -7,7 +7,7 @@ import SyncrCore
 /// announced to a v1 phone) exactly like a typed or drawn change.
 ///
 ///   sync-close-tabs                 close every tab (no note open)
-///   sync-stroke <note> <x>          one stroke at x (a short curve), first sheet
+///   sync-stroke <note> <x> [row]    one stroke at x (a short curve, `row` units lower), first sheet
 ///   sync-move <note> first|last <tx>  move the first or last live stroke right by tx
 ///   sync-text <note> <word>         a text block holding the word
 ///   sync-margin <note>              a margin note on the note's first text block (adds the anchor)
@@ -42,10 +42,11 @@ import SyncrCore
         switch name {
         case "sync-stroke":
             let x = Float(words.count > 2 ? words[2] : "100") ?? 100
+            let row = Float(words.count > 3 ? words[3] : "0") ?? 0
             run = { h in
                 let sheet = try h.snapshot().sheets[0]
                 _ = try h.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
-                    .addStroke(markId: newId(), sheetId: sheet.id, samples: try Self.channels(x: x), brush: Brush(family: .pen, size: .medium, colour: .ink))])))
+                    .addStroke(markId: newId(), sheetId: sheet.id, samples: try Self.channels(x: x, row: row), brush: Brush(family: .pen, size: .medium, colour: .ink))])))
             }
         case "sync-bulk":
             let n = Int(words.count > 2 ? words[2] : "6") ?? 6
@@ -115,9 +116,12 @@ import SyncrCore
             return
         default: return
         }
-        model.editNote(id: note, work: run) { [say] result in
+        model.editNote(id: note, work: run) { [say, weak model] result in
             switch result {
-            case .success: say("ack \(name) \(note)")
+            case .success(let snapshot):
+                // A stroke the Mac made is shown at once, as a stroke the owner draws there is (native pad N.0 erases it from the Mac next).
+                if name == "sync-stroke", let model { model.publishText(snapshot); model.reloadInPlace(id: note) }
+                say("ack \(name) \(note)")
             case .failure(let error): say("\(name) failed=\(error.localizedDescription)")
             }
         }

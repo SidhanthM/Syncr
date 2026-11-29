@@ -7,6 +7,9 @@ import SyncrCore
 /// appended command lines, every answer is one greppable `link: ...` line on stderr. Use a disposable library.
 ///
 ///   report                   what the Mac holds and shows right now (one line, see below)
+///   stamp <command...>       log `link: stamp epoch=<ms>`, then run the command (times a Mac edit, native pad N.0)
+///   layout-dump <path>       the shown note's text lines and cards as drawn, JSON (native pad N.0)
+///   reflow                   the companion's cards placed again from the text as it is now (native pad N.0)
 ///   open <note id>           open the note in the active tab (as clicking it in the sidebar does)
 ///   reading <on|off>         Reading view for the open note (Cmd-E)
 ///   view <left> <top> <zoom> set the viewport exactly (no clamping), as scrolling and zooming would
@@ -137,6 +140,15 @@ import SyncrCore
             // Recorded provider text, one pass per `-----` line, streamed in small chunks: `ai-script <file> [chunk] [delay-ms]`.
             if words.count >= 2, let script = try? String(contentsOfFile: words[1], encoding: .utf8) {
                 companion.debugScript(script, chunk: words.count > 2 ? Int(words[2]) ?? 24 : 24, delayMs: words.count > 3 ? Int(words[3]) ?? 12 : 12, askNow: words[0] != "ai-record", all: words[0] == "ai-all", draw: words[0] == "ai-draw"); say("ack \(words[0])")
+            }
+        case "stamp":
+            // `stamp <command...>`: the command, with the time it started logged first (native pad N.0 times a Mac edit from here)
+            say("stamp epoch=\(Self.epochMs())"); run(words.dropFirst().joined(separator: " "))
+        case "reflow": companion.refreshPresentation(); say("ack reflow")
+        case "layout-dump":
+            // `layout-dump <path>`: the shown note's text layout and cards as this Mac draws them, JSON (native pad N.0)
+            if words.count == 2 {
+                do { try detail.debugLayoutJSON().write(toFile: words[1], atomically: true, encoding: .utf8); say("ack layout-dump") } catch { say("layout-dump failed=\(error.localizedDescription)") }
             }
         case "type-burst": if words.count == 3, let n = Int(words[1]), let ms = Int(words[2]) { typeBurst(count: n, intervalMs: ms) }
         case "typing-latency":

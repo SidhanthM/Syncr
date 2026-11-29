@@ -1175,6 +1175,47 @@ import SyncrCore
         for i in stride(from: 0, to: bytes.count, by: 4) where Array(bytes[i..<i + 4]) != paper { n += 1 }
         return n
     }
+    /// Measurement only (native pad N.0): the shown note's text layout as this view draws it, in canvas units, as JSON: every visual line of the
+    /// document and of each free block (UTF-16 range, fragment top, and the x of each character from the line's left), the column, and every
+    /// companion card with the rectangle `positionText` gives it. Read by the joined test; never used by the app.
+    func debugLayoutJSON() -> String {
+        func fragments(_ editor: DocumentEditor, origin: CGPoint) -> [[String: Any]] {
+            let view = editor.textView
+            guard let manager = view.layoutManager, let container = view.textContainer else { return [] }
+            manager.ensureLayout(for: container)
+            let at = view.convert(CGPoint.zero, to: editor)
+            var out: [[String: Any]] = []
+            manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { rect, used, _, glyphs, _ in
+                let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                var xs: [Double] = []
+                var i = range.location
+                while i < NSMaxRange(range) { xs.append(Double(manager.location(forGlyphAt: manager.glyphIndexForCharacter(at: i)).x)); i += 1 }
+                out.append(["start": range.location, "end": NSMaxRange(range), "x": Double(used.minX + at.x + origin.x), "top": Double(rect.minY + at.y + origin.y),
+                            "h": Double(rect.height), "usedTop": Double(used.minY + at.y + origin.y), "usedH": Double(used.height), "usedW": Double(used.width), "xs": xs])
+            }
+            return out
+        }
+        let ids = Dictionary(cardIDs.map { (ObjectIdentifier($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
+        let cards = companionCards.map { (view, x, y, w, h) -> [String: Any] in
+            ["id": ids[ObjectIdentifier(view)] ?? "", "kind": String(describing: type(of: view)), "x": Double(x), "y": Double(y), "w": Double(w), "h": Double(h)]
+        }
+        let free = freeEditors.map { b -> [String: Any] in
+            ["x": Double(b.x), "y": Double(b.y), "width": Double(b.width), "text": b.editor.textView.string, "lines": fragments(b.editor, origin: CGPoint(x: b.x, y: b.y))]
+        }
+        // The lines `showCompanion` hands the core's margin layout, measured again now by the same call.
+        var page = DocumentPage(title: "", text: documentEditor.textView.string)
+        page.drawingHeights = documentEditor.drawingHeights; page.imageGaps = documentEditor.imageGaps
+        let marginLines = DocumentLayout.lines(note: page, width: documentEditor.textWidth).map { ["start": $0.range.location, "end": NSMaxRange($0.range), "top": Double($0.rect.minY)] as [String: Any] }
+        let root: [String: Any] = [
+            "marginLines": marginLines,
+            "text": documentEditor.textView.string, "columnLeft": Double(documentEditor.columnLeft), "columnRight": Double(documentEditor.columnRight),
+            "textWidth": Double(documentEditor.textWidth), "pageWidth": Double(documentEditor.pageWidth),
+            "textScale": Double(AppPreferences.shared.textScale), "lineSpacing": Double(AppPreferences.shared.values.lineSpacing.multiplier),
+            "lines": fragments(documentEditor, origin: .zero), "free": free, "cards": cards,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
     /// The canvas as the owner sees it, for check screenshots: `visibleCanvasRect` drawn the way the pad's picture is.
     func debugShot(width: Int) -> CGImage? { padPicture(region: visibleCanvasRect, width: width) }
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
