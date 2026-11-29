@@ -242,7 +242,7 @@ internal class Typeset(private val shaper: Shaper) {
         }
         when (val k = line.kind) {
             is MdKind.Fence -> if (k.language.isNotEmpty()) {
-                // Right-aligned by the painter's measure: x is the right edge, flagged by a negative size sign.
+                // Right-aligned by the painter's measure: x is the right edge, marked by [RIGHT_ALIGNED] in place of the kern.
                 prims += Prim.Text(k.language, x + width, top + MacMetrics.ascent(30f), Attr(size = 30f, tok = Tok.MUTED, kern = RIGHT_ALIGNED))
             }
             MdKind.Bullet -> label("•", MacMetrics.BODY, indent)

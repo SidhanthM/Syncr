@@ -30,8 +30,8 @@ internal val BubbleRingSize = 54.dp
 enum class RingKind { ACCENT, ACCENT_DOTTED, GREY, ATTENTION }
 
 /**
- * A note's save state as a ring. There is no Mac link in this milestone, so "saved" is the design's grey
- * "Not connected. Notes are saved on the phone" ring; solid accent is reserved for a confirmed Mac.
+ * A note's save state as a ring. It says nothing about the Mac, so "saved" is the design's grey "saved on the phone" ring;
+ * solid accent is the Tablet bubble's, for a connected Mac.
  */
 fun SaveRing.kind() = when (this) {
     SaveRing.SAVED_ON_PHONE -> RingKind.GREY

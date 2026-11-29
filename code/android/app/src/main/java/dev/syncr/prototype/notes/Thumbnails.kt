@@ -20,8 +20,10 @@ class Thumbnail(val localSequence: ULong, val width: Float, val viewHeight: Floa
 /** The paper a note's card is drawn for. */
 fun geometryOf(snapshot: NoteSnapshot): NoteGeometry = if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry else PagedGeometry()
 
-/** Pure: keeps at most about [maxPoints] points overall by taking every k-th sample (and each last one). */
-/** [onlySheet] limits it to one page's ink (the sidebar's page thumbnails); the width is then that page's. */
+/**
+ * Pure: keeps at most about [maxPoints] points overall by taking every k-th sample (and each last one). [onlySheet] limits it
+ * to one page's ink (the sidebar's page thumbnails); the width is then that page's.
+ */
 fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?, maxPoints: Int = 4000, geometry: NoteGeometry = PagedGeometry(),
     onlySheet: String? = null): Thumbnail {
     val sheets = snapshot.sheets.associateBy { it.id }

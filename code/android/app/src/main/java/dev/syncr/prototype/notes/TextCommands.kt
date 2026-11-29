@@ -2,10 +2,10 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.core.*
 
-/** Immutable UI draft: exact note and head prevent overwriting a newer synced revision. */
 /** Where a new free text block goes: [blockId] is chosen up front so a retry saves the same block; [x] and [y] are sheet-local. */
 data class FreePlace(val sheetId: String, val x: Float, val y: Float, val width: Float, val blockId: String)
 
+/** Immutable UI draft: exact note and head prevent overwriting a newer synced revision. */
 data class TextDraft(val noteId: String, val blockId: String?, val head: String?, val text: String, val place: FreePlace? = null)
 
 internal object TextCommands {

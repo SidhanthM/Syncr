@@ -27,8 +27,10 @@ class FingerTapClassifier(
     private var maxDown = 0
     private var firstTap: Triple<Long, Float, Float>? = null // up time, x, y
 
-    /** [finger] is false for stylus/eraser/mouse or any pointer while a pen stroke is active. */
-    /** [first] marks ACTION_DOWN; it always starts a new sequence (a still-open one was lost). */
+    /**
+     * [finger] is false for stylus/eraser/mouse or any pointer while a pen stroke is active. [first] marks ACTION_DOWN; it
+     * always starts a new sequence (a still-open one was lost).
+     */
     fun down(id: Int, x: Float, y: Float, time: Long, finger: Boolean, first: Boolean = false) {
         if (first && active) firstTap = null
         if (!active || first) { active = true; valid = true; startTime = time; downs = 0; down = 0; maxDown = 0; starts.clear() }

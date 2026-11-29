@@ -132,9 +132,9 @@ internal class CanvasMode(context: Context) {
     }
 
     companion object {
-        /** How far the minimap clears the bottom edge, in dp (a 64 dp bubble rests in that corner); xnotes has the same inset for its bar. */
         /** A view over this share of the content's area is culled by the per-stroke bounds instead of the grid. */
         const val WIDE_VIEW = 0.15
+        /** How far the minimap clears the bottom edge, in dp (a 64 dp bubble rests in that corner); xnotes has the same inset for its bar. */
         const val MINIMAP_LIFT_DP = 72f
     }
 }

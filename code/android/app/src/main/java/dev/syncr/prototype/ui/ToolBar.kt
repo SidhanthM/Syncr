@@ -125,7 +125,7 @@ private fun BarItem(description: String, modifier: Modifier, selected: Boolean =
 }
 
 /**
- * The note's bar (design `.tb-pill`): Pen, Highlighter, Eraser, Lasso, a grip to move it, then Undo, Redo, Fit
+ * The note's bar (design `.tb-pill`): Pen, Highlighter, Eraser, Lasso and Type, a grip to move it, a rule, then Undo, Redo
  * and More. Drawn inside [MorphingBubble]'s shape, so it has no background of its own.
  */
 @Composable

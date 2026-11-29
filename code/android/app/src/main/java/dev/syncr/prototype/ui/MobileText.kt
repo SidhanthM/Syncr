@@ -294,7 +294,7 @@ internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: St
                 TextAction("Copy", { copyText(context, text) }, enabled = text.isNotEmpty())
                 TextAction("Add to note", { run { repo.saveText(destination, destination.text.trimEnd() + "\n\n" + text + "\n") } },
                     enabled = !busy && text.isNotEmpty())
-                if (margin != null && item != null) {
+                if (margin != null) {
                     TextAction(if (margin.state == MarginState.PINNED) "Unpin" else "Pin", { run { repo.setResponseState(note.noteId, id, item.head.operationId,
                         if (margin.state == MarginState.PINNED) MarginState.OPEN else MarginState.PINNED) } }, enabled = !busy)
                     TextAction("Dismiss response", { run { repo.setResponseState(note.noteId, id, item.head.operationId, MarginState.DISMISSED) } }, enabled = !busy)

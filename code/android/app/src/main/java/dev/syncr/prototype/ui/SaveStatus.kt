@@ -5,8 +5,8 @@ import dev.syncr.prototype.notes.NoteChange
 import dev.syncr.prototype.notes.NotesState
 
 /**
- * Ring states for the offline milestone. Solid accent ("confirmed on the Mac") does not exist yet
- * and is deliberately not representable here.
+ * A note's save state on this phone. "Confirmed on the Mac" is deliberately not one of them: what the Mac has is the link's
+ * to report.
  */
 enum class SaveRing { SAVED_ON_PHONE, SAVING, ATTENTION }
 

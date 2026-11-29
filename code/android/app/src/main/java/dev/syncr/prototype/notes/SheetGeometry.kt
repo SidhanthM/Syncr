@@ -95,7 +95,7 @@ fun hitsStroke(x: Float, y: Float, radius: Float, samples: SampleChannels, affin
     }
     return false
 }
-/** Whether the eraser's sweep from [a] to [b], with [radius], touches the stroke. */
+
 /**
  * Whether the eraser's sweep from [a] to [b] passes within [radius] of the stroke's polyline, placed by
  * [affine]. On the pen's path, once per sample per nearby stroke, so it allocates nothing.

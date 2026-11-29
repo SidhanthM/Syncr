@@ -44,8 +44,8 @@ import kotlinx.coroutines.launch
 
 /**
  * One continuous note canvas. Fingers navigate; the pen draws, erases or lassos. New ink freezes the
- * canvas mapping at pen-down and always targets the first sheet; existing ink keeps its sheet-local
- * samples. AndroidX Ink strokes are disposable caches: canonical samples and sheet origins come from
+ * canvas mapping at pen-down and goes on the page under the pen (the first sheet where there is none);
+ * existing ink keeps its sheet-local samples. AndroidX Ink strokes are disposable caches: canonical samples and sheet origins come from
  * the core, and new samples go out through [onStroke].
  *
  * This view routes input and draws; the work is in its collaborators: [CanvasScene] (what to show),

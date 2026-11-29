@@ -3,12 +3,6 @@ package dev.syncr.prototype.stipple
 import dev.syncr.prototype.ui.theme.Motion
 
 /**
- * The companion's ordered-dither stipple (editor-v2 §8), the same pattern as the Mac's `Dither.swift`: a 4 by 4 Bayer
- * matrix, cells of about 3 dp. Something new dissolves in through the pattern from its top edge down; leaving runs the
- * same frames backwards in [Motion.LEAVE_MS]; waiting is a denser band of cells drifting across placeholder lines.
- * Pure: the drawing code asks for masks and draws them.
- */
-/**
  * Where a dissolve starts and which way it travels (flow-v1 A.1). [Down] is the companion's, from the top edge (the default, so
  * existing callers do not change); [From] spreads outward from a point the user touched; [Writing] travels along (1, 0.35),
  * left to right and slightly down, for things that arrive with no touch behind them.
@@ -25,6 +19,12 @@ sealed interface Front {
     val key: Int get() = when (this) { Down -> 0; Writing -> 1; is From -> 2 + qy * 9 + qx }
 }
 
+/**
+ * The companion's ordered-dither stipple (editor-v2 §8), the same pattern as the Mac's `Dither.swift`: a 4 by 4 Bayer
+ * matrix, cells of about 3 dp. Something new dissolves in through the pattern from its top edge down; leaving runs the
+ * same frames backwards in [Motion.LEAVE_MS]; waiting is a denser band of cells drifting across placeholder lines.
+ * Pure: the drawing code asks for masks and draws them.
+ */
 internal object Stipple {
     private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 

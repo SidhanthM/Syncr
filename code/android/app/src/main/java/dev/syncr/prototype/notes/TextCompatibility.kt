@@ -2,7 +2,10 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.core.NoteSnapshot
 
-/** The phone shows text read-only and never edits it: generic undo/redo must not accidentally edit a text or mixed batch. */
+/**
+ * Whether the pen's Undo (or Redo) may run: not when the step's dependencies include a text block's head, so handwriting history
+ * never changes text, or a batch that mixes text and ink.
+ */
 internal fun handwritingHistoryAvailable(snapshot: NoteSnapshot, redo: Boolean): Boolean {
     val target = if (redo) snapshot.redoTarget else snapshot.undoTarget
     if (target == null) return false

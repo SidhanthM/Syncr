@@ -45,8 +45,8 @@ private enum class CanvasPopup { NONE, WAYPOINTS }
 
 /**
  * The infinite canvas (P3): the same paper-and-pen note view with no edges, a quiet bar for zoom, Fit all, the minimap,
- * and waypoints, and the same tool bubble and typing as a note. Same signature as [NoteScreen], so the
- * app picks one by the note's kind. It has no title band: a canvas has no masthead.
+ * and waypoints, and the same tool bubble and typing as a note. The app picks this or [NoteScreen] by the note's kind.
+ * It has no title band: a canvas has no masthead.
  */
 @Composable
 fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, actions: NoteActions,
@@ -84,7 +84,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
             banner()
             if (contentId == null && selected == 0) CanvasBar(percent, minimap,
                 onOut = { view?.zoomStep(false) }, onIn = { view?.zoomStep(true) }, onFit = { view?.fitAll() },
-                onMinimap = { minimap = !minimap; mode.minimapOn = minimap; view?.setMinimap(minimap) },
+                onMinimap = { minimap = !minimap; view?.setMinimap(minimap) },
                 onWaypoints = { popup = CanvasPopup.WAYPOINTS },
                 modifier = Modifier.align(Alignment.End))
         }

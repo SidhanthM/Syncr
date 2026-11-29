@@ -62,7 +62,7 @@ import kotlinx.coroutines.withContext
 
 /* The documents on the home page (flow-v1 H.5): a note is a sheet, a canvas has no edge. */
 
-/** What a document's menu can do; the file rows are null until the phone can share and save files. */
+/** What a document's menu can do; Share and Save a copy are offered only where they are given. */
 internal class TileActions(
     val onOpen: (id: String, from: Offset) -> Unit,
     val onMove: (NoteSummary) -> Unit,
