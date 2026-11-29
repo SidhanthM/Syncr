@@ -94,29 +94,14 @@ extension LibraryModel {
     func syncIncoming(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
         if deleted.contains(where: { $0.id == noteId }) { completion(.failure(SyncError.deletedNote)); return }
-        // The lists are read where the merge ran, never on the main thread.
-        let finish: @Sendable (Result<SyncResult, Error>) -> Void = { [weak self] result in
-            let listing = (try? result.get()).flatMap { _ in try? Self.listing(library) }
-            DispatchQueue.main.async { MainActor.assumeIsolated {
-                guard let self else { return }
-                if case .success(let r) = result {
-                    if let listing { self.adopt(listing) }
-                    if r.installed || r.applied > 0 { (self.onPeerMerge ?? self.onCommit)?(noteId) }
-                }
-                completion(result)
-            } }
-        }
+        let finish = syncFinish(library, noteId: noteId, completion: completion)
         if liveIds.contains(noteId) {
             let conflicts = conflictsFolder
             worker.async {
                 let result = Result { () -> SyncResult in
                     let note = try library.openNote(noteId: noteId)
                     defer { try? note.closeNote() }
-                    let report = try note.mergeCopy(copyPath: file.path)
-                    Self.saveConflicts(report.rejected, noteId: noteId, phone: phone, into: conflicts)
-                    let d = try note.syncDigest()
-                    return SyncResult(installed: false, applied: Int(report.applied), duplicates: Int(report.duplicates),
-                                      rejected: report.rejected.count, seq: try note.snapshot().localSequence, digest: d.digest, ops: d.operationCount)
+                    return try Self.merged(try note.mergeCopy(copyPath: file.path), in: note, noteId: noteId, phone: phone, conflicts: conflicts)
                 }
                 finish(result)
             }
@@ -139,28 +124,43 @@ extension LibraryModel {
         if deleted.contains(where: { $0.id == noteId }) { completion(.failure(SyncError.deletedNote)); return }
         guard liveIds.contains(noteId) else { completion(.failure(SyncError.unavailable)); return }
         let conflicts = conflictsFolder
-        worker.async { [weak self] in
+        let finish = syncFinish(library, noteId: noteId, completion: completion)
+        worker.async {
             let result = Result { () -> SyncResult in
                 let note = try library.openNote(noteId: noteId)
                 defer { try? note.closeNote() }
-                let merged = try note.mergeDelta(deltaPath: file.path)
-                Self.saveConflicts(merged.report.rejected, noteId: noteId, phone: phone, into: conflicts)
-                let d = try note.syncDigest()
-                return SyncResult(installed: false, applied: Int(merged.report.applied), duplicates: Int(merged.report.duplicates),
-                                  rejected: merged.report.rejected.count, seq: try note.snapshot().localSequence, digest: d.digest,
-                                  ops: d.operationCount, short: !merged.complete)
+                let delta = try note.mergeDelta(deltaPath: file.path)
+                var merged = try Self.merged(delta.report, in: note, noteId: noteId, phone: phone, conflicts: conflicts)
+                merged.short = !delta.complete
+                return merged
             }
-            // The lists are read here, after the merge, never on the main thread (a typed delta arrives several times a second).
+            finish(result)
+        }
+    }
+
+    /// What ends a sync merge, to be called on the queue that ran it: the lists are read there, never on the main thread (a typed
+    /// delta arrives several times a second), and the main thread then adopts them, tells the listener if anything came in, and answers.
+    private func syncFinish(_ library: SyncrLibrary, noteId: String,
+                            completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) -> @Sendable (Result<SyncResult, Error>) -> Void {
+        { [weak self] result in
             let listing = (try? result.get()).flatMap { _ in try? Self.listing(library) }
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self else { return }
                 if case .success(let r) = result {
                     if let listing { self.adopt(listing) }
-                    if r.applied > 0 { (self.onPeerMerge ?? self.onCommit)?(noteId) }
+                    if r.installed || r.applied > 0 { (self.onPeerMerge ?? self.onCommit)?(noteId) }
                 }
                 completion(result)
             } }
         }
+    }
+
+    /// After a merge into the open `note`: saves what was rejected and reads what the note now holds.
+    nonisolated private static func merged(_ report: MergeReport, in note: Note, noteId: String, phone: String, conflicts: URL) throws -> SyncResult {
+        saveConflicts(report.rejected, noteId: noteId, phone: phone, into: conflicts)
+        let d = try note.syncDigest()
+        return SyncResult(installed: false, applied: Int(report.applied), duplicates: Int(report.duplicates), rejected: report.rejected.count,
+                          seq: try note.snapshot().localSequence, digest: d.digest, ops: d.operationCount)
     }
 
     /// Merges a copy into a note the Mac has, synchronously (menu import). Returns the report.
@@ -169,14 +169,10 @@ extension LibraryModel {
         cancelLoad(); worker.sync {}
         let note = try library.openNote(noteId: noteId)
         defer { try? note.closeNote() }
-        let report = try note.mergeCopy(copyPath: copy.path)
-        Self.saveConflicts(report.rejected, noteId: noteId, phone: "import", into: conflictsFolder)
-        let d = try note.syncDigest()
-        let seq = try note.snapshot().localSequence
+        let result = try Self.merged(try note.mergeCopy(copyPath: copy.path), in: note, noteId: noteId, phone: "import", conflicts: conflictsFolder)
         try refresh()
-        if report.applied > 0 { onCommit?(noteId) }
-        return SyncResult(installed: false, applied: Int(report.applied), duplicates: Int(report.duplicates), rejected: report.rejected.count,
-                          seq: seq, digest: d.digest, ops: d.operationCount)
+        if result.applied > 0 { onCommit?(noteId) }
+        return result
     }
 
     private func requireLibraryForSync() throws -> SyncrLibrary {
