@@ -7,8 +7,8 @@ import dev.syncr.prototype.link.StreamTarget
  * Local mode: two fingers move and resize the pen frame. Never with the pen on the glass or just after it lifts (a
  * resting hand), and only once the Mac has said where the frame is.
  */
-fun tabletFrameGestureAllowed(local: Boolean, penDown: Boolean, eventTime: Long, lastPenUp: Long, fingers: Int): Boolean =
-    local && !penDown && fingers == 2 && eventTime - lastPenUp >= 300
+fun tabletFrameGestureAllowed(penDown: Boolean, eventTime: Long, lastPenUp: Long, fingers: Int): Boolean =
+    !penDown && fingers == 2 && eventTime - lastPenUp >= 300
 
 enum class StreamAction(val label: String) {
     ENABLE("Turn on Mac link"), PAIR("Open Mac link settings"), RETRY_POINTER("Retry Trackpad"),

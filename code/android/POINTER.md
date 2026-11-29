@@ -89,4 +89,4 @@ A packet goes from the touch event into one queue (the link's control queue, sta
 | Buttons and scroll released on disarm, close and lease expiry | Mac | `PointerInjector.disarm`, `releaseAll` |
 | Consent, the Accessibility prompt, one phone at a time, resume after a drop | Mac, main | `RemotePointer.request` |
 
-Gone: the phone's second queue (an inbox task per packet) with its own 64-packet cap and 200 ms check; the Mac's 200 ms rule across the hop to the main thread (which ended the session), and the hop itself. Touch moves are delivered as they arrive (`TrackpadView.UNBUFFERED_TOUCH`), not once per display frame.
+Gone: the phone's second queue (an inbox task per packet) with its own 64-packet cap and 200 ms check; the Mac's 200 ms rule across the hop to the main thread (which ended the session), and the hop itself. Touch moves are delivered as they arrive (`TrackpadView` asks for unbuffered dispatch), not once per display frame.

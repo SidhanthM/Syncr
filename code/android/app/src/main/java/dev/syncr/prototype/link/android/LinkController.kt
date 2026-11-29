@@ -219,8 +219,6 @@ class LinkController private constructor(private val app: Application) {
     private var found: List<FoundMac> = emptyList()
 
     @Volatile private var latest: Projection = Projection(emptyList(), null)
-    private var repo: NotesRepository? = null
-    private var notesJob: Job? = null
     @Volatile private var padOn = false
     @Volatile private var pointerOn = false
 
@@ -362,9 +360,7 @@ class LinkController private constructor(private val app: Application) {
 
     /** Sync and mirror work from the notes in [repo]. */
     private fun attachNotes(repo: NotesRepository) {
-        notesJob?.cancel()
-        this.repo = repo
-        notesJob = scope.launch {
+        scope.launch {
             repo.state.map(::project).distinctUntilChanged().collect { p ->
                 latest = p
                 client?.let { it.notesChanged(p.notes); it.setViewing(p.open) }
@@ -448,35 +444,29 @@ class LinkController private constructor(private val app: Application) {
         val source = object : NoteSource {
             override fun list() = latest.notes
             override fun exportCopy(id: String, dest: File): Long? {
-                val repo = repo ?: return null
                 dest.delete()
-                return runBlocking { repo.exportCopy(id, dest.absolutePath) }
+                return runBlocking { notes.exportCopy(id, dest.absolutePath) }
             }
-            override fun digests(ids: List<String>): Map<String, NoteDigest> {
-                val repo = repo ?: return emptyMap()
-                return runBlocking { repo.syncDigests(ids) }.mapValues { NoteDigest(it.value.digest, it.value.operationCount.toLong()) }
-            }
-            override fun heads(id: String): Map<String, String>? = repo?.let { runBlocking { it.syncHeads(id) } }
-            override fun editing(id: String): Boolean = repo?.state?.value?.let { it.unsaved && it.snapshot?.noteId == id } == true
+            override fun digests(ids: List<String>): Map<String, NoteDigest> =
+                runBlocking { notes.syncDigests(ids) }.mapValues { NoteDigest(it.value.digest, it.value.operationCount.toLong()) }
+            override fun heads(id: String): Map<String, String>? = runBlocking { notes.syncHeads(id) }
+            override fun editing(id: String): Boolean = notes.state.value.let { it.unsaved && it.snapshot?.noteId == id }
             override fun exportDelta(id: String, base: Map<String, String>, dest: File): Long? {
-                val repo = repo ?: return null
                 dest.delete()
-                return runBlocking { repo.exportDelta(id, base, dest.absolutePath) }
+                return runBlocking { notes.exportDelta(id, base, dest.absolutePath) }
             }
             override fun applyDelta(id: String, file: File): CopyOutcome {
-                val repo = repo ?: return CopyOutcome.Refused("notes are not open")
                 return try {
-                    val r = runBlocking { repo.applyDelta(id, file.absolutePath) }
+                    val r = runBlocking { notes.applyDelta(id, file.absolutePath) }
                     CopyOutcome.Applied(r.seq, NoteDigest(r.digest, r.operationCount), r.how, r.rejected)
                 } catch (e: Exception) {
                     CopyOutcome.Refused((e.message ?: e.javaClass.simpleName).take(150))
                 }
             }
-            override fun trash(): List<String> = repo?.let { runBlocking { it.trashIds() } } ?: emptyList()
+            override fun trash(): List<String> = runBlocking { notes.trashIds() }
             override fun applyCopy(id: String, file: File): CopyOutcome {
-                val repo = repo ?: return CopyOutcome.Refused("notes are not open")
                 return try {
-                    val r = runBlocking { repo.applyCopy(id, file.absolutePath) }
+                    val r = runBlocking { notes.applyCopy(id, file.absolutePath) }
                     CopyOutcome.Applied(r.seq, NoteDigest(r.digest, r.operationCount), r.how, r.rejected)
                 } catch (e: Exception) {
                     CopyOutcome.Refused((e.message ?: e.javaClass.simpleName).take(150))

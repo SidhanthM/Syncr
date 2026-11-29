@@ -73,12 +73,11 @@ class PadFrameTest {
     }
 
     @Test fun gestureNeedsTwoFingersAFrameAndARestedPen() {
-        assertTrue(tabletFrameGestureAllowed(local = true, penDown = false, eventTime = 1000, lastPenUp = 600, fingers = 2))
-        assertFalse(tabletFrameGestureAllowed(true, penDown = true, eventTime = 1000, lastPenUp = 0, fingers = 2))
-        assertFalse(tabletFrameGestureAllowed(true, false, eventTime = 1000, lastPenUp = 800, fingers = 2))
-        assertFalse(tabletFrameGestureAllowed(true, false, 1000, 0, fingers = 1))
-        assertFalse(tabletFrameGestureAllowed(true, false, 1000, 0, fingers = 3))
-        assertFalse(tabletFrameGestureAllowed(local = false, penDown = false, eventTime = 1000, lastPenUp = 0, fingers = 2))
+        assertTrue(tabletFrameGestureAllowed(penDown = false, eventTime = 1000, lastPenUp = 600, fingers = 2))
+        assertFalse(tabletFrameGestureAllowed(penDown = true, eventTime = 1000, lastPenUp = 0, fingers = 2))
+        assertFalse(tabletFrameGestureAllowed(false, eventTime = 1000, lastPenUp = 800, fingers = 2))
+        assertFalse(tabletFrameGestureAllowed(false, 1000, 0, fingers = 1))
+        assertFalse(tabletFrameGestureAllowed(false, 1000, 0, fingers = 3))
     }
 
     @Test fun sharedVectorsForPagesAndCanvases() {

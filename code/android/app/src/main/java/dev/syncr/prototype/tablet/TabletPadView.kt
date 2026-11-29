@@ -366,7 +366,7 @@ class TabletPadView(
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> readAnchor(e, -1)
             MotionEvent.ACTION_POINTER_UP -> { sendScroll(); readAnchor(e, e.actionIndex) }
             MotionEvent.ACTION_MOVE -> {
-                val (n, cx, cy, span) = readGrip(e, -1)
+                val (n, cx, cy, span) = grip(e, -1)
                 if (n != readN) { readAnchor(e, -1); return true }
                 pendDx += cx - readX; pendDy += cy - readY
                 if (n >= 2 && readSpan > dp(16f) && span > dp(16f)) pendZoom *= (span / readSpan).toDouble()
@@ -380,18 +380,20 @@ class TabletPadView(
 
     private data class Grip(val n: Int, val x: Float, val y: Float, val span: Float)
 
-    private fun readGrip(e: MotionEvent, exclude: Int): Grip {
+    /** The pointers down (only the fingers with [fingersOnly]) less the one at index [exclude]: how many, their centre and their span. */
+    private fun grip(e: MotionEvent, exclude: Int, fingersOnly: Boolean = false): Grip {
+        fun skipped(i: Int) = i == exclude || (fingersOnly && e.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER)
         var n = 0; var sx = 0f; var sy = 0f
-        for (i in 0 until e.pointerCount) { if (i == exclude) continue; n++; sx += e.getX(i); sy += e.getY(i) }
+        for (i in 0 until e.pointerCount) { if (skipped(i)) continue; n++; sx += e.getX(i); sy += e.getY(i) }
         if (n == 0) return Grip(0, 0f, 0f, 0f)
         val cx = sx / n; val cy = sy / n
         var d = 0f
-        for (i in 0 until e.pointerCount) { if (i == exclude) continue; d += kotlin.math.hypot(e.getX(i) - cx, e.getY(i) - cy) }
+        for (i in 0 until e.pointerCount) { if (skipped(i)) continue; d += kotlin.math.hypot(e.getX(i) - cx, e.getY(i) - cy) }
         return Grip(n, cx, cy, if (n >= 2) 2 * d / n else 0f)
     }
 
     private fun readAnchor(e: MotionEvent, exclude: Int) {
-        val g = readGrip(e, exclude)
+        val g = grip(e, exclude)
         readN = g.n; readX = g.x; readY = g.y; readSpan = g.span
     }
 
@@ -626,31 +628,11 @@ class TabletPadView(
 
     // ---- Local mode: two fingers move and resize the pen frame ----
 
-    private fun fingerSpan(e: MotionEvent, excludeIndex: Int, cx: Float, cy: Float): Float {
-        var n = 0; var sum = 0f
-        for (i in 0 until e.pointerCount) {
-            if (i == excludeIndex || e.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) continue
-            n++; sum += kotlin.math.hypot(e.getX(i) - cx, e.getY(i) - cy)
-        }
-        return if (n == 0) 0f else 2 * sum / n
-    }
-
-    private fun updateFrameGesture(e: MotionEvent, excludeIndex: Int, n: Int, cx: Float, cy: Float) {
-        val start = frame
-        if (start == null || !tabletFrameGestureAllowed(true, penId != -1, e.eventTime, lastPenUp, n)) { endFrameGesture(); return }
-        // The set of fingers changed: carry on from the frame as it is now.
-        gestureStart = start; gestureX0 = cx; gestureY0 = cy
-        gestureSpan0 = fingerSpan(e, excludeIndex, cx, cy)
-        askedFrame = start
-        gesturing = true
-    }
-
     private fun frameMove(e: MotionEvent) {
         val m = mapper ?: return
         val start = gestureStart ?: return
-        val (n, cx, cy) = fingerCentroid(e, -1)
+        val (n, cx, cy, span) = grip(e, -1, fingersOnly = true)
         if (n != 2) return
-        val span = fingerSpan(e, -1, cx, cy)
         val ratio = if (gestureSpan0 > dp(32f) && span > dp(16f)) (span / gestureSpan0).toDouble() else 1.0
         val next = FrameMapping.gesture(m.activeArea, start, gestureX0.toDouble(), gestureY0.toDouble(), cx.toDouble(), cy.toDouble(), ratio, target.view, unbounded = target.pageHeight == null)
         askedFrame = next
@@ -668,19 +650,16 @@ class TabletPadView(
         postInvalidateDelayed(ASKED_HOLD_MS + 20)
     }
 
-    private fun fingerCentroid(e: MotionEvent, excludeIndex: Int): Triple<Int, Float, Float> {
-        var n = 0; var sx = 0f; var sy = 0f
-        for (i in 0 until e.pointerCount) {
-            if (i == excludeIndex || e.getToolType(i) != MotionEvent.TOOL_TYPE_FINGER) continue
-            n++; sx += e.getX(i); sy += e.getY(i)
-        }
-        return if (n == 0) Triple(0, 0f, 0f) else Triple(n, sx / n, sy / n)
-    }
-
     /** Starts, re-anchors or ends the frame gesture whenever the set of fingers changes. */
     private fun updateDrag(e: MotionEvent, excludeIndex: Int) {
-        val (n, cx, cy) = fingerCentroid(e, excludeIndex)
-        updateFrameGesture(e, excludeIndex, n, cx, cy)
+        val (n, cx, cy, span) = grip(e, excludeIndex, fingersOnly = true)
+        val start = frame
+        if (start == null || !tabletFrameGestureAllowed(penId != -1, e.eventTime, lastPenUp, n)) { endFrameGesture(); return }
+        // The set of fingers changed: carry on from the frame as it is now.
+        gestureStart = start; gestureX0 = cx; gestureY0 = cy
+        gestureSpan0 = span
+        askedFrame = start
+        gesturing = true
     }
 
     override fun onHoverEvent(e: MotionEvent): Boolean {

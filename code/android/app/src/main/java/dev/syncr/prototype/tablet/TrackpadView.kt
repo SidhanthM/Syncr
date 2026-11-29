@@ -52,7 +52,7 @@ class TrackpadView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 // Moves at the touch rate, not batched once per display frame (deepen-link-v2 T.4; TrackpadRateTest checks travel and clicks).
-                if (UNBUFFERED_TOUCH && event.actionMasked == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(event)
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(event)
                 response.reset(now)
                 val id = event.getPointerId(event.actionIndex)
                 val trail = Trail(id)
@@ -127,8 +127,6 @@ class TrackpadView(context: Context) : View(context) {
     }
 
     companion object {
-        /** Ask for touch moves as they arrive (about 240 a second on the S23) rather than once per frame. False restores frame batching. */
-        const val UNBUFFERED_TOUCH = true
         private val CONTACT_COLOURS = intArrayOf(0xffd39999.toInt(), 0xffa8bfd0.toInt(), 0xffb8c7a3.toInt(), 0xffcfb18c.toInt(), 0xffb8a7c7.toInt())
     }
 }
