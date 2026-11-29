@@ -471,6 +471,27 @@ class NotesRepositoryTest {
         assertNull(repo.state.value.libraryTask); assertNull(repo.state.value.error); assertNull(repo.state.value.snapshot)
         assertEquals("Physics", repo.state.value.notes.first { it.id == "note" }.notebook) // read back from the core
     }
+    @Test fun peekReadsAClosedNoteThroughASideHandleAndTouchesNoEditorState() = runTest {
+        val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.loadLibrary()
+        fake.current = snapshot(strokes = listOf(StrokeView("a", "sheet", "author", EntityHead("head", null), identity, brush, false),
+            StrokeView("gone", "sheet", "author", EntityHead("gone-head", null), identity, brush, true)))
+        val copy = repo.peek("note")!!
+        assertEquals(setOf("a", "gone"), copy.strokeIds)           // an erased stroke is still "in the copy"
+        assertEquals(setOf("a"), copy.samples.keys)                // but only live strokes are decoded
+        assertEquals(1, fake.sampleReads); assertEquals(1, fake.opens); assertEquals(1, fake.closes) // the side handle is closed again
+        assertNull(repo.state.value.snapshot); assertNull(repo.state.value.error); assertFalse(repo.state.value.busy)
+        // Strokes the caller already decoded are not decoded again.
+        assertSame(samples, repo.peek("note", mapOf("a" to samples))!!.samples["a"]); assertEquals(1, fake.sampleReads)
+        assertNull(repo.peek("nobody"))                            // a note the phone does not have
+    }
+    @Test fun peekOfTheOpenNoteIsTheEditorsOwnSnapshotWithNothingStaged() = runTest {
+        val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
+        val opens = fake.opens
+        val copy = repo.peek("note")!!
+        assertEquals(opens, fake.opens)                            // no second handle on a note the editor holds
+        assertEquals(repo.state.value.snapshot, copy.snapshot)
+        assertEquals("note", copy.noteId)
+    }
     @Test fun lostMoveReplyIsResolvedByLookupNotResubmitted() = runTest {
         val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler))
         fake.afterSubmit = { throw CoreException.StorageIo("reply lost", true) }

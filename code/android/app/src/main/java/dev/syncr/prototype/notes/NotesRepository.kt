@@ -454,6 +454,39 @@ class NotesRepository(
         return result.getOrThrow()
     }
 
+    /**
+     * A read-only copy of [noteId] for a view that is not the editor (the Tablet pad): the open note's own snapshot, or the closed
+     * note read through a side handle that is closed again at once. Opens nothing for the editor and changes no state. Strokes the
+     * caller already decoded are passed in [known] and not decoded again. Null when the phone has no such note. Silent, on the worker.
+     */
+    suspend fun peek(noteId: String, known: Map<String, dev.syncr.core.SampleChannels> = emptyMap()): NoteCopy? {
+        var copy: NoteCopy? = null
+        session.background {
+            val now = session.current
+            val open = session.note?.takeIf { now.snapshot?.noteId == noteId }
+            if (open != null) {
+                val snapshot = now.snapshot ?: return@background
+                copy = NoteCopy(snapshot, now.samples, now.notes.firstOrNull { it.id == noteId }?.modifiedAtMs)
+                return@background
+            }
+            val summary = session.library().listNotes().firstOrNull { it.id == noteId } ?: return@background
+            val handle = session.openSide(noteId)
+            try {
+                val snapshot = handle.snapshot()
+                val samples = buildMap {
+                    for (stroke in snapshot.strokes) {
+                        if (stroke.tombstone) continue
+                        put(stroke.id, known[stroke.id] ?: core0.decode(handle.samples(stroke.id)))
+                    }
+                }
+                copy = NoteCopy(snapshot, samples, summary.modifiedAtMs)
+            } finally {
+                session.closeSide()
+            }
+        }
+        return copy
+    }
+
     /** Link v1: IDs in Recently deleted, read from the core. */
     suspend fun trashIds(): List<String> {
         var ids = emptyList<String>()

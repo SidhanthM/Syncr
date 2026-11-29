@@ -16,7 +16,8 @@ S Pen input writes into the note open in Syncr on the Mac, saved there rather th
 
 - **Local:** maps onto a pen frame on the Mac page. Two fingers move the frame; pinch resizes it.
 - **Whole view:** covers the Mac's current canvas view with uniform scaling.
-- The Mac sends pictures of the covered region. Local stroke feedback is drawn immediately while waiting for the next picture.
+- **The pad draws the note itself** (native pad v1 N.2, `tablet/PadNote.kt`): the phone's own synced copy of the Mac's note, through the notes screen's renderer, in the phone's theme. Local: the pen frame's rectangle; Read: the Mac's view. A picture the Mac sends is still decoded and drawn as before (until N.5). With no copy yet the pad shows blank paper (still writable) and, after a second, "catching up". The pad's own stroke is a plain line over the note until the copy holds that stroke (matched by ID) or 8 seconds pass.
+- The copy only changes when sync applies something: the link owns the notes repository for the app's life (`LinkController.notes`), so it syncs whichever screen is in front.
 - Cancel, second pen, resize, focus loss or pause drops an unfinished stroke. Changes to target/sheet/writability/revision cancel a stroke rather than commit against stale coordinates.
 
 ## Trackpad

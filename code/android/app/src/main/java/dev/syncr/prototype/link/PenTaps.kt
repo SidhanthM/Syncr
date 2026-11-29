@@ -83,6 +83,10 @@ class StreamPen(
 ) {
     private var downTarget: StreamTarget? = null
 
+    /** The ID the stroke begun by the last successful [down] will be saved under, for the pad to recognise it in the phone's copy. */
+    var lastStrokeId: String? = null
+        private set
+
     /** Why the pad cannot write right now, in a few words; null when it can. */
     fun problem(): String? {
         val t = target()
@@ -117,6 +121,7 @@ class StreamPen(
             skipped("link disconnected or pen queue full"); return false
         }
         downTarget = t
+        lastStrokeId = id
         feed.sample(x, y, pressure.coerceIn(0f, 1f), tilt, orientation, timeMs, timeNs)
         return true
     }

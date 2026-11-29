@@ -184,6 +184,7 @@ class PenTapTest {
         assertEquals("mac-note", commit.noteId)
         assertEquals("mac-sheet", commit.sheetId)
         assertEquals(begin.strokeId, commit.strokeId)
+        assertEquals(commit.strokeId, pen.lastStrokeId) // the pad finds its own stroke in the phone's copy by this ID
         assertEquals(CoordinateSpace.VIEW_RELATIVE, commit.space)
         assertEquals(brush, commit.brush)
         // The core collected the stroke from the same batches the preview went out in.

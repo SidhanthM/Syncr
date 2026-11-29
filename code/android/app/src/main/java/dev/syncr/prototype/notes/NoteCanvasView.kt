@@ -555,12 +555,11 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         // The core lays the pages out only when they, the kind or the reading settings change; every edit refreshes the snapshot.
         val key = snapshot?.let { Triple(it.kind, it.pages, viewSettings) }
         if (key != layoutKey) { spots = if (snapshot == null) emptyList() else PageSpots.of(snapshot, viewSettings); layoutKey = key }
-        val placement = if (snapshot == null) emptyMap() else PageNav.placements(snapshot, spots)
-        scene.placement = placement
-        val sheet = snapshot?.let { PageNav.textSheet(it, spots) }
-        textOffset = sheet?.let(placement::get) ?: (0f to 0f)
-        text.paper = sheet?.let { id -> spots.firstOrNull { it.sheetId == id } }?.resolved?.resolvedStyle?.paper?.argb()
-        textOffsets = placement.mapValues { (_, v) -> (v.first - textOffset.first) to (v.second - textOffset.second) }
+        val layout = NoteLayout.of(snapshot, spots)
+        scene.placement = layout.placement
+        textOffset = layout.textOffset
+        text.paper = layout.paper
+        textOffsets = layout.textOffsets
         focusRow = focusRow.coerceIn(0, maxOf(0, PageSpots.rows(spots).size - 1))
     }
 
@@ -575,10 +574,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     /** Ink and text follow the paper: a custom paper colour decides light or dark ink, else the theme does. */
-    private fun paperDark(night: Boolean): Boolean {
-        val paper = spots.firstOrNull()?.resolved?.resolvedStyle?.paper ?: return night
-        return (0.299f * paper.r.toInt() + 0.587f * paper.g.toInt() + 0.114f * paper.b.toInt()) / 255f < 0.5f
-    }
+    private fun paperDark(night: Boolean): Boolean = NoteLayout.contentDark(spots, night)
 
     /** Text space (the text's own coordinates) to screen. */
     private fun textMapping(m: SheetMapping? = viewport.mapping): SheetMapping? =
@@ -654,12 +650,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun addPageAtEnd() = requestAddPage(spots.lastOrNull())
 
     /** The title band's words: the stamp title humanised, and "Notebook · Edited ..." under it. */
-    private fun titleDisplayOf(title: String, notebook: String?, editedMs: Long?): TitleDisplay {
-        val now = System.currentTimeMillis()
-        val h24 = android.text.format.DateFormat.is24HourFormat(context)
-        val edited = editedMs?.let { "Edited " + dev.syncr.prototype.ui.friendlyTime(it, now, h24) }
-        return TitleDisplay(dev.syncr.prototype.ui.displayTitle(title, now, h24), listOfNotNull(notebook ?: "Inbox", edited).joinToString(" · "))
-    }
+    private fun titleDisplayOf(title: String, notebook: String?, editedMs: Long?): TitleDisplay = NoteLayout.titleDisplay(context, title, notebook, editedMs)
 
     /** Back to the phone column. Ignored while the pen is down. */
     fun fit() {

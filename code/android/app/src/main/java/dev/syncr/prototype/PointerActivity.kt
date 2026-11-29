@@ -38,6 +38,8 @@ import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.notes.PenButtons
 import dev.syncr.prototype.notes.inkColour
 import dev.syncr.prototype.tablet.LinkStatus
+import dev.syncr.prototype.tablet.PadNoteFeed
+import dev.syncr.prototype.ui.Appearance
 import dev.syncr.prototype.tablet.StreamAction
 import dev.syncr.prototype.tablet.StreamPadStatus
 import dev.syncr.prototype.tablet.PadToolActions
@@ -58,6 +60,7 @@ import dev.syncr.prototype.ui.doublePressed
 import dev.syncr.prototype.ui.linkSummary
 import dev.syncr.prototype.ui.theme.SyncrTheme
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -121,7 +124,7 @@ class PointerActivity : ComponentActivity() {
         pad.setLocal(settings.streamLocal)
         pad.onScroll = { dx, dy, zoom -> link.requestScroll(dx, dy, zoom) }
         pad.setPictureLarge(settings.pictureLarge)
-        pad.setInk(inkColour(link.penBrush, dark = true), brushWidth(link.penBrush))
+        pad.setInk(inkColour(link.penBrush, dark = true), brushWidth(link.penBrush), inkColour(link.penBrush, dark = false))
         pad.setTarget(linkUi.target)
         pad.onPictureLarge = { settings.pictureLarge = it }
         pad.onFrameRequest = { frame -> link.requestFrame(frame); settings.frameWidth = frame.w.toFloat() }
@@ -129,6 +132,12 @@ class PointerActivity : ComponentActivity() {
         refreshCaption()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { link.pictures.collect { pad.setPicture(it) } }
+        }
+        // The note under the pen is the phone's own copy of the Mac's note, drawn natively (native pad v1 N.2).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PadNoteFeed(link.notes).follow(link.state.map { it.target.noteId }).collect { pad.setCopy(it, noteNight()) }
+            }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -156,7 +165,7 @@ class PointerActivity : ComponentActivity() {
                         else -> TabletPadView.PenTool.INK
                     })
                     val brush = prefs.drawn(tools.brush)
-                    pad.setInk(inkColour(brush, dark = true), brushWidth(brush))
+                    pad.setInk(inkColour(brush, dark = true), brushWidth(brush), inkColour(brush, dark = false))
                     toolBarOpen = tools.barOpen || tools.optionsOpen
                     syncPadInput()
                 }
@@ -244,6 +253,13 @@ class PointerActivity : ComponentActivity() {
         frameRestored = false
         pad.setLocal(local && !ui.streamRead)
         pushPadWish()
+    }
+
+    /** The theme the pad shows the note in: the phone's own appearance setting, as the notes screen reads it. */
+    private fun noteNight(): Boolean {
+        val stored = getSharedPreferences("syncr-settings", MODE_PRIVATE).getString("appearance", null)
+        val system = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return Appearance.fromStored(stored).isDark(system)
     }
 
     /** What the pad asks of the Mac: pictures of what it covers, and its shape. Nothing before the shape is known. */
@@ -341,7 +357,8 @@ class PointerActivity : ComponentActivity() {
         refreshCaption()
         ui = ui.copy(tuning = settings.trackpadTuning)
         trackpad.tuning = ui.tuning
-        pad.setInk(inkColour(link.penBrush, dark = true), brushWidth(link.penBrush))
+        pad.setInk(inkColour(link.penBrush, dark = true), brushWidth(link.penBrush), inkColour(link.penBrush, dark = false))
+        pad.setNight(noteNight())
         pushPadWish()
         link.padOpened(!settings.trackpad) // Only Pen mode may create a note.
         link.pointerOpened(settings.trackpad)
