@@ -171,6 +171,8 @@ class LinkClient(
     /** The pen frame the Mac last reported while the pad was open: the pad asks for it again after a reconnect. */
     @Volatile private var appFrame: CanvasRect? = null
     @Volatile private var currentScheduler: SendScheduler? = null
+    /** This connection's stream writer (link thread sets it; the disconnect line reads it). */
+    @Volatile private var currentStream: StreamWriter? = null
     @Volatile private var lastFileInbound = 0L
     private var datagrams: DatagramPath? = null
     /** Bluetooth ink v1: this connection's third carrier, its key, and the payload the core was last told. Link thread. */
@@ -484,7 +486,7 @@ class LinkClient(
         }
     }
 
-    /** Writes to the socket, from the link thread, and now and then the reader's pong: one message is never torn by another. */
+    /** Writes to the socket, from the writer thread, and now and then the reader's pong: one message is never torn by another. */
     private class Writer(private val out: java.io.OutputStream) {
         private val lock = java.util.concurrent.locks.ReentrantLock()
 
@@ -494,10 +496,10 @@ class LinkClient(
         }
 
         /** Live ink comes framed from the core: its bytes go as they are, with no copy to add the length. */
-        fun write(o: Outgoing) {
-            if (!o.framed) return write(o.bytes)
+        fun write(bytes: ByteArray, streamLen: Int, framed: Boolean) {
+            if (!framed) return write(bytes)
             lock.lock()
-            try { out.write(o.bytes, 0, o.streamLen); out.flush() } finally { lock.unlock() }
+            try { out.write(bytes, 0, streamLen); out.flush() } finally { lock.unlock() }
         }
 
         /** From another thread, and only when the link thread is not mid-write (a pong must not wait behind a stalled write). */
@@ -545,6 +547,9 @@ class LinkClient(
         currentScheduler = scheduler // the trackpad queues straight into it from here on
         lastInbound = cfg.clock.nowMs()
         val writer = try { Writer(s.getOutputStream()) } catch (e: IOException) { closeSocket(); return false }
+        // The stream's own thread: a write the Wi-Fi holds up never stops this thread pumping pen frames to the other paths.
+        val stream = StreamWriter({ item -> writeItem(writer, item) })
+        currentStream = stream
         val id = ++connId
         connectedAt = cfg.clock.nowMs()
         val reader = Thread({ readLoop(s, sess, id, writer, sync.receiver) }, "syncr-link-reader").apply { isDaemon = true }
@@ -560,6 +565,14 @@ class LinkClient(
                 val tap = LinkTaps.tap
                 tap?.pass(cfg.clock.nowNs(), parked)
                 parked = false
+                stream.failure?.let { throw it }
+                stream.drainWritten { w ->
+                    pump.onFrameWritten(w.body, w.queuedPreview, w.poppedNs, w.writtenNs)?.let { latency.penToWrite.add(it) }
+                    if (pump.strokesEnded != loggedStrokes && w.queuedPreview == 0L) {
+                        loggedStrokes = pump.strokesEnded
+                        latency.report("stroke $loggedStrokes")
+                    }
+                }
                 drainInbox()
                 carrier?.let { c ->
                     val p = c.payload
@@ -580,30 +593,28 @@ class LinkClient(
                     continue
                 }
                 val poppedNs = if (PenTrace.enabled && message.body != 0) cfg.clock.nowNs() else 0L
-                val tapStart = if (tap != null && message.body != 0) cfg.clock.nowNs().also { tap.writing(message.body, message.number, it) } else 0L
                 // The core numbers preview frames from welcome, as the Mac does, and puts the datagram after the frame's bytes.
                 if (message.datagramLen > 0) datagrams?.send(message.bytes, message.streamLen, message.datagramLen)
+                var bt: Byte = 0
+                var bt0 = 0L
+                var bt1 = 0L
                 if (message.bluetoothLen > 0) {
-                    val bt0 = if (tap != null) cfg.clock.nowNs() else 0L
+                    if (tap != null) bt0 = cfg.clock.nowNs()
                     val took = carrier?.offer(message.bytes, message.streamLen + message.datagramLen, message.bluetoothLen) == true
-                    tap?.bluetooth(message.number, took, bt0, cfg.clock.nowNs())
+                    if (tap != null) { bt = if (took) 1 else 2; bt1 = cfg.clock.nowNs() }
                 }
-                writer.write(message)
-                if (tap != null && message.body != 0) {
-                    tap.written(message.body, message.number, tapStart, cfg.clock.nowNs(), message.datagramLen > 0 && datagrams != null)?.forEach { writer.write(it) }
-                }
+                // Every array the scheduler hands out is new, so the queue keeps it as it is; only the holder is reused.
+                stream.put(
+                    StreamWriter.Item(
+                        message.bytes, message.streamLen, message.framed, message.body, message.number, message.queuedPreview, poppedNs,
+                        message.datagramLen > 0 && datagrams != null, bt, bt0, bt1, message.alone, message.restamp,
+                    ),
+                )
                 // The typed message the scheduler just encoded: nothing parses its own output.
                 val sent = scheduler.lastControl
                 if (sent is LinkMessage.Pad) {
                     padSentOn = sent.on
                     cfg.log("pad ${if (sent.on) "on" else "off"} sent")
-                }
-                if (message.body != 0) {
-                    pump.onFrameWritten(message.body, message.queuedPreview, poppedNs)?.let { latency.penToWrite.add(it) }
-                    if (pump.strokesEnded != loggedStrokes && message.queuedPreview == 0L) {
-                        loggedStrokes = pump.strokesEnded
-                        latency.report("stroke $loggedStrokes")
-                    }
                 }
             }
         } catch (e: IOException) {
@@ -614,6 +625,9 @@ class LinkClient(
             if (cause.isEmpty()) cause = "error: ${e.javaClass.simpleName}"
             closeReason = "The link hit an error and was closed."
         } finally {
+            // What is queued goes first, briefly: then the queue ends, and a write still in flight ends with the socket.
+            if (!running && welcomed && padSentOn && !s.isClosed) stream.flush(STOP_FLUSH_MS)
+            stream.stop()
             if (!running && welcomed && padSentOn && !s.isClosed) {
                 try {
                     writer.write(LinkMessage.Pad(false).encode())
@@ -621,6 +635,7 @@ class LinkClient(
                 } catch (_: IOException) { cfg.log("pad off not sent reason=connection closed") }
             }
             if (welcomed) logDisconnect(scheduler)
+            currentStream = null
             // After stop() the ring and the core's queue may already belong to the next client: leave them alone.
             val owner = cfg.feed.wake === wake
             // A Mac that confirms strokes lets the pad go on collecting them while the link is made again.
@@ -651,8 +666,25 @@ class LinkClient(
         cfg.log(
             "disconnect cause=$why since-inbound=${now - lastInbound}ms up=${now - connectedAt}ms " +
                 "queued=control/${scheduler.queuedControl()} preview/${cfg.out.queuedPreviewBytes()}B file/${scheduler.queuedFileChunks()}chunks " +
+                "stream/${currentStream?.dropped ?: 0}msgs deepest/${currentStream?.deepest ?: 0} " +
                 "kept-strokes=${cfg.delivery.counts().waiting} refused=${cfg.delivery.counts().refused} ${cfg.latencyContext()}",
         )
+    }
+
+    /**
+     * Writer thread: one message to the socket. The hitch tap's stamps are taken around the socket write itself, so its record of
+     * a long write is the stream's and no longer stops the link thread; the tap's own messages after a stroke's End go next, in order.
+     */
+    private fun writeItem(writer: Writer, item: StreamWriter.Item) {
+        val tap = if (item.body != 0) LinkTaps.tap else null
+        val start = if (tap != null) cfg.clock.nowNs().also { tap.writing(item.body, item.number, it) } else 0L
+        val again = item.restamp
+        if (again != null) writer.write(again()) else writer.write(item.bytes, item.streamLen, item.framed)
+        item.writtenNs = cfg.clock.nowNs()
+        if (tap != null) {
+            if (item.bluetooth != 0.toByte()) tap.bluetooth(item.number, item.bluetooth == 1.toByte(), item.bluetoothStartNs, item.bluetoothEndNs)
+            tap.written(item.body, item.number, start, item.writtenNs, item.datagram)?.forEach { writer.write(it) }
+        }
     }
 
     private fun readLoop(s: Socket, sess: LinkSession, id: Int, writer: Writer, files: SyncReceiver) {
@@ -739,6 +771,9 @@ class LinkClient(
     /** A note is on its way in either direction: the link has something to lose. */
     private fun hasTransfer(sync: SyncSender?): Boolean = currentScheduler?.file != null || sync?.transferring == true || sync?.receiver?.receiving == true
 }
+
+/** At a stop, how long the stream's queue may take to go out before `pad` off is written. */
+private const val STOP_FLUSH_MS = 200L
 
 /** What the link asks of the socket so a pen frame never queues behind much of a note copy (remaining-v1 L.5). */
 object LinkTuning {

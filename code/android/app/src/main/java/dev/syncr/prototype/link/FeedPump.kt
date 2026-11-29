@@ -178,14 +178,14 @@ class FeedPump(
     }
 
     /**
-     * Called after each live ink frame is written, with its body kind and the preview still queued behind it; returns microseconds
-     * from pen event to this write, if it can tell.
+     * Called after each live ink frame is written (link thread, with the time the writer thread's write returned, [writtenNs]), with
+     * its body kind and the preview still queued behind it; returns microseconds from pen event to this write, if it can tell.
      */
-    fun onFrameWritten(body: Int, queuedPreview: Long, poppedNs: Long = 0L): Long? {
+    fun onFrameWritten(body: Int, queuedPreview: Long, poppedNs: Long = 0L, writtenNs: Long = 0L): Long? {
         if (body != BODY_SAMPLES) return null
         val event = pending.removeFirstOrNull() ?: return null
         if (queuedPreview == 0L) pending.clear() // frames may have merged or dropped: don't drift
-        val now = clock.nowNs()
+        val now = if (writtenNs != 0L) writtenNs else clock.nowNs()
         if (PenTrace.enabled) {
             traces.removeFirstOrNull()?.let { PenTrace.record(it, poppedNs, now) }
             if (queuedPreview == 0L) traces.clear()

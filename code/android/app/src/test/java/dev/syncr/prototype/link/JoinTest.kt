@@ -425,7 +425,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         when (it) {
             "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
             "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
-            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H2", "H2b", "H3", "H4", "H5", "H6")
+            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H1b", "H2", "H2b", "H3", "H4", "H5", "H6")
             "ble" -> listOf("a1", "a2", "c1", "f1", "j0", "B1", "B2", "B3")
             else -> listOf(it)
         }
@@ -1109,11 +1109,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             for ((name, place, want) in stalls) {
                 step("$name hitch recorder: a 60 ms stall at $place is one hitch named ${want.first}${want.second?.let { " ($it)" } ?: ""}, its stall within 10 ms, its samples marked red") {
                     hitchSetup()
-                    // The datagrams carry the ink around a stalled stream read (H2b): the stream alone shows the stall.
-                    if (place == "read") switch("datagrams-off", true)
+                    // The datagrams carry the ink around a stalled stream read (H2b) and, with the stream's own writer thread, a stalled
+                    // phone write (H1b): the stream alone shows the stall.
+                    val streamOnly = place == "read" || place == "phone-write"
+                    if (streamOnly) switch("datagrams-off", true)
                     if (place == "phone-write") tap!!.javaClass.getMethod("armWriteStall", Int::class.java, Int::class.java).invoke(tap, 60, 1500)
                     else run { val m = mark(); control("hitch-stall $place 60 1500"); awaitLog(m, "ack hitch-stall $place", 10_000) }
-                    try { hitchStroke(3, 0) } finally { if (place == "read") switch("datagrams-off", false) }
+                    try { hitchStroke(3, 0) } finally { if (streamOnly) switch("datagrams-off", false) }
                     val line = hitchReport(1)
                     print("JOIN info $name ${line.substringAfter("hitch-report ")}")
                     val found = hitches(line)
@@ -1129,6 +1131,19 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     check(h.penSpan in 40.0..95.0) { "the marked samples cover ${h.penSpan} ms of pen time, wanted about 60: $line" }
                 }
             }
+            /** The frames of the report's one stroke that each path brought first: stream, datagram, Bluetooth. */
+            fun paths(line: String) = Regex("paths=(\\d+)/(\\d+)/(\\d+)").find(line)?.groupValues?.drop(1)?.map(String::toInt) ?: listOf(-1, -1, -1)
+            step("H1b stream writer: with the datagram path on, a 60 ms stall in the phone's stream write is no hitch (the link thread goes on, the datagrams bring the ink)") {
+                hitchSetup()
+                tap!!.javaClass.getMethod("armWriteStall", Int::class.java, Int::class.java).invoke(tap, 60, 1500)
+                hitchStroke(3, 0)
+                val line = hitchReport(1)
+                print("JOIN info H1b ${line.substringAfter("hitch-report ")}")
+                // The stall's own causes are the phone and the link; a Mac display hitch on a loaded host is another matter (H6 notes the same).
+                val stalled = hitches(line).filter { it.cause == "phone" || it.cause == "link" }
+                check(stalled.isEmpty()) { "a phone or link hitch although the link thread no longer waits on the stream: $line" }
+                check(paths(line)[1] > 600) { "the datagrams did not carry the stroke: $line" }
+            }
             step("H2b hitch recorder: with the datagram path on, a 60 ms stall of the Mac's stream read is no hitch (the datagrams bring the ink)") {
                 hitchSetup()
                 run { val m = mark(); control("hitch-stall read 60 1500"); awaitLog(m, "ack hitch-stall read", 10_000) }
@@ -1138,8 +1153,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(hitches(line).isEmpty()) { "a hitch although the datagrams were on: $line" }
             }
             // ---- Bluetooth ink v1 B.4: the third path on loopback (the fake air above in place of the radio).
-            /** The frames of the report's one stroke that each path brought first: stream, datagram, Bluetooth. */
-            fun paths(line: String) = Regex("paths=(\\d+)/(\\d+)/(\\d+)").find(line)?.groupValues?.drop(1)?.map(String::toInt) ?: listOf(-1, -1, -1)
             /** Runs [body] with the fake air on, set up by [setup] before it turns on; waits for the phone to take the third path. */
             fun withAir(setup: () -> Unit = {}, body: () -> Unit) {
                 check(air.port != null) { "the Mac has no fake-bluetooth port (SYNCR_MAC_FAKE_BLUETOOTH=1 on a development build)" }

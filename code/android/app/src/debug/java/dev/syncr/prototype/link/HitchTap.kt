@@ -15,7 +15,9 @@ import android.net.wifi.WifiManager
  * the ring as `hitch_ring` control messages (the core does not know the type: a release Mac ignores them, a development Mac joins
  * them to its own record by frame number).
  *
- * Stamps are taken on the link thread, after the pen ring: nothing is added between the touch event and the ring.
+ * Write stamps are taken on the stream's writer thread, around the socket write; [pass] on the link thread, after the pen ring:
+ * nothing is added between the touch event and the ring. The pause entries are written before [pauses] counts them, and read
+ * after it, so the writer thread sees each one whole.
  */
 class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
     private val cap = 4096
@@ -33,7 +35,7 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
 
     private val pauseAt = LongArray(256)
     private val pauseLen = LongArray(256)
-    private var pauses = 0L
+    @Volatile private var pauses = 0L
     private var lastPass = 0L
 
     private val radioAt = LongArray(16)

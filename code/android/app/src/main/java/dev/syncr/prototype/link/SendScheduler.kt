@@ -135,9 +135,16 @@ class Outgoing internal constructor() {
     /** A live ink frame's number from welcome (the Mac counts it by the same); -1 for none. */
     var number = -1
         private set
+    /** Written only once the writer has nothing ahead of it ([StreamWriter.Item.alone]): a file chunk or a trackpad packet. */
+    var alone = false
+        private set
+    /** Encodes the message again at its write: a pong says when it was written, not when it was queued. */
+    var restamp: (() -> ByteArray)? = null
+        private set
 
-    internal fun message(message: ByteArray): Outgoing {
+    internal fun message(message: ByteArray, alone: Boolean = false, restamp: (() -> ByteArray)? = null): Outgoing {
         bytes = message; streamLen = message.size; framed = false; datagramLen = 0; bluetoothLen = 0; body = 0; queuedPreview = 0; number = -1
+        this.alone = alone; this.restamp = restamp
         return this
     }
 
@@ -145,6 +152,7 @@ class Outgoing internal constructor() {
         bytes = send.bytes; streamLen = send.streamLen.toInt(); framed = true; datagramLen = send.datagramLen.toInt()
         bluetoothLen = send.bluetoothLen.toInt()
         body = send.body.toInt(); queuedPreview = send.queuedPreview.toLong(); number = send.number?.toInt() ?: -1
+        alone = false; restamp = null
         return this
     }
 }
@@ -223,11 +231,12 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
             val input = head.pointer
             if (input == null) {
                 // A pong says when it is written, not when it was queued: a wait in this queue is not part of the Mac's clock offset.
-                val c = head.command!!.let { if (it is LinkMessage.Pong && it.nowUs != null) restamp(it) else it }
+                val command = head.command!!
+                val c = if (command is LinkMessage.Pong && command.nowUs != null) restamp(command) else command
                 lastControl = c
-                return outgoing.message(c.encode())
+                return outgoing.message(c.encode(), restamp = if (c is LinkMessage.Pong && c.nowUs != null) ({ restamp(c).encode() }) else null)
             }
-            pointerPacket(head, input)?.let { lastControl = it; return outgoing.message(PointerWire.encode(it)) }
+            pointerPacket(head, input)?.let { lastControl = it; return outgoing.message(PointerWire.encode(it), alone = true) }
             if (lastControl != null) return outgoing.message(lastControl!!.encode()) // the queue rule's `pointermode` off
         }
         pump.pump()
@@ -236,7 +245,7 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         if ((pump.penActive() || pointerActive()) && !f.small) return null
         val message = f.next()
         if (f.finished) file = null
-        return message?.let(outgoing::message)
+        return message?.let { outgoing.message(it, alone = true) }
     }
 
     private fun restamp(p: LinkMessage.Pong): LinkMessage.Pong {
