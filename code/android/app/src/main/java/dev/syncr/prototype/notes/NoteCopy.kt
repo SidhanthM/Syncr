@@ -13,4 +13,7 @@ class NoteCopy(val snapshot: NoteSnapshot, val samples: Map<String, SampleChanne
 
     /** Every stroke the copy holds, erased ones too: a stroke the pad wrote is in the copy once its ID is here. */
     val strokeIds: Set<String> = snapshot.strokes.mapTo(HashSet()) { it.id }
+
+    /** The strokes the copy holds that are not erased. Read only when something asks (the pad's eraser). */
+    val liveStrokeIds: Set<String> by lazy { snapshot.strokes.filter { !it.tombstone }.mapTo(HashSet()) { it.id } }
 }

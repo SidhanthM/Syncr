@@ -125,13 +125,18 @@ class TabletPadView(
     /** Who draws the pen's own stroke: the wet layer, the pad's kept dry ink, or the copy. */
     private val handover = PadInkHandover<PadKeptInk>()
     /** The note under the pen: the phone's own copy, drawn by the notes screen's renderer. */
-    private val noteLayer = PadNoteLayer(context, ::invalidate, hidden = handover::hidesCopy)
+    private val noteLayer: PadNoteLayer = PadNoteLayer(context, ::invalidate, hidden = { id -> handover.hidesCopy(id) || eraseHide.hides(id) })
+    /** The strokes the Eraser has touched in the gesture, hidden until the Mac's erase reaches the copy (or the bound passes). */
+    private val eraseHide: PadEraseHide = PadEraseHide(sweep = { a, b -> noteLayer.sweep(a, b) }, live = { copy?.takeIf { it.noteId == target.noteId }?.liveStrokeIds.orEmpty() })
+    /** The Eraser's pad pixels in the shown note's canvas units, frozen at pen-down like the path's own mapping; null: nothing is hidden. */
+    private var eraseSource: CanvasRect? = null
+    private var erasePlace = 0f to 0f
     /** The notes screen's wet layer: the pen's stroke under the pen, on the front buffer, until Ink hands it over. */
     private val wet = WetInkBridge(context, onFinished = { preview, _, stroke -> wetHandedOver(preview.id, stroke) }, invalidate = ::invalidate)
     /** The stroke on the wet layer now, with its samples in its sheet's units (for the kept stroke). */
     private class WetStroke(val id: String, val sheetId: String, val brush: Brush, val dark: Boolean, val samples: MeasuredGesture)
     private var wetStroke: WetStroke? = null
-    private val expire = Runnable { if (handover.tick(SystemClock.uptimeMillis())) syncKept(); invalidate() }
+    private val expire = Runnable { val now = SystemClock.uptimeMillis(); handover.tick(now); eraseHide.tick(now); syncKept(); invalidate() }
     private var copy: NoteCopy? = null
     private val noteBounds = RectF()
     /** When the target note was first seen with no copy on the phone (uptime ms); 0 while there is one, or no target. */
@@ -217,7 +222,7 @@ class TabletPadView(
         val shape = target.frame?.let { it.w / it.h }
         val note = target.noteId
         target = next
-        if (next.noteId != note) syncKept()
+        if (next.noteId != note) { eraseHide.noteChanged(next.noteId); syncKept() }
         val now = next.frame?.let { it.w / it.h }
         // The area follows the frame's shape; never change the mapping under a stroke (it keeps its own frame anyway).
         if (shape != now && (shape == null || now == null || kotlin.math.abs(shape - now) > 0.001)) { if (penId == -1) rebuildMapper() }
@@ -233,6 +238,7 @@ class TabletPadView(
         copy = next
         noteLayer.show(next, night)
         if (next != null) handover.copy(next.strokeIds)
+        eraseHide.copy()
         syncKept()
         trackCopy()
         invalidate()
@@ -251,7 +257,7 @@ class TabletPadView(
     private fun syncKept() {
         noteLayer.setKept(handover.kept(target.noteId))
         removeCallbacks(expire)
-        handover.nextExpiry()?.let { postDelayed(expire, (it - SystemClock.uptimeMillis()).coerceAtLeast(0L)) }
+        listOfNotNull(handover.nextExpiry(), eraseHide.nextExpiry()).minOrNull()?.let { postDelayed(expire, (it - SystemClock.uptimeMillis()).coerceAtLeast(0L)) }
     }
 
     private fun hasCopy() = copy?.let { it.noteId == target.noteId } == true
@@ -519,20 +525,45 @@ class TabletPadView(
         strokeFrame = f
         val send = if (t.usable) PathTarget(t.noteId!!, t.sheetId!!, if (f != null) "canvas" else "view", if (f != null) null else t.rev,
             { streamX(m, f, it) }, { streamY(m, f, it) }) else null
-        pathPen.down(gestureTool, e.getX(i), e.getY(i), send)
+        pathPen.down(gestureTool, e.getX(i), e.getY(i), send) // the path goes first; the hiding below only reads
+        eraseSource = null
+        val src = f ?: t.view
+        if (send != null && gestureTool == PenTool.ERASE && src != null && src.w > 0 && src.h > 0 && (noteLayer.noteId == null || noteLayer.noteId == t.noteId)) {
+            eraseSource = src
+            erasePlace = noteLayer.placeOf(if (hasCopy()) t.sheetId else null)
+            if (eraseHide.down(t.noteId!!, erasePoint(m, src, e.getX(i), e.getY(i)))) invalidate()
+        }
     }
+
+    /** A pad pixel in the shown note's canvas units: the path's own coordinates (the pen frame's, or the Mac's view's) plus the sheet's place. */
+    private fun erasePoint(m: TabletMapper, src: CanvasRect, x: Float, y: Float): Pair<Float, Float> =
+        (streamX(m, src, x) + erasePlace.first) to (streamY(m, src, y) + erasePlace.second)
 
     private fun pathMove(e: MotionEvent, i: Int) {
         for (h in 0 until e.historySize) pathPen.point(gestureTool, e.getHistoricalX(i, h), e.getHistoricalY(i, h))
         pathPen.point(gestureTool, e.getX(i), e.getY(i))
         lastX = e.getX(i); lastY = e.getY(i)
         pathPen.moved()
+        hideErased(e, i) // after the path is on its way
         invalidate()
+    }
+
+    /** Eraser: hides what each sample's sweep touches, every historical sample first, as the Mac feeds its own. */
+    private fun hideErased(e: MotionEvent, i: Int) {
+        val src = eraseSource ?: return
+        val m = mapper ?: return
+        for (h in 0 until e.historySize) eraseHide.move(erasePoint(m, src, e.getHistoricalX(i, h), e.getHistoricalY(i, h)))
+        eraseHide.move(erasePoint(m, src, e.getX(i), e.getY(i)))
     }
 
     private fun pathUp(canceled: Boolean) {
         pathPen.up(gestureTool, canceled)
         strokeFrame = null
+        if (eraseSource != null) {
+            eraseSource = null
+            if (canceled) eraseHide.cancel() else eraseHide.up(SystemClock.uptimeMillis())
+            syncKept() // schedules when what the Eraser hid is shown again
+        }
         invalidate()
     }
 

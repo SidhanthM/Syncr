@@ -103,6 +103,16 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         invalidate()
     }
 
+    /**
+     * Main thread. The IDs of the shown strokes (the copy's, and the pen's own kept ones) the eraser's sweep from [from] to [to] touches,
+     * in the units [draw] places the note in. This is the notes screen's own eraser rule, which is the Mac's: within the eraser's radius
+     * of the stroke's edge (radius plus half the brush width from its line).
+     */
+    fun sweep(from: Pair<Float, Float>, to: Pair<Float, Float>): List<String> = scene.strokesSwept(from, to, emptySet())
+
+    /** Where sheet [sheetId] sits on the paper, which [draw] adds to the Mac's canvas units; zero with no copy. */
+    fun placeOf(sheetId: String?): Pair<Float, Float> = if (shown == null || sheetId == null) (0f to 0f) else layout.placement[sheetId] ?: (0f to 0f)
+
     /** Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads. */
     fun show(copy: NoteCopy?, night: Boolean) {
         this.night = night
