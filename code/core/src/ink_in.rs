@@ -25,7 +25,7 @@ use crate::{
     samples, validation,
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -136,6 +136,18 @@ pub struct WetUpdate {
     pub error: Option<String>,
 }
 
+/// Samples drawn ahead of a gap (Bluetooth ink v1 K), in the same units as the stroke's own.
+#[derive(Default)]
+struct Run {
+    x: Vec<f32>,
+    y: Vec<f32>,
+    pressure: Vec<f32>,
+    elapsed: Vec<u32>,
+}
+
+/// At most this many samples of a stroke are drawn ahead of a gap: the race's window.
+pub(crate) const WET_AHEAD: usize = RACE_WINDOW as usize;
+
 /// One live stroke's samples, in canvas units once it is drawn (until then as they came).
 struct Wet {
     style: StrokeStyle,
@@ -150,6 +162,9 @@ struct Wet {
     dirty: bool,
     /// The pressure curve's answers for this stroke: the tail is modelled again on every drain.
     memo: CurveMemo,
+    /// Runs of samples past a gap, by their first index (all past `x.len()`), drawn in the tail until the gap fills (K).
+    ahead: BTreeMap<u32, Run>,
+    ahead_samples: usize,
 }
 
 const IDENTITY: Affine = Affine {
@@ -177,6 +192,77 @@ impl Wet {
             anchor: 0,
             dirty: false,
             memo: CurveMemo::new(),
+            ahead: BTreeMap::new(),
+            ahead_samples: 0,
+        }
+    }
+
+    fn place(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.drawn {
+            Some(Some(v)) => v.canvas(x, y),
+            _ => (x, y),
+        }
+    }
+
+    /// K: keeps `c`, which starts at sample `first` past a gap, to be drawn now. False (nothing kept) when it would overlap
+    /// samples already kept, go back in time against its neighbours, or pass the bound.
+    fn ahead(&mut self, first: u32, c: &SampleChannels) -> bool {
+        let n =
+            c.x.len()
+                .min(c.y.len())
+                .min(c.pressure.len())
+                .min(c.elapsed_ms.len());
+        let start = first as usize;
+        if n == 0 || start < self.x.len() || self.ahead_samples + n > WET_AHEAD {
+            return false;
+        }
+        let end = start + n;
+        let before = self.ahead.range(..first).next_back();
+        if let Some((&k, r)) = before
+            && (k as usize + r.x.len() > start || r.elapsed.last().is_some_and(|&t| t > c.elapsed_ms[0]))
+        {
+            return false;
+        }
+        if let Some((&k, r)) = self.ahead.range(first..).next()
+            && (end > k as usize || r.elapsed.first().is_some_and(|&t| t < c.elapsed_ms[n - 1]))
+        {
+            return false;
+        }
+        if before.is_none() && self.elapsed.last().is_some_and(|&t| t > c.elapsed_ms[0]) {
+            return false;
+        }
+        let mut run = Run::default();
+        for i in 0..n {
+            let (x, y) = self.place(c.x[i], c.y[i]);
+            run.x.push(x);
+            run.y.push(y);
+        }
+        run.pressure.extend_from_slice(&c.pressure[..n]);
+        run.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
+        self.ahead.insert(first, run);
+        self.ahead_samples += n;
+        self.dirty |= self.drawn.is_some();
+        true
+    }
+
+    /// K: runs the stroke's own samples now reach are no longer ahead (they were the same samples).
+    fn settle(&mut self) {
+        let len = self.x.len();
+        while let Some((&k, r)) = self.ahead.first_key_value() {
+            if (k as usize) >= len {
+                break;
+            }
+            let covered = (len - k as usize).min(r.x.len());
+            let mut r = self.ahead.remove(&k).unwrap_or_default();
+            self.ahead_samples -= r.x.len();
+            if covered < r.x.len() {
+                r.x.drain(..covered);
+                r.y.drain(..covered);
+                r.pressure.drain(..covered);
+                r.elapsed.drain(..covered);
+                self.ahead_samples += r.x.len();
+                self.ahead.insert(k + covered as u32, r);
+            }
         }
     }
 
@@ -187,16 +273,16 @@ impl Wet {
                 .min(c.pressure.len())
                 .min(c.elapsed_ms.len());
         for i in 0..n {
-            let (x, y) = match self.drawn {
-                Some(Some(v)) => v.canvas(c.x[i], c.y[i]),
-                _ => (c.x[i], c.y[i]),
-            };
+            let (x, y) = self.place(c.x[i], c.y[i]);
             self.x.push(x);
             self.y.push(y);
         }
         self.pressure.extend_from_slice(&c.pressure[..n]);
         self.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
         self.dirty |= n > 0 && self.drawn.is_some();
+        if !self.ahead.is_empty() {
+            self.settle();
+        }
     }
 
     fn begin(&mut self, view: Option<WetView>) {
@@ -207,13 +293,19 @@ impl Wet {
             for i in 0..self.x.len() {
                 (self.x[i], self.y[i]) = v.canvas(self.x[i], self.y[i]);
             }
+            for r in self.ahead.values_mut() {
+                for i in 0..r.x.len() {
+                    (r.x[i], r.y[i]) = v.canvas(r.x[i], r.y[i]);
+                }
+            }
         }
         self.drawn = Some(view);
-        self.dirty = !self.x.is_empty();
+        self.dirty = !self.x.is_empty() || !self.ahead.is_empty();
     }
 
-    fn piece(&mut self, from: usize, to: usize) -> crate::CoreResult<StrokeMesh> {
-        let channels = SampleChannels {
+    /// The mesh of samples `from..to`, and with `ahead` every run past a gap after them, joined by straight segments (K).
+    fn piece(&mut self, from: usize, to: usize, ahead: bool) -> crate::CoreResult<StrokeMesh> {
+        let mut channels = SampleChannels {
             x: self.x[from..to].to_vec(),
             y: self.y[from..to].to_vec(),
             pressure: self.pressure[from..to].to_vec(),
@@ -221,6 +313,14 @@ impl Wet {
             tilt: None,
             orientation: None,
         };
+        if ahead {
+            for r in self.ahead.values() {
+                channels.x.extend_from_slice(&r.x);
+                channels.y.extend_from_slice(&r.y);
+                channels.pressure.extend_from_slice(&r.pressure);
+                channels.elapsed_ms.extend_from_slice(&r.elapsed);
+            }
+        }
         samples::validate(&channels)?;
         tessellate_channels_with(&channels, &self.style, &IDENTITY, &mut self.memo)
     }
@@ -235,24 +335,25 @@ impl Wet {
         i
     }
 
-    /// Tessellates whatever is new: pieces frozen on the way, then the tail.
+    /// Tessellates whatever is new: pieces frozen on the way, then the tail. Only samples with none missing before them are
+    /// frozen; the tail runs on through any samples ahead of a gap (K).
     fn rebuild(
         &mut self,
         frozen: &mut Vec<StrokeMesh>,
     ) -> crate::CoreResult<(Option<StrokeMesh>, u32)> {
         self.dirty = false;
-        if self.x.is_empty() {
+        if self.x.is_empty() && self.ahead.is_empty() {
             return Ok((None, 0));
         }
         let mut work = 0;
         while self.x.len() - self.anchor > WET_TAIL {
             let end = self.anchor + WET_TAIL;
-            frozen.push(self.piece(self.anchor, end)?);
+            frozen.push(self.piece(self.anchor, end, false)?);
             work += WET_TAIL;
             self.anchor = self.look_back(end);
         }
-        let tail = self.piece(self.anchor, self.x.len())?;
-        work += self.x.len() - self.anchor;
+        let tail = self.piece(self.anchor, self.x.len(), true)?;
+        work += self.x.len() - self.anchor + self.ahead_samples;
         Ok((Some(tail), work as u32))
     }
 }
@@ -290,6 +391,8 @@ struct Race {
     streamed: u32,
     /// Frames past a gap, with the path that brought them.
     early: HashMap<u32, (Vec<u8>, InkPath)>,
+    /// Frames past a gap whose samples are already drawn and reported (K): handed on later in order, quietly.
+    shown: HashSet<u32>,
     from_datagrams: u64,
     from_bluetooth: u64,
 }
@@ -320,7 +423,17 @@ struct InState {
 impl InState {
     /// The receiver's events, handed on; a live stroke's samples are kept for its wet ink instead of going out.
     fn absorb(&mut self, events: Vec<PreviewEvent>, out: &mut Vec<InkEvent>) {
+        // A frame drawn ahead of a gap (K) was reported then: in order now, its samples join the stroke's own and nothing is said.
+        let shown = self.current.is_some_and(|(n, _)| self.race.shown.remove(&n));
         for e in events {
+            if shown
+                && let PreviewEvent::SamplesAppended { stroke_id, channels, .. } = &e
+            {
+                if let Some(w) = self.wet.get_mut(stroke_id) {
+                    w.append(channels);
+                }
+                continue;
+            }
             out.push(match e {
                 PreviewEvent::StrokeStarted {
                     stroke_id,
@@ -408,7 +521,9 @@ impl InState {
         while let Some((f, path)) = self.race.early.remove(&self.race.next) {
             let number = self.race.next;
             self.race.next = number.wrapping_add(1);
-            self.race.count(path);
+            if !self.race.shown.contains(&number) {
+                self.race.count(path);
+            }
             if f.first() == Some(&KIND_PREVIEW) {
                 self.numbered(&f, number, path, now_ms, out);
             }
@@ -438,6 +553,8 @@ impl InState {
                 self.race.next = seq.wrapping_add(1);
                 let next = self.race.next;
                 self.race.early.retain(|&k, _| k >= next);
+                // A frame drawn ahead whose stream copy comes now is handed on quietly here; any older mark has no frame left.
+                self.race.shown.retain(|&k| k >= seq);
                 self.numbered(bytes, seq, InkPath::Stream, now_ms, &mut out);
                 self.drain(now_ms, &mut out);
             }
@@ -467,24 +584,58 @@ impl InState {
         u64::from_be_bytes(key) == self.key
     }
 
-    /// Frame `seq` from a datagram or a Bluetooth payload (`path`): handed on when it is the next, held when it is past a gap.
+    /// Frame `seq` from a datagram or a Bluetooth payload (`path`): handed on when it is the next, held when it is past a gap,
+    /// and its samples drawn at once when they may be (K).
     fn raced(&mut self, seq: u32, f: &[u8], path: InkPath, now_ms: u64, out: &mut Vec<InkEvent>) {
         if seq < self.race.next {
             return;
         }
         if seq == self.race.next {
             self.race.next = seq.wrapping_add(1);
-            self.race.count(path);
+            if !self.race.shown.contains(&seq) {
+                self.race.count(path);
+            }
             if f[0] == KIND_PREVIEW {
                 self.numbered(f, seq, path, now_ms, out);
             }
             self.drain(now_ms, out);
-        } else if seq - self.race.next <= RACE_WINDOW
-            && self.race.early.len() < RACE_HELD
-            && !self.race.early.contains_key(&seq)
-        {
-            self.race.early.insert(seq, (f.to_vec(), path));
+        } else if seq - self.race.next <= RACE_WINDOW {
+            if f[0] == KIND_PREVIEW && !self.race.shown.contains(&seq) {
+                self.ahead(seq, f, path, out);
+            }
+            if self.race.early.len() < RACE_HELD && !self.race.early.contains_key(&seq) {
+                self.race.early.insert(seq, (f.to_vec(), path));
+            }
         }
+    }
+
+    /// K: a Samples frame past a gap whose stroke is drawing and whose samples could follow is drawn now and reported, once.
+    fn ahead(&mut self, seq: u32, f: &[u8], path: InkPath, out: &mut Vec<InkEvent>) {
+        let Ok(frame) = decode_frame(f) else {
+            return;
+        };
+        if !self.recv.may_draw_ahead(&frame) {
+            return;
+        }
+        let (Some(stroke_id), crate::preview::PreviewBody::Samples { first_index, channels }) = (frame.stroke_id, frame.body) else {
+            return;
+        };
+        let Some(w) = self.wet.get_mut(&stroke_id) else {
+            return;
+        };
+        if !w.ahead(first_index, &channels) {
+            return;
+        }
+        self.race.shown.insert(seq);
+        self.race.count(path);
+        out.push(InkEvent::SamplesAppended {
+            stroke_id,
+            first_index,
+            count: channels.x.len() as u32,
+            sent_ms: frame.sent_ms,
+            frame: Some(seq),
+            path,
+        });
     }
 
     fn datagram(&mut self, datagram: &[u8], now_ms: u64) -> Vec<InkEvent> {

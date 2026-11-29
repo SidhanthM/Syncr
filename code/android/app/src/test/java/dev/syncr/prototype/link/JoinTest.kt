@@ -426,7 +426,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
             "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
             "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H1b", "H2", "H2b", "H3", "H4", "H5", "H6")
-            "ble" -> listOf("a1", "a2", "c1", "f1", "j0", "B1", "B2", "B3")
+            "ble" -> listOf("a1", "a2", "c1", "f1", "j0", "B1", "B2", "B3", "K1")
             else -> listOf(it)
         }
     }?.toSet()
@@ -1208,6 +1208,21 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val line = hitchReport(1)
                 print("JOIN info B3 ${line.substringAfter("hitch-report ")}")
                 check(paths(line)[2] == 0 && paths(line)[1] == 0) { "a payload with the wrong key was taken: $line" }
+                check(Regex("samples=720 ").containsMatchIn(line)) { "the stroke did not arrive whole: $line" }
+            }
+            step("K1 skip rule: with the datagrams off, every other Bluetooth payload lost and the Mac's stream read stalled 60 ms, the payloads that came are drawn past the holes: no hitch, every sample") {
+                hitchSetup()
+                switch("datagrams-off", true)
+                try {
+                    withAir({ air.dropEvery = 2 }) {
+                        run { val m = mark(); control("hitch-stall read 60 1500"); awaitLog(m, "ack hitch-stall read", 10_000) }
+                        hitchStroke(3, 0)
+                    }
+                } finally { switch("datagrams-off", false) }
+                val line = hitchReport(1)
+                print("JOIN info K1 ${line.substringAfter("hitch-report ")}")
+                check(hitches(line).isEmpty()) { "a hitch although the frames past each hole were drawn: $line" }
+                check(paths(line)[2] > 0) { "Bluetooth brought no frame first: $line" }
                 check(Regex("samples=720 ").containsMatchIn(line)) { "the stroke did not arrive whole: $line" }
             }
             step("H6 hitch recorder: ten 10 s strokes with no stall have no hitch; the trial summary says so") {

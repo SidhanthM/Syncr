@@ -1741,3 +1741,262 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
     );
     assert!(r.wet_take().is_empty());
 }
+
+// ------------------------------------------------------------------ Bluetooth ink v1 K: the live preview skips past a missing frame
+
+const K_KEY: u64 = 5;
+
+fn k_begin(id: &Id, seq: u32) -> Vec<u8> {
+    wet_frame(
+        id,
+        seq,
+        PreviewBody::Begin {
+            brush: brush(),
+            viewport_revision: 1,
+            space: CoordinateSpace::Canvas,
+        },
+    )
+}
+
+fn k_samples(id: &Id, seq: u32, c: &SampleChannels, at: u32, n: u32) -> Vec<u8> {
+    wet_frame(
+        id,
+        seq,
+        PreviewBody::Samples {
+            first_index: at,
+            channels: slice(c, at, n),
+        },
+    )
+}
+
+fn k_datagram(r: &InkIn, number: u32, f: &[u8]) -> Vec<InkEvent> {
+    let mut d = vec![];
+    assert!(write_datagram(&mut d, K_KEY, number, &[f]));
+    r.accept_datagram(d, 0)
+}
+
+/// (frame, path, first index) of every SamplesAppended, and whether a StrokeEnded came.
+fn k_seen(ev: &[InkEvent]) -> (Vec<(Option<u32>, InkPath, u32)>, bool) {
+    let mut got = vec![];
+    let mut ended = false;
+    for e in ev {
+        match e {
+            InkEvent::SamplesAppended { frame, path, first_index, .. } => got.push((*frame, *path, *first_index)),
+            InkEvent::StrokeEnded { .. } => ended = true,
+            _ => {}
+        }
+    }
+    (got, ended)
+}
+
+/// Every frozen piece so far and the last tail.
+#[derive(Default)]
+struct Drawn {
+    frozen: Vec<StrokeMesh>,
+    tail: Option<StrokeMesh>,
+}
+
+impl Drawn {
+    fn take(&mut self, r: &InkIn) {
+        for u in r.wet_take() {
+            assert!(u.error.is_none(), "{:?}", u.error);
+            self.frozen.extend(u.frozen);
+            self.tail = u.tail;
+        }
+    }
+}
+
+#[test]
+fn a_frame_past_a_gap_is_drawn_at_once_and_the_gap_is_drawn_when_it_comes() {
+    let id = S1.to_string();
+    let c = written(90, (0.0, 0.0));
+    // Frame 0 Begin, frames 1..=10 nine samples each.
+    let frames: Vec<Vec<u8>> = std::iter::once(k_begin(&id, 0))
+        .chain((0..10u32).map(|k| k_samples(&id, k + 1, &c, k * 9, 9)))
+        .collect();
+
+    // In order, a drain after every frame: what the stroke looks like with no gap.
+    let plain = InkIn::new(7);
+    plain.reset(7, K_KEY);
+    let mut want = Drawn::default();
+    plain.accept_stream(frames[0].clone(), 0);
+    plain.wet_begin(id.clone(), None);
+    for f in &frames[1..] {
+        plain.accept_stream(f.clone(), 0);
+        want.take(&plain);
+    }
+
+    let r = InkIn::new(7);
+    r.reset(7, K_KEY);
+    let mut got = Drawn::default();
+    r.accept_stream(frames[0].clone(), 0);
+    r.wet_begin(id.clone(), None);
+    assert_eq!(k_seen(&r.accept_stream(frames[1].clone(), 0)).0, vec![(Some(1), InkPath::Stream, 0)]);
+    got.take(&r);
+    // Frame 2 is lost on the fast paths: 3 by datagram and 4 by Bluetooth are drawn now, each reported once.
+    assert_eq!(k_seen(&k_datagram(&r, 3, &frames[3])).0, vec![(Some(3), InkPath::Datagram, 18)]);
+    let bt = ink_compact::write(K_KEY, 4, &[frames[4].as_slice()]).unwrap();
+    assert_eq!(k_seen(&r.accept_bluetooth(bt, 0)).0, vec![(Some(4), InkPath::Bluetooth, 27)]);
+    assert!(k_seen(&k_datagram(&r, 4, &frames[4])).0.is_empty(), "a second copy is not reported again");
+    got.take(&r);
+    // The tail reaches the newest sample, joined straight across the missing nine.
+    let mut through = OldBuilder::new(&brush(), None);
+    through.append(&slice(&c, 0, 9));
+    through.append(&slice(&c, 18, 18));
+    through.rebuild();
+    assert_eq!(got.tail, through.tail);
+    assert!(got.frozen.is_empty());
+    // The stream brings 2: it is reported and drawn; 3 and 4 follow quietly, by the race's copies and by the stream's.
+    let (seen, _) = k_seen(&r.accept_stream(frames[2].clone(), 0));
+    assert_eq!(seen, vec![(Some(2), InkPath::Stream, 9)]);
+    for f in &frames[3..5] {
+        assert!(k_seen(&r.accept_stream(f.clone(), 0)).0.is_empty());
+    }
+    got.take(&r);
+    let mut whole = OldBuilder::new(&brush(), None);
+    whole.append(&slice(&c, 0, 36));
+    whole.rebuild();
+    assert_eq!(got.tail, whole.tail, "the gap filled: the tail is the stroke's real line");
+    for (k, f) in frames[5..].iter().enumerate() {
+        assert_eq!(k_seen(&r.accept_stream(f.clone(), 0)).0, vec![(Some(5 + k as u32), InkPath::Stream, (4 + k as u32) * 9)]);
+        got.take(&r);
+    }
+    assert_eq!(got.frozen, want.frozen, "frozen pieces are the same bytes as with no gap");
+    assert_eq!(got.tail, want.tail);
+    assert_eq!(r.datagram_frames(), 1);
+    assert_eq!(r.bluetooth_frames(), 1);
+    assert_eq!(r.wet_samples(id).unwrap().x.len(), 90);
+}
+
+#[test]
+fn a_frozen_piece_never_spans_a_gap() {
+    let id = S1.to_string();
+    let c = written(200, (0.0, 0.0));
+    let r = InkIn::new(7);
+    r.reset(7, K_KEY);
+    r.accept_stream(k_begin(&id, 0), 0);
+    r.wet_begin(id.clone(), None);
+    r.accept_stream(k_samples(&id, 1, &c, 0, 40), 0);
+    // Frame 2 (40..80) missing; 3 and 4 (80..160) ahead: 120 samples in the tail, none frozen past the gap.
+    k_datagram(&r, 3, &k_samples(&id, 3, &c, 80, 40));
+    k_datagram(&r, 4, &k_samples(&id, 4, &c, 120, 40));
+    let mut got = Drawn::default();
+    got.take(&r);
+    assert!(got.frozen.is_empty(), "40 samples before the gap: nothing to freeze");
+    // Contiguous samples would freeze at 64; across the gap the tail is all 120.
+    let mut all = OldBuilder::new(&brush(), None);
+    all.append(&slice(&c, 0, 40));
+    all.append(&slice(&c, 80, 80));
+    all.tail = Some(all.piece(0, all.x.len()));
+    assert_eq!(got.tail, all.tail);
+}
+
+#[test]
+fn begin_end_cancel_and_hover_past_a_gap_wait_for_it() {
+    let (a, b) = (stroke(1), stroke(2));
+    let c = written(30, (0.0, 0.0));
+    let r = InkIn::new(7);
+    r.reset(7, K_KEY);
+    r.accept_stream(k_begin(&a, 0), 0);
+    r.wet_begin(a.clone(), None);
+    r.accept_stream(k_samples(&a, 1, &c, 0, 10), 0);
+    // Frame 2 (samples 10..20) missing. End, another stroke's Begin and a hover past it say nothing yet.
+    let end = wet_frame(&a, 3, PreviewBody::End { total_samples: 20 });
+    assert!(k_datagram(&r, 3, &end).is_empty());
+    assert!(k_datagram(&r, 4, &k_begin(&b, 0)).is_empty());
+    let mut h = hover(1, 3.0);
+    h.epoch = 7;
+    assert!(k_datagram(&r, 5, &encode_preview_frame(h).unwrap()).is_empty());
+    let ev = r.accept_stream(k_samples(&a, 2, &c, 10, 10), 0);
+    let (seen, ended) = k_seen(&ev);
+    assert_eq!(seen, vec![(Some(2), InkPath::Stream, 10)]);
+    assert!(ended, "the End is handed on once the gap fills");
+    assert!(ev.iter().any(|e| matches!(e, InkEvent::StrokeStarted { stroke_id, .. } if *stroke_id == b)));
+    assert!(ev.iter().any(|e| matches!(e, InkEvent::HoverMoved { .. })));
+}
+
+#[test]
+fn samples_that_would_not_follow_are_not_drawn_ahead() {
+    let id = S1.to_string();
+    let c = written(40, (0.0, 0.0));
+    let r = InkIn::new(7);
+    r.reset(7, K_KEY);
+    r.accept_stream(k_begin(&id, 0), 0);
+    r.wet_begin(id.clone(), None);
+    r.accept_stream(k_samples(&id, 1, &c, 0, 20), 0);
+    // An earlier time than the last accepted sample.
+    let mut back = slice(&c, 20, 10);
+    back.elapsed_ms = vec![1; 10];
+    let f = wet_frame(&id, 3, PreviewBody::Samples { first_index: 30, channels: back });
+    assert!(k_seen(&k_datagram(&r, 3, &f)).0.is_empty(), "back in time");
+    // Another channel set.
+    let mut tilted = slice(&c, 20, 10);
+    tilted.tilt = Some(vec![0.1; 10]);
+    let f = wet_frame(&id, 4, PreviewBody::Samples { first_index: 30, channels: tilted });
+    assert!(k_seen(&k_datagram(&r, 4, &f)).0.is_empty(), "channels changed");
+    // Another stroke that never began.
+    let f = k_samples(&stroke(9), 5, &c, 0, 10);
+    assert!(k_seen(&k_datagram(&r, 5, &f)).0.is_empty(), "no Begin");
+    // An index behind the stroke's own.
+    let f = k_samples(&id, 6, &c, 10, 10);
+    assert!(k_seen(&k_datagram(&r, 6, &f)).0.is_empty(), "behind");
+    // A frame that does follow is drawn.
+    let f = k_samples(&id, 7, &c, 30, 10);
+    assert_eq!(k_seen(&k_datagram(&r, 7, &f)).0, vec![(Some(7), InkPath::Datagram, 30)]);
+    // Overlapping what is already ahead.
+    let f = k_samples(&id, 8, &c, 35, 5);
+    assert!(k_seen(&k_datagram(&r, 8, &f)).0.is_empty(), "overlap");
+}
+
+#[test]
+fn at_most_the_race_window_of_samples_is_drawn_ahead() {
+    let id = S1.to_string();
+    let c = written(700, (0.0, 0.0));
+    let r = InkIn::new(7);
+    r.reset(7, K_KEY);
+    r.accept_stream(k_begin(&id, 0), 0);
+    r.wet_begin(id.clone(), None);
+    r.accept_stream(k_samples(&id, 1, &c, 0, 50), 0);
+    // Frame 2 missing; frames 3.. of 50 samples each: ten fit in 512, the eleventh waits.
+    let mut drawn = 0;
+    for k in 0..11u32 {
+        let f = k_samples(&id, 3 + k, &c, 100 + k * 50, 50);
+        drawn += k_seen(&k_datagram(&r, 3 + k, &f)).0.len();
+    }
+    assert_eq!(drawn, 10);
+    // The gap fills; every frame is handed on and the one not drawn ahead is reported then.
+    let mut ev = r.accept_stream(k_samples(&id, 2, &c, 50, 50), 0);
+    for k in 0..11u32 {
+        ev.extend(r.accept_stream(k_samples(&id, 3 + k, &c, 100 + k * 50, 50), 0));
+    }
+    let frames: Vec<u32> = k_seen(&ev).0.iter().map(|s| s.0.unwrap()).collect();
+    assert_eq!(frames, vec![2, 13]);
+    assert_eq!(r.wet_samples(id).unwrap().x.len(), 650);
+}
+
+#[test]
+fn samples_ahead_of_a_stroke_not_yet_drawn_are_drawn_with_it() {
+    let id = S1.to_string();
+    let c = written(30, (0.0, 0.0));
+    let view = WetView { left: 100.0, top: 0.0, zoom: 1.5, unbounded: false };
+    let r = InkIn::new(7);
+    r.reset(7, K_KEY);
+    r.accept_stream(
+        wet_frame(
+            &id,
+            0,
+            PreviewBody::Begin { brush: brush(), viewport_revision: 1, space: CoordinateSpace::ViewRelative },
+        ),
+        0,
+    );
+    r.accept_stream(k_samples(&id, 1, &c, 0, 10), 0);
+    assert_eq!(k_seen(&k_datagram(&r, 3, &k_samples(&id, 3, &c, 20, 10))).0.len(), 1);
+    assert!(r.wet_take().is_empty(), "not drawn until the Mac says so");
+    r.wet_begin(id.clone(), Some(view));
+    let got = r.wet_take();
+    let mut old = OldBuilder::new(&brush(), Some(view));
+    old.append(&slice(&c, 0, 10));
+    old.append(&slice(&c, 20, 10));
+    old.rebuild();
+    assert_eq!(got[0].tail, old.tail);
+}

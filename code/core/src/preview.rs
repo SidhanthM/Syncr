@@ -729,6 +729,33 @@ impl RecvState {
 }
 
 impl RecvState {
+    /// Bluetooth ink v1 K: whether this Samples frame, arrived past a gap in the race, may be drawn now. True when its stroke is
+    /// live and not ended, in the same note and sheet, and its samples could follow those accepted so far: a later sequence, an
+    /// index at or past the next one, the same channel set, no earlier time. Nothing changes here: the frame is still handed to
+    /// [`RecvState::handle`] in order later, which decides as always.
+    pub(crate) fn may_draw_ahead(&self, f: &PreviewFrame) -> bool {
+        let (Some(id), PreviewBody::Samples { first_index, channels }) = (&f.stroke_id, &f.body) else {
+            return false;
+        };
+        if f.epoch != self.epoch || self.terminal.contains(id) {
+            return false;
+        }
+        let Some(live) = self.live.get(id) else {
+            return false;
+        };
+        let n = channels.x.len() as u32;
+        let set = (channels.tilt.is_some(), channels.orientation.is_some());
+        live.ended_ms.is_none()
+            && n > 0
+            && f.sequence > live.last_sequence
+            && live.note_id == f.note_id
+            && live.sheet_id == f.sheet_id
+            && *first_index >= live.next_index
+            && first_index.saturating_add(n) <= MAX_PREVIEW_SAMPLES
+            && live.channel_set.is_none_or(|s| s == set)
+            && channels.elapsed_ms.first().is_some_and(|&t| t >= live.last_elapsed)
+    }
+
     /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
     pub(crate) fn tick(&mut self, now_ms: u64) -> Vec<PreviewEvent> {
         let mut expired: Vec<(u64, Id)> = self
