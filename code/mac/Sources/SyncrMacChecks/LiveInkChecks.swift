@@ -6,52 +6,26 @@ import SyncrCore
 // engine, coordinator, renderer and core calls as the app, with the in-process replay as the source.
 // The main-thread callbacks (commit swap, status) are driven by spinning the main run loop.
 
-private let rigWidth = 1200, rigHeight = 750
 private let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
 
 @MainActor private func pump(_ what: String, timeout: Double = 10, until condition: () -> Bool) throws {
-    let end = Date().addingTimeInterval(timeout)
-    while !condition() {
-        if Date() > end { throw CheckFailure(description: "timed out waiting for \(what)") }
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
-    }
+    try spinMainLoop(what, timeout: timeout, until: condition)
 }
 
-/// A writable note open in a workspace with a coordinator, an offscreen target and a replay driver.
-@MainActor private final class LiveRig {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let model: LibraryModel
-    let workspace: Workspace
-    let live: LiveInkCoordinator
-    let renderer: MeshRenderer
-    let texture: MTLTexture
-    let driver: ReplayDriver
-    let noteId: String
+/// A writable note open in the rig's workspace.
+@MainActor private final class LiveRig: InkRig {
+    private(set) var noteId = ""
     var sheetId: String { model.drawing?.sheetId ?? "" }
-    var viewport = Viewport() { didSet { live.viewChanged(viewport) } }
+    /// The Mac's answers to pad strokes, once `watchAnswers` was called.
+    var answers: [(id: String, answer: StrokeAnswer)] = []
 
     init(debug: Bool = false) throws {
-        guard let device = MTLCreateSystemDefaultDevice() else { throw CheckFailure(description: "Metal device unavailable") }
-        model = LibraryModel(folder: dir.appendingPathComponent("lib"))
-        workspace = Workspace(model: model)
-        workspace.restoreSession()
-        live = LiveInkCoordinator(model: model, workspace: workspace, device: device, debug: debug)
-        renderer = try MeshRenderer(device: device)
-        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: rigWidth, height: rigHeight, mipmapped: false)
-        desc.usage = [.renderTarget, .shaderRead]; desc.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: desc) else { throw CheckFailure(description: "Metal texture unavailable") }
-        self.texture = texture
-        driver = ReplayDriver(engine: live.engine)
+        try super.init(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: debug)
         noteId = try workspace.newNote()
         try model.open(id: noteId)
-        live.viewport = { [unowned self] in self.viewport }
         live.syncTarget(); live.viewChanged(viewport)
         live.engine.waitIdle()
     }
-    var cleanup = true
-    deinit { if cleanup { try? FileManager.default.removeItem(at: dir) } }
-
-    var engine: LiveInk { live.engine }
 
     func plan(_ kind: ReplayKind, noteId: String? = nil, sheetId: String? = nil, samples: Int? = nil,
               custom: (brush: Brush, channels: SampleChannels)? = nil) throws -> ReplayPlan {
@@ -59,26 +33,34 @@ private let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
                                  epoch: engine.epoch, view: viewport, samples: samples, custom: custom)
     }
 
-    /// Feeds steps and waits for the engine to process them.
-    func feed(_ steps: some Sequence<ReplayStep>) throws {
-        for step in steps { try driver.feed(step, at: monotonicNs()) }
+    var strokesOnDisk: Int { get throws { try model.open(id: noteId); return model.drawing?.strokes.count ?? -1 } }
+
+    func watchAnswers() { live.onStrokeResolved = { [unowned self] in answers.append(($0, $1)) } }
+    /// The newest answer for a stroke, waiting for the first one.
+    func answer(_ id: String, _ what: String) throws -> StrokeAnswer {
+        try pump(what) { answers.contains { $0.id == id } }
+        return answers.last { $0.id == id }!.answer
+    }
+    func commit(_ note: String, _ sheet: String, space: CoordinateSpace = .canvas, _ channels: SampleChannels) throws -> StrokeCommit {
+        StrokeCommit(noteId: note, sheetId: sheet, strokeId: newId(), brush: Brush(family: .pen, size: .medium, colour: .blue), space: space,
+                     samples: try encodeSamples(channels: channels))
+    }
+    /// A commit's frames straight into the engine, processed.
+    func send(_ c: StrokeCommit) throws {
+        for frame in try encodeStrokeCommit(commit: c) { engine.receive(frame, at: monotonicNs()) }
         engine.waitIdle()
     }
-
-    func render(wet: Bool = true) throws -> [UInt8] {
-        try renderer.render(model.drawing, wet: wet ? engine.currentFrame : nil, viewport: viewport, dark: false, target: texture)
-        var bytes = [UInt8](repeating: 0, count: rigWidth * rigHeight * 4)
-        texture.getBytes(&bytes, bytesPerRow: rigWidth * 4, from: MTLRegionMake2D(0, 0, rigWidth, rigHeight), mipmapLevel: 0)
-        return bytes
+    func snapshot(_ id: String) throws -> NoteSnapshot {
+        let note = try model.library!.openNote(noteId: id)
+        defer { try? note.closeNote() }
+        return try note.snapshot()
     }
-
-    var strokesOnDisk: Int { get throws { try model.open(id: noteId); return model.drawing?.strokes.count ?? -1 } }
 }
 
-private func inkPixels(_ bytes: [UInt8]) -> Int {
-    let paper = Array(bytes[0..<4]); var n = 0
-    for i in stride(from: 0, to: bytes.count, by: 4) where Array(bytes[i..<i + 4]) != paper { n += 1 }
-    return n
+/// A straight run of `n` samples from (x, y).
+private func line(_ n: Int = 30, x: Float, y: Float) -> SampleChannels {
+    SampleChannels(x: (0..<n).map { x + Float($0) * 3 }, y: (0..<n).map { y + Float($0) }, pressure: [Float](repeating: 0.5, count: n),
+                   elapsedMs: (0..<n).map { UInt32($0 * 4) }, tilt: nil, orientation: nil)
 }
 
 private func pixel(_ bytes: [UInt8], _ x: Int, _ y: Int) -> [UInt8] {
@@ -86,7 +68,6 @@ private func pixel(_ bytes: [UInt8], _ x: Int, _ y: Int) -> [UInt8] {
     return Array(bytes[i..<i + 4])
 }
 
-private func previewSteps(_ plan: ReplayPlan) -> [ReplayStep] { plan.steps.filter { $0.preview != nil } }
 private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
 
 @MainActor private func liveInkEndToEnd() throws {
@@ -293,75 +274,53 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
 /// Deepen-link S.3: a pad stroke is judged against the library, written into its own note whichever tab is open, and answered once.
 @MainActor private func liveInkDelivery() throws {
     let rig = try LiveRig()
-    var answers: [(id: String, answer: StrokeAnswer)] = []
-    rig.live.onStrokeResolved = { answers.append(($0, $1)) }
-    func count(_ id: String) -> Int { answers.filter { $0.id == id }.count }
-    func answer(_ id: String, _ what: String) throws -> StrokeAnswer {
-        try pump(what) { count(id) > 0 }
-        return answers.last { $0.id == id }!.answer
-    }
-    func line(_ n: Int, x: Float, y: Float) -> SampleChannels {
-        SampleChannels(x: (0..<n).map { x + Float($0) * 3 }, y: (0..<n).map { y + Float($0) }, pressure: [Float](repeating: 0.5, count: n),
-                       elapsedMs: (0..<n).map { UInt32($0 * 4) }, tilt: nil, orientation: nil)
-    }
-    func commit(_ note: String, _ sheet: String, space: CoordinateSpace = .canvas, id: String = newId(), _ channels: SampleChannels) throws -> StrokeCommit {
-        StrokeCommit(noteId: note, sheetId: sheet, strokeId: id, brush: Brush(family: .pen, size: .medium, colour: .blue), space: space,
-                     samples: try encodeSamples(channels: channels))
-    }
-    func send(_ c: StrokeCommit) throws {
-        for frame in try encodeStrokeCommit(commit: c) { rig.engine.receive(frame, at: monotonicNs()) }
-        rig.engine.waitIdle()
-    }
-    func snapshot(_ id: String) throws -> NoteSnapshot {
-        let note = try rig.model.library!.openNote(noteId: id)
-        defer { try? note.closeNote() }
-        return try note.snapshot()
-    }
+    rig.watchAnswers()
+    func count(_ id: String) -> Int { rig.answers.filter { $0.id == id }.count }
 
     // A commit for a note in another tab is saved there and answered; the shown note is untouched; sent again it is confirmed, not doubled.
     let first = rig.noteId, firstSheet = rig.sheetId
     let second = try rig.workspace.newNote()
     try rig.model.open(id: second); rig.live.syncTarget(); rig.engine.waitIdle()
-    let other = try commit(first, firstSheet, line(30, x: 400, y: 600))
-    try send(other)
-    try check(try answer(other.strokeId, "stroke for another tab") == .saved, "a stroke for a note in another tab is saved and confirmed")
+    let other = try rig.commit(first, firstSheet, line(30, x: 400, y: 600))
+    try rig.send(other)
+    try check(try rig.answer(other.strokeId, "stroke for another tab") == .saved, "a stroke for a note in another tab is saved and confirmed")
     try check(rig.model.shownNote == second && rig.model.drawing?.strokes.isEmpty == true, "the shown note is untouched")
-    try check(try snapshot(first).strokes.filter { $0.id == other.strokeId }.count == 1, "the stroke is in its own note")
-    try send(other)
+    try check(try rig.snapshot(first).strokes.filter { $0.id == other.strokeId }.count == 1, "the stroke is in its own note")
+    try rig.send(other)
     try pump("the second answer") { count(other.strokeId) == 2 }
-    try check(answers.allSatisfy { $0.answer == .saved } && (try snapshot(first)).strokes.count == 1, "sent again, it is confirmed and still there once")
+    try check(rig.answers.allSatisfy { $0.answer == .saved } && (try rig.snapshot(first)).strokes.count == 1, "sent again, it is confirmed and still there once")
 
     // A trashed note and one that never was: gone. Nothing is written, the stroke is answered.
     let doomed = try rig.model.createNote(title: "Doomed", notebook: nil)
-    let doomedSheet = try snapshot(doomed).sheets[0].id
+    let doomedSheet = try rig.snapshot(doomed).sheets[0].id
     try rig.model.deleteNote(id: doomed); try rig.model.refresh()
-    let trashed = try commit(doomed, doomedSheet, line(10, x: 100, y: 100))
-    try send(trashed)
-    try check(try answer(trashed.strokeId, "stroke for a trashed note") == .refused("gone"), "a stroke for a trashed note is answered gone")
-    let unknown = try commit(newId(), newId(), line(10, x: 100, y: 100))
-    try send(unknown)
-    try check(try answer(unknown.strokeId, "stroke for an unknown note") == .refused("gone"), "a stroke for a note that is not here is answered gone")
+    let trashed = try rig.commit(doomed, doomedSheet, line(10, x: 100, y: 100))
+    try rig.send(trashed)
+    try check(try rig.answer(trashed.strokeId, "stroke for a trashed note") == .refused("gone"), "a stroke for a trashed note is answered gone")
+    let unknown = try rig.commit(newId(), newId(), line(10, x: 100, y: 100))
+    try rig.send(unknown)
+    try check(try rig.answer(unknown.strokeId, "stroke for an unknown note") == .refused("gone"), "a stroke for a note that is not here is answered gone")
 
     // A failed write answers "later" and forgets the shortcut: the same stroke sent again once the cause is gone is saved.
     let future = newId()
-    let later = try commit(first, future, line(12, x: 300, y: 300))
-    try send(later)
-    try check(try answer(later.strokeId, "write for a sheet that is not there yet") == .later, "a failed write answers later")
+    let later = try rig.commit(first, future, line(12, x: 300, y: 300))
+    try rig.send(later)
+    try check(try rig.answer(later.strokeId, "write for a sheet that is not there yet") == .later, "a failed write answers later")
     try check(rig.engine.stats.commitsFailed == 1, "and is counted as failed")
-    let head = try snapshot(first)
+    let head = try rig.snapshot(first)
     let creation = head.sheets[0].creationOperationId
     let writer = try rig.model.library!.openNote(noteId: first)
     _ = try writer.submit(command: Command(operationId: newId(), dependencies: [creation], body: .marks(mutations: [
         .addPage(sheetId: future, after: head.sheets[0].id, width: 1600, height: 2263)])))
     try writer.closeNote()
-    try send(later)
+    try rig.send(later)
     try pump("the resend is answered") { count(later.strokeId) == 2 }
-    try check(answers.last { $0.id == later.strokeId }?.answer == .saved, "the resend is saved, not swallowed as a duplicate")
-    try check(try snapshot(first).strokes.filter { $0.id == later.strokeId }.count == 1, "it is in the note once")
+    try check(rig.answers.last { $0.id == later.strokeId }?.answer == .saved, "the resend is saved, not swallowed as a duplicate")
+    try check(try rig.snapshot(first).strokes.filter { $0.id == later.strokeId }.count == 1, "it is in the note once")
 
     // A refused transfer is answered "later", not dropped: a second stroke's first chunk while another transfer is open.
-    let big = try commit(first, firstSheet, line(5_000, x: 100, y: 100))
-    let small = try commit(first, firstSheet, line(5, x: 900, y: 900))
+    let big = try rig.commit(first, firstSheet, line(5_000, x: 100, y: 100))
+    let small = try rig.commit(first, firstSheet, line(5, x: 900, y: 900))
     let bigFrames = try encodeStrokeCommit(commit: big)
     try check(bigFrames.count > 1, "the big stroke takes more than one chunk")
     let probe = InkIn(epoch: 1)
@@ -369,43 +328,21 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(probe.acceptStream(frame: try encodeStrokeCommit(commit: small)[0], nowMs: 0) == [.commitRefused(strokeId: small.strokeId)],
               "a refused chunk names its stroke, read from its header")
     rig.engine.receive(bigFrames[0], at: monotonicNs())
-    try send(small)
-    try check(try answer(small.strokeId, "stroke refused while a transfer is open") == .later, "a stroke whose transfer is refused is answered later")
+    try rig.send(small)
+    try check(try rig.answer(small.strokeId, "stroke refused while a transfer is open") == .later, "a stroke whose transfer is refused is answered later")
     for f in bigFrames.dropFirst() { rig.engine.receive(f, at: monotonicNs()) }
     rig.engine.waitIdle()
-    try check(try answer(big.strokeId, "the open transfer finishes") == .saved, "the open transfer still completes")
-    try send(small)
+    try check(try rig.answer(big.strokeId, "the open transfer finishes") == .saved, "the open transfer still completes")
+    try rig.send(small)
     try pump("the small stroke's resend") { count(small.strokeId) == 2 }
-    try check(answers.last { $0.id == small.strokeId }?.answer == .saved, "and the refused stroke is saved when sent again")
+    try check(rig.answers.last { $0.id == small.strokeId }?.answer == .saved, "and the refused stroke is saved when sent again")
 }
 
 /// A stroke in a paged note lands on the same page whether the note is shown or not (S.3.1); a view-relative resend is placed by the
 /// phone's echoed placement when the Mac has forgotten the view, and is refused as unplaceable when nothing places it (S.3.2).
 @MainActor private func liveInkPlacement() throws {
     let rig = try LiveRig()
-    var answers: [(id: String, answer: StrokeAnswer)] = []
-    rig.live.onStrokeResolved = { answers.append(($0, $1)) }
-    func answer(_ id: String, _ what: String) throws -> StrokeAnswer {
-        try pump(what) { answers.contains { $0.id == id } }
-        return answers.last { $0.id == id }!.answer
-    }
-    func line(_ x: Float, _ y: Float) -> SampleChannels {
-        SampleChannels(x: (0..<30).map { x + Float($0) * 3 }, y: (0..<30).map { y + Float($0) }, pressure: [Float](repeating: 0.5, count: 30),
-                       elapsedMs: (0..<30).map { UInt32($0 * 4) }, tilt: nil, orientation: nil)
-    }
-    func commit(_ note: String, _ sheet: String, space: CoordinateSpace = .canvas, _ channels: SampleChannels) throws -> StrokeCommit {
-        StrokeCommit(noteId: note, sheetId: sheet, strokeId: newId(), brush: Brush(family: .pen, size: .medium, colour: .blue), space: space,
-                     samples: try encodeSamples(channels: channels))
-    }
-    func send(_ c: StrokeCommit) throws {
-        for frame in try encodeStrokeCommit(commit: c) { rig.engine.receive(frame, at: monotonicNs()) }
-        rig.engine.waitIdle()
-    }
-    func snapshot(_ id: String) throws -> NoteSnapshot {
-        let note = try rig.model.library!.openNote(noteId: id)
-        defer { try? note.closeNote() }
-        return try note.snapshot()
-    }
+    rig.watchAnswers()
 
     // A note with two pages. The pen came down on the second; the phone only knows the first sheet.
     let paged = try rig.model.createNote(title: "Paged", notebook: nil)
@@ -416,24 +353,24 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
         try PageActions.add(note, after: page.sheetId, size: (1600, 2263))
     }, completion: { _ in edited = true })
     try pump("pages added") { edited }
-    let snap = try snapshot(paged)
+    let snap = try rig.snapshot(paged)
     let geometry = NoteGeometry(snapshot: snap, view: rig.model.pageView(for: paged))
     try check(geometry.pages.count == 2, "the note has two pages")
     let page2 = geometry.pages[1]
-    let channels = line(Float(page2.rect.minX) + 200, Float(page2.rect.minY) + 300)
+    let channels = line(x: Float(page2.rect.minX) + 200, y: Float(page2.rect.minY) + 300)
 
     // Shown.
     try rig.model.open(id: paged); rig.live.syncTarget(); rig.engine.waitIdle()
-    let shown = try commit(paged, geometry.pages[0].sheetId, channels)
-    try send(shown)
-    try check(try answer(shown.strokeId, "stroke in the shown paged note") == .saved, "the stroke is saved in the shown note")
+    let shown = try rig.commit(paged, geometry.pages[0].sheetId, channels)
+    try rig.send(shown)
+    try check(try rig.answer(shown.strokeId, "stroke in the shown paged note") == .saved, "the stroke is saved in the shown note")
     // Not shown: another note is open.
     let elsewhere = try rig.workspace.newNote()
     try rig.model.open(id: elsewhere); rig.live.syncTarget(); rig.engine.waitIdle()
-    let hidden = try commit(paged, geometry.pages[0].sheetId, channels)
-    try send(hidden)
-    try check(try answer(hidden.strokeId, "stroke in a paged note that is not shown") == .saved, "the stroke is saved in a note that is not shown")
-    let after = try snapshot(paged)
+    let hidden = try rig.commit(paged, geometry.pages[0].sheetId, channels)
+    try rig.send(hidden)
+    try check(try rig.answer(hidden.strokeId, "stroke in a paged note that is not shown") == .saved, "the stroke is saved in a note that is not shown")
+    let after = try rig.snapshot(paged)
     let a = after.strokes.first { $0.id == shown.strokeId }, b = after.strokes.first { $0.id == hidden.strokeId }
     try check(a?.sheetId == page2.sheetId && b?.sheetId == page2.sheetId, "both land on the page the pen came down on, shown or not")
     let note = try rig.model.library!.openNote(noteId: paged)
@@ -446,22 +383,22 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try rig.model.open(id: rig.noteId); rig.live.syncTarget(); rig.engine.waitIdle()
     let sheet = rig.sheetId
     rig.viewport = Viewport(left: 200, top: 100, zoom: 1)
-    let relative = try commit(rig.noteId, sheet, space: .viewRelative, line(700, 1100))
+    let relative = try rig.commit(rig.noteId, sheet, space: .viewRelative, line(x: 700, y: 1100))
     rig.engine.clearRecordedViews()
     rig.engine.expectResend(strokeId: relative.strokeId, rev: 7, vp: [1000, 500, 2, 0])
-    try send(relative)
-    try check(try answer(relative.strokeId, "placed by the echo") == .saved, "a view-relative resend with an echoed placement is saved")
-    let placed = try snapshot(rig.noteId).strokes.first { $0.id == relative.strokeId }
+    try rig.send(relative)
+    try check(try rig.answer(relative.strokeId, "placed by the echo") == .saved, "a view-relative resend with an echoed placement is saved")
+    let placed = try rig.snapshot(rig.noteId).strokes.first { $0.id == relative.strokeId }
     try check(placed != nil, "it is in the note")
     try rig.model.open(id: rig.noteId)
     let mesh = rig.model.drawing!.strokes.first { $0.markId == relative.strokeId }!.mesh
     try check(abs(mesh.minX - (1000 + 700 / 2)) < 80, "placed by the echoed view, not the current one (\(mesh.minX))")
     // Nothing places the next one.
-    let lost = try commit(rig.noteId, sheet, space: .viewRelative, line(700, 1100))
+    let lost = try rig.commit(rig.noteId, sheet, space: .viewRelative, line(x: 700, y: 1100))
     rig.engine.clearRecordedViews()
     rig.engine.expectResend(strokeId: lost.strokeId, rev: 8, vp: nil)
-    try send(lost)
-    try check(try answer(lost.strokeId, "unplaceable") == .refused("unplaceable"), "with no view to place it by, a view-relative resend is refused as unplaceable")
+    try rig.send(lost)
+    try check(try rig.answer(lost.strokeId, "unplaceable") == .refused("unplaceable"), "with no view to place it by, a view-relative resend is refused as unplaceable")
 }
 
 @MainActor private func liveInkMalformed() throws {

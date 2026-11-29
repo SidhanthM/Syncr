@@ -14,11 +14,7 @@ import SyncrCore
 private func temp() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("syncr-link-" + UUID().uuidString) }
 
 @MainActor private func pump(_ what: String, timeout: Double = 15, until condition: () -> Bool) throws {
-    let end = Date().addingTimeInterval(timeout)
-    while !condition() {
-        if Date() > end { throw CheckFailure(description: "timed out waiting for \(what)") }
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
-    }
+    try spinMainLoop(what, timeout: timeout, until: condition)
 }
 
 private func frames(_ data: Data) throws -> [LinkFrame] {
@@ -32,14 +28,10 @@ private func controls(_ data: Data) -> [LinkControl] {
     ((try? frames(data)) ?? []).compactMap { if case .control(let c) = $0 { c } else { nil } }
 }
 
-/// A raw control frame with an arbitrary body.
-private func rawFrame(kind: UInt8, _ body: Data) -> Data {
-    var d = Data()
-    let n = UInt32(body.count + 1)
-    d.append(contentsOf: [UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255), kind])
-    d.append(body)
-    return d
-}
+/// A framed message of any kind with an arbitrary body.
+private func rawFrame(kind: UInt8, _ body: Data) -> Data { LinkFrameDecoder.frame(core: Data([kind]) + body) }
+
+private func sha256Hex(_ data: Data) -> String { Data(SHA256.hash(data: data)).hex }
 
 
 // MARK: - Framing and hostile input
@@ -189,23 +181,19 @@ private func badInputChecks() throws {
 /// The parts that stay native (file chunk, datagram) against vectors-binary.json.
 private func binaryVectorChecks() throws {
     let root = try sharedFile("vectors-binary.json")
-    func prefixed(_ message: Data) -> Data {
-        let n = UInt32(message.count)
-        return Data([UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255)]) + message
-    }
     for v in root["file_chunks"] as! [[String: Any]] {
         let name = v["name"] as! String
         let message = Data(hex: v["message_hex"] as! String)!, data = Data(hex: v["data_hex"] as! String)!
         let xfer = UInt32(v["transfer"] as! UInt64), index = UInt32(v["index"] as! UInt64)
-        try check(LinkFrameDecoder.fileChunk(xfer: xfer, index: index, data: data) == prefixed(message), "\(name): chunk bytes")
+        try check(LinkFrameDecoder.fileChunk(xfer: xfer, index: index, data: data) == LinkFrameDecoder.frame(core: message), "\(name): chunk bytes")
         // The Mac refuses a chunk with no data (see "file chunk with no data closes"); the phone's parser takes it.
-        if data.isEmpty { var refused: LinkProtocolError?; do { _ = try frames(prefixed(message)) } catch { refused = error as? LinkProtocolError }
+        if data.isEmpty { var refused: LinkProtocolError?; do { _ = try frames(LinkFrameDecoder.frame(core: message)) } catch { refused = error as? LinkProtocolError }
             try check(refused == .badFileChunk, "\(name): the Mac refuses an empty chunk"); continue }
-        try check(try frames(prefixed(message)) == [.fileChunk(xfer: xfer, index: index, data: data)], "\(name): chunk fields")
+        try check(try frames(LinkFrameDecoder.frame(core: message)) == [.fileChunk(xfer: xfer, index: index, data: data)], "\(name): chunk fields")
     }
     for v in root["bad_chunks"] as! [[String: Any]] {
         let message = Data(hex: v["message_hex"] as! String)! + Data(count: (v["extra_data_bytes"] as? Int) ?? 0)
-        let read = try? frames(prefixed(message))
+        let read = try? frames(LinkFrameDecoder.frame(core: message))
         try check(!(read ?? []).contains { if case .fileChunk = $0 { true } else { false } }, "\(v["name"] as! String): not a chunk")
     }
     // `datagrams`, `datagrams_none` and `payload_bad` are built and read by the core now (`InkOut`, `InkIn`): its Rust tests run them.
@@ -235,9 +223,7 @@ private func clockChecks() throws {
     // Through a session: the Mac pings on welcome, the answer sets the offset.
     let rig = SessionRig()
     try rig.welcome()
-    guard case .ping(let id, let at) = rig.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pairRequest else {
-        throw CheckFailure(description: "Mac sends a ping when it welcomes")
-    }
+    let (id, at) = try rig.lastPing()
     // Phone clock = Mac clock + 7000 ms; the pong comes back 12 ms later, answered 6 ms in.
     rig.now += 12_000_000
     rig.feed(.pong(id: id, at: at, now: Int64(Double(rig.now) / 1e6 - 6 + 7000)))
@@ -254,18 +240,16 @@ private func clockChecks() throws {
     // Same clock on both sides; the ping left at t, was read at t + 0.1 ms, answered at t + 10.1 ms, back at t + 10.2 ms.
     let held = SessionRig()
     try held.welcome()
-    guard case .ping(let hid, let hat) = held.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pairRequest else {
-        throw CheckFailure(description: "Mac sends a ping when it welcomes")
-    }
+    let (hid, hat) = try held.lastPing()
     let leftUs = Int64(held.now / 1_000)
     held.now += 10_200_000
     held.feed(.pong(id: hid, at: hat, now: (leftUs + 10_100) / 1_000, gotUs: leftUs + 100, nowUs: leftUs + 10_100))
     try check(abs(held.clocks.last?.offsetMs ?? 99) < 0.001 && abs((held.clocks.last?.bestRttMs ?? 99) - 0.2) < 0.001,
               "a held pong gives offset 0 and a 0.2 ms round trip (\(held.clocks.last?.offsetMs ?? -1), \(held.clocks.last?.bestRttMs ?? -1))")
     // The Mac pings every 2 s and drops a phone that has gone silent.
-    let pings = rig.controls.filter { if case .ping = $0 { true } else { false } }.count
+    let pings = rig.pings.count
     rig.tick(after: 2.1); rig.feed(.ping(id: 1, at: 1))
-    try check(rig.controls.filter { if case .ping = $0 { true } else { false } }.count == pings + 1, "Mac pings every 2 s")
+    try check(rig.pings.count == pings + 1, "Mac pings every 2 s")
     // Idle (no pad, pointer or transfer): quiet for 12 s is gone, as the watchdog's own timer sees it (a tick every half second).
     for _ in 0..<22 { rig.tick(after: 0.5) }
     try check(!rig.closed, "an idle phone silent for 11 s is not dropped")
@@ -299,20 +283,18 @@ private func watchdogChecks() throws {
 
     // The Mac pings once a second while a pad is open, every two seconds otherwise.
     let busy = SessionRig(); try busy.welcome(v: 1); busy.feed(.pad(on: true))
-    let before = busy.controls.filter { if case .ping = $0 { true } else { false } }.count
+    let before = busy.pings.count
     for _ in 0..<8 { busy.tick(after: 0.5); busy.session.noteInbound(at: busy.now) }
-    try check(busy.controls.filter { if case .ping = $0 { true } else { false } }.count >= before + 2, "pings every second with a pad open")
+    try check(busy.pings.count >= before + 2, "pings every second with a pad open")
 }
 
 /// Remaining-v1 P.2: a pointer packet that sat in the socket through a Mac stall is judged by the phone's clock, not by when the Mac read it.
 private func latePointerChecks() throws {
     // Negotiated both ways: a phone that asks is told, one that does not ask is not.
     let rig = SessionRig(); try rig.welcome(v: 1, ptime: true)
-    guard case .welcome(_, _, _, _, _, _, _, let told, _)? = rig.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
-    try check(told, "a v1 phone that stamps its pointer packets is told the Mac reads the stamps")
+    try check(rig.welcomeSaid?.ptime == true, "a v1 phone that stamps its pointer packets is told the Mac reads the stamps")
     let plain = SessionRig(); try plain.welcome(v: 1)
-    guard case .welcome(_, _, _, _, _, _, _, let toldPlain, _)? = plain.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
-    try check(!toldPlain, "a phone that did not ask is not offered it")
+    try check(plain.welcomeSaid?.ptime == false, "a phone that did not ask is not offered it")
     let v0 = SessionRig(); try v0.welcome(v: 0, ptime: true)
     try check(!v0.session.peerPointerTime, "a v0 phone never takes part")
     try check(writtenJSON(.hello(device: "x", phoneId: "p", token: nil, v: 1))["ptime"] == nil && writtenJSON(.welcome(v: 1, mac: "m", macId: "i", epoch: 1))["ptime"] == nil, "no ptime key unless set")
@@ -321,7 +303,7 @@ private func latePointerChecks() throws {
     try check(writtenJSON(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))["ts"] == nil, "an unstamped packet writes no ts")
 
     // The offset comes from the ping exchange: phone clock = Mac clock + 7000 ms.
-    guard case .ping(let id, let at) = rig.controls.last(where: { if case .ping = $0 { true } else { false } }) ?? .pairRequest else { throw CheckFailure(description: "no ping") }
+    let (id, at) = try rig.lastPing()
     rig.now += 10_000_000
     rig.feed(.pong(id: id, at: at, now: Int64(Double(rig.now) / 1e6 - 5 + 7000)))
     func phoneNow() -> UInt64 { UInt64(Double(rig.now) / 1e6 + 7000) }
@@ -377,16 +359,14 @@ private func latePointerChecks() throws {
 private func strokeKeepChecks() throws {
     let keep = SessionRig(); keep.feed(.hello(device: "Phone", phoneId: keep.phoneId, token: nil, v: 1, delta: true, push: true, keep: true))
     keep.feed(.code(keep.codes.last?.code ?? ""))
-    guard case .welcome(_, _, _, _, _, _, let kept, _, _)? = keep.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
-    try check(kept, "a v1 phone that asks to keep strokes is told it may")
+    try check(keep.welcomeSaid?.keep == true, "a v1 phone that asks to keep strokes is told it may")
     keep.session.sendStrokeAck(id: "S1", ok: true); keep.session.sendStrokeAck(id: "S2", ok: false)
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S1", ok: true), .strokeAck(id: "S2", ok: false)], "the Mac confirms strokes by ID, saved or refused")
     keep.feed(.strokeRev(id: "S1", rev: 42))
     try check(keep.resends.count == 1 && keep.resends[0].0 == "S1" && keep.resends[0].1 == 42, "stroke_rev reaches the engine")
 
     let plain = SessionRig(); try plain.welcome(v: 1)
-    guard case .welcome(_, _, _, _, _, _, let keptPlain, _, _)? = plain.controls.first(where: { if case .welcome = $0 { true } else { false } }) else { throw CheckFailure(description: "no welcome") }
-    try check(!keptPlain, "a phone that did not ask is not offered it")
+    try check(plain.welcomeSaid?.keep == false, "a phone that did not ask is not offered it")
     let before = plain.controls.count
     plain.session.sendStrokeAck(id: "S1", ok: true); plain.feed(.strokeRev(id: "S1", rev: 1))
     try check(plain.controls.count == before && plain.resends.isEmpty, "an old phone gets no stroke_ack and its stroke_rev is ignored")
@@ -454,6 +434,16 @@ final class SessionRig: @unchecked Sendable {
     var macId = "fedcba9876543210fedcba9876543210"
 
     var controls: [LinkControl] { controlsList(sent) }
+    var pings: [(id: Int64, at: Int64)] { controls.compactMap { if case .ping(let id, let at) = $0 { (id, at) } else { nil } } }
+    func lastPing() throws -> (id: Int64, at: Int64) {
+        guard let ping = pings.last else { throw CheckFailure(description: "the Mac sent no ping") }
+        return ping
+    }
+    /// What the Mac's welcome said it will do; nil before one.
+    var welcomeSaid: (keep: Bool, ptime: Bool, tools: Bool)? {
+        for c in controls { if case .welcome(_, _, _, _, _, _, let keep, let ptime, let tools) = c { return (keep, ptime, tools) } }
+        return nil
+    }
 
     var resends: [(String, UInt32)] = []
     var resendPlacements: [[Double]?] = []
@@ -712,7 +702,7 @@ private func pairingChecks() throws {
 
     // The Mac answers a want with a delta when the host staged one.
     let file = dir.appendingPathComponent("d.bin"); try Data(repeating: 7, count: 756).write(to: file)
-    let sha = SHA256.hash(data: Data(repeating: 7, count: 756)).map { String(format: "%02x", $0) }.joined()
+    let sha = sha256Hex(Data(repeating: 7, count: 756))
     rig.exportAnswer = { _ in .file(url: file, size: 756, sha256: sha, seq: 9, digest: String(repeating: "c", count: 64), delta: true) }
     rig.clearSent()
     rig.feed(.want(["A1"], base: ["A1": heads]))
@@ -803,7 +793,7 @@ private func pairingChecks() throws {
         let file = dir.appendingPathComponent(name)
         let bytes = Data(repeating: 7, count: size)
         try bytes.write(to: file)
-        return (file, SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined())
+        return (file, sha256Hex(bytes))
     }
     func answerWithFile(_ rig: SessionRig, size: Int = 756, delta: Bool = true) {
         rig.exportAnswer = { _ in
@@ -859,7 +849,7 @@ private func pairingChecks() throws {
     try echo.welcome(v: 1, delta: true, push: true)
     answerWithFile(echo)
     let phoneHeld = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRT5", "PHONE": "01M7PEC69Z6M1T1WDDDTS8FRT6"]
-    let bytes = Data(repeating: 4, count: 300), sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    let bytes = Data(repeating: 4, count: 300), sha = sha256Hex(bytes)
     echo.feed(.file(FileOffer(xfer: 2, id: "A1", seq: 4, size: 300, sha256: sha, chunks: 1, delta: true, heads: phoneHeld)))
     echo.feed(.fileChunk(xfer: 2, index: 0, data: bytes))
     echo.feed(.fileEnd(xfer: 2))
@@ -954,7 +944,7 @@ private func pairingChecks() throws {
     let wait = SessionRig(dir: dir.appendingPathComponent("wait"))
     try wait.welcome(v: 1); wait.clearSent()
     let f = dir.appendingPathComponent("w.bin"), bytes = Data(repeating: 7, count: 200); try bytes.write(to: f)
-    let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    let sha = sha256Hex(bytes)
     wait.exportAnswer = { _ in .file(url: f, size: 200, sha256: sha, seq: 3, digest: d1, delta: false) }
     wait.feed(.want(["A1"]))
     for _ in 0..<58 { wait.tick(after: 1); wait.session.noteInbound(at: wait.now) }
@@ -1011,7 +1001,7 @@ private final class PhoneNote {
 private func offer(for file: URL, id: String, seq: UInt64, xfer: UInt32, chunkSize: Int = 30_000) throws -> (FileOffer, [Data]) {
     let bytes = try Data(contentsOf: file)
     let pieces = stride(from: 0, to: bytes.count, by: chunkSize).map { bytes.subdata(in: $0..<min(bytes.count, $0 + chunkSize)) }
-    let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    let hash = sha256Hex(bytes)
     return (FileOffer(xfer: Int64(xfer), id: id, seq: Int64(seq), size: Int64(bytes.count), sha256: hash, chunks: Int64(pieces.count)), pieces)
 }
 
@@ -1161,68 +1151,21 @@ private func send(_ rig: SessionRig, _ offer: FileOffer, _ pieces: [Data], end: 
 
 // MARK: - A Metal rig for mirror and Stream
 
-private let rigWidth = 1200, rigHeight = 750
-
-@MainActor private final class MirrorRig {
-    let dir = temp()
-    let model: LibraryModel
-    let workspace: Workspace
-    let live: LiveInkCoordinator
-    let renderer: MeshRenderer
-    let texture: MTLTexture
-    let driver: ReplayDriver
-    var viewport = Viewport() { didSet { live.viewChanged(viewport) } }
-    var engine: LiveInk { live.engine }
-
+/// The rig's workspace wired to load notes as the window does.
+@MainActor private final class MirrorRig: InkRig {
     init() throws {
-        guard let device = MTLCreateSystemDefaultDevice() else { throw CheckFailure(description: "Metal device unavailable") }
-        model = LibraryModel(folder: dir.appendingPathComponent("lib"))
-        workspace = Workspace(model: model)
-        workspace.restoreSession()
-        live = LiveInkCoordinator(model: model, workspace: workspace, device: device, debug: false)
-        renderer = try MeshRenderer(device: device)
-        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: rigWidth, height: rigHeight, mipmapped: false)
-        desc.usage = [.renderTarget, .shaderRead]; desc.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: desc) else { throw CheckFailure(description: "Metal texture unavailable") }
-        self.texture = texture
-        driver = ReplayDriver(engine: live.engine)
-        live.viewport = { [unowned self] in self.viewport }
+        try super.init(dir: temp(), debug: false)
         // As the window wires it: opening a tab loads the note.
         workspace.onActivate = { [unowned self] id in if let id { model.openAsync(id: id) } else { model.clearDrawing() } }
         live.syncTarget(); live.viewChanged(viewport)
     }
-    deinit { try? FileManager.default.removeItem(at: dir) }
 
     func openAndWait(_ id: String) throws {
         workspace.open(id)
         try pump("note loaded") { !model.loading && model.shownNote == id && model.drawing?.sheetId != nil }
         live.syncTarget(); engine.waitIdle()
     }
-
-    func feed(_ steps: some Sequence<ReplayStep>) throws {
-        for step in steps { try driver.feed(step, at: monotonicNs()) }
-        engine.waitIdle()
-    }
-
-    func render(wet: Bool = true) throws -> [UInt8] {
-        try renderer.render(model.drawing, wet: wet ? engine.currentFrame : nil, viewport: viewport, dark: false, target: texture)
-        var bytes = [UInt8](repeating: 0, count: rigWidth * rigHeight * 4)
-        texture.getBytes(&bytes, bytesPerRow: rigWidth * 4, from: MTLRegionMake2D(0, 0, rigWidth, rigHeight), mipmapLevel: 0)
-        return bytes
-    }
 }
-
-private func inkPixels(_ bytes: [UInt8]) -> Int {
-    let b = bytes[0], g = bytes[1], r = bytes[2], a = bytes[3]
-    var n = 0
-    // Same pixel oracle without allocating an Array per pixel before the latency measurement.
-    for i in stride(from: 0, to: bytes.count, by: 4) {
-        if bytes[i] != b || bytes[i + 1] != g || bytes[i + 2] != r || bytes[i + 3] != a { n += 1 }
-    }
-    return n
-}
-
-private func previewSteps(_ plan: ReplayPlan) -> [ReplayStep] { plan.steps.filter { $0.preview != nil } }
 
 // MARK: - Mirror
 
@@ -1857,7 +1800,7 @@ private func padChecks() throws {
         try connection.sync { _ = try rig.welcome(v: 1, delta: true) }
         let chunks = 40, size = chunks * 65_000
         let data = Data((0..<size).map { UInt8($0 % 251) })
-        let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let sha = sha256Hex(data)
         connection.sync { rig.feed(.control(.file(FileOffer(xfer: 3, id: "01HBULKNOTE0000000000000000", seq: 2, size: Int64(size), sha256: sha, chunks: Int64(chunks), delta: false)))) }
         // Arrivals in time order: chunks at 2.5 MB/s, frames at 60 Hz, each handed to the connection queue when it is due.
         var events: [(at: Double, chunk: Int?, frame: UInt32?)] = (0..<chunks).map { (Double($0) * 26.0, $0, nil) }
@@ -1907,7 +1850,7 @@ private func padChecks() throws {
     try check(stuck.session.fileBacklog > LinkSession.maxFileBacklog, "the disk is more than 4 MB behind (\(stuck.session.fileBacklog))")
     for _ in 0..<20 { stuck.tick(after: 0.5) } // 10 s: the connection is not reading, and says nothing
     try check(!stuck.closed, "a phone is not dropped as dead while the Mac's own disk is stuck behind (10 s, active session)")
-    let pings = stuck.controls.filter { if case .ping = $0 { true } else { false } }.count
+    let pings = stuck.pings.count
     try check(pings >= 8, "the Mac keeps pinging meanwhile (\(pings))")
     // The disk catches up: the phone gets a full window from here, and one that is then silent is closed as before.
     for block in queued.withLock({ let b = $0; $0 = []; return b }) { block() }
@@ -2022,18 +1965,13 @@ private func relayChecks() throws {
 
 // MARK: - Tablet tools (tablet-tools-v1 W, B.6)
 
-private func toolsWelcome(_ rig: SessionRig) -> Bool? {
-    for c in rig.controls { if case .welcome(_, _, _, _, _, _, _, _, let tools) = c { return tools } }
-    return nil
-}
-
 @MainActor private func toolsChecks() throws {
     // The capability is written only when true, and answered only to a phone that said it.
     try check(writtenJSON(.hello(device: "x", phoneId: "p", token: nil, v: 1))["tools"] == nil && writtenJSON(.welcome(v: 1, mac: "m", macId: "i", epoch: 1))["tools"] == nil, "no tools key unless true")
     let with = SessionRig(); try with.welcome(v: 1, tools: true)
-    try check(toolsWelcome(with) == true && with.session.peerTools, "welcome says tools to a phone that did")
+    try check(with.welcomeSaid?.tools == true && with.session.peerTools, "welcome says tools to a phone that did")
     let without = SessionRig(); try without.welcome(v: 1)
-    try check(toolsWelcome(without) == false && !without.session.peerTools, "welcome says no tools to a phone that did not")
+    try check(without.welcomeSaid?.tools == false && !without.session.peerTools, "welcome says no tools to a phone that did not")
     let v0 = SessionRig(); try v0.welcome(v: 0, tools: true)
     try check(!v0.session.peerTools, "tools needs link v1")
 
