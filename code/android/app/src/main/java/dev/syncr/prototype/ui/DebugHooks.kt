@@ -1,8 +1,15 @@
 package dev.syncr.prototype.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 
 /**
  * The one decision for the debug-only broadcast hooks (`DEBUG_FOREIGN_EDIT`, `DEBUG_STIPPLE`, the recorded stream): a
@@ -14,3 +21,20 @@ internal fun debugHooksAllowed(debuggable: Boolean, hardware: String, fingerprin
 
 internal fun debugHooksAllowed(context: Context): Boolean = debugHooksAllowed(
     context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, Build.HARDWARE, Build.FINGERPRINT)
+
+/**
+ * The one debug broadcast receiver: while composed (registered again whenever [key] changes), and only where [debugHooksAllowed],
+ * [onReceive] hears the broadcasts named by [actions]. Exported, so `adb shell am broadcast` reaches it.
+ */
+@Composable
+internal fun DebugReceiver(vararg actions: String, key: Any? = Unit, onReceive: (Intent) -> Unit) {
+    val context = LocalContext.current
+    DisposableEffect(key) {
+        if (!debugHooksAllowed(context)) return@DisposableEffect onDispose {}
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = onReceive(intent)
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter().apply { actions.forEach(::addAction) }, ContextCompat.RECEIVER_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+}

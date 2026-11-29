@@ -1,13 +1,6 @@
 package dev.syncr.prototype.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -26,20 +19,11 @@ import kotlin.math.sin
  */
 @Composable
 internal fun CanvasDebugHooks(vm: NotesViewModel) {
-    val context = LocalContext.current
-    DisposableEffect(Unit) {
-        if (!debugHooksAllowed(context)) return@DisposableEffect onDispose {}
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                when (intent.action) {
-                    NEW -> vm.run { vm.repository.create(intent.getStringExtra("name") ?: "Canvas", null, NoteKind.CANVAS) }
-                    FILL -> vm.run { fill(vm, intent.getIntExtra("strokes", 5000), intent.getIntExtra("seed", 1)) }
-                }
-            }
+    DebugReceiver(NEW, FILL) { intent ->
+        when (intent.action) {
+            NEW -> vm.run { vm.repository.create(intent.getStringExtra("name") ?: "Canvas", null, NoteKind.CANVAS) }
+            FILL -> vm.run { fill(vm, intent.getIntExtra("strokes", 5000), intent.getIntExtra("seed", 1)) }
         }
-        val filter = IntentFilter().apply { addAction(NEW); addAction(FILL) }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
     }
 }
 

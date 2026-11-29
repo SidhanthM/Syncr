@@ -1,13 +1,6 @@
 package dev.syncr.prototype.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -26,19 +19,11 @@ import kotlin.math.sin
  */
 @Composable
 internal fun HomeDebugHooks(vm: NotesViewModel) {
-    val context = LocalContext.current
-    DisposableEffect(Unit) {
-        if (!debugHooksAllowed(context)) return@DisposableEffect onDispose {}
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                val count = intent.getIntExtra("count", 6); val strokes = intent.getIntExtra("strokes", 12)
-                val prefix = intent.getStringExtra("prefix") ?: "Seed"
-                val notebook = intent.getStringExtra("notebook")
-                vm.run { for (i in 1..count) seed(vm, "$prefix $i", notebook, if (i % 3 == 0) NoteKind.CANVAS else NoteKind.NOTE, strokes, i) }
-            }
-        }
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(SEED), ContextCompat.RECEIVER_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
+    DebugReceiver(SEED) { intent ->
+        val count = intent.getIntExtra("count", 6); val strokes = intent.getIntExtra("strokes", 12)
+        val prefix = intent.getStringExtra("prefix") ?: "Seed"
+        val notebook = intent.getStringExtra("notebook")
+        vm.run { for (i in 1..count) seed(vm, "$prefix $i", notebook, if (i % 3 == 0) NoteKind.CANVAS else NoteKind.NOTE, strokes, i) }
     }
 }
 

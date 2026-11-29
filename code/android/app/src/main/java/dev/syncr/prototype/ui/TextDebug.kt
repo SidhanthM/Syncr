@@ -1,14 +1,7 @@
 package dev.syncr.prototype.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.util.Log
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import dev.syncr.prototype.link.TextTrace
 
 /**
@@ -18,22 +11,14 @@ import dev.syncr.prototype.link.TextTrace
  */
 @Composable
 internal fun TextDebugHooks() {
-    val context = LocalContext.current
-    DisposableEffect(Unit) {
-        if (!debugHooksAllowed(context)) return@DisposableEffect onDispose {}
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                when (intent.getStringExtra("do")) {
-                    "on" -> TextTrace.enabled = true
-                    "off" -> TextTrace.enabled = false
-                    "reset" -> TextTrace.reset()
-                    "report" -> Log.i(TEXT_TAG, TextTrace.report())
-                }
-                Log.i(TEXT_TAG, "trace ${intent.getStringExtra("do")} enabled=${TextTrace.enabled}")
-            }
+    DebugReceiver(TEXT_TRACE) { intent ->
+        when (intent.getStringExtra("do")) {
+            "on" -> TextTrace.enabled = true
+            "off" -> TextTrace.enabled = false
+            "reset" -> TextTrace.reset()
+            "report" -> Log.i(TEXT_TAG, TextTrace.report())
         }
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(TEXT_TRACE), ContextCompat.RECEIVER_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
+        Log.i(TEXT_TAG, "trace ${intent.getStringExtra("do")} enabled=${TextTrace.enabled}")
     }
 }
 

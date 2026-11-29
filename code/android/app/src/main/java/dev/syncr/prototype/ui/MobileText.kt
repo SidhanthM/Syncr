@@ -2,7 +2,6 @@ package dev.syncr.prototype.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -118,40 +117,28 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
     // Debug builds only: a broadcast stores another "device's" edit under the open field, to show the conflict line.
-    DisposableEffect(initial.noteId) {
-        if (!debugHooksAllowed(context)) return@DisposableEffect onDispose {}
-        val receiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                scope.launch {
-                    val stored = repo.textDraft(draft.blockId, draft.place)
-                    runCatching { repo.saveText(stored, stored.text + "\nedited elsewhere") }
-                }
-            }
+    DebugReceiver("dev.syncr.prototype.DEBUG_FOREIGN_EDIT", key = initial.noteId) {
+        scope.launch {
+            val stored = repo.textDraft(draft.blockId, draft.place)
+            runCatching { repo.saveText(stored, stored.text + "\nedited elsewhere") }
         }
-        androidx.core.content.ContextCompat.registerReceiver(context, receiver,
-            android.content.IntentFilter("dev.syncr.prototype.DEBUG_FOREIGN_EDIT"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-        // The latency driver (remaining-v1 L.2): bursts of keys typed into this editor at the caret, as a person would.
-        val typist = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                val count = i.getIntExtra("count", 15); val interval = i.getIntExtra("interval", 100).toLong()
-                val bursts = i.getIntExtra("bursts", 1); val gap = i.getIntExtra("gap", 1500).toLong()
-                scope.launch {
-                    repeat(bursts) {
-                        val start = android.os.SystemClock.uptimeMillis()
-                        for (k in 0 until count) {
-                            delay(maxOf(0L, start + k * interval - android.os.SystemClock.uptimeMillis()))
-                            val live = canvas?.currentText() ?: return@launch
-                            canvas.applyText(TextSel(live.text.substring(0, live.lo) + "p" + live.text.substring(live.hi), live.lo + 1))
-                        }
-                        delay(gap)
-                    }
-                    android.util.Log.i(TEXT_TAG, "typed bursts=$bursts count=$count interval=$interval")
+    }
+    // The latency driver (remaining-v1 L.2): bursts of keys typed into this editor at the caret, as a person would.
+    DebugReceiver(TEXT_TYPE_BURST, key = initial.noteId) { i ->
+        val count = i.getIntExtra("count", 15); val interval = i.getIntExtra("interval", 100).toLong()
+        val bursts = i.getIntExtra("bursts", 1); val gap = i.getIntExtra("gap", 1500).toLong()
+        scope.launch {
+            repeat(bursts) {
+                val start = android.os.SystemClock.uptimeMillis()
+                for (k in 0 until count) {
+                    delay(maxOf(0L, start + k * interval - android.os.SystemClock.uptimeMillis()))
+                    val live = canvas?.currentText() ?: return@launch
+                    canvas.applyText(TextSel(live.text.substring(0, live.lo) + "p" + live.text.substring(live.hi), live.lo + 1))
                 }
+                delay(gap)
             }
+            android.util.Log.i(TEXT_TAG, "typed bursts=$bursts count=$count interval=$interval")
         }
-        androidx.core.content.ContextCompat.registerReceiver(context, typist, android.content.IntentFilter(TEXT_TYPE_BURST),
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver); context.unregisterReceiver(typist) }
     }
     // [0] is when the oldest unsaved keystroke arrived and [1] when the text was last stored; a keystroke restarts the effect
     // below but not these, so the deadline stays where it was and a long burst is still stored every ~150 ms.

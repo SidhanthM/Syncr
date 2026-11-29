@@ -1,10 +1,5 @@
 package dev.syncr.prototype.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -17,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +31,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -61,18 +54,9 @@ internal object StippleDebug {
     /** `adb shell am broadcast -a dev.syncr.prototype.DEBUG_STIPPLE --ef freeze 0.5 --ez stream true` (`--ef freeze -1` clears). */
     @Composable
     fun Listen() {
-        val context = LocalContext.current
-        DisposableEffect(Unit) {
-            if (!debugHooksAllowed(context)) return@DisposableEffect onDispose {}
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(c: Context, i: Intent) {
-                    if (i.hasExtra("freeze")) i.getFloatExtra("freeze", -1f).let { v -> freeze = v.takeIf { it >= 0f }?.coerceAtMost(1f); Stipple.freeze = freeze }
-                    if (i.hasExtra("stream")) stream = i.getBooleanExtra("stream", false)
-                }
-            }
-            androidx.core.content.ContextCompat.registerReceiver(context, receiver, IntentFilter("dev.syncr.prototype.DEBUG_STIPPLE"),
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-            onDispose { context.unregisterReceiver(receiver) }
+        DebugReceiver("dev.syncr.prototype.DEBUG_STIPPLE") { i ->
+            if (i.hasExtra("freeze")) i.getFloatExtra("freeze", -1f).let { v -> freeze = v.takeIf { it >= 0f }?.coerceAtMost(1f); Stipple.freeze = freeze }
+            if (i.hasExtra("stream")) stream = i.getBooleanExtra("stream", false)
         }
     }
 
