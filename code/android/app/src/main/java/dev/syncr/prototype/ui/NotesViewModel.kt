@@ -5,22 +5,20 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.syncr.prototype.link.android.LinkController
-import dev.syncr.prototype.notes.NotesRepository
 import dev.syncr.prototype.notes.writeRecovery
 import kotlinx.coroutines.launch
 import java.io.File
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
     val location = File(application.filesDir, "syncr-library").absolutePath
-    val repository = NotesRepository(location, thumbnailDir = File(application.cacheDir, "thumbnails"))
+    private val link = LinkController.get(application)
+    /** The link's own repository: it outlives this view model, so Mac changes keep syncing when the notes screen is gone. */
+    val repository = link.notes
     /** Presentation only: keeps zoom through configuration changes, not across closing a note. */
     var canvasViewport: Pair<String, dev.syncr.prototype.notes.SheetMapping>? = null
-    private val link = LinkController.get(application)
-    init {
-        run { repository.loadLibrary() }
-        link.attachNotes(repository)
-    }
-    override fun onCleared() { link.attachNotes(null) }
+    init { run { repository.loadLibrary() } }
+    /** The repository stays attached to the link; only the note this screen had open is closed, as dropping the repository used to leave it. */
+    override fun onCleared() { link.notesScreenGone() }
     fun run(block: suspend () -> Unit) { viewModelScope.launch { block() } }
     fun export(uri: Uri) = run {
         repository.exportRecovery { data ->

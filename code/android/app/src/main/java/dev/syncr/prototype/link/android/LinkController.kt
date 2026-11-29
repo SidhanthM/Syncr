@@ -217,6 +217,7 @@ class LinkController private constructor(private val app: Application) {
 
     /** Counts this activity while it is started. Call from onCreate. */
     fun bind(owner: LifecycleOwner) {
+        notes // made on the first screen, so sync has its notes before any screen asks for them
         owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { foreground++; reconcile() }
             override fun onStop(owner: LifecycleOwner) { foreground--; reconcile() }
@@ -345,11 +346,26 @@ class LinkController private constructor(private val app: Application) {
         }
     }
 
-    /** Sync and mirror work from the notes in [repo]. Pass null when the notes screen goes away. */
-    fun attachNotes(repo: NotesRepository?) {
+    /**
+     * The phone's notes, made once and kept for the app's life. The link owns them (native pad N.2a), so sync applies Mac changes
+     * whichever screen is in front, the notes screen or the pad, and in a process the system restored straight into the pad. The
+     * notes screen's view model takes this same repository; it no longer attaches or detaches anything.
+     */
+    val notes: NotesRepository by lazy {
+        NotesRepository(File(app.filesDir, "syncr-library").absolutePath, thumbnailDir = File(app.cacheDir, "thumbnails")).also { made ->
+            attachNotes(made)
+            // The library list is what `list()` answers the Mac with; read it now, not when a notes screen first happens to.
+            scope.launch { made.loadLibrary() }
+        }
+    }
+
+    /** The notes screen is gone for good: close the note it had open (unsaved work keeps it open), and keep syncing. */
+    fun notesScreenGone() { scope.launch { notes.leave() } }
+
+    /** Sync and mirror work from the notes in [repo]. */
+    private fun attachNotes(repo: NotesRepository) {
         notesJob?.cancel()
         this.repo = repo
-        if (repo == null) return
         notesJob = scope.launch {
             repo.state.map(::project).distinctUntilChanged().collect { p ->
                 latest = p
