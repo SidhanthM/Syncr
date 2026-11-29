@@ -6,31 +6,26 @@ struct RecordedJudgmentReply: Decodable {
     var id: String; var decision: String; var kind: String; var text: String?; var pattern: String?
 }
 final class LiveLedger: @unchecked Sendable {
-    let url: URL; let prefix: String; let lock = NSLock(); var calls = 0; let maximum: Int
+    let url: URL; let prefix: String; let lock = NSLock(); let maximum: Int
     init(url: URL, prefix: String, maximum: Int) { self.url = url; self.prefix = prefix; self.maximum = maximum }
-    func remaining() -> Int {
-        let lines = ((try? String(contentsOf: url)) ?? "").split(separator: "\n")
-        let count = lines.filter { line in
+    /// The calls the ledger already holds under this prefix.
+    private func used() -> Int {
+        ((try? String(contentsOf: url)) ?? "").split(separator: "\n").filter { line in
             guard let data = String(line).data(using: .utf8), let row = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
             return row["agent"] as? String == "engine" && (row["purpose"] as? String ?? "").hasPrefix(prefix)
         }.count
-        return max(0, maximum - count)
     }
+    func remaining() -> Int { max(0, maximum - used()) }
     func record(_ label: String, _ model: String) throws {
         lock.lock(); defer { lock.unlock() }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let existing = (try? String(contentsOf: url)) ?? ""
-        let count = existing.split(separator:"\n").filter { line in
-            guard let data = String(line).data(using:.utf8), let row = try? JSONSerialization.jsonObject(with:data) as? [String:Any] else { return false }
-            return row["agent"] as? String == "engine" && (row["purpose"] as? String ?? "").hasPrefix(prefix)
-        }.count
-        guard count < maximum else { throw CompanionError.unavailable("Live-call limit reached for \(prefix).") }
+        guard used() < maximum else { throw CompanionError.unavailable("Live-call limit reached for \(prefix).") }
         let row = ["time": ISO8601DateFormatter().string(from:Date()),"agent":"engine","model":model,"purpose":prefix + "/" + label]
         var data = try JSONSerialization.data(withJSONObject:row,options:[.sortedKeys]); data.append(10)
         let fd = Darwin.open(url.path,O_WRONLY | O_CREAT | O_APPEND,0o600)
         guard fd >= 0 else { throw CompanionError.unavailable("Cannot append live-call ledger.") }; defer { Darwin.close(fd) }
         let written = data.withUnsafeBytes { Darwin.write(fd,$0.baseAddress,data.count) }
-        guard written == data.count else { throw CompanionError.unavailable("Short ledger write.") }; calls += 1
+        guard written == data.count else { throw CompanionError.unavailable("Short ledger write.") }
     }
 }
 // A production core adapter may expose this JSON stdin/stdout interface to the command.

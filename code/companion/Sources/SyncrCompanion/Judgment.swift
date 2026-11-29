@@ -65,20 +65,19 @@ public struct JudgmentRunner: Sendable {
                     input.instruction = "Read along: give one \(row.gate!.kind) about the changed passage; quote that passage."
                     let answer = try StreamRequest(model: models.answer, input: input)
                     try beforeCall(c.id + "/answer", models.answer); let start = Date(); var parser = ItemStreamParser(input: input); var items: [StreamItem] = []
+                    func take(_ parsed: ParsedStreamEvent) {
+                        if case .item(let item) = parsed { if row.firstItemSeconds == nil { row.firstItemSeconds = Date().timeIntervalSince(start) }; items.append(item) }
+                    }
                     for try await event in provider.stream(answer) {
                         switch event {
                         case .usage(let u): add(u, to: &row.usage)
                         case .text(let t):
                             if row.firstTokenSeconds == nil && !t.isEmpty { row.firstTokenSeconds = Date().timeIntervalSince(start) }
                             row.answerText += t
-                            try parser.append(t) { parsed in
-                                if case .item(let item) = parsed { if row.firstItemSeconds == nil { row.firstItemSeconds = Date().timeIntervalSince(start) }; items.append(item) }
-                            }
+                            try parser.append(t, emit: take)
                         }
                     }
-                    try parser.finish { parsed in
-                        if case .item(let item) = parsed { if row.firstItemSeconds == nil { row.firstItemSeconds = Date().timeIntervalSince(start) }; items.append(item) }
-                    }
+                    try parser.finish(emit: take)
                     var passages: [String] = []; var kinds: [String] = []
                     let commentary = items.compactMap { item -> String? in if case .margin(_,_,let text) = item { return text }; return nil }.joined(separator: " ")
                     for item in items {

@@ -1,17 +1,18 @@
 import Foundation
 import Security
 
-public enum ClaudeKeychain {
-    private static let service = "dev.syncr.companion.claude"
-    private static var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "api-key"] }
-    public static func read() throws -> String? {
+/// One provider's API key, kept as a device-only generic password.
+struct KeychainAPIKey {
+    let service: String
+    private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "api-key"] }
+    func read() throws -> String? {
         var q = query; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?; let status = SecItemCopyMatching(q as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = item as? Data, let key = String(data: data, encoding: .utf8) else { throw CompanionError.transport(Int(status)) }
         return key
     }
-    public static func set(_ key: String) throws {
+    func set(_ key: String) throws {
         guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key.utf8.count <= 4096, !key.contains("\n") else { throw CompanionError.invalid("key") }
         let data = Data(key.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -21,10 +22,16 @@ public enum ClaudeKeychain {
             guard result == errSecSuccess else { throw CompanionError.transport(Int(result)) }
         } else if status != errSecSuccess { throw CompanionError.transport(Int(status)) }
     }
-    public static func delete() throws {
+    func delete() throws {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw CompanionError.transport(Int(status)) }
     }
+}
+public enum ClaudeKeychain {
+    private static let item = KeychainAPIKey(service: "dev.syncr.companion.claude")
+    public static func read() throws -> String? { try item.read() }
+    public static func set(_ key: String) throws { try item.set(key) }
+    public static func delete() throws { try item.delete() }
 }
 public protocol HTTPTransport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, Int)

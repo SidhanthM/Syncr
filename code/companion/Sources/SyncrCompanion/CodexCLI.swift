@@ -17,6 +17,13 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
         return args
     }
     private func prompt(_ r: CompanionRequest) -> String { r.system + "\n" + ToolSchemas.strictJSONInstruction + "\n\n" + r.user }
+    /// Writes the images into the child's temporary folder and returns the arguments that attach them.
+    private static func imageArguments(_ images: [NoteImage], in folder: URL) throws -> [String] {
+        try images.enumerated().flatMap { i, image in
+            let file = folder.appendingPathComponent("image-\(i)." + (image.mimeType == "image/png" ? "png" : "jpg"))
+            try image.data.write(to: file); return ["--image", file.path]
+        }
+    }
     public func wirePreview(_ r: CompanionRequest) throws -> String {
         String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(r) + ["-"], "stdin": prompt(r), "images": r.input.attachments.map(\.summary)], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
     }
@@ -36,11 +43,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
                     try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
                     defer { try? FileManager.default.removeItem(at: cwd) }
                     let legacy = try CompanionRequest(model: r.model, input: r.input)
-                    var args = arguments(legacy)
-                    for (i,image) in r.images.enumerated() {
-                        let file = cwd.appendingPathComponent("image-\(i)." + (image.mimeType == "image/png" ? "png" : "jpg"))
-                        try image.data.write(to: file); args += ["--image",file.path]
-                    }
+                    let args = try arguments(legacy) + Self.imageArguments(r.images, in: cwd)
                     process.executableURL = URL(fileURLWithPath: executable); process.arguments = args + ["-"]; process.currentDirectoryURL = cwd
                     process.standardInput = stdin; process.standardOutput = stdout; process.standardError = FileHandle.nullDevice
                     let timer = DispatchSource.makeTimerSource(); timer.schedule(deadline: .now()+180); timer.setEventHandler { child.cancel() }; timer.resume(); defer { timer.cancel() }
@@ -77,12 +80,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
         let cwd = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-codex-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: cwd) }
-        var args = arguments(r)
-        for (i, image) in r.input.attachments.enumerated() {
-            let file = cwd.appendingPathComponent("image-\(i)." + (image.mimeType == "image/png" ? "png" : "jpg"))
-            try image.data.write(to: file); args += ["--image", file.path]
-        }
-        args.append("-")
+        let args = try arguments(r) + Self.imageArguments(r.input.attachments, in: cwd) + ["-"]
         let data = try await CodexProvider.command(executable, args, timeout: 180, input: Data(prompt(r).utf8), cwd: cwd)
         return try Self.decode(data, web: r.input.web)
     }

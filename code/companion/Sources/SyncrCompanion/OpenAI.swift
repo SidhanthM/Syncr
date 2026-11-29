@@ -1,23 +1,10 @@
 import Foundation
-import Security
 
 public enum OpenAIKeychain {
-    private static var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "dev.syncr.companion.openai", kSecAttrAccount as String: "api-key"] }
-    public static func read() throws -> String? {
-        var q = query; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?; let status = SecItemCopyMatching(q as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = item as? Data, let key = String(data: data, encoding: .utf8) else { throw CompanionError.transport(Int(status)) }; return key
-    }
-    public static func set(_ key: String) throws {
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key.utf8.count <= 4096, !key.contains("\n") else { throw CompanionError.invalid("key") }
-        let data = Data(key.utf8); let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecItemNotFound {
-            var q = query; q[kSecValueData as String] = data; q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            let result = SecItemAdd(q as CFDictionary, nil); guard result == errSecSuccess else { throw CompanionError.transport(Int(result)) }
-        } else if status != errSecSuccess { throw CompanionError.transport(Int(status)) }
-    }
-    public static func delete() throws { let status = SecItemDelete(query as CFDictionary); guard status == errSecSuccess || status == errSecItemNotFound else { throw CompanionError.transport(Int(status)) } }
+    private static let item = KeychainAPIKey(service: "dev.syncr.companion.openai")
+    public static func read() throws -> String? { try item.read() }
+    public static func set(_ key: String) throws { try item.set(key) }
+    public static func delete() throws { try item.delete() }
 }
 public struct OpenAIProvider: CompanionProvider {
     private let transport: HTTPTransport; private let key: @Sendable () throws -> String?
@@ -51,21 +38,7 @@ public struct OpenAIProvider: CompanionProvider {
     public func send(_ r: CompanionRequest) async throws -> ProviderResponse {
         // Legacy callers use the same validated v2 stream, translated only for the v1-compatible items.
         let request = try StreamRequest(model: r.model, input: r.input); var parser = ItemStreamParser(input: r.input); var tools: [ValidatedTool] = []; var usage = Usage(reported: false)
-        for try await event in stream(request) {
-            switch event {
-            case .usage(let value): usage = value
-            case .text(let text): try parser.append(text) { event in
-                guard case .item(let item) = event else { return }
-                switch item {
-                case .quiet: tools.append(.stayQuiet)
-                case .margin(let quote, let kind, let text): tools.append(.marginNote(quote: quote, kind: kind, text: text, sources: []))
-                case .reply(let id, let text): tools.append(.reply(threadID: id, text: text, sources: []))
-                default: break
-                }
-            }
-            }
-        }
-        try parser.finish { event in
+        func take(_ event: ParsedStreamEvent) {
             guard case .item(let item) = event else { return }
             switch item {
             case .quiet: tools.append(.stayQuiet)
@@ -74,6 +47,13 @@ public struct OpenAIProvider: CompanionProvider {
             default: break
             }
         }
+        for try await event in stream(request) {
+            switch event {
+            case .usage(let value): usage = value
+            case .text(let text): try parser.append(text, emit: take)
+            }
+        }
+        try parser.finish(emit: take)
         return ProviderResponse(tools: tools, usage: usage)
     }
 }

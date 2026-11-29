@@ -224,9 +224,10 @@ public actor CompanionEngine {
             catch is CancellationError { throw CancellationError() }
             catch { findings.append(PictureFinding(rule: "repair", step: 0, items: [], detail: "Repair provider failed.")); break }
             var parser = ItemStreamParser(input: input); var pictures: [String] = []
+            func take(_ event: ParsedStreamEvent) { if case .item(.picture(_, let repairedQuote, _, let svg)) = event, repairedQuote == quote { pictures.append(svg) } }
             do {
-                try parser.append(result) { event in if case .item(.picture(_, let repairedQuote, _, let svg)) = event, repairedQuote == quote { pictures.append(svg) } }
-                try parser.finish { event in if case .item(.picture(_, let repairedQuote, _, let svg)) = event, repairedQuote == quote { pictures.append(svg) } }; guard pictures.count == 1 else { throw CompanionError.invalid("repair picture count") }; clean = pictures[0]
+                try parser.append(result, emit: take)
+                try parser.finish(emit: take); guard pictures.count == 1 else { throw CompanionError.invalid("repair picture count") }; clean = pictures[0]
             } catch { findings = [PictureFinding(rule: "repair", step: 0, items: [], detail: "Repair did not return one valid picture.")]; break }
         }
         previews.remove(pictureID)
