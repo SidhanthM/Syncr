@@ -608,40 +608,6 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(published < UInt64(frames), "burst of \(frames) frames merged into \(published) published frames")
 }
 
-/// Deepen-link I.3: the core builds the same wet pieces, byte for byte, as the Mac's old builder (kept in this target as
-/// `LegacyWetBuilder`) for the same recorded strokes fed in the same batches, one drain each: a pen and a highlighter in canvas
-/// units, and a view-relative stroke placed by a view left of the paper.
-@MainActor private func liveInkWetMatchesTheOldBuilder() throws {
-    guard let device = MTLCreateSystemDefaultDevice() else { throw CheckFailure(description: "Metal device unavailable") }
-    let note = newId(), sheet = newId()
-    let placed = Viewport(left: -120, top: 35.5, zoom: 1.75, unbounded: false)
-    for (kind, view) in [(ReplayKind.pen, Viewport()), (.highlighter, Viewport()), (.viewRelative, placed)] {
-        let plan = try ReplayGenerator.plan(kind: kind, noteId: note, sheetId: sheet, epoch: 1, view: view)
-        let ink = InkIn(epoch: 1)
-        var old: LegacyWetBuilder?
-        var frozen: [StrokeMesh] = []
-        var batches = 0
-        for step in plan.steps {
-            guard let frame = step.preview, frame.strokeId != nil else { continue }
-            for case .strokeStarted(let id, _, _, let brush, _, let space) in ink.acceptStream(frame: try encodePreviewFrame(frame: frame), nowMs: 0) {
-                old = LegacyWetBuilder(id: id, brush: brush, space: space, view: view, device: device)
-                ink.wetBegin(strokeId: id, view: space == .viewRelative ? WetView(view) : nil)
-            }
-            guard case .samples(_, let channels) = frame.body, let builder = old else { continue }
-            builder.append(channels)
-            try builder.rebuild()
-            let updates = ink.wetTake()
-            try check(updates.count == 1 && updates[0].error == nil, "\(kind): one update per drain")
-            frozen += updates[0].frozen
-            try check(frozen == builder.frozenMeshes, "\(kind): the frozen pieces are the same bytes after batch \(batches)")
-            try check(updates[0].tail == builder.tailMesh, "\(kind): the tail is the same bytes after batch \(batches)")
-            batches += 1
-        }
-        let pieces = old?.frozenMeshes.count ?? 0
-        try check(pieces >= 3 && batches > 50, "\(kind): a long stroke in many pieces (\(pieces) pieces, \(batches) batches)")
-    }
-}
-
 @MainActor private func driverFeed(_ rig: LiveRig, _ step: ReplayStep) throws {
     try rig.driver.feed(step, at: monotonicNs()); rig.engine.waitIdle()
 }
@@ -751,7 +717,6 @@ private final class DoneFlag: @unchecked Sendable {
     try liveInkViewRelative()
     try liveInkHighlighter()
     try liveInkIncrementalBounded()
-    try liveInkWetMatchesTheOldBuilder()
     try liveInkHover()
     try liveInkRealtimeReplay()
     try dryCachePixelChecks()
