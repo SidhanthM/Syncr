@@ -393,13 +393,9 @@ private final class LoadToken: @unchecked Sendable {
         let summary: NoteSummary
     }
 
-    /// Check hook for the off-main-thread check: runs first in the heavy step, on whatever thread runs it.
-    nonisolated(unsafe) static var prepareHook: (@Sendable () -> Void)?
-
     /// The heavy part of an import (copy, open in an isolated library, decode every stroke). Touches no
     /// model state, so it can run on any thread, and it never opens the library the user is looking at.
     nonisolated private static func prepareImport(from source: URL, in folder: URL) throws -> PreparedImport {
-        prepareHook?()
         let fm = FileManager.default
         let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true,
@@ -429,7 +425,7 @@ private final class LoadToken: @unchecked Sendable {
     }
 
     /// The file operations of an import: backups, then one atomic rename. Every note handle must be closed
-    /// first (the caller is on the worker queue, or has drained it). Returns the previous copy's backup.
+    /// first (the caller has drained the worker queue). Returns the previous copy's backup.
     nonisolated private static func publish(_ prepared: PreparedImport, in folder: URL, replacing existing: NoteSummary?) throws -> URL? {
         let fm = FileManager.default
         let incoming = prepared.summary
@@ -498,41 +494,6 @@ private final class LoadToken: @unchecked Sendable {
         let backup = try Self.publish(prepared, in: folder, replacing: existing)
         try finishImport(prepared.summary, backup: backup)
         return prepared.summary
-    }
-
-    /// The same import without stalling the main thread: the heavy copy and validation run on a queue of
-    /// their own (never the tessellation queue, so a live stroke being saved does not wait behind them),
-    /// the decision and the final `refresh` run on main, and the file swap runs on the tessellation queue
-    /// behind any running load, which is what the synchronous path waits for. `completion` runs on main.
-    func importCopyAsync(from source: URL, completion: @escaping @MainActor (Result<NoteSummary, Error>) -> Void) {
-        guard library != nil else { completion(.failure(ViewerError.unavailable)); return }
-        let folder = folder
-        importQueue.async { [weak self] in
-            let prepared: PreparedImport
-            do { prepared = try Self.prepareImport(from: source, in: folder) }
-            catch { DispatchQueue.main.async { MainActor.assumeIsolated { completion(.failure(error)) } }; return }
-            DispatchQueue.main.async { MainActor.assumeIsolated {
-                let end: @MainActor @Sendable (Result<NoteSummary, Error>) -> Void = { result in
-                    try? FileManager.default.removeItem(at: prepared.staging)
-                    completion(result)
-                }
-                guard let self, self.folder == folder else { end(.failure(ViewerError.unavailable)); return }
-                let existing: NoteSummary?
-                do { existing = try self.admit(prepared) } catch { end(.failure(error)); return }
-                self.cancelLoad()
-                self.worker.async {
-                    let published = Result { try Self.publish(prepared, in: folder, replacing: existing) }
-                    DispatchQueue.main.async { MainActor.assumeIsolated {
-                        switch published {
-                        case .failure(let error): end(.failure(error))
-                        case .success(let backup):
-                            do { try self.finishImport(prepared.summary, backup: backup); end(.success(prepared.summary)) }
-                            catch { end(.failure(error)) }
-                        }
-                    } }
-                }
-            } }
-        }
     }
 
     func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false }
