@@ -173,7 +173,10 @@ class FeedPump(
         when (verdict) {
             StrokeVerdict.Saved -> log("stream stroke confirmed id=${id.take(8)} kept=${c.waiting}")
             StrokeVerdict.Later -> log("stream stroke sent again later id=${id.take(8)} reason=the Mac could not take it now kept=${c.waiting}")
-            is StrokeVerdict.Refused -> log("stream stroke refused by the Mac id=${id.take(8)} reason=${verdict.reason} parked in ${box.refusedDir()} kept=${c.waiting}")
+            is StrokeVerdict.Refused -> {
+                log("stream stroke refused by the Mac id=${id.take(8)} reason=${verdict.reason} parked in ${box.refusedDir()} kept=${c.waiting}")
+                delivery.onRefused(id) // the pad takes it off the glass
+            }
         }
     }
 

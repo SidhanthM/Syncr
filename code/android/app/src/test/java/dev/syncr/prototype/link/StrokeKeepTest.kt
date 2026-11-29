@@ -336,6 +336,8 @@ class StrokeKeepTest {
         draw(id)
         assertEquals(1, pump.commitsQueued)
         drain()
+        val told = ArrayList<String>()
+        delivery.onRefused = { told += it }
         pump.onAck(id, false, "later")
         assertEquals("still kept", 1, delivery.waiting)
         h.clock.now += 1_000
@@ -347,6 +349,7 @@ class StrokeKeepTest {
         assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == id })
         pump.onAck(id, true)
         assertEquals(0, delivery.waiting)
+        assertTrue("later and saved are not refusals", told.isEmpty())
     }
 
     @Test fun aRefusedStrokeIsParkedNotDeleted() {
@@ -354,8 +357,12 @@ class StrokeKeepTest {
         val gone = newId()
         val old = newId()
         draw(gone); draw(old)
+        val told = ArrayList<String>()
+        delivery.onRefused = { told += it }
         pump.onAck(gone, false, "gone")
         pump.onAck(old, false, null) // an older Mac's bare refusal
+        pump.onAck(gone, false, "gone") // said twice: the pad is told once
+        assertEquals("the pad is told of each refused stroke", listOf(gone, old), told)
         assertEquals(0, delivery.waiting)
         assertEquals(2u, delivery.counts().refused)
         for (id in listOf(gone, old)) {

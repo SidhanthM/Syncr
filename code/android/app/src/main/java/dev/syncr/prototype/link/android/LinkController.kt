@@ -66,7 +66,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -128,10 +131,19 @@ class LinkController private constructor(private val app: Application) {
     private val outboxIo = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "syncr-outbox").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
     /** What note sync remembers across the clients that come and go with the foreground: copies that gained nothing. */
     private val syncMemory = dev.syncr.core.SyncMemory()
+    /** Refused stroke IDs from the link thread: a non-blocking emit, only when the Mac refuses one. */
+    private val refused = MutableSharedFlow<String>(replay = 32, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     private val delivery = StrokeDelivery(::openOutbox, outboxIo::execute) { Log.i(TAG, it) }.also { d ->
         // Read the folder now, off the link thread, so the first welcome does not wait for the disk.
         outboxIo.execute { try { d.box } catch (e: Exception) { Log.w(TAG, "outbox not opened: ${e.javaClass.simpleName}") } }
+        d.onRefused = { id -> refused.tryEmit(id) }
     }
+
+    /** IDs of pad strokes the Mac refused, as they come; a new collector gets the last 32 again. The pad takes them off the glass. */
+    val refusedStrokes: SharedFlow<String> = refused.asSharedFlow()
+
+    /** Whether the Mac confirms strokes by ID, so strokes kept through a drop are sent again on the next connection. */
+    val keepsStrokes: Boolean get() = delivery.peerKeeps
 
     private fun openOutbox(): StrokeOutbox {
         val box = try {
