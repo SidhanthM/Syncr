@@ -35,7 +35,6 @@ use crate::{
     preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
     samples,
 };
-use std::sync::{Arc, Mutex};
 
 pub(crate) const KIND_CHUNK: u8 = 0x43;
 const VERSION: u8 = 1;
@@ -229,7 +228,8 @@ fn parse_payload(stroke_id: Id, payload: &[u8]) -> CoreResult<StrokeCommit> {
     })
 }
 
-/// The reassembler's state: one transfer at a time. Shared by [`StrokeReassembler`] and the Mac's live ink object.
+/// Reassembles chunk frames into whole strokes, one transfer at a time, and never yields a partial one. The apps reach it
+/// through `InkIn`.
 #[derive(Default)]
 pub(crate) struct Reassembly {
     current: Option<Transfer>,
@@ -293,6 +293,7 @@ impl Reassembly {
         self.current = None;
     }
 
+    #[cfg(test)]
     pub(crate) fn in_progress(&self) -> bool {
         self.current.is_some()
     }
@@ -301,35 +302,4 @@ impl Reassembly {
 /// The stroke ID in a chunk frame's header, without reading the rest; None when the frame is not a chunk or is too short.
 pub(crate) fn chunk_stroke_id(frame: &[u8]) -> Option<Id> {
     (frame.len() >= 20 && frame[0] == KIND_CHUNK).then(|| bytes_id(&frame[4..20]))
-}
-
-/// Reassembles chunk frames into whole strokes. Yields a stroke only when every chunk has
-/// arrived and the CRC matches; never a partial one. One transfer at a time, at most 16 MiB of samples. The apps take chunks through
-/// `InkIn`, which holds the same state; this wrapper stays for the reassembler's own tests.
-pub struct StrokeReassembler {
-    current: Mutex<Reassembly>,
-}
-
-impl StrokeReassembler {
-    pub fn new() -> Arc<Self> {
-        Arc::new(StrokeReassembler {
-            current: Mutex::new(Reassembly::default()),
-        })
-    }
-
-    /// `Ok(Some(stroke))` when this chunk completed a verified stroke, `Ok(None)` while more
-    /// are needed. A chunk of another stroke while one is in progress gives a retryable
-    /// `ResourceLimit`. A failed integrity check discards the transfer (`InvalidInput`).
-    pub fn accept(&self, frame: Vec<u8>, now_ms: u64) -> CoreResult<Option<StrokeCommit>> {
-        self.current.lock().unwrap_or_else(|e| e.into_inner()).accept(&frame, now_ms)
-    }
-
-    /// Abandons any transfer in progress (disconnect).
-    pub fn reset(&self) {
-        self.current.lock().unwrap_or_else(|e| e.into_inner()).reset();
-    }
-
-    pub fn in_progress(&self) -> bool {
-        self.current.lock().unwrap_or_else(|e| e.into_inner()).in_progress()
-    }
 }

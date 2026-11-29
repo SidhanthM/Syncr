@@ -33,11 +33,10 @@
 use crate::{
     Brush, CoreResult, Id, SampleChannels,
     error::{invalid, limit, unsupported},
-    lock, samples, validation,
+    samples, validation,
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{Arc, Mutex},
 };
 
 pub const PREVIEW_PROTOCOL_VERSION: u8 = 1;
@@ -778,51 +777,9 @@ impl RecvState {
     pub(crate) fn epoch(&self) -> u32 {
         self.epoch
     }
-}
 
-/// Turns received preview frames into renderer events. No I/O; the caller supplies `now_ms`
-/// (any monotonic clock of the receiver, used only for expiry). The apps take frames through `InkIn`, which holds the same
-/// state; this wrapper stays for the receiver's own tests.
-pub struct PreviewReceiver {
-    state: Mutex<RecvState>,
-}
-
-impl PreviewReceiver {
-    pub fn new(epoch: u32) -> Arc<Self> {
-        Arc::new(PreviewReceiver {
-            state: Mutex::new(RecvState::new(epoch)),
-        })
-    }
-
-    /// Decodes one frame and applies it. A frame that fails to decode returns the typed error
-    /// and changes nothing. Frames of an older epoch are ignored (no events); a newer epoch
-    /// drops every live preview (`Reset`) and is adopted.
-    pub fn accept(&self, frame: Vec<u8>, now_ms: u64) -> CoreResult<Vec<PreviewEvent>> {
-        let decoded = decode_frame(&frame)?;
-        Ok(lock(&self.state).handle(decoded, now_ms))
-    }
-
-    /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
-    pub fn tick(&self, now_ms: u64) -> Vec<PreviewEvent> {
-        lock(&self.state).tick(now_ms)
-    }
-
-    /// The durable stroke exists: drop its preview (if any) and ignore its late frames.
-    pub fn commit(&self, stroke_id: Id) -> CoreResult<Vec<PreviewEvent>> {
-        validation::id(&stroke_id)?;
-        Ok(lock(&self.state).commit(&stroke_id))
-    }
-
-    /// Disconnect or new session: drops every preview, forgets terminal IDs and adopts `epoch`.
-    pub fn reset(&self, epoch: u32) -> Vec<PreviewEvent> {
-        lock(&self.state).clear(epoch)
-    }
-
-    pub fn epoch(&self) -> u32 {
-        lock(&self.state).epoch
-    }
-
-    pub fn live_count(&self) -> u32 {
-        lock(&self.state).live.len() as u32
+    #[cfg(test)]
+    pub(crate) fn live_count(&self) -> usize {
+        self.live.len()
     }
 }

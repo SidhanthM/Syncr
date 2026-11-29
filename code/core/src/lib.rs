@@ -76,7 +76,7 @@ mod wire;
 #[cfg(test)]
 mod wire_tests;
 
-pub use commit::{StrokeCommit, StrokeReassembler, encode_stroke_commit};
+pub use commit::{StrokeCommit, encode_stroke_commit};
 pub use companion_types::*;
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
@@ -102,8 +102,8 @@ pub use pages_types::*;
 pub use picture::{filter_picture, picture_display_list};
 pub use picture_types::*;
 pub use preview::{
-    CoordinateSpace, PreviewBody, PreviewDropReason, PreviewEvent, PreviewFrame, PreviewReceiver,
-    decode_preview_frame, encode_preview_frame,
+    CoordinateSpace, PreviewBody, PreviewDropReason, PreviewFrame, decode_preview_frame,
+    encode_preview_frame,
 };
 pub use samples::{decode_samples, encode_samples};
 pub use sync_plan::{ApplyResult, ExportResult, OwnDigest, PushOutcome, SyncAction, SyncMemory, SyncPlan};

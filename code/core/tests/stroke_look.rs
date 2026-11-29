@@ -303,10 +303,12 @@ fn a_phone_ballpoint_stroke_tessellates_the_same_on_the_mac() {
         samples: curve(),
     };
     let frames = encode_stroke_commit(commit.clone()).unwrap();
-    let reassembler = StrokeReassembler::new();
+    let mac = InkIn::new(1);
     let mut out = None;
-    for f in frames {
-        out = reassembler.accept(f, 1).unwrap().or(out);
+    for event in frames.into_iter().flat_map(|f| mac.accept_stream(f, 1)) {
+        if let InkEvent::CommitReady { commit } = event {
+            out = Some(commit);
+        }
     }
     let received = out.expect("stroke completes");
     assert_eq!(received.brush, b);

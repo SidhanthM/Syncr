@@ -1,7 +1,10 @@
 //! Preview codec, receiver, sender queue and stroke-commit chunking.
 use crate::{
-    commit::{CHUNK_DATA, crc32},
-    preview::{MAX_FRAME_BYTES, MAX_LIVE_PREVIEWS, MAX_QUEUED_PREVIEW_BYTES, MAX_TERMINAL_IDS},
+    commit::{CHUNK_DATA, Reassembly, crc32},
+    preview::{
+        MAX_FRAME_BYTES, MAX_LIVE_PREVIEWS, MAX_QUEUED_PREVIEW_BYTES, MAX_TERMINAL_IDS,
+        PreviewEvent, RecvState, decode_frame,
+    },
     *,
 };
 use std::path::Path;
@@ -78,8 +81,12 @@ fn hover(seq: u32, x: f32) -> PreviewFrame {
 fn enc(f: &PreviewFrame) -> Vec<u8> {
     encode_preview_frame(f.clone()).unwrap()
 }
-fn feed(r: &PreviewReceiver, f: &PreviewFrame, now: u64) -> Vec<PreviewEvent> {
-    r.accept(enc(f), now).unwrap()
+/// One frame's bytes into the receiver, as `InkIn` hands them on.
+fn accept(r: &mut RecvState, bytes: Vec<u8>, now: u64) -> CoreResult<Vec<PreviewEvent>> {
+    Ok(r.handle(decode_frame(&bytes)?, now))
+}
+fn feed(r: &mut RecvState, f: &PreviewFrame, now: u64) -> Vec<PreviewEvent> {
+    accept(r, enc(f), now).unwrap()
 }
 fn dropped(id: &Id, reason: PreviewDropReason) -> PreviewEvent {
     PreviewEvent::Dropped {
@@ -424,8 +431,8 @@ fn sixty_four_kib_boundary_is_exact() {
     assert!(frames.iter().all(|f| f.len() <= MAX_FRAME_BYTES));
     let mut over = frames[0].clone();
     over.push(0);
-    let r = StrokeReassembler::new();
-    assert!(is_limit(&r.accept(over, 0).unwrap_err()));
+    let mut r = Reassembly::default();
+    assert!(is_limit(&r.accept(&over, 0).unwrap_err()));
 }
 
 /// Deterministic pseudo-random bytes and mutations of valid frames never panic.
@@ -454,8 +461,8 @@ fn hostile_bytes_never_panic() {
         .unwrap()
         .remove(0),
     ];
-    let receiver = PreviewReceiver::new(7);
-    let reasm = StrokeReassembler::new();
+    let mut receiver = RecvState::new(7);
+    let mut reasm = Reassembly::default();
     for i in 0..30_000u64 {
         let mut b = if i % 3 == 0 {
             (0..(next() % 200)).map(|_| next() as u8).collect()
@@ -472,8 +479,8 @@ fn hostile_bytes_never_panic() {
             }
         }
         let _ = decode_preview_frame(b.clone());
-        let _ = receiver.accept(b.clone(), i);
-        let _ = reasm.accept(b, i);
+        let _ = accept(&mut receiver, b.clone(), i);
+        let _ = reasm.accept(&b, i);
     }
     receiver.tick(1_000_000);
 }
@@ -488,22 +495,22 @@ fn crc32_matches_the_standard_check_value() {
 
 #[test]
 fn receiver_happy_path_and_hover() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    let ev = feed(&r, &begin(&id, 0), 10);
+    let ev = feed(&mut r, &begin(&id, 0), 10);
     assert!(
         matches!(&ev[..], [PreviewEvent::StrokeStarted { stroke_id, viewport_revision: 3, space: CoordinateSpace::Canvas, .. }] if *stroke_id == id)
     );
-    let ev = feed(&r, &samples_frame(&id, 1, 0, 3), 20);
+    let ev = feed(&mut r, &samples_frame(&id, 1, 0, 3), 20);
     assert!(
         matches!(&ev[..], [PreviewEvent::SamplesAppended { first_index: 0, sent_ms: 1001, channels, .. }] if channels.x.len() == 3)
     );
-    let ev = feed(&r, &samples_frame(&id, 2, 3, 2), 30);
+    let ev = feed(&mut r, &samples_frame(&id, 2, 3, 2), 30);
     assert!(matches!(
         &ev[..],
         [PreviewEvent::SamplesAppended { first_index: 3, .. }]
     ));
-    let ev = feed(&r, &end(&id, 3, 5), 40);
+    let ev = feed(&mut r, &end(&id, 3, 5), 40);
     assert_eq!(
         ev,
         vec![PreviewEvent::StrokeEnded {
@@ -512,115 +519,115 @@ fn receiver_happy_path_and_hover() {
         }]
     );
     // Hover: latest wins, stale and duplicate hovers are ignored.
-    assert_eq!(feed(&r, &hover(5, 1.0), 50).len(), 1);
-    assert!(feed(&r, &hover(5, 9.0), 50).is_empty());
-    assert!(feed(&r, &hover(4, 9.0), 50).is_empty());
-    let ev = feed(&r, &hover(6, 2.0), 50);
+    assert_eq!(feed(&mut r, &hover(5, 1.0), 50).len(), 1);
+    assert!(feed(&mut r, &hover(5, 9.0), 50).is_empty());
+    assert!(feed(&mut r, &hover(4, 9.0), 50).is_empty());
+    let ev = feed(&mut r, &hover(6, 2.0), 50);
     assert!(matches!(&ev[..], [PreviewEvent::HoverMoved { x, .. }] if *x == 2.0));
 }
 
 #[test]
 fn old_epoch_is_ignored_and_new_epoch_resets() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
+    feed(&mut r, &begin(&id, 0), 0);
     let mut old = begin(&stroke(1), 0);
     old.epoch = 6;
-    assert!(feed(&r, &old, 0).is_empty());
+    assert!(feed(&mut r, &old, 0).is_empty());
     let mut old_samples = samples_frame(&id, 1, 0, 2);
     old_samples.epoch = 3;
-    assert!(feed(&r, &old_samples, 0).is_empty());
+    assert!(feed(&mut r, &old_samples, 0).is_empty());
     assert_eq!(r.live_count(), 1);
     let mut newer = begin(&stroke(2), 0);
     newer.epoch = 8;
-    let ev = feed(&r, &newer, 5);
+    let ev = feed(&mut r, &newer, 5);
     assert_eq!(ev[0], dropped(&id, PreviewDropReason::Reset));
     assert!(matches!(ev[1], PreviewEvent::StrokeStarted { .. }));
     assert_eq!(r.epoch(), 8);
     // The previous epoch is now old.
-    assert!(feed(&r, &begin(&id, 0), 6).is_empty());
+    assert!(feed(&mut r, &begin(&id, 0), 6).is_empty());
 }
 
 #[test]
 fn cancel_is_terminal_for_the_stroke_id() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
-    feed(&r, &samples_frame(&id, 1, 0, 2), 1);
+    feed(&mut r, &begin(&id, 0), 0);
+    feed(&mut r, &samples_frame(&id, 1, 0, 2), 1);
     assert_eq!(
-        feed(&r, &cancel(&id, 2), 2),
+        feed(&mut r, &cancel(&id, 2), 2),
         vec![dropped(&id, PreviewDropReason::Cancelled)]
     );
-    assert!(feed(&r, &samples_frame(&id, 3, 2, 2), 3).is_empty());
-    assert!(feed(&r, &end(&id, 4, 4), 3).is_empty());
+    assert!(feed(&mut r, &samples_frame(&id, 3, 2, 2), 3).is_empty());
+    assert!(feed(&mut r, &end(&id, 4, 4), 3).is_empty());
     assert!(
-        feed(&r, &begin(&id, 5), 3).is_empty(),
+        feed(&mut r, &begin(&id, 5), 3).is_empty(),
         "no resurrection by a new Begin"
     );
     assert_eq!(r.live_count(), 0);
     // Cancel for a stroke never seen: nothing to drop, but terminal.
     let other = stroke(9);
-    assert!(feed(&r, &cancel(&other, 1), 4).is_empty());
-    assert!(feed(&r, &samples_frame(&other, 2, 0, 1), 4).is_empty());
+    assert!(feed(&mut r, &cancel(&other, 1), 4).is_empty());
+    assert!(feed(&mut r, &samples_frame(&other, 2, 0, 1), 4).is_empty());
 }
 
 #[test]
 fn gap_and_missing_begin_drop_without_inventing_geometry() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
-    feed(&r, &samples_frame(&id, 1, 0, 3), 1);
+    feed(&mut r, &begin(&id, 0), 0);
+    feed(&mut r, &samples_frame(&id, 1, 0, 3), 1);
     // Samples 3..5 lost.
-    let ev = feed(&r, &samples_frame(&id, 3, 5, 2), 2);
+    let ev = feed(&mut r, &samples_frame(&id, 3, 5, 2), 2);
     assert_eq!(ev, vec![dropped(&id, PreviewDropReason::Gap)]);
     assert!(
-        feed(&r, &samples_frame(&id, 4, 7, 1), 3).is_empty(),
+        feed(&mut r, &samples_frame(&id, 4, 7, 1), 3).is_empty(),
         "dropped once, then silent"
     );
     // End with a wrong total is a gap too.
     let b = stroke(2);
-    feed(&r, &begin(&b, 0), 4);
-    feed(&r, &samples_frame(&b, 1, 0, 3), 4);
+    feed(&mut r, &begin(&b, 0), 4);
+    feed(&mut r, &samples_frame(&b, 1, 0, 3), 4);
     assert_eq!(
-        feed(&r, &end(&b, 2, 9), 5),
+        feed(&mut r, &end(&b, 2, 9), 5),
         vec![dropped(&b, PreviewDropReason::Gap)]
     );
     // Missing Begin: one drop, later frames silent.
     let c = stroke(3);
     assert_eq!(
-        feed(&r, &samples_frame(&c, 1, 0, 2), 6),
+        feed(&mut r, &samples_frame(&c, 1, 0, 2), 6),
         vec![dropped(&c, PreviewDropReason::MissingBegin)]
     );
-    assert!(feed(&r, &samples_frame(&c, 2, 2, 2), 6).is_empty());
-    assert!(feed(&r, &end(&c, 3, 4), 6).is_empty());
+    assert!(feed(&mut r, &samples_frame(&c, 2, 2, 2), 6).is_empty());
+    assert!(feed(&mut r, &end(&c, 3, 4), 6).is_empty());
     assert_eq!(r.live_count(), 0);
 }
 
 #[test]
 fn inconsistent_frames_drop_the_preview() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     // Changed sheet.
     let a = S1.to_string();
-    feed(&r, &begin(&a, 0), 0);
+    feed(&mut r, &begin(&a, 0), 0);
     let mut f = samples_frame(&a, 1, 0, 1);
     f.sheet_id = NOTE.into();
     assert_eq!(
-        feed(&r, &f, 1),
+        feed(&mut r, &f, 1),
         vec![dropped(&a, PreviewDropReason::InvalidData)]
     );
     // Samples after End.
     let b = stroke(2);
-    feed(&r, &begin(&b, 0), 0);
-    feed(&r, &samples_frame(&b, 1, 0, 1), 0);
-    feed(&r, &end(&b, 2, 1), 0);
+    feed(&mut r, &begin(&b, 0), 0);
+    feed(&mut r, &samples_frame(&b, 1, 0, 1), 0);
+    feed(&mut r, &end(&b, 2, 1), 0);
     assert_eq!(
-        feed(&r, &samples_frame(&b, 3, 1, 1), 0),
+        feed(&mut r, &samples_frame(&b, 3, 1, 1), 0),
         vec![dropped(&b, PreviewDropReason::InvalidData)]
     );
     // Channel set changes mid stroke; time goes backwards between frames.
     let c = stroke(3);
-    feed(&r, &begin(&c, 0), 0);
-    feed(&r, &samples_frame(&c, 1, 0, 2), 0);
+    feed(&mut r, &begin(&c, 0), 0);
+    feed(&mut r, &samples_frame(&c, 1, 0, 2), 0);
     let with_tilt = frame(
         Some(c.clone()),
         2,
@@ -630,98 +637,99 @@ fn inconsistent_frames_drop_the_preview() {
         },
     );
     assert_eq!(
-        feed(&r, &with_tilt, 0),
+        feed(&mut r, &with_tilt, 0),
         vec![dropped(&c, PreviewDropReason::InvalidData)]
     );
     let d = stroke(4);
-    feed(&r, &begin(&d, 0), 0);
-    feed(&r, &samples_frame(&d, 1, 0, 2), 0);
+    feed(&mut r, &begin(&d, 0), 0);
+    feed(&mut r, &samples_frame(&d, 1, 0, 2), 0);
     let mut back = samples_frame(&d, 2, 2, 1);
     if let PreviewBody::Samples { channels, .. } = &mut back.body {
         channels.elapsed_ms = vec![0];
     }
     assert_eq!(
-        feed(&r, &back, 0),
+        feed(&mut r, &back, 0),
         vec![dropped(&d, PreviewDropReason::InvalidData)]
     );
 }
 
 #[test]
 fn duplicate_and_stale_frames_are_ignored() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
-    assert!(feed(&r, &begin(&id, 0), 0).is_empty());
-    assert_eq!(feed(&r, &samples_frame(&id, 1, 0, 2), 0).len(), 1);
-    assert!(feed(&r, &samples_frame(&id, 1, 0, 2), 0).is_empty());
+    feed(&mut r, &begin(&id, 0), 0);
+    assert!(feed(&mut r, &begin(&id, 0), 0).is_empty());
+    assert_eq!(feed(&mut r, &samples_frame(&id, 1, 0, 2), 0).len(), 1);
+    assert!(feed(&mut r, &samples_frame(&id, 1, 0, 2), 0).is_empty());
     assert_eq!(r.live_count(), 1);
 }
 
 #[test]
 fn commit_blocks_late_frames() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
-    feed(&r, &samples_frame(&id, 1, 0, 2), 0);
+    feed(&mut r, &begin(&id, 0), 0);
+    feed(&mut r, &samples_frame(&id, 1, 0, 2), 0);
     assert_eq!(
-        r.commit(id.clone()).unwrap(),
+        r.commit(&id),
         vec![dropped(&id, PreviewDropReason::Committed)]
     );
-    assert!(feed(&r, &samples_frame(&id, 2, 2, 2), 1).is_empty());
-    assert!(feed(&r, &end(&id, 3, 4), 1).is_empty());
-    assert!(feed(&r, &begin(&id, 4), 1).is_empty());
+    assert!(feed(&mut r, &samples_frame(&id, 2, 2, 2), 1).is_empty());
+    assert!(feed(&mut r, &end(&id, 3, 4), 1).is_empty());
+    assert!(feed(&mut r, &begin(&id, 4), 1).is_empty());
     // Commit before any preview arrives also blocks it.
     let early = stroke(5);
-    assert!(r.commit(early.clone()).unwrap().is_empty());
-    assert!(feed(&r, &begin(&early, 0), 2).is_empty());
-    assert!(is_invalid(&r.commit("nope".into()).unwrap_err()));
+    assert!(r.commit(&early).is_empty());
+    assert!(feed(&mut r, &begin(&early, 0), 2).is_empty());
+    // A bad ID is `InkIn`'s to refuse: nothing happens.
+    assert!(InkIn::new(7).commit("nope".into()).is_empty());
     assert_eq!(r.live_count(), 0);
 }
 
 #[test]
 fn live_previews_expire_after_5_s_idle_and_survive_a_still_pen() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let a = S1.to_string();
     let b = stroke(2);
-    feed(&r, &begin(&a, 0), 1000);
-    feed(&r, &samples_frame(&a, 1, 0, 1), 1000);
-    feed(&r, &begin(&b, 0), 1100);
+    feed(&mut r, &begin(&a, 0), 1000);
+    feed(&mut r, &samples_frame(&a, 1, 0, 1), 1000);
+    feed(&mut r, &begin(&b, 0), 1100);
     // Pen held still for 1 s (and far beyond the old 250 ms): nothing expires.
     assert!(r.tick(2000).is_empty());
     assert!(r.tick(5999).is_empty());
     assert_eq!(r.live_count(), 2);
     // Moving again continues the same stroke.
-    assert_eq!(feed(&r, &samples_frame(&a, 2, 1, 1), 2000).len(), 1);
+    assert_eq!(feed(&mut r, &samples_frame(&a, 2, 1, 1), 2000).len(), 1);
     assert!(r.tick(6099).is_empty());
     assert_eq!(r.tick(6100), vec![dropped(&b, PreviewDropReason::Expired)]);
     assert!(r.tick(6999).is_empty());
     assert_eq!(r.tick(7000), vec![dropped(&a, PreviewDropReason::Expired)]);
     assert!(r.tick(99_999).is_empty());
     // Expired strokes stay dead.
-    assert!(feed(&r, &samples_frame(&a, 3, 2, 1), 8000).is_empty());
+    assert!(feed(&mut r, &samples_frame(&a, 3, 2, 1), 8000).is_empty());
     // A clock that steps backwards does not expire anything.
     let c = stroke(3);
-    feed(&r, &begin(&c, 0), 50_000);
+    feed(&mut r, &begin(&c, 0), 50_000);
     assert!(r.tick(10).is_empty());
 }
 
 #[test]
 fn ended_previews_are_held_until_commit_reset_or_10_s() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let a = S1.to_string();
     let b = stroke(2);
     let c = stroke(3);
     for id in [&a, &b, &c] {
-        feed(&r, &begin(id, 0), 0);
-        feed(&r, &samples_frame(id, 1, 0, 2), 100);
-        feed(&r, &end(id, 2, 2), 1000);
+        feed(&mut r, &begin(id, 0), 0);
+        feed(&mut r, &samples_frame(id, 1, 0, 2), 100);
+        feed(&mut r, &end(id, 2, 2), 1000);
     }
     // Far past the live idle limit, still held: a slow commit must not flicker.
     assert!(r.tick(10_999).is_empty());
     assert_eq!(r.live_count(), 3);
     // Commit before the hold limit replaces it.
     assert_eq!(
-        r.commit(a.clone()).unwrap(),
+        r.commit(&a),
         vec![dropped(&a, PreviewDropReason::Committed)]
     );
     // Hold limit: 10 s after End.
@@ -732,24 +740,24 @@ fn ended_previews_are_held_until_commit_reset_or_10_s() {
             dropped(&c, PreviewDropReason::Expired)
         ]
     );
-    assert!(feed(&r, &samples_frame(&b, 3, 2, 1), 11_001).is_empty());
+    assert!(feed(&mut r, &samples_frame(&b, 3, 2, 1), 11_001).is_empty());
     // Reset clears an ended preview at once.
     let d = stroke(4);
-    feed(&r, &begin(&d, 0), 20_000);
-    feed(&r, &end(&d, 1, 0), 20_001);
-    assert_eq!(r.reset(8), vec![dropped(&d, PreviewDropReason::Reset)]);
+    feed(&mut r, &begin(&d, 0), 20_000);
+    feed(&mut r, &end(&d, 1, 0), 20_001);
+    assert_eq!(r.clear(8), vec![dropped(&d, PreviewDropReason::Reset)]);
 }
 
 #[test]
 fn reset_clears_everything() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let a = S1.to_string();
     let b = stroke(2);
-    feed(&r, &begin(&a, 0), 0);
-    feed(&r, &begin(&b, 0), 0);
-    feed(&r, &hover(3, 1.0), 0);
-    r.commit(stroke(8)).unwrap();
-    let ev = r.reset(9);
+    feed(&mut r, &begin(&a, 0), 0);
+    feed(&mut r, &begin(&b, 0), 0);
+    feed(&mut r, &hover(3, 1.0), 0);
+    r.commit(&stroke(8));
+    let ev = r.clear(9);
     assert_eq!(
         ev,
         vec![
@@ -759,70 +767,70 @@ fn reset_clears_everything() {
     );
     assert_eq!(r.live_count(), 0);
     assert_eq!(r.epoch(), 9);
-    assert!(r.reset(9).is_empty());
+    assert!(r.clear(9).is_empty());
     // Old epoch frames are ignored; the new epoch starts with fresh hover and stroke memory.
-    assert!(feed(&r, &begin(&a, 0), 1).is_empty());
+    assert!(feed(&mut r, &begin(&a, 0), 1).is_empty());
     let mut f = hover(1, 1.0);
     f.epoch = 9;
-    assert_eq!(feed(&r, &f, 1).len(), 1);
+    assert_eq!(feed(&mut r, &f, 1).len(), 1);
     let mut f = begin(&stroke(8), 0);
     f.epoch = 9;
-    assert_eq!(feed(&r, &f, 1).len(), 1);
+    assert_eq!(feed(&mut r, &f, 1).len(), 1);
 }
 
 #[test]
 fn receiver_memory_is_bounded() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     // Live previews: the least recently active one is evicted.
     for i in 0..MAX_LIVE_PREVIEWS as u32 {
-        feed(&r, &begin(&stroke(i), 0), u64::from(i));
+        feed(&mut r, &begin(&stroke(i), 0), u64::from(i));
     }
-    assert_eq!(r.live_count(), MAX_LIVE_PREVIEWS as u32);
-    feed(&r, &samples_frame(&stroke(0), 1, 0, 1), 100); // stroke 0 is now fresh
-    let ev = feed(&r, &begin(&stroke(100), 0), 101);
+    assert_eq!(r.live_count(), MAX_LIVE_PREVIEWS);
+    feed(&mut r, &samples_frame(&stroke(0), 1, 0, 1), 100); // stroke 0 is now fresh
+    let ev = feed(&mut r, &begin(&stroke(100), 0), 101);
     assert_eq!(ev[0], dropped(&stroke(1), PreviewDropReason::LimitExceeded));
     assert!(matches!(ev[1], PreviewEvent::StrokeStarted { .. }));
-    assert_eq!(r.live_count(), MAX_LIVE_PREVIEWS as u32);
+    assert_eq!(r.live_count(), MAX_LIVE_PREVIEWS);
     // Terminal IDs: remembered up to the cap, oldest forgotten first.
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     for i in 0..(MAX_TERMINAL_IDS as u32 + 10) {
-        r.commit(stroke(i)).unwrap();
+        r.commit(&stroke(i));
     }
     assert!(
-        !feed(&r, &begin(&stroke(0), 0), 0).is_empty(),
+        !feed(&mut r, &begin(&stroke(0), 0), 0).is_empty(),
         "oldest was forgotten"
     );
-    assert!(feed(&r, &begin(&stroke(MAX_TERMINAL_IDS as u32 + 9), 0), 0).is_empty());
+    assert!(feed(&mut r, &begin(&stroke(MAX_TERMINAL_IDS as u32 + 9), 0), 0).is_empty());
     // Samples per preview.
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
+    feed(&mut r, &begin(&id, 0), 0);
     let mut seq = 1;
     let mut first = 0u32;
     let mut last = vec![];
     while first < 1_000_000 {
         let n = 4000.min(1_000_000 - first);
-        last = feed(&r, &samples_frame(&id, seq, first, n), 0);
+        last = feed(&mut r, &samples_frame(&id, seq, first, n), 0);
         assert!(matches!(&last[..], [PreviewEvent::SamplesAppended { .. }]));
         first += n;
         seq += 1;
     }
     assert_eq!(last.len(), 1);
     assert_eq!(
-        feed(&r, &samples_frame(&id, seq, first, 1), 0),
+        feed(&mut r, &samples_frame(&id, seq, first, 1), 0),
         vec![dropped(&id, PreviewDropReason::LimitExceeded)]
     );
 }
 
 #[test]
 fn receiver_rejects_bad_bytes_without_changing_state() {
-    let r = PreviewReceiver::new(7);
+    let mut r = RecvState::new(7);
     let id = S1.to_string();
-    feed(&r, &begin(&id, 0), 0);
-    assert!(r.accept(vec![1, 2, 3], 1).is_err());
-    assert!(r.accept(vec![0; MAX_FRAME_BYTES + 1], 1).is_err());
+    feed(&mut r, &begin(&id, 0), 0);
+    assert!(accept(&mut r, vec![1, 2, 3], 1).is_err());
+    assert!(accept(&mut r, vec![0; MAX_FRAME_BYTES + 1], 1).is_err());
     assert_eq!(r.live_count(), 1);
-    assert_eq!(feed(&r, &samples_frame(&id, 1, 0, 1), 2).len(), 1);
+    assert_eq!(feed(&mut r, &samples_frame(&id, 1, 0, 1), 2).len(), 1);
 }
 
 // The sender queue's tests moved to `ink_tests.rs` with the queue (`InkOut`).
@@ -867,10 +875,10 @@ fn sixteen_mib_stroke_round_trips() {
     let frames = encode_stroke_commit(big.clone()).unwrap();
     assert!(frames.len() > 250);
     assert!(frames.iter().all(|f| f.len() <= MAX_FRAME_BYTES));
-    let r = StrokeReassembler::new();
+    let mut r = Reassembly::default();
     let mut result = None;
     for (i, f) in frames.iter().enumerate() {
-        let got = r.accept(f.clone(), i as u64).unwrap();
+        let got = r.accept(&f, i as u64).unwrap();
         if i + 1 < frames.len() {
             assert!(got.is_none(), "no partial stroke");
             assert!(r.in_progress());
@@ -899,9 +907,9 @@ fn strokes_above_16_mib_are_refused() {
     let good = encode_stroke_commit(commit_of(&id, 3)).unwrap().remove(0);
     let mut v = good.clone();
     v[20..24].copy_from_slice(&(20u32 * 1024 * 1024).to_le_bytes());
-    let r = StrokeReassembler::new();
+    let mut r = Reassembly::default();
     assert!(matches!(
-        r.accept(v, 0).unwrap_err(),
+        r.accept(&v, 0).unwrap_err(),
         CoreError::ResourceLimit {
             retryable: false,
             ..
@@ -919,7 +927,7 @@ fn multi_chunk() -> (StrokeCommit, Vec<Vec<u8>>) {
 #[test]
 fn chunks_may_arrive_out_of_order_and_duplicated() {
     let (c, frames) = multi_chunk();
-    let r = StrokeReassembler::new();
+    let mut r = Reassembly::default();
     let order: Vec<usize> = {
         let mut o: Vec<usize> = (0..frames.len()).rev().collect();
         o.insert(1, o[0]); // duplicate of the first delivered chunk
@@ -927,7 +935,7 @@ fn chunks_may_arrive_out_of_order_and_duplicated() {
     };
     let mut result = None;
     for (t, i) in order.iter().enumerate() {
-        let got = r.accept(frames[*i].clone(), t as u64).unwrap();
+        let got = r.accept(&frames[*i], t as u64).unwrap();
         if got.is_some() {
             assert_eq!(t, order.len() - 1);
             result = got;
@@ -939,12 +947,12 @@ fn chunks_may_arrive_out_of_order_and_duplicated() {
 #[test]
 fn missing_chunk_never_yields_and_the_transfer_can_be_abandoned() {
     let (_, frames) = multi_chunk();
-    let r = StrokeReassembler::new();
+    let mut r = Reassembly::default();
     for (i, f) in frames.iter().enumerate() {
         if i == 1 {
             continue;
         }
-        assert!(r.accept(f.clone(), 0).unwrap().is_none());
+        assert!(r.accept(&f, 0).unwrap().is_none());
     }
     assert!(r.in_progress());
     // Another stroke is refused, retryably, while this one holds the slot.
@@ -952,36 +960,36 @@ fn missing_chunk_never_yields_and_the_transfer_can_be_abandoned() {
         .unwrap()
         .remove(0);
     assert!(matches!(
-        r.accept(other.clone(), 100).unwrap_err(),
+        r.accept(&other, 100).unwrap_err(),
         CoreError::ResourceLimit {
             retryable: true,
             ..
         }
     ));
     // The late chunk completes it.
-    assert!(r.accept(frames[1].clone(), 200).unwrap().is_some());
+    assert!(r.accept(&frames[1], 200).unwrap().is_some());
     // A stalled transfer is abandoned after 30 s of silence...
-    let r = StrokeReassembler::new();
-    r.accept(frames[0].clone(), 0).unwrap();
-    assert!(r.accept(other.clone(), 29_999).is_err());
-    assert!(r.accept(other.clone(), 59_999).unwrap().is_some());
+    let mut r = Reassembly::default();
+    r.accept(&frames[0], 0).unwrap();
+    assert!(r.accept(&other, 29_999).is_err());
+    assert!(r.accept(&other, 59_999).unwrap().is_some());
     // ...or at once by reset.
-    let r = StrokeReassembler::new();
-    r.accept(frames[0].clone(), 0).unwrap();
+    let mut r = Reassembly::default();
+    r.accept(&frames[0], 0).unwrap();
     r.reset();
     assert!(!r.in_progress());
-    assert!(r.accept(other, 1).unwrap().is_some());
+    assert!(r.accept(&other, 1).unwrap().is_some());
 }
 
 #[test]
 fn corrupted_payload_is_rejected_and_frees_the_slot() {
     let (c, frames) = multi_chunk();
-    let r = StrokeReassembler::new();
+    let mut r = Reassembly::default();
     let mut bad = frames.clone();
     bad[2][100] ^= 0x01;
     let mut err = None;
     for f in &bad {
-        match r.accept(f.clone(), 0) {
+        match r.accept(&f, 0) {
             Ok(None) => {}
             Ok(Some(_)) => panic!("corrupt stroke accepted"),
             Err(e) => err = Some(e),
@@ -992,7 +1000,7 @@ fn corrupted_payload_is_rejected_and_frees_the_slot() {
     // The same stroke, retransmitted clean, now succeeds.
     let mut got = None;
     for f in &frames {
-        got = r.accept(f.clone(), 1).unwrap();
+        got = r.accept(&f, 1).unwrap();
     }
     assert_eq!(got.unwrap(), c);
 }
@@ -1001,34 +1009,34 @@ fn corrupted_payload_is_rejected_and_frees_the_slot() {
 fn malformed_chunks_are_typed_errors() {
     let (_, frames) = multi_chunk();
     let f = frames[0].clone();
-    let r = StrokeReassembler::new();
+    let mut r = Reassembly::default();
     for cut in 0..40 {
-        assert!(is_invalid(&r.accept(f[..cut].to_vec(), 0).unwrap_err()));
+        assert!(is_invalid(&r.accept(&f[..cut], 0).unwrap_err()));
     }
     assert!(is_invalid(
-        &r.accept(f[..f.len() - 1].to_vec(), 0).unwrap_err()
+        &r.accept(&f[..f.len() - 1], 0).unwrap_err()
     ));
     let mut v = f.clone();
     v[1] = 9;
     assert!(matches!(
-        r.accept(v, 0).unwrap_err(),
+        r.accept(&v, 0).unwrap_err(),
         CoreError::UnsupportedVersion { .. }
     ));
     let mut v = f.clone();
     v[0] = 0x50;
-    assert!(is_invalid(&r.accept(v, 0).unwrap_err()));
+    assert!(is_invalid(&r.accept(&v, 0).unwrap_err()));
     let mut v = f.clone();
     v[32..36].copy_from_slice(&99u32.to_le_bytes()); // index out of range
-    assert!(is_invalid(&r.accept(v, 0).unwrap_err()));
+    assert!(is_invalid(&r.accept(&v, 0).unwrap_err()));
     let mut v = f.clone();
     v[28..32].copy_from_slice(&1u32.to_le_bytes()); // count inconsistent with length
-    assert!(is_invalid(&r.accept(v, 0).unwrap_err()));
+    assert!(is_invalid(&r.accept(&v, 0).unwrap_err()));
     assert!(!r.in_progress(), "malformed chunks never start a transfer");
     // A header that disagrees with the transfer in progress.
-    r.accept(f.clone(), 0).unwrap();
+    r.accept(&f, 0).unwrap();
     let mut v = frames[1].clone();
     v[24] ^= 1; // different CRC
-    assert!(is_invalid(&r.accept(v, 0).unwrap_err()));
+    assert!(is_invalid(&r.accept(&v, 0).unwrap_err()));
     assert!(r.in_progress());
 }
 
@@ -1053,7 +1061,7 @@ fn commit_payload_is_validated() {
     f.extend_from_slice(&0u32.to_le_bytes());
     f.extend_from_slice(&payload);
     assert!(is_invalid(
-        &StrokeReassembler::new().accept(f, 0).unwrap_err()
+        &Reassembly::default().accept(&f, 0).unwrap_err()
     ));
     assert_eq!(CHUNK_DATA, 65_500);
 }
