@@ -241,7 +241,7 @@ class LinkStableTest {
         mac.drop()
         assertTrue(mac.await(3_000) { mac.connections.get() > n })
         val line = logs.first { it.startsWith("disconnect cause=") }
-        assertTrue(line, Regex("""disconnect cause=\S+( \S+)* since-inbound=\d+ms up=\d+ms queued=control/\d+ preview/\d+B file/\d+chunks kept-strokes=\d+""").containsMatchIn(line))
+        assertTrue(line, Regex("""disconnect cause=\S+( \S+)* since-inbound=\d+ms up=\d+ms queued=control/\d+ preview/\d+B file/\d+chunks stream/\d+msgs deepest/\d+ kept-strokes=\d+""").containsMatchIn(line))
         assertEquals(1, logs.count { it.startsWith("disconnect cause=") })
         assertFalse(line.contains(store.current!!.token))
     }
