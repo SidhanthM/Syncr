@@ -49,7 +49,7 @@ class TabletSettings(context: Context) {
         get() = prefs.getFloat(KEY_FRAME_W, 0f)
         set(value) = prefs.edit { putFloat(KEY_FRAME_W, value) }
 
-    /** How long the pen's fading trail lasts on the pad. */
+    /** How long the Trackpad's fading finger trails last. */
     var trailMs: Long
         get() = prefs.getLong(KEY_TRAIL, TRAIL_DEFAULT_MS).coerceIn(TRAIL_MIN_MS.toLong(), TRAIL_MAX_MS.toLong())
         set(value) = prefs.edit { putLong(KEY_TRAIL, value.coerceIn(TRAIL_MIN_MS.toLong(), TRAIL_MAX_MS.toLong())) }

@@ -12,7 +12,12 @@ private const val USAGE = """usage: linkProbe HOST:PORT [--code 1234] [--library
 
 usage: linkProbe HOST:PORT --join --mac-log FILE --mac-control FILE --mac-library DIR [--library DIR]
   The joined test (code/shared/link-v0/join-test.sh runs it): scripted phone scenarios against the real Mac app, which was
-  started with SYNCR_MAC_DEBUG_REPLAY=1 and SYNCR_MAC_DEBUG_CONTROL=FILE and logs to --mac-log. Prints JOIN PASS/FAIL lines."""
+  started with SYNCR_MAC_DEBUG_REPLAY=1 and SYNCR_MAC_DEBUG_CONTROL=FILE and logs to --mac-log. Prints JOIN PASS/FAIL lines.
+
+usage: linkProbe HOST:PORT --faults --mac-bin FILE --mac-library DIR --work DIR [--library DIR] [--only NAMES] [--soak SECONDS]
+                           [--cuts N] [--no-check]
+  The link fault table (code/shared/link-v0/fault-table.sh runs it): it starts and stops the Mac app at --mac-bin itself,
+  listening on PORT. Prints FAULT lines."""
 
 /** `./gradlew -q --console=plain :app:linkProbe --args="127.0.0.1:5050 --code 1234"`; prints `PROBE ...` lines, exit code 0 on success. */
 fun main(args: Array<String>) {

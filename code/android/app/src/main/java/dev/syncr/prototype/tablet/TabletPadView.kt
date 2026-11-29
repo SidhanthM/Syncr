@@ -36,8 +36,8 @@ import dev.syncr.prototype.notes.CanvasRect as SheetRect
  * The Tablet mode pad (design §8.7, the `tablet-screen` mock): pure black, one thin solid outline round the
  * active area, the note drawn from the phone's copy, and a one-line caption in the area's bottom-right
  * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn; settings live in the tool bubble, which sits in the right margin.
- * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. The only finger input on the pad
- * is a two-finger drag (Local mode: moves and, pinched, resizes the pen frame).
+ * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. Fingers never write: in Local mode a two-finger
+ * drag moves and, pinched, resizes the pen frame; in Read ([setRead]) fingers or the pen scroll and zoom the Mac's view.
  *
  * Stream in Local mode (rework-v1 §V): the active area is the pen frame, a rectangle of the Mac's page with the pad's
  * shape. The Mac owns it; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
@@ -549,8 +549,8 @@ class TabletPadView(
 
     /**
      * Starts the wet stroke under the pen with the brush it is sent with, mapped through the stroke's pen frame [f] into its sheet's
-     * own units (the copy's units), so the kept stroke and the copy's stroke lie exactly where the wet one was drawn. Local mode only,
-     * as the plain line was: in whole view the pad's samples are the Mac's view units, not the note's.
+     * own units (the copy's units), so the kept stroke and the copy's stroke lie exactly where the wet one was drawn. Local mode only:
+     * in whole view the pad's samples are the Mac's view units, not the note's.
      */
     private fun wetDown(pen: StreamPen, e: MotionEvent, i: Int, m: TabletMapper, f: CanvasRect) {
         val id = pen.lastStrokeId ?: return

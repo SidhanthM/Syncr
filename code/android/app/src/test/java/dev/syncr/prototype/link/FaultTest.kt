@@ -616,13 +616,13 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     // ------------------------------------------------------------------ K.4: a stroke survives a drop, once
 
-    /** One stroke of [samples] samples at row [y]; [cutAfterMs] after pen-down [cut] runs. Returns how many strokes the Mac holds at that row afterwards. */
-    private fun strokeThroughCut(y: Float, samples: Int, cutAfterMs: Long, cut: () -> Unit): Pair<Stroke, Int> {
+    /** One stroke of [samples] samples at row [y]; [cutAfterMs] after pen-down [cut] runs. */
+    private fun strokeThroughCut(y: Float, samples: Int, cutAfterMs: Long, cut: () -> Unit): Stroke {
         check(settle()) { "not settled" }
         val stroke = Stroke(phone, samples, y)
         val pen = stroke.async { Thread({ if (cutAfterMs >= 0) { Thread.sleep(cutAfterMs); cut() } }, "fault-cut").apply { isDaemon = true; start() } }
         pen.join(20_000)
-        return stroke to 0
+        return stroke
     }
 
     private var yOffset: Int? = null
@@ -646,11 +646,11 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
                 for (rst in listOf(false, true)) {
                     row += 90
                     val base = macStrokes(note1).size
-                    val (stroke, _) = if (stage == "before the first frame") {
+                    val stroke = if (stage == "before the first frame") {
                         // The link is cut, and the pen comes down a moment later, while the phone does not know yet.
                         check(settle()) { "not settled" }
                         proxy.cut(rst)
-                        val s = Stroke(phone, 200, row.toFloat()); s.play(); s to 0
+                        Stroke(phone, 200, row.toFloat()).also { it.play() }
                     } else strokeThroughCut(row.toFloat(), 200, delay()) { proxy.cut(rst) }
                     check(stroke.started) { "$stage: the pad refused the stroke (${stroke.skipReasons})" }
                     check(poll(30_000, 50) { macStrokes(note1).size > base && (keptStrokes(phone) <= 0) }) { "$stage${if (rst) " (RST)" else ""}: the stroke never arrived or stayed unconfirmed (Mac ${macStrokes(note1).size - base} new, kept ${keptStrokes(phone)})" }

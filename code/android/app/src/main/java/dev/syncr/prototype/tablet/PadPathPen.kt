@@ -108,7 +108,7 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     private fun scheduleFlush() { view.removeCallbacks(flush); view.postDelayed(flush, PadPaths.BATCH_MS) }
 
     companion object {
-        /** The lasso's dashed trail stays this long after the pen lifts when no picture of the Mac's comes sooner. */
+        /** The lasso's dashed trail stays this long after the pen lifts, for the Mac's selection to show. */
         const val LASSO_HOLD_MS = 2_000L
     }
 }

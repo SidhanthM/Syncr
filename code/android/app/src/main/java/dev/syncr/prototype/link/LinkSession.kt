@@ -304,7 +304,7 @@ class LinkSession(
         if (phase == Phase.CONNECTED && toolsOn && padOn) scheduler.sendControl(LinkMessage.History(redo))
     }
 
-    /** How the pad maps and whether it wants pictures; sent while the pad is open, and again after a reconnect. */
+    /** How the pad maps; sent while the pad is open, and again after a reconnect. */
     fun setPadWish(wish: PadWish?) {
         if (padWish == wish) return
         padWish = wish
