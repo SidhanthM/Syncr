@@ -15,8 +15,8 @@ import java.io.File
  *   on `files` (remaining-v1 L.5): the link thread only checks their order and size, so a slow disk never holds up a pen
  *   frame; [backlog] counts the bytes still to write, and the reader stops reading while it is over [MAX_BACKLOG].
  * - `have` from the Mac: if its digest differs from the phone's, ask for the note (see [SyncSender.onHave]).
- * - The same note and operation set is not fetched more than [LIMIT] times a minute; a held-back request is retried when
- *   a slot frees.
+ * - The same note and operation set is fetched only so many times a minute (the core's `bounceLimit`); a held-back request
+ *   is retried when a slot frees.
  */
 class SyncReceiver internal constructor(private val engine: SyncEngine) {
     constructor(
@@ -26,21 +26,16 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
         clock: Clock,
         tempDir: File,
         log: (String) -> Unit = {},
-        /** Told when a Mac copy was put into the library, with what happened. */
-        onApplied: (id: String, outcome: CopyOutcome) -> Unit = { _, _ -> },
         disk: BulkDisk = BulkDisk.REAL,
         /** Where chunks are written and hashed; null writes them on the link thread (tests). */
         files: java.util.concurrent.Executor? = null,
         /** Where Mac files are merged; null uses [LinkLoop.background]. Its own thread, so a merge waiting for the editor never holds up the phone's pushes. */
         applier: java.util.concurrent.Executor? = null,
         memory: SyncMemory = SyncMemory(),
-    ) : this(SyncEngine(source, scheduler, loop, clock, tempDir, log, onApplied, { _, _ -> }, {}, { _, _, _ -> }, disk, files, applier, memory))
+    ) : this(SyncEngine(source, scheduler, loop, clock, tempDir, log, { _, _ -> }, {}, disk, files, applier, memory))
 
     /** Bytes of chunks handed to the files thread and not yet written. */
     val backlog get() = engine.backlog
-
-    /** Mac files put into the library, with what happened, for tests and the probe. */
-    val applied get() = engine.applied
 
     /** A Mac file is arriving, being checked or being merged. */
     val busy get() = engine.receiving
@@ -51,8 +46,6 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
     /** Standing alone (tests): a connection at link v1 or v0, with what the Mac understands. [SyncSender.onWelcome] does this for the pair. */
     fun onWelcome(v1: Boolean, delta: Boolean = false, push: Boolean = false) = engine.connect(v1, delta, push)
 
-    fun onClosed() = engine.close()
-
     /** `notes` from the Mac. */
     fun onNotes(notes: List<NoteMeta>) = engine.onNotes(notes)
 
@@ -62,16 +55,11 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
 
     fun onFileEnd(xfer: Long) = engine.onFileEnd(xfer)
 
-    /** The plan's clock: held-back requests are tried again once a slot frees. */
-    fun tick() = engine.tick()
-
     companion object {
-        val LIMIT = LINK_TIMINGS.bounceLimit.toInt()
         /** How long a Mac file waits for the editor to store what it has staged, and how often it tries again if refused. */
         const val EDIT_WAIT_MS = 3_000L
         const val EDIT_RETRIES = 5
         /** Chunks the disk may be behind before the reader stops reading (and TCP tells the Mac to slow down). */
         val MAX_BACKLOG = LINK_TIMINGS.receiveBacklogBytes.toLong()
-        val WINDOW_MS = LINK_TIMINGS.bounceWindowMs.toLong()
     }
 }

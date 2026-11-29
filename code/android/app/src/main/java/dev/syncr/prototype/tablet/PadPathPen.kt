@@ -105,8 +105,6 @@ internal class PadPathPen(private val view: View, private val density: Float) {
         if (down && tool == TabletPadView.PenTool.SELECT) view.postInvalidateOnAnimation()
     }
 
-    fun release() { view.removeCallbacks(flush) }
-
     private fun scheduleFlush() { view.removeCallbacks(flush); view.postDelayed(flush, PadPaths.BATCH_MS) }
 
     companion object {

@@ -192,13 +192,9 @@ class LinkClient(
     /** The current session's epoch, and how many preview frames the link thread has queued, for the probe. */
     val epoch: Long get() = pump.epoch
     val framesQueued: Int get() = pump.framesQueued
-    val feed: PenFeed get() = cfg.feed
 
     /** Pad strokes sent and not yet confirmed by the Mac, for the probe. */
     val keptStrokes: Int get() = cfg.delivery.waiting
-
-    /** The Mac confirms strokes, so a drop does not lose the pad's ink and the app may keep its pad target through one. */
-    val resumable: Boolean get() = cfg.delivery.peerKeeps
 
     fun start() {
         if (running) return
@@ -537,7 +533,6 @@ class LinkClient(
         scheduler.wake = wake
         scheduler.log = cfg.log
         pump.reset()
-        pump.control = scheduler::sendControl
         val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
         val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())

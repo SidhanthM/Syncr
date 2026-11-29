@@ -26,8 +26,6 @@ class SyncSender internal constructor(private val engine: SyncEngine) {
         onDelivered: (id: String, seq: Long) -> Unit = { _, _ -> },
         /** Told when the Mac asks for notes. */
         onWanted: (List<String>) -> Unit = {},
-        /** Told when a transfer starts: the note, the bytes of its file and whether it is a delta. */
-        onSent: (id: String, bytes: Long, delta: Boolean) -> Unit = { _, _, _ -> },
         disk: BulkDisk = BulkDisk.REAL,
         /** Where transfer files are read and written, off the link thread; null does it on the caller's thread (tests). */
         files: java.util.concurrent.Executor? = null,
@@ -35,8 +33,7 @@ class SyncSender internal constructor(private val engine: SyncEngine) {
         applier: java.util.concurrent.Executor? = null,
         /** What outlives a connection: the operation sets whose copy gained nothing. Shared by the clients of one app run. */
         memory: SyncMemory = SyncMemory(),
-        onApplied: (id: String, outcome: CopyOutcome) -> Unit = { _, _ -> },
-    ) : this(SyncEngine(source, scheduler, loop, clock, tempDir, log, onApplied, onDelivered, onWanted, onSent, disk, files, applier, memory))
+    ) : this(SyncEngine(source, scheduler, loop, clock, tempDir, log, onDelivered, onWanted, disk, files, applier, memory))
 
     /** Mac to phone sync; the session routes the Mac's `notes`, `file`, chunks and `file_end` to it. */
     val receiver = SyncReceiver(engine)
@@ -74,7 +71,5 @@ class SyncSender internal constructor(private val engine: SyncEngine) {
     companion object {
         /** `file_error` reason: a delta fell short; the sender is released and the whole note is asked for separately. */
         const val DELTA_SHORT = "delta short"
-        /** No answer after the last chunk: the core's one number for both sides. */
-        val ACK_TIMEOUT_MS = LINK_TIMINGS.answerTimeoutMs.toLong()
     }
 }

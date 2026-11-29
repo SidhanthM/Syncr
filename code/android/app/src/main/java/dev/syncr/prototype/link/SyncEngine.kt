@@ -30,10 +30,8 @@ internal class SyncEngine(
     private val clock: Clock,
     private val tempDir: File,
     private val log: (String) -> Unit,
-    private val onApplied: (id: String, outcome: CopyOutcome) -> Unit,
     private val onDelivered: (id: String, seq: Long) -> Unit,
     private val onWanted: (List<String>) -> Unit,
-    private val onSent: (id: String, bytes: Long, delta: Boolean) -> Unit,
     private val disk: BulkDisk,
     private val files: java.util.concurrent.Executor?,
     private val applier: java.util.concurrent.Executor?,
@@ -58,9 +56,8 @@ internal class SyncEngine(
     /** Bytes of chunks handed to [files] and not yet written. */
     val backlog = java.util.concurrent.atomic.AtomicLong()
 
-    /** Transfers the Mac confirmed with `have`, and Mac files put into the library, for tests and the probe. */
+    /** Transfers the Mac confirmed with `have`, for tests and the probe. */
     val delivered = ArrayList<Pair<String, Long>>()
-    val applied = ArrayList<Pair<String, CopyOutcome>>()
 
     private var generation = 0
     private var deltaOk = false
@@ -293,7 +290,6 @@ internal class SyncEngine(
         scheduler.sendControl(LinkMessage.File(offer))
         scheduler.file = stream
         out = Out(offer.xfer, offer.id, file, stream)
-        onSent(offer.id, offer.size, offer.delta)
     }
 
     private fun endTransfer(xfer: Long) {
@@ -344,8 +340,6 @@ internal class SyncEngine(
             val outcome = result
             loop.post {
                 if (mine != generation) return@post
-                applied += id to outcome
-                onApplied(id, outcome)
                 run(plan.applied(a.ticket, resultOf(t.offer, outcome), now()))
             }
         }

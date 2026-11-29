@@ -33,7 +33,7 @@ class FeedPump(
     /** The session's epoch (from `welcome`); goes in every frame. */
     var epoch = 0L
 
-    /** Where control messages for the current connection go (the scheduler's); set by the client for each connection. */
+    /** Where control messages for the current connection go (the scheduler's); set by the session at each welcome. */
     var control: ((LinkMessage) -> Unit)? = null
     private var online = false
     private var conn = 0
