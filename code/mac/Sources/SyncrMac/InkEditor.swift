@@ -73,8 +73,6 @@ struct ThicknessPreview {
     var lassoBox: () -> Bool = { false }
     /// A pen tap with the Typing tool: the Mac puts its text caret there.
     var typeAt: (CGPoint) -> Void = { _ in }
-    /// The pad's Undo and Redo, as the window runs its own.
-    var runHistory: (Bool) -> Void = { _ in }
     /// Operations submitted together as one gesture (a paste of moved ink is two): the window's undo takes them back as one step.
     var groupHistory: ([String]) -> Void = { _ in }
 
@@ -150,8 +148,6 @@ struct ThicknessPreview {
     }
 
     func pad(_ path: PadPath) { pad(path, points: canvasPoints(path)) }
-
-    func padHistory(redo: Bool) { runHistory(redo) }
 
     // MARK: Erase (E.1)
 

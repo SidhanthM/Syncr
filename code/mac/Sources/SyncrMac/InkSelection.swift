@@ -192,12 +192,6 @@ enum InkGeometry {
         let projected = ((handleNow.x - anchor.x) * dx + (handleNow.y - anchor.y) * dy) / length
         return min(maxScale, max(minScale, projected))
     }
-
-    /// Index of the corner handle within `radius` of the point, or nil.
-    static func handleAt(_ bounds: InkBounds, _ x: Float, _ y: Float, radius: Float) -> Int? {
-        let near = bounds.corners.enumerated().filter { hypot($0.element.x - x, $0.element.y - y) <= radius }
-        return near.min { hypot($0.element.x - x, $0.element.y - y) < hypot($1.element.x - x, $1.element.y - y) }?.offset
-    }
 }
 
 // MARK: The box
@@ -338,7 +332,6 @@ enum StyleChange: Equatable {
     case ink(InkChoice)
     /// Scales every stroke's size by the factor (0.25 to 4, 1 unchanged), to the nearest of the three brush sizes.
     case scale(Float)
-    case thicker, thinner
     case pen(InkTool)
 }
 
@@ -350,8 +343,6 @@ enum StyleRules {
         case .ink(.named(let colour)): out.colour = colour; out.customInk = nil
         case .ink(.custom(let oklch)): out.colour = .ink; out.customInk = oklch
         case .scale(let factor): out.size = Thickness.sizeFor(b.size, factor)
-        case .thicker: out.size = step(b.size, +1)
-        case .thinner: out.size = step(b.size, -1)
         case .pen(let tool):
             if tool == .highlighter { out.family = .highlighter; out.look = nil }
             else { out.family = .pen; out.look = tool.look }
@@ -365,12 +356,6 @@ enum StyleRules {
         var out = s; out.colour = colour
         return out
     }
-
-    private static let sizes: [BrushSize] = [.small, .medium, .large]
-    private static func step(_ size: BrushSize, _ by: Int) -> BrushSize {
-        let at = sizes.firstIndex(of: size) ?? 1
-        return sizes[min(max(at + by, 0), sizes.count - 1)]
-    }
 }
 
 /// The Style panel's thickness slider: position 0...1 is a factor from 0.25 to 4 in even steps by ratio, 1 in the middle. A brush has
@@ -378,9 +363,6 @@ enum StyleRules {
 enum Thickness {
     static let lower: Float = 0.25, upper: Float = 4
     static func factor(_ t: Float) -> Float { lower * Float(pow(Double(upper / lower), Double(Swift.min(1, Swift.max(0, t))))) }
-    static func position(_ factor: Float) -> Float {
-        Float(log(Double(Swift.min(upper, Swift.max(lower, factor)) / lower)) / log(Double(upper / lower)))
-    }
     private static let widths: [Float] = [InkNumbersRead.numbers.widthSmall, InkNumbersRead.numbers.widthMedium, InkNumbersRead.numbers.widthLarge]
     private static let sizes: [BrushSize] = [.small, .medium, .large]
     static func sizeFor(_ size: BrushSize, _ factor: Float) -> BrushSize {

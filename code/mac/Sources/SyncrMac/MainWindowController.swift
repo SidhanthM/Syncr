@@ -131,7 +131,6 @@ import UniformTypeIdentifiers
             detail.onTextLayoutChanged = { [weak link] in link?.layoutChanged() }
             detail.inkEdit.tool = { [weak link] in link?.tools.state.tool.rawValue ?? "pen" }
             detail.inkEdit.lassoBox = { [weak link] in link?.tools.state.lassoBox ?? false }
-            detail.inkEdit.runHistory = { [weak self] in self?.padHistory(redo: $0) }
             link.onPairing = { [weak self] in self?.detail.showPairing($0); self?.pairWindow?.pairingChanged($0) }
             link.onPaired = { [weak self] in self?.pairWindow?.phonePaired($0) }
         }

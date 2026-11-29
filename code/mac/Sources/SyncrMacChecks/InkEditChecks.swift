@@ -6,7 +6,7 @@ import SyncrCore
 // Tablet tools v1, part E: the phone's selection tests (SelectionTest, SelectionBoxTest, ThicknessTest, SelectionClipTest,
 // SheetGeometryTest, CanvasSceneTest's eraser, CanvasSelectionTest, TapRouterTest) re-expressed with the same numbers, then the same
 // rules run through the Mac's engine on a real note in a temporary library: erase live and as one undo step, lasso, move, handles,
-// restyle, delete, copy, paste, duplicate, typing taps, history, read mode, and the renderer showing hidden and moving ink.
+// restyle, delete, copy, paste, duplicate, typing taps, read mode, and the renderer showing hidden and moving ink.
 
 private let id = InkAffine.identity
 private let square: [Pt] = [Pt(0, 0), Pt(100, 0), Pt(100, 100), Pt(0, 100)]
@@ -50,8 +50,6 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
     try ok(near(InkGeometry.handleScale(anchor: Pt(0, 0), handleStart: Pt(100, 100), handleNow: Pt(200, 100)), 1.5), "projected on the diagonal")
     try ok(near(InkGeometry.handleScale(anchor: Pt(0, 0), handleStart: Pt(100, 100), handleNow: Pt(-50, -50)), 0.1), "never collapses")
     try ok(InkGeometry.handleScale(anchor: Pt(0, 0), handleStart: Pt(0, 0), handleNow: Pt(10, 10)) == 1, "a degenerate handle scales nothing")
-    let b50 = InkBounds(left: 0, top: 0, right: 100, bottom: 50)
-    try ok(InkGeometry.handleAt(b50, 98, 52, radius: 10) == 2 && InkGeometry.handleAt(b50, 50, 25, radius: 10) == nil, "corner handle")
 
     // ---- SelectionBoxTest ----
     let rect = InkBounds(left: 100, top: 100, right: 300, bottom: 200)
@@ -100,7 +98,6 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
     // ---- ThicknessTest ----
     try ok(near(Thickness.factor(0), 0.25, 1e-5) && near(Thickness.factor(0.5), 1, 1e-5) && near(Thickness.factor(1), 4, 1e-5)
            && near(Thickness.factor(0.25), 0.5, 1e-5) && near(Thickness.factor(0.75), 2, 1e-5) && near(Thickness.factor(-3), 0.25, 1e-5) && near(Thickness.factor(9), 4, 1e-5), "the slider runs a quarter to four by ratio")
-    for t: Float in [0, 0.1, 0.5, 0.9, 1] { try ok(near(Thickness.position(Thickness.factor(t)), t, 1e-4), "position inverts factor") }
     try ok(Thickness.sizeFor(.medium, 1) == .medium && Thickness.sizeFor(.medium, 2) == .large && Thickness.sizeFor(.medium, 4) == .large
            && Thickness.sizeFor(.medium, 0.5) == .small && Thickness.sizeFor(.medium, 0.25) == .small && Thickness.sizeFor(.large, 0.25) == .small
            && Thickness.sizeFor(.small, 2) == .medium && Thickness.sizeFor(.small, 4) == .large && Thickness.sizeFor(.small, 1.2) == .small, "nearest brush size by ratio")
@@ -116,10 +113,7 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
     let custom = StyleRules.brush(ballpoint, .ink(.custom(teal)))
     try ok(custom.customInk == teal && custom.size == .large && custom.look == .ballpoint, "a custom ink keeps size and look")
     try ok(StyleRules.brush(custom, .ink(.named(.green))).colour == .green && StyleRules.brush(custom, .ink(.named(.green))).customInk == nil, "a named ink clears the custom one")
-    var small = pen; small.size = .small
     var largePen = pen; largePen.size = .large
-    try ok(StyleRules.brush(small, .thicker).size == .medium && StyleRules.brush(pen, .thicker).size == .large && StyleRules.brush(largePen, .thicker).size == .large
-           && StyleRules.brush(pen, .thinner).size == .small && StyleRules.brush(small, .thinner) == small, "thickness steps once each way within the limits")
     var blueLarge = largePen; blueLarge.colour = .blue
     let marker = StyleRules.brush(blueLarge, .pen(.highlighter))
     try ok(marker.family == .highlighter && marker.look == nil && marker.colour == .blue && marker.size == .large, "the pen change touches family and look")
@@ -128,7 +122,7 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
     try ok(StyleRules.brush(ballpen, .pen(.fountain)).look == nil, "fountain is the absence of a look")
     let words = TextStyle(size: .medium, colour: .ink)
     var redWords = words; redWords.colour = .red
-    try ok(StyleRules.text(words, .ink(.named(.red))) == redWords && StyleRules.text(words, .thicker) == words && StyleRules.text(words, .thinner) == words
+    try ok(StyleRules.text(words, .ink(.named(.red))) == redWords
            && StyleRules.text(words, .pen(.highlighter)) == words && StyleRules.text(words, .ink(.custom(teal))) == words, "text takes colour only")
     let converted = PadInkColour.oklch(from: NSColor(srgbRed: 0.2, green: 0.5, blue: 0.7, alpha: 1))!
     let back = oklchToSrgb(ink: converted)
@@ -178,7 +172,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     let model: LibraryModel
     let noteId: String
     let session: InkEditSession
-    var banners: [String] = [], typed: [CGPoint] = [], histories: [Bool] = [], errors: [String] = []
+    var banners: [String] = [], typed: [CGPoint] = [], errors: [String] = []
     var readOnly = false, tool = "pen", box = false
     var texts: [String: InkBounds] = [:]
     /// Labels the checks use for marks, and the ULIDs the core wants.
@@ -231,7 +225,6 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         session.tool = { [unowned self] in tool }
         session.lassoBox = { [unowned self] in box }
         session.typeAt = { [unowned self] in typed.append($0) }
-        session.runHistory = { [unowned self] in histories.append($0) }
         session.groupHistory = { [unowned self] in notebook.groupHistory($0) }
     }
     /// One for the rig's life, as the window has: it remembers which operations go back as one step.
@@ -657,13 +650,6 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         let ends = [InkAffine.apply(pasted.transform, ch.x.min()!, 0), InkAffine.apply(pasted.transform, ch.x.max()!, 0)]
         try ok(try r.snapshot().strokes.count == n + 1 && near((ends[0].x + ends[1].x) / 2, 300 + r.o.x - (r.model.drawing?.geometry.origin(ofSheet: pasted.sheetId).x.f ?? 0), 1), "the Paste pill places the content centred on the tap")
         InkClipboard.clip = nil
-    }
-
-    // E.4 history
-    do {
-        let r = try rig([a])
-        r.session.padHistory(redo: false); r.session.padHistory(redo: true)
-        try ok(r.histories == [false, true], "the pad's Undo and Redo run the window's own")
     }
 }
 
