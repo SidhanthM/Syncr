@@ -160,7 +160,7 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
 - **Tablet mode.** Pen writes live frames and durable stroke commits into the Mac's writable note. Local maps to a movable pen frame;
   Whole view is letterboxed 4800:3000. Trackpad instead sends relative cursor, click, drag and finger-scroll controls through an independently
   versioned pointer extension. It requires Mac approval and Accessibility permission, works without a note/S Pen, and never creates a note.
-  Both modes offer persisted Landscape / Portrait / Auto orientation and local fading trails. Trackpad has four themed sliders for pointer/scroll
+  Both modes offer persisted Landscape / Portrait / Auto orientation; Trackpad draws local fading finger trails. Trackpad has four themed sliders for pointer/scroll
   speed and acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. Older Macs without the extension
   retain pen/sync support and show an update message for Trackpad. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
 - **Where the pen touches the link** (and why it costs the local ink nothing). `NoteCanvasView` calls `InkMirror` (a `link.PenFeed` ring)

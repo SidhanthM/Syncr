@@ -202,14 +202,15 @@ These are individual runs on a shared, busy machine, not proof of no latency cos
 `Sources/SyncrMac/DocumentLayout.swift` exports main-actor, offscreen TextKit functions with no window or core handle requirement:
 
 ```swift
-DocumentLayout.lines(note: NoteSnapshot, width: CGFloat) -> [DocumentLayoutLine]
-DocumentLayout.image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage?
 DocumentLayout.page(note: NoteSnapshot, width: CGFloat) -> DocumentPage?
+DocumentLayout.image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage?
+DocumentLayout.lines(note: DocumentPage, width: CGFloat) -> [DocumentLayoutLine]
+DocumentLayout.image(note: DocumentPage, width: CGFloat, scale: CGFloat = 0.5, region: CGRect? = nil) -> NSImage
 ```
 
-Here `width` is the outer document-column width (normally the live Document block's `width`). Each line has a UTF-16 `range` into the original Markdown, its raw `text`, and a top-left **canvas-unit** `rect`, including sheet/block translation and the document's 100-unit side/260-unit top inset. An absent Document returns no lines/image. No anchor persistence or AI margin content is created here. The app only creates identity/translation text transforms; arbitrary affine rotation/shear is not qualified by these helpers.
+For the two `NoteSnapshot` forms, `width` is the outer document-column width (normally the live Document block's `width`), and an absent Document gives nil. `page(note:width:)` places the page with sheet/block translation and the document's 100-unit side/260-unit top inset. Each line from `lines` has a UTF-16 `range` into the original Markdown, its raw `text`, and a top-left **canvas-unit** `rect` offset by the page's `x` and `y`. No anchor persistence or AI margin content is created here. The app only creates identity/translation text transforms; arbitrary affine rotation/shear is not qualified by these helpers.
 
-Overloads taking `DocumentPage(title:text:x:y:width:)` accept text without a snapshot; for these, `width` is the **inner wrap width**, normally outer width minus 200. Fonts are 48-unit body, system headings/monospace. Screen and image use the same styling and rule/task/code-label decorations; offscreen preview hides all syntax (there is no caret). `image` includes the inline title and document, not ink/free blocks/margin, and follows the current AppKit appearance. Read/write PNG with `NSBitmapImageRep` after `tiffRepresentation`, or use debug `page-image` below. `TextDocument`/`MemoryTextDocument` are the editor seam; `TextSession` retains failed buffers; `NotebookController` is the asynchronous core adapter.
+The `DocumentPage` forms take a page from `page(note:width:)`, or `DocumentPage(title:text:x:y:width:)` for text without a snapshot; for these, `width` is the **inner wrap width**, normally outer width minus 200. Fonts are a 48-unit body (times the Text size setting), system headings/monospace. Screen and image use the same styling and rule/task/code-label decorations; offscreen preview hides all syntax (there is no caret). `image` includes the inline title and document, not ink/free blocks/margin, and follows the current AppKit appearance. Read/write PNG with `NSBitmapImageRep` after `tiffRepresentation`, or use debug `page-image` below. `TextDocument`/`MemoryTextDocument` are the editor seam; `TextSession` retains failed buffers; `NotebookController` is the asynchronous core adapter.
 
 ## Notebook debug hooks
 
