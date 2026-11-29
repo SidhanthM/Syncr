@@ -106,7 +106,8 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `notes/LibraryOperations.kt` | Library tasks on closed notes, 30-day purge, card thumbnails. |
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
-| `notes/NoteCanvasView.kt` | The canvas View: routes input and draws. Public API used by `ui/`. |
+| `notes/NoteCanvasView.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`. |
+| `notes/NoteRenderer.kt` | Draws a note's paper, pages, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
 | `notes/CanvasScene.kt` | What to draw: snapshot + staged edits + local handoffs; hit-testing. |
 | `notes/CanvasViewport.kt` | Viewport state, pan/zoom/fit/fling; `PanZoomTracker`. |
 | `notes/PenCapture.kt` | Pen gesture capture, tool choice, palm rule. |

@@ -16,9 +16,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.OverScroller
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.withClip
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.canvas.UnitRect
+import dev.syncr.core.Affine
 import dev.syncr.core.PageFlip
 import dev.syncr.core.PullAxis
 import dev.syncr.core.PullInput
@@ -105,20 +105,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The page after which a new one goes; the core sizes it like that page (A4 under the legacy column). */
     var onAddPage: (after: String?) -> Unit = { _ -> }
     private var goToSheet: String? = null
-    private val paper = PagePaper()
     private var inkSheet: String? = null
     private var inkShift: Placement = 0f to 0f
     private var padShift: Placement = 0f to 0f
-    private var inkGroupsFor: List<InkPreview>? = null
-    private var inkGroupsSpots: List<PageSpot>? = null
-    private var inkGroups = emptyMap<String, List<InkPreview>>()
     private var pullArmed = false
     /** The numbers a pull is judged by, taken from the core when the finger goes down and kept for the gesture. */
     private var pullNumbers: PullThresholds? = null
     private fun pullRules(): PullThresholds = pullNumbers ?: pullThresholds(width.toFloat(), Xn.zoomOf(viewport.mapping?.scale ?: 1f) * 100f, PullInput.TOUCH, density).also { pullNumbers = it }
     private var lastMoveTime = 0L
     private var pullAnimator: android.animation.ValueAnimator? = null
-    private val textView = CullRect()
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 14f * context.resources.displayMetrics.scaledDensity }
     private var titleDisplay: TitleDisplay? = null
 
@@ -364,11 +359,40 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         isHandedOff = scene::hasStrokeHandoff,
         invalidate = ::invalidate,
     )
+    private val frame = NoteFrame()
+    private val renderer = NoteRenderer(scene, text, dry, requestFrame = ::postInvalidateOnAnimation)
     private val wetBridge = WetInkBridge(context, onFinished = dry::adoptWetStroke, invalidate = ::invalidate)
     private val pad = FrontInkPad(context, onFinished = dry::adoptWetStroke, invalidate = ::invalidate)
 
     /** The layer drawing the stroke under the pen: chosen at each pen-down, the bridge until the first one. */
     private var wet: WetInk = wetBridge
+
+    /** What [renderer] asks of this view while it draws the note: the field's cut-out, the pen's and selection's changes to the ink, and the live stroke. */
+    private val overlay = object : NoteOverlay {
+        override val fieldBounds: RectF? get() = textInput.bounds
+        override val editingBlock: String? get() = this@NoteCanvasView.editingBlock
+        override val inkMoving: Boolean get() = selection.gesture != null
+        override fun restyled(drawn: InkPreview): InkPreview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[drawn.id] ?: drawn
+        override fun hidden(id: String): Boolean = id in pen.erased || wetBridge.isFinishing(id) || pad.isFinishing(id)
+        override fun placed(id: String, affine: Affine): Affine {
+            var placed = affine
+            selection.gesture?.let { gesture -> if (id in selection.ids) placed = compose(gesture, placed) }
+            return placed
+        }
+        override fun drawLive(canvas: Canvas, sheetId: String?, scale: Float) {
+            if (pen.mode == PenMode.INK && !wet.isDrawing && !wetBridge.isAttached) {
+                if (sheetId == null) pen.inkChannels()?.let { dry.drawLive(canvas, it, pen.brush, scale) }
+                else if (inkSheet == sheetId) {
+                    pen.inkChannels()?.let {
+                        canvas.save()
+                        canvas.translate(inkShift.first, inkShift.second)
+                        dry.drawLive(canvas, it, pen.brush, scale)
+                        canvas.restore()
+                    }
+                }
+            }
+        }
+    }
     private val hoverIcon = StylusHoverIcon(density)
 
     // Touch routing
@@ -395,11 +419,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val scroller = OverScroller(context)
     private val longPress = Runnable { onLongPress() }
 
-    // Drawing
-    private val pageRect = RectF()
-
-    /** The visible canvas in canvas units, refreshed each draw (reused, no per-frame allocation). */
-    private val viewRect = CullRect()
+    // Drawing: the note itself is drawn by [renderer]; what stays here is the pen's, selection's and lasso's.
     private val outlinePath = Path()
     private val dottedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -843,7 +863,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onDraw(canvas: Canvas) {
         val mode = canvasMode
-        if (mode == null) canvas.drawColor(PaperPalette.desk(dark))
+        if (mode == null) renderer.drawDesk(canvas, dark)
         val real = viewport.mapping ?: return
         scene.noteId?.let { onViewportChanged(it, real) }
         pad.viewMayHaveChanged(real.shifted(padShift), width, height) // a moved canvas hands the pad's strokes to dry ink first
@@ -860,92 +880,17 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         // A finger pulling past the end of the paper stretches what is drawn; the real mapping stays put.
         val m = stretched(real)
         textInput.position(m.shifted(textOffset), contentDark)
-        dry.beginFrame()
-        if (mode != null) { drawUnbounded(canvas, m, mode); return }
-        viewRect.set(-m.tx / m.scale, -m.ty / m.scale, (width - m.tx) / m.scale, (height - m.ty) / m.scale)
-        if (spots.isEmpty()) drawColumn(canvas, m) else drawPages(canvas, m)
+        frame.mapping = m; frame.width = width; frame.height = height; frame.density = density; frame.dark = dark
+        frame.spots = spots; frame.textOffset = textOffset; frame.columnPaper = if (mode == null && spots.isEmpty()) viewport.geometry.paper else emptyList(); frame.canvasMode = mode
+        renderer.draw(canvas, frame, overlay)
+        if (mode != null) {
+            drawLassoAndSelection(canvas, m)
+            mode.drawMinimap(canvas, width, height, m, dark)
+            return
+        }
         drawLassoAndSelection(canvas, m)
         drawPullHint(canvas, m)
         reportPage(real)
-    }
-
-    /** A legacy column: the paper from its top edge down past the bottom of the screen, today's drawing. */
-    private fun drawColumn(canvas: Canvas, m: SheetMapping) {
-        for (page in viewport.geometry.paper) paper.draw(canvas, m, page, null, dark, width, height, density, edges = false)
-        pageRect.set(m.tx, m.ty, m.tx + LegacyPage.WIDTH * m.scale, height.toFloat())
-        canvas.withClip(pageRect) {
-            translate(m.tx, m.ty)
-            scale(m.scale, m.scale)
-            save()
-            // Until the page's own copy of the words has been rebuilt without them, the field covers them.
-            textInput.bounds?.let { if (!text.hides(editingBlock)) clipOutRect(it) }
-            text.draw(this, viewRect) // finished bands only; never waits for layout
-            if (text.drawDissolves(this)) postInvalidateOnAnimation()
-            restore()
-            trace(TraceNames.DRY_DRAW) {
-                // The visible part of the canvas, to skip strokes wholly off screen.
-                dry.previews.forEach { drawStroke(this, it, m.scale) }
-                scene.strokeHandoffs.forEach { handoff ->
-                    if (dry.previews.none { it.id == handoff.id }) drawStroke(this, handoff, m.scale)
-                }
-            }
-            if (pen.mode == PenMode.INK && !wet.isDrawing && !wetBridge.isAttached) {
-                pen.inkChannels()?.let { dry.drawLive(this, it, pen.brush, m.scale) }
-            }
-        }
-    }
-
-    /** Pages: each page's paper and pattern, then the text (which may sit off the page, like margin notes), then each page's ink clipped to it. */
-    private fun drawPages(canvas: Canvas, m: SheetMapping) {
-        for (spot in spots) {
-            val r = spot.rect
-            if (m.tx + r.right * m.scale < 0 || m.tx + r.left * m.scale > width || m.ty + r.bottom * m.scale < 0 || m.ty + r.top * m.scale > height) continue
-            paper.draw(canvas, m, r, spot.resolved.resolvedStyle, dark, width, height, density)
-        }
-        canvas.save()
-        canvas.translate(m.tx, m.ty)
-        canvas.scale(m.scale, m.scale)
-        canvas.save()
-        canvas.translate(textOffset.first, textOffset.second)
-        textView.set(viewRect.left - textOffset.first, viewRect.top - textOffset.second, viewRect.right - textOffset.first, viewRect.bottom - textOffset.second)
-        textInput.bounds?.let { if (!text.hides(editingBlock)) canvas.clipOutRect(it) }
-        text.draw(canvas, textView)
-        if (text.drawDissolves(canvas)) postInvalidateOnAnimation()
-        canvas.restore()
-        trace(TraceNames.DRY_DRAW) {
-            val groups = inkByPage()
-            for (spot in spots) {
-                if (spot.right < viewRect.left || spot.x > viewRect.right || spot.bottom < viewRect.top || spot.y > viewRect.bottom) continue
-                canvas.save()
-                canvas.clipRect(spot.x, spot.y, spot.right, spot.bottom)
-                groups[spot.sheetId]?.forEach { drawStroke(canvas, it, m.scale) }
-                scene.strokeHandoffs.forEach { handoff ->
-                    if (ownerPage(handoff.sheetId) == spot.sheetId && dry.previews.none { it.id == handoff.id }) drawStroke(canvas, handoff, m.scale)
-                }
-                if (pen.mode == PenMode.INK && !wet.isDrawing && !wetBridge.isAttached && inkSheet == spot.sheetId) {
-                    pen.inkChannels()?.let {
-                        canvas.save()
-                        canvas.translate(inkShift.first, inkShift.second)
-                        dry.drawLive(canvas, it, pen.brush, m.scale)
-                        canvas.restore()
-                    }
-                }
-                canvas.restore()
-            }
-        }
-        canvas.restore()
-    }
-
-    /** The page whose ink a sheet's strokes are drawn with: itself, or page 1 for an older sheet inside it. */
-    private fun ownerPage(sheetId: String): String? =
-        if (spots.any { it.sheetId == sheetId }) sheetId else scene.firstSheet
-
-    private fun inkByPage(): Map<String, List<InkPreview>> {
-        if (inkGroupsFor !== dry.previews || inkGroupsSpots !== spots) {
-            inkGroups = dry.previews.groupBy { ownerPage(it.sheetId) ?: "" }
-            inkGroupsFor = dry.previews; inkGroupsSpots = spots
-        }
-        return inkGroups
     }
 
     /** The mapping as drawn: the real one, stretched by a finger pulling past the end (vertical scroll) or flipping (paginated). */
@@ -985,48 +930,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (percent != shownPercent) { shownPercent = percent; post { onZoomPercent(percent) } }
         if (m != viewSaved) { removeCallbacks(saveView); postDelayed(saveView, SAVE_VIEW_MS) }
         autoMapping?.let { if (it != m) autoMapping = null }
-    }
-
-    /** The unbounded canvas: ruling on the paper, then text and ink culled to the view, then the minimap. No clip anywhere. */
-    private fun drawUnbounded(canvas: Canvas, m: SheetMapping, mode: CanvasMode) {
-        mode.drawBackground(canvas, PaperPalette.paper(dark))
-        canvas.save()
-        canvas.translate(m.tx, m.ty)
-        canvas.scale(m.scale, m.scale)
-        viewRect.set(-m.tx / m.scale, -m.ty / m.scale, (width - m.tx) / m.scale, (height - m.ty) / m.scale)
-        canvas.save()
-        textInput.bounds?.let { if (!text.hides(editingBlock)) canvas.clipOutRect(it) }
-        text.draw(canvas, viewRect)
-        if (text.drawDissolves(canvas)) postInvalidateOnAnimation()
-        canvas.restore()
-        trace(TraceNames.DRY_DRAW) {
-            val previews = dry.previews
-            // The grid index finds the strokes in view; a stroke moving under the finger is not where the index has it.
-            val seen = if (previews === scene.previews && selection.gesture == null)
-                mode.visible(UnitRect(viewRect.left.toDouble(), viewRect.top.toDouble(), viewRect.right.toDouble(), viewRect.bottom.toDouble())) else null
-            if (seen != null) for (k in 0 until seen.size) previews.getOrNull(seen[k])?.let { drawStroke(canvas, it, m.scale) }
-            else previews.forEach { drawStroke(canvas, it, m.scale) }
-            scene.strokeHandoffs.forEach { handoff ->
-                if (previews.none { it.id == handoff.id }) drawStroke(canvas, handoff, m.scale)
-            }
-        }
-        if (pen.mode == PenMode.INK && !wet.isDrawing && !wetBridge.isAttached) {
-            pen.inkChannels()?.let { dry.drawLive(canvas, it, pen.brush, m.scale) }
-        }
-        canvas.restore()
-        drawLassoAndSelection(canvas, m)
-        mode.drawMinimap(canvas, width, height, m, dark)
-    }
-
-    private fun drawStroke(canvas: Canvas, drawn: InkPreview, scale: Float) {
-        val id = drawn.id
-        val preview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[id] ?: drawn
-        // Erased (staged, handed off or under the eraser now), or still on the wet layer.
-        if (scene.isHidden(id) || id in pen.erased || wetBridge.isFinishing(id) || pad.isFinishing(id)) return
-        var affine = scene.canvasTransformOf(id, preview.sheetId)
-        selection.gesture?.let { gesture -> if (id in selection.ids) affine = compose(gesture, affine) }
-        if (!dry.isVisible(preview, affine, viewRect)) return
-        dry.draw(canvas, preview, affine, scale)
     }
 
     /** What the lasso has taken so far: the path as drawn, or in Box mode the rectangle from where it began to where it is. */
