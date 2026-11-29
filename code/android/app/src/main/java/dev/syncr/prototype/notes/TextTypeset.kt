@@ -117,13 +117,39 @@ internal class DocLayout(val prims: List<Prim>, val vlines: List<VLine>, val log
     fun yOf(offset: Int): Float? = (vlines.firstOrNull { offset >= it.start && offset <= it.end } ?: vlines.lastOrNull())?.top
 }
 
+/**
+ * Where the Mac put a text block's visual lines (native pad v1 N.3): each line's UTF-16 start in the block's text and its fragment top in
+ * canvas units, both rising, and the Mac's text size as a multiple of the default. [Typeset.document] breaks its lines where these start and
+ * sets each at its top, so text the pad draws lands where the Mac has it whatever the phone's own fonts and line pitch are.
+ */
+internal class LinePlacement(val scale: Float, private val starts: IntArray, private val tops: FloatArray) {
+    val size get() = starts.size
+
+    fun start(i: Int) = starts[i]
+    fun top(i: Int) = tops[i]
+
+    /**
+     * The Mac lines that cover the logical line [start, end) (one line for an empty one), by index, or null when the Mac has no line that starts
+     * exactly at [start]: the phone then lays that line out itself.
+     */
+    fun of(start: Int, end: Int): IntRange? {
+        var lo = 0; var hi = starts.size
+        while (lo < hi) { val mid = (lo + hi) ushr 1; if (starts[mid] < start) lo = mid + 1 else hi = mid }
+        if (lo >= starts.size || starts[lo] != start) return null
+        var last = lo
+        while (last + 1 < starts.size && starts[last + 1] < maxOf(end, start + 1)) last++
+        return lo..last
+    }
+}
+
 internal class Typeset(private val shaper: Shaper) {
     /**
      * [heights] gives drawing-embed lines (`![[syncr-drawing:ID]]`) their reserved height; [gaps] adds space after the
-     * paragraph at a logical line index (answers placed under their passage).
+     * paragraph at a logical line index (answers placed under their passage). With [placed] every logical line the Mac has lines for is broken
+     * where the Mac broke it and set at the Mac's tops (the pad), the text size following the Mac's; the others are laid out as without it.
      */
     fun document(text: String, x: Float, y: Float, width: Float, heights: Map<String, Float> = emptyMap(), gaps: Map<Int, Float> = emptyMap(),
-        shown: Set<Int> = emptySet()): DocLayout {
+        shown: Set<Int> = emptySet(), placed: LinePlacement? = null): DocLayout {
         val prims = ArrayList<Prim>()
         val vlines = ArrayList<VLine>()
         val bottoms = ArrayList<Float>()
@@ -142,9 +168,15 @@ internal class Typeset(private val shaper: Shaper) {
             val raw = line.text.trim()
             val embedId = if (raw.startsWith("![[syncr-drawing:") && raw.endsWith("]]")) raw.drop(17).dropLast(2) else null
             val embedHeight = embedId?.let { heights[it] }
-            val attrs = attributesFitting(line, index in shown, code[index].orEmpty(), width)
+            val macLines = placed?.of(line.start, line.end)
+            val scale = if (macLines != null) placed!!.scale else 1f
+            val attrs = attributesFitting(line, index in shown, code[index].orEmpty(), width).let { a -> if (scale == 1f) a else Array(a.size) { if (a[it].hidden) a[it] else a[it].copy(size = a[it].size * scale) } }
             val runs = compress(attrs)
-            val shaped = if (embedHeight != null) listOf(ShapedLine(0, 0, emptyList())) else shaper.shape(line.text, runs, width)
+            val shaped = when {
+                embedHeight != null -> listOf(ShapedLine(0, 0, emptyList()))
+                macLines != null -> macLines.map { k -> macFragment(line, runs, placed!!.start(k) - line.start, if (k + 1 < placed.size) placed.start(k + 1) - line.start else line.text.length) }
+                else -> shaper.shape(line.text, runs, width)
+            }
             var firstFragment: FloatArray? = null
             var lastFragment: FloatArray? = null
             for ((k, sl) in shaped.withIndex()) {
@@ -156,6 +188,9 @@ internal class Typeset(private val shaper: Shaper) {
                 val height = embedHeight ?: MacMetrics.lineHeight(size).toFloat()
                 val spacing = if (embedHeight != null) 0f else MacMetrics.LINE_SPACING
                 val paragraph = if (lastOfLine && embedHeight == null) MacMetrics.PARAGRAPH_SPACING + (gaps[index] ?: 0f) else 0f
+                // The Mac's own top, and its room down to the next line (the phone's line pitch, fences and answer room are not used).
+                val macIndex = macLines?.let { it.first + k }
+                if (macIndex != null) cursor = placed!!.top(macIndex)
                 val top = cursor
                 val baseline = top + (if (embedHeight != null) 0 else MacMetrics.ascent(size))
                 for (seg in sl.segments) {
@@ -163,7 +198,8 @@ internal class Typeset(private val shaper: Shaper) {
                     if (attr.hidden || attr.tok == Tok.CLEAR || seg.end <= seg.start) continue
                     prims += Prim.Text(line.text.substring(seg.start, seg.end), x + seg.x, baseline, attr)
                 }
-                val fragmentHeight = height + spacing + paragraph
+                val macRoom = if (macIndex != null && macIndex + 1 < placed!!.size) placed.top(macIndex + 1) - top else -1f
+                val fragmentHeight = if (macRoom >= 0f) macRoom else height + spacing + paragraph
                 val fragment = floatArrayOf(top, top + fragmentHeight)
                 if (k == 0) firstFragment = fragment
                 lastFragment = fragment
@@ -171,7 +207,7 @@ internal class Typeset(private val shaper: Shaper) {
                 cursor += fragmentHeight
             }
             val first = firstFragment!!
-            if (index !in shown) decorate(line, prims, x, width, first[0], first[1] - first[0])
+            if (index !in shown) decorate(line, prims, x, width, first[0], first[1] - first[0], scale)
             if (index !in shown && line.kind is MdKind.Task) tasks += TaskSpot(index, x + line.text.takeWhile { it == ' ' || it == '\t' }.length * 12f, first[0] + 10, 34f, 34f)
             when (line.kind) {
                 is MdKind.Code, is MdKind.Fence -> {
@@ -189,10 +225,24 @@ internal class Typeset(private val shaper: Shaper) {
         return DocLayout(prims, vlines, bottoms, cursor, tasks)
     }
 
-    private fun decorate(line: MdLine, prims: MutableList<Prim>, x: Float, width: Float, top: Float, fragment: Float) {
+    /**
+     * The Mac's line over [from, to) of [line], shaped on its own at no width limit so it breaks nowhere: the phone's fonts measure where each
+     * run of the line starts, from the line's first glyph. Offsets stay relative to the whole logical line.
+     */
+    private fun macFragment(line: MdLine, runs: List<Run>, from: Int, to: Int): ShapedLine {
+        val end = to.coerceIn(from, line.text.length)
+        if (end <= from) return ShapedLine(from, from, emptyList())
+        val clipped = runs.filter { it.end > from && it.start < end }.map { Run(maxOf(it.start, from) - from, minOf(it.end, end) - from, it.attr) }
+        val shaped = shaper.shape(line.text.substring(from, end), clipped, NO_WRAP)
+        val segments = shaped.flatMap { it.segments }.map { Seg(it.start + from, it.end + from, it.x) }
+        return ShapedLine(from, end, segments)
+    }
+
+    private fun decorate(line: MdLine, prims: MutableList<Prim>, x: Float, width: Float, top: Float, fragment: Float, scale: Float = 1f) {
         val indent = line.text.takeWhile { it == ' ' || it == '\t' }.length * 12f
         fun label(text: String, size: Float, dx: Float) {
-            prims += Prim.Text(text, x + dx, top + MacMetrics.ascent(size), Attr(size = size, tok = Tok.MUTED))
+            val s = size * scale
+            prims += Prim.Text(text, x + dx, top + MacMetrics.ascent(s), Attr(size = s, tok = Tok.MUTED))
         }
         when (val k = line.kind) {
             is MdKind.Fence -> if (k.language.isNotEmpty()) {
@@ -289,6 +339,9 @@ internal class Typeset(private val shaper: Shaper) {
     }
 
 }
+
+/** A width no line reaches: a line shaped at it is never wrapped. */
+internal const val NO_WRAP = 1_000_000f
 
 /** Marks a label (in [Attr.kern]) whose x is its right edge. */
 internal const val RIGHT_ALIGNED = 9999f

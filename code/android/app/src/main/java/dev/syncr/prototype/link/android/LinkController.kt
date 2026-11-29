@@ -19,6 +19,7 @@ import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.CoreException
 import dev.syncr.core.InkColour
+import dev.syncr.core.LinkMessage
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.StrokeOutbox
@@ -115,6 +116,13 @@ class LinkController private constructor(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val ui = MutableStateFlow(LinkUi(enabled = prefs.getBoolean(ENABLED, LinkPolicy.ENABLED_BY_DEFAULT), pairedMac = store.pairing()?.macName))
     val state: StateFlow<LinkUi> = ui.asStateFlow()
+
+    private val layoutFlow = MutableStateFlow<LinkMessage.Layout?>(null)
+    /**
+     * Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3), the newest `layout` of this connection; null before
+     * one comes, after the link drops, and once the Mac shows another note. Its own flow: it changes as often as the Mac's text does.
+     */
+    val macLayout: StateFlow<LinkMessage.Layout?> = layoutFlow.asStateFlow()
 
     /** The pen thread's ring and stroke IDs. Created once; the pen only ever touches these. */
     val feed = PenFeed()
@@ -489,6 +497,7 @@ class LinkController private constructor(private val app: Application) {
                     if (client === self) {
                         if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                         // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
+                        if (status.phase != Phase.CONNECTED) layoutFlow.value = null
                         if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget() }
                         ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
                             pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
@@ -500,14 +509,16 @@ class LinkController private constructor(private val app: Application) {
                     val target = event.target
                     if (padOn) target.frame?.let { padFrame = it }
                     this@LinkController.target = target
+                    if (layoutFlow.value?.note != target.noteId) layoutFlow.value = null
                     ui.update { it.copy(target = target) }
                 }
+                is LinkEvent.Layout -> if (client === self) layoutFlow.value = event.layout
                 is LinkEvent.Pointer -> if (client === self) ui.update { it.copy(pointer = event.status) }
                 is LinkEvent.Tools -> if (client === self) ui.update { it.copy(tools = event.on) }
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
                 is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
                 // The client acts on these itself, and nothing here asked for them.
-                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout -> Unit
+                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
             }
         }
         val c = LinkClient(config, ::endpointFor, listener)

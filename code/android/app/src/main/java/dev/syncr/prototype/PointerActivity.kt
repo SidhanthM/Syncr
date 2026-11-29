@@ -36,6 +36,7 @@ import dev.syncr.prototype.link.android.LinkUi
 import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.notes.PenButtons
 import dev.syncr.prototype.tablet.LinkStatus
+import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.tablet.PadNoteFeed
 import dev.syncr.prototype.ui.Appearance
 import dev.syncr.prototype.tablet.StreamAction
@@ -130,6 +131,10 @@ class PointerActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 PadNoteFeed(link.notes).follow(link.state.map { it.target.noteId }).collect { pad.setCopy(it, noteNight()) }
             }
+        }
+        // Where the Mac put its text lines and cards: the pad sets the note's text by it (native pad v1 N.3). The pad only; the notes screen never hears.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { link.macLayout.collect { pad.setMacLayout(it?.let(::MacLayout)) } }
         }
         // A stroke the Mac refuses leaves the pad (the last few are replayed, so one refused while the pad was stopped goes too).
         lifecycleScope.launch {

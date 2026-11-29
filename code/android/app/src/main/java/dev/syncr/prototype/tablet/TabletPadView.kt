@@ -27,6 +27,7 @@ import dev.syncr.prototype.notes.InkBrushes
 import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.MeasuredGesture
+import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.SheetMapping
 import dev.syncr.prototype.notes.WetInkBridge
@@ -229,6 +230,9 @@ class TabletPadView(
         trackCopy()
         invalidate()
     }
+
+    /** The Mac told the pad where it put its text lines and cards (or took that back: null): the note's text is set by it where the words agree. */
+    internal fun setMacLayout(mac: MacLayout?) { noteLayer.show(copy, noteLayer.night, mac); invalidate() }
 
     /** The theme the note is shown in changed (the phone's appearance setting). */
     fun setNight(night: Boolean) { noteLayer.show(copy, night); syncKept(); invalidate() }

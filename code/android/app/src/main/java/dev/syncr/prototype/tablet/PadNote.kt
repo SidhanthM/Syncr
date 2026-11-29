@@ -8,6 +8,7 @@ import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.notes.CanvasScene
 import dev.syncr.prototype.notes.DryInkLayer
 import dev.syncr.prototype.notes.IDENTITY
+import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.NoteFrame
@@ -63,6 +64,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     private var canvasMode: CanvasMode? = null
 
     private var shown: NoteCopy? = null
+    private var shownMac: MacLayout? = null
     private var spots = emptyList<PageSpot>()
     private var spotsKey: Pair<Any, Any>? = null
     private var layout = NoteLayout.of(null, emptyList())
@@ -113,9 +115,14 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     /** Where sheet [sheetId] sits on the paper, which [draw] adds to the Mac's canvas units; zero with no copy. */
     fun placeOf(sheetId: String?): Pair<Float, Float> = if (shown == null || sheetId == null) (0f to 0f) else layout.placement[sheetId] ?: (0f to 0f)
 
-    /** Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads. */
-    fun show(copy: NoteCopy?, night: Boolean) {
+    /**
+     * Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads.
+     * [mac] is where the Mac put the text lines and cards of the sheet it shows: the text is set by it where the copy's words are the Mac's,
+     * and laid out as the notes screen does elsewhere (and wholly, until a layout comes).
+     */
+    fun show(copy: NoteCopy?, night: Boolean, mac: MacLayout? = shownMac) {
         this.night = night
+        shownMac = mac
         val snapshot = copy?.snapshot
         if (snapshot?.noteId != scene.noteId) { scene.clearHandoffs(); dry.clearHandoffInk() }
         shown = copy
@@ -135,7 +142,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         scene.load(NotesState(snapshot = snapshot, samples = copy.samples))
         text.paper = layout.paper
         val title = NoteLayout.titleDisplay(context, snapshot.title, snapshot.notebook, copy.modifiedAtMs)
-        text.show(snapshot, contentDark, null, title, layout.textOffsets)
+        text.show(snapshot, contentDark, null, title, layout.textOffsets, mac?.takeIf { it.noteId == snapshot.noteId })
         dry.show(scene.previews, contentDark)
     }
 
@@ -182,7 +189,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
 
     /** The view is in a window again (the pad and the trackpad swap): the dry ink is built afresh. */
     fun attach() {
-        if (!scope.isActive) { scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); dry.forgetPreviews(); show(shown, night) }
+        if (!scope.isActive) { scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); dry.forgetPreviews(); show(shown, night, shownMac) }
     }
 }
 
