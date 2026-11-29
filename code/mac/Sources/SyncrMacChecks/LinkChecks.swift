@@ -435,12 +435,9 @@ final class SessionRig: @unchecked Sendable {
     var viewing: [String?] = []
     var pad: [Bool] = []
     var notesSeen: [[NoteAnnounce]] = []
-    var trashSeen: [[String]?] = []
-    var exportRequests: [String] = []
     var exportBases: [[String: String]?] = []
     var headsAnswer: [String: String] = [:]
     var exportAnswer: (String) -> ExportOutcome = { _ in .refused("none") }
-    var haveSeen: [(String, String)] = []
     var haveDiffers = false
     var pushRefused: [String] = []
     var penOn = false
@@ -527,10 +524,10 @@ final class SessionRig: @unchecked Sendable {
         case .needsCode(_, let phone, let code): codes.append((phone, code)); events.append("code")
         case .codeEnded: codeEnds += 1
         case .welcomed: events.append("welcomed")
-        case .notes(_, let notes, let trash, let reply): notesSeen.append(notes); trashSeen.append(trash); reply(wantAnswer(notes))
-        case .export(_, let id, let base, let reply): exportRequests.append(id); exportBases.append(base); reply(exportAnswer(id))
+        case .notes(_, let notes, let reply): notesSeen.append(notes); reply(wantAnswer(notes))
+        case .export(_, let id, let base, let reply): exportBases.append(base); reply(exportAnswer(id))
         case .heads(_, _, let reply): reply(headsAnswer)
-        case .have(_, let id, let digest, let reply): haveSeen.append((id, digest)); reply(haveDiffers)
+        case .have(_, _, _, let reply): reply(haveDiffers)
         case .install(_, let offer, let file, let reply):
             installed.append((offer, (try? Data(contentsOf: file).count) ?? -1))
             if holdInstall { heldInstall = reply; heldAnswer = installAnswer(offer, file); return }
@@ -716,7 +713,7 @@ private func pairingChecks() throws {
     // The Mac answers a want with a delta when the host staged one.
     let file = dir.appendingPathComponent("d.bin"); try Data(repeating: 7, count: 756).write(to: file)
     let sha = SHA256.hash(data: Data(repeating: 7, count: 756)).map { String(format: "%02x", $0) }.joined()
-    rig.exportAnswer = { _ in .file(url: file, size: 756, sha256: sha, seq: 9, digest: String(repeating: "c", count: 64), ops: 4, delta: true) }
+    rig.exportAnswer = { _ in .file(url: file, size: 756, sha256: sha, seq: 9, digest: String(repeating: "c", count: 64), delta: true) }
     rig.clearSent()
     rig.feed(.want(["A1"], base: ["A1": heads]))
     try check(rig.exportBases.last! == heads, "the host is handed what the phone holds")
@@ -812,7 +809,7 @@ private func pairingChecks() throws {
         rig.exportAnswer = { _ in
             let n = UUID().uuidString
             guard let (f, sha) = try? stage(size, to: n + ".bin") else { return .refused("stage") }
-            return .file(url: f, size: UInt64(size), sha256: sha, seq: 9, digest: digest, ops: 4, delta: delta, heads: exported)
+            return .file(url: f, size: UInt64(size), sha256: sha, seq: 9, digest: digest, delta: delta, heads: exported)
         }
     }
 
@@ -958,7 +955,7 @@ private func pairingChecks() throws {
     try wait.welcome(v: 1); wait.clearSent()
     let f = dir.appendingPathComponent("w.bin"), bytes = Data(repeating: 7, count: 200); try bytes.write(to: f)
     let sha = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-    wait.exportAnswer = { _ in .file(url: f, size: 200, sha256: sha, seq: 3, digest: d1, ops: 1, delta: false) }
+    wait.exportAnswer = { _ in .file(url: f, size: 200, sha256: sha, seq: 3, digest: d1, delta: false) }
     wait.feed(.want(["A1"]))
     for _ in 0..<58 { wait.tick(after: 1); wait.session.noteInbound(at: wait.now) }
     try check(!wait.logs.contains { $0.contains("no answer for transfer") }, "still waiting at 58 s")

@@ -25,7 +25,7 @@ enum InstallOutcome: Equatable, Sendable {
 enum ExportOutcome: Sendable {
     /// A staged copy. The session deletes `file` when the transfer ends.
     /// `heads` is what the Mac held per author when it exported: the phone holds exactly that once it reports the same digest.
-    case file(url: URL, size: UInt64, sha256: String, seq: UInt64, digest: String, ops: UInt64, delta: Bool, heads: [String: String] = [:])
+    case file(url: URL, size: UInt64, sha256: String, seq: UInt64, digest: String, delta: Bool, heads: [String: String] = [:])
     case refused(String)
 }
 
@@ -36,8 +36,8 @@ enum LinkEvent: Sendable {
     case needsCode(LinkSession, phoneName: String, code: String)
     case codeEnded(LinkSession)
     case welcomed(LinkSession)
-    /// The phone's note list. Reply with the IDs to fetch. `trash` is the phone's Recently deleted (v1 phones), already stored in `session.peerTrash`.
-    case notes(LinkSession, [NoteAnnounce], trash: [String]?, reply: @Sendable ([String]) -> Void)
+    /// The phone's note list. Reply with the IDs to fetch. (A v1 phone's Recently deleted is by then in `session.peerTrash`.)
+    case notes(LinkSession, [NoteAnnounce], reply: @Sendable ([String]) -> Void)
     /// v1: the phone wants this note. Stage a copy of it, or just the operations newer than `base` (the newest operation the phone
     /// holds per author) when that is smaller, and reply.
     case export(LinkSession, id: String, base: [String: String]?, reply: @Sendable (ExportOutcome) -> Void)
@@ -201,8 +201,6 @@ final class LinkSession: @unchecked Sendable {
     private var staged: [UInt64: Staged] = [:]
     private var chunkInFlight = false
     private var nowNs: UInt64 = 0
-    /// The `trash` of the `notes` message being handled, handed on with the comparison it starts.
-    private var notesTrash: [String]?
 
     init(config: Config, store: PairedPhoneStore, io: IO) {
         self.config = config; self.store = store; self.io = io
@@ -479,12 +477,10 @@ final class LinkSession: @unchecked Sendable {
         if peerVersion >= 1, let trash { peerTrash = Set(trash) }
         guard !list.isEmpty || peerVersion >= 1 else { return }
         if peerVersion >= 1 {
-            notesTrash = trash
             run(plan.peerNotes(notes: list, trash: trash, nowMs: nowMs))
-            notesTrash = nil
         } else {
             // A link v0 phone announces sequences only: the app works out which differ, and the plan asks.
-            emit(.notes(self, list, trash: nil, reply: { [self] ids in
+            emit(.notes(self, list, reply: { [self] ids in
                 io.run { [self] in
                     guard phase == .ready else { return }
                     let by = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
@@ -506,7 +502,7 @@ final class LinkSession: @unchecked Sendable {
         if fromHave, let note = notes.first, let digest = note.digest {
             events(.have(self, id: note.id, digest: digest, reply: { differs in answer(differs ? [note.id] : []) }))
         } else {
-            events(.notes(self, notes, trash: notesTrash, reply: answer))
+            events(.notes(self, notes, reply: answer))
         }
     }
 
@@ -554,7 +550,7 @@ final class LinkSession: @unchecked Sendable {
                 case .refused(let why):
                     guard phase == .ready else { return }
                     run(plan.exportDone(ticket: ticket, result: .failed(reason: why), nowMs: nowMs))
-                case .file(let url, let size, let sha, let seq, let digest, _, let delta, let heads):
+                case .file(let url, let size, let sha, let seq, let digest, let delta, let heads):
                     guard phase == .ready else { try? FileManager.default.removeItem(at: url); return }
                     guard size >= 1, size <= LinkLimits.maxFileBytes, let handle = try? FileHandle(forReadingFrom: url) else {
                         log("export-unusable id=\(id)"); try? FileManager.default.removeItem(at: url)

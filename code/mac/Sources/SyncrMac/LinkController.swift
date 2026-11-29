@@ -443,7 +443,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         case .needsCode(let session, let phone, let code): showCode(session, phone: phone, code: code)
         case .codeEnded(let session): hideCode(session)
         case .welcomed(let session): welcomed(session)
-        case .notes(let session, let notes, _, let reply): want(for: notes, from: session, reply: reply)
+        case .notes(let session, let notes, let reply): want(for: notes, from: session, reply: reply)
         case .install(let session, let offer, let file, let reply): install(offer, file: file, from: session, reply: reply)
         case .export(_, let id, let base, let reply): export(id, base: base, reply: reply)
         case .heads(_, let id, let reply): model.syncHeads(id) { reply($0) }
@@ -617,7 +617,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         guard model.liveIds.contains(id) else { reply(.refused("no such note")); return }
         model.syncExport(noteId: id, base: base) { result in
             switch result {
-            case .success(let e): reply(.file(url: e.file, size: e.size, sha256: e.sha256, seq: e.seq, digest: e.digest, ops: e.ops, delta: e.delta, heads: e.heads))
+            case .success(let e): reply(.file(url: e.file, size: e.size, sha256: e.sha256, seq: e.seq, digest: e.digest, delta: e.delta, heads: e.heads))
             case .failure(let error): reply(.refused(error.localizedDescription))
             }
         }

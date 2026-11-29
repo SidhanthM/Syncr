@@ -27,7 +27,6 @@ struct SyncExport: Sendable {
     var sha256: String
     var seq: UInt64
     var digest: String
-    var ops: UInt64
     /// `file` holds only operations (a delta), not a whole note.
     var delta: Bool = false
     /// The newest operation per author the Mac held when it exported.
@@ -228,7 +227,7 @@ extension LibraryModel {
                     let (file, seq, digest, delta, heads) = try exported.get()
                     do {
                         let (size, sha) = try Self.hashFile(file)
-                        return SyncExport(file: file, size: size, sha256: sha, seq: seq, digest: digest.digest, ops: digest.operationCount, delta: delta, heads: heads)
+                        return SyncExport(file: file, size: size, sha256: sha, seq: seq, digest: digest.digest, delta: delta, heads: heads)
                     } catch { try? FileManager.default.removeItem(at: file); throw error }
                 }
                 DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
