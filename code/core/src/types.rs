@@ -1,4 +1,5 @@
-//! The frozen offline-api.md boundary. IDs are canonical uppercase ULID strings.
+//! The FFI records and enums, first fixed by offline-api.md and extended since. IDs are
+//! canonical uppercase ULID strings.
 
 use crate::{CompanionItemView, CompanionMutation, CompanionSettings, CompanionSettingsView};
 

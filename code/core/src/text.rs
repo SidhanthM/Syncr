@@ -1,5 +1,5 @@
 //! Text mutations and compact inverse edits. Every splice (including undo/redo) passes
-//! through splice(), the reducer hook for future text-anchor adjustment.
+//! through splice(), which also moves the companion anchors on that block.
 use crate::{
     error::{collision, document_exists, invalid, invalid_text, limit, missing, text_range},
     reducer::{IDENTITY, State, check_base, head, require},
@@ -53,10 +53,9 @@ pub(crate) enum TextEffect {
     Edited { before: TextEdit, after: TextEdit },
 }
 
-/// Validates before slicing; the inverse carries only the removed bytes. This is the
-/// single splice path for commands, replay, undo and redo. Anchor adjustment belongs
-/// immediately after replace_range(), using (mark_id, offset, delete, insert.len()).
 impl State {
+    /// Validates before slicing; the inverse carries only the removed bytes. This is the
+    /// single splice path for commands, replay, undo and redo, and it moves the block's anchors.
     fn splice(
         &mut self,
         mark_id: &str,

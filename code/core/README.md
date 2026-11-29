@@ -1,6 +1,6 @@
 # syncr-core
 
-The Rust core behind the Syncr apps. It stores handwritten notes offline in SQLite, one file per note, and exposes them through UniFFI as Kotlin (`dev.syncr.core`, Android) and Swift (Mac). It also turns stored strokes into triangle meshes for hosts without an ink engine.
+The Rust core behind the Syncr apps. It stores handwritten notes offline in SQLite, one file per note, and exposes them through UniFFI as Kotlin (`dev.syncr.core`, Android) and Swift (Mac). It also turns stored strokes into triangle meshes for hosts without an ink engine, and holds what both apps would otherwise each write: page layout rules, code colouring, and the Wi-Fi link's message codec, live ink, sync plan and timings.
 
 Every write is one SQLite transaction. Every operation carries a canonical binary identity, so retries are idempotent. Nothing here invents sequencer-confirmed state: confirmed heads are always `null`.
 
@@ -22,19 +22,35 @@ Contracts: `tasks/contracts/offline-api.md`, `canvas-amendment.md`, `mac-api.md`
 | `pages.rs`, `pages_types.rs` | Notes and canvases v1: the page reducer, page and canvas styles, waypoints, read-time legacy page, `page_sizes`, `match_size` |
 | `layout/pages.rs` | `layout_pages` and `layout_canvas_cards` (vectors in `code/shared/layout/pages-v1.json` and `canvas-cards-v1.json`) |
 | `layout/flip.rs`, `page_plan.rs` | What a person does to pages, decided once: `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_strip` and `layout_note_pages` (the paginated strip, legacy placing), `plan_add_page` and `plan_rotate_pages` (one `Marks` command from a snapshot). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
-| `text.rs` | Text validation, mutations, compact splice inverses and the future anchor-adjustment hook |
+| `text.rs` | Text validation, mutations and compact splice inverses; a splice moves the block's anchors |
 | `validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
 | `canonical.rs` | SYNO v1 canonical operation bytes |
+| `brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
+| `companion.rs`, `companion_types.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
+| `image.rs`, `image_types.rs` | Image marks: records, PNG/JPEG container checks, reducer |
+| `picture.rs`, `picture_path.rs`, `picture_display.rs`, `picture_types.rs` | SVG picture filtering, path flattening and the display list |
+| `oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
+| `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`) |
+| `highlight.rs` | Code-block colouring with tree-sitter; vendored queries in `highlight/queries/` |
+| `editor_rules.rs` | The slash command table and the typing throttle |
+| `library/sync.rs`, `library/delta.rs`, `sync_types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files |
 | `samples.rs` | SYNS v1 sample blob codec |
 | `store.rs` | The note SQLite file: schema, versions and upgrade, log, projection, backup/export |
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `mesh.rs` | Deterministic stroke tessellation |
 | `preview.rs` | Live-preview frame codec and the receiver state machine (no I/O; `mac-api.md` §3a) |
-| `commit.rs` | Durable stroke-commit chunking, CRC-32, `StrokeReassembler` |
+| `commit.rs` | Durable stroke-commit chunking, CRC-32 and reassembly |
 | `ink_out.rs` | The phone's live ink: `InkStroke` (a stroke given once, its samples collected for the commit) and `InkOut` (frames encoded once, popped ready for the socket and the second path, numbered from `welcome`) |
-| `ink_in.rs` | The Mac's live ink: `InkIn` (stream frames and datagrams in, the two paths' ordering, receiver and reassembler, events out) |
+| `ink_in.rs` | The Mac's live ink: `InkIn` (stream frames, datagrams and Bluetooth payloads in, the paths' ordering, receiver and reassembler, wet meshes and events out) |
+| `ink_compact.rs` | The compact layout of the Bluetooth LE path |
+| `outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |
+| `wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`) |
+| `link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
+| `sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides |
+| `panic_log.rs` | A panic hook that logs where, never note content |
 | `*_tests.rs`, `library/tests.rs` | Unit tests that need crate internals |
+| `test_support.rs`, `ink_fixtures.rs` | Fixtures those tests share |
 
 UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::export]` item, or a `uniffi::Object` derive, to another module therefore reorders the generated bindings. Keep exports where they are.
 
@@ -42,7 +58,18 @@ UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::exp
 
 Every fallible call returns `CoreResult<T>`, which is `CoreException` in Kotlin. IDs are canonical uppercase ULID strings.
 
-**Free functions**: `new_id()`, `canvas_size()`, `open_library(root_path)`, `encode_samples(channels)`, `decode_samples(blob)`, `default_stroke_style(brush)`, `stroke_style_min_size(brush, min_size)`, `tessellate_stroke(samples, style, transform)`, `mesh_renderer_version()`, and the OKLCH ink functions `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` (`oklch.rs`; shared vectors in `code/shared/colour/oklch-v1.json`), and the page functions `page_sizes()`, `match_size(w, h)`, `resolve_page_style(note, page)`, `default_page_gap()`, `layout_pages(pages, mode, gap)` and `layout_canvas_cards(anchors, cards, gap)`.
+**Free functions**
+
+| Area | Functions |
+|---|---|
+| Library and documents | `new_id`, `open_library`, `canvas_size`, `document_extension`, `document_file_name` |
+| Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
+| Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
+| Pages and layout | `page_sizes`, `match_size`, `resolve_page_style`, `default_page_gap`, `page_rules`, `pull_thresholds`, `flip_decision`, `plan_add_page`, `plan_rotate_pages`, `layout_pages`, `layout_note_pages`, `layout_strip`, `layout_canvas_cards`, `layout_margins` |
+| Pictures, code, editor | `filter_picture`, `picture_display_list`, `highlight_code`, `highlight_languages`, `slash_commands`, `typing_throttle` |
+| Link | `wire_limits`, `link_timings`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
+
+**Link objects:** `InkStroke` and `InkOut` (the phone's live ink), `InkIn` (the Mac's), `StrokeOutbox`, `LinkWatch`, `SyncPlan` with its `SyncMemory`.
 
 **`SyncrLibrary`** (one writer per root; calls are serialized)
 
@@ -51,14 +78,16 @@ Every fallible call returns `CoreResult<T>`, which is `CoreException` in Kotlin.
 | Notes | `author_id`, `list_notes`, `create_note`, `open_note`, `lookup_creation` |
 | Recently deleted | `delete_note`, `list_deleted_notes`, `restore_note`, `purge_note`, `purge_deleted_older_than` |
 | Notebooks | `list_notebooks`, `create_notebook`, `delete_notebook`, `rename_notebook` |
+| Sync | `install_copy`, `rebase_onto_copy`, `note_sync_digest`, `note_sync_heads` |
 
-**`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `get_samples`, `submit`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`.
+**`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `get_samples`, `get_image_bytes`, `submit`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
 
 **Commands** (`CommandBody`):
 - `Marks`: 1–1024 unique stroke, text or page mutations, applied atomically. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. Exact text API and canonical tags: `tasks/archive/contracts/text-v1.md` §3.
 - Pages (Note only): `AddPage` / `ResizePage` / `MovePage` / `DeletePage` / `RestorePage`, inside `Marks`, so a page action plus its content transforms is one undo step. See "Notes and canvases" below.
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
+- `CompanionMarks` (anchors, margin notes, thread messages, pictures, drawings) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
 - `Undo`, `Redo`: on the author's own top action.
 - `AddSheet` and `ReorderSheets` are always `InvalidInput`. They exist only so old logs replay and old retries still return duplicates. Pages replace them: `AddPage` adds a sheet, and the page list orders the sheets that are pages.
 
@@ -86,18 +115,23 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 <root>/
   .syncr-writer.lock                    advisory exclusive lock (fs2)
   library.sqlite3                       user_version 3: installation, notes (cache), notebooks, purged
-  <NOTE_ID>.syncr                       one note; any *.syncr in the root is scanned
-  .trash/<NOTE_ID>.<deleted_ms>.syncr   Recently deleted
-  .backups/<NOTE_ID>.v<old>.<ms>.syncr  copy taken before a v1/v2 -> v3 upgrade
-  .syncr-create-*, .backups/.syncr-backup-*   crash leftovers, removed on open
+  <NOTE_ID>.snote, <NOTE_ID>.scanvas    one Note or Canvas; older documents keep .syncr
+  .trash/<NOTE_ID>.<deleted_ms>.<ext>   Recently deleted
+  .backups/<NOTE_ID>.v<old>.<ms>.<ext>  copy taken before a v1/v2 -> v3 upgrade
+  .backups/<NOTE_ID>.rebase.<ms>.<ext>  copy taken before a rebase
+  .core-panic.log                       bounded panic log
+  .syncr-create-*, .syncr-rebase-*, .backups/.syncr-backup-*   crash leftovers, removed on open
 ```
 
-A note file is SQLite with `application_id = 0x53594e43` ("SYNC") and `user_version = 3` until its first committed text operation, then `4` (v9 for a Canvas from creation). It holds four tables (five after text):
-- `document`: the projection as JSON, including the undo/redo stacks.
+Any file with one of the three extensions directly in the root is scanned.
+
+A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is created at `user_version = 3` and a Canvas at 9. A commit that needs a newer format raises it in the same transaction, and it never goes down: 4 text, 5 companion, 6 picture, 7 image, 8 pen look, custom ink or feel, 9 pages, page styles, canvas background or waypoints. From v5 a marker table per version records the format (history in [`IMPLEMENTATION.md`](IMPLEMENTATION.md)). The main tables:
+- `document`: the projection as JSON, including the undo/redo stacks. It is stored every 64th commit, after 10 s, and on close and export; a reader catches up from the log.
 - `operations`: the immutable log. It stores the canonical bytes, the JSON payload, the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
 - `samples`: exact SYNS bytes per mark.
 - `mark_effects`: exact before and after stroke states per operation.
-- `text_effects` (v4 only): added text views or compact before/after property/splice edits per operation. Text blocks are also in the document projection and have persistent inverse-edit history.
+- `text_effects` (from the first text commit): added text views or compact before/after property/splice edits per operation. Text blocks are also in the document projection and have persistent inverse-edit history.
+- `images` (from the first image commit or v8): image bytes, which payload JSON leaves out.
 
 Published note files are authoritative. The `notes` table is a cache rebuilt on every scan.
 
@@ -159,6 +193,7 @@ The crash tests re-run the test binary as a child process (`failure_tests::crash
 | SQLite | `rusqlite =0.42.0` (`bundled`, `backup`), `libsqlite3-sys 0.40.0` |
 | Runtime crates | `thiserror =2.0.18`, `ulid =3.0.0`, `fs2 =0.4.3`, `serde =1.0.228`, `serde_json =1.0.149` (`float_roundtrip`), `libc =0.2.191` |
 | Test crates | `base64 =0.22.1`, `tempfile =3.27.0` |
+| Highlighting | `tree-sitter` and `tree-sitter-highlight` `=0.26.13`; default grammars Python `=0.25.0`, C `=0.24.2`, C++ `=0.23.4`, Java `=0.23.5`; optional ones are pinned in `Cargo.toml` |
 | Host smoke | Kotlin 2.2.20 (from Gradle 9.2.1), JNA 5.17.0, JVM target 17, JDK 21; Swift from Command Line Tools |
 | Android | NDK 28.2.13676358 (r28c), `aarch64-linux-android`, API 26, `arm64-v8a` only |
 
@@ -167,10 +202,10 @@ The crash tests re-run the test binary as a child process (`failure_tests::crash
 ## Known limits
 
 - **Discovery scans every note file on each library call.** There is no performance benchmark, history pruning or log compaction. The log grows forever.
-- **One bad file in the root breaks the library.** An unreadable or too-new `*.syncr` there makes scans fail with a typed error instead of hiding the note. Two files with the same note ID, for example an export saved into the root, give `IdCollision`.
+- **One bad file in the root breaks the library.** An unreadable or too-new document there makes scans fail with a typed error instead of hiding the note. Two files with one note ID and the same extension, for example an export saved into the root, give `IdCollision`; under two extensions the first of `.syncr`, `.snote`, `.scanvas` is used.
 - **One bad file in `.trash/` breaks the listing.** It makes `list_deleted_notes` fail. Its ID stays reserved and it still expires by name.
 - **The writer lock is advisory.** Roots and export paths must be app-private filesystem paths. SAF `content:` URIs are rejected. There is no encryption, and purge is not secure erasure.
 - **Crash coverage is limited.** Crash tests kill a child process at named points on the host filesystem. They do not cover power loss, mid-fsync failure or Android storage hardware. An I/O error after publication can lose a reply for a committed note; query or retry the original ID.
-- **No sync features yet.** Offline only: no adoption, confirmed revisions, conflict handling, import or merge.
+- **Sync is a merge of operation logs.** An operation the other copy refuses is reported, not applied. Deletion does not sync: a deleted note stays on the other device and is not asked for or sent back. There is no sequencer: no adoption and no confirmed revisions.
 - **The mesh approximates AndroidX Ink.** Pixel parity is not claimed. Hulls overlap, so translucent ink needs `discard_self_overlap`. Tilt and orientation are ignored. Bump `MESH_RENDERER_VERSION` whenever output changes; the pinned hash test enforces it.
-- **Android loading is untested here.** It is verified by symbol checks only, not on a device.
+- **The Android library is checked by symbols only.** `build-android.sh` checks the ELF and the symbol names; nothing in this crate loads it on a device.

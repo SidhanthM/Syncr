@@ -22,8 +22,8 @@
 //! ```
 //!
 //! A full chunk frame is exactly 64 KiB. The CRC detects corruption and truncation; it is not
-//! authentication and offers no protection against a deliberate attacker. Security comes from
-//! the transport (pinned TLS), not from this check.
+//! authentication and offers no protection against a deliberate attacker. Nothing else does
+//! either: the transport, the phone to Mac TCP link, is unencrypted.
 //!
 //! The reassembler holds one transfer at a time. A chunk of a different stroke while one is in
 //! progress is refused with a retryable limit error; a transfer idle for 30 s is abandoned when

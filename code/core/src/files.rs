@@ -196,39 +196,6 @@ pub(crate) fn doc_file(root: &Path, id: &str) -> PathBuf {
         .unwrap_or_else(|| root.join(format!("{id}.{EXT_NOTE}")))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn publish_moves_temp_into_place_without_leaving_an_alias() {
-        let dir = tempfile::tempdir().unwrap();
-        let temp = temporary(dir.path(), ".syncr-create-").unwrap();
-        std::fs::write(&temp, b"new note").unwrap();
-        let destination = dir.path().join("note.syncr");
-        publish(&temp, &destination).unwrap();
-        assert_eq!(std::fs::read(&destination).unwrap(), b"new note");
-        assert!(!temp.exists());
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    }
-    #[test]
-    fn publish_onto_existing_destination_is_a_collision_and_preserves_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let destination = dir.path().join("note.syncr");
-        std::fs::write(&destination, b"existing note").unwrap();
-        let temp = temporary(dir.path(), ".syncr-create-").unwrap();
-        std::fs::write(&temp, b"replacement").unwrap();
-        assert!(matches!(
-            publish(&temp, &destination),
-            Err(CoreError::IdCollision {
-                retryable: false,
-                ..
-            })
-        ));
-        assert_eq!(std::fs::read(&destination).unwrap(), b"existing note");
-        assert_eq!(std::fs::read(&temp).unwrap(), b"replacement");
-    }
-}
-
 // ---- document file types -------------------------------------------------------------------
 
 /// Extension of a note written by this version, of a canvas written by this version, and of
@@ -291,4 +258,37 @@ pub(crate) fn document_name(title: &str, kind: NoteKind) -> String {
     let name = capped.trim_matches(|c: char| c == '.' || c.is_whitespace());
     let name = if name.is_empty() { "Untitled" } else { name };
     format!("{name}.{}", extension_for(kind))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn publish_moves_temp_into_place_without_leaving_an_alias() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = temporary(dir.path(), ".syncr-create-").unwrap();
+        std::fs::write(&temp, b"new note").unwrap();
+        let destination = dir.path().join("note.syncr");
+        publish(&temp, &destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new note");
+        assert!(!temp.exists());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+    #[test]
+    fn publish_onto_existing_destination_is_a_collision_and_preserves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("note.syncr");
+        std::fs::write(&destination, b"existing note").unwrap();
+        let temp = temporary(dir.path(), ".syncr-create-").unwrap();
+        std::fs::write(&temp, b"replacement").unwrap();
+        assert!(matches!(
+            publish(&temp, &destination),
+            Err(CoreError::IdCollision {
+                retryable: false,
+                ..
+            })
+        ));
+        assert_eq!(std::fs::read(&destination).unwrap(), b"existing note");
+        assert_eq!(std::fs::read(&temp).unwrap(), b"replacement");
+    }
 }
