@@ -282,7 +282,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                 }
             })
             client = c
-            c.notesChanged(notes, null)
+            c.notesChanged(notes)
             c.start()
             c.connect(o.endpoint)
             val deadline = System.nanoTime() + o.timeoutMs * 1_000_000

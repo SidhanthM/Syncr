@@ -367,7 +367,7 @@ class LinkController private constructor(private val app: Application) {
         notesJob = scope.launch {
             repo.state.map(::project).distinctUntilChanged().collect { p ->
                 latest = p
-                client?.let { it.notesChanged(p.notes, p.open); it.setViewing(p.open) }
+                client?.let { it.notesChanged(p.notes); it.setViewing(p.open) }
             }
         }
     }
@@ -523,7 +523,7 @@ class LinkController private constructor(private val app: Application) {
         val c = LinkClient(config, ::endpointFor, listener)
         self = c
         client = c
-        c.notesChanged(latest.notes, latest.open)
+        c.notesChanged(latest.notes)
         c.setViewing(latest.open)
         c.setPad(padOn)
         if (padOn) c.resumeFrame(padFrame)

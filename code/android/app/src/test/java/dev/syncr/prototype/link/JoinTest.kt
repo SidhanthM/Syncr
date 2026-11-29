@@ -261,7 +261,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             sessions += this
         }
 
-        fun start() { client.notesChanged(lib.list(), null); client.start() }
+        fun start() { client.notesChanged(lib.list()); client.start() }
         fun stop() = client.stop(wait = true)
 
         fun awaitPhase(p: Phase, ms: Long = o.timeoutMs) {
@@ -368,7 +368,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             val t1 = System.nanoTime()
             val listed = lib.list()
             val t2 = System.nanoTime()
-            current.client.notesChanged(listed, note)
+            current.client.notesChanged(listed)
             costs += "${(t1 - t0) / 1_000_000}+${(t2 - t1) / 1_000_000}"
         }
         val typing = java.util.concurrent.atomic.AtomicBoolean(true)
@@ -651,7 +651,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val now = lib.list()
                 val newSeq = now.first { it.id == note1 }.seq
                 check(newSeq > seq1) { "the phone's sequence did not rise ($seq1 to $newSeq)" }
-                s.client.notesChanged(now, null)
+                s.client.notesChanged(now)
                 awaitLog(m, """link: note-installed id=$note1 seq=$newSeq$""")
                 check(poll { s.delivered.any { it.first == note1 && it.second == newSeq } }) { "the phone never saw have for $note1@$newSeq" }
                 check(s.wanted == listOf(note1)) { "the Mac wanted ${s.wanted}, expected only $note1" }
@@ -680,7 +680,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 lib.addStroke(note1, id, channels(points), brush())
                 val newSeq = lib.list().first { it.id == note1 }.seq
                 val installMark = mark()
-                s.client.notesChanged(lib.list(), note1)
+                s.client.notesChanged(lib.list())
                 // Sample the Mac through the landing: every report must show the stroke exactly once, as wet ink or as saved ink.
                 var landed: Report? = null
                 val ok = poll {
@@ -692,7 +692,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(ok) { "the new copy never replaced the preview; last $landed" }
                 awaitLog(installMark, """note-installed id=$note1 seq=$newSeq$""")
                 print("JOIN info e strokes ${n} -> ${landed!!.strokes}, wet ${landed!!.wet}")
-                s.client.notesChanged(lib.list(), null)
+                s.client.notesChanged(lib.list())
                 s.client.setViewing(null)
             }
 
@@ -804,7 +804,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 s.wanted.clear(); s.delivered.clear()
                 s.cutOnWant = 150_000
                 val connections = macSince(0).count { it.contains("link: connected phone=") }
-                s.client.notesChanged(now, null)
+                s.client.notesChanged(now)
                 val aborted = awaitLog(m, """link: transfer-aborted id=$note2 received=(\d+) of=(\d+) partial-file-removed=""")
                 print("JOIN info g1 $aborted")
                 check(aborted.endsWith("partial-file-removed=true")) { "the Mac kept the partial file: $aborted" }
@@ -1022,7 +1022,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val m = mark()
                 val before = macDigests()[note1]!!
                 cur.cutOnWant = 150_000
-                cur.client.notesChanged(lib.list(), null)
+                cur.client.notesChanged(lib.list())
                 val aborted = awaitLog(m, """link: transfer-aborted id=$note1 received=(\d+) of=(\d+) partial-file-removed=true""")
                 print("JOIN info j5b $aborted")
                 check(macDigests()[note1] == before || macDigests()[note1]!!.second >= before.second) { "the Mac's note went backwards" }
@@ -1042,7 +1042,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     c.start(); c.client.connect(endpoint)
                     check(poll(15_000, 5) { c.status.phase == Phase.CONNECTED }) { "cycle $n: no connection (${c.status})" }
                     val roll = rnd.nextInt(4)
-                    if (roll == 0 || roll == 3) { lib.addStroke(note1, newId(), channels(List(20) { curve(it, 20) }), brush()); phoneAdds++; c.client.notesChanged(lib.list(), null) }
+                    if (roll == 0 || roll == 3) { lib.addStroke(note1, newId(), channels(List(20) { curve(it, 20) }), brush()); phoneAdds++; c.client.notesChanged(lib.list()) }
                     if (roll == 1 || roll == 3) { control("sync-stroke $note1 ${rnd.nextInt(3000)}"); macAdds++ }
                     Thread.sleep(rnd.nextInt(150).toLong())
                     if (rnd.nextBoolean()) c.transport.current?.cutNow()
@@ -1050,7 +1050,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 }
                 print("JOIN info j6 200 cycles in ${(System.nanoTime() - started) / 1_000_000_000}s: phone added $phoneAdds strokes, Mac $macAdds")
                 connectV1()
-                cur.client.notesChanged(lib.list(), null)
+                cur.client.notesChanged(lib.list())
                 val expect = base + phoneAdds + macAdds
                 var last = ""
                 check(poll(90_000, every = 250) {
@@ -1257,7 +1257,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info N0 N3 host: ${hostState()}")
                 val fixtures = NativePadLayout.makeFixtures(lib)
                 val m = mark()
-                cur.client.notesChanged(lib.list(), macNoteId)
+                cur.client.notesChanged(lib.list())
                 for (f in fixtures) awaitLog(m, """link: note-installed id=${f.id} seq=""", 60_000)
                 control("ai-drawings on")
                 run { val d = mark(); control("front"); awaitLog(d, "ack front", 10_000) }
@@ -1330,7 +1330,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info N0 N4 host: ${hostState()}")
                 val fixtures = NativePadLayout.makeFixtures(lib)
                 val m = mark()
-                cur.client.notesChanged(lib.list(), macNoteId)
+                cur.client.notesChanged(lib.list())
                 for (f in fixtures) awaitLog(m, """link: note-installed id=${f.id} seq=""", 60_000)
                 control("ai-drawings on")
                 run { val d = mark(); control("front"); awaitLog(d, "ack front", 10_000) }
@@ -1914,7 +1914,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     if (lib.liveStrokes(id).size >= 2) lib.moveStroke(id, lib.liveStrokes(id).first().id, 5.0)
                 }
                 connectV1()
-                cur.client.notesChanged(lib.list(), null)
+                cur.client.notesChanged(lib.list())
                 for (id in ids) awaitEqual(id)
                 // compare against the Mac's own file: a copy of it (the Mac holds the writer lock on the library)
                 var total = 0

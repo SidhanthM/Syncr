@@ -24,20 +24,20 @@ class PointerProtocolTest {
         val h = SessionHarness()
         try {
             h.session.setPointer(true)
-            h.session.pointerInput(PointerInput(click = 1))
+            h.scheduler.queuePointer(PointerInput(click = 1))
             assertTrue(h.controls().isEmpty())
             h.session.start(); h.drain(); h.mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, 7)); h.drain()
-            h.session.pointerInput(PointerInput(click = 1))
+            h.scheduler.queuePointer(PointerInput(click = 1))
             assertTrue(h.controls().isEmpty()) // old Mac: no extension advertisement, no input
             h.mac(LinkMessage.PointerState(1, false, "Allow on Mac"))
             assertEquals(testPointerMode(true), h.controls().single())
-            h.session.pointerInput(PointerInput(click = 1))
+            h.scheduler.queuePointer(PointerInput(click = 1))
             assertTrue(h.controls().isEmpty()) // capability alone is not approval
             h.mac(LinkMessage.PointerState(1, true, "Ready"))
-            h.session.pointerInput(PointerInput(dx = 5.0))
+            h.scheduler.queuePointer(PointerInput(dx = 5.0))
             assertEquals(testPointer(1, PointerInput(dx = 5.0)), h.controls().single())
             h.session.setPointer(false)
-            h.session.pointerInput(PointerInput(click = 1))
+            h.scheduler.queuePointer(PointerInput(click = 1))
             assertEquals(listOf(testPointerMode(false)), h.controls())
         } finally { h.cleanup() }
     }
@@ -59,7 +59,7 @@ class PointerProtocolTest {
                 h.mac(LinkMessage.PointerState(1, true, "Ready"))
                 h.drain()
                 h.clock.now = 5_000
-                h.session.pointerInput(PointerInput(dx = 5.0))
+                h.scheduler.queuePointer(PointerInput(dx = 5.0))
                 return h.controls().single() as LinkMessage.Pointer
             } finally { h.cleanup() }
         }
@@ -75,10 +75,10 @@ class PointerProtocolTest {
             h.session.start(); h.drain(); h.mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, 7, ptime = true)); h.drain()
             h.mac(LinkMessage.PointerState(1, true, "Ready"))
             h.drain()
-            h.session.pointerInput(PointerInput(dx = 5.0))
+            h.scheduler.queuePointer(PointerInput(dx = 5.0))
             h.clock.now += SendScheduler.POINTER_MAX_AGE_NS / 1_000_000 + 1
             assertEquals(listOf(testPointerMode(false)), h.controls())
-            h.session.pointerInput(PointerInput(dx = 5.0))
+            h.scheduler.queuePointer(PointerInput(dx = 5.0))
             assertTrue(h.controls().isEmpty()) // nothing trails the off
             h.session.setPointer(true) // Retry
             assertEquals(listOf(testPointerMode(true)), h.controls())

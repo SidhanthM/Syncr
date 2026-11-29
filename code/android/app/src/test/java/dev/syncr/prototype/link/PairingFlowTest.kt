@@ -27,7 +27,7 @@ class PairingFlowTest {
         val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, FakeOut(), PenFeed(), { logs += it },
             ids = IdPool({ "s" }))
         client = LinkClient(config, resolve, { event -> if (event is LinkEvent.Status) statuses += event.status })
-        client.notesChanged(notes.notes, null)
+        client.notesChanged(notes.notes)
         client.start()
     }
 

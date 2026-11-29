@@ -48,7 +48,7 @@ class SyncSender internal constructor(private val engine: SyncEngine) {
     val transferring get() = engine.transferring
 
     /** After `welcome`: a clean slate for this connection, then the whole manifest. */
-    fun onWelcome(notes: List<NoteMeta>, open: String?, version: Int = 0, delta: Boolean = false, push: Boolean = false) {
+    fun onWelcome(notes: List<NoteMeta>, version: Int = 0, delta: Boolean = false, push: Boolean = false) {
         engine.connect(version >= 1, delta, push)
         engine.manifest(notes)
     }
@@ -56,8 +56,8 @@ class SyncSender internal constructor(private val engine: SyncEngine) {
     /** The connection ended: abandon the transfer and its temp file. */
     fun onClosed() = engine.close()
 
-    /** The phone's notes changed. [open] is the note on screen. Every changed note goes out at once. */
-    fun update(notes: List<NoteMeta>, open: String?) = engine.update(notes)
+    /** The phone's notes changed. Every changed note goes out at once. */
+    fun update(notes: List<NoteMeta>) = engine.update(notes)
 
     /** Called often: the plan's clock (held-back requests, the answer timeout) and the transfer's end. */
     fun tick() = engine.tick()

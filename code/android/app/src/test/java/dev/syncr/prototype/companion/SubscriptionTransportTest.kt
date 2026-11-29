@@ -17,9 +17,9 @@ class SubscriptionTransportTest {
             val delta = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"An explanation\"}\n\n"
             val completed = "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
             server.enqueue(MockResponse().setChunkedBody(delta + completed, 9))
-            assertEquals("An explanation", transport.exchange(Request.Builder().url(server.url("/responses")).build(), SubscriptionTransport::stream))
+            assertEquals("An explanation", transport.exchange(Request.Builder().url(server.url("/responses")).build(), { SubscriptionTransport.stream(it, null) }))
             server.enqueue(MockResponse().setBody(delta))
-            try { transport.exchange(Request.Builder().url(server.url("/responses")).build(), SubscriptionTransport::stream); fail("Partial stream accepted") }
+            try { transport.exchange(Request.Builder().url(server.url("/responses")).build(), { SubscriptionTransport.stream(it, null) }); fail("Partial stream accepted") }
             catch (_: IllegalStateException) { }
         }
     }

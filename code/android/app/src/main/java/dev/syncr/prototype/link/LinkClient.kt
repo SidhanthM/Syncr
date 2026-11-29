@@ -179,7 +179,6 @@ class LinkClient(
     private var carrier: InkCarrier? = null
     private var carrierKey = 0L
     private var carrierPayload = 0
-    @Volatile private var appOpen: String? = null
     @Volatile private var appNotes: List<NoteMeta> = emptyList()
 
     private val latency = LatencyLog(cfg.latencyContext) { cfg.log(it) }
@@ -264,10 +263,9 @@ class LinkClient(
         wake.run()
     }
 
-    fun notesChanged(notes: List<NoteMeta>, open: String?) {
+    fun notesChanged(notes: List<NoteMeta>) {
         appNotes = notes
-        appOpen = open
-        post { session?.notesChanged(notes, open) }
+        post { session?.notesChanged(notes) }
     }
 
     fun setViewing(id: String?) {
@@ -537,7 +535,7 @@ class LinkClient(
         currentSync = sync
         val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())
         val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, cfg.linkVersion, watch)
-        sess.adopt(appViewing, appPad, appOpen, appPadWish, appPointer, appFrame, appTool)
+        sess.adopt(appViewing, appPad, appPadWish, appPointer, appFrame, appTool)
         session = sess
         currentScheduler = scheduler // the trackpad queues straight into it from here on
         lastInbound = cfg.clock.nowMs()

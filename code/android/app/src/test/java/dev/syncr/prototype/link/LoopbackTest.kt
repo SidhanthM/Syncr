@@ -44,7 +44,7 @@ class LoopbackTest {
                 else -> Unit
             }
         })
-        client.notesChanged(notes.notes, null)
+        client.notesChanged(notes.notes)
         client.start()
     }
 
@@ -78,10 +78,10 @@ class LoopbackTest {
         assertEquals(3L, mac.haveSeq["note-a"])
         assertEquals(0, temp.listFiles()!!.size)
 
-        // 3. A save while the note is open: announced after the quiet period, then re-sent.
+        // 3. A save while the note is open: announced at once, then re-sent.
         notes.notes[0] = NoteMeta("note-a", 4, "Fixture A")
         notes.contents["note-a"] = ByteArray(1000) { 9 }
-        client.notesChanged(notes.notes, "note-a")
+        client.notesChanged(notes.notes)
         client.setViewing("note-a")
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Viewing("note-a")) })
         assertTrue("re-sync", mac.await(6_000) { mac.haveSeq["note-a"] == 4L })

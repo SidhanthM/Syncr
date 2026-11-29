@@ -75,8 +75,6 @@ class LinkSession(
     @Volatile var phase = Phase.CONNECTING
         private set
 
-    /** The open note the app last reported, for the manifest and `viewing`. */
-    private var openId: String? = null
     private var viewing: String? = null
     private var padOn = false
     private var peerVersion = 0
@@ -215,7 +213,7 @@ class LinkSession(
         watch.welcome(clock.nowMs().toULong())
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTED, c.mac)))
         events(LinkEvent.Tools(toolsOn))
-        sync.onWelcome(source.list(), openId, minOf(c.v, version), c.delta, c.push)
+        sync.onWelcome(source.list(), minOf(c.v, version), c.delta, c.push)
         viewing?.let { scheduler.sendControl(LinkMessage.Viewing(it)) }
         if (padOn) {
             scheduler.sendControl(LinkMessage.Pad(true)); sendPadWish(); sendTool(force = true)
@@ -263,11 +261,8 @@ class LinkSession(
         if (phase == Phase.CONNECTED) sync.receiver.onChunk(message)
     }
 
-    /** The app's notes changed; [open] is the note on screen. */
-    fun notesChanged(notes: List<NoteMeta>, open: String?) {
-        openId = open
-        sync.update(notes, open)
-    }
+    /** The app's notes changed. */
+    fun notesChanged(notes: List<NoteMeta>) = sync.update(notes)
 
     fun setViewing(id: String?) {
         if (viewing == id) return
@@ -322,11 +317,6 @@ class LinkSession(
         if (phase == Phase.CONNECTED && pointerStatus.version == 1) scheduler.sendControl(LinkMessage.PointerMode(1, on))
     }
 
-    /** Any thread: one trackpad packet, stamped now (its `ts`). Whether it goes is decided when the scheduler writes it ([nextPointerSeq]). */
-    fun pointerInput(input: PointerInput) {
-        if (input.valid()) scheduler.queuePointer(input)
-    }
-
     override fun nextPointerSeq(): Long = if (phase == Phase.CONNECTED && pointerWanted && pointerStatus.ready) ++pointerSeq else 0
 
     override val pointerStamped: Boolean get() = stampsPointer
@@ -349,13 +339,12 @@ class LinkSession(
     }
 
     /** The app's wishes survive a reconnect: [viewing] and [pad] are re-sent after the next welcome. */
-    fun adopt(viewing: String?, pad: Boolean, open: String?, wish: PadWish? = null, pointer: Boolean = false, frame: CanvasRect? = null, tool: PadToolMessage? = null) {
+    fun adopt(viewing: String?, pad: Boolean, wish: PadWish? = null, pointer: Boolean = false, frame: CanvasRect? = null, tool: PadToolMessage? = null) {
         this.toolWish = tool?.copy(n = 0, ack = null)
         this.padFrame = if (pad) frame else null
         this.pointerWanted = pointer
         this.viewing = viewing
         this.padOn = pad
-        this.openId = open
         this.padWish = wish
     }
 }

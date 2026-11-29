@@ -198,7 +198,7 @@ class InputBehindBulkTest {
                 }
             })
             clients += client
-            client.notesChanged(notes.notes, null)
+            client.notesChanged(notes.notes)
             client.start()
             client.connect(mac.endpoint)
             assertTrue("asked for a code", mac.await { mac.hellos.isNotEmpty() })
@@ -267,7 +267,7 @@ class InputBehindBulkTest {
         fun phoneSends(size: Int) {
             notes.notes += NoteMeta("note-out", 2, "Large")
             notes.contents["note-out"] = ByteArray(size) { (it % 251).toByte() }
-            client.notesChanged(notes.notes, null)
+            client.notesChanged(notes.notes)
             assertTrue("the transfer started", mac.await { mac.controls.any { it is LinkMessage.File && it.offer.id == "note-out" } })
             Thread.sleep(300)
         }

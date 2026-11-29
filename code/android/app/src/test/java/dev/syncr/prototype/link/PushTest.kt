@@ -24,7 +24,7 @@ class PushTest {
         h.source.contents["a"] = ByteArray(100_000) { 1 }
         h.source.headsOf["a"] = exported
         h.source.digestsOf["a"] = digest
-        h.session.adopt(null, false, "a")
+        h.session.adopt(null, false)
         h.session.start(); h.drain(); h.welcomeV1(push = push); h.loop.runPosted(); h.drain()
         return h
     }
@@ -63,7 +63,7 @@ class PushTest {
     @Test fun theFirstChangeIsAnnouncedBecauseTheMacsHeadsAreNotKnownYet() {
         val h = connected()
         h.source.digestsOf["a"] = typedDigest
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
+        h.sync.update(listOf(NoteMeta("a", 6, "A")))
         h.loop.runPosted()
         assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 6, "A", typedDigest.digest, 5))), h.controls().single())
         assertTrue(h.source.exportedDeltas.isEmpty())
@@ -73,7 +73,7 @@ class PushTest {
     @Test fun onceTheMacHoldsTheSameSetAChangeIsPushedAsADeltaWithNoWant() {
         val h = connected()
         h.teachHeads()
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
+        h.sync.update(listOf(NoteMeta("a", 6, "A")))
         h.loop.runPosted()
         val sent = h.collect()
         assertEquals("a", sent.file!!.id)
@@ -87,7 +87,7 @@ class PushTest {
     @Test fun aHaveTeachesTheHeadsWhateverItsDigestSaysBecauseTheMacAppliedTheWholeFile() {
         val h = connected()
         h.teachHeads(equal = false)
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
+        h.sync.update(listOf(NoteMeta("a", 6, "A")))
         h.loop.runPosted()
         h.collect()
         assertEquals("a" to exported, h.source.exportedDeltas.last())
@@ -98,7 +98,7 @@ class PushTest {
         val h = connected(push = false)
         h.teachHeads()
         h.source.digestsOf["a"] = typedDigest
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a")
+        h.sync.update(listOf(NoteMeta("a", 6, "A")))
         h.loop.runPosted()
         val sent = h.collect()
         assertNull(sent.file)
@@ -109,11 +109,11 @@ class PushTest {
     @Test fun aChangeWhileAPushIsInFlightWaitsForItsHaveThenGoes() {
         val h = connected()
         h.teachHeads()
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         val first = h.collect()
         assertTrue(first.file!!.delta)
         h.source.headsOf["a"] = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT2")
-        h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
         assertNull("one transfer at a time", h.collect().file)
         h.mac(LinkMessage.Have("a", 6, digest.digest, 5)); h.loop.runPosted()
         val second = h.collect()
@@ -124,12 +124,12 @@ class PushTest {
     @Test fun aRefusedPushIsAnnouncedAndTheHeadsAreForgotten() {
         val h = connected()
         h.teachHeads()
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         val sent = h.collect()
         h.mac(LinkMessage.FileError(sent.file!!.xfer, "a", "busy")); h.loop.runPosted()
         assertTrue("the note is announced instead", h.collect().controls.any { it is LinkMessage.Notes })
         h.source.digestsOf["a"] = typedDigest
-        h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
         val next = h.collect()
         assertNull("no heads, so no push", next.file)
         assertTrue(next.controls.any { it is LinkMessage.Notes })
@@ -139,7 +139,7 @@ class PushTest {
     @Test fun aPushSaysWhatThePhoneHeldWhenItMadeTheFile() {
         val h = connected()
         h.teachHeads()
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         assertEquals(typed, h.collect().file!!.heads)
         val c = testFile(4, "a", 6, 756, "0".repeat(64), 1, true, exported)
         assertEquals(c, Messages.parse(c.encode()))
@@ -159,14 +159,14 @@ class PushTest {
         assertTrue(h.collect().controls.any { it is LinkMessage.Have && it.id == "a" })
         // The merge leaves the phone holding exactly what the Mac said it held: nothing to push, nothing to announce.
         h.source.headsOf["a"] = mac
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         val sent = h.collect()
         assertNull("no echo", sent.file)
         assertTrue(sent.controls.none { it is LinkMessage.Notes })
         assertTrue(h.source.exportedDeltas.none { it.second == mac })
         // A key typed afterwards goes as a delta from the Mac's heads.
         h.source.headsOf["a"] = mac + ("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRTA")
-        h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
         assertTrue(h.collect().file!!.delta)
         assertEquals("a" to mac, h.source.exportedDeltas.last())
         h.cleanup()
@@ -178,11 +178,11 @@ class PushTest {
         val h = connected()
         h.teachHeads()
         h.source.notes[0] = NoteMeta("a", 6, "A")
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         assertTrue(h.collect().file!!.delta)
         h.source.headsOf["a"] = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT3")
         h.source.notes[0] = NoteMeta("a", 7, "A")
-        h.sync.update(listOf(NoteMeta("a", 7, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
         h.mac(LinkMessage.Have("a", 6, "d".repeat(64), 5)); h.loop.runPosted()
         val sent = h.collect()
         assertTrue("no want for a note the phone moved on from: ${sent.controls}", sent.controls.none { it is LinkMessage.Want })
@@ -199,7 +199,7 @@ class PushTest {
         h.feed.enabled = true
         h.feed.begin("a", "s", "stroke", dev.syncr.core.Brush(dev.syncr.core.BrushFamily.PEN, dev.syncr.core.BrushSize.MEDIUM, dev.syncr.core.InkColour.INK), dev.syncr.core.CoordinateSpace.CANVAS, 0, false, false, false)
         h.feed.sample(1f, 2f, .5f, 0f, 0f, 10); h.feed.flush()
-        h.sync.update(listOf(NoteMeta("a", 6, "A")), "a"); h.loop.runPosted()
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         // Live frames first, then the delta, in the same pass.
         val sent = h.collect()
         assertTrue("the delta went while the pen was down", sent.file!!.delta && sent.bytes.size() == 756)

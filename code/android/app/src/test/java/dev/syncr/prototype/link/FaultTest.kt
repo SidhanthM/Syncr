@@ -201,7 +201,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             })
         }
 
-        fun start() { client.notesChanged(lib.list(), null); client.start() }
+        fun start() { client.notesChanged(lib.list()); client.start() }
         fun stop() = client.stop(wait = true)
         fun connected() = status.phase == Phase.CONNECTED
         /**
@@ -377,7 +377,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             inject()
             // Change something on the phone during the fault: it must reach the Mac once the path is back.
             lib.addStroke(note2, newId(), channels(), brush())
-            phone.client.notesChanged(lib.list(), null)
+            phone.client.notesChanged(lib.list())
             val wantDigest = lib.digest(note2).digest.take(12)
             check(wantDigest != before) { "the phone's change did not change its digest" }
             Thread.sleep(maxOf(0, outageMs - (now() - faultAt)))
@@ -918,7 +918,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             var typed = 0
             val typing = Thread({
                 while (!stop.get()) {
-                    try { lib.typeText(note2, lib.documentTextOf(note2) + "w"); phone.client.notesChanged(lib.list(), null); typed++ } catch (_: Exception) { }
+                    try { lib.typeText(note2, lib.documentTextOf(note2) + "w"); phone.client.notesChanged(lib.list()); typed++ } catch (_: Exception) { }
                     Thread.sleep(700 + rng.nextInt(1200).toLong())
                 }
             }, "fault-soak-text").apply { isDaemon = true; start() }

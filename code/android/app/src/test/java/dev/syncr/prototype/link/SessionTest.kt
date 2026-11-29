@@ -161,7 +161,7 @@ class SessionTest {
     @Test fun welcomeSendsManifestViewingAndPadState() {
         val h = SessionHarness()
         h.source.notes += NoteMeta("n1", 3, "One")
-        h.session.adopt("n1", true, "n1")
+        h.session.adopt("n1", true)
         h.session.start(); h.drain()
         h.welcome()
         val sent = h.controls()

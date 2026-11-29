@@ -42,7 +42,7 @@ class ResumeTypingTest {
         h.source.digestsOf["a"] = phoneDigest
         var busy = busyChecks
         h.source.editingNow = { busy-- > 0 }
-        h.session.adopt(null, false, "a")
+        h.session.adopt(null, false)
         h.session.start(); h.drain(); h.welcomeV1(push = true); h.loop.runPosted(); h.drain()
         return h
     }
