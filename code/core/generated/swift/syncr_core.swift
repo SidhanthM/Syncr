@@ -10746,10 +10746,6 @@ public struct WireLimits: Equatable, Hashable {
     public var fileHeader: UInt32
     public var maxFileBytes: UInt64
     /**
-     * Bytes before the JPEG in a picture message.
-     */
-    public var pictureHeader: UInt32
-    /**
      * Largest datagram of the second path: below the usual Wi-Fi MTU.
      */
     public var maxDatagram: UInt32
@@ -10811,9 +10807,6 @@ public struct WireLimits: Equatable, Hashable {
          * Bytes before the data in a file chunk (kind, transfer, index).
          */fileHeader: UInt32, maxFileBytes: UInt64, 
         /**
-         * Bytes before the JPEG in a picture message.
-         */pictureHeader: UInt32, 
-        /**
          * Largest datagram of the second path: below the usual Wi-Fi MTU.
          */maxDatagram: UInt32, 
         /**
@@ -10847,7 +10840,6 @@ public struct WireLimits: Equatable, Hashable {
         self.fileChunkData = fileChunkData
         self.fileHeader = fileHeader
         self.maxFileBytes = maxFileBytes
-        self.pictureHeader = pictureHeader
         self.maxDatagram = maxDatagram
         self.notesPerMessage = notesPerMessage
         self.notesBatchBytes = notesBatchBytes
@@ -10888,7 +10880,6 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
                 fileChunkData: FfiConverterUInt32.read(from: &buf), 
                 fileHeader: FfiConverterUInt32.read(from: &buf), 
                 maxFileBytes: FfiConverterUInt64.read(from: &buf), 
-                pictureHeader: FfiConverterUInt32.read(from: &buf), 
                 maxDatagram: FfiConverterUInt32.read(from: &buf), 
                 notesPerMessage: FfiConverterUInt32.read(from: &buf), 
                 notesBatchBytes: FfiConverterUInt32.read(from: &buf), 
@@ -10915,7 +10906,6 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.fileChunkData, into: &buf)
         FfiConverterUInt32.write(value.fileHeader, into: &buf)
         FfiConverterUInt64.write(value.maxFileBytes, into: &buf)
-        FfiConverterUInt32.write(value.pictureHeader, into: &buf)
         FfiConverterUInt32.write(value.maxDatagram, into: &buf)
         FfiConverterUInt32.write(value.notesPerMessage, into: &buf)
         FfiConverterUInt32.write(value.notesBatchBytes, into: &buf)
@@ -13374,9 +13364,11 @@ public enum LinkMessage: Equatable, Hashable {
     case target(info: TargetInfo?
     )
     /**
-     * Phone: how the pad maps (`local`: onto the pen frame), whether it wants pictures, its width over height, and Read mode.
+     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
+     * `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
+     * read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
      */
-    case padMode(local: Bool, pics: Bool, aspect: Double, read: Bool = false
+    case padMode(local: Bool, aspect: Double, read: Bool = false
     )
     /**
      * Phone, Read on the pad: move the Mac's view by `dx`, `dy` canvas units and multiply its zoom by `zoom`.
@@ -13499,7 +13491,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 18: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
         )
         
-        case 19: return .padMode(local: try FfiConverterBool.read(from: &buf), pics: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf), read: try FfiConverterBool.read(from: &buf)
+        case 19: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf), read: try FfiConverterBool.read(from: &buf)
         )
         
         case 20: return .scroll(dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), zoom: try FfiConverterDouble.read(from: &buf)
@@ -13663,10 +13655,9 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterOptionTypeTargetInfo.write(info, into: &buf)
             
         
-        case let .padMode(local,pics,aspect,read):
+        case let .padMode(local,aspect,read):
             writeInt(&buf, Int32(19))
             FfiConverterBool.write(local, into: &buf)
-            FfiConverterBool.write(pics, into: &buf)
             FfiConverterDouble.write(aspect, into: &buf)
             FfiConverterBool.write(read, into: &buf)
             

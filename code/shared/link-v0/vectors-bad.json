@@ -666,7 +666,7 @@
    "name": "padmode_no_mode_is_edit",
    "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
    "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}",
-   "outcome": "json:{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2.0,\"mode\":\"edit\"}"
+   "outcome": "json:{\"t\":\"padmode\",\"local\":true,\"pics\":false,\"aspect\":2.0,\"mode\":\"edit\"}"
   },
   {
    "name": "frame_zero_width",

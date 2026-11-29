@@ -12919,11 +12919,6 @@ data class WireLimits (
     var `maxFileBytes`: kotlin.ULong
     , 
     /**
-     * Bytes before the JPEG in a picture message.
-     */
-    var `pictureHeader`: kotlin.UInt
-    , 
-    /**
      * Largest datagram of the second path: below the usual Wi-Fi MTU.
      */
     var `maxDatagram`: kotlin.UInt
@@ -13023,7 +13018,6 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
-            FfiConverterUInt.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
@@ -13035,7 +13029,6 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.allocationSize(value.`fileChunkData`) +
             FfiConverterUInt.allocationSize(value.`fileHeader`) +
             FfiConverterULong.allocationSize(value.`maxFileBytes`) +
-            FfiConverterUInt.allocationSize(value.`pictureHeader`) +
             FfiConverterUInt.allocationSize(value.`maxDatagram`) +
             FfiConverterUInt.allocationSize(value.`notesPerMessage`) +
             FfiConverterUInt.allocationSize(value.`notesBatchBytes`) +
@@ -13061,7 +13054,6 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.write(value.`fileChunkData`, buf)
             FfiConverterUInt.write(value.`fileHeader`, buf)
             FfiConverterULong.write(value.`maxFileBytes`, buf)
-            FfiConverterUInt.write(value.`pictureHeader`, buf)
             FfiConverterUInt.write(value.`maxDatagram`, buf)
             FfiConverterUInt.write(value.`notesPerMessage`, buf)
             FfiConverterUInt.write(value.`notesBatchBytes`, buf)
@@ -16299,11 +16291,12 @@ sealed class LinkMessage {
     }
     
     /**
-     * Phone: how the pad maps (`local`: onto the pen frame), whether it wants pictures, its width over height, and Read mode.
+     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
+     * `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
+     * read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
      */
     data class PadMode(
         val `local`: kotlin.Boolean, 
-        val `pics`: kotlin.Boolean, 
         val `aspect`: kotlin.Double, 
         val `read`: kotlin.Boolean = false ) : LinkMessage()
         
@@ -16561,7 +16554,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 )
             19 -> LinkMessage.PadMode(
                 FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
@@ -16783,7 +16775,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             (
                 4UL
                 + FfiConverterBoolean.allocationSize(value.`local`)
-                + FfiConverterBoolean.allocationSize(value.`pics`)
                 + FfiConverterDouble.allocationSize(value.`aspect`)
                 + FfiConverterBoolean.allocationSize(value.`read`)
             )
@@ -17015,7 +17006,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             is LinkMessage.PadMode -> {
                 buf.putInt(19)
                 FfiConverterBoolean.write(value.`local`, buf)
-                FfiConverterBoolean.write(value.`pics`, buf)
                 FfiConverterDouble.write(value.`aspect`, buf)
                 FfiConverterBoolean.write(value.`read`, buf)
                 Unit

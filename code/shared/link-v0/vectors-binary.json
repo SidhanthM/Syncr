@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "Deepen-link C.4: the parts the core's codec leaves native on each side (they sit on bulk and live paths). Message bytes are given without the 4-byte stream length. `file_chunks`: 0x46, transfer u32 BE, index u32 BE, data (at most 65,000 bytes): both sides build it and the phone parses it; `bad_chunks` are refused (`extra_data_bytes` adds that many data bytes). `pictures`: 0x53, kind (1 snippet, 3 view), rev u32 BE, saved u32 BE, region x y w h as f32 BE, then the JPEG: the Mac builds it and the phone parses it (`image_hex` is what follows the 26-byte header); `bad_pictures` are unusable. `datagrams`: the second path for preview frames: key u64 BE, first frame number u32 BE, then each frame with its u16 BE length; the phone builds it, the Mac parses the part after the key; `datagrams_none` cannot be built (`frame_lengths` are frames of 0x50 bytes); `payload_bad` are the part after the key and are refused by the Mac.",
+ "note": "Deepen-link C.4: the parts the core's codec leaves native on each side (they sit on bulk and live paths). Message bytes are given without the 4-byte stream length. `file_chunks`: 0x46, transfer u32 BE, index u32 BE, data (at most 65,000 bytes): both sides build it and the phone parses it; `bad_chunks` are refused (`extra_data_bytes` adds that many data bytes). `datagrams`: the second path for preview frames: key u64 BE, first frame number u32 BE, then each frame with its u16 BE length; the phone builds it, the Mac parses the part after the key; `datagrams_none` cannot be built (`frame_lengths` are frames of 0x50 bytes); `payload_bad` are the part after the key and are refused by the Mac.",
  "file_chunks": [
   {
    "name": "first_chunk",
@@ -37,54 +37,6 @@
    "name": "data_over_65000",
    "message_hex": "460000000000000000",
    "extra_data_bytes": 65001
-  }
- ],
- "pictures": [
-  {
-   "name": "snippet",
-   "rev": 3,
-   "saved": 2,
-   "region": [
-    650.5,
-    0.0,
-    1300.0,
-    634.5
-   ],
-   "kind": 1,
-   "image_hex": "ffd8ffd9",
-   "message_hex": "530100000003000000024422a0000000000044a28000441ea000ffd8ffd9"
-  },
-  {
-   "name": "view",
-   "rev": 4294967295,
-   "saved": 0,
-   "region": [
-    -598.0,
-    100.0,
-    3200.0,
-    2283.5
-   ],
-   "kind": 3,
-   "image_hex": "ffd80102ffd9",
-   "message_hex": "5303ffffffff00000000c415800042c8000045480000450eb800ffd80102ffd9"
-  }
- ],
- "bad_pictures": [
-  {
-   "name": "no_image",
-   "message_hex": "5301000000010000000100000000000000003f8000003f800000"
-  },
-  {
-   "name": "page_map_kind_is_not_sent",
-   "message_hex": "5302000000010000000100000000000000003f8000003f800000ff"
-  },
-  {
-   "name": "zero_width_region",
-   "message_hex": "530100000001000000010000000000000000000000003f800000ff"
-  },
-  {
-   "name": "not_a_picture",
-   "message_hex": "4a000000000000000000000000000000000000000000000000000000000000"
   }
  ],
  "datagrams": [

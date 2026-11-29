@@ -7,7 +7,7 @@
 //! an unknown `t` is ignored, a required field of a known message that is missing or wrong is an error, an optional one that is
 //! malformed is treated as absent, and one malformed entry of `notes`, `want.ids` or `trash` is skipped and counted.
 //!
-//! What stays native on each side: the 4-byte length framing on the stream, the file chunk header, the picture header and the
+//! What stays native on each side: the 4-byte length framing on the stream, the file chunk header and the
 //! datagram layout (they sit on bulk and live paths; their constants come from `wire_limits()`).
 use crate::{CoreResult, error::invalid};
 use serde_json::{Map, Value};
@@ -20,7 +20,6 @@ const MAX_MESSAGE: usize = 65_536;
 pub(crate) const MAX_FILE_CHUNK_DATA: u32 = 65_000;
 const FILE_HEADER: u32 = 9;
 pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
-const PICTURE_HEADER: u32 = 26;
 pub(crate) const MAX_DATAGRAM: u32 = 1400;
 pub(crate) const NOTES_PER_MESSAGE: u32 = 80;
 pub(crate) const NOTES_BATCH_BYTES: u32 = 48_000;
@@ -57,8 +56,6 @@ pub struct WireLimits {
     /// Bytes before the data in a file chunk (kind, transfer, index).
     pub file_header: u32,
     pub max_file_bytes: u64,
-    /// Bytes before the JPEG in a picture message.
-    pub picture_header: u32,
     /// Largest datagram of the second path: below the usual Wi-Fi MTU.
     pub max_datagram: u32,
     /// Entries the Mac puts in one `notes` message.
@@ -96,7 +93,6 @@ pub fn wire_limits() -> WireLimits {
         file_chunk_data: MAX_FILE_CHUNK_DATA,
         file_header: FILE_HEADER,
         max_file_bytes: MAX_FILE_BYTES,
-        picture_header: PICTURE_HEADER,
         max_datagram: MAX_DATAGRAM,
         notes_per_message: NOTES_PER_MESSAGE,
         notes_batch_bytes: NOTES_BATCH_BYTES,
@@ -309,10 +305,11 @@ pub enum LinkMessage {
     Target {
         info: Option<TargetInfo>,
     },
-    /// Phone: how the pad maps (`local`: onto the pen frame), whether it wants pictures, its width over height, and Read mode.
+    /// Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
+    /// `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
+    /// read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
     PadMode {
         local: bool,
-        pics: bool,
         aspect: f64,
         #[uniffi(default = false)]
         read: bool,
@@ -794,13 +791,12 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
         }
         M::PadMode {
             local,
-            pics,
             aspect,
             read,
         } => {
             w = Writer::begin(prefix, "padmode");
             w.bool("local", *local)
-                .bool("pics", *pics)
+                .bool("pics", false)
                 .float("aspect", *aspect)
                 .str("mode", if *read { "read" } else { "edit" });
         }
@@ -1371,7 +1367,6 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             }
             M::PadMode {
                 local: m.boolean("local")?,
-                pics: m.boolean("pics")?,
                 aspect,
                 read: matches!(m.get("mode"), Some(Value::String(s)) if s == "read"),
             }

@@ -331,7 +331,6 @@ fn rects_scroll_and_page_height_round_to_a_tenth_and_zoom_aspect_and_pointer_val
     );
     let mode = encode_link_message(LinkMessage::PadMode {
         local: true,
-        pics: false,
         aspect: 1.77777,
         read: true,
     })
@@ -427,7 +426,6 @@ fn a_message_over_the_limit_or_with_a_non_finite_number_does_not_encode() {
     assert!(
         encode_link_message(LinkMessage::PadMode {
             local: true,
-            pics: true,
             aspect: f64::INFINITY,
             read: false
         })
