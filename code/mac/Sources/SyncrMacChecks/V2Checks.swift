@@ -3,19 +3,6 @@ import CryptoKit
 import SyncrCore
 import SyncrCompanion
 
-@MainActor private func v2Wait(_ done: () -> Bool) throws {
-    let end = Date().addingTimeInterval(15)
-    while !done() {
-        guard Date() < end else { throw CheckFailure(description: "v2 worker timed out") }
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
-    }
-}
-@MainActor private func v2Edit(_ model: LibraryModel, _ id: String, _ work: @escaping @Sendable (Note) throws -> Void) throws -> NoteSnapshot {
-    var result: Result<NoteSnapshot, Error>?
-    model.editNote(id: id, work: work) { result = $0 }
-    try v2Wait { result != nil }; return try result!.get()
-}
-
 private let pictureSVG = """
 <svg viewBox="0 0 320 120"><defs><marker id="tip" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" stroke="var(--ink)" fill="none"/></marker></defs>
 <text x="16" y="24" font-size="16" font-family="var(--font-voice)" fill="var(--ink)">Two steps</text>
@@ -71,11 +58,11 @@ private let pictureSVG = """
     do {
         let model = LibraryModel(folder: dir)
         id = try model.createNote(notebook: nil)
-        _ = try v2Edit(model, id) { note in
+        _ = try editAndWait(model, id) { note in
             let sheet = try note.snapshot().sheets[0]
             _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [.addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: original, style: TextStyle(size: .medium, colour: .ink))])))
         }
-        var s = try v2Edit(model, id) { note in
+        var s = try editAndWait(model, id) { note in
             try CompanionStore.apply([], note: note, reader: "Editor", expectedText: original, drawings: false, pictures: [CompanionStore.PictureAddition(quote: "A passage to explain.", title: "Two steps", svg: clean)])
         }
         let pictures = s.companionItems.filter { if case .picture = $0.body { return true }; return false }
@@ -89,22 +76,22 @@ private let pictureSVG = """
         let source = NSBitmapImageRep(data: canvas.tiffRepresentation!)!.representation(using: .png, properties: [:])!
         let prepared = try NoteImages.prepare(source)
         sourceBytes = prepared.data
-        s = try v2Edit(model, id) { note in try NoteImageStore.place(prepared, atUTF8: 5, in: note) }
+        s = try editAndWait(model, id) { note in try NoteImageStore.place(prepared, atUTF8: 5, in: note) }
         let marks = s.images.filter { !$0.tombstone }
         try check(marks.count == 1 && marks[0].pixelWidth == 2400 && !marks[0].seenByCompanion, "pasted image stored through the core, unseen")
         if case .text = marks[0].placement {} else { throw CheckFailure(description: "image has a text placement") }
         imageID = marks[0].id; seenHead = marks[0].head.operationId
         let target = imageID
-        s = try v2Edit(model, id) { note in try NoteImageStore.markSeen([target], in: note) }
+        s = try editAndWait(model, id) { note in try NoteImageStore.markSeen([target], in: note) }
         let seen = s.images.first { $0.id == imageID }!
         try check(seen.seenByCompanion && seen.head.operationId == seenHead, "MarkSeen sets seen without moving the placement head")
-        _ = try v2Edit(model, id) { note in try NoteImageStore.markSeen([target], in: note) }
+        _ = try editAndWait(model, id) { note in try NoteImageStore.markSeen([target], in: note) }
     }
     do {
         let model = LibraryModel(folder: dir)
         try model.open(id: id)
         let box = WorkerBox<Data>(Data()), wanted = imageID
-        let s = try v2Edit(model, id) { note in box.set(try note.getImageBytes(imageId: wanted)) }
+        let s = try editAndWait(model, id) { note in box.set(try note.getImageBytes(imageId: wanted)) }
         let bytes = box.get()
         try check(s.images.first?.seenByCompanion == true && s.images.first?.id == imageID, "image and seen mark survive relaunch")
         try check(Data(SHA256.hash(data: bytes)) == Data(SHA256.hash(data: sourceBytes)), "stored image bytes unchanged after seen and reopen")

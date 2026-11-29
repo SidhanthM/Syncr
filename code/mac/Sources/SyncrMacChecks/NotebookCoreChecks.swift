@@ -3,17 +3,7 @@ import Foundation
 import SyncrCore
 
 @MainActor private func pump(_ name: String, until condition: () -> Bool) throws {
-    let end = Date().addingTimeInterval(15)
-    while !condition() {
-        if Date() > end { throw CheckFailure(description: "notebook timed out: " + name) }
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
-    }
-}
-@MainActor private func snapshot(_ model: LibraryModel, _ id: String) throws -> NoteSnapshot {
-    var result: Result<NoteSnapshot, Error>?
-    model.readSnapshot(id: id) { result = $0 }
-    try pump("snapshot") { result != nil }
-    return try result!.get()
+    try spinMainLoop("notebook: " + name, timeout: 15, until: condition)
 }
 @MainActor private func save(_ session: TextSession, _ text: String) throws {
     session.replace(with: text)
@@ -125,20 +115,20 @@ import SyncrCore
         let doc = notebook.document(note: id)
         // Every save here stands for its own pause (the default groups saves a keystroke apart into one undo step).
         TextSession.runGap = 0; defer { TextSession.runGap = 0.3 }
-        try check(try snapshot(model, id).textBlocks.isEmpty, "opening empty note does not migrate/create text")
+        try check(try storedSnapshot(model, id).textBlocks.isEmpty, "opening empty note does not migrate/create text")
         try save(doc, "# Café 🦉\nhello")
-        var s = try snapshot(model, id)
+        var s = try storedSnapshot(model, id)
         try check(s.textBlocks.count == 1 && s.textBlocks[0].role == .document && s.textBlocks[0].text == doc.text, "real core document persisted")
         let seq = s.localSequence
         try save(doc, "# Café 🦉\nhello world")
-        s = try snapshot(model, id)
+        s = try storedSnapshot(model, id)
         try check(s.localSequence == seq + 1, "one pause is one splice operation")
         var undone = false
         notebook.onHistory = { undone = true }
         doc.history(redo: false); try pump("text undo") { undone }
-        try check(try snapshot(model, id).textBlocks[0].text == "# Café 🦉\nhello", "core text undo")
+        try check(try storedSnapshot(model, id).textBlocks[0].text == "# Café 🦉\nhello", "core text undo")
         undone = false; doc.history(redo: true); try pump("text redo") { undone }
-        try check(try snapshot(model, id).textBlocks[0].text == "# Café 🦉\nhello world", "core text redo")
+        try check(try storedSnapshot(model, id).textBlocks[0].text == "# Café 🦉\nhello world", "core text redo")
         // The same undo stack includes an ink mark between two text edits.
         let sheet = s.sheets[0]
         var inkDone = false
@@ -148,41 +138,41 @@ import SyncrCore
         try pump("ink commit") { inkDone }
         try save(doc, doc.text + "!")
         undone = false; doc.history(redo: false); try pump("undo after ink") { undone }
-        try check(try snapshot(model, id).strokes.filter { !$0.tombstone }.count == 1, "first undo changes text, not ink")
+        try check(try storedSnapshot(model, id).strokes.filter { !$0.tombstone }.count == 1, "first undo changes text, not ink")
         undone = false; doc.history(redo: false); try pump("undo ink") { undone }
-        try check(try snapshot(model, id).strokes.filter { !$0.tombstone }.isEmpty, "second undo crosses to ink")
+        try check(try storedSnapshot(model, id).strokes.filter { !$0.tombstone }.isEmpty, "second undo crosses to ink")
         undone = false; doc.history(redo: true); try pump("redo ink") { undone }
         undone = false; doc.history(redo: true); try pump("redo text") { undone }
-        s = try snapshot(model, id)
+        s = try storedSnapshot(model, id)
         try check(s.strokes.filter { !$0.tombstone }.count == 1 && s.textBlocks[0].text.hasSuffix("!"), "redo crosses ink and text")
         exact = s.textBlocks[0].text
         notebook.setWidth(note: id, width: 1250)
         var drained = false; model.drainNotebookWork { drained = true }; try pump("width") { drained }
-        try check(try snapshot(model, id).textBlocks[0].width == 1250, "document width persisted")
+        try check(try storedSnapshot(model, id).textBlocks[0].width == 1250, "document width persisted")
         notebook.addFree(note: id, x: 1800, y: 300, text: "free")
         drained = false; model.drainNotebookWork { drained = true }; try pump("free add") { drained }
-        s = try snapshot(model, id)
+        s = try storedSnapshot(model, id)
         let free = s.textBlocks.first { $0.role == .free }!
         notebook.moveFree(note: id, block: free, x: 1900, y: 450)
         drained = false; model.drainNotebookWork { drained = true }; try pump("free move") { drained }
-        s = try snapshot(model, id)
+        s = try storedSnapshot(model, id)
         try check(s.textBlocks[1].transform.tx == 100 && s.textBlocks[1].transform.ty == 150, "free handle move uses core transform")
         try save(notebook.document(note: id, block: free), "")
-        try check(try snapshot(model, id).textBlocks[1].tombstone, "empty free text deleted")
+        try check(try storedSnapshot(model, id).textBlocks[1].tombstone, "empty free text deleted")
         notebook.addFree(note: id, x: 3400, y: 100)
         drained = false; model.drainNotebookWork { drained = true }; try pump("empty free add") { drained }
-        let emptyFree = try snapshot(model, id).textBlocks.last!
+        let emptyFree = try storedSnapshot(model, id).textBlocks.last!
         notebook.deleteEmptyFree(note: id, block: emptyFree)
         drained = false; model.drainNotebookWork { drained = true }; try pump("empty free left") { drained }
-        try check(try snapshot(model, id).textBlocks.last!.tombstone, "leaving a never-typed free block deletes it")
+        try check(try storedSnapshot(model, id).textBlocks.last!.tombstone, "leaving a never-typed free block deletes it")
         let editor = DocumentEditor()
         editor.show(document: doc, title: "Pause", width: 1250)
-        let beforePause = try snapshot(model, id).localSequence, started = Date()
+        let beforePause = try storedSnapshot(model, id).localSequence, started = Date()
         editor.debugSetText(doc.text + "\ndebounced")
         try pump("half-second pause save") { !doc.dirty && !doc.saving }
         let milliseconds = Date().timeIntervalSince(started) * 1000
         try check(milliseconds < 500, "pause saved within half a second (\(milliseconds) ms)")
-        try check(try snapshot(model, id).localSequence == beforePause + 1, "editor pause stores exactly one splice")
+        try check(try storedSnapshot(model, id).localSequence == beforePause + 1, "editor pause stores exactly one splice")
         exact = doc.text
         print(String(format: "Notebook debounce: %.1f ms from input to core acknowledgement", milliseconds))
         workspace.saveSession()
@@ -220,15 +210,15 @@ import SyncrCore
     let doc = notebook.document(note: id)
     var undone = false
     notebook.onHistory = { undone = true }
-    func text() throws -> String { try snapshot(model, id).textBlocks[0].text }
+    func text() throws -> String { try storedSnapshot(model, id).textBlocks[0].text }
     func undo(_ redo: Bool, _ name: String) throws { undone = false; doc.history(redo: redo); try pump(name) { undone } }
     func pause(_ s: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: s)) }
     func type(_ words: [String]) throws { for w in words { try save(doc, doc.text + w); pause(0.02) } }
     try type(["hello"])
     pause(0.4)
-    let seq = try snapshot(model, id).localSequence
+    let seq = try storedSnapshot(model, id).localSequence
     try type([" one", " two", " three"])
-    try check(try snapshot(model, id).localSequence == seq + 3, "three commits of one run are three operations")
+    try check(try storedSnapshot(model, id).localSequence == seq + 3, "three commits of one run are three operations")
     try undo(false, "run undo")
     try check(try text() == "hello", "one undo takes back the whole typing run (\(try text()))")
     try undo(true, "run redo")
@@ -242,14 +232,14 @@ import SyncrCore
     try undo(true, "redo one"); try undo(true, "redo two")
     try check(try text() == "hello one two three four", "redo brings both back (\(try text()))")
     // An ink mark after a run is a step of its own: undo takes the ink first, then the run.
-    let sheet = try snapshot(model, id).sheets[0]
+    let sheet = try storedSnapshot(model, id).sheets[0]
     var inkDone = false
     let channels = SampleChannels(x: [200, 250], y: [200, 260], pressure: [0.5, 0.5], elapsedMs: [0, 8], tilt: nil, orientation: nil)
     let commit = StrokeCommit(noteId: id, sheetId: sheet.id, strokeId: newId(), brush: Brush(family: .pen, size: .medium, colour: .blue), space: .canvas, samples: try encodeSamples(channels: channels))
     model.appendLiveStroke(commit, view: Viewport()) { result in if case .success = result { inkDone = true } }
     try pump("ink commit") { inkDone }
     try undo(false, "undo ink")
-    try check(try snapshot(model, id).strokes.filter { !$0.tombstone }.isEmpty && (try text()) == "hello one two three four", "undo after ink takes the ink only")
+    try check(try storedSnapshot(model, id).strokes.filter { !$0.tombstone }.isEmpty && (try text()) == "hello one two three four", "undo after ink takes the ink only")
     try undo(false, "undo run after ink")
     try check(try text() == "hello one two three", "then one step of the run before it (\(try text()))")
 
@@ -281,18 +271,18 @@ import SyncrCore
     try check(mapped.entries.count == 3 && mapped.skipped == ["picture.jpg"], "vault import counts/skips")
     let source = model.notes.first { $0.title == "Source" }!, target = model.notes.first { $0.title == "Target" }!
     try check(target.notebook == "Vault › Projects › Work" && source.notebook == "Vault", "core notebooks match source paths")
-    try check(try snapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "vault core exact bytes")
-    try check(try snapshot(model, model.notes.first { $0.title == "Empty" }!.id).textBlocks.count == 1, "empty file has document")
+    try check(try storedSnapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "vault core exact bytes")
+    try check(try storedSnapshot(model, model.notes.first { $0.title == "Empty" }!.id).textBlocks.count == 1, "empty file has document")
     notebook.refreshIndex(force: true)
     try pump("index rebuilt") { model.notebookIndex.notes.count == 3 }
     try check(model.notebookIndex.backlinks(to: "target").first?.id == source.id && model.notebookIndex.tags.first?.0 == "project/work", "derived backlinks and tags")
     var renamed: Bool?
     notebook.rename(target.id, to: "Renamed") { renamed = $0 }
     try pump("rename links") { renamed != nil }
-    try check(renamed == true && snapshot(model, source.id).textBlocks[0].text.contains("[[Renamed|shown]]"), "rename rewrites links via undoable splice")
+    try check(renamed == true && storedSnapshot(model, source.id).textBlocks[0].text.contains("[[Renamed|shown]]"), "rename rewrites links via undoable splice")
     var undone = false; notebook.onHistory = { undone = true }; notebook.history(note: source.id, redo: false)
     try pump("undo rename rewrite") { undone }
-    try check(try snapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "rewrite has ordinary core undo")
+    try check(try storedSnapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "rewrite has ordinary core undo")
     try notebook.openLink("Missing", newTab: true)
     try check(workspace.title(of: workspace.active!) == "Missing", "missing wikilink creates and opens")
     try notebook.daily(); let daily = workspace.active
@@ -308,7 +298,7 @@ import SyncrCore
     try check(try Data(contentsOf: out) == Data(text.utf8), "core export byte for byte")
     imported = nil; notebook.importMarkdown(out) { imported = $0 }; try pump("reimport") { imported != nil }; _ = try imported!.get()
     let again = model.notes.first { $0.title == "out" }!
-    try check(try snapshot(model, again.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "export reimport core byte roundtrip")
+    try check(try storedSnapshot(model, again.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "export reimport core byte roundtrip")
     try check(try Data(contentsOf: vault.appendingPathComponent("Source.md")) == Data(text.utf8), "vault source unchanged")
     print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/backlinks/search rebuild, daily, vault/core/export roundtrip)")
 }

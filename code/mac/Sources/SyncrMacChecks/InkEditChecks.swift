@@ -158,11 +158,7 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
 // MARK: The rig
 
 @MainActor private func pump(_ what: String, timeout: Double = 10, until condition: () -> Bool) throws {
-    let end = Date().addingTimeInterval(timeout)
-    while !condition() {
-        if Date() > end { throw CheckFailure(description: "ink edit timed out: " + what) }
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
-    }
+    try spinMainLoop("ink edit: " + what, timeout: timeout, until: condition)
 }
 
 private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transform = InkAffine.identity; var brush = pen }
@@ -231,12 +227,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     lazy var notebook = NotebookController(model: model, workspace: Workspace(model: model))
     deinit { try? FileManager.default.removeItem(at: dir) }
 
-    func snapshot() throws -> NoteSnapshot {
-        var result: Result<NoteSnapshot, Error>?
-        model.readSnapshot(id: noteId) { result = $0 }
-        try pump("snapshot") { result != nil }
-        return try result!.get()
-    }
+    func snapshot() throws -> NoteSnapshot { try storedSnapshot(model, noteId) }
     func live() throws -> Set<String> { labels(Set(try snapshot().strokes.filter { !$0.tombstone }.map(\.id))) }
     func stroke(_ label: String) throws -> StrokeView { let i = id(label); return try snapshot().strokes.first { $0.id == i }! }
     func text(_ label: String) throws -> TextBlockView { let i = id(label); return try snapshot().textBlocks.first { $0.id == i }! }
@@ -660,14 +651,8 @@ private extension CGFloat { var f: Float { Float(self) } }
 @MainActor private func inkRendererChecks(_ ok: (@autoclosure () throws -> Bool, String) throws -> Void) throws {
     guard let device = MTLCreateSystemDefaultDevice() else { return }
     let renderer = try MeshRenderer(device: device)
-    let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 480, height: 300, mipmapped: false)
-    desc.usage = [.renderTarget, .shaderRead]; desc.storageMode = .shared
-    guard let texture = device.makeTexture(descriptor: desc) else { throw CheckFailure(description: "texture") }
-    func pixel(_ x: Int, _ y: Int) -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: 4)
-        texture.getBytes(&bytes, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
-        return bytes
-    }
+    let texture = try offscreenTexture(device, 480, 300)
+    func pixel(_ x: Int, _ y: Int) -> [UInt8] { texturePixel(texture, x, y) }
     let samples = try encodeSamples(channels: SampleChannels(x: [100], y: [100], pressure: [0.5], elapsedMs: [0], tilt: nil, orientation: nil))
     let brush = Brush(family: .pen, size: .large, colour: .red)
     let mesh = try tessellateStroke(samples: samples, style: defaultStrokeStyle(brush: brush), transform: InkAffine.identity)

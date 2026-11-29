@@ -5,30 +5,25 @@ import SyncrCore
 /// pull (resisted, no flick), the geometry the Mac builds from the core's placing, and add and rotate through `PageActions`. The Mac's
 /// first flip test.
 @MainActor func pageDecisionChecks() throws {
-    func file(_ name: String) throws -> [String: Any] {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/layout/\(name)").standardizedFileURL
-        return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-    }
-    func num(_ any: Any?) -> Float { Float((any as! NSNumber).doubleValue) }
     func close(_ a: Float, _ b: Float) -> Bool { abs(a - b) < 1e-3 }
     func input(_ kind: String) -> PullInput { kind == "scroll" ? .scroll : .touch }
 
-    let flip = try file("flip-v1.json")
+    let flip = try sharedJSON("layout/flip-v1.json")
     let numbers = flip["thresholds"] as! [[String: Any]]
     try check(numbers.count >= 8, "threshold vectors present")
     for v in numbers {
         let i = v["input"] as! [String: Any], e = v["expected"] as! [String: Any]
-        let t = pullThresholds(viewWidth: num(i["view_width"]), zoomPercent: num(i["zoom_percent"]), input: input(i["kind"] as! String), density: num(i["density"]))
-        try check(close(t.flip, num(e["flip"])) && close(t.add, num(e["add"])) && close(t.flickFlip, num(e["flick_flip"])) && close(t.flickSpeed, num(e["flick_speed"]))
-                  && close(t.vetoSpeed, num(e["veto_speed"])) && close(t.verticalAdd, num(e["vertical_add"])) && close(t.stretchCap, num(e["stretch_cap"])),
+        let t = pullThresholds(viewWidth: jsonFloat(i["view_width"]), zoomPercent: jsonFloat(i["zoom_percent"]), input: input(i["kind"] as! String), density: jsonFloat(i["density"]))
+        try check(close(t.flip, jsonFloat(e["flip"])) && close(t.add, jsonFloat(e["add"])) && close(t.flickFlip, jsonFloat(e["flick_flip"])) && close(t.flickSpeed, jsonFloat(e["flick_speed"]))
+                  && close(t.vetoSpeed, jsonFloat(e["veto_speed"])) && close(t.verticalAdd, jsonFloat(e["vertical_add"])) && close(t.stretchCap, jsonFloat(e["stretch_cap"])),
                   "thresholds: \(v["name"] as! String)")
     }
     let decisions = flip["decisions"] as! [[String: Any]]
     try check(decisions.count >= 25, "decision vectors present")
     for v in decisions {
         let i = v["input"] as! [String: Any]
-        let t = pullThresholds(viewWidth: num(i["view_width"]), zoomPercent: num(i["zoom_percent"]), input: input(i["kind"] as! String), density: num(i["density"]))
-        let got = flipDecision(t: t, axis: (i["axis"] as! String) == "vertical" ? .vertical : .horizontal, pull: num(i["pull"]), velocity: num(i["velocity"]),
+        let t = pullThresholds(viewWidth: jsonFloat(i["view_width"]), zoomPercent: jsonFloat(i["zoom_percent"]), input: input(i["kind"] as! String), density: jsonFloat(i["density"]))
+        let got = flipDecision(t: t, axis: (i["axis"] as! String) == "vertical" ? .vertical : .horizontal, pull: jsonFloat(i["pull"]), velocity: jsonFloat(i["velocity"]),
                                ageMs: (i["age_ms"] as! NSNumber).int64Value, last: i["last"] as! Bool)
         let want: PageFlip = switch v["expected"] as! String { case "next": .next; case "previous": .previous; case "add": .add; default: .stay }
         try check(got == want, "decision: \(v["name"] as! String) gave \(got)")
@@ -48,9 +43,9 @@ import SyncrCore
     try check(close(PagePull(width: 1000, zoomPercent: 150).numbers.flip, 108) && close(PagePull(width: 600, zoomPercent: 100).numbers.flip, 75), "the flip pull is 75 or 9% of the width, 1.2 times that between 125% and 250%")
 
     // The strip and the note layout: the geometry the Mac builds is the core's placing.
-    let strips = try file("strip-v1.json")
+    let strips = try sharedJSON("layout/strip-v1.json")
     func rects(_ any: Any?) -> [PageRect] {
-        (any as! [[String: Any]]).map { PageRect(sheetId: $0["sheet_id"] as! String, row: UInt32(truncating: $0["row"] as! NSNumber), x: num($0["x"]), y: num($0["y"]), width: num($0["width"]), height: num($0["height"])) }
+        (any as! [[String: Any]]).map { PageRect(sheetId: $0["sheet_id"] as! String, row: UInt32(truncating: $0["row"] as! NSNumber), x: jsonFloat($0["x"]), y: jsonFloat($0["y"]), width: jsonFloat($0["width"]), height: jsonFloat($0["height"])) }
     }
     func same(_ a: [PageRect], _ b: [PageRect]) -> Bool {
         a.count == b.count && zip(a, b).allSatisfy { $0.sheetId == $1.sheetId && $0.row == $1.row && close($0.x, $1.x) && close($0.y, $1.y) && close($0.width, $1.width) && close($0.height, $1.height) }
@@ -59,11 +54,11 @@ import SyncrCore
     try check(stripVectors.count >= 6, "strip vectors present")
     for v in stripVectors {
         let i = v["input"] as! [String: Any]
-        try check(same(layoutStrip(rects: rects(i["rects"]), gap: num(i["gap"])), rects(v["expected"])), "strip: \(v["name"] as! String)")
+        try check(same(layoutStrip(rects: rects(i["rects"]), gap: jsonFloat(i["gap"])), rects(v["expected"])), "strip: \(v["name"] as! String)")
     }
     let style = ResolvedPageStyle(pattern: .none, paper: nil, patternColour: Rgba(r: 150, g: 150, b: 150, a: 128), spacing: 82.6)
     func view(_ p: [String: Any]) -> PageView {
-        PageView(sheetId: p["sheet_id"] as! String, width: num(p["width"]), height: num(p["height"]), autoHeight: p["auto_height"] as! Bool, tombstone: false,
+        PageView(sheetId: p["sheet_id"] as! String, width: jsonFloat(p["width"]), height: jsonFloat(p["height"]), autoHeight: p["auto_height"] as! Bool, tombstone: false,
                  head: EntityHead(operationId: "h", confirmedRevision: nil), style: nil, styleHead: EntityHead(operationId: "s", confirmedRevision: nil), resolvedStyle: style)
     }
     let layouts = strips["note_layouts"] as! [[String: Any]]

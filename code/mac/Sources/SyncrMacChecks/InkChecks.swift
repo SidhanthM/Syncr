@@ -4,11 +4,8 @@ import SyncrCore
 /// Look-and-ink v1: the shared OKLCH vectors (`code/shared/colour/oklch-v1.json`) through the Swift binding, the Mac's
 /// colour for a custom ink, and strokes keeping the look they were drawn with.
 @MainActor func inkChecks() throws {
-    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/colour/oklch-v1.json").standardizedFileURL
-    let root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
-    func ink(_ v: [String: Any]) -> Oklch {
-        Oklch(l: Float((v["l"] as! NSNumber).doubleValue), c: Float((v["c"] as! NSNumber).doubleValue), h: Float((v["h"] as! NSNumber).doubleValue))
-    }
+    let root = try sharedJSON("colour/oklch-v1.json")
+    func ink(_ v: [String: Any]) -> Oklch { Oklch(l: jsonFloat(v["l"]), c: jsonFloat(v["c"]), h: jsonFloat(v["h"])) }
     let convert = root["convert"] as! [[String: Any]]
     try check(convert.count >= 20, "oklch vectors present")
     for v in convert {

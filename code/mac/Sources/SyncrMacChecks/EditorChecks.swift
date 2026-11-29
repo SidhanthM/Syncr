@@ -42,8 +42,7 @@ private func local(_ format: String) -> String { SlashEngine.stamp(format, noon)
 private struct StepStop: Error {}
 
 @MainActor private func typingExampleChecks() throws {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/typing/examples-v1.json").standardizedFileURL
-    let doc = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+    let doc = try sharedJSON("typing/examples-v1.json")
     let examples = doc["examples"] as! [[String: Any]]
     try check(examples.count >= 100, "typing examples present (\(examples.count))")
     let all = SlashCatalog.all()

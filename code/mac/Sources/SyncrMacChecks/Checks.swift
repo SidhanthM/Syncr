@@ -14,6 +14,43 @@ func expectError(_ action: () throws -> Void, _ message: String) throws {
     throw CheckFailure(description: message)
 }
 
+/// Runs `work` on the note through `editNote` and waits for the snapshot it leaves.
+@MainActor func editAndWait(_ model: LibraryModel, _ id: String, _ work: @escaping @Sendable (Note) throws -> Void) throws -> NoteSnapshot {
+    var result: Result<NoteSnapshot, Error>?
+    model.editNote(id: id, work: work) { result = $0 }
+    try spinMainLoop("note edit", timeout: 15) { result != nil }
+    return try result!.get()
+}
+/// The note's snapshot as the library reads it, waited for.
+@MainActor func storedSnapshot(_ model: LibraryModel, _ id: String) throws -> NoteSnapshot {
+    var result: Result<NoteSnapshot, Error>?
+    model.readSnapshot(id: id) { result = $0 }
+    try spinMainLoop("snapshot", timeout: 15) { result != nil }
+    return try result!.get()
+}
+
+/// A shared vector file, by its path under `code/shared/`, as its top-level object.
+func sharedJSON(_ path: String) throws -> [String: Any] {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/\(path)").standardizedFileURL
+    return try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+}
+/// A vector's number as the core's `Float`.
+func jsonFloat(_ any: Any?) -> Float { Float((any as! NSNumber).doubleValue) }
+
+/// An offscreen target the renderer draws into and the checks read back.
+func offscreenTexture(_ device: MTLDevice, _ width: Int, _ height: Int) throws -> MTLTexture {
+    let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+    desc.usage = [.renderTarget, .shaderRead]; desc.storageMode = .shared
+    guard let texture = device.makeTexture(descriptor: desc) else { throw CheckFailure(description: "Metal texture unavailable") }
+    return texture
+}
+/// One BGRA pixel of an offscreen target.
+func texturePixel(_ texture: MTLTexture, _ x: Int, _ y: Int) -> [UInt8] {
+    var bytes = [UInt8](repeating: 0, count: 4)
+    texture.getBytes(&bytes, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
+    return bytes
+}
+
 @MainActor func importMigratesOnlyLocalCopy() throws {
     let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../core/fixtures/canvas-v2").standardizedFileURL
@@ -77,21 +114,13 @@ func viewportAndOffscreenMeshPixels() throws {
               "pinch respects zoom limits")
     guard let device = MTLCreateSystemDefaultDevice() else { throw CheckFailure(description: "Metal device unavailable") }
     let renderer = try MeshRenderer(device: device)
-    let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
-                                                         width: 480, height: 300, mipmapped: false)
-    desc.usage = [.renderTarget, .shaderRead]
-    desc.storageMode = .shared
-    guard let texture = device.makeTexture(descriptor: desc) else { throw CheckFailure(description: "Metal texture unavailable") }
+    let texture = try offscreenTexture(device, 480, 300)
     let samples = try encodeSamples(channels: SampleChannels(x: [100], y: [100],
                              pressure: [0.5], elapsedMs: [0], tilt: nil, orientation: nil))
     let brush = Brush(family: .pen, size: .large, colour: .red)
     let mesh = try tessellateStroke(samples: samples, style: defaultStrokeStyle(brush: brush),
                                    transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
-    func pixel(_ x: Int, _ y: Int) -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: 4)
-        texture.getBytes(&bytes, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
-        return bytes
-    }
+    func pixel(_ x: Int, _ y: Int) -> [UInt8] { texturePixel(texture, x, y) }
     let drawing = Drawing(title: "Pixel", strokes: [DrawStroke(mesh: mesh, originX: 0,
                        originY: 0, colour: .red, highlighter: false)], lowestInk: mesh.maxY)
     try renderer.render(drawing, viewport: Viewport(zoom: 8), dark: false, target: texture)

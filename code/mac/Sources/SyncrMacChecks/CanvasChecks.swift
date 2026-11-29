@@ -128,18 +128,12 @@ import Metal
     guard let device = MTLCreateSystemDefaultDevice() else { throw CheckFailure(description: "Metal device unavailable") }
     let renderer = try MeshRenderer(device: device, dryCache: true)
     let view = CGSize(width: 800, height: 560)
-    func texture(_ w: Int, _ h: Int) throws -> MTLTexture {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
-        d.usage = [.renderTarget, .shaderRead]; d.storageMode = .shared
-        guard let t = device.makeTexture(descriptor: d) else { throw CheckFailure(description: "Metal texture unavailable") }
-        return t
-    }
     func pixels(_ t: MTLTexture) -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: t.width * t.height * 4)
         t.getBytes(&bytes, bytesPerRow: t.width * 4, from: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0)
         return bytes
     }
-    let target = try texture(800, 560)
+    let target = try offscreenTexture(device, 800, 560)
     let empty = Drawing(title: "Canvas", strokes: [], lowestInk: 0)
     func render(_ camera: CanvasCamera, cached: Bool = false, dark: Bool = false) throws -> [UInt8] {
         try renderer.render(empty, viewport: camera.viewport(in: view), dark: dark, target: target, cacheDry: cached)
@@ -175,7 +169,7 @@ import Metal
     func rnd() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 40) / Float(1 << 24) }
     let strokes = (0..<5000).map { _ in DrawStroke(mesh: mesh, originX: (rnd() - 0.5) * 60000, originY: (rnd() - 0.5) * 40000, colour: .ink, highlighter: false) }
     let big = Drawing(title: "5000", strokes: strokes, lowestInk: 0)
-    let screen = try texture(2400, 1600)       // a 1200 x 800 point view at 2x
+    let screen = try offscreenTexture(device, 2400, 1600)       // a 1200 x 800 point view at 2x
     let bigView = CGSize(width: 1200, height: 800)
     var report: [String] = []
     var identical = true

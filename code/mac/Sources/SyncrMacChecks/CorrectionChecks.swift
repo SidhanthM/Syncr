@@ -69,9 +69,7 @@ import SyncrCore
 func rendererCoverageOverlapAndReuse() throws {
     guard let device = MTLCreateSystemDefaultDevice() else { throw CheckFailure(description: "Metal unavailable") }
     let renderer = try MeshRenderer(device: device)
-    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 480, height: 300, mipmapped: false)
-    descriptor.usage = [.renderTarget, .shaderRead]; descriptor.storageMode = .shared
-    let target = device.makeTexture(descriptor: descriptor)!
+    let target = try offscreenTexture(device, 480, 300)
     let positions: [Float] = [10.2, 10.2, 110.2, 10.2, 10.2, 110.2]
     let indices: [UInt32] = [0, 1, 2, 0, 1, 2] // duplicate triangles: one stroke must blend only once
     let mesh = StrokeMesh(vertices: positions.withUnsafeBytes { Data($0) }, indices: indices.withUnsafeBytes { Data($0) },
@@ -79,11 +77,7 @@ func rendererCoverageOverlapAndReuse() throws {
     func stroke(_ x: Float = 0, highlighter: Bool = true) -> DrawStroke {
         DrawStroke(mesh: mesh, originX: x, originY: 0, colour: .red, highlighter: highlighter)
     }
-    func pixel(_ x: Int, _ y: Int) -> [UInt8] {
-        var bytes = [UInt8](repeating: 0, count: 4)
-        target.getBytes(&bytes, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
-        return bytes
-    }
+    func pixel(_ x: Int, _ y: Int) -> [UInt8] { texturePixel(target, x, y) }
     for dark in [false, true] {
         let single = Drawing(title: "single", strokes: [stroke()], lowestInk: 120)
         try renderer.render(single, viewport: Viewport(zoom: 8), dark: dark, target: target)
@@ -113,9 +107,7 @@ func rendererCoverageOverlapAndReuse() throws {
         if p[0] > min(inside[0], outside[0]) + 2 && p[0] < max(inside[0], outside[0]) - 2 { fractional = true }
     } }
     try check(fractional, "4x MSAA has fractional edge coverage")
-    let biggerDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 960, height: 600, mipmapped: false)
-    biggerDesc.usage = [.renderTarget, .shaderRead]
-    let bigger = device.makeTexture(descriptor: biggerDesc)!
+    let bigger = try offscreenTexture(device, 960, 600)
     let previous = renderer.attachmentBuildCount
     try renderer.render(opaque, viewport: Viewport(), dark: false, target: bigger)
     try check(renderer.attachmentBuildCount == previous + 1, "attachments rebuilt exactly on resize")
