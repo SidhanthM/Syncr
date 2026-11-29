@@ -881,6 +881,93 @@
    "rule": "tool, path and history are additions: one that does not read is ignored, never fatal",
    "body": "{\"t\":\"history\",\"redo\":\"yes\"}",
    "outcome": "ignored"
+  },
+  {
+   "name": "layout_starts_do_not_rise",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600,0,730]}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_tops_fall",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600,5,-1]}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_odd_line_numbers",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600,5]}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_stamp_not_hex",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"xyz\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600]}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_scale_out_of_range",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"scale\":9.0,\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600]}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_no_note",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"sheet\":\"S1\",\"blocks\":[]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_card_short",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600]}],\"cards\":[[\"C1\",1.0,2.0,3.0]]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_card_without_size",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,2600]}],\"cards\":[[\"C1\",1.0,2.0,0.0,5.0]]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_line_not_a_number",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,\"a\"]}]}",
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_1501_lines",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body_repeat": {
+    "prefix": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[{\"id\":\"B1\",\"stamp\":\"0123456789abcdef\",\"x\":100.0,\"w\":1400.0,\"l\":[0,0,",
+    "unit": "1,1,",
+    "count": 1499,
+    "suffix": "1,1]}]}"
+   },
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_201_cards",
+   "rule": "layout is an addition: one that does not read whole is ignored, never fatal",
+   "body_repeat": {
+    "prefix": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[],\"cards\":[",
+    "unit": "[\"C1\",0.0,0.0,1.0,1.0],",
+    "count": 200,
+    "suffix": "[\"C1\",0.0,0.0,1.0,1.0]]}"
+   },
+   "outcome": "ignored"
+  },
+  {
+   "name": "layout_200_cards",
+   "rule": "Limits: a layout holds at most 24 blocks, 1,500 lines and 200 cards",
+   "body_repeat": {
+    "prefix": "{\"t\":\"layout\",\"note\":\"N1\",\"sheet\":\"S1\",\"blocks\":[],\"cards\":[",
+    "unit": "[\"C1\",0.0,0.0,1.0,1.0],",
+    "count": 199,
+    "suffix": "[\"C1\",0.0,0.0,1.0,1.0]]}"
+   },
+   "outcome": "skipped:0"
   }
  ]
 }

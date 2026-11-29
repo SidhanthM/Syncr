@@ -269,7 +269,7 @@ final class LinkSession: @unchecked Sendable {
         case .scroll: if peerVersion >= 1 { emit(.message(self, control)) }
         case .tool, .path, .history: if peerTools { emit(.message(self, control)) }
         // 3. Not expected from a phone (the Mac's own messages, or sent in the wrong direction).
-        case .welcome, .pairRequest, .paired, .denied, .target, .udp, .bluetooth, .pointerState, .strokeAck: notExpected(control)
+        case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .pointerState, .strokeAck: notExpected(control)
         }
     }
 

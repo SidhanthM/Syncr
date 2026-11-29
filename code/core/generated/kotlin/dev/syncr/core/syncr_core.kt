@@ -767,6 +767,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_link_message_framed(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_text_stamp(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_wire_limits(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(
@@ -1445,6 +1447,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_link_message_framed(`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_text_stamp(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wire_limits(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1702,6 +1706,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_encode_link_message_framed() and 0xFFFF) != 37400) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_layout_text_stamp() and 0xFFFF) != 12467) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 31558) {
@@ -9188,6 +9195,126 @@ public object FfiConverterTypeKeptStroke: FfiConverterRustBuffer<KeptStroke> {
 
 
 /**
+ * One text block as the Mac laid it out (`layout`): where each visual line starts and where it sits. `stamp` is [`layout_text_stamp`] of
+ * the block's text when it was laid out, so the phone can tell whether its own copy of the text is the one these lines describe.
+ * `starts` are UTF-16 offsets into the block's text, strictly increasing; line `i` runs to `starts[i + 1]` (the last, to the end).
+ * `tops` are each line's fragment top in canvas units; `x` is where the first glyph of every line sits and `w` the width of the column.
+ */
+data class LayoutBlock (
+    var `id`: kotlin.String
+    , 
+    var `stamp`: kotlin.String
+    , 
+    var `x`: kotlin.Double
+    , 
+    var `w`: kotlin.Double
+    , 
+    var `starts`: List<kotlin.UInt>
+    , 
+    var `tops`: List<kotlin.Double>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayoutBlock: FfiConverterRustBuffer<LayoutBlock> {
+    override fun read(buf: ByteBuffer): LayoutBlock {
+        return LayoutBlock(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+            FfiConverterSequenceDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayoutBlock) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`stamp`) +
+            FfiConverterDouble.allocationSize(value.`x`) +
+            FfiConverterDouble.allocationSize(value.`w`) +
+            FfiConverterSequenceUInt.allocationSize(value.`starts`) +
+            FfiConverterSequenceDouble.allocationSize(value.`tops`)
+    )
+
+    override fun write(value: LayoutBlock, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`stamp`, buf)
+            FfiConverterDouble.write(value.`x`, buf)
+            FfiConverterDouble.write(value.`w`, buf)
+            FfiConverterSequenceUInt.write(value.`starts`, buf)
+            FfiConverterSequenceDouble.write(value.`tops`, buf)
+    }
+}
+
+
+
+/**
+ * A card (margin note, answer card, picture card) as the Mac placed it, in canvas units.
+ */
+data class LayoutCard (
+    var `id`: kotlin.String
+    , 
+    var `x`: kotlin.Double
+    , 
+    var `y`: kotlin.Double
+    , 
+    var `w`: kotlin.Double
+    , 
+    var `h`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayoutCard: FfiConverterRustBuffer<LayoutCard> {
+    override fun read(buf: ByteBuffer): LayoutCard {
+        return LayoutCard(
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayoutCard) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterDouble.allocationSize(value.`x`) +
+            FfiConverterDouble.allocationSize(value.`y`) +
+            FfiConverterDouble.allocationSize(value.`w`) +
+            FfiConverterDouble.allocationSize(value.`h`)
+    )
+
+    override fun write(value: LayoutCard, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterDouble.write(value.`x`, buf)
+            FfiConverterDouble.write(value.`y`, buf)
+            FfiConverterDouble.write(value.`w`, buf)
+            FfiConverterDouble.write(value.`h`, buf)
+    }
+}
+
+
+
+/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 data class LinkTimings (
@@ -12973,6 +13100,15 @@ data class WireLimits (
     var `maxId`: kotlin.UInt
     , 
     /**
+     * What one `layout` message holds: text blocks, lines over all blocks, cards.
+     */
+    var `maxLayoutBlocks`: kotlin.UInt
+    , 
+    var `maxLayoutLines`: kotlin.UInt
+    , 
+    var `maxLayoutCards`: kotlin.UInt
+    , 
+    /**
      * Pointer dx, dy, sx, sy stay within plus or minus this.
      */
     var `pointerBound`: kotlin.Double
@@ -13018,6 +13154,9 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
@@ -13044,6 +13183,9 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.allocationSize(value.`maxCode`) +
             FfiConverterUInt.allocationSize(value.`maxToken`) +
             FfiConverterUInt.allocationSize(value.`maxId`) +
+            FfiConverterUInt.allocationSize(value.`maxLayoutBlocks`) +
+            FfiConverterUInt.allocationSize(value.`maxLayoutLines`) +
+            FfiConverterUInt.allocationSize(value.`maxLayoutCards`) +
             FfiConverterDouble.allocationSize(value.`pointerBound`) +
             FfiConverterDouble.allocationSize(value.`referenceWidth`) +
             FfiConverterDouble.allocationSize(value.`referenceHeight`)
@@ -13069,6 +13211,9 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.write(value.`maxCode`, buf)
             FfiConverterUInt.write(value.`maxToken`, buf)
             FfiConverterUInt.write(value.`maxId`, buf)
+            FfiConverterUInt.write(value.`maxLayoutBlocks`, buf)
+            FfiConverterUInt.write(value.`maxLayoutLines`, buf)
+            FfiConverterUInt.write(value.`maxLayoutCards`, buf)
             FfiConverterDouble.write(value.`pointerBound`, buf)
             FfiConverterDouble.write(value.`referenceWidth`, buf)
             FfiConverterDouble.write(value.`referenceHeight`, buf)
@@ -16291,6 +16436,23 @@ sealed class LinkMessage {
     }
     
     /**
+     * Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
+     * phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
+     */
+    data class Layout(
+        val `note`: kotlin.String, 
+        val `sheet`: kotlin.String, 
+        val `scale`: kotlin.Double, 
+        val `blocks`: List<dev.syncr.core.LayoutBlock>, 
+        val `cards`: List<dev.syncr.core.LayoutCard>) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
      * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
      * `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
      * read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
@@ -16552,37 +16714,44 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             18 -> LinkMessage.Target(
                 FfiConverterOptionalTypeTargetInfo.read(buf),
                 )
-            19 -> LinkMessage.PadMode(
+            19 -> LinkMessage.Layout(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterDouble.read(buf),
+                FfiConverterSequenceTypeLayoutBlock.read(buf),
+                FfiConverterSequenceTypeLayoutCard.read(buf),
+                )
+            20 -> LinkMessage.PadMode(
                 FfiConverterBoolean.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            20 -> LinkMessage.Scroll(
+            21 -> LinkMessage.Scroll(
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 )
-            21 -> LinkMessage.Frame(
+            22 -> LinkMessage.Frame(
                 FfiConverterTypeWireRect.read(buf),
                 )
-            22 -> LinkMessage.Udp(
+            23 -> LinkMessage.Udp(
                 FfiConverterInt.read(buf),
                 FfiConverterString.read(buf),
                 )
-            23 -> LinkMessage.Bluetooth(
+            24 -> LinkMessage.Bluetooth(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            24 -> LinkMessage.PointerMode(
-                FfiConverterInt.read(buf),
-                FfiConverterBoolean.read(buf),
-                )
-            25 -> LinkMessage.PointerState(
+            25 -> LinkMessage.PointerMode(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
+                )
+            26 -> LinkMessage.PointerState(
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
                 FfiConverterString.read(buf),
                 )
-            26 -> LinkMessage.Pointer(
+            27 -> LinkMessage.Pointer(
                 FfiConverterLong.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -16593,23 +16762,23 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalLong.read(buf),
                 )
-            27 -> LinkMessage.StrokeAck(
+            28 -> LinkMessage.StrokeAck(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            28 -> LinkMessage.StrokeRev(
+            29 -> LinkMessage.StrokeRev(
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterOptionalSequenceDouble.read(buf),
                 )
-            29 -> LinkMessage.Tool(
+            30 -> LinkMessage.Tool(
                 FfiConverterTypePadToolMessage.read(buf),
                 )
-            30 -> LinkMessage.Path(
+            31 -> LinkMessage.Path(
                 FfiConverterTypePadPath.read(buf),
                 )
-            31 -> LinkMessage.History(
+            32 -> LinkMessage.History(
                 FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -16768,6 +16937,17 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             (
                 4UL
                 + FfiConverterOptionalTypeTargetInfo.allocationSize(value.`info`)
+            )
+        }
+        is LinkMessage.Layout -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`note`)
+                + FfiConverterString.allocationSize(value.`sheet`)
+                + FfiConverterDouble.allocationSize(value.`scale`)
+                + FfiConverterSequenceTypeLayoutBlock.allocationSize(value.`blocks`)
+                + FfiConverterSequenceTypeLayoutCard.allocationSize(value.`cards`)
             )
         }
         is LinkMessage.PadMode -> {
@@ -17003,52 +17183,61 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterOptionalTypeTargetInfo.write(value.`info`, buf)
                 Unit
             }
-            is LinkMessage.PadMode -> {
+            is LinkMessage.Layout -> {
                 buf.putInt(19)
+                FfiConverterString.write(value.`note`, buf)
+                FfiConverterString.write(value.`sheet`, buf)
+                FfiConverterDouble.write(value.`scale`, buf)
+                FfiConverterSequenceTypeLayoutBlock.write(value.`blocks`, buf)
+                FfiConverterSequenceTypeLayoutCard.write(value.`cards`, buf)
+                Unit
+            }
+            is LinkMessage.PadMode -> {
+                buf.putInt(20)
                 FfiConverterBoolean.write(value.`local`, buf)
                 FfiConverterDouble.write(value.`aspect`, buf)
                 FfiConverterBoolean.write(value.`read`, buf)
                 Unit
             }
             is LinkMessage.Scroll -> {
-                buf.putInt(20)
+                buf.putInt(21)
                 FfiConverterDouble.write(value.`dx`, buf)
                 FfiConverterDouble.write(value.`dy`, buf)
                 FfiConverterDouble.write(value.`zoom`, buf)
                 Unit
             }
             is LinkMessage.Frame -> {
-                buf.putInt(21)
+                buf.putInt(22)
                 FfiConverterTypeWireRect.write(value.`rect`, buf)
                 Unit
             }
             is LinkMessage.Udp -> {
-                buf.putInt(22)
+                buf.putInt(23)
                 FfiConverterInt.write(value.`port`, buf)
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
             is LinkMessage.Bluetooth -> {
-                buf.putInt(23)
+                buf.putInt(24)
                 FfiConverterString.write(value.`service`, buf)
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
             is LinkMessage.PointerMode -> {
-                buf.putInt(24)
+                buf.putInt(25)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`on`, buf)
                 Unit
             }
             is LinkMessage.PointerState -> {
-                buf.putInt(25)
+                buf.putInt(26)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`ready`, buf)
                 FfiConverterString.write(value.`message`, buf)
                 Unit
             }
             is LinkMessage.Pointer -> {
-                buf.putInt(26)
+                buf.putInt(27)
                 FfiConverterLong.write(value.`seq`, buf)
                 FfiConverterDouble.write(value.`dx`, buf)
                 FfiConverterDouble.write(value.`dy`, buf)
@@ -17061,31 +17250,31 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.StrokeAck -> {
-                buf.putInt(27)
+                buf.putInt(28)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterBoolean.write(value.`ok`, buf)
                 FfiConverterOptionalString.write(value.`why`, buf)
                 Unit
             }
             is LinkMessage.StrokeRev -> {
-                buf.putInt(28)
+                buf.putInt(29)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterLong.write(value.`rev`, buf)
                 FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
                 Unit
             }
             is LinkMessage.Tool -> {
-                buf.putInt(29)
+                buf.putInt(30)
                 FfiConverterTypePadToolMessage.write(value.`tool`, buf)
                 Unit
             }
             is LinkMessage.Path -> {
-                buf.putInt(30)
+                buf.putInt(31)
                 FfiConverterTypePadPath.write(value.`path`, buf)
                 Unit
             }
             is LinkMessage.History -> {
-                buf.putInt(31)
+                buf.putInt(32)
                 FfiConverterBoolean.write(value.`redo`, buf)
                 Unit
             }
@@ -21300,6 +21489,62 @@ public object FfiConverterSequenceTypeKeptStroke: FfiConverterRustBuffer<List<Ke
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLayoutBlock: FfiConverterRustBuffer<List<LayoutBlock>> {
+    override fun read(buf: ByteBuffer): List<LayoutBlock> {
+        val len = buf.getInt()
+        return List<LayoutBlock>(len) {
+            FfiConverterTypeLayoutBlock.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LayoutBlock>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLayoutBlock.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LayoutBlock>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLayoutBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLayoutCard: FfiConverterRustBuffer<List<LayoutCard>> {
+    override fun read(buf: ByteBuffer): List<LayoutCard> {
+        val len = buf.getInt()
+        return List<LayoutCard>(len) {
+            FfiConverterTypeLayoutCard.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LayoutCard>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLayoutCard.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LayoutCard>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLayoutCard.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeMarginItem: FfiConverterRustBuffer<List<MarginItem>> {
     override fun read(buf: ByteBuffer): List<MarginItem> {
         val len = buf.getInt()
@@ -22824,6 +23069,21 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
         
         FfiConverterTypeLinkMessage.lower(`message`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A short stamp of a text block's words (16 lowercase hex digits): FNV-1a over its UTF-16 code units, then its length. The Mac stamps
+         * the text it laid out and the phone stamps its own copy of the block's text; the lines apply only where the two are equal.
+         */ fun `layoutTextStamp`(`text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_layout_text_stamp(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

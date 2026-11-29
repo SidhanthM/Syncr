@@ -190,7 +190,7 @@ class SessionHarness(
             is LinkEvent.Tools -> toolsOn = event.on
             is LinkEvent.Tool -> toolsReceived += event.tool
             is LinkEvent.Log -> logs += event.line
-            is LinkEvent.Pointer, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
+            is LinkEvent.Pointer, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout -> Unit
         }
     }
 

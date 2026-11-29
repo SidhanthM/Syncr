@@ -418,7 +418,7 @@ class LinkClient(
                 cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
             }
             is LinkEvent.Log -> cfg.log(event.line)
-            is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool,
+            is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool, is LinkEvent.Layout,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> listener(event)
         }
     }

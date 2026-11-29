@@ -21,6 +21,8 @@ sealed interface LinkEvent {
     data class Tools(val on: Boolean) : LinkEvent
     /** The Mac changed the tool state (tablet-tools-v1 W.1): adopt it, do not send it back. */
     data class Tool(val tool: PadToolMessage) : LinkEvent
+    /** Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3). */
+    data class Layout(val layout: LinkMessage.Layout) : LinkEvent
 
     // For the client alone: it acts on these and does not pass them on.
     /** The session is over on the Mac's say-so or ours. [fatal]: reconnecting cannot help until the user acts. */
@@ -156,6 +158,7 @@ class LinkSession(
                     events(LinkEvent.Target(StreamTarget(t.note, t.sheet, t.writable, t.rev, frame, t.view?.toCanvas(), t.pageHeight, t.vp)))
                 }
             }
+            is LinkMessage.Layout -> if (phase == Phase.CONNECTED) events(LinkEvent.Layout(c))
             is LinkMessage.Udp -> if (phase == Phase.CONNECTED && version >= 1) {
                 events(LinkEvent.Datagrams(c.port, java.lang.Long.parseUnsignedLong(c.key, 16)))
             }

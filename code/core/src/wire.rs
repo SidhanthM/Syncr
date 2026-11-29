@@ -26,6 +26,13 @@ pub(crate) const NOTES_BATCH_BYTES: u32 = 48_000;
 pub(crate) const MAX_NOTE_TITLE: u32 = 200;
 pub(crate) const MAX_TRASH_SENT: u32 = 1_500;
 const MAX_LIST: usize = 5_000;
+/// The Mac's text layout (`layout`): text blocks, visual lines over all of them, and cards in one message. The worst message these
+/// allow is about 43 KB (the test `the_largest_layout_fits_the_message_limit` builds and measures it), inside the 64 KiB message limit.
+pub(crate) const MAX_LAYOUT_BLOCKS: usize = 24;
+pub(crate) const MAX_LAYOUT_LINES: usize = 1_500;
+pub(crate) const MAX_LAYOUT_CARDS: usize = 200;
+/// A line starts within a block of at most this many UTF-16 units (a text block is at most 1 MiB), and tops are in tenths of a unit.
+const MAX_LAYOUT_UNITS: i64 = 1 << 21;
 const MAX_AUTHORS: usize = 64;
 const MAX_PATH_NUMBERS: usize = 4_096;
 const MAX_DEPTH: usize = 8;
@@ -79,6 +86,10 @@ pub struct WireLimits {
     pub max_code: u32,
     pub max_token: u32,
     pub max_id: u32,
+    /// What one `layout` message holds: text blocks, lines over all blocks, cards.
+    pub max_layout_blocks: u32,
+    pub max_layout_lines: u32,
+    pub max_layout_cards: u32,
     /// Pointer dx, dy, sx, sy stay within plus or minus this.
     pub pointer_bound: f64,
     /// The Stream reference: view-relative units across and down, and the canvas width.
@@ -108,6 +119,9 @@ pub fn wire_limits() -> WireLimits {
         max_code: MAX_CODE as u32,
         max_token: MAX_TOKEN as u32,
         max_id: MAX_ID as u32,
+        max_layout_blocks: MAX_LAYOUT_BLOCKS as u32,
+        max_layout_lines: MAX_LAYOUT_LINES as u32,
+        max_layout_cards: MAX_LAYOUT_CARDS as u32,
         pointer_bound: POINTER_BOUND,
         reference_width: REFERENCE_WIDTH,
         reference_height: REFERENCE_HEIGHT,
@@ -168,6 +182,30 @@ pub struct TargetInfo {
     pub page_height: Option<f64>,
     #[uniffi(default = None)]
     pub vp: Option<Vec<f64>>,
+}
+
+/// One text block as the Mac laid it out (`layout`): where each visual line starts and where it sits. `stamp` is [`layout_text_stamp`] of
+/// the block's text when it was laid out, so the phone can tell whether its own copy of the text is the one these lines describe.
+/// `starts` are UTF-16 offsets into the block's text, strictly increasing; line `i` runs to `starts[i + 1]` (the last, to the end).
+/// `tops` are each line's fragment top in canvas units; `x` is where the first glyph of every line sits and `w` the width of the column.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct LayoutBlock {
+    pub id: String,
+    pub stamp: String,
+    pub x: f64,
+    pub w: f64,
+    pub starts: Vec<u32>,
+    pub tops: Vec<f64>,
+}
+
+/// A card (margin note, answer card, picture card) as the Mac placed it, in canvas units.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct LayoutCard {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 /// Either direction: the whole tool state. `tool` is `pen|highlighter|eraser|lasso|typing`, `pen` the pen head, `sizes` per
@@ -305,6 +343,15 @@ pub enum LinkMessage {
     Target {
         info: Option<TargetInfo>,
     },
+    /// Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
+    /// phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
+    Layout {
+        note: String,
+        sheet: String,
+        scale: f64,
+        blocks: Vec<LayoutBlock>,
+        cards: Vec<LayoutCard>,
+    },
     /// Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
     /// `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
     /// read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
@@ -415,6 +462,7 @@ fn refuse(why: Bad) -> crate::CoreError {
 struct Writer {
     out: Vec<u8>,
     ok: bool,
+    why: &'static str,
 }
 
 impl Writer {
@@ -427,7 +475,11 @@ impl Writer {
         out.extend_from_slice(b"{\"t\":\"");
         out.extend_from_slice(t.as_bytes());
         out.push(b'"');
-        Writer { out, ok: true }
+        Writer {
+            out,
+            ok: true,
+            why: "a number is not finite",
+        }
     }
 
     fn key(&mut self, key: &str) {
@@ -576,7 +628,7 @@ impl Writer {
 
     fn finish(mut self, prefix: bool) -> CoreResult<Vec<u8>> {
         if !self.ok {
-            return Err(invalid("link message: a number is not finite"));
+            return Err(invalid(&format!("link message: {}", self.why)));
         }
         self.out.push(b'}');
         let body = self.out.len() - if prefix { 4 } else { 0 };
@@ -789,6 +841,19 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
                 }
             }
         }
+        M::Layout {
+            note,
+            sheet,
+            scale,
+            blocks,
+            cards,
+        } => {
+            w = Writer::begin(prefix, "layout");
+            w.str("note", note).str("sheet", sheet);
+            w.key("scale");
+            w.float_value((scale * 1000.0).round() / 1000.0);
+            write_layout(&mut w, blocks, cards);
+        }
         M::PadMode {
             local,
             aspect,
@@ -893,6 +958,111 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
         }
     }
     w.finish(prefix)
+}
+
+/// The blocks and cards of a `layout`. Lines go as pairs (start, top) of whole numbers, each a difference from the line before (the
+/// first from zero), the top in tenths of a unit: a typical line is about seven bytes. A block that cannot be written (starts that do not
+/// rise, tops that fall, a count over its limit) makes the whole message an error rather than a wrong one.
+fn write_layout(w: &mut Writer, blocks: &[LayoutBlock], cards: &[LayoutCard]) {
+    let lines: usize = blocks.iter().map(|b| b.starts.len()).sum();
+    if blocks.len() > MAX_LAYOUT_BLOCKS
+        || lines > MAX_LAYOUT_LINES
+        || cards.len() > MAX_LAYOUT_CARDS
+    {
+        w.ok = false;
+        w.why = "a layout is over its limits";
+        return;
+    }
+    w.key("blocks");
+    w.out.push(b'[');
+    for (n, b) in blocks.iter().enumerate() {
+        if n > 0 {
+            w.out.push(b',');
+        }
+        let rising = b.starts.windows(2).all(|p| p[0] < p[1]);
+        let level = b.tops.windows(2).all(|p| tenths(p[0]) <= tenths(p[1]));
+        if !valid_id(&b.id)
+            || !valid_hex(&b.stamp, 16)
+            || b.starts.len() != b.tops.len()
+            || !rising
+            || !level
+            || b.starts.iter().any(|s| *s as i64 > MAX_LAYOUT_UNITS)
+            || b.tops
+                .iter()
+                .any(|t| !t.is_finite() || t.abs() > RECT_BOUND)
+        {
+            w.ok = false;
+            w.why = "a layout block is not valid";
+            return;
+        }
+        w.out.extend_from_slice(b"{\"id\":");
+        w.string_value(&b.id);
+        w.out.extend_from_slice(b",\"stamp\":");
+        w.string_value(&b.stamp.to_ascii_lowercase());
+        w.out.extend_from_slice(b",\"x\":");
+        w.float_value(tenth(b.x));
+        w.out.extend_from_slice(b",\"w\":");
+        w.float_value(tenth(b.w));
+        w.out.extend_from_slice(b",\"l\":[");
+        let (mut start, mut top) = (0i64, 0i64);
+        for (i, (s, t)) in b.starts.iter().zip(&b.tops).enumerate() {
+            if i > 0 {
+                w.out.push(b',');
+            }
+            let (s, t) = (*s as i64, tenths(*t));
+            w.out
+                .extend_from_slice(format!("{},{}", s - start, t - top).as_bytes());
+            (start, top) = (s, t);
+        }
+        w.out.extend_from_slice(b"]}");
+    }
+    w.out.push(b']');
+    if cards.is_empty() {
+        return;
+    }
+    w.key("cards");
+    w.out.push(b'[');
+    for (n, c) in cards.iter().enumerate() {
+        if n > 0 {
+            w.out.push(b',');
+        }
+        if !valid_id(&c.id)
+            || c.w <= 0.0
+            || c.h <= 0.0
+            || [c.x, c.y, c.w, c.h]
+                .iter()
+                .any(|v| !v.is_finite() || v.abs() > RECT_BOUND)
+        {
+            w.ok = false;
+            w.why = "a layout card is not valid";
+            return;
+        }
+        w.out.push(b'[');
+        w.string_value(&c.id);
+        for v in [c.x, c.y, c.w, c.h] {
+            w.out.push(b',');
+            w.float_value(tenth(v));
+        }
+        w.out.push(b']');
+    }
+    w.out.push(b']');
+}
+
+fn tenths(v: f64) -> i64 {
+    (v * 10.0).round() as i64
+}
+
+/// A short stamp of a text block's words (16 lowercase hex digits): FNV-1a over its UTF-16 code units, then its length. The Mac stamps
+/// the text it laid out and the phone stamps its own copy of the block's text; the lines apply only where the two are equal.
+#[uniffi::export]
+pub fn layout_text_stamp(text: String) -> String {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let (mut h, mut n) = (0xcbf2_9ce4_8422_2325u64, 0u64);
+    for unit in text.encode_utf16() {
+        h = (h ^ unit as u64).wrapping_mul(PRIME);
+        n += 1;
+    }
+    format!("{:016x}", (h ^ n).wrapping_mul(PRIME))
 }
 
 /// The message as bytes for a stream that does its own framing: the kind byte `0x4A`, then the JSON.
@@ -1451,11 +1621,111 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             vp: m.placement("vp"),
         },
         // An addition is never worth closing the link for: one of these that does not read is ignored.
+        "layout" => return Ok(read_layout(m)),
         "tool" => return Ok(read_tool(m).map(|tool| M::Tool { tool })),
         "path" => return Ok(read_path(m).map(|path| M::Path { path })),
         "history" => return Ok(m.boolean("redo").ok().map(|redo| M::History { redo })),
         _ => return Ok(None),
     }))
+}
+
+/// A `layout` that reads whole, else none: it is an addition, so one that does not read is ignored and the phone keeps its own layout.
+fn read_layout(m: &Obj) -> Option<LinkMessage> {
+    let note = m.id("note").ok()?;
+    let sheet = m.id("sheet").ok()?;
+    let scale = match m.some("scale") {
+        None => 1.0,
+        Some(v) => float_of(v).filter(|s| (0.25..=4.0).contains(s))?,
+    };
+    let Value::Array(raw) = m.get("blocks")? else {
+        return None;
+    };
+    if raw.len() > MAX_LAYOUT_BLOCKS {
+        return None;
+    }
+    let mut lines = 0usize;
+    let mut blocks = Vec::with_capacity(raw.len());
+    for item in raw {
+        let Value::Object(o) = item else { return None };
+        let b = Obj(o);
+        let Value::Array(l) = b.get("l")? else {
+            return None;
+        };
+        lines += l.len() / 2;
+        if l.len() % 2 != 0 || lines > MAX_LAYOUT_LINES {
+            return None;
+        }
+        let (mut start, mut top) = (0i64, 0i64);
+        let (mut starts, mut tops) = (
+            Vec::with_capacity(l.len() / 2),
+            Vec::with_capacity(l.len() / 2),
+        );
+        for (i, pair) in l.chunks(2).enumerate() {
+            let (ds, dt) = (int_of(&pair[0])?, int_of(&pair[1])?);
+            // Lines rise: each start is past the one before, each top at or below it; the first may sit anywhere in the block.
+            if ds < 0
+                || (i > 0 && (ds == 0 || dt < 0))
+                || ds > MAX_LAYOUT_UNITS
+                || dt.abs() > (RECT_BOUND as i64) * 20
+            {
+                return None;
+            }
+            start += ds;
+            top += dt;
+            if start > MAX_LAYOUT_UNITS || (top as f64 / 10.0).abs() > RECT_BOUND {
+                return None;
+            }
+            starts.push(start as u32);
+            tops.push(top as f64 / 10.0);
+        }
+        let (x, w) = (b.num("x").ok()?, b.num("w").ok()?);
+        if w <= 0.0 || x.abs() > RECT_BOUND || w > RECT_BOUND {
+            return None;
+        }
+        blocks.push(LayoutBlock {
+            id: b.id("id").ok()?,
+            stamp: b.hex("stamp", 16).ok()?,
+            x,
+            w,
+            starts,
+            tops,
+        });
+    }
+    let mut cards = Vec::new();
+    match m.get("cards") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(a)) if a.len() <= MAX_LAYOUT_CARDS => {
+            for item in a {
+                let Value::Array(c) = item else { return None };
+                let [Value::String(id), x, y, w, h] = c.as_slice() else {
+                    return None;
+                };
+                let n = [float_of(x)?, float_of(y)?, float_of(w)?, float_of(h)?];
+                if !valid_id(id)
+                    || n[2] <= 0.0
+                    || n[3] <= 0.0
+                    || n.iter().any(|v| v.abs() > RECT_BOUND)
+                {
+                    return None;
+                }
+                cards.push(LayoutCard {
+                    id: id.clone(),
+                    x: n[0],
+                    y: n[1],
+                    w: n[2],
+                    h: n[3],
+                });
+            }
+        }
+        _ => return None,
+    }
+    Some(LinkMessage::Layout {
+        note,
+        sheet,
+        scale,
+        blocks,
+        cards,
+    })
 }
 
 /// Names per drawing tool; a key this build does not know, or a value that is not allowed, is dropped.

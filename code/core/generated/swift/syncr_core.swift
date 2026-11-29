@@ -6084,6 +6084,151 @@ public func FfiConverterTypeKeptStroke_lower(_ value: KeptStroke) -> RustBuffer 
 
 
 /**
+ * One text block as the Mac laid it out (`layout`): where each visual line starts and where it sits. `stamp` is [`layout_text_stamp`] of
+ * the block's text when it was laid out, so the phone can tell whether its own copy of the text is the one these lines describe.
+ * `starts` are UTF-16 offsets into the block's text, strictly increasing; line `i` runs to `starts[i + 1]` (the last, to the end).
+ * `tops` are each line's fragment top in canvas units; `x` is where the first glyph of every line sits and `w` the width of the column.
+ */
+public struct LayoutBlock: Equatable, Hashable {
+    public var id: String
+    public var stamp: String
+    public var x: Double
+    public var w: Double
+    public var starts: [UInt32]
+    public var tops: [Double]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, stamp: String, x: Double, w: Double, starts: [UInt32], tops: [Double]) {
+        self.id = id
+        self.stamp = stamp
+        self.x = x
+        self.w = w
+        self.starts = starts
+        self.tops = tops
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LayoutBlock: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLayoutBlock: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LayoutBlock {
+        return
+            try LayoutBlock(
+                id: FfiConverterString.read(from: &buf), 
+                stamp: FfiConverterString.read(from: &buf), 
+                x: FfiConverterDouble.read(from: &buf), 
+                w: FfiConverterDouble.read(from: &buf), 
+                starts: FfiConverterSequenceUInt32.read(from: &buf), 
+                tops: FfiConverterSequenceDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LayoutBlock, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.stamp, into: &buf)
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.w, into: &buf)
+        FfiConverterSequenceUInt32.write(value.starts, into: &buf)
+        FfiConverterSequenceDouble.write(value.tops, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayoutBlock_lift(_ buf: RustBuffer) throws -> LayoutBlock {
+    return try FfiConverterTypeLayoutBlock.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayoutBlock_lower(_ value: LayoutBlock) -> RustBuffer {
+    return FfiConverterTypeLayoutBlock.lower(value)
+}
+
+
+/**
+ * A card (margin note, answer card, picture card) as the Mac placed it, in canvas units.
+ */
+public struct LayoutCard: Equatable, Hashable {
+    public var id: String
+    public var x: Double
+    public var y: Double
+    public var w: Double
+    public var h: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, x: Double, y: Double, w: Double, h: Double) {
+        self.id = id
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LayoutCard: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLayoutCard: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LayoutCard {
+        return
+            try LayoutCard(
+                id: FfiConverterString.read(from: &buf), 
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf), 
+                w: FfiConverterDouble.read(from: &buf), 
+                h: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LayoutCard, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+        FfiConverterDouble.write(value.w, into: &buf)
+        FfiConverterDouble.write(value.h, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayoutCard_lift(_ buf: RustBuffer) throws -> LayoutCard {
+    return try FfiConverterTypeLayoutCard.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayoutCard_lower(_ value: LayoutCard) -> RustBuffer {
+    return FfiConverterTypeLayoutCard.lower(value)
+}
+
+
+/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 public struct LinkTimings: Equatable, Hashable {
@@ -10785,6 +10930,12 @@ public struct WireLimits: Equatable, Hashable {
     public var maxToken: UInt32
     public var maxId: UInt32
     /**
+     * What one `layout` message holds: text blocks, lines over all blocks, cards.
+     */
+    public var maxLayoutBlocks: UInt32
+    public var maxLayoutLines: UInt32
+    public var maxLayoutCards: UInt32
+    /**
      * Pointer dx, dy, sx, sy stay within plus or minus this.
      */
     public var pointerBound: Double
@@ -10831,6 +10982,9 @@ public struct WireLimits: Equatable, Hashable {
          * Numbers in a `path` message.
          */maxPathNumbers: UInt32, maxJsonDepth: UInt32, maxJsonNodes: UInt32, maxString: UInt32, maxDevice: UInt32, maxCode: UInt32, maxToken: UInt32, maxId: UInt32, 
         /**
+         * What one `layout` message holds: text blocks, lines over all blocks, cards.
+         */maxLayoutBlocks: UInt32, maxLayoutLines: UInt32, maxLayoutCards: UInt32, 
+        /**
          * Pointer dx, dy, sx, sy stay within plus or minus this.
          */pointerBound: Double, 
         /**
@@ -10855,6 +11009,9 @@ public struct WireLimits: Equatable, Hashable {
         self.maxCode = maxCode
         self.maxToken = maxToken
         self.maxId = maxId
+        self.maxLayoutBlocks = maxLayoutBlocks
+        self.maxLayoutLines = maxLayoutLines
+        self.maxLayoutCards = maxLayoutCards
         self.pointerBound = pointerBound
         self.referenceWidth = referenceWidth
         self.referenceHeight = referenceHeight
@@ -10895,6 +11052,9 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
                 maxCode: FfiConverterUInt32.read(from: &buf), 
                 maxToken: FfiConverterUInt32.read(from: &buf), 
                 maxId: FfiConverterUInt32.read(from: &buf), 
+                maxLayoutBlocks: FfiConverterUInt32.read(from: &buf), 
+                maxLayoutLines: FfiConverterUInt32.read(from: &buf), 
+                maxLayoutCards: FfiConverterUInt32.read(from: &buf), 
                 pointerBound: FfiConverterDouble.read(from: &buf), 
                 referenceWidth: FfiConverterDouble.read(from: &buf), 
                 referenceHeight: FfiConverterDouble.read(from: &buf)
@@ -10921,6 +11081,9 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.maxCode, into: &buf)
         FfiConverterUInt32.write(value.maxToken, into: &buf)
         FfiConverterUInt32.write(value.maxId, into: &buf)
+        FfiConverterUInt32.write(value.maxLayoutBlocks, into: &buf)
+        FfiConverterUInt32.write(value.maxLayoutLines, into: &buf)
+        FfiConverterUInt32.write(value.maxLayoutCards, into: &buf)
         FfiConverterDouble.write(value.pointerBound, into: &buf)
         FfiConverterDouble.write(value.referenceWidth, into: &buf)
         FfiConverterDouble.write(value.referenceHeight, into: &buf)
@@ -13364,6 +13527,12 @@ public enum LinkMessage: Equatable, Hashable {
     case target(info: TargetInfo?
     )
     /**
+     * Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
+     * phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
+     */
+    case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard]
+    )
+    /**
      * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
      * `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
      * read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
@@ -13491,43 +13660,46 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 18: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
         )
         
-        case 19: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf), read: try FfiConverterBool.read(from: &buf)
+        case 19: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf)
         )
         
-        case 20: return .scroll(dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), zoom: try FfiConverterDouble.read(from: &buf)
+        case 20: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf), read: try FfiConverterBool.read(from: &buf)
         )
         
-        case 21: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
+        case 21: return .scroll(dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), zoom: try FfiConverterDouble.read(from: &buf)
         )
         
-        case 22: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        case 22: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
         )
         
-        case 23: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        case 23: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 24: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
+        case 24: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 25: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf)
+        case 25: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 26: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf)
+        case 26: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf)
         )
         
-        case 27: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
+        case 27: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf)
         )
         
-        case 28: return .strokeRev(id: try FfiConverterString.read(from: &buf), rev: try FfiConverterInt64.read(from: &buf), vp: try FfiConverterOptionSequenceDouble.read(from: &buf)
+        case 28: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 29: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
+        case 29: return .strokeRev(id: try FfiConverterString.read(from: &buf), rev: try FfiConverterInt64.read(from: &buf), vp: try FfiConverterOptionSequenceDouble.read(from: &buf)
         )
         
-        case 30: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        case 30: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
         )
         
-        case 31: return .history(redo: try FfiConverterBool.read(from: &buf)
+        case 31: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        )
+        
+        case 32: return .history(redo: try FfiConverterBool.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -13655,52 +13827,61 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterOptionTypeTargetInfo.write(info, into: &buf)
             
         
-        case let .padMode(local,aspect,read):
+        case let .layout(note,sheet,scale,blocks,cards):
             writeInt(&buf, Int32(19))
+            FfiConverterString.write(note, into: &buf)
+            FfiConverterString.write(sheet, into: &buf)
+            FfiConverterDouble.write(scale, into: &buf)
+            FfiConverterSequenceTypeLayoutBlock.write(blocks, into: &buf)
+            FfiConverterSequenceTypeLayoutCard.write(cards, into: &buf)
+            
+        
+        case let .padMode(local,aspect,read):
+            writeInt(&buf, Int32(20))
             FfiConverterBool.write(local, into: &buf)
             FfiConverterDouble.write(aspect, into: &buf)
             FfiConverterBool.write(read, into: &buf)
             
         
         case let .scroll(dx,dy,zoom):
-            writeInt(&buf, Int32(20))
+            writeInt(&buf, Int32(21))
             FfiConverterDouble.write(dx, into: &buf)
             FfiConverterDouble.write(dy, into: &buf)
             FfiConverterDouble.write(zoom, into: &buf)
             
         
         case let .frame(rect):
-            writeInt(&buf, Int32(21))
+            writeInt(&buf, Int32(22))
             FfiConverterTypeWireRect.write(rect, into: &buf)
             
         
         case let .udp(port,key):
-            writeInt(&buf, Int32(22))
+            writeInt(&buf, Int32(23))
             FfiConverterInt32.write(port, into: &buf)
             FfiConverterString.write(key, into: &buf)
             
         
         case let .bluetooth(service,key):
-            writeInt(&buf, Int32(23))
+            writeInt(&buf, Int32(24))
             FfiConverterString.write(service, into: &buf)
             FfiConverterString.write(key, into: &buf)
             
         
         case let .pointerMode(v,on):
-            writeInt(&buf, Int32(24))
+            writeInt(&buf, Int32(25))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(on, into: &buf)
             
         
         case let .pointerState(v,ready,message):
-            writeInt(&buf, Int32(25))
+            writeInt(&buf, Int32(26))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(ready, into: &buf)
             FfiConverterString.write(message, into: &buf)
             
         
         case let .pointer(seq,dx,dy,sx,sy,buttons,click,scrollEnd,ts):
-            writeInt(&buf, Int32(26))
+            writeInt(&buf, Int32(27))
             FfiConverterInt64.write(seq, into: &buf)
             FfiConverterDouble.write(dx, into: &buf)
             FfiConverterDouble.write(dy, into: &buf)
@@ -13713,31 +13894,31 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             
         
         case let .strokeAck(id,ok,why):
-            writeInt(&buf, Int32(27))
+            writeInt(&buf, Int32(28))
             FfiConverterString.write(id, into: &buf)
             FfiConverterBool.write(ok, into: &buf)
             FfiConverterOptionString.write(why, into: &buf)
             
         
         case let .strokeRev(id,rev,vp):
-            writeInt(&buf, Int32(28))
+            writeInt(&buf, Int32(29))
             FfiConverterString.write(id, into: &buf)
             FfiConverterInt64.write(rev, into: &buf)
             FfiConverterOptionSequenceDouble.write(vp, into: &buf)
             
         
         case let .tool(tool):
-            writeInt(&buf, Int32(29))
+            writeInt(&buf, Int32(30))
             FfiConverterTypePadToolMessage.write(tool, into: &buf)
             
         
         case let .path(path):
-            writeInt(&buf, Int32(30))
+            writeInt(&buf, Int32(31))
             FfiConverterTypePadPath.write(path, into: &buf)
             
         
         case let .history(redo):
-            writeInt(&buf, Int32(31))
+            writeInt(&buf, Int32(32))
             FfiConverterBool.write(redo, into: &buf)
             
         }
@@ -17542,6 +17723,56 @@ fileprivate struct FfiConverterSequenceTypeKeptStroke: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLayoutBlock: FfiConverterRustBuffer {
+    typealias SwiftType = [LayoutBlock]
+
+    public static func write(_ value: [LayoutBlock], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLayoutBlock.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LayoutBlock] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LayoutBlock]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLayoutBlock.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLayoutCard: FfiConverterRustBuffer {
+    typealias SwiftType = [LayoutCard]
+
+    public static func write(_ value: [LayoutCard], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLayoutCard.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LayoutCard] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LayoutCard]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLayoutCard.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMarginItem: FfiConverterRustBuffer {
     typealias SwiftType = [MarginItem]
 
@@ -18812,6 +19043,18 @@ public func encodeLinkMessageFramed(message: LinkMessage)throws  -> Data  {
     )
 })
 }
+/**
+ * A short stamp of a text block's words (16 lowercase hex digits): FNV-1a over its UTF-16 code units, then its length. The Mac stamps
+ * the text it laid out and the phone stamps its own copy of the block's text; the lines apply only where the two are equal.
+ */
+public func layoutTextStamp(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_layout_text_stamp(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 public func wireLimits() -> WireLimits  {
     return try!  FfiConverterTypeWireLimits_lift(try! rustCall() {
         uniffiCallStatus in
@@ -18971,6 +19214,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_encode_link_message_framed() != 37400) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_layout_text_stamp() != 12467) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wire_limits() != 31558) {

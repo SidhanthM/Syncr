@@ -133,6 +133,7 @@ fn every_message_type_has_a_vector() {
         "pad",
         "target",
         "padmode",
+        "layout",
         "scroll",
         "frame",
         "udp",
@@ -629,4 +630,171 @@ fn every_link_message_has_a_place_in_each_apps_dispatch_and_nothing_catches_the_
     // A catch-all would let the next variant in without anyone deciding what it does.
     assert!(!has_word(&swift, "default"), "the Mac's dispatch must list every message: no `default`");
     assert!(!kotlin.contains("else ->"), "the phone's dispatch must list every message: no `else`");
+}
+
+// ---- the Mac's text layout (native pad v1 N.3) ----
+
+fn block(id: &str, starts: &[u32], tops: &[f64]) -> LayoutBlock {
+    LayoutBlock {
+        id: id.into(),
+        stamp: layout_text_stamp(id.into()),
+        x: 100.0,
+        w: 1400.0,
+        starts: starts.to_vec(),
+        tops: tops.to_vec(),
+    }
+}
+
+fn layout(blocks: Vec<LayoutBlock>, cards: Vec<LayoutCard>) -> LinkMessage {
+    LinkMessage::Layout {
+        note: "01JCN0TE000000000000000009".into(),
+        sheet: "01JCN0TE000000000000000003".into(),
+        scale: 1.0,
+        blocks,
+        cards,
+    }
+}
+
+#[test]
+fn a_layout_reads_back_as_written_with_absolute_starts_and_tops() {
+    let m = layout(
+        vec![block(
+            "D1",
+            &[0, 71, 135, 136],
+            &[260.0, 333.0, 406.0, 436.5],
+        )],
+        vec![LayoutCard {
+            id: "A1".into(),
+            x: 100.0,
+            y: 1290.5,
+            w: 1400.0,
+            h: 189.0,
+        }],
+    );
+    let bytes = encode_link_message(m.clone()).unwrap();
+    assert_eq!(decode_link_message(bytes.clone()).unwrap().message, Some(m));
+    // Differences, tops in tenths: the first line from zero, each later one from the line before.
+    assert!(
+        body(&bytes).contains(r#""l":[0,2600,71,730,64,730,1,305]"#),
+        "{}",
+        body(&bytes)
+    );
+}
+
+#[test]
+fn a_typical_layout_is_a_few_hundred_bytes() {
+    // 15 lines of a page and one answer card, as the Mac's note IDs look.
+    let starts: Vec<u32> = (0..15).map(|i| i * 68 + (i % 3) * 5).collect();
+    let tops: Vec<f64> = (0..15).map(|i| 260.0 + i as f64 * 73.0).collect();
+    let id = "01JCN0TE000000000000000011";
+    let m = layout(
+        vec![block(id, &starts, &tops)],
+        vec![LayoutCard {
+            id: id.into(),
+            x: 100.0,
+            y: 1290.5,
+            w: 1400.0,
+            h: 189.0,
+        }],
+    );
+    let n = encode_link_message(m).unwrap().len();
+    assert!(n < 500, "a 15 line sheet with one card is {n} bytes");
+}
+
+#[test]
+fn the_largest_layout_fits_the_message_limit() {
+    let id = "a".repeat(64);
+    // 1,500 lines in one block spread over the largest block (every difference as long as the limits let it be), the most blocks the
+    // limit allows, and the most cards with the longest IDs and the longest numbers.
+    let lines = 1_500usize;
+    let starts: Vec<u32> = (0..lines as u32).map(|i| i * 1_398).collect();
+    let tops: Vec<f64> = (0..lines)
+        .map(|i| -9_000_000.0 + i as f64 * 11_999.9)
+        .collect();
+    let mut blocks = vec![block(&id, &starts, &tops)];
+    blocks.extend((1..MAX_LAYOUT_BLOCKS).map(|_| block(&id, &[], &[])));
+    let cards: Vec<LayoutCard> = (0..MAX_LAYOUT_CARDS)
+        .map(|_| LayoutCard {
+            id: id.clone(),
+            x: -9_999_999.9,
+            y: -9_999_999.9,
+            w: 9_999_999.9,
+            h: 9_999_999.9,
+        })
+        .collect();
+    let bytes = encode_link_message_framed(layout(blocks, cards)).unwrap();
+    println!("largest layout: {} bytes", bytes.len());
+    assert!(bytes.len() < 46_000, "{} bytes", bytes.len());
+    // And it reads: the largest message the codec writes is one it takes.
+    assert!(
+        decode_link_message(bytes[4..].to_vec())
+            .unwrap()
+            .message
+            .is_some()
+    );
+}
+
+#[test]
+fn a_layout_over_its_limits_or_out_of_order_is_not_written() {
+    let too_many = (0..MAX_LAYOUT_LINES as u32 + 1).collect::<Vec<_>>();
+    let tops = vec![0.0; too_many.len()];
+    for bad in [
+        layout(vec![block("D1", &too_many, &tops)], vec![]),
+        layout(vec![block("D1", &[5, 5], &[0.0, 1.0])], vec![]),
+        layout(vec![block("D1", &[0, 5], &[10.0, 9.0])], vec![]),
+        layout(vec![block("D1", &[0, 5], &[10.0])], vec![]),
+        layout(vec![block("D1", &[0], &[f64::NAN])], vec![]),
+        layout(vec![block("bad id", &[0], &[1.0])], vec![]),
+        layout(
+            (0..=MAX_LAYOUT_BLOCKS)
+                .map(|_| block("D1", &[], &[]))
+                .collect(),
+            vec![],
+        ),
+        layout(
+            vec![],
+            vec![LayoutCard {
+                id: "A1".into(),
+                x: 0.0,
+                y: 0.0,
+                w: 0.0,
+                h: 1.0,
+            }],
+        ),
+    ] {
+        assert!(encode_link_message(bad).is_err());
+    }
+}
+
+#[test]
+fn a_layout_without_a_scale_is_at_one_hundred_percent() {
+    let d = decoded(r#"{"t":"layout","note":"N1","sheet":"S1","blocks":[]}"#);
+    let Some(LinkMessage::Layout {
+        scale,
+        blocks,
+        cards,
+        ..
+    }) = d.message
+    else {
+        panic!("not a layout")
+    };
+    assert_eq!((scale, blocks.len(), cards.len()), (1.0, 0, 0));
+}
+
+#[test]
+fn the_text_stamp_follows_the_words_and_counts_utf16_units() {
+    let a = layout_text_stamp("Hello\nworld".into());
+    assert_eq!(a.len(), 16);
+    assert!(
+        a.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    );
+    assert_eq!(a, layout_text_stamp("Hello\nworld".into()));
+    assert_ne!(a, layout_text_stamp("Hello\nworlD".into()));
+    assert_ne!(
+        layout_text_stamp(String::new()),
+        layout_text_stamp("\0".into())
+    );
+    // Fixed values both apps rely on (an emoji is two UTF-16 units).
+    assert_eq!(layout_text_stamp(String::new()), "af63bd4c8601b7df");
 }

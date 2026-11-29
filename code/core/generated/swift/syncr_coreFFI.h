@@ -1236,6 +1236,11 @@ RustBuffer uniffi_syncr_core_fn_func_encode_link_message(RustBuffer message, Rus
 RustBuffer uniffi_syncr_core_fn_func_encode_link_message_framed(RustBuffer message, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_TEXT_STAMP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_TEXT_STAMP
+RustBuffer uniffi_syncr_core_fn_func_layout_text_stamp(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
 RustBuffer uniffi_syncr_core_fn_func_wire_limits(RustCallStatus *_Nonnull out_status
@@ -1775,6 +1780,12 @@ uint16_t uniffi_syncr_core_checksum_func_encode_link_message(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_LINK_MESSAGE_FRAMED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_LINK_MESSAGE_FRAMED
 uint16_t uniffi_syncr_core_checksum_func_encode_link_message_framed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_TEXT_STAMP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_TEXT_STAMP
+uint16_t uniffi_syncr_core_checksum_func_layout_text_stamp(void
     
 );
 #endif
