@@ -68,6 +68,8 @@ final class Drawing {
         if next != geometry { geometry = next }
     }
     var textBlocks: [TextBlockView] = []
+    /// The free text boxes that are shown: those of pages that were not deleted.
+    var shownFreeBlocks: [TextBlockView] { textBlocks.filter { $0.role == .free && !$0.tombstone && !geometry.hidden.contains($0.sheetId) } }
     private(set) var overlay = InkOverlay()
     func setOverlay(_ change: (inout InkOverlay) -> Void) {
         var next = overlay
@@ -203,6 +205,10 @@ private final class LoadToken: @unchecked Sendable {
     }
 
     @discardableResult func createNote(title: String = "Untitled", notebook: String?) throws -> String {
+        try create(title: Self.clean(title, fallback: "Untitled"), notebook: notebook, kind: .note)
+    }
+
+    private func create(title: String, notebook: String?, kind: NoteKind) throws -> String {
         let library = try requireLibrary()
         let id = newId()
         // Record ownership first: a crash between the two leaves a harmless unused ID.
@@ -210,7 +216,7 @@ private final class LoadToken: @unchecked Sendable {
         do {
             try saveOwned()
             _ = try library.createNote(request: CreateNoteRequest(operationId: newId(), noteId: id,
-                firstSheetId: newId(), title: Self.clean(title, fallback: "Untitled"), notebook: notebook, kind: .note))
+                firstSheetId: newId(), title: title, notebook: notebook, kind: kind))
         } catch { owned.remove(id); try? saveOwned(); throw error }
         try refresh()
         onCommit?(id)
@@ -265,17 +271,7 @@ private final class LoadToken: @unchecked Sendable {
 
     /// A canvas: one sheet at the origin and no edges, on plain paper.
     @discardableResult func createCanvas(title: String, notebook: String?) throws -> String {
-        let library = try requireLibrary()
-        let id = newId()
-        owned.insert(id)
-        do {
-            try saveOwned()
-            _ = try library.createNote(request: CreateNoteRequest(operationId: newId(), noteId: id,
-                firstSheetId: newId(), title: Self.clean(title, fallback: "Untitled canvas"), notebook: notebook, kind: .canvas))
-        } catch { owned.remove(id); try? saveOwned(); throw error }
-        try refresh()
-        onCommit?(id)
-        return id
+        try create(title: Self.clean(title, fallback: "Untitled canvas"), notebook: notebook, kind: .canvas)
     }
 
     /// "Untitled canvas", then "Untitled canvas 2", ...: the first name no live note has.
@@ -299,8 +295,7 @@ private final class LoadToken: @unchecked Sendable {
         let note = try library.openNote(noteId: id)
         defer { try? note.closeNote() }
         let head = try note.snapshot().metadataHead
-        let base: Base = head.confirmedRevision.map { .confirmed(revision: $0) } ?? .operation(operationId: head.operationId)
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: body(base)))
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: body(NotebookController.base(head))))
         try refresh()
         onCommit?(id)
     }
@@ -645,15 +640,7 @@ private final class LoadToken: @unchecked Sendable {
     /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
     /// Opens a handle on the worker and closes it again; the library and the note are not changed.
     func exportCopy(id: String, to destination: URL, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
-        guard let library else { completion(.failure(ViewerError.unavailable)); return }
-        worker.async {
-            let result = Result<Void, Error> {
-                let note = try library.openNote(noteId: id)
-                defer { try? note.closeNote() }
-                _ = try note.exportCopy(destinationPath: destination.path)
-            }
-            DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
-        }
+        readNote(id: id, work: { _ = try $0.exportCopy(destinationPath: destination.path) }, completion: completion)
     }
 
     func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
@@ -684,15 +671,7 @@ private final class LoadToken: @unchecked Sendable {
     }
 
     func readSnapshot(id: String, completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
-        guard let library else { completion(.failure(ViewerError.unavailable)); return }
-        worker.async {
-            let result = Result { () -> NoteSnapshot in
-                let note = try library.openNote(noteId: id)
-                defer { try? note.closeNote() }
-                return try note.snapshot()
-            }
-            DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
-        }
+        readNote(id: id, work: { try $0.snapshot() }, completion: completion)
     }
 
     func publishText(_ snapshot: NoteSnapshot) {

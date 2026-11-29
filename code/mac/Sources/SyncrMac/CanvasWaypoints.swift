@@ -41,13 +41,11 @@ enum CanvasWaypoints {
 
 /// Canvas-only commands on an open note, on the same base-and-dependency pattern as every metadata command.
 enum CanvasCommands {
-    private static func base(_ head: EntityHead) -> Base { head.confirmedRevision.map { .confirmed(revision: $0) } ?? .operation(operationId: head.operationId) }
-
     static func setWaypoints(_ note: Note, _ list: [Waypoint], newId: () -> String) throws {
         let snapshot = try note.snapshot()
         guard snapshot.kind == .canvas, let current = snapshot.waypoints else { throw ViewerError.invalidSource }
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [current.head.operationId],
-                                              body: .setWaypoints(waypoints: list, base: base(current.head))))
+                                              body: .setWaypoints(waypoints: list, base: NotebookController.base(current.head))))
     }
 }
 

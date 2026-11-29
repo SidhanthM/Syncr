@@ -602,7 +602,7 @@ import SyncrCore
     /// The free text boxes on screen by block id, in canvas units: the live ones of the shown pages, in the order the editors were made.
     private func freeTextRects() -> [String: InkBounds] {
         guard let drawing = model.drawing else { return [:] }
-        let blocks = drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
+        let blocks = drawing.shownFreeBlocks
         guard blocks.count == freeEditors.count else { return [:] }
         var out: [String: InkBounds] = [:]
         for (block, editor) in zip(blocks, freeEditors) {
@@ -1187,7 +1187,7 @@ import SyncrCore
         if documentVisible, let doc = drawing.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) {
             block(doc.id, documentEditor, origin: .zero, width: documentEditor.textWidth)
         }
-        let free = drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
+        let free = drawing.shownFreeBlocks
         if free.count == freeEditors.count {
             for (b, e) in zip(free, freeEditors) where left > 0 && blocks.count < Int(wireLimits().maxLayoutBlocks) { block(b.id, e.editor, origin: CGPoint(x: e.x, y: e.y), width: e.width) }
         }

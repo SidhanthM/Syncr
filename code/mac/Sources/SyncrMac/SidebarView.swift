@@ -23,18 +23,9 @@ private final class Item: NSObject {
     init(section: SidebarSection, note: SidebarNote?) { self.section = section; self.note = note }
 }
 
-private final class ActionItem: NSMenuItem {
-    private let handler: () -> Void
-    init(_ title: String, symbol: String, enabled: Bool = true, _ handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-        isEnabled = enabled
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(
-            NSImage.SymbolConfiguration(pointSize: 14, weight: .regular))
-    }
-    required init(coder: NSCoder) { fatalError("not used") }
-    @objc private func fire() { handler() }
+/// A row of the sidebar's menus, whose symbols are drawn a little larger.
+@MainActor private func sidebarAction(_ title: String, symbol: String, enabled: Bool = true, _ handler: @escaping () -> Void) -> MenuAction {
+    MenuAction(title, symbol: symbol, pointSize: 14, enabled: enabled, handler)
 }
 
 /// Selection is a quiet raised fill with ink text, never the system accent.
@@ -319,45 +310,45 @@ private final class Outline: NSOutlineView {
         guard let d = delegate else { return nil }
         let menu = NSMenu()
         guard row >= 0, let item = outline.item(atRow: row) as? Item else {
-            menu.addItem(ActionItem("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
+            menu.addItem(sidebarAction("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
             return menu
         }
         if let note = item.note {
             if item.section.kind == .tags { return nil }
             if item.section.kind == .trash {
-                menu.addItem(ActionItem("Restore", symbol: "arrow.uturn.backward") { d.sidebarRestore(note: note.id) })
-                menu.addItem(ActionItem("Delete Permanently", symbol: "trash.slash") { d.sidebarPurge(note: note.id) })
+                menu.addItem(sidebarAction("Restore", symbol: "arrow.uturn.backward") { d.sidebarRestore(note: note.id) })
+                menu.addItem(sidebarAction("Delete Permanently", symbol: "trash.slash") { d.sidebarPurge(note: note.id) })
                 return menu
             }
-            menu.addItem(ActionItem("Open", symbol: "doc.text") { d.sidebarOpen(note: note.id, newTab: false) })
-            menu.addItem(ActionItem("Open in New Tab", symbol: "plus.square.on.square") { d.sidebarOpen(note: note.id, newTab: true) })
+            menu.addItem(sidebarAction("Open", symbol: "doc.text") { d.sidebarOpen(note: note.id, newTab: false) })
+            menu.addItem(sidebarAction("Open in New Tab", symbol: "plus.square.on.square") { d.sidebarOpen(note: note.id, newTab: true) })
             menu.addItem(.separator())
-            menu.addItem(ActionItem("Rename", symbol: "pencil", enabled: !note.readOnly) { [weak self] in self?.beginRename(note: note.id) })
+            menu.addItem(sidebarAction("Rename", symbol: "pencil", enabled: !note.readOnly) { [weak self] in self?.beginRename(note: note.id) })
             let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
             move.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
             let submenu = NSMenu()
-            submenu.addItem(ActionItem("Inbox", symbol: "tray", enabled: !note.readOnly && item.section.kind != .inbox) { d.sidebarMove(note: note.id, to: nil) })
+            submenu.addItem(sidebarAction("Inbox", symbol: "tray", enabled: !note.readOnly && item.section.kind != .inbox) { d.sidebarMove(note: note.id, to: nil) })
             for name in d.sidebarNotebookNames() {
-                submenu.addItem(ActionItem(name, symbol: "folder", enabled: !note.readOnly && item.section.kind != .notebook(name)) { d.sidebarMove(note: note.id, to: name) })
+                submenu.addItem(sidebarAction(name, symbol: "folder", enabled: !note.readOnly && item.section.kind != .notebook(name)) { d.sidebarMove(note: note.id, to: name) })
             }
             move.submenu = submenu
             move.isEnabled = !note.readOnly
             menu.addItem(move)
             menu.addItem(.separator())
-            menu.addItem(ActionItem("Delete", symbol: "trash") { d.sidebarDelete(note: note.id) })
+            menu.addItem(sidebarAction("Delete", symbol: "trash") { d.sidebarDelete(note: note.id) })
             return menu
         }
         switch item.section.kind {
         case .inbox:
-            menu.addItem(ActionItem("New Note Here", symbol: "square.and.pencil") { d.sidebarSelectNotebook(nil); d.sidebarNewNote() })
+            menu.addItem(sidebarAction("New Note Here", symbol: "square.and.pencil") { d.sidebarSelectNotebook(nil); d.sidebarNewNote() })
         case .notebook(let name):
-            menu.addItem(ActionItem("New Note Here", symbol: "square.and.pencil") { d.sidebarSelectNotebook(name); d.sidebarNewNote() })
-            menu.addItem(ActionItem("Rename Notebook", symbol: "pencil") { [weak self] in self?.beginRename(notebook: name) })
-            menu.addItem(ActionItem("Delete Notebook", symbol: "trash") { d.sidebarDelete(notebook: name) })
+            menu.addItem(sidebarAction("New Note Here", symbol: "square.and.pencil") { d.sidebarSelectNotebook(name); d.sidebarNewNote() })
+            menu.addItem(sidebarAction("Rename Notebook", symbol: "pencil") { [weak self] in self?.beginRename(notebook: name) })
+            menu.addItem(sidebarAction("Delete Notebook", symbol: "trash") { d.sidebarDelete(notebook: name) })
         case .tags, .trash: return nil
         }
         menu.addItem(.separator())
-        menu.addItem(ActionItem("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
+        menu.addItem(sidebarAction("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
         return menu
     }
 }

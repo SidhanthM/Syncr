@@ -202,18 +202,13 @@ import UniformTypeIdentifiers
         }
         detail.onFreeMove = { [weak self] index, x, y in
             guard let self, !self.reading, let id = self.workspace.active, let drawing = self.model.drawing else { return }
-            let blocks = Self.liveFree(drawing)
+            let blocks = drawing.shownFreeBlocks
             if index < blocks.count {
                 let o = drawing.geometry.origin(ofSheet: blocks[index].sheetId)
                 self.notebook.moveFree(note: id, block: blocks[index], x: x - o.x, y: y - o.y)
             }
         }
         companion.onShowSettings = { [weak self] in self?.settingsWindow.show(page: .companion) }
-    }
-
-    /// The free text boxes that are shown: those of pages that were not deleted.
-    private static func liveFree(_ drawing: Drawing) -> [TextBlockView] {
-        drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
     }
 
     private func syncNotebook() {
@@ -228,7 +223,7 @@ import UniformTypeIdentifiers
         detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: workspace.title(of: id), width: CGFloat(block?.width ?? 1600), opening: opening)
         showSaveState(notebook.status(note: id))
         if opening && model.isWritable(id) && !reading && show { window.makeFirstResponder(detail.documentEditor.textView) }
-        let free = Self.liveFree(drawing)
+        let free = drawing.shownFreeBlocks
         let g = drawing.geometry
         let revision = id + free.map { $0.id + $0.head.operationId }.joined() + g.pages.map { "\($0.sheetId)\($0.rect.minX),\($0.rect.minY)" }.joined()
         if revision != freeRevision {

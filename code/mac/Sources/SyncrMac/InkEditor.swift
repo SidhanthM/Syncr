@@ -322,7 +322,7 @@ struct ThicknessPreview {
         }
         let rects = freeTexts()
         var texts = Set<String>()
-        for block in liveFree(drawing) {
+        for block in drawing.shownFreeBlocks {
             guard let r = rects[block.id], InkGeometry.pointInPolygon(r.centre.x, r.centre.y, polygon) else { continue }
             texts.insert(block.id)
         }
@@ -330,10 +330,6 @@ struct ThicknessPreview {
             banner(InkEditError.tooMany.localizedDescription); clearSelection(); return
         }
         select(strokes.union(texts))
-    }
-
-    private func liveFree(_ drawing: Drawing) -> [TextBlockView] {
-        drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
     }
 
     private func canvasAffine(_ s: DrawStroke, _ geometry: NoteGeometry) -> Affine {

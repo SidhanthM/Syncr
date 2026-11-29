@@ -279,15 +279,3 @@ private final class ThumbCell: NSView {
     override func mouseUp(with event: NSEvent) { if dragStarted { strip?.dragEnded(cancelled: false) }; dragStarted = false }
     override func menu(for event: NSEvent) -> NSMenu? { item.flatMap { strip?.menu(for: $0.sheetId) } }
 }
-
-private final class MenuAction: NSMenuItem {
-    private let handler: () -> Void
-    init(_ title: String, symbol: String?, _ handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-        image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-    }
-    required init(coder: NSCoder) { fatalError("not used") }
-    @objc private func fire() { handler() }
-}

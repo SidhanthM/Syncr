@@ -26,3 +26,19 @@ import AppKit
     }
     @objc private func clicked() { run?() }
 }
+
+/// A menu row that runs a closure, with an SF Symbol if one is named, at `pointSize` or else at the symbol's own size.
+final class MenuAction: NSMenuItem {
+    private let handler: () -> Void
+    init(_ title: String, symbol: String?, pointSize: CGFloat? = nil, enabled: Bool = true, _ handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        isEnabled = enabled
+        var picture = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        if let pointSize { picture = picture?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)) }
+        image = picture
+    }
+    required init(coder: NSCoder) { fatalError("not used") }
+    @objc private func fire() { handler() }
+}
