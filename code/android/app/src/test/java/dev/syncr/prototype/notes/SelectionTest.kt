@@ -57,17 +57,7 @@ class SelectionTest {
         assertEquals(0.1f, handleScale(anchor, handle, -50f to -50f), 1e-5f)
         assertEquals(1f, handleScale(anchor, anchor, 10f to 10f), 0f)
         val bounds = Bounds(0f, 0f, 100f, 50f)
-        assertEquals(2, handleAt(bounds, 98f, 52f, 10f)); assertNull(handleAt(bounds, 50f, 25f, 10f))
         assertEquals(0 to 2, 0 to (0 + 2) % 4) // anchor of handle 0 is the opposite corner
         assertEquals(bounds.corners()[0], 0f to 0f); assertEquals(bounds.corners()[2], 100f to 50f)
-    }
-    @Test fun longPressOutlineHugsTheStrokeWithPadding() {
-        val outline = roundedOutline(Bounds(10f, 20f, 110f, 40f), pad = 5f, radius = 4f)
-        val b = Bounds.of(outline)!!
-        assertEquals(5f, b.left, 1e-3f); assertEquals(15f, b.top, 1e-3f)
-        assertEquals(115f, b.right, 1e-3f); assertEquals(45f, b.bottom, 1e-3f)
-        assertTrue(pointInPolygon(60f, 30f, outline))
-        val moved = transformPolygon(outline, translation(10.0, 0.0))
-        assertEquals(b.left + 10f, Bounds.of(moved)!!.left, 1e-3f)
     }
 }

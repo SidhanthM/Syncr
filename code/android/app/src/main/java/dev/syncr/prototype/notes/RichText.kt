@@ -22,6 +22,7 @@ internal class RichResult(val prims: List<Prim>, val height: Float) {
  * margin cards (`MarginCard`, 50 units); code in a monospaced block on the code fill. Pure.
  */
 internal class RichText(private val shaper: Shaper) {
+    private val typeset = Typeset(shaper)
     private val bullet = Regex("^\\s*[-*] +(.*)$")
     private val numbered = Regex("^\\s*([0-9]+)\\. +(.*)$")
     private val fence = Regex("^\\s*```(.*)$")
@@ -52,7 +53,7 @@ internal class RichText(private val shaper: Shaper) {
                 for ((n, c) in code.withIndex()) {
                     val attrs = Array(c.length) { Attr(size = codeSize, family = Family.MONO) }
                     CodeHighlight.apply(attrs, spans[n].orEmpty())
-                    val runs = typesetCompress(attrs)
+                    val runs = typeset.compress(attrs)
                     val shaped = shaper.shape(c, runs, width - 32f)
                     for (sl in shaped) {
                         for (seg in sl.segments) {
@@ -76,7 +77,7 @@ internal class RichText(private val shaper: Shaper) {
             if (b != null) prims += Prim.Text("•", x + indent * 0.2f, cursor + MacMetrics.ascent(size), Attr(size = size, family = Family.SERIF, tok = Tok.MUTED))
             if (n != null) prims += Prim.Text("${n.groupValues[1]}.", x, cursor + MacMetrics.ascent(size), Attr(size = size, family = Family.SERIF, tok = Tok.MUTED))
             val attrs = inlineAttrs(content, size, tok)
-            val runs = typesetCompress(attrs)
+            val runs = typeset.compress(attrs)
             for (sl in shaper.shape(content, runs, width - indent)) {
                 var line = size
                 for (r in runs) if (r.end > sl.start && r.start < maxOf(sl.end, sl.start + 1) && !r.attr.hidden) line = maxOf(line, r.attr.size)
@@ -115,12 +116,10 @@ internal class RichText(private val shaper: Shaper) {
         return code.map { c -> MdLine(MdKind.Code(language), at, at + c.length, at, c, emptyList()).also { at += c.length + 1 } }
     }
 
-    private fun typesetCompress(attrs: Array<Attr>): List<Run> = Typeset(shaper).compress(attrs)
-
     private fun sources(sources: List<CompanionSource>, x: Float, y: Float, width: Float): RichResult {
         if (sources.isEmpty()) return RichResult(emptyList(), 0f)
         val text = sources.joinToString("\n") { "↗ ${it.title} — ${hostOf(it.url)}" }
-        return body(text.replace("\n", "\n\n").replace("\n\n", "\n"), x, y, width, 32f, Tok.MUTED)
+        return body(text, x, y, width, 32f, Tok.MUTED)
     }
 
     private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').ifEmpty { url }
@@ -153,10 +152,5 @@ internal class RichText(private val shaper: Shaper) {
             cursor += words.height + 22f
         }
         return RichResult(prims, cursor - y)
-    }
-
-    fun caption(text: String, x: Float, y: Float, width: Float, size: Float, tail: String): List<Prim> {
-        val r = body("$text", x, y, width, size, Tok.SOFT)
-        return r.prims
     }
 }

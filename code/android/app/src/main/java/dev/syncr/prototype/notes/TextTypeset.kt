@@ -21,8 +21,7 @@ internal object MacMetrics {
     fun ascent(size: Float) = (size * ASCENT).roundToInt()
     fun lineHeight(size: Float) = ascent(size) + (size * DESCENT).roundToInt()
     fun headingSize(level: Int): Float = (BODY * (listOf(1.5f, 1.3f, 1.15f).getOrNull(level - 1) ?: 1.05f)).roundToInt().toFloat()
-    const val TITLE_SIZE = 76f
-    /** The phone draws the title band larger than the Mac does; everything below it keeps the shared geometry. */
+    /** The title band is the phone's own; everything below it keeps the geometry shared with the Mac. */
     const val PHONE_TITLE_SIZE = 76f
     const val PHONE_META_SIZE = 30f
     const val TEXT_X = 100f
@@ -112,10 +111,7 @@ internal data class VLine(val start: Int, val end: Int, val top: Float, val used
 internal data class TaskSpot(val logical: Int, val x: Float, val y: Float, val w: Float, val h: Float)
 
 internal class DocLayout(val prims: List<Prim>, val vlines: List<VLine>, val logicalBottoms: List<Float>, val bottom: Float,
-    val tasks: List<TaskSpot> = emptyList()) {
-    /** The canvas y of the visual line holding the UTF-16 [offset], or null for an empty document. */
-    fun yOf(offset: Int): Float? = (vlines.firstOrNull { offset >= it.start && offset <= it.end } ?: vlines.lastOrNull())?.top
-}
+    val tasks: List<TaskSpot> = emptyList())
 
 /**
  * Where the Mac put a text block's visual lines (native pad v1 N.3): each line's UTF-16 start in the block's text and its fragment top in

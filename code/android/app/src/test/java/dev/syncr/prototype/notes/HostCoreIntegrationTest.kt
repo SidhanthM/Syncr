@@ -270,7 +270,7 @@ class HostCoreIntegrationTest {
             assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(first, second), move))); repo.retry(); assertHealthy()
             assertEquals(++sequence, snap().localSequence)
             assertTrue(snap().strokes.all { it.transform == move })
-            assertTrue(repo.stageMarks(MarkEdit.Restyle(setOf(first, second), InkColour.RED))); repo.retry(); assertHealthy()
+            assertTrue(repo.stageMarks(MarkEdit.Style(setOf(first, second), StyleChange.Ink(Ink.Named(InkColour.RED))))); repo.retry(); assertHealthy()
             assertEquals(++sequence, snap().localSequence)
             assertTrue(snap().strokes.all { it.brush.colour == InkColour.RED && it.transform == move })
             assertTrue(repo.stageMarks(MarkEdit.Delete(setOf(first)))); repo.retry(); assertHealthy()

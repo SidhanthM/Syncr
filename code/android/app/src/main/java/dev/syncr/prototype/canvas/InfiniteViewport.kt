@@ -16,7 +16,6 @@ internal data class UnitRect(val left: Double, val top: Double, val right: Doubl
     val centerY get() = (top + bottom) / 2
     fun union(o: UnitRect) = UnitRect(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))
     fun outset(d: Double) = UnitRect(left - d, top - d, right + d, bottom + d)
-    fun intersects(o: UnitRect) = right >= o.left && left <= o.right && bottom >= o.top && top <= o.bottom
 }
 
 /**
@@ -67,13 +66,6 @@ internal class InfiniteViewport {
 
     fun toCanvasX(x: Float) = scrollX + x / scale
     fun toCanvasY(y: Float) = scrollY + y / scale
-
-    /** Pans by a finger delta in pixels, then zooms by [factor] about the screen point ([fx], [fy]). */
-    fun navigate(dx: Float, dy: Float, factor: Float, fx: Float, fy: Float) {
-        if (factor != 1f) zoomAround(fx, fy, zoom * factor)
-        scrollX -= dx / scale
-        scrollY -= dy / scale
-    }
 
     /** Zooms to [target] keeping the canvas point under ([fx], [fy]) where it is. Returns the zoom reached. */
     fun zoomAround(fx: Float, fy: Float, target: Double): Double {
@@ -130,11 +122,6 @@ internal class InfiniteViewport {
         } else {
             widthPx = w; heightPx = h
         }
-    }
-
-    /** Pinch end: within 5% of a round zoom (100%) snaps to it; nothing else snaps on a canvas. */
-    fun snapAfterPinch(fx: Float, fy: Float) {
-        if (kotlin.math.abs(zoom - 1.0) <= 0.03) zoomAround(fx, fy, 1.0)
     }
 
     companion object {

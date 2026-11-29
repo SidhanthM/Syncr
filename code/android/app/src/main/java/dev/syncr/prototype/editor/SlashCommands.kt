@@ -196,5 +196,4 @@ internal class SlashMenu {
     }
 
     fun escape() { lastToken?.let { dismissed = it.start } }
-    fun select(index: Int, count: Int) { if (count > 0) selected = ((index % count) + count) % count }
 }

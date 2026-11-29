@@ -376,7 +376,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val out = ArrayList<Prim>()
         out += Prim.Picture(id, x, y, width, canvasHeight)
         val caption = picture.steps.lastOrNull()?.caption.orEmpty()
-        if (caption.isNotEmpty()) out += rich.caption(caption, x, y + canvasHeight + 18f * ratio, width, 38f * ratio, "${picture.steps.size} steps")
+        if (caption.isNotEmpty()) out += rich.body(caption, x, y + canvasHeight + 18f * ratio, width, 38f * ratio, Tok.SOFT).prims
         return out
     }
 

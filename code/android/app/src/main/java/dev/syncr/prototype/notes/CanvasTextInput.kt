@@ -203,8 +203,6 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         put(TextSel(text, text.length), restart = true); publish()
     }
 
-    fun setExtras(extras: EditorExtras) { lastExtras = extras; styler?.extras = extras; restyle() }
-
     fun tab(outdent: Boolean) = apply(Typing.tab(current(), outdent))
 
     // ---- Position ----

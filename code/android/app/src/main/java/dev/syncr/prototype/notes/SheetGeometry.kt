@@ -131,9 +131,6 @@ private fun squaredDistanceToSegment(x: Float, y: Float, ax: Float, ay: Float, b
     return ex * ex + ey * ey
 }
 
-private fun cross(p: Pair<Float, Float>, q: Pair<Float, Float>, r: Pair<Float, Float>) =
-    (q.first - p.first) * (r.second - p.second) - (q.second - p.second) * (r.first - p.first)
-
 fun distanceToSegment(x: Float, y: Float, a: Pair<Float, Float>, b: Pair<Float, Float>): Float {
     val dx = b.first - a.first
     val dy = b.second - a.second

@@ -5,7 +5,6 @@ import dev.syncr.core.Brush
 import dev.syncr.core.Command
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.DeletedNoteSummary
-import dev.syncr.core.InkColour
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.NoteSummary
 import dev.syncr.core.NotebookSummary
@@ -43,8 +42,6 @@ sealed interface MarkEdit {
 
     /** Canvas-space [gesture], converted to each sheet's local space before composing with existing ink. */
     data class Transform(override val ids: Set<String>, val gesture: Affine, val placement: Map<String, Placement> = emptyMap()) : MarkEdit
-
-    data class Restyle(override val ids: Set<String>, val colour: InkColour) : MarkEdit
 
     /** One change from the Style panel; each mark takes only its own attribute of it. */
     data class Style(override val ids: Set<String>, val change: StyleChange) : MarkEdit
@@ -114,15 +111,6 @@ data class NotesState(
     val recoveryExported: Boolean = false,
 ) {
     val unsaved get() = pending.isNotEmpty() || creation != null
-
-    val status get() = when {
-        unsaved && error != null -> "Save failed — unsaved changes retained"
-        unsaved && recoveryExported -> "Copy exported — your changes aren't saved to the note yet"
-        unsaved -> "Saving — not yet saved"
-        busy -> "Working…"
-        snapshot != null -> "Saved on this phone"
-        else -> "Offline library"
-    }
 }
 
 /** Everything needed to recover unsaved work by hand; see [writeRecovery]. */

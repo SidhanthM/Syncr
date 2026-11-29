@@ -148,8 +148,9 @@ class CanvasSelectionTest {
 
     @Test fun deleteHidesAtOnceAndClearsRestylesStageOneCommandEach() {
         val harness = selected()
-        harness.selection.restyle(InkColour.BLUE)
-        assertEquals(MarkEdit.Restyle(setOf("a"), InkColour.BLUE), harness.marks.last())
+        val blue = StyleChange.Ink(Ink.Named(InkColour.BLUE))
+        harness.selection.style(blue)
+        assertEquals(MarkEdit.Style(setOf("a"), blue), harness.marks.last())
         harness.selection.style(StyleChange.Thicker)
         assertEquals(MarkEdit.Style(setOf("a"), StyleChange.Thicker), harness.marks.last())
         assertEquals(setOf("a"), harness.selection.ids)

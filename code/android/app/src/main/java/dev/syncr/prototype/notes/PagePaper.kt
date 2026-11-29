@@ -32,7 +32,7 @@ internal class PagePaper {
             if (page.bottom.isInfinite()) viewHeight.toFloat() else m.ty + page.bottom * m.scale)
         fill.color = style?.paper?.argb() ?: PaperPalette.paper(dark)
         canvas.drawRect(screen, fill)
-        if (style != null && style.pattern != PagePattern.NONE) pattern(canvas, m, page, style, viewWidth, viewHeight)
+        if (style != null && style.pattern != PagePattern.NONE) pattern(canvas, m, style, viewWidth, viewHeight)
         edge.color = PaperPalette.hairline(dark)
         edge.strokeWidth = 1f * density
         if (edges) canvas.drawRect(screen, edge)
@@ -42,7 +42,7 @@ internal class PagePaper {
         }
     }
 
-    private fun pattern(canvas: Canvas, m: SheetMapping, page: CanvasRect, style: ResolvedPageStyle, viewWidth: Int, viewHeight: Int) {
+    private fun pattern(canvas: Canvas, m: SheetMapping, style: ResolvedPageStyle, viewWidth: Int, viewHeight: Int) {
         val period = style.spacing * m.scale
         if (period < MIN_PERIOD_PX) return // too dense to be anything but noise
         ink.color = style.patternColour.argb()

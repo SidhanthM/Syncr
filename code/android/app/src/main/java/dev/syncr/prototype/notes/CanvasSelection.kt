@@ -4,7 +4,6 @@ import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.InkColour
 import kotlin.math.hypot
 
 /**
@@ -200,11 +199,6 @@ internal class CanvasSelection(
     fun cancelGesture() {
         gesture = null
         snapped = false
-    }
-
-    fun restyle(colour: InkColour) {
-        val selection = selected ?: return
-        onMarks(MarkEdit.Restyle(selection.ids, colour))
     }
 
     /** One Style-panel change on everything selected: one command, one undo step. */

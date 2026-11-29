@@ -1,6 +1,8 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.*
+import dev.syncr.prototype.ui.SaveRing
+import dev.syncr.prototype.ui.saveStatus
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
@@ -118,7 +120,7 @@ class NotesRepositoryTest {
         fake.failSubmit = CoreException.StorageFull("Storage is full", true)
         assertTrue(repo.stageStroke(preview())); repo.retry()
         val failed = repo.state.value
-        assertTrue(failed.unsaved); assertTrue(failed.status.startsWith("Save failed"))
+        assertTrue(failed.unsaved); assertEquals(SaveRing.ATTENTION, saveStatus(failed).ring)
         assertEquals("StorageFull: Storage is full", failed.error)
         assertEquals(samples, failed.pending.single().preview!!.channels)
         assertFalse(repo.leave()); assertEquals(0, fake.closes)
@@ -130,7 +132,7 @@ class NotesRepositoryTest {
         assertSame(fake.commands.first(), fake.commands.last())
         assertEquals(1, fake.encodeCount)
         assertFalse(repo.state.value.unsaved)
-        assertEquals("Saved on this phone", repo.state.value.status) // no claim about Mac sync: the link says that itself
+        assertEquals(SaveRing.SAVED_ON_PHONE, saveStatus(repo.state.value).ring) // no claim about Mac sync: the link says that itself
         assertTrue(repo.leave()); assertEquals(1, fake.closes)
     }
     @Test fun receiptIsNotEnoughOverlayRemainsUntilSnapshotThenLostReplyUsesLookup() = runTest {
@@ -345,7 +347,7 @@ class NotesRepositoryTest {
             repo.stageStroke(preview())
             val save = launch(start = CoroutineStart.UNDISPATCHED) { repo.retry() }
             assertTrue(entered.await(5, TimeUnit.SECONDS))
-            assertTrue(repo.state.value.unsaved); assertEquals("Saving — not yet saved", repo.state.value.status)
+            assertTrue(repo.state.value.unsaved); assertEquals(SaveRing.SAVING, saveStatus(repo.state.value).ring)
             assertEquals(0, fake.closes)
             val close = async(start = CoroutineStart.UNDISPATCHED) { repo.leave() }
             release.countDown(); save.join(); assertTrue(close.await())
@@ -381,7 +383,7 @@ class NotesRepositoryTest {
             MarkMutation.TransformStroke("b", Base.Operation("a-head"), Affine(1.0, 0.0, 0.0, 1.0, 10.0, 20.0))),
             (transform.body as CommandBody.Marks).mutations.toSet())
         // Restyle sends only marks whose colour changes; a no-op recolour stages nothing.
-        assertTrue(repo.stageMarks(MarkEdit.Restyle(setOf("a", "b"), InkColour.RED)))
+        assertTrue(repo.stageMarks(MarkEdit.Style(setOf("a", "b"), StyleChange.Ink(Ink.Named(InkColour.RED)))))
         assertEquals(mapOf("b" to brush.copy(colour = InkColour.RED)), repo.state.value.pending.single().restyles)
         repo.retry()
         val restyle = fake.commands.last()
@@ -390,7 +392,7 @@ class NotesRepositoryTest {
             (restyle.body as CommandBody.Marks).mutations)
         fake.current = snapshot(3u, strokes = listOf(stroke("a", "h1", colour = InkColour.RED), stroke("b", "h2", colour = InkColour.RED)))
         repo.refresh()
-        assertFalse(repo.stageMarks(MarkEdit.Restyle(setOf("a", "b"), InkColour.RED)))
+        assertFalse(repo.stageMarks(MarkEdit.Style(setOf("a", "b"), StyleChange.Ink(Ink.Named(InkColour.RED)))))
         assertTrue(repo.stageMarks(MarkEdit.Delete(setOf("a", "b"))))
         assertEquals(setOf("a", "b"), repo.state.value.pending.single().hidden)
         repo.retry()

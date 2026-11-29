@@ -11,7 +11,6 @@ internal class EditHistory(initial: TextSel, private val gapMs: Long = 1000, pri
     private var lastCoalescible = false
     private var lastAt = 0L
 
-    val current get() = states[at]
     val canUndo get() = at > 0
     val canRedo get() = at < states.lastIndex
 

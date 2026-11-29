@@ -53,9 +53,6 @@ internal object Prefixes {
         val at = lineAt(text, offset)
         return TextMarkdown.lines(text).firstOrNull { it.start == at.start }?.kind ?: MdKind.Plain
     }
-
-    /** True when [offset] sits on a fence or code line, or on a horizontal rule: lines no rule rewrites. */
-    fun isCodeAt(text: String, offset: Int): Boolean = kindAt(text, offset).let { it is MdKind.Code || it is MdKind.Fence }
 }
 
 internal const val INDENT_STEP = 4

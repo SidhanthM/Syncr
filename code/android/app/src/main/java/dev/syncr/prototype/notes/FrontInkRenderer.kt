@@ -97,13 +97,6 @@ internal class FrontInkRenderer {
     private var fboSamples = 0
     private var fan: FloatBuffer = ByteBuffer.allocateDirect(4096 * 8).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
-    val isLive: Boolean get() = stroke != null
-    val hasHeld: Boolean get() = held.isNotEmpty()
-
-    /** Why the last present drew nothing, for the log. */
-    var why = ""
-        private set
-
     /** A new context: every GL name is gone. */
     fun onContextCreated(): Boolean {
         program = 0; msFbo = 0; msColor = 0; msStencil = 0; resFbo = 0; resColor = 0; fboW = 0; fboH = 0
@@ -207,9 +200,9 @@ internal class FrontInkRenderer {
      * The caller flushes.
      */
     fun present(surfaceW: Int, surfaceH: Int): Boolean {
-        val s = stroke ?: run { why = "no stroke"; return false }
-        if (program == 0) { why = "no program"; return false }
-        if (!needsPresent) { why = "nothing new"; return false }
+        val s = stroke ?: return false
+        if (program == 0) return false
+        if (!needsPresent) return false
         needsPresent = false
         s.updateShape(lastMs)
         extractLive(s)
@@ -222,8 +215,8 @@ internal class FrontInkRenderer {
         val bounds = PxRect(clip.left.coerceAtLeast(0), clip.top.coerceAtLeast(0), clip.right.coerceAtMost(surfaceW), clip.bottom.coerceAtMost(surfaceH))
         val damage = FrontInkDamage.rect(lastTail, tail, halfWidthPx, bounds)
         lastTail = tail
-        if (damage == null) { why = "no damage"; return false }
-        drawDamage(damage, surfaceW, surfaceH, withLive = true)
+        if (damage == null) return false
+        drawDamage(damage, surfaceH, withLive = true)
         liveBox = FrontInkDamage.union(liveBox, PxBox(damage.left.toFloat(), damage.top.toFloat(), damage.right.toFloat(), damage.bottom.toFloat()))
         return true
     }
@@ -248,7 +241,7 @@ internal class FrontInkRenderer {
         endLive()
         val bounds = PxRect(clip.left.coerceAtLeast(0), clip.top.coerceAtLeast(0), clip.right.coerceAtMost(surfaceW), clip.bottom.coerceAtMost(surfaceH))
         val damage = FrontInkDamage.rect(null, box, halfWidthPx, bounds) ?: return false
-        drawDamage(damage, surfaceW, surfaceH, withLive = false)
+        drawDamage(damage, surfaceH, withLive = false)
         return true
     }
 
@@ -310,7 +303,7 @@ internal class FrontInkRenderer {
 
     // ---- drawing ----
 
-    private fun drawDamage(d: PxRect, surfaceW: Int, surfaceH: Int, withLive: Boolean) {
+    private fun drawDamage(d: PxRect, surfaceH: Int, withLive: Boolean) {
         val dw = d.width
         val dh = d.height
         if (!ensureTargets(dw, dh)) return
@@ -370,12 +363,12 @@ internal class FrontInkRenderer {
         GLES30.glStencilOp(GLES30.GL_KEEP, GLES30.GL_KEEP, GLES30.GL_ZERO)
         GLES30.glUniform4f(uColor, color[0], color[1], color[2], color[3])
         val quad = floatArrayOf(d.left.toFloat(), d.top.toFloat(), d.right.toFloat(), d.top.toFloat(), d.left.toFloat(), d.bottom.toFloat(), d.right.toFloat(), d.bottom.toFloat())
-        putFan(quad, 4, strip = true)
+        putFan(quad, 4)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, fan)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
     }
 
-    private fun putFan(xy: FloatArray, n: Int, @Suppress("UNUSED_PARAMETER") strip: Boolean = false) {
+    private fun putFan(xy: FloatArray, n: Int) {
         if (fan.capacity() < n * 2) {
             fan = ByteBuffer.allocateDirect(n * 2 * 4 * 2).order(ByteOrder.nativeOrder()).asFloatBuffer()
         }
@@ -417,7 +410,6 @@ internal class FrontInkRenderer {
         if (a != GLES30.GL_FRAMEBUFFER_COMPLETE || b != GLES30.GL_FRAMEBUFFER_COMPLETE) {
             Log.w(TAG, "targets incomplete: ms=0x%x res=0x%x at %dx%d x%d".format(a, b, nw, nh, want))
             releaseTargets()
-            why = "incomplete framebuffer"
             return false
         }
         fboW = nw; fboH = nh; fboSamples = want

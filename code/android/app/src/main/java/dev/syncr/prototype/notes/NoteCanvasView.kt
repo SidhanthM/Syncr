@@ -162,10 +162,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    /** The IDs and sizes of the page's own lines are rebuilt for the new text once it is saved. */
-    internal fun textExtent() = text.extras()
-
-    internal fun setTextExtras(extras: dev.syncr.prototype.editor.EditorExtras) = textInput.setExtras(extras)
     internal fun applyText(next: dev.syncr.prototype.editor.TextSel, step: Boolean = true) = textInput.apply(next, step)
     internal fun currentText() = textInput.current()
     internal fun undoText() = textInput.undo()
@@ -585,8 +581,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The page in view, or null on a legacy column or a canvas. */
     fun currentPage(): PageSpot? = viewport.mapping?.let { PageNav.currentPage(spots, it, width, height) }
 
-    fun pageCount() = spots.size
-
     /** Shows page [sheetId] from its top at the current zoom. */
     fun goToPage(sheetId: String) {
         val spot = spots.firstOrNull { it.sheetId == sheetId } ?: return
@@ -692,11 +686,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    fun restyleSelection(colour: InkColour) {
-        selection.restyle(colour)
-        invalidate()
-    }
-
     fun deleteSelection() {
         selection.delete()
         invalidate()
@@ -720,7 +709,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun copySelection() { selection.copy() }
     fun cutSelection() { selection.cut(); invalidate() }
     fun duplicateSelection() { selection.duplicate { dev.syncr.core.newId() }; invalidate() }
-    fun hasSelection() = !selection.isEmpty
 
     /** Pastes Syncr's clipboard centred at a screen point, on the page there (kept on it when it fits). */
     fun pasteAt(sx: Float, sy: Float) {
@@ -880,7 +868,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             return
         }
         drawLassoAndSelection(canvas, m)
-        drawPullHint(canvas, m)
+        drawPullHint(canvas)
         reportPage(real)
     }
 
@@ -895,7 +883,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     /** What the stretch is for, said in the space it opens at the bottom (or the side): pull to add, release to add. */
-    private fun drawPullHint(canvas: Canvas, m: SheetMapping) {
+    private fun drawPullHint(canvas: Canvas) {
         val py = viewport.pullY; val px = viewport.pullX
         val flip = viewSettings.flip && spots.isNotEmpty()
         val atLast = flip && focusRow >= PageSpots.rows(spots).size - 1
@@ -1086,7 +1074,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             }
             if (penLifted) {
                 lastWriteY = event.getY(index)
-                penUp(event, index)
+                penUp(event)
                 penContact(false)
                 lastPenUp = event.eventTime
             }
@@ -1209,7 +1197,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         mirroring = false
     }
 
-    private fun penUp(event: MotionEvent, index: Int) {
+    private fun penUp(event: MotionEvent) {
         if (!pen.rejected) {
             when (pen.mode) {
                 PenMode.INK -> {

@@ -218,7 +218,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     }
 
     /** True while a change is still animating, so the view must draw again ([draw] steps it and ends it). */
-    fun drawDissolves(@Suppress("UNUSED_PARAMETER") canvas: Canvas): Boolean = running != null
+    fun drawDissolves(): Boolean = running != null
 
     /** Paper-coloured covers of [box], from hiding everything to hiding nothing, one cell about 3 dp. */
     private fun cover(box: ItemBox, paper: Int, cell: Float): Cover {

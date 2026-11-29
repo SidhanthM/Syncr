@@ -119,11 +119,6 @@ internal class CanvasViewport {
         return target.takeIf { it != m.scale }
     }
 
-    /** Pinch end, at once: see [snapTarget]. */
-    fun snapAfterPinch(focusX: Float, focusY: Float) {
-        snapTarget()?.let { zoomTo(it, focusX, focusY) }
-    }
-
     /** Double-tap at fit zooms in to at least 100%. Returns false when not at fit, so the caller fits instead. */
     fun zoomInFromFit(x: Float, y: Float): Boolean {
         val m = mapping ?: return false

@@ -30,11 +30,9 @@ class InfiniteViewportTest {
         assertEquals(before.second, v.toCanvasY(700f), 1e-6)
     }
 
-    @Test fun panIsUnbounded() {
+    @Test fun aFarViewKeepsTheCanvasPointUnderAPixel() {
         val v = view()
-        repeat(200) { v.navigate(-1000f, 1000f, 1f, 0f, 0f) }
-        assertTrue(v.scrollX > 100_000 && v.scrollY < -100_000)
-        // A far view maps without losing the canvas point under a pixel.
+        v.set(1.0, 200_000.0, -200_000.0)
         assertEquals(v.scrollX + 10 / v.scale, v.toCanvasX(10f), 1e-6)
     }
 

@@ -72,16 +72,18 @@ class CanvasViewportTest {
         assertEquals(1080f / 4800f, viewport.mapping!!.scale, 1e-6f)
     }
 
+    private fun CanvasViewport.settle() { snapTarget()?.let { zoomTo(it, 0f, 0f) } }
+
     @Test fun pinchEndSnapsToFitOrActualSizeOnlyWhenClose() {
         val viewport = portrait()
         viewport.zoomTo(0.7f, 0f, 0f)
-        viewport.snapAfterPinch(0f, 0f)
+        viewport.settle()
         assertEquals(0.675f, viewport.mapping!!.scale, 1e-6f)
         viewport.zoomTo(1.05f, 0f, 0f)
-        viewport.snapAfterPinch(0f, 0f)
+        viewport.settle()
         assertEquals(1f, viewport.mapping!!.scale, 1e-6f)
         viewport.zoomTo(1.5f, 0f, 0f)
-        viewport.snapAfterPinch(0f, 0f)
+        viewport.settle()
         assertEquals(1.5f, viewport.mapping!!.scale, 1e-6f)
     }
 

@@ -120,11 +120,7 @@ internal class OpenNoteEditor(
         val strokes = snapshot.strokes.filter { it.id in edit.ids && !it.tombstone }
         val texts = snapshot.textBlocks.filter { it.id in edit.ids && !it.tombstone }
         if (strokes.size + texts.size != edit.ids.size) return false
-        val change = when (edit) {
-            is MarkEdit.Restyle -> StyleChange.Ink(Ink.Named(edit.colour))
-            is MarkEdit.Style -> edit.change
-            else -> null
-        }
+        val change = (edit as? MarkEdit.Style)?.change
 
         val transforms = mutableMapOf<String, Affine>()
         val restyles = mutableMapOf<String, Brush>()
@@ -142,7 +138,7 @@ internal class OpenNoteEditor(
                     transforms[stroke.id] = next
                     MarkMutation.TransformStroke(stroke.id, base, next)
                 }
-                is MarkEdit.Restyle, is MarkEdit.Style -> {
+                is MarkEdit.Style -> {
                     val brush = StyleRules.brush(stroke.brush, change!!)
                     if (brush == stroke.brush) continue
                     restyles[stroke.id] = brush
@@ -164,7 +160,7 @@ internal class OpenNoteEditor(
                     if (!isValidTransform(next)) continue
                     MarkMutation.TransformText(block.id, base, next)
                 }
-                is MarkEdit.Restyle, is MarkEdit.Style -> {
+                is MarkEdit.Style -> {
                     val style = StyleRules.text(block.style, change!!)
                     if (style == block.style) continue
                     MarkMutation.RestyleText(block.id, base, style)

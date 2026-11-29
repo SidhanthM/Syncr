@@ -4,11 +4,8 @@ import dev.syncr.core.Affine
 import dev.syncr.core.SampleChannels
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /*
  * Pure selection geometry (design §8.5). Affine convention matches the core and transformedPoint():
@@ -86,19 +83,6 @@ data class Bounds(val left: Float, val top: Float, val right: Float, val bottom:
 fun strokePoints(samples: SampleChannels, transform: Affine): List<Pt> =
     samples.x.indices.map { transformedPoint(samples.x[it], samples.y[it], transform) }
 
-/** Rounded-rectangle outline hugging [bounds] with [pad], as a polygon (long-press selection). */
-fun roundedOutline(bounds: Bounds, pad: Float, radius: Float, segments: Int = 4): List<Pt> {
-    val b = bounds.inflate(pad)
-    val r = min(radius, min(b.width, b.height) / 2)
-    val centres = listOf(b.right - r to b.top + r, b.right - r to b.bottom - r, b.left + r to b.bottom - r, b.left + r to b.top + r)
-    return centres.flatMapIndexed { corner, (cx, cy) ->
-        (0..segments).map { step ->
-            val angle = -PI / 2 + (corner + step.toDouble() / segments) * PI / 2
-            (cx + r * cos(angle)).toFloat() to (cy + r * sin(angle)).toFloat()
-        }
-    }
-}
-
 fun transformPolygon(points: List<Pt>, m: Affine) = points.map { (x, y) -> transformedPoint(x, y, m) }
 
 /**
@@ -112,8 +96,3 @@ fun handleScale(anchor: Pt, handleStart: Pt, handleNow: Pt, minScale: Float = 0.
     val projected = ((handleNow.first - anchor.first) * dx + (handleNow.second - anchor.second) * dy) / length
     return projected.coerceIn(minScale, maxScale)
 }
-
-/** Index of the corner handle within [radius] of the point, or null. */
-fun handleAt(bounds: Bounds, x: Float, y: Float, radius: Float): Int? =
-    bounds.corners().withIndex().filter { (_, c) -> hypot(c.first - x, c.second - y) <= radius }
-        .minByOrNull { (_, c) -> hypot(c.first - x, c.second - y) }?.index

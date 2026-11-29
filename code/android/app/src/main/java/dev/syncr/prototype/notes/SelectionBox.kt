@@ -118,9 +118,6 @@ object SelectionBox {
     /** The box's four corners after [affine]: a turned rectangle while a rotation is in progress. */
     fun quad(rect: Bounds, affine: Affine): List<Pt> = transformPolygon(rect.corners(), affine)
 
-    /** The smallest upright rectangle holding [points]. */
-    fun fit(points: List<Pt>): Bounds? = Bounds.of(points)
-
     private fun axisScale(anchor: Float, from: Float, now: Float): Float {
         val length = from - anchor
         if (abs(length) < 1e-6f) return 1f

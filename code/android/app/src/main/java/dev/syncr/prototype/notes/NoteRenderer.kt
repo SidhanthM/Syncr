@@ -30,18 +30,6 @@ internal class NoteFrame {
     var columnPaper: List<CanvasRect> = emptyList()
     /** Set for an unbounded canvas note: no page, no clip. */
     var canvasMode: CanvasMode? = null
-
-    companion object {
-        /**
-         * The mapping that puts [source], a rectangle of the note's canvas, across a destination [width] pixels wide: the
-         * source's left edge at 0 and its top at 0, scaled by width over the source's width (a source with the
-         * destination's aspect fills it).
-         */
-        fun mappingFor(source: CanvasRect, width: Float): SheetMapping {
-            val scale = width / (source.right - source.left)
-            return SheetMapping(scale, -source.left * scale, -source.top * scale)
-        }
-    }
 }
 
 /**
@@ -122,7 +110,7 @@ internal class NoteRenderer(
             // Until the page's own copy of the words has been rebuilt without them, the field covers them.
             overlay.fieldBounds?.let { if (!text.hides(overlay.editingBlock)) clipOutRect(it) }
             text.draw(this, viewRect) // finished bands only; never waits for layout
-            if (text.drawDissolves(this)) requestFrame()
+            if (text.drawDissolves()) requestFrame()
             restore()
             trace(TraceNames.DRY_DRAW) {
                 // The visible part of the canvas, to skip strokes wholly off screen.
@@ -153,7 +141,7 @@ internal class NoteRenderer(
         textView.set(viewRect.left - textX, viewRect.top - textY, viewRect.right - textX, viewRect.bottom - textY)
         overlay.fieldBounds?.let { if (!text.hides(overlay.editingBlock)) canvas.clipOutRect(it) }
         text.draw(canvas, textView)
-        if (text.drawDissolves(canvas)) requestFrame()
+        if (text.drawDissolves()) requestFrame()
         canvas.restore()
         trace(TraceNames.DRY_DRAW) {
             val groups = inkByPage(spots)
@@ -195,7 +183,7 @@ internal class NoteRenderer(
         canvas.save()
         overlay.fieldBounds?.let { if (!text.hides(overlay.editingBlock)) canvas.clipOutRect(it) }
         text.draw(canvas, viewRect)
-        if (text.drawDissolves(canvas)) requestFrame()
+        if (text.drawDissolves()) requestFrame()
         canvas.restore()
         trace(TraceNames.DRY_DRAW) {
             val previews = dry.previews
