@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadWish
-import dev.syncr.prototype.link.Wire
 import dev.syncr.prototype.link.ClientConfig
 import dev.syncr.prototype.link.LinkEvent
 import dev.syncr.prototype.link.Clock

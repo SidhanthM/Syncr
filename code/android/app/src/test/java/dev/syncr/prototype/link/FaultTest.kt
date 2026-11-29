@@ -11,7 +11,6 @@ import dev.syncr.core.newId
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.PI
 import kotlin.math.sin
@@ -626,9 +625,6 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         return stroke to 0
     }
 
-    /** The Mac's strokes at row [y] (+/- 130 canvas units: the stroke is a gentle wave around it), counted after the link has settled. */
-    private fun atRow(y: Int, offset: Int): List<MacStroke> = macStrokes(note1).filter { Math.abs(it.y - (y - offset)) <= 1 }
-
     private var yOffset: Int? = null
 
     private fun strokeStages() {
@@ -907,7 +903,6 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             val stop = java.util.concurrent.atomic.AtomicBoolean(false)
             val rows = java.util.concurrent.CopyOnWriteArrayList<Int>()
             val cancelled = java.util.concurrent.atomic.AtomicInteger()
-            var row = 650
             // Pad ink, a stroke after a stroke.
             val ink = Thread({
                 var i = 0

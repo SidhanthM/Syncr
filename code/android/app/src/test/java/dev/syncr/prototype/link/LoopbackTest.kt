@@ -5,7 +5,6 @@ import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
-import dev.syncr.core.PreviewBody
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger

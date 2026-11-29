@@ -8,7 +8,6 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.newId
-import dev.syncr.prototype.notes.GeneratedCoreAdapter
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -1924,7 +1923,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     // The Mac names a document it created or imported by its kind (file types); older ones stay `.syncr`.
                     val macFile = listOf("syncr", "snote", "scanvas").map { File(o.macLibrary, "$id.$it") }.first { it.isFile }
                     macFile.copyTo(File(dir, macFile.name))
-                    val mac = Probe.Library(dir).also { it.root }
+                    val mac = Probe.Library(dir)
                     val macBytes = mac.strokeBytes(id); val phoneBytes = lib.strokeBytes(id)
                     mac.close()
                     check(macBytes.keys == phoneBytes.keys) { "note $id: stroke IDs differ (Mac ${macBytes.size}, phone ${phoneBytes.size})" }

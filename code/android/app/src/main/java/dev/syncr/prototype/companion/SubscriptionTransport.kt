@@ -2,7 +2,6 @@ package dev.syncr.prototype.companion
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
-import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException

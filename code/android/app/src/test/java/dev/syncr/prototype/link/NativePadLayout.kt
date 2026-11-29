@@ -20,7 +20,6 @@ import dev.syncr.prototype.notes.Seg
 import dev.syncr.prototype.notes.ShapedLine
 import dev.syncr.prototype.notes.Shaper
 import dev.syncr.prototype.notes.TextCommands
-import dev.syncr.prototype.notes.Typeset
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
@@ -169,7 +168,6 @@ internal object NativePadLayout {
             rows += "line,$label,$i,${l.start},${f(l.top)},${f(p.top.toDouble())},${f(dy.toDouble())}"
         }
         val extra = scene.lines.count { it.start !in macStarts }
-        val paragraphsBroken = brokenAt.size
         // Cards: the Mac's rectangle against the phone's box for the same ID (margin note, answer, picture).
         var worstCard = 0.0; val cardNotes = ArrayList<String>()
         for (c in d.cards) {
