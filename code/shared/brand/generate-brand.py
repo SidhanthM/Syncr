@@ -117,8 +117,6 @@ def write_android(wm, icon):
     ink = "".join(circle(x + .5, y + .5, r) for x, y, r in dots)
     dot = circle(sal[0] + .5, sal[1] + .5, sal[2])
     w, h = f"{cols * 2.7:.1f}", f"{rows * 2.7:.1f}"
-    vector("syncr_wordmark.xml", w, h, cols, rows, [("@color/syncr_ink", ink), ("@color/syncr_accent", dot)],
-           "The Syncr wordmark: dot-matrix letters, the r dissolving into one salmon dot.")
     # The app has its own light/dark switch, so the phone header tints the ink layer itself and stacks the dot on top.
     vector("syncr_wordmark_ink.xml", w, h, cols, rows, [("#FF000000", ink)], "The wordmark's ink dots in one colour, tinted in code.")
     vector("syncr_wordmark_dot.xml", w, h, cols, rows, [(SALMON, dot)], "The wordmark's salmon dot, same viewport as the ink layer.")

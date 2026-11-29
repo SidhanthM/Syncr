@@ -7,13 +7,12 @@ a thin, faint, slightly offset second pass, the way a pencil retraces a line. Sa
 The result is plain cubic Bezier path data (M and C only), so Android and the Mac read it with a few lines each.
 
 Run: python3 code/shared/brand/generate-empty-art.py
-Writes: code/shared/brand/empty/empty-art.json, the Android table (ui/EmptyArtData.kt) and the Mac table (EmptyArtData.swift).
+Writes: the Android table (ui/EmptyArtData.kt) and the Mac table (EmptyArtData.swift).
 """
-import json, math, os, random
+import math, os, random
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
-OUT_JSON = os.path.join(HERE, "empty", "empty-art.json")
 OUT_KT = os.path.join(ROOT, "code/android/app/src/main/java/dev/syncr/prototype/ui/EmptyArtData.kt")
 OUT_SWIFT = os.path.join(ROOT, "code/mac/Sources/SyncrMac/EmptyArtData.swift")
 W, H = 120, 90
@@ -134,10 +133,7 @@ def swift():
 
 
 if __name__ == "__main__":
-    os.makedirs(os.path.dirname(OUT_JSON), exist_ok=True)
-    with open(OUT_JSON, "w") as f:
-        json.dump({"width": W, "height": H, "art": ART}, f, indent=1)
     for path, text in ((OUT_KT, kotlin()), (OUT_SWIFT, swift())):
         with open(path, "w") as f:
             f.write(text)
-    print("wrote", OUT_JSON, OUT_KT, OUT_SWIFT)
+    print("wrote", OUT_KT, OUT_SWIFT)
