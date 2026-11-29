@@ -19,10 +19,10 @@ usage() {
     '  connect HOST:PORT  Connect using the phone debugging port (NOT pairing port)' \
     '  build              Rebuild the core, then build the debug APK' \
     '  test               Run Android unit tests' \
-    '  check [STEP...]    Build and test everything (core bindings android mac companion); touches no device' \
+    '  check [STEP...]    Build and test everything (rules core bindings android mac companion); touches no device' \
     '  app_update         Rebuild the core, build, install and open the app on the selected device' \
     '  launch             Open the already-installed app' \
-    '  logcat             Stream SyncrHid status and Android crashes (Ctrl+C to stop)' \
+    '  logcat             Stream SyncrLink status and Android crashes (Ctrl+C to stop)' \
     '  logcat_errors      Stream device-wide errors/crashes (Ctrl+C to stop)' \
     '  logcat_clear       Clear device logs before a reproduction' \
     '' \
@@ -97,10 +97,21 @@ select_device() {
 # Everything every round should prove, in dependency order, on this machine only: no device is touched. Each step's
 # output goes to a log; the summary names the failures. Android counts only fresh test results, because a compile
 # failure otherwise leaves the last run's XML behind and it reads as green.
-CHECK_STEPS=(core bindings android mac companion)
+CHECK_STEPS=(rules core bindings android mac companion)
 check_step() {
   local java=/opt/homebrew/opt/openjdk@21
   case "$1" in
+    rules)
+      # Project rules as checks: each error tells the reader (often an agent) what to do instead.
+      local hits
+      hits="$(grep -rnE 'android\.database\.sqlite|androidx\.room|SQLiteOpenHelper|^import SQLite3|sqlite3_open' \
+        "$ROOT/code/android/app/src" "$ROOT/code/mac/Sources" "$ROOT/code/companion/Sources" || true)"
+      [[ -z "$hits" ]] || { printf '%s\n' "$hits"; printf 'Note storage belongs to the Rust core. Add or extend a core API in code/core and call it through the generated bindings; do not open SQLite from the apps.\n'; return 1; }
+      # Accepted means the owner checked it on a real device, so the cell must link that record.
+      hits="$(awk -F'|' 'NF > 5 && $2 ~ /\[/ { a = $5; gsub(/^ +| +$/, "", a)
+          if (a != "no" && a != "" && a !~ /\(\.\.\/acceptance\/[^)]+\.md\)/) print $2 "-> " a }' "$ROOT/tasks/contracts/README.md")"
+      [[ -z "$hits" ]] || { printf '%s\n' "$hits"; printf 'Only the owner sets Accepted, after checking on a real device, and the cell must link the record in tasks/acceptance/. Leave it "no" and report what is ready for acceptance.\n'; return 1; }
+      ;;
     core) (cd "$ROOT/code/core" && cargo test --locked) ;;
     bindings)
       (cd "$ROOT/code/core" && JAVA_HOME="$java/libexec/openjdk.jdk/Contents/Home" scripts/generate-bindings.sh) || return 1
@@ -196,8 +207,8 @@ case "$command" in
   logcat)
     [[ $# -eq 0 ]] || fail 'logcat takes no arguments'
     select_device
-    printf 'Streaming SyncrHid status and AndroidRuntime crashes on %s; Ctrl+C to stop.\n' "$SERIAL"
-    adb -s "$SERIAL" logcat -v time 'SyncrHid:V' 'AndroidRuntime:E' '*:S'
+    printf 'Streaming SyncrLink status and AndroidRuntime crashes on %s; Ctrl+C to stop.\n' "$SERIAL"
+    adb -s "$SERIAL" logcat -v time 'SyncrLink:V' 'AndroidRuntime:E' '*:S'
     ;;
   logcat_errors)
     [[ $# -eq 0 ]] || fail 'logcat_errors takes no arguments'

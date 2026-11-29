@@ -27,6 +27,8 @@ kb-android-emulator-manager/
 /.vscode/
 AGENTS.md
 CLAUDE.md
+# Handoff files and directories, including prefixed/suffixed and mixed-case variants
+*[Hh][Aa][Nn][Dd][Oo][Ff][Ff]*
 
 # Local design references, work plans, research, and reports
 /tasks/
@@ -49,5 +51,9 @@ CLAUDE.md
 !.env.*.example
 
 # ./syncr check logs
+code/.check-logs/
+code/.latency/
+
+# Check and latency run output
 code/.check-logs/
 code/.latency/
