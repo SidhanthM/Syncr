@@ -97,7 +97,7 @@ private final class LoadToken: @unchecked Sendable {
     private(set) var notes: [NoteSummary] = []
     private(set) var notebooks: [NotebookSummary] = []
     private(set) var deleted: [DeletedNoteSummary] = []
-    /// IDs of notes created on this Mac. Anything else in the library is an imported phone copy.
+    /// IDs of notes created on this Mac. An imported copy of one the library no longer holds is refused (`admit`).
     private(set) var owned: Set<String> = []
     /// Every live note, archived ones included (`notes` leaves archived ones out). Sync and writability use this.
     private(set) var liveIds: Set<String> = []
@@ -634,15 +634,15 @@ private final class LoadToken: @unchecked Sendable {
 
     // MARK: Notebook text work
 
-    /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
-    /// A save is queued immediately; tab changes queue their load behind it. Failures return to the
-    /// retained editor session instead of replacing its buffer with a stale snapshot.
     /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
     /// Opens a handle on the worker and closes it again; the library and the note are not changed.
     func exportCopy(id: String, to destination: URL, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
         readNote(id: id, work: { _ = try $0.exportCopy(destinationPath: destination.path) }, completion: completion)
     }
 
+    /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
+    /// A save is queued immediately; tab changes queue their load behind it. Failures return to the
+    /// retained editor session instead of replacing its buffer with a stale snapshot.
     func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
                   completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
         guard let library, isWritable(id) else { completion(.failure(isWritable(id) ? ViewerError.unavailable : ViewerError.readOnly)); return }

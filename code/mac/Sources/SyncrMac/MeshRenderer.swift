@@ -85,7 +85,7 @@ final class MeshRenderer {
     private let resetMask: MTLDepthStencilState
     private var colourTarget: MTLTexture?
     private var stencilTarget: MTLTexture?
-    /// The attachments of the other size in use (the window and the pad's picture alternate), so neither is rebuilt.
+    /// The attachments of the size drawn before this one, so going back to it rebuilds nothing.
     private var spareTargets: (colour: MTLTexture, stencil: MTLTexture)?
     private var drawingID: UUID?
     private struct Upload { let stroke: DrawStroke; let vertices: MTLBuffer; let indices: MTLBuffer }
