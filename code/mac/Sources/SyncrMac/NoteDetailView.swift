@@ -110,6 +110,9 @@ import SyncrCore
     private var streamText: NSTextField?
     private var companionCards: [(NSView, CGFloat, CGFloat, CGFloat, CGFloat)] = []
     var onCompanionActivity: ((Bool) -> Void)?
+    /// The text lines or the cards may have moved: the link sends the pad a new `layout` (native pad v1 N.3), coalesced there.
+    var onTextLayoutChanged: (() -> Void)?
+    private var shownCards: [CGRect] = []
     private let textLayer = CanvasTextLayer()
     /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
     let inkEdit: InkEditSession
@@ -161,6 +164,7 @@ import SyncrCore
         addGestureRecognizer(pinch)
         documentEditor.onScroll = canvas.onScroll
         documentEditor.onWidthPreview = { [weak self] in self?.positionText() }
+        documentEditor.onLayout = { [weak self] in self?.onTextLayoutChanged?() }
         documentEditor.onReveal = { [weak self] in self?.ensureTextVisible($0) }
         canvas.onDoubleClick = { [weak self] point in
             guard let self else { return }
@@ -382,6 +386,7 @@ import SyncrCore
         freeEditors = blocks.enumerated().map { index, block in
             let editor = previous.first { $0.editor.represents(block.3) }?.editor ?? DocumentEditor()
             editor.isFree = true
+            editor.onLayout = { [weak self] in self?.onTextLayoutChanged?() }
             editor.reading = reading
             editor.show(document: block.3, title: "⋮⋮", width: block.2)
             editor.title.isEditable = false
@@ -566,6 +571,9 @@ import SyncrCore
             placeView(view, frame: CGRect(x:x,y:y,width:w,height:h), bounds: bounds)
         }
         positionPadFrame()
+        // A pan calls this too; only cards that moved or were resized are news for the pad.
+        let cards = companionCards.map { CGRect(x: $0.1, y: $0.2, width: $0.3, height: $0.4) }
+        if cards != shownCards { shownCards = cards; onTextLayoutChanged?() }
     }
 
     // MARK: Ink editing (tablet-tools-v1 E)
@@ -1136,25 +1144,78 @@ import SyncrCore
         for i in stride(from: 0, to: bytes.count, by: 4) where Array(bytes[i..<i + 4]) != paper { n += 1 }
         return n
     }
+    /// One visual line of an editor as its layout manager has it, in canvas units: the characters it holds (UTF-16), where its first
+    /// glyph sits (`x`, and `baseline` on the line), its fragment rectangle (`top` is its minY) and the used rectangle.
+    private struct VisualLine {
+        var chars: NSRange, glyphs: NSRange
+        var x: CGFloat, baseline: CGFloat
+        var rect: CGRect, used: CGRect
+    }
+    /// The editor's lines in order, at most `limit` of them. The text is already laid out (`resizeText` ensures it after every change), so
+    /// this reads what the layout manager holds; it lays nothing out itself.
+    private static func visualLines(_ editor: DocumentEditor, origin: CGPoint, limit: Int = .max) -> [VisualLine] {
+        let view = editor.textView
+        guard let manager = view.layoutManager, view.textContainer != nil else { return [] }
+        let at = view.convert(CGPoint.zero, to: editor)
+        var out: [VisualLine] = []
+        manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { rect, used, _, glyphs, stop in
+            let chars = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            let place = manager.location(forGlyphAt: glyphs.location)
+            let dx = at.x + origin.x, dy = at.y + origin.y
+            out.append(VisualLine(chars: chars, glyphs: glyphs, x: rect.minX + place.x + dx, baseline: rect.minY + place.y + dy,
+                                  rect: rect.offsetBy(dx: dx, dy: dy), used: used.offsetBy(dx: dx, dy: dy)))
+            if out.count >= limit { stop.pointee = true }
+        }
+        return out
+    }
+
+    /// What the pad needs to place the phone's text where this view has it (native pad v1 N.3): per text block (the document's, then each free
+    /// one shown) the UTF-16 start and the fragment top of every visual line, where the first glyph sits and the column's width, with a stamp
+    /// of the text laid out; and every companion card's rectangle by item ID. Lines beyond `lines` in all, and cards beyond `cards`, are left
+    /// out (the phone lays those out itself). Nil with no note text on screen.
+    func padLayout(lines budget: Int, cards cardBudget: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])? {
+        guard let drawing = model.drawing else { return nil }
+        var blocks: [LayoutBlock] = []
+        var left = budget
+        func block(_ id: String, _ editor: DocumentEditor, origin: CGPoint, width: CGFloat) {
+            let found = Self.visualLines(editor, origin: origin, limit: left)
+            guard let first = found.first else { return }
+            left -= found.count
+            blocks.append(LayoutBlock(id: id, stamp: layoutTextStamp(text: editor.textView.string), x: Double(first.x), w: Double(width),
+                                      starts: found.map { UInt32(clamping: $0.chars.location) }, tops: found.map { Double($0.rect.minY) }))
+        }
+        if documentVisible, let doc = drawing.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) {
+            block(doc.id, documentEditor, origin: .zero, width: documentEditor.textWidth)
+        }
+        let free = drawing.textBlocks.filter { $0.role == .free && !$0.tombstone && !drawing.geometry.hidden.contains($0.sheetId) }
+        if free.count == freeEditors.count {
+            for (b, e) in zip(free, freeEditors) where left > 0 && blocks.count < Int(wireLimits().maxLayoutBlocks) { block(b.id, e.editor, origin: CGPoint(x: e.x, y: e.y), width: e.width) }
+        }
+        let ids = Dictionary(cardIDs.map { (ObjectIdentifier($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
+        var cards: [LayoutCard] = []
+        for (view, x, y, w, h) in companionCards where cards.count < cardBudget && !(view is DrawingCard) && w > 0 && h > 0 {
+            if let id = ids[ObjectIdentifier(view)] { cards.append(LayoutCard(id: id, x: Double(x), y: Double(y), w: Double(w), h: Double(h))) }
+        }
+        guard !blocks.isEmpty || !cards.isEmpty else { return nil }
+        return (Double(AppPreferences.shared.textScale), blocks, cards)
+    }
+
     /// Measurement only (native pad N.0): the shown note's text layout as this view draws it, in canvas units, as JSON: every visual line of the
-    /// document and of each free block (UTF-16 range, fragment top, and the x of each character from the line's left), the column, and every
-    /// companion card with the rectangle `positionText` gives it. Read by the joined test; never used by the app.
+    /// document and of each free block (UTF-16 range, fragment top, the baseline and first glyph's x that the pad's layout message sends, and the
+    /// x of each character from the line's left), the column, and every companion card with the rectangle `positionText` gives it. Read by the
+    /// joined test; never used by the app.
     func debugLayoutJSON() -> String {
         func fragments(_ editor: DocumentEditor, origin: CGPoint) -> [[String: Any]] {
-            let view = editor.textView
-            guard let manager = view.layoutManager, let container = view.textContainer else { return [] }
+            guard let manager = editor.textView.layoutManager, let container = editor.textView.textContainer else { return [] }
             manager.ensureLayout(for: container)
-            let at = view.convert(CGPoint.zero, to: editor)
-            var out: [[String: Any]] = []
-            manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { rect, used, _, glyphs, _ in
-                let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            return Self.visualLines(editor, origin: origin).map { line in
                 var xs: [Double] = []
-                var i = range.location
-                while i < NSMaxRange(range) { xs.append(Double(manager.location(forGlyphAt: manager.glyphIndexForCharacter(at: i)).x)); i += 1 }
-                out.append(["start": range.location, "end": NSMaxRange(range), "x": Double(used.minX + at.x + origin.x), "top": Double(rect.minY + at.y + origin.y),
-                            "h": Double(rect.height), "usedTop": Double(used.minY + at.y + origin.y), "usedH": Double(used.height), "usedW": Double(used.width), "xs": xs])
+                var i = line.chars.location
+                while i < NSMaxRange(line.chars) { xs.append(Double(manager.location(forGlyphAt: manager.glyphIndexForCharacter(at: i)).x)); i += 1 }
+                return ["start": line.chars.location, "end": NSMaxRange(line.chars), "x": Double(line.used.minX), "top": Double(line.rect.minY),
+                        "h": Double(line.rect.height), "usedTop": Double(line.used.minY), "usedH": Double(line.used.height), "usedW": Double(line.used.width),
+                        "gx": Double(line.x), "baseline": Double(line.baseline), "xs": xs]
             }
-            return out
         }
         let ids = Dictionary(cardIDs.map { (ObjectIdentifier($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
         let cards = companionCards.map { (view, x, y, w, h) -> [String: Any] in

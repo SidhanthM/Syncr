@@ -67,6 +67,40 @@ struct TargetSnapshot: Equatable {
     }
 }
 
+/// Decides when `layout` goes to the phone (native pad v1 N.3): where this Mac put the text lines and cards of the sheet it shows. A change
+/// is told at once when the last one went more than `minIntervalMs` ago, else when that time has passed, with whatever the layout is then, so
+/// a burst of typing sends a few a second and the last one always arrives. Nothing goes when the layout equals what was sent; `reset` makes
+/// the next one go whatever it was (the pad came on, a phone connected). The layout is read on a later turn of the main queue, never inside
+/// the change that announced it.
+@MainActor final class LayoutPublisher {
+    var minIntervalMs = 250.0
+    var current: () -> LinkControl? = { nil }
+    var send: (LinkControl) -> Void = { _ in }
+    var now: () -> Double = { Double(monotonicNs()) / 1e6 }
+    /// Runs the block after the given milliseconds (on the main queue, never before the current turn is over).
+    var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
+        DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { MainActor.assumeIsolated(block) }
+    }
+    private(set) var sent: LinkControl?
+    private var lastSentAt: Double?
+    private var waiting = false
+
+    func reset() { sent = nil; lastSentAt = nil }
+
+    func changed() {
+        guard !waiting else { return }
+        waiting = true
+        let elapsed = lastSentAt.map { now() - $0 } ?? .infinity
+        schedule(max(0, minIntervalMs - elapsed)) { [self] in waiting = false; flush() }
+    }
+
+    private func flush() {
+        guard let want = current(), want != sent else { return }
+        sent = want; lastSentAt = now()
+        send(want)
+    }
+}
+
 /// One session per phone: a new connection from a phone that is already connected replaces the old one.
 final class LinkRegistry<Session: AnyObject> {
     private(set) var byPhone: [String: Session] = [:]
@@ -127,6 +161,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     let options: Options
     private let debug: Bool
     let publisher = TargetPublisher()
+    /// Tells the pad where this Mac's text lines and cards are (native pad v1 N.3).
+    let layoutOut = LayoutPublisher()
+    /// The shown note's text lines and cards, as the view has them (the window sets it): at most this many lines and cards, nil with none.
+    var textLayout: ((_ lines: Int, _ cards: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])?)?
     private(set) var settings = LinkSettings()
     private(set) var store: PairedPhoneStore
     private(set) var port: UInt16?
@@ -208,6 +246,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         publisher.current = { [unowned self] in desiredTarget() }
         publisher.send = { [unowned self] in sendTarget($0) }
         publisher.recordView = { [engine = live.engine] rev, view in engine.recordView(view, rev: rev) }
+        layoutOut.current = { [unowned self] in desiredLayout() }
+        layoutOut.send = { [unowned self] in sendLayout($0) }
         live.onViewport = { [weak self] _ in self?.publishTarget() }
         model.onCommit = { [weak self] id in self?.noteCommitted(id) }
         // Operations merged from the phone are not announced back (it already holds them): setting this keeps `onCommit` off for them.
@@ -465,6 +505,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         clearPad()
         log("link: connected phone=\"\(session.phoneName)\" id=\(id) epoch=\(session.config.epoch)")
         publisher.reset()
+        layoutOut.reset()
         publishTarget()
         announced[ObjectIdentifier(session)] = nil
         onStatus?()
@@ -704,7 +745,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             do { _ = try workspace.newNote() } catch { log("link: pad-note-failed reason=\(error.localizedDescription)") }
         }
         if !on { padFrame = nil; live.engine.setHoverCanvas(false) }
-        else if let mode = padMode { phonePadMode(local: mode.local, aspect: Double(mode.aspect), read: mode.read); return }
+        else { layoutOut.reset(); if let mode = padMode { phonePadMode(local: mode.local, aspect: Double(mode.aspect), read: mode.read); return } }
         publishTarget()
     }
 
@@ -720,6 +761,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         } else { padFrame = nil }
         live.engine.setHoverCanvas(padFrame != nil)
         log("link: padmode local=\(local) read=\(read) aspect=\(String(format: "%.3f", aspect))")
+        layoutOut.reset()
         publishTarget()
     }
 
@@ -762,6 +804,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func publishTarget() {
         guard !registry.isEmpty else { return }
         publisher.changed()
+        layoutChanged()
         live.showPadFrame(padOn ? padFrame?.rect(in: live.visibleRect()) : nil)
     }
 
@@ -776,6 +819,27 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             if !isCanvas { target.pageHeight = Double(live.pageBottom() + visible.height) }
         }
         return target
+    }
+
+    /// The text lines or cards of the shown note may have moved. Only a pad that said `padmode` is told (an older phone never does).
+    func layoutChanged() {
+        guard padOn, padMode != nil, !registry.isEmpty else { return }
+        layoutOut.changed()
+    }
+
+    /// What the phone is told about the shown sheet's text: the target's own note and sheet, and what the view has laid out.
+    func desiredLayout() -> LinkControl? {
+        guard padOn, padMode != nil, !registry.isEmpty, let id = workspace.active, model.shownNote == id, let sheet = model.drawing?.sheetId,
+              let layout = textLayout?(LinkLimits.layoutLines, LinkLimits.layoutCards) else { return nil }
+        return .layout(note: id, sheet: sheet, scale: layout.scale, blocks: layout.blocks, cards: layout.cards)
+    }
+
+    private func sendLayout(_ message: LinkControl) {
+        if case .layout(let note, _, let scale, let blocks, let cards) = message {
+            let size = (try? encodeLinkMessage(message: message).count) ?? 0
+            log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) bytes=\(size)")
+        }
+        for s in registry.sessions { let s = s; s.onExecutor { s.send(message) } }
     }
 
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.

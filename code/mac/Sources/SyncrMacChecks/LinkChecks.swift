@@ -1313,6 +1313,41 @@ private func previewSteps(_ plan: ReplayPlan) -> [ReplayStep] { plan.steps.filte
     try check(rig.engine.currentFrame.strokes.isEmpty, "mirror: no copy within the hold, the preview expires")
 }
 
+// MARK: - Layout publisher (native pad v1 N.3)
+
+@MainActor private func layoutPublisherChecks() throws {
+    var sent: [LinkControl] = [], clock = 0.0
+    var scheduled: [(due: Double, block: @MainActor () -> Void)] = []
+    var lines: [UInt32] = [0, 71], tops: [Double] = [260, 333]
+    func message() -> LinkControl {
+        .layout(note: "N", sheet: "S", scale: 1, blocks: [LayoutBlock(id: "D", stamp: layoutTextStamp(text: "a"), x: 100, w: 1400, starts: lines, tops: tops)], cards: [])
+    }
+    let p = LayoutPublisher()
+    p.current = { message() }; p.send = { sent.append($0) }
+    p.now = { clock }; p.schedule = { ms, block in scheduled.append((clock + ms, block)) }
+    func advance(_ ms: Double) { clock += ms; let due = scheduled.filter { $0.due <= clock }; scheduled.removeAll { $0.due <= clock }; due.forEach { $0.block() } }
+
+    p.changed()
+    try check(sent.isEmpty && scheduled.count == 1, "layout: a change is read on a later turn, never inside the change")
+    advance(0)
+    try check(sent == [message()], "layout: the first goes out as soon as that turn comes")
+    p.changed(); advance(0)
+    try check(sent.count == 1, "layout: no change, no message")
+    // Typing: a change every 40 ms for a second sends a few, the last one with the final lines.
+    for i in 1...25 {
+        lines.append(UInt32(71 + i * 10)); tops.append(333 + Double(i) * 73); p.changed(); advance(40)
+    }
+    advance(300)
+    try check(sent.count >= 3 && sent.count <= 6, "layout: a second of typing sends a few, not one per change (\(sent.count))")
+    try check(sent.last == message(), "layout: the last layout of a burst is what the phone ends up with")
+    // Waiting out the interval, a change goes at once; reset sends the same layout again.
+    advance(500); let count = sent.count
+    p.reset(); p.changed(); advance(0)
+    try check(sent.count == count + 1, "layout: after reset the layout is sent again")
+    advance(500); lines.append(5000); tops.append(5000); p.changed(); advance(0)
+    try check(sent.count == count + 2, "layout: a change after a quiet spell goes at once")
+}
+
 // MARK: - Stream target and viewport revisions
 
 @MainActor private func targetChecks() throws {
@@ -1945,6 +1980,7 @@ private func padChecks() throws {
     try bulkInputChecks()
     try mirrorChecks()
     try targetChecks()
+    try layoutPublisherChecks()
     try padChecks()
     try toolsChecks()
     try relayChecks()

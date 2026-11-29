@@ -61,6 +61,8 @@ import AppKit
     /// The owner released a border: the new left and right edge in canvas units, nil where reset to the default.
     var onColumn: ((CGFloat?, CGFloat?) -> Void)?
     var onWidthPreview: (() -> Void)?
+    /// The text was laid out again (typing, a new width, a text setting, room for an answer): the pad's `layout` may have changed.
+    var onLayout: (() -> Void)?
     var onScroll: ((Float, Float) -> Void)?
     var resolve: ((String) -> Bool)?
     var complete: ((String) -> [String])?
@@ -219,6 +221,7 @@ import AppKit
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
         let height = max(1200, (textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? 0) + 180)
         textView.frame = CGRect(x: textLeft, y: isFree ? 45 : 260, width: width, height: height)
+        onLayout?()
     }
     private func style() {
         guard !styling, !textView.hasMarkedText() else { return }

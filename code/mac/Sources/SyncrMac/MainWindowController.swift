@@ -127,6 +127,8 @@ import UniformTypeIdentifiers
             link.tools.onChange = { [weak self] in self?.toolsChanged() }
             link.onPadHistory = { [weak self] in self?.padHistory(redo: $0) }
             link.onPadPath = { [weak self] in self?.detail.padPath($0) }
+            link.textLayout = { [weak self] lines, cards in self?.detail.padLayout(lines: lines, cards: cards) }
+            detail.onTextLayoutChanged = { [weak link] in link?.layoutChanged() }
             detail.inkEdit.tool = { [weak link] in link?.tools.state.tool.rawValue ?? "pen" }
             detail.inkEdit.lassoBox = { [weak link] in link?.tools.state.lassoBox ?? false }
             detail.inkEdit.runHistory = { [weak self] in self?.padHistory(redo: $0) }

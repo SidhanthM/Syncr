@@ -24,6 +24,9 @@ enum LinkLimits {
     /// The Stream reference: view-relative units across and down, which is also the canvas width.
     static let referenceWidth = CGFloat(wireLimits().referenceWidth)
     static let referenceHeight = CGFloat(wireLimits().referenceHeight)
+    /// What one `layout` message holds (native pad v1 N.3): lines over all its text blocks, and cards.
+    static let layoutLines = Int(wireLimits().maxLayoutLines)
+    static let layoutCards = Int(wireLimits().maxLayoutCards)
     static let codeLifetimeNs: UInt64 = 120_000_000_000
     static let codeTries = 5
     /// Every link timing (dead-link limits, ping cadence, hellos, the transfer answer, the bounce guard, the holds) comes from the
