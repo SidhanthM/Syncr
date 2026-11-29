@@ -153,12 +153,12 @@ internal class FrontInkPad(
                 setLayerVisible(true)
             }
         }
-        offer(batchOf(event, pointerId, withCurrent = true))
+        offer(batchOf(event, pointerId))
     }
 
     override fun add(event: MotionEvent) {
         val live = active ?: return
-        offer(batchOf(event, live.pointerId, withCurrent = true))
+        offer(batchOf(event, live.pointerId))
     }
 
     override fun finish(event: MotionEvent, preview: InkPreview?) {
@@ -172,7 +172,7 @@ internal class FrontInkPad(
         }
         handover.penUp(preview.id)
         waiting[preview.id] = Waiting(preview, live.dark)
-        val batch = batchOf(event, live.pointerId, withCurrent = true)
+        val batch = batchOf(event, live.pointerId)
         val id = preview.id
         post {
             collect(batch)
@@ -263,13 +263,13 @@ internal class FrontInkPad(
 
     // ---- main thread: samples ----
 
-    private fun batchOf(event: MotionEvent, pointerId: Int, withCurrent: Boolean): SampleBatch {
+    private fun batchOf(event: MotionEvent, pointerId: Int): SampleBatch {
         val index = event.findPointerIndex(pointerId).coerceAtLeast(0)
         val live = active
         val hasTilt = live?.hasTilt ?: false
         val hasOrientation = live?.hasOrientation ?: false
         val h = event.historySize
-        val b = SampleBatch(h + if (withCurrent) 1 else 0)
+        val b = SampleBatch(h + 1)
         for (i in 0 until b.count) {
             val hist = if (i < h) i else -1
             val hs = hist >= 0
@@ -315,11 +315,11 @@ internal class FrontInkPad(
             val drew = trace(TraceNames.FRONT_PRESENT) { renderer.present(surfaceW, surfaceH) }
             if (drew) trace(TraceNames.FRONT_FLUSH) { GLES30.glFlush() }
             val done = SystemClock.uptimeNanos()
-            for (i in 0 until pendingCount) stats.record(done - pendingNanos[i])?.let { Log.i(STATS_TAG, "$it ms (input-to-flush)") }
+            for (i in 0 until pendingCount) stats.record(done - pendingNanos[i])?.let { Log.i(TAG, "$it ms (input-to-flush)") }
             pendingCount = 0
         } catch (e: Throwable) {
             pendingCount = 0
-            fail("present: $e")
+            unavailable("present: $e")
         }
     }
 
@@ -333,7 +333,7 @@ internal class FrontInkPad(
             try {
                 work()
             } catch (e: Throwable) {
-                fail("render: $e")
+                unavailable("render: $e")
             }
         }
     }
@@ -533,12 +533,9 @@ internal class FrontInkPad(
         mainHandler.post { visibility = GONE; surfaceLost() }
     }
 
-    private fun fail(what: String) = unavailable(what)
-
     companion object {
         /** Log tag for the probe, failures and the input-to-flush line. */
         const val TAG = "SyncrFrontInk"
-        private const val STATS_TAG = "SyncrFrontInk"
 
         /** null until the first probe has run; false for the rest of the process after any failure. */
         @Volatile
@@ -559,7 +556,7 @@ internal class FrontInkPad(
         private const val WIPE_REFRESHES = 8L
         private const val COMMIT_TIMEOUT_MS = 300L
 
-        /** Android orientation (0 = up, radians) to Ink's (0 = right, [0, 2 pi)), as dry ink converts it. */
+        /** Android orientation (0 = up, radians) to Ink's (0 = right, [0, 2 pi)), for the pad and for dry ink. */
         fun inkOrientation(androidRadians: Float): Float {
             val radians = androidRadians - (Math.PI / 2).toFloat()
             val turn = (2 * Math.PI).toFloat()

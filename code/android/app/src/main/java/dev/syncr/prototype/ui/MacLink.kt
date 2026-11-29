@@ -33,8 +33,6 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
 /** One line for the Mac link's state, in sentence case. */
-internal fun forgettableMac(ui: LinkUi): String? = ui.pairedMac
-
 internal fun linkSummary(ui: LinkUi): String = when {
     !ui.enabled -> "Off"
     ui.status.phase == Phase.CONNECTED -> "Connected to ${ui.status.macName ?: "your Mac"}"
@@ -95,7 +93,7 @@ fun MacLinkSection() {
         "The link is not encrypted: use it on a network you trust.", style = Syncr.type.caption, color = c.muted)
     SettingsSwitch("Link to Mac", linkSummary(ui), ui.enabled) { link.setEnabled(it) }
     // Forget is local storage cleanup: it must work even if the link is off or the Mac is unreachable.
-    forgettableMac(ui)?.let { mac ->
+    ui.pairedMac?.let { mac ->
         MenuRow("Forget $mac", "Remove this phone's saved pairing so you can pair again. Notes stay on both devices.",
             tone = ActionTone.DESTRUCTIVE, onClick = { link.forget() })
     }

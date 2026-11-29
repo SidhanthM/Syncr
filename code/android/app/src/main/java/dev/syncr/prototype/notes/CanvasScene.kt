@@ -151,6 +151,13 @@ internal class CanvasScene {
     /** Sample bounds per stroke (by samples identity), so [lowestInk] never rescans samples it has seen. */
     private var sampleBounds = IdentityHashMap<SampleChannels, Bounds?>()
 
+    /** [channels]' sample bounds, from [sampleBounds] when seen before, noted in [used] so they are kept. */
+    private fun boundsOf(channels: SampleChannels, used: IdentityHashMap<SampleChannels, Bounds?>): Bounds? {
+        val bounds = if (sampleBounds.containsKey(channels)) sampleBounds[channels] else StrokeBounds.of(channels, 0f)
+        used[channels] = bounds
+        return bounds
+    }
+
     /**
      * The lowest visible ink edge, including brush radius; 0 for an empty canvas. Each stroke's
      * sample bounds are computed once, so this is O(strokes) per call. The edge comes from the
@@ -160,9 +167,7 @@ internal class CanvasScene {
         var lowest = 0f
         val used = IdentityHashMap<SampleChannels, Bounds?>()
         fun visit(preview: InkPreview) {
-            val channels = preview.channels
-            val bounds = if (sampleBounds.containsKey(channels)) sampleBounds[channels] else StrokeBounds.of(channels, 0f)
-            used[channels] = bounds
+            val bounds = boundsOf(preview.channels, used)
             if (bounds == null || isHidden(preview.id)) return
             val affine = canvasTransformOf(preview.id, preview.sheetId)
             val radius = brushWidth(preview.brush) / 2 * hypot(affine.b, affine.d).toFloat()
@@ -183,9 +188,7 @@ internal class CanvasScene {
         val rects = if (out.size >= previews.size * 4) out else DoubleArray(previews.size * 4)
         val used = IdentityHashMap<SampleChannels, Bounds?>()
         previews.forEachIndexed { i, preview ->
-            val channels = preview.channels
-            val bounds = if (sampleBounds.containsKey(channels)) sampleBounds[channels] else StrokeBounds.of(channels, 0f)
-            used[channels] = bounds
+            val bounds = boundsOf(preview.channels, used)
             val at = 4 * i
             if (bounds == null || isHidden(preview.id)) { rects[at] = Double.NaN; return@forEachIndexed }
             val affine = canvasTransformOf(preview.id, preview.sheetId)

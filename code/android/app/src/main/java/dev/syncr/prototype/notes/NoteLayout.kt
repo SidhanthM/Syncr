@@ -27,10 +27,7 @@ internal class NoteLayout(
         }
 
         /** Ink and text follow the paper: a custom paper colour decides light or dark ink, else the theme's [night] does. */
-        fun contentDark(spots: List<PageSpot>, night: Boolean): Boolean {
-            val paper = spots.firstOrNull()?.resolved?.resolvedStyle?.paper ?: return night
-            return (0.299f * paper.r.toInt() + 0.587f * paper.g.toInt() + 0.114f * paper.b.toInt()) / 255f < 0.5f
-        }
+        fun contentDark(spots: List<PageSpot>, night: Boolean): Boolean = spots.firstOrNull()?.resolved?.resolvedStyle?.paper?.isDark() ?: night
 
         /** The title band's words: the note's own title (or its date) and the notebook and when it was edited. */
         internal fun titleDisplay(context: Context, title: String, notebook: String?, editedMs: Long?): TitleDisplay {

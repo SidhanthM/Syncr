@@ -25,14 +25,13 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class NotesRepository(
     root: String,
-    core: CoreAdapter = GeneratedCoreAdapter(),
+    private val core: CoreAdapter = GeneratedCoreAdapter(),
     io: CoroutineDispatcher = Dispatchers.IO,
     thumbnailDir: File? = null,
     now: () -> Long = System::currentTimeMillis,
     private val id: () -> String = ::newId,
 ) {
     private val session = CoreSession(root, core, io)
-    private val core0 = core
     private val editor = OpenNoteEditor(session, core, id)
     private val drafts = DraftQueue(session, core, editor, id)
     private val library = LibraryOperations(session, core, thumbnailDir, now)
@@ -169,7 +168,7 @@ class NotesRepository(
         var made = emptyList<String>()
         val staged = try {
             editor.stageContents(noteId, id()) { note ->
-                val (commands, ids) = PageCommands.duplicate(note, sheetIds, state.value.samples::get, core0::encode, id)
+                val (commands, ids) = PageCommands.duplicate(note, sheetIds, state.value.samples::get, core::encode, id)
                 made = ids; commands
             }
         } catch (e: PageCommands.Refused) { message(e.message ?: "That page action is not possible."); return emptyList()
@@ -413,8 +412,8 @@ class NotesRepository(
     fun showProblem(message: String) = session.update { it.copy(error = message) }
 
     /** Link v1: operation-set digests of [ids] (notes that are gone are left out). Silent, serialized on the worker. */
-    suspend fun syncDigests(ids: List<String>): Map<String, SyncDigestInfo> {
-        val out = HashMap<String, SyncDigestInfo>()
+    suspend fun syncDigests(ids: List<String>): Map<String, dev.syncr.core.SyncDigest> {
+        val out = HashMap<String, dev.syncr.core.SyncDigest>()
         session.background { for (id in ids) sync.digest(id)?.let { out[id] = it } }
         return out
     }
@@ -476,7 +475,7 @@ class NotesRepository(
                 val samples = buildMap {
                     for (stroke in snapshot.strokes) {
                         if (stroke.tombstone) continue
-                        put(stroke.id, known[stroke.id] ?: core0.decode(handle.samples(stroke.id)))
+                        put(stroke.id, known[stroke.id] ?: core.decode(handle.samples(stroke.id)))
                     }
                 }
                 copy = NoteCopy(snapshot, samples, summary.modifiedAtMs)

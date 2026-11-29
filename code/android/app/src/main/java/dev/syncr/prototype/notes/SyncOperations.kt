@@ -4,9 +4,6 @@ import dev.syncr.core.AuthorHead
 import dev.syncr.core.MergeReport
 import dev.syncr.core.SyncDigest
 
-/** A note's operation set, as the link reports it. */
-typealias SyncDigestInfo = SyncDigest
-
 /** What putting a Mac copy into the library did. [how] is `installed`, `merged` or `rebased`. */
 data class AppliedCopy(val seq: Long, val operationCount: Long, val digest: String, val how: String, val rejected: Int)
 

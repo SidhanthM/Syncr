@@ -525,8 +525,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         dark = night
         textSnapshot = state.snapshot
         layoutPages()
-        contentDark = paperDark(night)
-        titleDisplay = state.snapshot?.let { snap -> titleDisplayOf(snap.title, snap.notebook, state.notes.firstOrNull { it.id == snap.noteId }?.modifiedAtMs) }
+        contentDark = NoteLayout.contentDark(spots, night)
+        titleDisplay = state.snapshot?.let { snap -> NoteLayout.titleDisplay(context, snap.title, snap.notebook, state.notes.firstOrNull { it.id == snap.noteId }?.modifiedAtMs) }
         scene.load(state)
         selection.dropIfStale()
         refreshGeometry()
@@ -568,9 +568,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         }
         viewport.setGeometry(next)
     }
-
-    /** Ink and text follow the paper: a custom paper colour decides light or dark ink, else the theme does. */
-    private fun paperDark(night: Boolean): Boolean = NoteLayout.contentDark(spots, night)
 
     /** Text space (the text's own coordinates) to screen. */
     private fun textMapping(m: SheetMapping? = viewport.mapping): SheetMapping? =
@@ -642,9 +639,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     private fun addPageAtEnd() = requestAddPage(spots.lastOrNull())
-
-    /** The title band's words: the stamp title humanised, and "Notebook · Edited ..." under it. */
-    private fun titleDisplayOf(title: String, notebook: String?, editedMs: Long?): TitleDisplay = NoteLayout.titleDisplay(context, title, notebook, editedMs)
 
     /** Back to the phone column. Ignored while the pen is down. */
     fun fit() {

@@ -304,7 +304,7 @@ internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: St
             }) }
             if (error.isNotEmpty()) Text(error, style = Syncr.type.caption, color = Syncr.colors.destructive)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                TextAction("Copy", { copy(context, text) }, enabled = text.isNotEmpty())
+                TextAction("Copy", { copyText(context, text) }, enabled = text.isNotEmpty())
                 TextAction("Add to note", { run { repo.saveText(destination, destination.text.trimEnd() + "\n\n" + text + "\n") } },
                     enabled = !busy && text.isNotEmpty())
                 if (margin != null && item != null) {
@@ -316,5 +316,3 @@ internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: St
         }
     }
 }
-
-private fun copy(context: Context, text: String) = copyText(context, text)

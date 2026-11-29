@@ -184,13 +184,7 @@ object InkBrushes {
             // Rust retains every measured sample. Ink disallows repeated x/y/time triplets,
             // so deduplicate ONLY this disposable renderer input, never the canonical data.
             if (!seen.add(Triple(channels.x[i], channels.y[i], t))) return@forEach
-            // Android orientation starts at up; Ink starts at right and uses [0,2π).
-            val orientation = channels.orientation?.get(i)?.let {
-                val radians = it - (Math.PI / 2).toFloat()
-                val turn = (2 * Math.PI).toFloat()
-                val normalized = if (radians < 0) radians + turn else radians
-                if (normalized >= turn) 0f else normalized
-            }
+            val orientation = channels.orientation?.get(i)?.let(FrontInkPad::inkOrientation)
             input.update(channels.x[i], channels.y[i], t, InputToolType.STYLUS,
                 pressure = channels.pressure[i].coerceIn(0f, 1f), tiltRadians = channels.tilt?.get(i) ?: StrokeInput.NO_TILT,
                 orientationRadians = orientation ?: StrokeInput.NO_ORIENTATION)

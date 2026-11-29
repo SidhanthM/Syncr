@@ -11,6 +11,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
+/** Whether paper of this colour wants the dark theme's ink on it. */
+internal fun Rgba.isDark(): Boolean = (0.299f * r.toInt() + 0.587f * g.toInt() + 0.114f * b.toInt()) / 255f < 0.5f
+
 /** An [Rgba] as an ARGB int. */
 internal fun Rgba.argb(): Int = (a.toInt() shl 24) or (r.toInt() shl 16) or (g.toInt() shl 8) or b.toInt()
 

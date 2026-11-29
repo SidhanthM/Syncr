@@ -102,6 +102,9 @@ internal object TextCommands {
         return AskCommand(Command(id(), listOf(block.head.operationId), CommandBody.CompanionMarks(mutations)), thread, pictureId)
     }
 
+    /** The text of the line that embeds picture [id] in a document. */
+    fun embedLine(id: String) = "![[syncr-drawing:$id]]"
+
     /** The line that holds a picture's room in the text, after the paragraph its passage ends in (as the Mac inserts it). */
     fun embed(note: NoteSnapshot, blockId: String, pictureId: String, passageEnd: Int, id: () -> String): Command? {
         val block = note.textBlocks.firstOrNull { it.id == blockId && !it.tombstone } ?: return null
@@ -109,7 +112,7 @@ internal object TextCommands {
         var at = block.text.substring(0, passageEnd.coerceIn(0, block.text.length)).toByteArray().size
         while (at < bytes.size && bytes[at] != 10.toByte()) at++
         return Command(id(), listOf(block.head.operationId), CommandBody.Marks(listOf(
-            MarkMutation.SpliceText(block.id, Base.Operation(block.head.operationId), at.toUInt(), 0u, "\n![[syncr-drawing:$pictureId]]\n"))))
+            MarkMutation.SpliceText(block.id, Base.Operation(block.head.operationId), at.toUInt(), 0u, "\n${embedLine(pictureId)}\n"))))
     }
 
     /** `CompanionStore.askReader` on the Mac. */

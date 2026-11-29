@@ -221,17 +221,7 @@ fun InkGlyph(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp =
         val p = progress.value.orDebug()
         scale(this.size.height / PenArtData.HEIGHT, Offset.Zero) {
             if (p >= 1f) for (i in shapes.outlines.indices) drawPath(shapes.of(i, 1f), tint)
-            else {
-                var start = 0f
-                val total = art.strands.sumOf { it.length.toDouble() }.toFloat().coerceAtLeast(0.001f)
-                val reached = p * total
-                for (i in art.strands.indices) {
-                    val len = art.strands[i].length.coerceAtLeast(0.001f)
-                    val f = ((reached - start) / len).coerceIn(0f, 1f); start += len
-                    if (f <= 0f) break
-                    drawPath(shapes.of(i, f), tint)
-                }
-            }
+            else PenDrawOn.strokeFractions(art, p).forEachIndexed { i, f -> if (f > 0f) drawPath(shapes.of(i, f), tint) }
         }
     }
 }

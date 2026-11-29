@@ -21,6 +21,7 @@ import dev.syncr.core.MessageWho
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.PictureDisplayList
 import dev.syncr.core.PictureItem
+import dev.syncr.core.TextBlockView
 import dev.syncr.core.TextRole
 import dev.syncr.core.layoutMargins
 import kotlin.math.max
@@ -123,6 +124,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
 
         // Answers sit under the passage they answer: their height becomes space after that paragraph.
         val logical = TextMarkdown.lines(text)
+        // The logical line each picture is embedded at, for the pictures the text embeds.
+        val embedAt = decoded.keys.associateWith { id -> logical.indexOfFirst { it.text.trim() == TextCommands.embedLine(id) } }.filterValues { it >= 0 }
         fun paragraphOf(end: UInt): Int {
             val at = utf16.at(if (end > 0u) end - 1u else 0u)
             return logical.indexOfLast { it.start <= at }.coerceAtLeast(0)
@@ -172,9 +175,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         // Inline pictures at their embed line.
         val placed = HashSet<String>()
         for ((id, picture) in decoded) {
-            val embed = "![[syncr-drawing:$id]]"
-            val index = logical.indexOfFirst { it.text.trim() == embed }
-            if (index < 0) continue
+            val index = embedAt[id] ?: continue
             val y = layout.vlines.firstOrNull { it.logical == index }?.top ?: continue
             val spot = macCards?.card(id)
             val width = spot?.w ?: (PICTURE_WIDTH * inlineRatio)
@@ -200,10 +201,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val marginPictures = HashMap<String, PictureDisplayList>()
         val pictureRatio = MARGIN_CARD_WIDTH / PICTURE_WIDTH
         for (item in items) {
-            val body = item.body as? CompanionBody.MarginNote ?: continue
-            if (body.state == MarginState.DISMISSED) continue
-            // An ask's root note is only the thread's header ("Question", read by "You"); its words are the thread.
-            if (body.kind == MarginKind.QUESTION && body.reader == ASK_READER) continue
+            val body = drawnNote(item) ?: continue
             val card = rich.margin(body.text, body.sources, 0f, 0f, tone)
             val spot = macCards?.card(item.id)
             if (spot != null) {
@@ -254,28 +252,18 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             val (dx, dy) = offsets[block.sheetId] ?: (0f to 0f)
             val bx = block.originX + block.transform.tx.toFloat() + dx
             val by = block.originY + block.transform.ty.toFloat() + dy
-            val macFree = macNote?.block(block.id, block.text)
-            val free = if (macFree != null) typeset.document(block.text, macFree.x, by + 45f, macFree.width, placed = macFree.lines) else typeset.document(block.text, bx, by + 45f, block.width)
-            if (block.id != hide) prims += free.prims
-            free.tasks.forEach { taskHits += TaskHit(block.id, it.logical, it.x, it.y, it.w, it.h) }
-            hits += ContentHit(ContentTarget(block.id, false), bx, by + 45f, block.width, max(64f, free.bottom - by - 45f))
-            bottom = max(bottom, free.bottom)
+            val free = freeBlock(block, bx, by, macNote, hide, prims, taskHits)
+            hits += free.first
+            bottom = max(bottom, free.second)
         }
-        val embeds = HashMap<Int, Float>()
-        for ((id, height) in heights) {
-            val index = logical.indexOfFirst { it.text.trim() == "![[syncr-drawing:$id]]" }
-            if (index >= 0) embeds[index] = height
-        }
-        val boxes = HashMap<String, ItemBox>()
-        for (h in hits) if (h.target.response) boxes[h.target.id] = ItemBox(h.x, h.y, h.width, h.height)
-        for (p in prims) if (p is Prim.Picture) boxes[p.key] = ItemBox(p.x, p.y, p.w, p.h)
+        val embeds = embedAt.entries.associate { (id, index) -> index to heights.getValue(id) }
         val lines = layout.vlines.mapIndexed { i, v ->
             val next = layout.vlines.getOrNull(i + 1)
             // A line the column wraps ends before the space it broke at; the last line of the text claims only its own height.
             val end = if (next != null && next.logical == v.logical) text.substring(v.start, v.end).trimEnd(' ', '\t').length + v.start else v.end
             TextLine(v.start, end, v.top, next?.top ?: v.used)
         }
-        return NoteTextScene(prims, pictures, bottom + 200f, hits, gaps, embeds, text, taskHits, boxes, lines)
+        return NoteTextScene(prims, pictures, bottom + 200f, hits, gaps, embeds, text, taskHits, itemBoxes(hits, prims), lines)
     }
 
     /**
@@ -297,14 +285,10 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         for (block in free) {
             val x = block.originX + block.transform.tx.toFloat()
             val y = block.originY + block.transform.ty.toFloat()
-            val macFree = mac?.takeIf { it.noteId == note.noteId }?.block(block.id, block.text)
-            val laid = if (macFree != null) typeset.document(block.text, macFree.x, y + FREE_TEXT_DROP, macFree.width, placed = macFree.lines) else typeset.document(block.text, x, y + FREE_TEXT_DROP, block.width)
-            if (block.id != hide) prims += laid.prims
-            laid.tasks.forEach { taskHits += TaskHit(block.id, it.logical, it.x, it.y, it.w, it.h) }
-            val h = max(64f, laid.bottom - y - FREE_TEXT_DROP)
-            hits += ContentHit(ContentTarget(block.id, false), x, y + FREE_TEXT_DROP, block.width, h)
-            boxOf[block.id] = ItemBox(x, y + FREE_TEXT_DROP, block.width, h)
-            bottom = max(bottom, laid.bottom)
+            val (hit, textBottom) = freeBlock(block, x, y, mac?.takeIf { it.noteId == note.noteId }, hide, prims, taskHits)
+            hits += hit
+            boxOf[block.id] = ItemBox(hit.x, hit.y, hit.width, hit.height)
+            bottom = max(bottom, textBottom)
         }
 
         val byId = items.associateBy { it.id }
@@ -329,9 +313,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val drawnPictures = HashMap<String, PictureDisplayList>()
         val pictureRatio = MARGIN_CARD_WIDTH / PICTURE_WIDTH
         for (item in items) {
-            val body = item.body as? CompanionBody.MarginNote ?: continue
-            if (body.state == MarginState.DISMISSED) continue
-            if (body.kind == MarginKind.QUESTION && body.reader == ASK_READER) continue
+            val body = drawnNote(item) ?: continue
             val card = rich.margin(body.text, body.sources, 0f, 0f, tone)
             drawn[item.id] = card
             cards += CanvasCard(item.id, anchorOf(item), MARGIN_CARD_WIDTH, card.height)
@@ -356,7 +338,6 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             if (card != null) {
                 prims += card.moved(spot.x, spot.y)
                 hits += ContentHit(ContentTarget(spot.id, true), spot.x, spot.y, MARGIN_CARD_WIDTH, card.height)
-                boxOf[spot.id] = ItemBox(spot.x, spot.y, MARGIN_CARD_WIDTH, card.height)
                 bottom = max(bottom, spot.y + card.height)
                 continue
             }
@@ -365,10 +346,38 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             pictures[spot.id] = picture
             bottom = max(bottom, spot.y + PictureGeometry.fittedHeight(picture) * pictureRatio)
         }
+        return NoteTextScene(prims, pictures, bottom, hits, emptyMap(), emptyMap(), "", taskHits, itemBoxes(hits, prims), emptyList())
+    }
+
+    /**
+     * Lays out a free block whose origin is at ([x], [y]), its text [FREE_TEXT_DROP] lower (by the Mac's lines when [mac] has them), adding
+     * what it draws (unless it is [hide], being edited) and its task boxes. Returns the block's hit box and the bottom of its text.
+     */
+    private fun freeBlock(block: TextBlockView, x: Float, y: Float, mac: MacLayout?, hide: String?, prims: MutableList<Prim>,
+        tasks: MutableList<TaskHit>): Pair<ContentHit, Float> {
+        val placed = mac?.block(block.id, block.text)
+        val laid = if (placed != null) typeset.document(block.text, placed.x, y + FREE_TEXT_DROP, placed.width, placed = placed.lines)
+            else typeset.document(block.text, x, y + FREE_TEXT_DROP, block.width)
+        if (block.id != hide) prims += laid.prims
+        laid.tasks.forEach { tasks += TaskHit(block.id, it.logical, it.x, it.y, it.w, it.h) }
+        return ContentHit(ContentTarget(block.id, false), x, y + FREE_TEXT_DROP, block.width, max(64f, laid.bottom - y - FREE_TEXT_DROP)) to laid.bottom
+    }
+
+    /** The margin note [item] holds, when it is one that is drawn. */
+    private fun drawnNote(item: CompanionItemView): CompanionBody.MarginNote? {
+        val body = item.body as? CompanionBody.MarginNote ?: return null
+        if (body.state == MarginState.DISMISSED) return null
+        // An ask's root note is only the thread's header ("Question", read by "You"); its words are the thread.
+        if (body.kind == MarginKind.QUESTION && body.reader == TextCommands.ASK_READER) return null
+        return body
+    }
+
+    /** Where each companion item (answer, margin note, picture) is, by ID. */
+    private fun itemBoxes(hits: List<ContentHit>, prims: List<Prim>): Map<String, ItemBox> {
         val boxes = HashMap<String, ItemBox>()
         for (h in hits) if (h.target.response) boxes[h.target.id] = ItemBox(h.x, h.y, h.width, h.height)
         for (p in prims) if (p is Prim.Picture) boxes[p.key] = ItemBox(p.x, p.y, p.w, p.h)
-        return NoteTextScene(prims, pictures, bottom, hits, emptyMap(), emptyMap(), "", taskHits, boxes, emptyList())
+        return boxes
     }
 
     private fun pictureCard(id: String, picture: PictureDisplayList, x: Float, y: Float, width: Float, ratio: Float): List<Prim> {
@@ -415,7 +424,6 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         const val CARD_GAP = 40f
         /** Margin cards are this wide (`MarginCard.width` on the Mac). */
         const val MARGIN_CARD_WIDTH = 1000f
-        const val ASK_READER = "You" // CompanionStore.askReader on the Mac
     }
 }
 

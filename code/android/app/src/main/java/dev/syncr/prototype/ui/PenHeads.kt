@@ -91,21 +91,12 @@ class PenOutline(strand: PenStrand) {
         for (k in last downTo 0) emit(right[k * 2], right[k * 2 + 1])
     }
 
-    /** The polygon of the first [fraction] of the strand as x, y pairs (left forward, right back); the cut point is interpolated. */
+    /** [forEachPolygonPoint] as an array of x, y pairs. */
     fun polygon(fraction: Float): FloatArray {
-        val pos = fraction.coerceIn(0f, 1f) * (count - 1)
-        val last = minOf(pos.toInt(), count - 1)
-        val t = if (last >= count - 1) 0f else pos - last
-        val kept = last + 1 + if (t > 0f) 1 else 0
-        fun at(src: FloatArray, k: Int, axis: Int) =
-            if (k <= last) src[k * 2 + axis] else src[last * 2 + axis] + (src[(last + 1) * 2 + axis] - src[last * 2 + axis]) * t
-        val out = FloatArray(kept * 4)
-        for (k in 0 until kept) {
-            out[k * 2] = at(left, k, 0); out[k * 2 + 1] = at(left, k, 1)
-            val r = (2 * kept - 1 - k) * 2
-            out[r] = at(right, k, 0); out[r + 1] = at(right, k, 1)
-        }
-        return out
+        val out = FloatArray(count * 4)
+        var n = 0
+        forEachPolygonPoint(fraction) { x, y -> out[n++] = x; out[n++] = y }
+        return out.copyOf(n)
     }
 }
 
@@ -127,14 +118,6 @@ internal object PenArtCodec {
     fun checksum(art: PenArt): Long = art.strands.sumOf { s -> s.xyh.sumOf { Math.round(it * POS_UNIT).toLong() } }
 }
 
-private fun polygonPath(poly: FloatArray, into: Path = Path()): Path = into.apply {
-    rewind()
-    moveTo(poly[0], poly[1])
-    var i = 2
-    while (i < poly.size) { lineTo(poly[i], poly[i + 1]); i += 2 }
-    close()
-}
-
 /** The filled shapes of an art, cached: whole strands as paths built once, a partial one rebuilt into a single scratch path. */
 internal class PenShapes(strands: List<PenStrand>) {
     constructor(art: PenArt) : this(art.strands)
@@ -143,16 +126,18 @@ internal class PenShapes(strands: List<PenStrand>) {
     private val scratch = Path()
 
     fun of(i: Int, fraction: Float): Path =
-        if (fraction >= 1f) whole[i] ?: polygonPath(outlines[i].polygon(1f)).also { whole[i] = it }
+        if (fraction >= 1f) whole[i] ?: trace(i, 1f, Path()).also { whole[i] = it }
         else partial(i, fraction)
 
     /** The first [fraction] of strand [i] in the one scratch path, with no array built (nothing allocates while a line is being written). */
-    fun partial(i: Int, fraction: Float): Path {
-        scratch.rewind()
+    fun partial(i: Int, fraction: Float): Path = trace(i, fraction, scratch)
+
+    private fun trace(i: Int, fraction: Float, into: Path): Path {
+        into.rewind()
         var first = true
-        outlines[i].forEachPolygonPoint(fraction) { x, y -> if (first) { scratch.moveTo(x, y); first = false } else scratch.lineTo(x, y) }
-        scratch.close()
-        return scratch
+        outlines[i].forEachPolygonPoint(fraction) { x, y -> if (first) { into.moveTo(x, y); first = false } else into.lineTo(x, y) }
+        into.close()
+        return into
     }
 }
 

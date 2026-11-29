@@ -31,9 +31,6 @@ internal object Stipple {
     /** The pattern's threshold at a cell, in 0..1 (the Mac's `Dither.threshold`). */
     fun threshold(x: Int, y: Int): Double = (bayer[(y and 3) * 4 + (x and 3)] + 0.5) / 16
 
-    /** How far the dissolve front has passed a cell: the pattern breaks up an edge that travels down. */
-    fun arrival(x: Int, y: Int, rows: Int): Double = threshold(x, y) * 0.55 + y.toDouble() / maxOf(1, rows) * 0.45
-
     /** The front's position of a cell, 0 (first reached) to 1 (last): rows for [Front.Down], distance from the point for [Front.From], along (1, 0.35) for [Front.Writing]. */
     fun reach(x: Int, y: Int, columns: Int, rows: Int, front: Front): Double = when (front) {
         Front.Down -> y.toDouble() / maxOf(1, rows)
@@ -49,9 +46,6 @@ internal object Stipple {
     fun arrival(x: Int, y: Int, columns: Int, rows: Int, front: Front): Double =
         threshold(x, y) * 0.55 + reach(x, y, columns, rows, front) * 0.45
 
-    /** Whether the cell shows at [progress] (0 nothing, 1 everything) of an arriving dissolve. */
-    fun shown(x: Int, y: Int, rows: Int, progress: Double): Boolean = progress >= 1.0 || arrival(x, y, rows) < progress
-
     /** The step ([0, STIPPLE_FRAMES]) of a dissolve at [progress]; a leaving dissolve plays the same frames backwards. */
     fun frame(progress: Float, leaving: Boolean = false): Int {
         val p = (if (leaving) 1f - progress else progress).coerceIn(0f, 1f)
@@ -65,17 +59,11 @@ internal object Stipple {
     fun cellUnits(pixelsPerUnit: Float, density: Float, dp: Float = Motion.STIPPLE_CELL_DP): Float =
         (dp * density / maxOf(0.01f, pixelsPerUnit)).coerceIn(1f, 64f)
 
-    /** Row-major flags of the cells shown at step [k] of [Motion.STIPPLE_FRAMES]. */
-    fun mask(columns: Int, rows: Int, k: Int): BooleanArray {
-        val passed = k.toDouble() / Motion.STIPPLE_FRAMES
-        return BooleanArray(columns * rows) { i -> k >= Motion.STIPPLE_FRAMES || arrival(i % columns, i / columns, rows) < passed }
-    }
-
     /**
-     * Cells shown at step [k] for a front from anywhere. [density] under 1 keeps only that share of the pattern (a grain patch
+     * Row-major flags of the cells shown at step [k] of [Motion.STIPPLE_FRAMES], for a front from anywhere. [density] under 1 keeps only that share of the pattern (a grain patch
      * for a press, which never covers more than [density] of its cells) and reaches full reach at the last step.
      */
-    fun mask(columns: Int, rows: Int, k: Int, front: Front, density: Double = 1.0): BooleanArray {
+    fun mask(columns: Int, rows: Int, k: Int, front: Front = Front.Down, density: Double = 1.0): BooleanArray {
         val passed = k.toDouble() / Motion.STIPPLE_FRAMES
         return BooleanArray(columns * rows) { i ->
             val x = i % columns; val y = i / columns

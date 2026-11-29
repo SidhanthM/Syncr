@@ -63,6 +63,7 @@ import dev.syncr.prototype.notes.SheetMapping
 import dev.syncr.prototype.notes.CanvasRect
 import dev.syncr.prototype.notes.buildThumbnail
 import dev.syncr.prototype.notes.drawThumbnail
+import dev.syncr.prototype.notes.isDark
 import dev.syncr.prototype.ui.theme.Level
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.raised
@@ -285,7 +286,7 @@ private fun rememberPageThumb(page: PageView, state: NotesState, dark: Boolean):
     return produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, signature) {
         val samples = state.samples
         // Ink follows the paper: a custom paper colour decides light or dark ink, else the theme.
-        val inkDark = page.resolvedStyle.paper?.let { (0.299f * it.r.toInt() + 0.587f * it.g.toInt() + 0.114f * it.b.toInt()) / 255f < 0.5f } ?: dark
+        val inkDark = page.resolvedStyle.paper?.isDark() ?: dark
         value = withContext(Dispatchers.Default) { renderPage(page, buildThumbnail(snapshot, samples::get, onlySheet = page.sheetId), dark, inkDark, widthPx).asImageBitmap() }
     }.value
 }

@@ -4,6 +4,8 @@ import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
+import dev.syncr.core.SampleChannels
+import dev.syncr.core.StrokeView
 import kotlin.math.hypot
 
 /**
@@ -115,14 +117,16 @@ internal class CanvasSelection(
             val stroke = scene.stroke(id)
             val samples = scene.samples(id)
             if (stroke != null && samples != null) {
-                val affine = scene.canvasTransformOf(id, stroke.sheetId)
-                val b = Bounds.of(strokePoints(samples, affine)) ?: continue
-                val radius = brushWidth(stroke.brush) / 2 * hypot(affine.b, affine.d).toFloat()
-                boxes += b.inflate(radius).corners()
+                val b = inkBounds(stroke, samples, scene.canvasTransformOf(id, stroke.sheetId)) ?: continue
+                boxes += b.corners()
             } else texts[id]?.let { boxes += it.corners() }
         }
         return Bounds.of(boxes)
     }
+
+    /** Where a stroke's ink lies once placed by [affine], its brush radius included; null without samples. */
+    private fun inkBounds(stroke: StrokeView, samples: SampleChannels, affine: Affine): Bounds? =
+        Bounds.of(strokePoints(samples, affine))?.inflate(brushWidth(stroke.brush) / 2 * hypot(affine.b, affine.d).toFloat())
 
     /** The one ink everything selected is written in (a pen brush carrying it), or null when the selection is mixed. */
     private fun inkOf(ids: Set<String>): Brush? {
@@ -224,9 +228,8 @@ internal class CanvasSelection(
             val samples = scene.samples(id)
             if (stroke != null && samples != null) {
                 val affine = scene.canvasTransformOf(id, stroke.sheetId)
-                val b = Bounds.of(strokePoints(samples, affine)) ?: continue
-                val radius = brushWidth(stroke.brush) / 2 * hypot(affine.b, affine.d).toFloat()
-                items += ClipStroke(stroke.sheetId, samples, stroke.brush, affine, b.inflate(radius))
+                val b = inkBounds(stroke, samples, affine) ?: continue
+                items += ClipStroke(stroke.sheetId, samples, stroke.brush, affine, b)
                 continue
             }
             val block = scene.text(id) ?: continue

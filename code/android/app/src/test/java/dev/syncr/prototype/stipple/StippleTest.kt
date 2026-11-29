@@ -69,12 +69,6 @@ class StippleTest {
 class FrontTest {
     private val cols = 40; private val rows = 60
 
-    @Test fun downIsTheOldBehaviour() {
-        for (y in 0 until rows step 7) for (x in 0 until cols step 5)
-            assertEquals(Stipple.arrival(x, y, rows), Stipple.arrival(x, y, cols, rows, Front.Down), 1e-12)
-        assertArrayEquals(Stipple.mask(cols, rows, 6), Stipple.mask(cols, rows, 6, Front.Down))
-    }
-
     @Test fun everyFrontStartsEmptyAndEndsFull() {
         for (f in listOf(Front.Down, Front.Writing, Front.From(0.5f, 0.5f), Front.From(1f, 0f))) {
             assertTrue("$f empty at 0", Stipple.mask(cols, rows, 0, f).none { it })
