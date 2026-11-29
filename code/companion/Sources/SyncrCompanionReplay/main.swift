@@ -11,7 +11,7 @@ import SyncrCompanion
 //                                  [--only name] [--json out.json]
 //   swift run SyncrCompanionReplay --live N --ledger <live-calls.jsonl> [--picture]   (real provider, at most 20 calls; see Live.swift)
 
-struct Scenario: Decodable { var name, source, kind, markdown, passage, tell, response, gateText: String; var firstTokenSeconds, gateSeconds: Double }
+struct Scenario: Decodable { var name, kind, markdown, tell, response, gateText: String; var firstTokenSeconds, gateSeconds: Double }
 struct Fixtures: Decodable { var charsPerSecond: Double; var chunkChars: Int; var scenarios: [Scenario] }
 struct Options {
     var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var picture = false
@@ -95,19 +95,17 @@ actor Runner {
         if s.kind == "read" { await engine.activity(at: t - 5) }
         let start = now()
         let stream = try await engine.events(for: event, at: t)
-        var firstText: Double?, firstStep: Double?, finished = false
+        var firstText: Double?, firstStep: Double?
         for await out in stream {
             switch out {
             case .textPreview(let p?) where !p.text.isEmpty: if firstText == nil { firstText = now() }
             case .item(.margin), .item(.reply): if firstText == nil { firstText = now() }
             case .pictureStep: if firstStep == nil { firstStep = now() }
-            case .finished: finished = true
             case .failed(let m): print("  pass failed: \(m)")
             default: break
             }
             if cancelAtFirstText, firstText != nil { await engine.activity(at: 0); break }
         }
-        _ = finished
         try? await Task.sleep(nanoseconds: 50_000_000)
         let events = ((try? String(contentsOf: log)) ?? "").split(separator: "\n").compactMap { try? JSONDecoder().decode(Event.self, from: Data($0.utf8)) }
         let prompts = events.filter { $0.ev == "prompt_rx" && $0.gate == false }, gatePrompt = events.first { $0.ev == "prompt_rx" && $0.gate == true }
@@ -138,7 +136,7 @@ let script = work.appendingPathComponent("fake-pi.py"); try FileManager.default.
 try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 let runner = Runner(options, fixtures, script, work)
 if options.live > 0 { await liveRun(options, fixtures) }
-func makeEngine(_ s: Scenario) -> CompanionEngine {
+func makeEngine() -> CompanionEngine {
     CompanionEngine(provider: CodexProvider(executable: script.path), models: ModelSettings(gate: "gate-model", answer: "answer-model"), inspector: ReferencePictureInspector(), stateFolder: nil)
 }
 func ms(_ v: Double?) -> String { v.map { String(format: "%.0f", $0 * 1000) } ?? "-" }
@@ -159,11 +157,11 @@ for scenario in fixtures.scenarios where options.only == nil || options.only == 
         for condition in conditions {
             var texts: [Sample] = [], steps: [Sample] = []
             for _ in 0..<options.runs {
-                await runner.beginEngine(); try? await runner.configure(scenario)
-                let engine = makeEngine(scenario)
+                await runner.beginEngine(); _ = try? await runner.configure(scenario)
+                let engine = makeEngine()
                 await engine.configure(mode: scenario.kind == "read" ? .thinksWithYou : .whenAsked, unpinnedNotes: 0)
                 await engine.activity(at: 0)      // the host reports typing before an ask
-                var sample: Sample
+                let sample: Sample
                 do {
                     if gap > 0 { try await Task.sleep(nanoseconds: UInt64(gap * 1e9)) }
                     switch condition {

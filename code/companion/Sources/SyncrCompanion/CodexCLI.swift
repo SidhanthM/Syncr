@@ -11,8 +11,8 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
         catch { return "Sign in with codex login" }
     }
     private static let disabled = ["shell_tool", "unified_exec", "apps", "plugins", "hooks", "browser_use", "computer_use", "image_generation", "multi_agent", "view_image", "code_mode_host", "shell_snapshot", "workspace_dependencies", "tool_suggest", "sleep_tool", "unbounded_connection_retries"]
-    private func arguments(_ r: CompanionRequest) -> [String] {
-        var args = ["exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--model", r.model, "-c", "web_search=\"\(r.input.web ? "live" : "disabled")\"", "-c", "model_reasoning_effort=\"low\"", "-c", "model_provider=\"openai\"", "-c", "check_for_update_on_startup=false", "-c", "project_doc_max_bytes=0", "-c", "model_providers.openai.request_max_retries=0", "-c", "model_stream_max_retries=0"]
+    private func arguments(model: String, web: Bool) -> [String] {
+        var args = ["exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--model", model, "-c", "web_search=\"\(web ? "live" : "disabled")\"", "-c", "model_reasoning_effort=\"low\"", "-c", "model_provider=\"openai\"", "-c", "check_for_update_on_startup=false", "-c", "project_doc_max_bytes=0", "-c", "model_providers.openai.request_max_retries=0", "-c", "model_stream_max_retries=0"]
         for feature in Self.disabled { args += ["--disable", feature] }
         return args
     }
@@ -25,11 +25,10 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
         }
     }
     public func wirePreview(_ r: CompanionRequest) throws -> String {
-        String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(r) + ["-"], "stdin": prompt(r), "images": r.input.attachments.map(\.summary)], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
+        String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(model: r.model, web: r.input.web) + ["-"], "stdin": prompt(r), "images": r.input.attachments.map(\.summary)], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
     }
     public func streamPreview(_ r: StreamRequest) throws -> String {
-        let legacy = try CompanionRequest(model: r.model, input: r.input)
-        return String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(legacy) + ["-"], "stdin": r.system + "\n\n" + r.prompt, "images": r.images.map(\.summary), "route": "native Codex Web fallback; item-level streaming, not pi token deltas"], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
+        String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(model: r.model, web: r.input.web) + ["-"], "stdin": r.system + "\n\n" + r.prompt, "images": r.images.map(\.summary), "route": "native Codex Web fallback; item-level streaming, not pi token deltas"], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
     }
     public func stream(_ r: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -42,8 +41,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
                 do {
                     try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
                     defer { try? FileManager.default.removeItem(at: cwd) }
-                    let legacy = try CompanionRequest(model: r.model, input: r.input)
-                    let args = try arguments(legacy) + Self.imageArguments(r.images, in: cwd)
+                    let args = try arguments(model: r.model, web: r.input.web) + Self.imageArguments(r.images, in: cwd)
                     process.executableURL = URL(fileURLWithPath: executable); process.arguments = args + ["-"]; process.currentDirectoryURL = cwd
                     process.standardInput = stdin; process.standardOutput = stdout; process.standardError = FileHandle.nullDevice
                     let timer = DispatchSource.makeTimerSource(); timer.schedule(deadline: .now()+180); timer.setEventHandler { child.cancel() }; timer.resume(); defer { timer.cancel() }
@@ -80,7 +78,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
         let cwd = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-codex-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: cwd) }
-        let args = try arguments(r) + Self.imageArguments(r.input.attachments, in: cwd) + ["-"]
+        let args = try arguments(model: r.model, web: r.input.web) + Self.imageArguments(r.input.attachments, in: cwd) + ["-"]
         let data = try await CodexProvider.command(executable, args, timeout: 180, input: Data(prompt(r).utf8), cwd: cwd)
         return try Self.decode(data, web: r.input.web)
     }

@@ -212,7 +212,7 @@ public struct ItemStreamParser {
     private static let stepAttribute = try! NSRegularExpression(pattern: "data-step\\s*=\\s*[\"']([0-9]+)[\"']")
     private mutating func stepPreviews(in source: String? = nil) throws -> [(String, Int)] {
         let svg = source ?? self.svg
-        guard let root = svg.range(of: "<svg"), let rootEnd = svg[root.lowerBound...].firstIndex(of: ">") else { return [] }
+        guard let root = svg.range(of: "<svg"), svg[root.lowerBound...].contains(">") else { return [] }
         var depth = 0; var active: Int?; var result: [(String, Int)] = []
         let regex = Self.groupTag
         for match in regex.matches(in: svg, range: NSRange(svg.startIndex..., in: svg)) {
@@ -231,7 +231,6 @@ public struct ItemStreamParser {
                 depth += 1
             }
         }
-        _ = rootEnd
         return result
     }
 }
