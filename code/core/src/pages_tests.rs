@@ -1,15 +1,7 @@
 //! Notes and canvases v1: kinds, pages, styles, waypoints, read-time legacy presentation, sync.
-use crate::{library::sync::sha256_hex, *};
+use crate::{library::sync::sha256_hex, test_support::*, *};
 use std::{path::Path, sync::Arc};
 
-fn path(p: &Path) -> String {
-    p.to_str().unwrap().into()
-}
-fn base(op: &str) -> Base {
-    Base::Operation {
-        operation_id: op.into(),
-    }
-}
 fn cmd(body: CommandBody, deps: &[&str]) -> Command {
     Command {
         operation_id: new_id(),
@@ -31,9 +23,6 @@ fn blob(y: f32) -> Vec<u8> {
     })
     .unwrap()
 }
-fn brush() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
-}
 
 struct Device {
     root: tempfile::TempDir,
@@ -42,18 +31,7 @@ struct Device {
     request: CreateNoteRequest,
 }
 fn create(kind: NoteKind) -> Device {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Pages".into(),
-        notebook: None,
-        kind,
-    };
-    lib.create_note(request.clone()).unwrap();
-    let note = lib.open_note(request.note_id.clone()).unwrap();
+    let (root, lib, request, note) = new_note("Pages", kind);
     Device {
         root,
         lib,
@@ -162,23 +140,10 @@ fn a4() -> (f32, f32) {
     (1600.0, 2262.9)
 }
 fn merge(from: &Device, to: &Device) -> MergeReport {
-    let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("copy.syncr");
-    from.note.export_copy(path(&copy)).unwrap();
-    to.note.merge_copy(path(&copy)).unwrap()
+    merge_copy(&from.note, &to.note)
 }
 fn norm(d: &Device) -> NoteSnapshot {
-    let mut s = d.note.snapshot().unwrap();
-    s.cursor = EventCursor {
-        stream_id: String::new(),
-        sequence: 0,
-    };
-    s.local_sequence = 0;
-    s.undo_target = None;
-    s.redo_target = None;
-    s.undo_dependencies.clear();
-    s.redo_dependencies.clear();
-    s
+    shared_snapshot(&d.note)
 }
 
 // ---- K4: a note written before pages -----------------------------------------------------
@@ -869,7 +834,7 @@ fn a_canvas_takes_ink_anywhere_without_a_range_check() {
     d.note.submit(c).unwrap();
     let pic = ImageMutation::Add {
         image_id: new_id(),
-        bytes: include_bytes!("../fixtures/image-v2/pixel.png").to_vec(),
+        bytes: png(),
         media_type: ImageMediaType::Png,
         pixel_width: 1,
         pixel_height: 1,

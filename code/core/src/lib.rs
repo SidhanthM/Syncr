@@ -27,6 +27,8 @@ mod image;
 mod image_tests;
 mod image_types;
 mod ink_compact;
+#[cfg(test)]
+mod ink_fixtures;
 mod ink_in;
 #[cfg(test)]
 mod ink_tests;
@@ -67,6 +69,8 @@ mod sync_plan_tests;
 #[cfg(test)]
 mod sync_tests;
 mod sync_types;
+#[cfg(test)]
+mod test_support;
 mod text;
 #[cfg(test)]
 mod text_tests;

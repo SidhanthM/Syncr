@@ -593,6 +593,7 @@ pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreRes
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{hex, unhex};
     #[test]
     fn reviewed_canonical_golden_and_dependency_normalization() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/offline-v1");
@@ -878,15 +879,6 @@ mod tests {
                 "{none}0d0100000001000000410000803f000000400000404000"
             ))
         );
-    }
-    fn unhex(value: &str) -> Vec<u8> {
-        (0..value.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap())
-            .collect()
-    }
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|v| format!("{v:02x}")).collect()
     }
     #[test]
     fn numeric_bits_sample_bytes_and_mutation_order_are_identity() {

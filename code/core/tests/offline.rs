@@ -1,6 +1,6 @@
 mod common;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use common::{base, blob, brush, path};
+use common::{NewNote, base, blob, brush, new_note, path};
 use std::{path::Path, sync::Arc};
 use syncr_core::*;
 
@@ -22,25 +22,8 @@ fn cmd(body: CommandBody, deps: &[&str]) -> Command {
         body,
     }
 }
-fn setup() -> (
-    tempfile::TempDir,
-    Arc<SyncrLibrary>,
-    CreateNoteRequest,
-    Arc<Note>,
-) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let r = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Private note".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(r.clone()).unwrap();
-    let note = lib.open_note(r.note_id.clone()).unwrap();
-    (root, lib, r, note)
+fn setup() -> NewNote {
+    new_note("Private note")
 }
 fn add(note: &Note, r: &CreateNoteRequest, marks: &[String]) -> Command {
     let c = cmd(

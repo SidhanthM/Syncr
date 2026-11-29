@@ -1,4 +1,4 @@
-use crate::*;
+use crate::{test_support::new_note, *};
 use std::sync::Arc;
 
 fn setup() -> (
@@ -8,18 +8,7 @@ fn setup() -> (
     CreateNoteRequest,
     Id,
 ) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
-    let r = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Companion".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(r.clone()).unwrap();
-    let note = lib.open_note(r.note_id.clone()).unwrap();
+    let (root, lib, r, note) = new_note("Companion", NoteKind::Note);
     let block = new_id();
     note.submit(Command {
         operation_id: new_id(),

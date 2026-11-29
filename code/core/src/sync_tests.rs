@@ -1,13 +1,7 @@
 //! Two-way sync: merge, install and rebase between in-process libraries with different authors.
-use crate::{library::sync::sha256_hex, *};
+use crate::{library::sync::sha256_hex, test_support::*, *};
 use std::{path::Path, process::Command as ProcessCommand, sync::Arc};
 
-fn path(p: &Path) -> String {
-    p.to_str().unwrap().into()
-}
-fn png() -> Vec<u8> {
-    include_bytes!("../fixtures/image-v2/pixel.png").to_vec()
-}
 fn blob(x: f32) -> Vec<u8> {
     encode_samples(SampleChannels {
         x: vec![x, x + 1.0],
@@ -18,21 +12,6 @@ fn blob(x: f32) -> Vec<u8> {
         orientation: None,
     })
     .unwrap()
-}
-fn brush() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
-}
-fn base(op: &str) -> Base {
-    Base::Operation {
-        operation_id: op.into(),
-    }
-}
-fn marks(m: Vec<MarkMutation>, deps: Vec<Id>) -> Command {
-    Command {
-        operation_id: new_id(),
-        dependencies: deps,
-        body: CommandBody::Marks { mutations: m },
-    }
 }
 
 struct Device {
@@ -49,18 +28,7 @@ fn device_with(copy: &Path, note_id: &str) -> Device {
 }
 /// Two devices holding the same new note.
 fn pair() -> (Device, Device, CreateNoteRequest) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Sync".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(request.clone()).unwrap();
-    let note = lib.open_note(request.note_id.clone()).unwrap();
+    let (root, lib, request, note) = new_note("Sync", NoteKind::Note);
     let a = Device { root, lib, note };
     let tmp = tempfile::tempdir().unwrap();
     let copy = tmp.path().join("c.syncr");
@@ -125,26 +93,7 @@ fn delete(d: &Device, mark: &str) {
         .unwrap();
 }
 fn undo(d: &Device, redo: bool) {
-    let s = d.note.snapshot().unwrap();
-    d.note
-        .submit(Command {
-            operation_id: new_id(),
-            dependencies: if redo {
-                s.redo_dependencies
-            } else {
-                s.undo_dependencies
-            },
-            body: if redo {
-                CommandBody::Redo {
-                    target_operation_id: s.redo_target.unwrap(),
-                }
-            } else {
-                CommandBody::Undo {
-                    target_operation_id: s.undo_target.unwrap(),
-                }
-            },
-        })
-        .unwrap();
+    d.note.submit(history_command(&d.note, redo)).unwrap();
 }
 fn rename(d: &Device, title: &str) {
     let s = d.note.snapshot().unwrap();
@@ -286,22 +235,10 @@ fn image(d: &Device, r: &CreateNoteRequest) -> Id {
 }
 /// Copies `from` to a file and merges it into `to`.
 fn merge(from: &Device, to: &Device) -> MergeReport {
-    let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("copy.syncr");
-    from.note.export_copy(path(&copy)).unwrap();
-    to.note.merge_copy(path(&copy)).unwrap()
+    merge_copy(&from.note, &to.note)
 }
 fn norm(d: &Device) -> NoteSnapshot {
-    let mut s = d.note.snapshot().unwrap();
-    s.cursor = EventCursor {
-        stream_id: String::new(),
-        sequence: 0,
-    };
-    s.local_sequence = 0;
-    s.undo_target = None;
-    s.redo_target = None;
-    s.undo_dependencies.clear();
-    s.redo_dependencies.clear();
+    let mut s = shared_snapshot(&d.note);
     s.strokes.sort_by(|a, b| a.id.cmp(&b.id));
     s.text_blocks.sort_by(|a, b| a.id.cmp(&b.id));
     s.companion_items.sort_by(|a, b| a.id.cmp(&b.id));
@@ -896,11 +833,7 @@ fn delta(from: &Device, to: &Device) -> (DeltaReceipt, MergeReport) {
         assert!(merged.complete, "{merged:?}");
         merged.report
     } else {
-        MergeReport {
-            applied: 0,
-            duplicates: 0,
-            rejected: vec![],
-        }
+        MergeReport::default()
     };
     (receipt, report)
 }

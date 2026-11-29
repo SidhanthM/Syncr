@@ -1,24 +1,8 @@
 //! Tests that need library and note internals.
 use super::*;
-fn setup() -> (
-    tempfile::TempDir,
-    Arc<SyncrLibrary>,
-    CreateNoteRequest,
-    Arc<Note>,
-) {
-    let root = tempfile::tempdir().unwrap();
-    let library = open_library(root.path().to_str().unwrap().into()).unwrap();
-    let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Failure fixture".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    library.create_note(request.clone()).unwrap();
-    let note = library.open_note(request.note_id.clone()).unwrap();
-    (root, library, request, note)
+use crate::test_support::{NewNote, new_note};
+fn setup() -> NewNote {
+    new_note("Failure fixture", NoteKind::Note)
 }
 #[test]
 fn actual_sqlite_full_rolls_back_projection_samples_log_history_and_events() {

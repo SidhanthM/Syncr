@@ -1,8 +1,8 @@
-use crate::*;
+use crate::{
+    test_support::{base, history_command, new_note, png},
+    *,
+};
 use std::sync::Arc;
-fn png() -> Vec<u8> {
-    include_bytes!("../fixtures/image-v2/pixel.png").to_vec()
-}
 fn placement(sheet: &str) -> ImagePlacement {
     ImagePlacement::Canvas {
         sheet_id: sheet.into(),
@@ -18,18 +18,7 @@ fn setup() -> (
     Arc<Note>,
     CreateNoteRequest,
 ) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
-    let r = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Images".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(r.clone()).unwrap();
-    let note = lib.open_note(r.note_id.clone()).unwrap();
+    let (root, lib, r, note) = new_note("Images", NoteKind::Note);
     (root, lib, note, r)
 }
 fn command(mutations: Vec<ImageMutation>, dependencies: Vec<Id>) -> Command {
@@ -49,32 +38,10 @@ fn add(id: &str, sheet: &str) -> ImageMutation {
         placement: placement(sheet),
     }
 }
-fn base(op: &str) -> Base {
-    Base::Operation {
-        operation_id: op.into(),
-    }
-}
 fn history(note: &Note, redo: bool) {
-    let s = note.snapshot().unwrap();
-    note.submit(Command {
-        operation_id: new_id(),
-        dependencies: if redo {
-            s.redo_dependencies
-        } else {
-            s.undo_dependencies
-        },
-        body: if redo {
-            CommandBody::Redo {
-                target_operation_id: s.redo_target.unwrap(),
-            }
-        } else {
-            CommandBody::Undo {
-                target_operation_id: s.undo_target.unwrap(),
-            }
-        },
-    })
-    .unwrap();
+    note.submit(history_command(note, redo)).unwrap();
 }
+
 #[test]
 fn image_container_validation_and_limits() {
     crate::image::container(&png(), &ImageMediaType::Png, 1, 1).unwrap();

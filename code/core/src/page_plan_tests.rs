@@ -1,5 +1,8 @@
 //! The add-a-page and rotate-a-page plans: built from a snapshot, committed by the core.
-use crate::*;
+use crate::{
+    test_support::{base, brush, new_note},
+    *,
+};
 use std::sync::Arc;
 
 struct Device {
@@ -8,18 +11,7 @@ struct Device {
     first: Id,
 }
 fn create() -> Device {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
-    let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Plans".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(request.clone()).unwrap();
-    let note = lib.open_note(request.note_id.clone()).unwrap();
+    let (root, _, request, note) = new_note("Plans", NoteKind::Note);
     Device {
         _root: root,
         note,
@@ -32,9 +24,6 @@ fn marks(deps: Vec<Id>, mutations: Vec<MarkMutation>) -> Command {
         dependencies: deps,
         body: CommandBody::Marks { mutations },
     }
-}
-fn base(op: &str) -> Base {
-    Base::Operation { operation_id: op.into() }
 }
 fn add(d: &Device, slot: PageSlot, size: Option<PageDims>) -> Id {
     let plan = plan_add_page(d.note.snapshot().unwrap(), slot, size, new_id(), new_id()).unwrap();
@@ -131,7 +120,7 @@ fn ink_and_text(d: &Device, sheet: &str) -> (Id, Id) {
                     mark_id: stroke.clone(),
                     sheet_id: sheet.into(),
                     samples,
-                    brush: Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink),
+                    brush: brush(),
                 },
                 MarkMutation::AddText {
                     mark_id: text.clone(),

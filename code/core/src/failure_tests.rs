@@ -1,15 +1,12 @@
 //! Crash tests: a child process exits at a fault point (see `fault.rs`) and the parent
 //! checks what a reopened library sees.
-use crate::*;
+use crate::{test_support::{brush, path}, *};
 use std::{path::Path, process::Command as ProcessCommand, sync::Arc};
 const CREATE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const NOTE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 const SHEET: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAX";
 const ADD: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAY";
 const MARK: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAZ";
-fn path(p: &Path) -> String {
-    p.to_str().unwrap().into()
-}
 fn request() -> CreateNoteRequest {
     CreateNoteRequest {
         operation_id: CREATE.into(),
@@ -37,7 +34,7 @@ fn command() -> Command {
                     orientation: None,
                 })
                 .unwrap(),
-                brush: Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink),
+                brush: brush(),
             }],
         },
     }

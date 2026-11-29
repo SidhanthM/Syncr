@@ -1,28 +1,11 @@
 //! Public snapshot dependency regressions. No caller-side history or sheet index.
 mod common;
-use common::{base, brush, path};
-use std::{path::Path, sync::Arc};
+use common::{NewNote, base, brush, new_note, path};
+use std::path::Path;
 use syncr_core::*;
 
-fn setup() -> (
-    tempfile::TempDir,
-    Arc<SyncrLibrary>,
-    CreateNoteRequest,
-    Arc<Note>,
-) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Dependencies".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(request.clone()).unwrap();
-    let note = lib.open_note(request.note_id.clone()).unwrap();
-    (root, lib, request, note)
+fn setup() -> NewNote {
+    new_note("Dependencies")
 }
 fn command(body: CommandBody, dependencies: Vec<Id>) -> Command {
     Command {

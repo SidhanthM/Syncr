@@ -2,35 +2,16 @@
 //! the shared datagram and race vectors.
 use crate::{
     ink_compact,
+    ink_fixtures::*,
     ink_in::parse_datagram,
     ink_out::write_datagram,
     preview::{MAX_FRAME_BYTES, MAX_QUEUED_PREVIEW_BYTES},
+    test_support::{hex, unhex},
     *,
 };
 use std::{path::Path, sync::Arc};
 
-const NOTE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-const SHEET: &str = "01BX5ZZKBKACTAV9WEVGEMMVRY";
-const S1: &str = "01H8XGJWBWBAQ4Z4V9FQ8Q0K3D";
 
-fn stroke(n: u32) -> Id {
-    ulid::Ulid::from_parts(1_700_000_000_000, u128::from(n)).to_string()
-}
-fn brush() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Blue)
-}
-/// `n` samples starting at logical index `start`; time advances 2 ms per sample.
-fn chans(start: u32, n: u32, extra: bool) -> SampleChannels {
-    let idx = |i: u32| (start + i) as f32;
-    SampleChannels {
-        x: (0..n).map(|i| idx(i) * 0.5).collect(),
-        y: (0..n).map(|i| idx(i) * -0.25 + 3.0).collect(),
-        pressure: (0..n).map(|i| ((start + i) % 100) as f32 / 100.0).collect(),
-        elapsed_ms: (0..n).map(|i| (start + i) * 2).collect(),
-        tilt: extra.then(|| (0..n).map(|i| (i % 10) as f32 * 0.1).collect()),
-        orientation: extra.then(|| (0..n).map(|i| (i % 10) as f32 * 0.2 - 1.0).collect()),
-    }
-}
 
 /// A batch in the Samples body's layout, as the phone packs it from a pen ring slot.
 fn pack(first: u32, c: &SampleChannels) -> Vec<u8> {
@@ -70,20 +51,6 @@ fn ink(id: &Id, extra: bool) -> Arc<InkStroke> {
     )
 }
 
-fn frame(stroke_id: Option<Id>, seq: u32, body: PreviewBody) -> PreviewFrame {
-    PreviewFrame {
-        epoch: 7,
-        note_id: NOTE.into(),
-        sheet_id: SHEET.into(),
-        stroke_id,
-        sequence: seq,
-        sent_ms: 1000 + u64::from(seq),
-        body,
-    }
-}
-fn hover(seq: u32, x: f32) -> PreviewFrame {
-    frame(None, seq, PreviewBody::Hover { x, y: 2.0 })
-}
 
 /// Offers `f` to the queue the way the phone's pump does: Begin, packed Samples, End, Cancel, Hover.
 fn offer(q: &InkOut, f: &PreviewFrame) -> bool {
@@ -145,46 +112,7 @@ fn drain(q: &InkOut) -> Vec<PreviewFrame> {
     out
 }
 
-fn samples_frame(id: &Id, seq: u32, first: u32, n: u32) -> PreviewFrame {
-    frame(
-        Some(id.clone()),
-        seq,
-        PreviewBody::Samples {
-            first_index: first,
-            channels: chans(first, n, false),
-        },
-    )
-}
-fn begin(id: &Id, seq: u32) -> PreviewFrame {
-    frame(
-        Some(id.clone()),
-        seq,
-        PreviewBody::Begin {
-            brush: brush(),
-            viewport_revision: 3,
-            space: CoordinateSpace::Canvas,
-        },
-    )
-}
-fn end(id: &Id, seq: u32, total: u32) -> PreviewFrame {
-    frame(
-        Some(id.clone()),
-        seq,
-        PreviewBody::End {
-            total_samples: total,
-        },
-    )
-}
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
-        .collect()
-}
 
 // ------------------------------------------------------------------ phone: frames
 
@@ -436,16 +364,6 @@ fn overflow_with_only_control_frames_still_stays_bounded() {
     assert!(q.dropped_preview_frames() > 0);
 }
 
-fn commit_of(id: &Id, n: u32) -> StrokeCommit {
-    StrokeCommit {
-        note_id: NOTE.into(),
-        sheet_id: SHEET.into(),
-        stroke_id: id.clone(),
-        brush: brush(),
-        space: CoordinateSpace::ViewRelative,
-        samples: encode_samples(chans(0, n, true)).unwrap(),
-    }
-}
 
 #[test]
 fn commit_chunks_are_never_dropped_come_framed_and_yield_to_preview() {

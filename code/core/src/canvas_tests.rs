@@ -3,6 +3,7 @@
 //! into a temporary root; they are never opened in place.
 use crate::{
     reducer::State,
+    test_support::{brush, path},
     store::{self, BACKUP_DIR, NOTE_VERSION},
     *,
 };
@@ -34,9 +35,6 @@ fn copy_root() -> tempfile::TempDir {
     )
     .unwrap();
     root
-}
-fn path(p: &Path) -> String {
-    p.to_str().unwrap().into()
 }
 fn read_only(file: &Path) -> Connection {
     Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
@@ -104,9 +102,6 @@ fn without_cursor(mut s: NoteSnapshot) -> NoteSnapshot {
     s.cursor.sequence = 0;
     s
 }
-fn pen() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
-}
 fn stroke_at(x: f32, y: f32) -> Vec<u8> {
     encode_samples(SampleChannels {
         x: vec![x, x + 5.0],
@@ -128,7 +123,7 @@ fn add_on(note: &Arc<Note>, sheet: &SheetView, x: f32, y: f32) -> (Id, Command) 
                 mark_id: mark.clone(),
                 sheet_id: sheet.id.clone(),
                 samples: stroke_at(x, y),
-                brush: pen(),
+                brush: brush(),
             }],
         },
     };
@@ -260,7 +255,7 @@ fn v2_notes_of_both_formats_upgrade_to_one_canvas() {
                     mark_id: new_id(),
                     sheet_id: lower.id.clone(),
                     samples: stroke_at(1.0, 1.0),
-                    brush: pen(),
+                    brush: brush(),
                 }],
             },
         };

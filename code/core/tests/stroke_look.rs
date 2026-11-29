@@ -1,22 +1,12 @@
 //! Strokes keep the look they were drawn with (look-and-ink-v1 parts 1 and 2): additive tags, a
 //! note's version rises only on first use, and nothing about another stroke changes a mesh.
 mod common;
-use common::{base, brush, path};
+use common::{NewNote, base, brush, new_note, path};
 use std::sync::Arc;
 use syncr_core::*;
 
-fn setup() -> (
-    tempfile::TempDir,
-    Arc<SyncrLibrary>,
-    CreateNoteRequest,
-    Arc<Note>,
-) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let r = common::request(None);
-    lib.create_note(r.clone()).unwrap();
-    let note = lib.open_note(r.note_id.clone()).unwrap();
-    (root, lib, r, note)
+fn setup() -> NewNote {
+    new_note("Note")
 }
 
 /// A curved 40-sample stroke with varying pressure, so looks and feels all show in the mesh.

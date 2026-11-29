@@ -1,7 +1,7 @@
 //! Helpers shared by the integration tests. Each test crate uses a subset.
 #![allow(dead_code)]
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 use syncr_core::*;
 
 /// A tempdir path as the `String` the API takes.
@@ -32,6 +32,25 @@ pub fn request(notebook: Option<&str>) -> CreateNoteRequest {
         notebook: notebook.map(Into::into),
         kind: NoteKind::Note,
     }
+}
+
+pub type NewNote = (
+    tempfile::TempDir,
+    Arc<SyncrLibrary>,
+    CreateNoteRequest,
+    Arc<Note>,
+);
+/// A library in a temporary folder holding one new, open note.
+pub fn new_note(title: &str) -> NewNote {
+    let root = tempfile::tempdir().unwrap();
+    let lib = open_library(path(root.path())).unwrap();
+    let request = CreateNoteRequest {
+        title: title.into(),
+        ..request(None)
+    };
+    lib.create_note(request.clone()).unwrap();
+    let note = lib.open_note(request.note_id.clone()).unwrap();
+    (root, lib, request, note)
 }
 
 /// The file of document `id` in a library root, whatever its extension.

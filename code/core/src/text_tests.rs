@@ -1,47 +1,21 @@
 //! Text contract acceptance; all libraries and note files are temporary.
-use crate::{reducer::State, store, text::*, *};
+use crate::{
+    reducer::State,
+    store,
+    test_support::{NewNote, base, history_command as history, marks, new_note, path},
+    text::*,
+    *,
+};
 use rusqlite::{Connection, OpenFlags};
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
-fn path(path: &Path) -> String {
-    path.to_str().unwrap().into()
-}
-fn setup() -> (
-    tempfile::TempDir,
-    Arc<SyncrLibrary>,
-    CreateNoteRequest,
-    Arc<Note>,
-) {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
-        title: "Text test".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    lib.create_note(request.clone()).unwrap();
-    let note = lib.open_note(request.note_id.clone()).unwrap();
-    (root, lib, request, note)
+fn setup() -> NewNote {
+    new_note("Text test", NoteKind::Note)
 }
 fn style() -> TextStyle {
     TextStyle {
         size: BrushSize::Medium,
         colour: InkColour::Ink,
-    }
-}
-fn base(op: &str) -> Base {
-    Base::Operation {
-        operation_id: op.into(),
-    }
-}
-fn marks(mutations: Vec<MarkMutation>, deps: Vec<Id>) -> Command {
-    Command {
-        operation_id: new_id(),
-        dependencies: deps,
-        body: CommandBody::Marks { mutations },
     }
 }
 fn add(request: &CreateNoteRequest, id: &str, role: TextRole, text: &str) -> MarkMutation {
@@ -65,26 +39,6 @@ fn add_command(request: &CreateNoteRequest, id: &str, role: TextRole, text: &str
 fn edit(note: &Note, mutation: impl FnOnce(&TextBlockView) -> MarkMutation) -> Command {
     let block = &note.snapshot().unwrap().text_blocks[0];
     marks(vec![mutation(block)], vec![block.head.operation_id.clone()])
-}
-fn history(note: &Note, redo: bool) -> Command {
-    let s = note.snapshot().unwrap();
-    Command {
-        operation_id: new_id(),
-        dependencies: if redo {
-            s.redo_dependencies
-        } else {
-            s.undo_dependencies
-        },
-        body: if redo {
-            CommandBody::Redo {
-                target_operation_id: s.redo_target.unwrap(),
-            }
-        } else {
-            CommandBody::Undo {
-                target_operation_id: s.undo_target.unwrap(),
-            }
-        },
-    }
 }
 fn db(root: &Path, request: &CreateNoteRequest) -> Connection {
     Connection::open_with_flags(
