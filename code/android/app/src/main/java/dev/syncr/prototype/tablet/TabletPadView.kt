@@ -733,7 +733,8 @@ class TabletPadView(
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 if (penId == -1) {
                     hoverX = e.x; hoverY = e.y
-                    val pen = if (paths != null && penTool != PenTool.INK) null else stream
+                    // Every tool, so the Mac shows where the pen hovers whatever it is about to do (the owner, 2026-11-29).
+                    val pen = stream
                     val m = mapper
                     if (pen != null && m != null) { val f = frame; pen.hover(streamX(m, f, e.x), streamY(m, f, e.y), e.eventTime) }
                     if (penTool == PenTool.TYPE) invalidate() // only Typing's ring follows the hover
