@@ -1,26 +1,14 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.prototype.tablet.PadRect
-import dev.syncr.prototype.tablet.TabletMapper
 
 /**
- * Tablet Stream (wifi-link-v0 §3.5): the pad maps onto the Mac's view with one scale: view-relative units 0..4800 across and 0..3000 down, letterboxed on the pad. Pure maths, unit tested.
+ * Tablet Stream (wifi-link-v0 §3.5): the pad maps onto the Mac's view with one scale: view-relative units 0..4800 across and
+ * 0..3000 down, letterboxed on the pad.
  */
 object StreamMapping {
     val WIDTH = Messages.limits.referenceWidth
     val HEIGHT = Messages.limits.referenceHeight
-
-    /** The part of [bounds] the pad uses: the largest 4800:3000 rectangle, centred. */
-    fun area(bounds: PadRect): PadRect = TabletMapper.letterbox(bounds, WIDTH, HEIGHT)
-
-    /** Pad pixel to view-relative units. A point outside [area] clamps to its edge. */
-    fun toView(area: PadRect, x: Double, y: Double): Pair<Float, Float> = Pair(
-        (((x - area.left) / area.width) * WIDTH).coerceIn(0.0, WIDTH).toFloat(),
-        (((y - area.top) / area.height) * HEIGHT).coerceIn(0.0, HEIGHT).toFloat(),
-    )
-
-    /** Whether the pad point is inside the active area. */
-    fun contains(area: PadRect, x: Double, y: Double) = x >= area.left && x <= area.right && y >= area.top && y <= area.bottom
 }
 
 /**
@@ -36,9 +24,6 @@ object FrameMapping {
         (frame.x + ((x - area.left) / area.width).coerceIn(0.0, 1.0) * frame.w).toFloat(),
         (frame.y + ((y - area.top) / area.height).coerceIn(0.0, 1.0) * frame.h).toFloat(),
     )
-
-    fun toPadX(area: PadRect, frame: CanvasRect, canvasX: Double): Float = (area.left + (canvasX - frame.x) / frame.w * area.width).toFloat()
-    fun toPadY(area: PadRect, frame: CanvasRect, canvasY: Double): Float = (area.top + (canvasY - frame.y) / frame.h * area.height).toFloat()
 
     /**
      * Two fingers on the pad, as on a touch screen: the page follows them, and spreading them magnifies it. So a drag

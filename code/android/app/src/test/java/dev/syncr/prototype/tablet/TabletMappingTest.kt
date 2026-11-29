@@ -14,14 +14,6 @@ class TabletMappingTest {
         assertEquals(0.0, a.top, 1e-9)
     }
 
-    @Test fun uvSpansZeroToOneAcrossTheArea() {
-        val m = TabletMapper(pad, 4800.0, 3000.0)
-        val a = m.activeArea
-        assertEquals(0.0 to 0.0, m.uv(a.left, a.top))
-        assertEquals(1.0 to 1.0, m.uv(a.right, a.bottom))
-        assertEquals(true, m.uv(a.left - 10, a.top).first < 0)
-    }
-
     @Test fun portraitPadKeepsOneScaleForBothAxes() {
         val a = TabletMapper(PadRect(0.0, 0.0, 1000.0, 2300.0), 4800.0, 3000.0).activeArea
         assertEquals(1000.0, a.width, 1e-9)

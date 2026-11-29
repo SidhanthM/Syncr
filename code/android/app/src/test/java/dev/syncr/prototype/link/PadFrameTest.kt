@@ -47,8 +47,6 @@ class PadFrameTest {
         assertEquals(Pair(1100f, 450f), FrameMapping.toCanvas(area, frame, 1100.0, 550.0))
         assertEquals(Pair(1600f, 700f), FrameMapping.toCanvas(area, frame, 9000.0, 9000.0))
         assertEquals(Pair(600f, 200f), FrameMapping.toCanvas(area, frame, -5.0, -5.0))
-        assertEquals(1100f, FrameMapping.toPadX(area, frame, 1100.0), 1e-3f)
-        assertEquals(550f, FrameMapping.toPadY(area, frame, 450.0), 1e-3f)
     }
 
     @Test fun twoFingerDragMovesThePageWithTheFingers() {

@@ -7,8 +7,6 @@ import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
 import dev.syncr.core.decodeSamples
-import dev.syncr.prototype.tablet.PadRect
-import dev.syncr.prototype.tablet.TabletMapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -267,44 +265,5 @@ class PenTapTest {
         pump.reset()
         pump.pump()
         assertTrue(out.frames.isEmpty())
-    }
-
-    // ---- mapping ----
-
-    @Test fun streamAreaIsTheLargest4800By3000RectangleCentred() {
-        val wide = StreamMapping.area(PadRect(100.0, 20.0, 2000.0, 500.0))
-        assertEquals(800.0, wide.width, 1e-9) // height-limited: 500 * 1.6
-        assertEquals(500.0, wide.height, 1e-9)
-        assertEquals(100.0 + (2000.0 - 800.0) / 2, wide.left, 1e-9)
-        assertEquals(20.0, wide.top, 1e-9)
-        val tall = StreamMapping.area(PadRect(0.0, 0.0, 800.0, 1000.0))
-        assertEquals(800.0, tall.width, 1e-9)
-        assertEquals(500.0, tall.height, 1e-9)
-        assertEquals(250.0, tall.top, 1e-9)
-    }
-
-    @Test fun streamUsesOneScaleBothWaysAndClampsOutsideTheArea() {
-        val area = PadRect(100.0, 50.0, 960.0, 600.0)
-        assertEquals(0f to 0f, StreamMapping.toView(area, 100.0, 50.0))
-        assertEquals(4800f to 3000f, StreamMapping.toView(area, 1060.0, 650.0))
-        assertEquals(2400f to 1500f, StreamMapping.toView(area, 580.0, 350.0))
-        // One scale: 96 px across is 480 units across and 600 units down is 3000 units down; the ratio is the same.
-        val (x, y) = StreamMapping.toView(area, 100.0 + 96, 50.0 + 96)
-        assertEquals(x, y, 1e-3f)
-        assertEquals(0f to 3000f, StreamMapping.toView(area, -500.0, 9_999.0))
-        assertTrue(StreamMapping.contains(area, 580.0, 350.0))
-        assertFalse(StreamMapping.contains(area, 99.0, 350.0))
-    }
-
-    @Test fun streamMappingAgreesWithThePadMapperOnA4800By3000View() {
-        val bounds = PadRect(88.0, 20.0, 2300.0, 1000.0)
-        val m = TabletMapper(bounds, 4800.0, 3000.0)
-        assertEquals(StreamMapping.area(bounds), m.activeArea)
-        for ((px, py) in listOf(500.0 to 300.0, 1234.5 to 678.9, 88.0 to 20.0)) {
-            val (u, v) = m.uv(px, py)
-            val (x, y) = StreamMapping.toView(m.activeArea, px, py)
-            assertEquals(u.coerceIn(0.0, 1.0) * 4800.0, x.toDouble(), 1e-2)
-            assertEquals(v.coerceIn(0.0, 1.0) * 3000.0, y.toDouble(), 1e-2)
-        }
     }
 }

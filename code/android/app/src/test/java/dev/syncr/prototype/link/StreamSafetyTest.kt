@@ -6,8 +6,6 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
 import dev.syncr.core.decodeSamples
-import dev.syncr.prototype.tablet.PadRect
-import dev.syncr.prototype.tablet.TabletMapper
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -111,18 +109,5 @@ class StreamSafetyTest {
         assertNotNull(out.pop())
         pump.reset()
         assertNull(out.pop())
-    }
-
-    @Test fun padMapperAndStreamMappingAgreeInBothOrientations() {
-        for (bounds in listOf(PadRect(88.0, 34.0, 2300.0, 1000.0), PadRect(88.0, 34.0, 1000.0, 2300.0))) {
-            val mapper = TabletMapper(bounds, 4800.0, 3000.0)
-            val area = mapper.activeArea
-            assertEquals(StreamMapping.area(bounds), area)
-            assertEquals(0f to 0f, StreamMapping.toView(area, area.left, area.top))
-            assertEquals(4800f to 3000f, StreamMapping.toView(area, area.right, area.bottom))
-            val center = StreamMapping.toView(area, area.left + area.width / 2, area.top + area.height / 2)
-            val moved = StreamMapping.toView(area, area.left + area.width / 2 + 10, area.top + area.height / 2 + 10)
-            assertEquals(moved.first - center.first, moved.second - center.second, .001f)
-        }
     }
 }

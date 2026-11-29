@@ -610,8 +610,8 @@ class TabletPadView(
         wetMove(e, i)
     }
 
-    // Pad pixel to what Stream sends: canvas units through the pen frame [f], or view-relative units without one. The
-    // same maths as [FrameMapping.toCanvas] and [StreamMapping.toView], without their allocation per sample.
+    // Pad pixel to what Stream sends: canvas units through the pen frame [f] (the maths of [FrameMapping.toCanvas], without its
+    // allocation per sample), or view-relative units without one. A point outside the active area clamps to its edge.
     private fun streamX(m: TabletMapper, f: CanvasRect?, x: Float): Float {
         val a = m.activeArea
         val u = ((x - a.left) / a.width).coerceIn(0.0, 1.0)

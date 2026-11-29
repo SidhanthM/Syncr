@@ -17,10 +17,6 @@ class TabletMapper(val bounds: PadRect, aspectW: Double, aspectH: Double) {
 
     val activeArea: PadRect = letterbox(bounds, aspectW, aspectH)
 
-    /** Unclamped (u, v) of a pad pixel across the active area; values outside 0..1 are outside it. */
-    fun uv(x: Double, y: Double): Pair<Double, Double> =
-        Pair((x - activeArea.left) / activeArea.width, (y - activeArea.top) / activeArea.height)
-
     companion object {
         /** The largest rectangle of shape aspectW:aspectH centred in [bounds]. */
         fun letterbox(bounds: PadRect, aspectW: Double, aspectH: Double): PadRect {
