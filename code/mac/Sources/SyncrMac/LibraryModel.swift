@@ -67,7 +67,6 @@ final class Drawing {
         var next = geometry; next.setLegacyHeight(height)
         if next != geometry { geometry = next }
     }
-    var pageViews: [PageView] { pages }
     var textBlocks: [TextBlockView] = []
     private(set) var overlay = InkOverlay()
     func setOverlay(_ change: (inout InkOverlay) -> Void) {
@@ -346,11 +345,10 @@ private final class LoadToken: @unchecked Sendable {
 
     private func members(of notebook: String) -> [NoteSummary] { notes.filter { $0.notebook == notebook } }
 
-    /// Core rewrites every member note; imported copies are not ours to change, so refuse then.
+    /// Core rewrites every member note.
     func renameNotebook(_ old: String, to new: String) throws {
         let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !new.isEmpty else { throw ViewerError.badName }
-        guard members(of: old).allSatisfy({ isWritable($0.id) }) else { throw ViewerError.readOnlyMembers }
         let affected = members(of: old).map(\.id)
         cancelLoad(); worker.sync {}
         try requireLibrary().renameNotebook(oldName: old, newName: new)
@@ -361,9 +359,7 @@ private final class LoadToken: @unchecked Sendable {
     /// Notes move to the Inbox first (core only removes an empty registry entry).
     func deleteNotebook(_ name: String) throws {
         let library = try requireLibrary()
-        let inside = members(of: name)
-        guard inside.allSatisfy({ isWritable($0.id) }) else { throw ViewerError.readOnlyMembers }
-        for note in inside { try moveNote(id: note.id, to: nil) }
+        for note in members(of: name) { try moveNote(id: note.id, to: nil) }
         try library.deleteNotebook(name: name)
         try refresh()
     }
@@ -783,7 +779,7 @@ private final class LoadToken: @unchecked Sendable {
 }
 
 enum ViewerError: Error, LocalizedError {
-    case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, readOnlyMembers, badName, macNote, alreadySaved
+    case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, badName, macNote, alreadySaved
     var errorDescription: String? {
         switch self {
         case .unavailable: "Library is unavailable"
@@ -792,7 +788,6 @@ enum ViewerError: Error, LocalizedError {
         case .notNewer: "This note is older than or identical to the Mac's read-only copy"
         case .unmanagedDestination: "Existing note has an unmanaged filename; refusing replacement"
         case .readOnly: "This note is not in the library"
-        case .readOnlyMembers: "This notebook contains read-only imported copies"
         case .badName: "Name cannot be empty"
         case .macNote: "A note with this ID was created on this Mac; refusing to replace it with a copy"
         case .alreadySaved: "This stroke is already in the note"

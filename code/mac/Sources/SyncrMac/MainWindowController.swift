@@ -999,7 +999,7 @@ import UniformTypeIdentifiers
         } else { workspace.open(id, newTab: newTab) }
     }
     func sidebarSelectNotebook(_ name: String?) { workspace.selectNotebook(name) }
-    func sidebarFilterChanged(_ text: String) { workspace.filter = text; if text == workspace.filter { refresh() } }
+    func sidebarFilterChanged(_ text: String) { workspace.filter = text; refresh() }
     func sidebarExpanded(_ key: String, _ expanded: Bool) { workspace.setExpanded(key, expanded) }
     func sidebarNewNote() { newNote() }
     func sidebarNewNotebook() { newNotebook() }

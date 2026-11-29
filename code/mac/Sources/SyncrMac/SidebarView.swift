@@ -133,8 +133,6 @@ private final class Outline: NSOutlineView {
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func focusFilter() { window?.makeFirstResponder(search) }
-
     func updateHotkeys(_ store: HotkeyStore) {
         newNoteButton?.toolTip = store.hint(.newNote)
         newNotebookButton?.toolTip = store.hint(.newNotebook)

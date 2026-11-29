@@ -112,7 +112,6 @@ import SyncrCore
             if drawn >= 4 { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.drawPictures() } }; break }
         }
     }
-    func invalidatePictures() { cells.values.forEach { $0.image = nil }; drawPictures() }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

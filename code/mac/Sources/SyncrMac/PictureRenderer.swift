@@ -45,7 +45,6 @@ struct SeededGenerator {
         z ^= z >> 31
         return Double(z >> 11) / Double(1 << 53)
     }
-    mutating func signed() -> Double { next() * 2 - 1 }
     static func seed(_ salt: Int, _ points: [MacPicture.Point], _ closed: Bool) -> UInt64 {
         var h: UInt64 = 0xcbf29ce484222325
         func mix(_ v: UInt64) { h = (h ^ v) &* 0x100000001b3 }
@@ -81,8 +80,6 @@ struct PenStrokes {
         default: Theme.ink
         }
     }
-    private static func font(_ token: String, _ size: Double) -> NSFont { PictureFonts.font(token, size) }
-    typealias TextLayout = PictureTextLayout
     static func layout(_ text: String, token: String, size: Double, anchor: String, baseline: String) -> PictureTextLayout {
         PictureFonts.measure(text, token: token, size: size, anchor: anchor, baseline: baseline)
     }

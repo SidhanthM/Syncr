@@ -26,11 +26,7 @@ enum CompanionMarkup {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("```") { flush(); code = (String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces), []); continue }
             if line.isEmpty { flush(); continue }
-            if let item = listItem(line) {
-                flush()
-                switch item { case .bullet, .numbered: out.append(item); default: break }
-                continue
-            }
+            if let item = listItem(line) { flush(); out.append(item); continue }
             // A line indented under a list item continues it.
             if raw.hasPrefix("  "), let last = out.last {
                 switch last {
@@ -207,8 +203,7 @@ enum CompanionMarkup {
             waiting.frame.origin = CGPoint(x: inset, y: y + 16)
             addSubview(waiting); y += waiting.frame.height + 36
         }
-        let shown = text.isEmpty ? "" : text
-        var height = shown.isEmpty ? 0 : body.show(shown, size: Self.textSize, width: inner)
+        let height = text.isEmpty ? 0 : body.show(text, size: Self.textSize, width: inner)
         // Follow-ups from the owner and further replies, after the answer proper.
         var extras: [(RichTextView, CGFloat)] = []
         for (who, message) in more {
@@ -220,10 +215,9 @@ enum CompanionMarkup {
         let visible = truncated ? Self.maxText : height
         clip.frame = CGRect(x: inset, y: y, width: inner, height: visible)
         clip.wantsLayer = true; clip.layer?.masksToBounds = true
-        if !shown.isEmpty { body.frame.origin = .zero; clip.addSubview(body) }
+        if !text.isEmpty { body.frame.origin = .zero; clip.addSubview(body) }
         addSubview(clip)
         y += visible
-        if truncated { height = visible }
         for (view, h) in extras {
             y += 22
             view.frame = CGRect(x: inset, y: y, width: inner, height: h); addSubview(view); y += h

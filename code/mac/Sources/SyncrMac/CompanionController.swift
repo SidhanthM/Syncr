@@ -7,11 +7,11 @@ import SyncrCompanion
     let noteID: String; let reader: Reader; let text: String; let generation: Int; let reading: Bool
     var staged: [StreamItem] = []
     var preview: StreamTextPreview?
-    var picture: MacPicture?; var pictureStep = 0
+    var picture: MacPicture?
     var warning: String?
     var imageIDs: [String] = []
     var start = 0.0
-    var firstText: Double?; var firstStep: Double?; var gateSeconds: Double?
+    var firstText: Double?; var firstStep: Double?
     var ended = false
     /// A direct ask: the thread the answer goes to, the UTF-16 offset where the asked passage ends, and the named step.
     var askThread: String?; var passageEnd = 0; var step: String?
@@ -425,14 +425,13 @@ import SyncrCompanion
         case .pictureStep(_, let svg, let step):
             guard let picture = try? CorePictureInspector.mac(svg: svg) else { break }
             if state.firstStep == nil { state.firstStep = elapsed(state) }
-            state.picture = picture; state.pictureStep = step
+            state.picture = picture
             detail.showStreamPicture(picture, step: step)
         case .pictureReplace(_, let svg, let findings):
-            if let svg, let picture = try? CorePictureInspector.mac(svg: svg) { state.picture = picture; state.pictureStep = picture.steps.count; detail.showStreamPicture(picture, step: picture.steps.count, animate: false) }
+            if let svg, let picture = try? CorePictureInspector.mac(svg: svg) { state.picture = picture; detail.showStreamPicture(picture, step: picture.steps.count, animate: false) }
             else { state.picture = nil; detail.showStreamPicture(nil) }
             if findings.contains(where: { $0.rule == "fallback" }) { state.warning = "The picture didn't come out; the words above stand on their own." }
-        case .gate(let decision, let seconds):
-            state.gateSeconds = seconds
+        case .gate(let decision, _):
             setStatus(decision.speaks ? "Syncr has something to say" : "Syncr stayed quiet")
         case .usage: break
         case .finished: end(state, commit: true)
@@ -489,7 +488,6 @@ import SyncrCompanion
         guard commit, noteID == state.noteID, requestGeneration == state.generation, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { state.done?(); return }
         let (tools, pictures) = CompanionStore.additions(state.staged)
         let reader = state.reader, text = state.text, reading = state.reading, enabled = preferences.drawings
-        let unpinned = snapshot.map(CompanionStore.unpinned) ?? 0
         let seen = state.imageIDs, before = Set(snapshot?.companionItems.map(\.id) ?? [])
         guard !(tools.isEmpty && pictures.isEmpty && seen.isEmpty) else { setStatus(state.reading ? "Syncr stayed quiet" : status); state.done?(); return }
         previousPassText = text

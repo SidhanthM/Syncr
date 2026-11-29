@@ -114,10 +114,12 @@ enum InkGeometry {
     static func lassoSelects(_ samples: InkSamples, _ transform: Affine, _ polygon: [Pt], threshold: Float = 0.5) -> Bool {
         guard samples.count > 0, polygon.count >= 3 else { return false }
         var inside = 0
-        for i in 0..<samples.count where pointInPolygon2(InkAffine.apply(transform, samples.x[i], samples.y[i]), polygon) { inside += 1 }
+        for i in 0..<samples.count {
+            let p = InkAffine.apply(transform, samples.x[i], samples.y[i])
+            if pointInPolygon(p.x, p.y, polygon) { inside += 1 }
+        }
         return Float(inside) >= threshold * Float(samples.count)
     }
-    private static func pointInPolygon2(_ p: Pt, _ polygon: [Pt]) -> Bool { pointInPolygon(p.x, p.y, polygon) }
 
     static func strokePoints(_ samples: InkSamples, _ transform: Affine) -> [Pt] {
         (0..<samples.count).map { InkAffine.apply(transform, samples.x[$0], samples.y[$0]) }

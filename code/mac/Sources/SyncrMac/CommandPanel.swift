@@ -110,7 +110,6 @@ struct PanelRow {
     func debugRowRect(_ index: Int) -> CGRect { CGRect(x: 0, y: 6 - scroll + top(ofRow: index), width: bounds.width, height: Self.rowHeight) }
     var debugScroll: CGFloat { scroll }
     var debugSelected: Int { selected }
-    var debugVisibleHeight: CGFloat { bounds.height - 12 }
 
     override func draw(_ dirtyRect: NSRect) {
         effectiveAppearance.performAsCurrentDrawingAppearance {

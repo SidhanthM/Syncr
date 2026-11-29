@@ -34,10 +34,6 @@ struct DocumentLayoutLine: Equatable {
                             y: CGFloat(sheet?.originY ?? 0) + CGFloat(block.originY) + CGFloat(block.transform.ty) + 260,
                             width: max(1, width - 200))
     }
-    static func lines(note: NoteSnapshot, width: CGFloat) -> [DocumentLayoutLine] {
-        guard let page = page(note: note, width: width) else { return [] }
-        return lines(note: page, width: page.width)
-    }
     static func image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage? {
         guard let page = page(note: note, width: width) else { return nil }
         return image(note: page, width: page.width, scale: scale)

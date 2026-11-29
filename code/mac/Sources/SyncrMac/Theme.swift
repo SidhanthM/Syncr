@@ -64,7 +64,6 @@ class ThemedView: NSView {
     var fill: NSColor? { didSet { needsDisplay = true } }
     var bottomLine = false
     var topLine = false
-    var leftLine = false
     var rightLine = false
     var radius: CGFloat = 0
     override var isFlipped: Bool { true }
@@ -76,7 +75,6 @@ class ThemedView: NSView {
         Theme.hairline.setFill()
         if bottomLine { NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill() }
         if topLine { NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill() }
-        if leftLine { NSRect(x: 0, y: 0, width: 1, height: bounds.height).fill() }
         if rightLine { NSRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height).fill() }
     }
 }

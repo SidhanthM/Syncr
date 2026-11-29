@@ -371,8 +371,6 @@ import SyncrCompanion
     @objc func fire() { run() }
 }
 
-final class FlippedStack: NSStackView { override var isFlipped: Bool { true } }
-
 /// A step-by-step companion drawing set on the page under its passage, in canvas units: thin ink lines,
 /// serif labels, a serif caption for the current step left of a quiet stepper, "See it larger" beneath.
 @MainActor final class DrawingCard: NSView {

@@ -118,7 +118,6 @@ import AppKit
         textView.onReveal = { [weak self] in self?.onReveal?($0) }
         textView.onLinkClick = { [weak self] link, newTab in self?.followLink(link, newTab: newTab) ?? false }
         textView.onHistory = { [weak self] redo in guard self?.canEdit == true else { return }; self?.flush(); self?.document?.history(redo: redo) }
-        textView.onShortcut = { [weak self] name in self?.shortcut(name) }
         textView.onTask = { [weak self] offset in self?.flipBox(at: offset) }
         textView.onPasteLink = { [weak self] pasted in
             guard let self, self.canEdit, let edit = MarkdownEditing.pasteLink(self.textView.string, selection: self.textView.selectedRange(), pasted: pasted) else { return false }
@@ -418,9 +417,8 @@ import AppKit
         case nil: break
         }
     }
-    /// Debug and checks: what the panel lists right now, and a way to run a row.
+    /// Debug and checks: what the panel lists right now.
     func debugMenu() -> [String] { menuOpen ? panel.debugRowTitles() : [] }
-    func debugRunSelected() { panel.runSelected() }
     var debugPanel: CommandPanel { panel }
     override func draw(_ dirtyRect: NSRect) {
         guard !isFree else { return }
@@ -502,7 +500,6 @@ import AppKit
     var passages: [NSRange] = [] { didSet { if passages != oldValue { needsDisplay = true } } }
     var onScroll: ((Float, Float) -> Void)?
     var onHistory: ((Bool) -> Void)?
-    var onShortcut: ((String) -> Void)?
     var onTask: ((Int) -> Void)?
     var onLinkClick: ((Any, Bool) -> Bool)?
     func debugClick(_ offset: Int, newTab: Bool) {
