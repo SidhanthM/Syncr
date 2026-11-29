@@ -222,6 +222,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         /** tablet-tools-v1: whether the connection carries `tools`, and every `tool` the Mac sent. */
         @Volatile var toolsOn = false
         val toolsReceived = CopyOnWriteArrayList<PadToolMessage>()
+        /** Every `layout` the Mac sent (native pad N.3), with the phone's clock in ms when it arrived. */
+        val layouts = CopyOnWriteArrayList<Pair<Long, dev.syncr.core.LinkMessage.Layout>>()
         val phases = CopyOnWriteArrayList<Phase>()
         val statuses = CopyOnWriteArrayList<SessionStatus>()
         val wanted = CopyOnWriteArrayList<String>()
@@ -248,6 +250,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     is LinkEvent.Pointer -> pointer = event.status
                     is LinkEvent.Tools -> toolsOn = event.on
                     is LinkEvent.Tool -> toolsReceived += event.tool
+                    is LinkEvent.Layout -> layouts += System.currentTimeMillis() to event.layout
                     is LinkEvent.Wanted -> {
                         wanted += event.ids
                         if (cutOnWant >= 0) { transport.current?.armIn(cutOnWant); cutOnWant = -1 }
@@ -1320,6 +1323,120 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 }
                 NativePadLayout.write(out, "layout-summary.csv", listOf("fixture,variant,worst_line_dy,worst_card_d,mac_lines_without_phone_start") + summary)
                 print("JOIN info N0 N3 files in $out")
+            }
+
+            namedStep("N4 native pad: where the pad places each text line, card and margin note against where the Mac has them, in canvas units") {
+                current = cur
+                val out = n0Out()
+                print("JOIN info N0 N4 host: ${hostState()}")
+                val fixtures = NativePadLayout.makeFixtures(lib)
+                val m = mark()
+                cur.client.notesChanged(lib.list(), macNoteId)
+                for (f in fixtures) awaitLog(m, """link: note-installed id=${f.id} seq=""", 60_000)
+                control("ai-drawings on")
+                run { val d = mark(); control("front"); awaitLog(d, "ack front", 10_000) }
+                cur.client.setPad(true)
+                cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
+                val summary = ArrayList<String>()
+                val rows = ArrayList<String>()
+                rows += "kind,label,index,start,mac,phone,dy,dx"
+                val file = File(work, "layout-n4.json")
+
+                /** The Mac's layout dump once the layout message the phone holds says the same (lines, tops, cards), and that message. */
+                fun settled(f: NativePadLayout.Fixture, blockId: String, why: String): Pair<NativePadLayout.Dump, dev.syncr.core.LinkMessage.Layout> {
+                    var last: Pair<NativePadLayout.Dump, dev.syncr.core.LinkMessage.Layout>? = null
+                    var detail = "no layout message yet"
+                    check(poll(60_000, every = 400) {
+                        file.delete(); val d0 = mark(); control("layout-dump ${file.absolutePath}"); awaitLog(d0, "ack layout-dump", 10_000)
+                        val d = NativePadLayout.parse(file.readText())
+                        val msg = cur.layouts.lastOrNull { it.second.note == f.id }?.second
+                        if (msg == null) return@poll false
+                        val block = msg.blocks.firstOrNull { it.id == blockId }
+                        val macCards = d.cards.filter { it.id.isNotEmpty() && it.kind != "DrawingCard" }
+                        val sameLines = block != null && block.starts.size == d.lines.size && block.starts.indices.all { block.starts[it].toInt() == d.lines[it].start && Math.abs(block.tops[it] - d.lines[it].top) < 0.06 }
+                        val sameCards = macCards.all { c -> msg.cards.firstOrNull { it.id == c.id }?.let { Math.abs(it.x - c.x) < 0.06 && Math.abs(it.y - c.y) < 0.06 && Math.abs(it.w - c.w) < 0.06 && Math.abs(it.h - c.h) < 0.06 } == true }
+                        detail = "lines ${block?.starts?.size}/${d.lines.size} same=$sameLines, cards ${msg.cards.size}/${macCards.size} same=$sameCards"
+                        last = d to msg
+                        sameLines && sameCards && macCards.size >= f.cards && d.lines.isNotEmpty()
+                    }) { "the layout message never agreed with the Mac's own layout of ${f.name} $why ($detail)" }
+                    return last!!
+                }
+
+                fun measure(f: NativePadLayout.Fixture, label: String, d: NativePadLayout.Dump, msg: dev.syncr.core.LinkMessage.Layout, dumpFile: String? = null) {
+                    val snapshot = lib.snapshot(f.id)
+                    val metrics = NativePadLayout.metrics(d)
+                    val shaper = NativePadLayout.AdvanceShaper(metrics, 1f)
+                    // What the pad drew before this build (the phone's own layout, the Mac's lanes: N.0's variant B), and what it draws now.
+                    val own = NativePadLayout.compare("$label/own", d, NativePadLayout.scene(snapshot, shaper, dev.syncr.core.MarginPolicy.DESKTOP), snapshot)
+                    val sceneWith = NativePadLayout.scene(snapshot, shaper, dev.syncr.core.MarginPolicy.PHONE, null, dev.syncr.prototype.notes.MacLayout(msg))
+                    val placed = NativePadLayout.compare("$label/placed", d, sceneWith, snapshot)
+                    val glyphs = NativePadLayout.glyphs("$label/placed", d, sceneWith)
+                    val ownGlyphs = NativePadLayout.glyphs("$label/own", d, NativePadLayout.scene(snapshot, shaper, dev.syncr.core.MarginPolicy.DESKTOP))
+                    val bytes = macSince(0).lastOrNull { it.contains("link: layout note=${f.id}") && it.contains("scale=${msg.scale}") }?.substringAfter("bytes=")?.trim()
+                    print("JOIN info N0 N4 ${own.summary}")
+                    print("JOIN info N0 N4 ${placed.summary}")
+                    print("JOIN info N0 N4 $label message: ${msg.blocks.sumOf { it.starts.size }} lines in ${msg.blocks.size} blocks, ${msg.cards.size} cards, $bytes bytes on the wire, scale ${msg.scale}")
+                    print("JOIN info N0 N4 $label glyphs placed: ${glyphs.matched} of ${glyphs.lines} Mac lines matched, ${glyphs.unmatched} with words and no text drawn, worst baseline ${"%.1f".format(glyphs.worstBaseline)}, worst x ${"%.1f".format(glyphs.worstX)} over ${glyphs.xChecked} lines")
+                    print("JOIN info N0 N4 $label glyphs own:    ${ownGlyphs.matched} of ${ownGlyphs.lines} Mac lines matched, ${ownGlyphs.unmatched} with words and no text drawn, worst baseline ${"%.1f".format(ownGlyphs.worstBaseline)}, worst x ${"%.1f".format(ownGlyphs.worstX)}")
+                    placed.rows.filter { it.startsWith("#,") }.forEach { print("JOIN info N0 N4   ${it.removePrefix("#,")}") }
+                    rows += own.rows.filter { !it.startsWith("#,") } + placed.rows.filter { !it.startsWith("#,") } + glyphs.rows
+                    summary += "$label,${own.maxLine},${own.maxCard},${placed.maxLine},${placed.maxCard},${placed.brokenParagraphs},${glyphs.worstBaseline},${glyphs.worstX},${glyphs.unmatched},${msg.blocks.sumOf { it.starts.size }},${msg.cards.size},$bytes"
+                    if (dumpFile != null) file.copyTo(File(out, dumpFile), overwrite = true)
+                    check(placed.maxLine <= 12.0 && placed.maxCard <= 12.0 && placed.brokenParagraphs == 0) { "$label: ${placed.summary}" }
+                    check(glyphs.unmatched == 0 && glyphs.worstBaseline <= 12.0 && glyphs.worstX <= 12.0) { "$label: glyphs: ${glyphs.unmatched} unmatched, worst baseline ${glyphs.worstBaseline}, worst x ${glyphs.worstX}" }
+                }
+
+                for (f in fixtures) {
+                    macNote(f.id)
+                    control("view 0 0 1")
+                    val docId = lib.snapshot(f.id).textBlocks.first { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone }.id
+                    // As the Mac first draws the note after opening it, then after it places its cards again from the text as it is: the pad hears both.
+                    settled(f, docId, "at open")
+                    control("reflow"); Thread.sleep(500)
+                    val (d, msg) = settled(f, docId, "after a reflow")
+                    measure(f, f.name, d, msg, "mac-layout-n4-${f.name}.json")
+                    if (f.name == "one") {
+                        // A non-default Mac text size: the message carries it, the glyphs follow it and the lines are where the Mac has them.
+                        control("text-size 130")
+                        check(poll(30_000, every = 300) { cur.layouts.lastOrNull { it.second.note == f.id }?.second?.scale == 1.3 }) { "no layout message at text size 130" }
+                        val (d130, msg130) = settled(f, docId, "at text size 130")
+                        measure(f, "${f.name}@130", d130, msg130, "mac-layout-n4-${f.name}-130.json")
+                        control("text-size 100")
+                        check(poll(30_000, every = 300) { cur.layouts.lastOrNull { it.second.note == f.id }?.second?.scale == 1.0 }) { "no layout message back at text size 100" }
+                        settled(f, docId, "back at text size 100")
+                    }
+                }
+
+                // How soon the message follows a Mac edit, and how many a burst of typing sends. One fixture note, the Mac typing into its document.
+                val one = fixtures.first { it.name == "one" }
+                val oneDoc = lib.snapshot(one.id).textBlocks.first { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone }.id
+                macNote(one.id)
+                val follow = ArrayList<Long>()
+                repeat(12) { k ->
+                    val t0 = System.currentTimeMillis()
+                    control("insert \"w$k \"")
+                    val ok = poll(10_000, every = 5) {
+                        val block = cur.layouts.lastOrNull { it.second.note == one.id }?.second?.blocks?.firstOrNull { it.id == oneDoc }
+                        block != null && block.stamp == dev.syncr.core.layoutTextStamp(lib.documentTextOf(one.id))
+                    }
+                    follow += if (ok) System.currentTimeMillis() - t0 else -1L
+                    Thread.sleep(700)
+                }
+                print("JOIN info N0 N4 a Mac edit to the layout message agreeing with the phone's copy of the text: ${summary(follow.filter { it >= 0 })} lost=${follow.count { it < 0 }}")
+                check(follow.none { it < 0 }) { "a Mac edit never produced a layout message that agrees with the copy" }
+                Thread.sleep(1_000)
+                val sentBefore = macLines().count { it.contains("link: layout note=${one.id}") }; val gotBefore = cur.layouts.size
+                val burst = mark()
+                control("type-burst 60 50")
+                awaitLog(burst, "ack type-burst", 20_000)
+                Thread.sleep(1_000)
+                val sent = macLines().count { it.contains("link: layout note=${one.id}") } - sentBefore
+                print("JOIN info N0 N4 a 3 s burst of 60 typed letters, 50 ms apart: the Mac sent $sent layout messages, the phone received ${cur.layouts.size - gotBefore}")
+                check(sent in 1..16) { "a 3 s typing burst sent $sent layout messages" }
+                awaitEqual(one.id, 30_000)
+                NativePadLayout.write(out, "layout-n4.csv", rows)
+                NativePadLayout.write(out, "layout-n4-summary.csv", listOf("fixture,own_worst_line,own_worst_card,placed_worst_line,placed_worst_card,placed_missing,glyph_worst_baseline,glyph_worst_x,glyph_unmatched,lines,cards,bytes") + summary)
+                print("JOIN info N0 N4 files in $out")
             }
 
             // ---- hitch-hunt-v1 H.6: the recorder tells the truth. A 60 ms stall at each of four places in turn, in a 3 s pad stroke whose

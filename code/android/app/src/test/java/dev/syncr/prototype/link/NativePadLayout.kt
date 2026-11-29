@@ -33,7 +33,7 @@ import kotlin.math.max
  * `StaticLayout`, so how the phone's own fonts wrap is not measured here: [AdvanceShaper.scale] stands in for a wider or narrower font.
  */
 internal object NativePadLayout {
-    class MacLine(val start: Int, val end: Int, val x: Double, val top: Double, val h: Double, val usedW: Double, val xs: DoubleArray)
+    class MacLine(val start: Int, val end: Int, val x: Double, val top: Double, val h: Double, val usedW: Double, val xs: DoubleArray, val gx: Double = Double.NaN, val baseline: Double = Double.NaN)
     class MacCard(val id: String, val kind: String, val x: Double, val y: Double, val w: Double, val h: Double)
     class MacFree(val x: Double, val y: Double, val width: Double, val text: String, val lines: List<MacLine>)
     class Dump(
@@ -48,7 +48,7 @@ internal object NativePadLayout {
         fun lines(a: org.json.JSONArray) = (0 until a.length()).map { i ->
             val l = a.getJSONObject(i)
             val xs = l.getJSONArray("xs")
-            MacLine(l.getInt("start"), l.getInt("end"), l.getDouble("x"), l.getDouble("top"), l.getDouble("h"), l.getDouble("usedW"), DoubleArray(xs.length()) { xs.getDouble(it) })
+            MacLine(l.getInt("start"), l.getInt("end"), l.getDouble("x"), l.getDouble("top"), l.getDouble("h"), l.getDouble("usedW"), DoubleArray(xs.length()) { xs.getDouble(it) }, l.optDouble("gx", Double.NaN), l.optDouble("baseline", Double.NaN))
         }
         val cards = o.getJSONArray("cards").let { a -> (0 until a.length()).map { val c = a.getJSONObject(it); MacCard(c.getString("id"), c.getString("kind"), c.getDouble("x"), c.getDouble("y"), c.getDouble("w"), c.getDouble("h")) } }
         val free = o.getJSONArray("free").let { a -> (0 until a.length()).map { val f = a.getJSONObject(it); MacFree(f.getDouble("x"), f.getDouble("y"), f.getDouble("width"), f.getString("text"), lines(f.getJSONArray("lines"))) } }
@@ -136,12 +136,12 @@ internal object NativePadLayout {
 
     // ------------------------------------------------------------------ the phone's scene
 
-    fun scene(snapshot: NoteSnapshot, shaper: Shaper, policy: MarginPolicy, macHeights: Map<String, Float>? = null): NoteTextScene {
+    fun scene(snapshot: NoteSnapshot, shaper: Shaper, policy: MarginPolicy, macHeights: Map<String, Float>? = null, mac: dev.syncr.prototype.notes.MacLayout? = null): NoteTextScene {
         val margins: (MarginInput) -> MarginLayout = { input ->
             val items = if (macHeights == null) input.items else input.items.map { it.copy(height = macHeights[it.id] ?: it.height) }
             layoutMargins(input.copy(policy = policy, items = items))
         }
-        return NoteTextSceneBuilder(shaper, margins) { svg -> runCatching { pictureDisplayList(svg) }.getOrNull() }.build(snapshot)
+        return NoteTextSceneBuilder(shaper, margins) { svg -> runCatching { pictureDisplayList(svg) }.getOrNull() }.build(snapshot, mac = mac)
     }
 
     // ------------------------------------------------------------------ comparing
@@ -192,6 +192,43 @@ internal object NativePadLayout {
             "$missing Mac line starts missing on the phone, $extra phone starts the Mac lacks; cards: ${d.cards.size} Mac, worst ${f(worstCard)}" +
             (if (phoneIds.isNotEmpty()) "; phone-only boxes ${phoneIds.size}" else "")
         return Result(label, rows + cardNotes.map { "#,$label,$it" } + brokenAt.map { "#,$label,break differs: $it" }, summary, worst, worstCard, missing)
+    }
+
+
+    // ------------------------------------------------------------------ where the glyphs land (N.3)
+
+    /**
+     * What the pad draws against what the Mac draws, per Mac line: [worstBaseline] and [worstX] are the differences between the Mac's own first
+     * glyph (the layout manager's baseline and x) and the nearest text the phone draws for that line (its baseline, and its x when the text
+     * starts at the line's first character); [unmatched] counts Mac lines with visible words for which the phone draws no text within [REACH] of
+     * the Mac's baseline. Text inside a card is not a line of the document.
+     */
+    class Glyphs(val label: String, val lines: Int, val matched: Int, val unmatched: Int, val worstBaseline: Double, val worstX: Double, val xChecked: Int, val rows: List<String>)
+
+    const val REACH = 40.0
+
+    fun glyphs(label: String, d: Dump, scene: NoteTextScene): Glyphs {
+        val rows = ArrayList<String>()
+        val inCard = { p: Prim.Text -> d.cards.any { c -> p.x >= c.x - 1 && p.x <= c.x + c.w && p.baseline >= c.y - 1 && p.baseline <= c.y + c.h } }
+        val text = scene.prims.filterIsInstance<Prim.Text>().filter { it.attr.size >= 20f && it.baseline >= 250f && !inCard(it) && it.x >= d.columnLeft - 1 && it.x <= d.columnRight + 1 }
+        var worstB = 0.0; var worstX = 0.0; var matched = 0; var unmatched = 0; var xChecked = 0
+        for ((i, l) in d.lines.withIndex()) {
+            val words = d.text.substring(l.start, minOf(l.end, d.text.length)).trimEnd('\n')
+            if (words.isBlank() || l.baseline.isNaN()) continue
+            // A fenced block's hidden fences and a rule draw no words.
+            if (words.trim().startsWith("```") || words.trim() == "---") continue
+            // A picture's embed line holds room for the picture and shows no words.
+            if (words.trim().startsWith("![[syncr-drawing:")) continue
+            val near = text.filter { abs(it.baseline - l.baseline) <= REACH && words.contains(it.text.trim().take(6)) }.minByOrNull { abs(it.baseline - l.baseline) }
+            if (near == null) { unmatched++; rows += "glyph,$label,$i,${l.start},${f(l.baseline)},,,missing"; continue }
+            matched++
+            val db = near.baseline - l.baseline
+            worstB = max(worstB, abs(db))
+            var dx = Double.NaN
+            if (words.startsWith(near.text) && !l.gx.isNaN()) { dx = near.x - l.gx; worstX = max(worstX, abs(dx)); xChecked++ }
+            rows += "glyph,$label,$i,${l.start},${f(l.baseline)},${f(near.baseline.toDouble())},${f(db)},${if (dx.isNaN()) "" else f(dx)}"
+        }
+        return Glyphs(label, d.lines.size, matched, unmatched, worstB, worstX, xChecked, rows)
     }
 
     // ------------------------------------------------------------------ fixtures (made in a temp library, never a real one)

@@ -9,6 +9,7 @@ import SyncrCore
 ///   report                   what the Mac holds and shows right now (one line, see below)
 ///   stamp <command...>       log `link: stamp epoch=<ms>`, then run the command (times a Mac edit, native pad N.0)
 ///   layout-dump <path>       the shown note's text lines and cards as drawn, JSON (native pad N.0)
+///   text-size <85|100|115|130>  the Text size setting (native pad N.3)
 ///   reflow                   the companion's cards placed again from the text as it is now (native pad N.0)
 ///   open <note id>           open the note in the active tab (as clicking it in the sidebar does)
 ///   reading <on|off>         Reading view for the open note (Cmd-E)
@@ -253,6 +254,9 @@ import SyncrCore
         case "appearance":
             // appearance <light|dark|system>: the Colour mode setting, for screenshots in both themes
             if words.count == 2, let mode = AppPreferenceValues.Appearance(rawValue: words[1]) { try? AppPreferences.shared.update { $0.appearance = mode }; AppPreferences.shared.applyAppearance(); say("ack appearance") }
+        case "text-size":
+            // text-size <85|100|115|130>: the Text size setting (the pad's layout message carries it; native pad N.3's proof at a non-default size)
+            if words.count == 2, let n = Int(words[1]), let size = AppPreferenceValues.TextSize(rawValue: n) { try? AppPreferences.shared.update { $0.textSize = size }; say("ack text-size") }
         case "ink-state":
             let s = detail.inkEdit
             let box = s.box().map { String(format: "%.0f,%.0f,%.0f,%.0f", $0.left, $0.top, $0.right, $0.bottom) } ?? "none"
