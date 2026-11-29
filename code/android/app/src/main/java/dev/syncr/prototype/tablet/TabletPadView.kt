@@ -12,6 +12,10 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.ink.strokes.Stroke
+import dev.syncr.core.Brush
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadPaths
@@ -21,7 +25,14 @@ import dev.syncr.prototype.link.StreamPen
 import dev.syncr.prototype.link.StreamTarget
 import dev.syncr.prototype.link.android.PadPicture
 import dev.syncr.prototype.link.android.penTimeNanos
+import dev.syncr.prototype.notes.InkBrushes
+import dev.syncr.prototype.notes.InkPreferencesStore
+import dev.syncr.prototype.notes.InkPreview
+import dev.syncr.prototype.notes.MeasuredGesture
 import dev.syncr.prototype.notes.NoteCopy
+import dev.syncr.prototype.notes.SheetMapping
+import dev.syncr.prototype.notes.WetInkBridge
+import dev.syncr.prototype.notes.CanvasRect as SheetRect
 
 /**
  * The Tablet mode pad (design §8.7, the `tablet-screen` mock): pure black, one thin solid outline round the
@@ -33,15 +44,16 @@ import dev.syncr.prototype.notes.NoteCopy
  *
  * Stream in Local mode (rework-v1 §V): the active area is the pen frame, a rectangle of the Mac's page with the pad's
  * shape. The Mac owns it; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
- * is the phone's own copy of it, drawn by the notes screen's renderer ([PadNoteLayer], native pad v1 N.2), and the pen's own
- * strokes are drawn over it at once from the samples until the copy holds them, so what is on the pad never waits for the Mac.
- * The picture the Mac used to send is still decoded and drawn when one arrives, but the pad no longer asks for one.
+ * is the phone's own copy of it, drawn by the notes screen's renderer ([PadNoteLayer], native pad v1 N.2). The pen's own stroke
+ * is drawn wet with the brush it is sent with, by the notes screen's wet layer ([WetInkBridge]), stays as dry ink in the note
+ * after pen-up, and becomes the copy's stroke in the frame the copy holds it ([PadInkHandover]), so what is on the pad never waits
+ * for the Mac. The picture the Mac used to send is still decoded and drawn when one arrives, but the pad no longer asks for one.
  */
 @SuppressLint("ViewConstructor")
 class TabletPadView(
     context: Context,
     private val onMapperChanged: (TabletMapper) -> Unit,
-) : View(context) {
+) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density
 
@@ -108,33 +120,23 @@ class TabletPadView(
     private var picture: PadPicture? = null
     private var pictureLarge = true
     private val pictureBounds = RectF()
-    private var inkColour = Color.WHITE
-    private var inkLightColour = Color.BLACK
-    private var inkWidth = 6f
+    /** The pen Stream writes with ([LinkController.penBrush]); the wet stroke is drawn with it. Null: no wet stroke. */
+    var penBrush: (() -> Brush)? = null
 
+    /** Who draws the pen's own stroke: the wet layer, the pad's kept dry ink, or the copy. */
+    private val handover = PadInkHandover<PadKeptInk>()
     /** The note under the pen: the phone's own copy, drawn by the notes screen's renderer. */
-    private val noteLayer = PadNoteLayer(context, ::invalidate)
+    private val noteLayer = PadNoteLayer(context, ::invalidate, hidden = handover::hidesCopy)
+    /** The notes screen's wet layer: the pen's stroke under the pen, on the front buffer, until Ink hands it over. */
+    private val wet = WetInkBridge(context, onFinished = { preview, _, stroke -> wetHandedOver(preview.id, stroke) }, invalidate = ::invalidate)
+    /** The stroke on the wet layer now, with its samples in its sheet's units (for the kept stroke). */
+    private class WetStroke(val id: String, val sheetId: String, val brush: Brush, val dark: Boolean, val samples: MeasuredGesture)
+    private var wetStroke: WetStroke? = null
+    private val expire = Runnable { if (handover.tick(SystemClock.uptimeMillis())) syncKept(); invalidate() }
     private var copy: NoteCopy? = null
     private val noteBounds = RectF()
     /** When the target note was first seen with no copy on the phone (uptime ms); 0 while there is one, or no target. */
     private var copyMissingSince = 0L
-
-    /** The pen's own strokes in canvas units, drawn over the note until the phone's copy holds them (or a picture that contains them arrives). */
-    private class LocalStroke(val ordinal: Long) {
-        /** The ID the stroke is saved under, which is how the copy is searched for it; null when the pen did not say. */
-        var id: String? = null
-        var xy = FloatArray(256)
-        var n = 0
-        var endedAt = 0L
-        fun add(x: Float, y: Float) {
-            if (n + 2 > xy.size) xy = xy.copyOf(xy.size * 2)
-            xy[n] = x; xy[n + 1] = y; n += 2
-        }
-    }
-    private val localStrokes = ArrayDeque<LocalStroke>()
-    private var liveStroke: LocalStroke? = null
-    private var strokesSent = 0L
-    private val strokePath = android.graphics.Path()
 
     // Read on the pad: the picture of the Mac's view is scrolled and pinched, nothing is written.
     private var readMode = false
@@ -179,14 +181,20 @@ class TabletPadView(
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
     private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-    }
     private val mapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val captionPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(140, 255, 255, 255) // white at 55%
         typeface = Typeface.DEFAULT
     }
+
+    init {
+        setWillNotDraw(false)
+        addView(wet.view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    // Every touch and hover is the pad's; the wet layer only draws.
+    override fun onInterceptTouchEvent(e: MotionEvent) = true
+    override fun onInterceptHoverEvent(e: MotionEvent) = true
 
     /** Sets the pen that writes over the link (null: none). A stroke in progress is released first. */
     fun setStream(pen: StreamPen?) {
@@ -217,7 +225,9 @@ class TabletPadView(
     /** The Mac's target, with its pen frame and visible view. */
     fun setTarget(next: StreamTarget) {
         val shape = target.frame?.let { it.w / it.h }
+        val note = target.noteId
         target = next
+        if (next.noteId != note) syncKept()
         val now = next.frame?.let { it.w / it.h }
         // The area follows the frame's shape; never change the mapping under a stroke (it keeps its own frame anyway).
         if (shape != now && (shape == null || now == null || kotlin.math.abs(shape - now) > 0.001)) { if (penId == -1) rebuildMapper() }
@@ -227,18 +237,32 @@ class TabletPadView(
 
     /**
      * The phone's copy of the target note, or null while it has none. Redraws at once from it. A pen stroke the copy now holds is the
-     * copy's to draw (matched by ID), so its plain line goes in the same frame; nothing is drawn twice or left out between them.
+     * copy's to draw (matched by ID), so the pad's own kept stroke goes in the same frame; nothing is drawn twice or left out between them.
      */
     fun setCopy(next: NoteCopy?, night: Boolean) {
         copy = next
         noteLayer.show(next, night)
-        if (next != null) localStrokes.removeAll { s -> s.endedAt != 0L && s.id != null && s.id in next.strokeIds }
+        if (next != null) handover.copy(next.strokeIds)
+        syncKept()
         trackCopy()
         invalidate()
     }
 
     /** The theme the note is shown in changed (the phone's appearance setting). */
-    fun setNight(night: Boolean) { noteLayer.show(copy, night); invalidate() }
+    fun setNight(night: Boolean) { noteLayer.show(copy, night); syncKept(); invalidate() }
+
+    /** The Mac refused stroke [id] (its reason is logged by the link): it leaves the pad. */
+    fun strokeRefused(id: String) { handover.refused(id); syncKept(); invalidate() }
+
+    /** The link to the Mac is up or down: a kept stroke's wait for the copy only counts while it is up. */
+    fun setConnected(up: Boolean) { handover.linkChanged(up, SystemClock.uptimeMillis()); syncKept() }
+
+    /** The note layer draws exactly the kept strokes of the target note; the next expiry is scheduled. */
+    private fun syncKept() {
+        noteLayer.setKept(handover.kept(target.noteId))
+        removeCallbacks(expire)
+        handover.nextExpiry()?.let { postDelayed(expire, (it - SystemClock.uptimeMillis()).coerceAtLeast(0L)) }
+    }
 
     private fun hasCopy() = copy?.let { it.noteId == target.noteId } == true
 
@@ -262,25 +286,33 @@ class TabletPadView(
         if (next != null && (next.kind == 3) != readMode) return
         picture = next
         if (next != null) pathPen.pictureArrived()
-        if (next != null) while (localStrokes.isNotEmpty() && localStrokes.first().endedAt != 0L && localStrokes.first().ordinal <= next.saved) localStrokes.removeFirst()
-        else localStrokes.clear()
         invalidate()
     }
 
     fun setPictureLarge(large: Boolean) { pictureLarge = large; invalidate() }
 
-    /** The pen Stream writes with: its colour on a dark note ([colour]) and on a light one ([lightColour]), and its width in canvas units. */
-    fun setInk(colour: Int, widthCanvas: Float, lightColour: Int = colour) { inkColour = colour; inkLightColour = lightColour; inkWidth = widthCanvas }
-
-    /** A new connection: the Mac counts saved strokes from zero again. */
-    fun linkReset() { strokesSent = 0; localStrokes.clear(); liveStroke = null; askedFrame = null; invalidate() }
+    /**
+     * A new connection. With a Mac that keeps strokes ([keepsStrokes]) the kept ones are sent again and stay until the copy has them;
+     * otherwise the session that could confirm them is over and they leave the pad.
+     */
+    fun linkReset(keepsStrokes: Boolean) {
+        if (!keepsStrokes) { handover.endSession(); syncKept() }
+        askedFrame = null
+        invalidate()
+    }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         noteLayer.attach()
+        post { wet.eagerInit() } // children attach after this callback
     }
 
     override fun onDetachedFromWindow() {
+        // The wet layer has left the window: what it still held after pen-up is the pad's to draw now (built from its samples).
+        for (id in handover.finishing()) handover.handedOver(id)
+        wet.clear()
+        syncKept()
+        removeCallbacks(expire)
         noteLayer.release()
         super.onDetachedFromWindow()
     }
@@ -361,11 +393,11 @@ class TabletPadView(
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 val i = e.actionIndex
-                if (e.getPointerId(i) == penId) { if (!isCanceled(e)) penMove(e); penUp(canceled = isCanceled(e)) }
+                if (e.getPointerId(i) == penId) { if (!isCanceled(e)) penMove(e); penUp(e, canceled = isCanceled(e)) }
                 else updateDrag(e, excludeIndex = i)
             }
             MotionEvent.ACTION_UP -> {
-                if (e.getPointerId(0) == penId) { if (!isCanceled(e)) penMove(e); penUp(canceled = isCanceled(e)) }
+                if (e.getPointerId(0) == penId) { if (!isCanceled(e)) penMove(e); penUp(e, canceled = isCanceled(e)) }
                 endFrameGesture()
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -442,12 +474,12 @@ class TabletPadView(
     }
 
     /** Pen lifted: the stroke is committed, or dropped when the pointer was canceled. */
-    private fun penUp(canceled: Boolean) {
+    private fun penUp(e: MotionEvent, canceled: Boolean) {
         lastPenUp = SystemClock.uptimeMillis()
         if (gestureTool != PenTool.INK) { pathUp(canceled); penId = -1; return }
         val pen = stream
         val whole = if (pen == null) false else if (canceled) { pen.cancel(); false } else pen.up()
-        finishLocalStroke(whole)
+        finishWet(if (whole) e else null)
         penId = -1
     }
 
@@ -458,20 +490,33 @@ class TabletPadView(
             lastPenUp = SystemClock.uptimeMillis()
             if (gestureTool != PenTool.INK) pathUp(canceled = true) else {
                 stream?.cancel()
-                finishLocalStroke(whole = false)
+                finishWet(null)
             }
             penId = -1
         }
         endFrameGesture()
     }
 
-    /** The stroke ended: whole, it is numbered as the Mac will count it; otherwise it leaves the pad at once. */
-    private fun finishLocalStroke(whole: Boolean) {
-        val s = liveStroke ?: return
-        liveStroke = null
+    /**
+     * The ink stroke ended. Whole ([up] is its pen-up event, after the commit is on its way): it stays on the wet layer until Ink hands
+     * it over, then as the pad's kept dry ink. Otherwise (null) it leaves the pad at once.
+     */
+    private fun finishWet(up: MotionEvent?) {
         strokeFrame = null
-        if (whole) { strokesSent++; s.endedAt = SystemClock.uptimeMillis() } else localStrokes.remove(s)
+        val s = wetStroke ?: return
+        wetStroke = null
+        val channels = if (up != null) s.samples.channels() else null
+        if (up == null || channels == null) { wet.cancel(); handover.cancel(s.id); invalidate(); return }
+        val preview = InkPreview(s.id, s.sheetId, channels, s.brush)
+        handover.up(s.id, PadKeptInk(preview, s.dark), SystemClock.uptimeMillis())
+        wet.finish(up, preview)
         invalidate()
+    }
+
+    /** Ink let the finished stroke go: the pad keeps it as dry ink with Ink's own stroke, or the copy already draws it. Same frame either way. */
+    private fun wetHandedOver(id: String, stroke: Stroke) {
+        if (handover.handedOver(id)) handover.payload(id)?.stroke = stroke
+        syncKept()
     }
 
     // ---- Paths: Eraser, Lasso and Typing send what the pen does, not ink (tablet-tools-v1 W.2) ----
@@ -525,20 +570,63 @@ class TabletPadView(
             space = if (f != null) CoordinateSpace.CANVAS else CoordinateSpace.VIEW_RELATIVE,
             timeNs = timeNs,
         )
-        if (sent && f != null) liveStroke = LocalStroke(strokesSent + 1).also { it.id = pen.lastStrokeId; it.add(x, y); localStrokes.addLast(it) }
         pen.flush()
+        // The pen ring has the sample; only now the pad's own ink.
+        if (sent && f != null) wetDown(pen, e, i, m, f)
+    }
+
+    /**
+     * Starts the wet stroke under the pen with the brush it is sent with, mapped through the stroke's pen frame [f] into its sheet's
+     * own units (the copy's units), so the kept stroke and the copy's stroke lie exactly where the wet one was drawn. Local mode only,
+     * as the plain line was: in whole view the pad's samples are the Mac's view units, not the note's.
+     */
+    private fun wetDown(pen: StreamPen, e: MotionEvent, i: Int, m: TabletMapper, f: CanvasRect) {
+        val id = pen.lastStrokeId ?: return
+        val noteId = target.noteId ?: return
+        val sheetId = target.sheetId ?: return
+        val brushOf = penBrush ?: return
+        if (!wet.isAttached) return
+        val a = m.activeArea
+        val k = a.width / f.w
+        // The area takes the frame's shape when the mapper is rebuilt; until then the note is stretched and the ink would not match.
+        if (kotlin.math.abs(a.height / f.h / k - 1.0) > STRETCH_LIMIT) return
+        val (ox, oy) = noteLayer.sheetOrigin(noteId, sheetId)
+        val frozen = SheetMapping(k.toFloat(), (a.left + (ox - f.x) * k).toFloat(), (a.top + (oy - f.y) * k).toFloat())
+        val clip = SheetRect((f.x - ox).toFloat(), (f.y - oy).toFloat(), (f.right - ox).toFloat(), (f.bottom - oy).toFloat())
+        val brush = brushOf()
+        val dark = noteLayer.contentDark
+        val device = e.device
+        val samples = MeasuredGesture(frozen, hasTilt = device?.getMotionRange(MotionEvent.AXIS_TILT) != null,
+            hasOrientation = device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null)
+        wet.start(e, e.getPointerId(i), frozen, width, height, clip, InkBrushes.brush(brush, dark), dark, InkPreferencesStore.state(context).value)
+        if (!wet.isDrawing) return
+        handover.down(id, noteId)
+        wetStroke = WetStroke(id, sheetId, brush, dark, samples)
+        recordWet(e, i)
+    }
+
+    /** After the pen ring has the batch: the wet layer draws it, and its samples are kept for the finished stroke. */
+    private fun wetMove(e: MotionEvent, i: Int) {
+        if (wetStroke == null) return
+        if (e.actionMasked == MotionEvent.ACTION_MOVE) wet.add(e) // a pen-up event is the wet layer's in [finishWet]
+        recordWet(e, i)
+    }
+
+    private fun recordWet(e: MotionEvent, i: Int) {
+        val g = wetStroke?.samples ?: return
+        for (h in 0 until e.historySize) g.add(e.getHistoricalX(i, h), e.getHistoricalY(i, h), e.getHistoricalPressure(i, h), e.getHistoricalEventTime(h),
+            e.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h), e.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h))
+        g.add(e.getX(i), e.getY(i), e.getPressure(i), e.eventTime, e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i))
     }
 
     /** Every historical sample, oldest first, then the current one: one batch, one frame. */
     private fun streamMove(pen: StreamPen, e: MotionEvent, i: Int) {
         val m = mapper ?: return
         val f = strokeFrame
-        val local = liveStroke
         for (h in 0 until e.historySize) {
             lastX = e.getHistoricalX(i, h); lastY = e.getHistoricalY(i, h)
             addTrail(lastX, lastY, starts = false)
             val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
-            local?.add(x, y)
             val historyNs = e.penTimeNanos(h)
             pen.move(x, y, e.getHistoricalPressure(i, h),
                 e.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h), e.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h),
@@ -547,11 +635,11 @@ class TabletPadView(
         lastX = e.getX(i); lastY = e.getY(i)
         addTrail(lastX, lastY, starts = false)
         val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
-        local?.add(x, y)
         val nowNs = e.penTimeNanos()
         pen.move(x, y, e.getPressure(i),
             e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), nowNs / 1_000_000L, nowNs)
         pen.flush()
+        wetMove(e, i)
     }
 
     // Pad pixel to what Stream sends: canvas units through the pen frame [f], or view-relative units without one. The
@@ -661,7 +749,7 @@ class TabletPadView(
         drawPicture(canvas, a)
         canvas.drawRoundRect(a.left.toFloat() + inset, a.top.toFloat() + inset, a.right.toFloat() - inset, a.bottom.toFloat() - inset,
             r, r, outlinePaint)
-        if (!readMode) { drawLocalStrokes(canvas, a); drawMap(canvas, a) }
+        if (!readMode) drawMap(canvas, a)
         if (paths != null && gestureOrToolIsPath()) drawPathTool(canvas) else drawTrail(canvas)
         drawCatchingUp(canvas, a)
         drawCaption(canvas, a)
@@ -744,28 +832,6 @@ class TabletPadView(
             mapPaint.style = Paint.Style.STROKE; mapPaint.strokeWidth = dp(1f); mapPaint.color = Color.argb(90, 255, 255, 255)
             canvas.drawRect(pictureBounds, mapPaint)
         }
-    }
-
-    /** The pen's own strokes over the note, from its samples; gone once the phone's copy (or a picture) shows them, or after a while. */
-    private fun drawLocalStrokes(canvas: Canvas, a: PadRect) {
-        val now = SystemClock.uptimeMillis()
-        while (localStrokes.isNotEmpty() && localStrokes.first().endedAt != 0L && now - localStrokes.first().endedAt > LOCAL_STROKE_MS) localStrokes.removeFirst()
-        val f = frame ?: return
-        if ((picture != null && !pictureLarge) || localStrokes.isEmpty()) return
-        inkPaint.color = if (noteLayer.contentDark) inkColour else inkLightColour
-        inkPaint.strokeWidth = (inkWidth * a.width / f.w).toFloat().coerceAtLeast(dp(1f))
-        canvas.save()
-        canvas.clipRect(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
-        for (s in localStrokes) {
-            if (s.n < 2) continue
-            strokePath.rewind()
-            strokePath.moveTo(FrameMapping.toPadX(a, f, s.xy[0].toDouble()), FrameMapping.toPadY(a, f, s.xy[1].toDouble()))
-            var i = 2
-            while (i < s.n) { strokePath.lineTo(FrameMapping.toPadX(a, f, s.xy[i].toDouble()), FrameMapping.toPadY(a, f, s.xy[i + 1].toDouble())); i += 2 }
-            canvas.drawPath(strokePath, inkPaint)
-        }
-        canvas.restore()
-        if (localStrokes.any { it.endedAt != 0L }) postInvalidateDelayed(500)
     }
 
     /** Local: where the pen frame sits in the Mac's window, bottom-left. The window is the outline, the frame the fill. */
@@ -852,8 +918,8 @@ class TabletPadView(
         private const val TAP_PICTURE = 2
         /** How long the asked-for frame stays on the pad after a gesture, for the Mac's answer to arrive. */
         private const val ASKED_HOLD_MS = 450L
-        /** A stroke of the pen's own that neither the phone's copy nor a picture has confirmed is dropped after this long. */
-        private const val LOCAL_STROKE_MS = 8_000L
+        /** The wet stroke is drawn only while the active area has the pen frame's shape to within this (it always has, outside a resize). */
+        private const val STRETCH_LIMIT = 0.01
         /** A target note with no copy on the phone says "catching up" after this long. */
         private const val CATCHING_UP_MS = 1_000L
         private val ACCENT = Color.rgb(0xd3, 0x99, 0x99) // --accent

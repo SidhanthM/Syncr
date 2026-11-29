@@ -33,10 +33,8 @@ import dev.syncr.prototype.link.PadPaths
 import dev.syncr.prototype.link.PadWish
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.link.android.LinkUi
-import dev.syncr.prototype.notes.brushWidth
 import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.notes.PenButtons
-import dev.syncr.prototype.notes.inkColour
 import dev.syncr.prototype.tablet.LinkStatus
 import dev.syncr.prototype.tablet.PadNoteFeed
 import dev.syncr.prototype.ui.Appearance
@@ -124,7 +122,7 @@ class PointerActivity : ComponentActivity() {
         pad.setLocal(settings.streamLocal)
         pad.onScroll = { dx, dy, zoom -> link.requestScroll(dx, dy, zoom) }
         pad.setPictureLarge(settings.pictureLarge)
-        pad.setInk(inkColour(link.penBrush, dark = true), brushWidth(link.penBrush), inkColour(link.penBrush, dark = false))
+        pad.penBrush = { link.penBrush } // the pen the stroke is sent with
         pad.setTarget(linkUi.target)
         pad.onPictureLarge = { settings.pictureLarge = it }
         pad.onFrameRequest = { frame -> link.requestFrame(frame); settings.frameWidth = frame.w.toFloat() }
@@ -139,10 +137,15 @@ class PointerActivity : ComponentActivity() {
                 PadNoteFeed(link.notes).follow(link.state.map { it.target.noteId }).collect { pad.setCopy(it, noteNight()) }
             }
         }
+        // A stroke the Mac refuses leaves the pad (the last few are replayed, so one refused while the pad was stopped goes too).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { link.refusedStrokes.collect { pad.strokeRefused(it) } }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 link.state.collect { next ->
-                    if (next.connected && !linkUi.connected) { pad.linkReset(); frameRestored = false }
+                    if (next.connected && !linkUi.connected) { pad.linkReset(link.keepsStrokes); frameRestored = false }
+                    pad.setConnected(next.connected)
                     linkUi = next
                     syncTools()
                     pad.setTarget(next.target)
@@ -157,15 +160,13 @@ class PointerActivity : ComponentActivity() {
         SharedTools.set(SharedTools.state.value.folded())
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(SharedTools.state, InkPreferencesStore.state(this@PointerActivity)) { tools, prefs -> tools to prefs }.collect { (tools, prefs) ->
+                combine(SharedTools.state, InkPreferencesStore.state(this@PointerActivity)) { tools, prefs -> tools to prefs }.collect { (tools, _) ->
                     pad.setPenTool(when {
                         tools.typing -> TabletPadView.PenTool.TYPE
                         tools.lasso -> TabletPadView.PenTool.SELECT
                         tools.eraser -> TabletPadView.PenTool.ERASE
                         else -> TabletPadView.PenTool.INK
                     })
-                    val brush = prefs.drawn(tools.brush)
-                    pad.setInk(inkColour(brush, dark = true), brushWidth(brush), inkColour(brush, dark = false))
                     toolBarOpen = tools.barOpen || tools.optionsOpen
                     syncPadInput()
                 }
@@ -357,7 +358,6 @@ class PointerActivity : ComponentActivity() {
         refreshCaption()
         ui = ui.copy(tuning = settings.trackpadTuning)
         trackpad.tuning = ui.tuning
-        pad.setInk(inkColour(link.penBrush, dark = true), brushWidth(link.penBrush), inkColour(link.penBrush, dark = false))
         pad.setNight(noteNight())
         pushPadWish()
         link.padOpened(!settings.trackpad) // Only Pen mode may create a note.

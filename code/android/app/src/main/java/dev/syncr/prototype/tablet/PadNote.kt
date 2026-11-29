@@ -7,9 +7,12 @@ import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.notes.CanvasScene
 import dev.syncr.prototype.notes.DryInkLayer
+import dev.syncr.prototype.notes.IDENTITY
+import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.NoteFrame
 import dev.syncr.prototype.notes.NoteLayout
+import dev.syncr.prototype.notes.NoteOverlay
 import dev.syncr.prototype.notes.NoteRenderer
 import dev.syncr.prototype.notes.NotesRepository
 import dev.syncr.prototype.notes.NotesState
@@ -20,6 +23,7 @@ import dev.syncr.prototype.notes.PagedGeometry
 import dev.syncr.prototype.notes.SheetMapping
 import dev.syncr.prototype.notes.TextLayer
 import dev.syncr.prototype.ui.theme.PaperPalette
+import androidx.ink.strokes.Stroke
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,8 +46,12 @@ import kotlin.math.ceil
  * the note and the view: the caller says which rectangle (the Mac's pen frame, or its view) and which sheet it is relative to.
  *
  * [invalidate] is called on the main thread whenever something that is drawn became ready (the text scene, dry ink).
+ *
+ * The pen's own finished strokes that the copy does not hold yet ([setKept]) are drawn with the note as the notes screen draws a
+ * stroke it has just handed to its repository (`CanvasScene.handOffStroke`), and a copy stroke [hidden] says the pad's wet layer
+ * still shows is left out.
  */
-internal class PadNoteLayer(private val context: Context, private val invalidate: () -> Unit) {
+internal class PadNoteLayer(private val context: Context, private val invalidate: () -> Unit, private val hidden: (String) -> Boolean = { false }) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val scene = CanvasScene()
     private val text = TextLayer(invalidate = invalidate, onExtent = { invalidate() }).apply { reduced = true } // no page-change dissolve on a pad
@@ -58,6 +66,11 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     private var spots = emptyList<PageSpot>()
     private var spotsKey: Pair<Any, Any>? = null
     private var layout = NoteLayout.of(null, emptyList())
+    /** The pen's own strokes the pad draws until the copy holds them. */
+    private var kept = emptyList<PadKeptInk>()
+    private val overlay = object : NoteOverlay {
+        override fun hidden(id: String): Boolean = this@PadNoteLayer.hidden(id)
+    }
 
     /** The theme the pad shows the note in (the phone's, decision 42). */
     var night = true
@@ -68,6 +81,27 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
 
     /** The note this layer holds a copy of, or null. */
     val noteId: String? get() = shown?.noteId
+
+    /** Where sheet [sheetId] of note [noteId] starts in its own canvas units, from the copy; zero with no copy of it. */
+    fun sheetOrigin(noteId: String, sheetId: String): Pair<Float, Float> =
+        shown?.takeIf { it.noteId == noteId }?.snapshot?.sheets?.firstOrNull { it.id == sheetId }?.let { it.originX to it.originY } ?: (0f to 0f)
+
+    /**
+     * Main thread. The pen's own finished strokes to draw with the note, oldest first: each is handed to the scene as the notes screen
+     * hands off a stroke, with the wet layer's own Ink stroke as its dry ink when it has one. Call again after every [show].
+     */
+    fun setKept(next: List<PadKeptInk>) {
+        kept = next
+        val handed = scene.strokeHandoffs
+        if (next.size == handed.size && next.indices.all { next[it].preview.id == handed[it].id }) return
+        scene.clearHandoffs()
+        for (k in next) {
+            scene.handOffStroke(k.preview)
+            val ink = k.stroke
+            if (ink != null && k.dark == contentDark) dry.adoptWetStroke(k.preview, k.dark, ink)
+        }
+        invalidate()
+    }
 
     /** Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads. */
     fun show(copy: NoteCopy?, night: Boolean) {
@@ -104,13 +138,14 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         if (source.w <= 0.0 || source.h <= 0.0 || dest.width() <= 0f || dest.height() <= 0f) return
         canvas.save()
         canvas.clipRect(dest)
-        if (!haveCopy || shown == null) { canvas.drawColor(PaperPalette.paper(night)); canvas.restore(); return }
+        val bare = !haveCopy || shown == null
         val mode = canvasMode.takeIf { shown?.snapshot?.kind == dev.syncr.core.NoteKind.CANVAS }
-        if (mode == null) renderer.drawDesk(canvas, night)
+        if (bare) canvas.drawColor(PaperPalette.paper(night)) else if (mode == null) renderer.drawDesk(canvas, night)
         canvas.translate(dest.left, dest.top)
         val kx = dest.width() / source.w.toFloat()
         val stretch = dest.height() / source.h.toFloat() / kx
         if (abs(stretch - 1f) > 1e-3f) canvas.scale(1f, stretch)
+        if (bare) { drawKeptBare(canvas, source, kx); canvas.restore(); return }
         val place = layout.placement[sheetId] ?: (0f to 0f)
         frame.mapping = SheetMapping(kx, -(source.x.toFloat() + place.first) * kx, -(source.y.toFloat() + place.second) * kx)
         frame.width = ceil(dest.width()).toInt(); frame.height = ceil(dest.height() / stretch).toInt()
@@ -119,8 +154,17 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         frame.columnPaper = if (mode == null && spots.isEmpty()) column else emptyList()
         frame.canvasMode = mode
         mode?.sync(scene, text.boxes(), text.version)
-        renderer.draw(canvas, frame)
+        renderer.draw(canvas, frame, overlay)
         canvas.restore()
+    }
+
+    /** No copy of the note: the pen's own kept strokes on blank paper, in the sheet's own units (no page is known to place them by). */
+    private fun drawKeptBare(canvas: Canvas, source: CanvasRect, kx: Float) {
+        if (kept.isEmpty()) return
+        canvas.scale(kx, kx)
+        canvas.translate(-source.x.toFloat(), -source.y.toFloat())
+        dry.beginFrame()
+        for (k in kept) if (!hidden(k.preview.id)) dry.draw(canvas, k.preview, IDENTITY, kx)
     }
 
     /** The view left the window: the dry-ink build stops. */
@@ -130,6 +174,11 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     fun attach() {
         if (!scope.isActive) { scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); dry.forgetPreviews(); show(shown, night) }
     }
+}
+
+/** One of the pen's own finished strokes the pad draws until the copy holds it: [preview] as it was sent, and the wet layer's Ink stroke for it once handed over. */
+internal class PadKeptInk(val preview: InkPreview, val dark: Boolean) {
+    var stroke: Stroke? = null
 }
 
 /**
