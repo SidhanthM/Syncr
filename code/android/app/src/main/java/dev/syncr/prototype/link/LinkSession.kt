@@ -36,6 +36,8 @@ sealed interface LinkEvent {
     data class Bluetooth(val service: String, val key: Long) : LinkEvent
     /** One line for the link's log. */
     data class Log(val line: String) : LinkEvent
+    /** The trackpad queue fell behind and pointer mode ended: it stays off, past a reconnect, until the app asks again. */
+    data object PointerExpired : LinkEvent
 
     // Made by the client for the app.
     /** A session reached `welcome` on [endpoint]. */
@@ -331,6 +333,7 @@ class LinkSession internal constructor(
     override fun pointerExpired(): Boolean {
         val was = pointerWanted && phase == Phase.CONNECTED && pointerStatus.version == 1
         pointerWanted = false
+        events(LinkEvent.PointerExpired)
         return was
     }
 

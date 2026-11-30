@@ -12,7 +12,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 /**
@@ -205,7 +204,6 @@ class WishReplayTest {
      * The trackpad queue rule ends pointer mode "until the app asks again" (POINTER.md). A reconnect is not the app asking: the
      * Mac's `pointerstate` on the new connection must not turn it back on; Retry (off, then on) does.
      */
-    @Ignore("fails on the code before the fix: a reconnect turns pointer mode back on; un-ignored by that fix")
     @Test fun aTrackpadThatFellBehindStaysOffAcrossAReconnectUntilTheAppAsksAgain() {
         val mac = FakeMac(version = 1).also { macs += it }
         val sockets = ArrayList<HeldSocket>()
