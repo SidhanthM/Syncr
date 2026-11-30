@@ -23,6 +23,65 @@ enum PadPen: String, CaseIterable, Sendable {
     var title: String { rawValue.capitalized }
 }
 
+// The link names these with the core's own enums (`SyncrCore.PadTool`, `PenLook` and `SyncrCore.InkTool`). The Mac keeps its
+// own, which carry what the UI needs, and this is the one place the two meet.
+extension PadTool {
+    init(wire: SyncrCore.PadTool) {
+        switch wire {
+        case .pen: self = .pen
+        case .highlighter: self = .highlighter
+        case .eraser: self = .eraser
+        case .lasso: self = .lasso
+        case .typing: self = .typing
+        }
+    }
+    var wire: SyncrCore.PadTool {
+        switch self {
+        case .pen: .pen
+        case .highlighter: .highlighter
+        case .eraser: .eraser
+        case .lasso: .lasso
+        case .typing: .typing
+        }
+    }
+}
+
+extension PadPen {
+    init(wire: PenLook) {
+        switch wire {
+        case .fountain: self = .fountain
+        case .ballpoint: self = .ballpoint
+        case .fineliner: self = .fineliner
+        }
+    }
+    var wire: PenLook {
+        switch self {
+        case .fountain: .fountain
+        case .ballpoint: .ballpoint
+        case .fineliner: .fineliner
+        }
+    }
+}
+
+extension InkTool {
+    init(wire: SyncrCore.InkTool) {
+        switch wire {
+        case .fountain: self = .fountain
+        case .ballpoint: self = .ballpoint
+        case .fineliner: self = .fineliner
+        case .highlighter: self = .highlighter
+        }
+    }
+    var wire: SyncrCore.InkTool {
+        switch self {
+        case .fountain: .fountain
+        case .ballpoint: .ballpoint
+        case .fineliner: .fineliner
+        case .highlighter: .highlighter
+        }
+    }
+}
+
 /// The four tools that draw, each with its own ink and size (as the phone's `InkTool`); also the Style panel's four pen types.
 enum InkTool: String, CaseIterable, Sendable {
     case fountain, ballpoint, fineliner, highlighter
@@ -79,7 +138,8 @@ struct PadToolState: Equatable, Sendable {
     var lassoBox = false
 
     var inkTool: InkTool {
-        tool == .highlighter ? .highlighter : InkTool(rawValue: pen.rawValue) ?? .fountain
+        if tool == .highlighter { return .highlighter }
+        switch pen { case .fountain: return .fountain; case .ballpoint: return .ballpoint; case .fineliner: return .fineliner }
     }
     func size(_ t: InkTool) -> BrushSize { sizes[t] ?? .medium }
     func ink(_ t: InkTool) -> InkChoice { inks[t] ?? .named(t == .highlighter ? .orange : .ink) }
@@ -119,11 +179,11 @@ struct PadToolState: Equatable, Sendable {
         taken = m.n
         if let ack = m.ack, ack < sent { return false }
         var next = state
-        next.tool = PadTool(rawValue: m.tool) ?? next.tool
-        next.pen = PadPen(rawValue: m.pen) ?? next.pen
+        next.tool = PadTool(wire: m.tool)
+        next.pen = PadPen(wire: m.pen)
         for t in InkTool.allCases {
-            if let s = m.sizes[t.rawValue] { next.sizes[t] = Self.size(s) }
-            if let i = m.inks[t.rawValue].flatMap(InkChoice.init(text:)) { next.inks[t] = i }
+            if let s = m.sizes[t.wire] { next.sizes[t] = s }
+            if let i = m.inks[t.wire].flatMap(InkChoice.init(text:)) { next.inks[t] = i }
         }
         next.lassoBox = m.lassoBox
         guard next != state else { return true }
@@ -133,9 +193,9 @@ struct PadToolState: Equatable, Sendable {
     }
 
     var message: PadToolMessage {
-        var sizes: [String: String] = [:], inks: [String: String] = [:]
-        for t in InkTool.allCases { sizes[t.rawValue] = Self.sizeName(state.size(t)); inks[t.rawValue] = state.ink(t).text }
-        return PadToolMessage(tool: state.tool.rawValue, pen: state.pen.rawValue, sizes: sizes, inks: inks, lassoBox: state.lassoBox, n: sent)
+        var sizes: [SyncrCore.InkTool: BrushSize] = [:], inks: [SyncrCore.InkTool: String] = [:]
+        for t in InkTool.allCases { sizes[t.wire] = state.size(t); inks[t.wire] = state.ink(t).text }
+        return PadToolMessage(tool: state.tool.wire, pen: state.pen.wire, sizes: sizes, inks: inks, lassoBox: state.lassoBox, n: sent)
     }
 
     // MARK: Local changes (each sends once)
@@ -159,9 +219,6 @@ struct PadToolState: Equatable, Sendable {
         onLocalChange?(message)
     }
 
-    static func size(_ name: String) -> BrushSize {
-        switch name { case "small": .small; case "large": .large; default: .medium }
-    }
     static func sizeName(_ s: BrushSize) -> String {
         switch s { case .small: "small"; case .medium: "medium"; case .large: "large" }
     }

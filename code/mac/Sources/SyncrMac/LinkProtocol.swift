@@ -106,7 +106,7 @@ extension TargetInfo {
 
 extension PadPath {
     /// A path with no revision (canvas points).
-    init(kind: String, id: String, note: String, sheet: String, space: String, pts: [Double], phase: String) {
+    init(kind: PadPathKind, id: String, note: String, sheet: String, space: PadPathSpace, pts: [Double], phase: PadPathPhase) {
         self.init(kind: kind, id: id, note: note, sheet: sheet, space: space, rev: nil, pts: pts, phase: phase)
     }
 }

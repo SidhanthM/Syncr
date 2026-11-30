@@ -240,16 +240,16 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     }
 
     /// One `path` message in canvas units of the sheet (the sheet's own corner is added, so the numbers are the phone tests').
-    func path(_ kind: String, _ phase: String, _ points: [(Float, Float)], gesture: String = "g1") {
+    func path(_ kind: PadPathKind, _ phase: PadPathPhase, _ points: [(Float, Float)], gesture: String = "g1") {
         let place = o
         let flat = points.flatMap { [Double($0.0 + place.x), Double($0.1 + place.y)] }
-        session.pad(PadPath(kind: kind, id: gesture, note: noteId, sheet: "sheet", space: "canvas", pts: flat, phase: phase))
+        session.pad(PadPath(kind: kind, id: gesture, note: noteId, sheet: "sheet", space: .canvas, pts: flat, phase: phase))
     }
     /// A whole gesture: begin at the first point, the rest as moves, end at the last.
-    func gesture(_ kind: String, _ points: [(Float, Float)], id: String = "g1") {
-        path(kind, "begin", [points[0]], gesture: id)
-        if points.count > 2 { path(kind, "move", Array(points[1..<(points.count - 1)]), gesture: id) }
-        path(kind, "end", [points.last!], gesture: id)
+    func gesture(_ kind: PadPathKind, _ points: [(Float, Float)], id: String = "g1") {
+        path(kind, .begin, [points[0]], gesture: id)
+        if points.count > 2 { path(kind, .move, Array(points[1..<(points.count - 1)]), gesture: id) }
+        path(kind, .end, [points.last!], gesture: id)
     }
     /// Waits until the note has been written and read again.
     func settle() throws {
@@ -282,12 +282,12 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     // E.1 erase: shown at once, one command, one undo step.
     do {
         let r = try rig([FixtureStroke(id: "a", points: line), FixtureStroke(id: "b", points: line), FixtureStroke(id: "c", points: [(500, 500), (510, 500)])])
-        r.path("erase", "begin", [(0, 50)])
-        r.path("erase", "move", [(100, 50)])
+        r.path(.erase, .begin, [(0, 50)])
+        r.path(.erase, .move, [(100, 50)])
         try ok(r.hidden == ["a", "b"], "the erased strokes leave the picture as the points arrive")
         try ok(try r.live() == ["a", "b", "c"], "nothing is written until the gesture ends")
         let before = try r.snapshot().localSequence
-        r.path("erase", "end", [(100, 50)])
+        r.path(.erase, .end, [(100, 50)])
         try r.settle()
         try ok(try r.live() == ["c"], "the erase deleted exactly the strokes it passed")
         try ok(try r.snapshot().localSequence == before + 1, "the whole gesture is one command")
@@ -300,22 +300,22 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     }
     do { // reach: 12 beyond the half-width; a single point erases; cancel restores; Read refuses; an unsaved note never erases twice.
         let r = try rig([FixtureStroke(id: "a", points: line)])
-        r.gesture("erase", [(35, 50), (35, 60)])
+        r.gesture(.erase, [(35, 50), (35, 60)])
         try r.settle()
         try ok(try r.live() == ["a"], "35 units away is out of reach")
-        r.gesture("erase", [(36, 50), (36, 60)], id: "g2")
+        r.gesture(.erase, [(36, 50), (36, 60)], id: "g2")
         try r.settle()
         try ok(try r.live().isEmpty, "36 units away is within the reach of a medium pen")
         try r.undo()
-        r.path("erase", "begin", [(50, 50)], gesture: "g3")
+        r.path(.erase, .begin, [(50, 50)], gesture: "g3")
         try ok(r.hidden == ["a"], "a single point erases what it touches")
-        r.path("erase", "cancel", [], gesture: "g3")
+        r.path(.erase, .cancel, [], gesture: "g3")
         try ok(r.hidden.isEmpty && (try r.live()) == ["a"], "cancel restores the view and writes nothing")
         r.readOnly = true
-        r.gesture("erase", [(0, 50), (100, 50)], id: "g4")
+        r.gesture(.erase, [(0, 50), (100, 50)], id: "g4")
         try r.settle()
         try ok(try r.live() == ["a"] && r.hidden.isEmpty, "Read mode refuses erasing")
-        let other = PadPath(kind: "erase", id: "g5", note: "someone-else", sheet: "sheet", space: "canvas", pts: [0, 50, 100, 50], phase: "begin")
+        let other = PadPath(kind: .erase, id: "g5", note: "someone-else", sheet: "sheet", space: .canvas, pts: [0, 50, 100, 50], phase: .begin)
         r.readOnly = false
         r.session.pad(other)
         try ok(r.hidden.isEmpty, "a path for another note does nothing")
@@ -325,64 +325,64 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         let view = Viewport(left: 40, top: 10, zoom: 2)
         r.session.viewForRev = { rev in rev == 7 ? view : Viewport() }
         let (cx, cy) = view.canvasPoint(100, 100)
-        let mapped = r.session.canvasPoints(PadPath(kind: "erase", id: "v", note: r.noteId, sheet: "s", space: "view", rev: 7, pts: [100, 100], phase: "begin"))
+        let mapped = r.session.canvasPoints(PadPath(kind: .erase, id: "v", note: r.noteId, sheet: "s", space: .view, rev: 7, pts: [100, 100], phase: .begin))
         try ok(mapped == [Pt(cx, cy)] && near(cx, 90) && near(cy, 60), "view points are placed with the revision's viewport")
-        try ok(r.session.canvasPoints(PadPath(kind: "erase", id: "v", note: r.noteId, sheet: "s", space: "canvas", pts: [100, 100], phase: "begin")) == [Pt(100, 100)], "canvas points are as they are")
+        try ok(r.session.canvasPoints(PadPath(kind: .erase, id: "v", note: r.noteId, sheet: "s", space: .canvas, pts: [100, 100], phase: .begin)) == [Pt(100, 100)], "canvas points are as they are")
     }
 
     // E.2 select: lasso, box, the box's numbers.
     do {
         let r = try rig([a, far])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         try ok(r.sel == Set(["a"]), "a lasso takes the stroke whose points are mostly inside")
         let box = r.session.box()!
         let o = r.o
         try ok(near(box.left, 14 + o.x) && near(box.right, 86 + o.x) && near(box.top, 14 + o.y) && near(box.bottom, 86 + o.y), "the box is the content padded 8 pt: 14 to 86 for a 20 to 80 stroke of half-width 2")
         let frame = r.session.frame()!
         try ok(!frame.dragging && frame.quad.count == 4 && frame.texts.isEmpty, "the frame to draw")
-        r.gesture("select", [(1000, 1000), (1000, 1001)], id: "g2")
+        r.gesture(.select, [(1000, 1000), (1000, 1001)], id: "g2")
         try ok(r.session.selection == nil, "a path that begins outside ends the selection")
         try ok(r.session.lasso.isEmpty, "(and its tiny lasso took nothing)")
-        r.gesture("select", [(300, 300), (400, 300), (400, 400)], id: "g3")
+        r.gesture(.select, [(300, 300), (400, 300), (400, 400)], id: "g3")
         try ok(r.session.selection == nil, "an empty lasso clears and takes nothing")
     }
     do { // box lasso
         let r = try rig([a, far])
         r.box = true
-        r.path("select", "begin", [(0, 0)])
-        r.path("select", "move", [(100, 100)])
+        r.path(.select, .begin, [(0, 0)])
+        r.path(.select, .move, [(100, 100)])
         try ok(r.session.lassoIsBox && r.session.lasso.count == 2, "a box lasso is the corner to corner of the drag")
-        r.path("select", "end", [(100, 100)])
+        r.path(.select, .end, [(100, 100)])
         try ok(r.sel == Set(["a"]), "a dragged rectangle takes what is inside")
     }
     do { // half a stroke
         let r = try rig([FixtureStroke(id: "two", points: [(10, 10), (20, 10), (150, 10), (160, 10)]), FixtureStroke(id: "three", points: [(10, 60), (20, 60), (30, 60), (160, 60)]),
                          FixtureStroke(id: "one", points: [(10, 80), (150, 80), (160, 80), (170, 80)])])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100)])
         try ok(r.sel == Set(["two", "three"]), "a whole stroke only when half its points are inside (two of four, three of four; one of four is not)")
     }
     do { // free text is taken when its centre is inside
         let r = try rig([], texts: [("t1", 10, 10), ("t2", 90, 10)])
         let o = r.o
         r.texts = ["t1": InkBounds(left: 10 + o.x, top: 10 + o.y, right: 60 + o.x, bottom: 40 + o.y), "t2": InkBounds(left: 90 + o.x, top: 10 + o.y, right: 190 + o.x, bottom: 40 + o.y)]
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100)])
         try ok(r.sel == Set(["t1"]), "free text is taken when its centre is inside (t2's centre is at 140)")
     }
 
     // Move: live, one command, one undo step; from the pen and from the mouse.
     do {
         let r = try rig([a, far])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         let before = try r.snapshot().localSequence
-        r.path("select", "begin", [(50, 50)], gesture: "m1")
-        r.path("select", "move", [(51, 50)], gesture: "m1")
+        r.path(.select, .begin, [(50, 50)], gesture: "m1")
+        r.path(.select, .move, [(51, 50)], gesture: "m1")
         try ok(r.moving.isEmpty && r.session.frame()?.dragging == true, "a drag within the slop makes no gesture")
-        r.path("select", "move", [(100, 80)], gesture: "m1")
+        r.path(.select, .move, [(100, 80)], gesture: "m1")
         try ok(same(r.model.drawing!.overlay.affine, InkAffine.translation(50, 30)) && r.moving == ["a"], "the stroke moves with the pen as the points arrive")
         let frame = r.session.frame()!
         try ok(frame.dragging && frame.quad[0] == Pt(64 + r.o.x, 44 + r.o.y), "the box moves with it: (14, 14) by (50, 30)")
         try ok(try r.snapshot().localSequence == before, "nothing is written while the pen is down")
-        r.path("select", "end", [(100, 80)], gesture: "m1")
+        r.path(.select, .end, [(100, 80)], gesture: "m1")
         try r.settle()
         let moved = try r.stroke("a")
         try ok(same(moved.transform, InkAffine.translation(50, 30)), "the move is one transform of the stroke")
@@ -397,7 +397,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     }
     do { // the mouse does the same
         let r = try rig([a, far])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         let before = try r.snapshot().localSequence
         try ok(!r.session.mouseDown(r.world(1000, 1000)), "a click outside is not the selection's")
         try ok(r.session.mouseDown(r.world(50, 50)), "a press inside takes hold")
@@ -411,7 +411,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     }
     do { // a refused drag within slop commits nothing
         let r = try rig([a])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         let before = try r.snapshot().localSequence
         _ = r.session.mouseDown(r.world(50, 50)); r.session.mouseDragged(r.world(51, 50)); r.session.mouseUp()
         try ok(try r.snapshot().localSequence == before && !r.session.isDragging, "a drag within the slop commits nothing")
@@ -419,7 +419,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     // Handles.
     do {
         let r = try rig([a])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         let before = try r.snapshot().localSequence
         try ok(r.session.mouseDown(r.world(86, 86)), "the bottom-right handle")
         r.session.mouseDragged(r.world(158, 158))
@@ -454,7 +454,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     // Actions: restyle, delete, copy, cut, duplicate, paste.
     do {
         let r = try rig([a, far])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         let before = try r.snapshot().localSequence
         r.session.style(.ink(.named(.blue)))
         try r.settle()
@@ -482,7 +482,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     do { // copy, cut, paste, duplicate
         InkClipboard.clip = nil
         let r = try rig([FixtureStroke(id: "a", points: [(20, 20), (80, 80)], transform: InkAffine.translation(5, 0)), far])
-        r.gesture("select", [(0, 0), (200, 0), (200, 200), (0, 200), (0, 0)])
+        r.gesture(.select, [(0, 0), (200, 0), (200, 200), (0, 200), (0, 0)])
         r.session.copySelection()
         try pump("copy") { InkClipboard.hasContent }
         guard case .stroke(let item)? = InkClipboard.clip?.items.first else { throw CheckFailure(description: "the clipboard holds a stroke") }
@@ -510,7 +510,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         try ok(try r.snapshot().strokes.filter { !$0.tombstone }.count == strokeCount + 1 && same(try r.stroke(pasted.id).transform, pasted.transform), "and one redo step")
         try r.undo()
         // duplicate: 24 right and down
-        r.gesture("select", [(0, 0), (200, 0), (200, 200), (0, 200), (0, 0)], id: "g9")
+        r.gesture(.select, [(0, 0), (200, 0), (200, 200), (0, 200), (0, 0)], id: "g9")
         let dupBefore = try r.snapshot().strokes.filter { !$0.tombstone }.count
         r.session.duplicateSelection()
         try pump("duplicate") { (try? r.snapshot().strokes.filter { !$0.tombstone }.count) == dupBefore + 1 }
@@ -535,7 +535,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     do { // a scaled stroke's copy keeps the scaled width: its transform goes with it
         InkClipboard.clip = nil
         let r = try rig([FixtureStroke(id: "a", points: [(20, 20), (80, 80)], transform: InkAffine.scaleAbout(2, 0, 0))])
-        r.gesture("select", [(0, 0), (300, 0), (300, 300), (0, 300), (0, 0)])
+        r.gesture(.select, [(0, 0), (300, 0), (300, 300), (0, 300), (0, 0)])
         r.session.duplicateSelection()
         try pump("scaled duplicate") { (try? r.snapshot().strokes.filter { !$0.tombstone }.count) == 2 }
         try r.settle()
@@ -545,7 +545,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     }
     do { // the thickness slider previews in place of the strokes and commits once
         let r = try rig([a, far])
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         r.session.previewThickness(1)
         try ok(r.session.thicknessPreview.isEmpty && r.hidden.isEmpty, "1x changes no size: nothing to preview")
         r.session.previewThickness(2.2)
@@ -564,7 +564,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
     }
     do { // the pad going away mid-gesture, and a reload mid-erase
         let r = try rig([FixtureStroke(id: "a", points: line), FixtureStroke(id: "b", points: [(500, 500), (510, 500)])])
-        r.path("erase", "begin", [(0, 50)]); r.path("erase", "move", [(100, 50)])
+        r.path(.erase, .begin, [(0, 50)]); r.path(.erase, .move, [(100, 50)])
         try ok(r.hidden == ["a"], "(erasing)")
         var reloaded = false
         r.model.reloadInPlace(id: r.noteId) { _ in reloaded = true }
@@ -573,11 +573,11 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         try ok(r.hidden == ["a"], "a reload in the middle of an erase keeps the erased stroke out of the picture")
         r.session.padEnded()
         try ok(r.hidden.isEmpty && (try r.live()) == ["a", "b"], "the pad going away puts back what its gesture took and writes nothing")
-        r.path("erase", "end", [(100, 50)])
+        r.path(.erase, .end, [(100, 50)])
         try r.settle()
         try ok(try r.live() == ["a", "b"], "and a late end for that gesture does nothing")
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "s1")
-        r.path("select", "begin", [(500, 500)], gesture: "s2"); r.path("select", "move", [(600, 600)], gesture: "s2")
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "s1")
+        r.path(.select, .begin, [(500, 500)], gesture: "s2"); r.path(.select, .move, [(600, 600)], gesture: "s2")
         r.session.padEnded()
         try ok(r.session.lasso.isEmpty && r.session.selection == nil, "a lasso in progress is dropped")
     }
@@ -585,7 +585,7 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         let r = try rig([a], texts: [("t1", 200, 10)])
         let o = r.o
         r.texts = ["t1": InkBounds(left: 200 + o.x, top: 10 + o.y, right: 300 + o.x, bottom: 40 + o.y)]
-        r.gesture("select", [(0, 0), (320, 0), (320, 120), (0, 120), (0, 0)])
+        r.gesture(.select, [(0, 0), (320, 0), (320, 120), (0, 120), (0, 0)])
         try ok(r.sel == Set(["a", "t1"]), "strokes and text are taken together")
         _ = r.session.mouseDown(r.world(100, 60)); r.session.mouseDragged(r.world(130, 80)); r.session.mouseUp()
         try r.settle()
@@ -601,11 +601,11 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
 
     do { // a canvas takes the same erase, lasso and move
         let r = try Rig([a, far], canvas: true)
-        r.gesture("erase", [(0, 50), (100, 50)])
+        r.gesture(.erase, [(0, 50), (100, 50)])
         try r.settle()
         try ok(try r.live() == ["b"], "on a canvas the eraser takes the stroke it passed")
         try r.undo()
-        r.gesture("select", [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "c1")
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "c1")
         try ok(r.sel == Set(["a"]), "a canvas lasso takes it")
         let took = r.session.mouseDown(r.world(50, 50)); r.session.mouseDragged(r.world(90, 70)); r.session.mouseUp()
         try r.settle()
@@ -618,21 +618,21 @@ private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var
         InkClipboard.clip = nil
         let r = try rig([a])
         r.tool = "typing"
-        r.path("tap", "end", [(300, 300)], gesture: "t1")
+        r.path(.tap, .end, [(300, 300)], gesture: "t1")
         try ok(r.typed == [CGPoint(x: CGFloat(300 + r.o.x), y: CGFloat(300 + r.o.y))], "a tap with the Typing tool puts the caret there")
         r.readOnly = true
-        r.path("tap", "end", [(10, 10)], gesture: "t2")
+        r.path(.tap, .end, [(10, 10)], gesture: "t2")
         try ok(r.typed.count == 1, "Read mode refuses")
         r.readOnly = false
         r.tool = "lasso"
-        r.path("tap", "end", [(300, 300)], gesture: "t3")
+        r.path(.tap, .end, [(300, 300)], gesture: "t3")
         try ok(r.session.pastePrompt == nil, "nothing to paste: no offer")
         InkClipboard.clip = Clip(items: [.stroke(ClipStroke(sheetId: "sheet", samples: SampleChannels(x: [0, 100], y: [0, 100], pressure: [1, 1], elapsedMs: [0, 1], tilt: nil, orientation: nil), brush: pen, canvas: id, bounds: InkBounds(left: 0, top: 0, right: 100, bottom: 100)))])
-        r.path("tap", "end", [(300, 300)], gesture: "t4")
+        r.path(.tap, .end, [(300, 300)], gesture: "t4")
         try ok(r.session.pastePrompt == Pt(300 + r.o.x, 300 + r.o.y), "a tap on empty paper with the Lasso tool and something copied offers Paste there")
-        r.path("tap", "end", [(320, 320)], gesture: "t5")
+        r.path(.tap, .end, [(320, 320)], gesture: "t5")
         try ok(r.session.pastePrompt == nil, "another tap dismisses it")
-        r.path("tap", "end", [(300, 300)], gesture: "t6")
+        r.path(.tap, .end, [(300, 300)], gesture: "t6")
         let n = try r.snapshot().strokes.count
         r.session.paste(at: r.session.pastePrompt)
         try r.settle()

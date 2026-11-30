@@ -1,11 +1,11 @@
 package dev.syncr.prototype.tablet
 
-import dev.syncr.core.BrushSize
+import dev.syncr.core.PadTool
+import dev.syncr.core.PadToolMessage
 import dev.syncr.prototype.notes.InkCodec
 import dev.syncr.prototype.notes.InkPreferences
 import dev.syncr.prototype.notes.InkTool
-import dev.syncr.core.PadToolMessage
-import dev.syncr.core.PenLook
+import dev.syncr.core.InkTool as WireInkTool
 import dev.syncr.prototype.ui.ToolState
 
 /**
@@ -15,20 +15,26 @@ import dev.syncr.prototype.ui.ToolState
 object PadTools {
     private val tools = InkTool.entries
 
-    private fun InkTool.key() = name.lowercase()
+    /** The app's drawing tool as the link names it: the one place the two enums meet. */
+    private fun InkTool.wire() = when (this) {
+        InkTool.FOUNTAIN -> WireInkTool.FOUNTAIN
+        InkTool.BALLPOINT -> WireInkTool.BALLPOINT
+        InkTool.FINELINER -> WireInkTool.FINELINER
+        InkTool.HIGHLIGHTER -> WireInkTool.HIGHLIGHTER
+    }
 
     /** The tool state of [prefs] and [tools] as a `tool` message. */
     fun toWire(prefs: InkPreferences, tools: ToolState): PadToolMessage = PadToolMessage(
         tool = when {
-            tools.typing -> "typing"
-            tools.lasso -> "lasso"
-            tools.eraser -> "eraser"
-            tools.highlighter -> "highlighter"
-            else -> "pen"
+            tools.typing -> PadTool.TYPING
+            tools.lasso -> PadTool.LASSO
+            tools.eraser -> PadTool.ERASER
+            tools.highlighter -> PadTool.HIGHLIGHTER
+            else -> PadTool.PEN
         },
-        pen = prefs.penLook.name.lowercase(),
-        sizes = this.tools.associate { it.key() to prefs.sizeFor(it).name.lowercase() },
-        inks = this.tools.associate { it.key() to InkCodec.encode(prefs.inkFor(it)) },
+        pen = prefs.penLook,
+        sizes = this.tools.associate { it.wire() to prefs.sizeFor(it) },
+        inks = this.tools.associate { it.wire() to InkCodec.encode(prefs.inkFor(it)) },
         lassoBox = prefs.lassoBox,
         n = 0,
     )
@@ -36,21 +42,21 @@ object PadTools {
     /** What a received `tool` makes of the preferences and the tool choice (the bar's open state is kept). */
     fun fromWire(wire: PadToolMessage, prefs: InkPreferences, current: ToolState): Pair<InkPreferences, ToolState> {
         var next = prefs.copy(
-            penLook = PenLook.entries.firstOrNull { it.name.lowercase() == wire.pen } ?: prefs.penLook,
+            penLook = wire.pen,
             lassoBox = wire.lassoBox,
         )
         for (tool in tools) {
-            wire.sizes[tool.key()]?.let { text -> BrushSize.entries.firstOrNull { it.name.lowercase() == text }?.let { next = next.withSize(tool, it) } }
-            val ink = InkCodec.decodeInk(wire.inks[tool.key()])
+            wire.sizes[tool.wire()]?.let { next = next.withSize(tool, it) }
+            val ink = InkCodec.decodeInk(wire.inks[tool.wire()])
             if (ink != null && ink != next.inkFor(tool)) next = next.withInk(tool, ink)
         }
         val pen = InkTool.of(next.penLook)
         val tools = when (wire.tool) {
-            "highlighter" -> current.copy(eraser = false, lasso = false, typing = false, brush = next.brushFor(InkTool.HIGHLIGHTER))
-            "eraser" -> current.copy(eraser = true, lasso = false, typing = false)
-            "lasso" -> current.copy(eraser = false, lasso = true, typing = false)
-            "typing" -> current.copy(eraser = false, lasso = false, typing = true)
-            else -> current.copy(eraser = false, lasso = false, typing = false, brush = next.brushFor(pen))
+            PadTool.HIGHLIGHTER -> current.copy(eraser = false, lasso = false, typing = false, brush = next.brushFor(InkTool.HIGHLIGHTER))
+            PadTool.ERASER -> current.copy(eraser = true, lasso = false, typing = false)
+            PadTool.LASSO -> current.copy(eraser = false, lasso = true, typing = false)
+            PadTool.TYPING -> current.copy(eraser = false, lasso = false, typing = true)
+            PadTool.PEN -> current.copy(eraser = false, lasso = false, typing = false, brush = next.brushFor(pen))
         }
         // A pen or highlighter whose ink or size changed on the other side keeps the tool it is and takes the new brush.
         val wasHighlighter = current.brush.family == dev.syncr.core.BrushFamily.HIGHLIGHTER

@@ -9,7 +9,7 @@
 //!
 //! What stays native on each side: the 4-byte length framing on the stream, the file chunk header and the
 //! datagram layout (they sit on bulk and live paths; their constants come from `wire_limits()`).
-use crate::{CoreResult, error::invalid};
+use crate::{BrushSize, CoreResult, PenLook, error::invalid};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
@@ -46,12 +46,118 @@ const POINTER_BOUND: f64 = 2048.0;
 const REFERENCE_WIDTH: f64 = 4800.0;
 const REFERENCE_HEIGHT: f64 = 3000.0;
 const RECT_BOUND: f64 = 10_000_000.0;
-const INK_TOOLS: [&str; 4] = ["fountain", "ballpoint", "fineliner", "highlighter"];
-const TOOL_NAMES: [&str; 5] = ["pen", "highlighter", "eraser", "lasso", "typing"];
-const PEN_NAMES: [&str; 3] = ["fountain", "ballpoint", "fineliner"];
-const SIZE_NAMES: [&str; 3] = ["small", "medium", "large"];
-const PATH_KINDS: [&str; 3] = ["erase", "select", "tap"];
-const PATH_PHASES: [&str; 4] = ["begin", "move", "end", "cancel"];
+
+/// Gives a closed set of names its wire spelling in one table: `name()` for the writer and `from_name()` for the reader.
+macro_rules! wire_names {
+    ($ty:ty { $($variant:ident => $name:literal),+ $(,)? }) => {
+        impl $ty {
+            pub(crate) fn name(&self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name),+
+                }
+            }
+
+            pub(crate) fn from_name(s: &str) -> Option<Self> {
+                match s {
+                    $($name => Some(Self::$variant),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+/// A tool the pad can hold, as the `tool` message names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum PadTool {
+    Pen,
+    Highlighter,
+    Eraser,
+    Lasso,
+    Typing,
+}
+wire_names!(PadTool {
+    Pen => "pen",
+    Highlighter => "highlighter",
+    Eraser => "eraser",
+    Lasso => "lasso",
+    Typing => "typing",
+});
+
+/// A drawing tool that keeps its own size and ink: the key of a `tool` message's `sizes` and `inks`. Written in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum InkTool {
+    Fountain,
+    Ballpoint,
+    Fineliner,
+    Highlighter,
+}
+wire_names!(InkTool {
+    Fountain => "fountain",
+    Ballpoint => "ballpoint",
+    Fineliner => "fineliner",
+    Highlighter => "highlighter",
+});
+
+impl InkTool {
+    const ORDER: [InkTool; 4] = [
+        InkTool::Fountain,
+        InkTool::Ballpoint,
+        InkTool::Fineliner,
+        InkTool::Highlighter,
+    ];
+}
+
+// The pen head and the size are the core's own `PenLook` and `BrushSize`: the same sets, the same meaning.
+wire_names!(PenLook {
+    Fountain => "fountain",
+    Ballpoint => "ballpoint",
+    Fineliner => "fineliner",
+});
+wire_names!(BrushSize {
+    Small => "small",
+    Medium => "medium",
+    Large => "large",
+});
+
+/// What a pad `path` is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum PadPathKind {
+    Erase,
+    Select,
+    Tap,
+}
+wire_names!(PadPathKind {
+    Erase => "erase",
+    Select => "select",
+    Tap => "tap",
+});
+
+/// The space a pad `path`'s points are in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum PadPathSpace {
+    Canvas,
+    View,
+}
+wire_names!(PadPathSpace {
+    Canvas => "canvas",
+    View => "view",
+});
+
+/// Where a pad `path` is in its gesture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum PadPathPhase {
+    Begin,
+    Move,
+    End,
+    Cancel,
+}
+wire_names!(PadPathPhase {
+    Begin => "begin",
+    Move => "move",
+    End => "end",
+    Cancel => "cancel",
+});
 
 /// Every limit both sides use. Each platform reads it once and keeps it.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -208,33 +314,33 @@ pub struct LayoutCard {
     pub h: f64,
 }
 
-/// Either direction: the whole tool state. `tool` is `pen|highlighter|eraser|lasso|typing`, `pen` the pen head, `sizes` per
-/// drawing tool (`small|medium|large`), `inks` per drawing tool (`named:INK`, `oklch:l,c,h`), `n` rises per change on the
-/// sender and `ack` is the newest `n` it had taken from the other side.
+/// Either direction: the whole tool state. `pen` is the pen head, `sizes` and `inks` are per drawing tool (an ink is
+/// `named:INK` or `oklch:l,c,h`), `n` rises per change on the sender and `ack` is the newest `n` it had taken from the other
+/// side.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PadToolMessage {
-    pub tool: String,
-    pub pen: String,
-    pub sizes: HashMap<String, String>,
-    pub inks: HashMap<String, String>,
+    pub tool: PadTool,
+    pub pen: PenLook,
+    pub sizes: HashMap<InkTool, BrushSize>,
+    pub inks: HashMap<InkTool, String>,
     pub lasso_box: bool,
     pub n: i64,
     #[uniffi(default = None)]
     pub ack: Option<i64>,
 }
 
-/// Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
-/// target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
+/// Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `rev` is the target revision the points were
+/// taken at when `space` is `View`; `pts` is x0, y0, x1, y1, ...
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PadPath {
-    pub kind: String,
+    pub kind: PadPathKind,
     pub id: String,
     pub note: String,
     pub sheet: String,
-    pub space: String,
+    pub space: PadPathSpace,
     pub rev: Option<i64>,
     pub pts: Vec<f64>,
-    pub phase: String,
+    pub phase: PadPathPhase,
 }
 
 /// A control message either side sends. Absent optional fields and false capabilities are written as nothing.
@@ -586,6 +692,30 @@ impl Writer {
     ) -> &mut Self {
         self.key(key);
         self.map_body(map, first);
+        self
+    }
+
+    /// A map keyed by drawing tool, in the order of `InkTool::ORDER` (the order of a hash map is not stable).
+    fn tool_map<V>(
+        &mut self,
+        key: &str,
+        map: &HashMap<InkTool, V>,
+        value: impl Fn(&V) -> &str,
+    ) -> &mut Self {
+        self.key(key);
+        self.out.push(b'{');
+        let mut first = true;
+        for tool in InkTool::ORDER {
+            let Some(v) = map.get(&tool) else { continue };
+            if !first {
+                self.out.push(b',');
+            }
+            first = false;
+            self.string_value(tool.name());
+            self.out.push(b':');
+            self.string_value(value(v));
+        }
+        self.out.push(b'}');
         self
     }
 
@@ -945,22 +1075,22 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
         }
         M::Tool { tool: t } => {
             w = Writer::begin(prefix, "tool");
-            w.str("tool", &t.tool).str("pen", &t.pen);
-            w.string_map("sizes", &t.sizes, &INK_TOOLS)
-                .string_map("inks", &t.inks, &INK_TOOLS);
+            w.str("tool", t.tool.name()).str("pen", t.pen.name());
+            w.tool_map("sizes", &t.sizes, |size| size.name())
+                .tool_map("inks", &t.inks, |ink| ink.as_str());
             w.bool("lassoBox", t.lasso_box)
                 .int("n", t.n)
                 .opt_int("ack", t.ack);
         }
         M::Path { path: p } => {
             w = Writer::begin(prefix, "path");
-            w.str("kind", &p.kind)
+            w.str("kind", p.kind.name())
                 .str("id", &p.id)
                 .str("note", &p.note)
                 .str("sheet", &p.sheet)
-                .str("space", &p.space);
+                .str("space", p.space.name());
             w.opt_int("rev", p.rev);
-            w.floats("pts", &p.pts).str("phase", &p.phase);
+            w.floats("pts", &p.pts).str("phase", p.phase.name());
         }
         M::History { redo } => {
             w = Writer::begin(prefix, "history");
@@ -1319,11 +1449,13 @@ impl Obj<'_> {
         }
     }
 
-    fn one_of(&self, key: &str, allowed: &[&str]) -> R<String> {
+    /// A string field that is one of a closed set's names (`from_name` reads it).
+    fn one_of<T>(&self, key: &str, from_name: fn(&str) -> Option<T>) -> R<T> {
         match self.get(key) {
-            Some(Value::String(s)) if allowed.contains(&s.as_str()) => Ok(s.clone()),
-            _ => bad("a field is not one of its allowed values"),
+            Some(Value::String(s)) => from_name(s),
+            _ => None,
         }
+        .map_or_else(|| bad("a field is not one of its allowed values"), Ok)
     }
 
     fn list(&self, key: &str) -> R<&Vec<Value>> {
@@ -1743,16 +1875,20 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
 }
 
 /// Names per drawing tool; a key this build does not know, or a value that is not allowed, is dropped.
-fn tool_map(m: &Obj, key: &str, ok: impl Fn(&str) -> bool) -> Option<HashMap<String, String>> {
+fn tool_map<V>(
+    m: &Obj,
+    key: &str,
+    value: impl Fn(&str) -> Option<V>,
+) -> Option<HashMap<InkTool, V>> {
     let raw = m.object(key)?;
     let mut out = HashMap::new();
     for (k, v) in raw.0 {
         if let Value::String(s) = v
-            && INK_TOOLS.contains(&k.as_str())
+            && let Some(tool) = InkTool::from_name(k)
             && s.chars().count() <= 80
-            && ok(s)
+            && let Some(v) = value(s)
         {
-            out.insert(k.clone(), s.clone());
+            out.insert(tool, v);
         }
     }
     Some(out)
@@ -1760,11 +1896,11 @@ fn tool_map(m: &Obj, key: &str, ok: impl Fn(&str) -> bool) -> Option<HashMap<Str
 
 fn read_tool(m: &Obj) -> Option<PadToolMessage> {
     Some(PadToolMessage {
-        tool: m.one_of("tool", &TOOL_NAMES).ok()?,
-        pen: m.one_of("pen", &PEN_NAMES).ok()?,
-        sizes: tool_map(m, "sizes", |s| SIZE_NAMES.contains(&s))?,
+        tool: m.one_of("tool", PadTool::from_name).ok()?,
+        pen: m.one_of("pen", PenLook::from_name).ok()?,
+        sizes: tool_map(m, "sizes", BrushSize::from_name)?,
         inks: tool_map(m, "inks", |s| {
-            s.starts_with("named:") || s.starts_with("oklch:")
+            (s.starts_with("named:") || s.starts_with("oklch:")).then(|| s.to_string())
         })?,
         lasso_box: matches!(m.get("lassoBox"), Some(Value::Bool(true))),
         n: m.u32("n").ok()?,
@@ -1781,13 +1917,13 @@ fn read_path(m: &Obj) -> Option<PadPath> {
     }
     let pts: Vec<f64> = raw.iter().map(float_of).collect::<Option<_>>()?;
     Some(PadPath {
-        kind: m.one_of("kind", &PATH_KINDS).ok()?,
+        kind: m.one_of("kind", PadPathKind::from_name).ok()?,
         id: m.id("id").ok()?,
         note: m.id("note").ok()?,
         sheet: m.id("sheet").ok()?,
-        space: m.one_of("space", &["canvas", "view"]).ok()?,
+        space: m.one_of("space", PadPathSpace::from_name).ok()?,
         rev: m.opt_u32("rev"),
         pts,
-        phase: m.one_of("phase", &PATH_PHASES).ok()?,
+        phase: m.one_of("phase", PadPathPhase::from_name).ok()?,
     })
 }

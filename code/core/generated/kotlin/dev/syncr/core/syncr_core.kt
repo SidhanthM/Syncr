@@ -10425,11 +10425,11 @@ public object FfiConverterTypeOwnDigest: FfiConverterRustBuffer<OwnDigest> {
 
 
 /**
- * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
- * target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
+ * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `rev` is the target revision the points were
+ * taken at when `space` is `View`; `pts` is x0, y0, x1, y1, ...
  */
 data class PadPath (
-    var `kind`: kotlin.String
+    var `kind`: PadPathKind
     , 
     var `id`: kotlin.String
     , 
@@ -10437,13 +10437,13 @@ data class PadPath (
     , 
     var `sheet`: kotlin.String
     , 
-    var `space`: kotlin.String
+    var `space`: PadPathSpace
     , 
     var `rev`: kotlin.Long?
     , 
     var `pts`: List<kotlin.Double>
     , 
-    var `phase`: kotlin.String
+    var `phase`: PadPathPhase
     
 ){
     
@@ -10460,55 +10460,55 @@ data class PadPath (
 public object FfiConverterTypePadPath: FfiConverterRustBuffer<PadPath> {
     override fun read(buf: ByteBuffer): PadPath {
         return PadPath(
+            FfiConverterTypePadPathKind.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypePadPathSpace.read(buf),
             FfiConverterOptionalLong.read(buf),
             FfiConverterSequenceDouble.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypePadPathPhase.read(buf),
         )
     }
 
     override fun allocationSize(value: PadPath) = (
-            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterTypePadPathKind.allocationSize(value.`kind`) +
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`note`) +
             FfiConverterString.allocationSize(value.`sheet`) +
-            FfiConverterString.allocationSize(value.`space`) +
+            FfiConverterTypePadPathSpace.allocationSize(value.`space`) +
             FfiConverterOptionalLong.allocationSize(value.`rev`) +
             FfiConverterSequenceDouble.allocationSize(value.`pts`) +
-            FfiConverterString.allocationSize(value.`phase`)
+            FfiConverterTypePadPathPhase.allocationSize(value.`phase`)
     )
 
     override fun write(value: PadPath, buf: ByteBuffer) {
-            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterTypePadPathKind.write(value.`kind`, buf)
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`note`, buf)
             FfiConverterString.write(value.`sheet`, buf)
-            FfiConverterString.write(value.`space`, buf)
+            FfiConverterTypePadPathSpace.write(value.`space`, buf)
             FfiConverterOptionalLong.write(value.`rev`, buf)
             FfiConverterSequenceDouble.write(value.`pts`, buf)
-            FfiConverterString.write(value.`phase`, buf)
+            FfiConverterTypePadPathPhase.write(value.`phase`, buf)
     }
 }
 
 
 
 /**
- * Either direction: the whole tool state. `tool` is `pen|highlighter|eraser|lasso|typing`, `pen` the pen head, `sizes` per
- * drawing tool (`small|medium|large`), `inks` per drawing tool (`named:INK`, `oklch:l,c,h`), `n` rises per change on the
- * sender and `ack` is the newest `n` it had taken from the other side.
+ * Either direction: the whole tool state. `pen` is the pen head, `sizes` and `inks` are per drawing tool (an ink is
+ * `named:INK` or `oklch:l,c,h`), `n` rises per change on the sender and `ack` is the newest `n` it had taken from the other
+ * side.
  */
 data class PadToolMessage (
-    var `tool`: kotlin.String
+    var `tool`: PadTool
     , 
-    var `pen`: kotlin.String
+    var `pen`: PenLook
     , 
-    var `sizes`: Map<kotlin.String, kotlin.String>
+    var `sizes`: Map<InkTool, BrushSize>
     , 
-    var `inks`: Map<kotlin.String, kotlin.String>
+    var `inks`: Map<InkTool, kotlin.String>
     , 
     var `lassoBox`: kotlin.Boolean
     , 
@@ -10531,10 +10531,10 @@ data class PadToolMessage (
 public object FfiConverterTypePadToolMessage: FfiConverterRustBuffer<PadToolMessage> {
     override fun read(buf: ByteBuffer): PadToolMessage {
         return PadToolMessage(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterMapStringString.read(buf),
-            FfiConverterMapStringString.read(buf),
+            FfiConverterTypePadTool.read(buf),
+            FfiConverterTypePenLook.read(buf),
+            FfiConverterMapTypeInkToolTypeBrushSize.read(buf),
+            FfiConverterMapTypeInkToolString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterOptionalLong.read(buf),
@@ -10542,20 +10542,20 @@ public object FfiConverterTypePadToolMessage: FfiConverterRustBuffer<PadToolMess
     }
 
     override fun allocationSize(value: PadToolMessage) = (
-            FfiConverterString.allocationSize(value.`tool`) +
-            FfiConverterString.allocationSize(value.`pen`) +
-            FfiConverterMapStringString.allocationSize(value.`sizes`) +
-            FfiConverterMapStringString.allocationSize(value.`inks`) +
+            FfiConverterTypePadTool.allocationSize(value.`tool`) +
+            FfiConverterTypePenLook.allocationSize(value.`pen`) +
+            FfiConverterMapTypeInkToolTypeBrushSize.allocationSize(value.`sizes`) +
+            FfiConverterMapTypeInkToolString.allocationSize(value.`inks`) +
             FfiConverterBoolean.allocationSize(value.`lassoBox`) +
             FfiConverterLong.allocationSize(value.`n`) +
             FfiConverterOptionalLong.allocationSize(value.`ack`)
     )
 
     override fun write(value: PadToolMessage, buf: ByteBuffer) {
-            FfiConverterString.write(value.`tool`, buf)
-            FfiConverterString.write(value.`pen`, buf)
-            FfiConverterMapStringString.write(value.`sizes`, buf)
-            FfiConverterMapStringString.write(value.`inks`, buf)
+            FfiConverterTypePadTool.write(value.`tool`, buf)
+            FfiConverterTypePenLook.write(value.`pen`, buf)
+            FfiConverterMapTypeInkToolTypeBrushSize.write(value.`sizes`, buf)
+            FfiConverterMapTypeInkToolString.write(value.`inks`, buf)
             FfiConverterBoolean.write(value.`lassoBox`, buf)
             FfiConverterLong.write(value.`n`, buf)
             FfiConverterOptionalLong.write(value.`ack`, buf)
@@ -16230,6 +16230,45 @@ public object FfiConverterTypeInkPath: FfiConverterRustBuffer<InkPath> {
 
 
 /**
+ * A drawing tool that keeps its own size and ink: the key of a `tool` message's `sizes` and `inks`. Written in this order.
+ */
+
+enum class InkTool {
+    
+    FOUNTAIN,
+    BALLPOINT,
+    FINELINER,
+    HIGHLIGHTER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkTool: FfiConverterRustBuffer<InkTool> {
+    override fun read(buf: ByteBuffer) = try {
+        InkTool.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InkTool) = 4UL
+
+    override fun write(value: InkTool, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
  */
 sealed class LinkMessage {
@@ -18348,6 +18387,160 @@ public object FfiConverterTypeOperationLookup : FfiConverterRustBuffer<Operation
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What a pad `path` is for.
+ */
+
+enum class PadPathKind {
+    
+    ERASE,
+    SELECT,
+    TAP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePadPathKind: FfiConverterRustBuffer<PadPathKind> {
+    override fun read(buf: ByteBuffer) = try {
+        PadPathKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PadPathKind) = 4UL
+
+    override fun write(value: PadPathKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Where a pad `path` is in its gesture.
+ */
+
+enum class PadPathPhase {
+    
+    BEGIN,
+    MOVE,
+    END,
+    CANCEL;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePadPathPhase: FfiConverterRustBuffer<PadPathPhase> {
+    override fun read(buf: ByteBuffer) = try {
+        PadPathPhase.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PadPathPhase) = 4UL
+
+    override fun write(value: PadPathPhase, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The space a pad `path`'s points are in.
+ */
+
+enum class PadPathSpace {
+    
+    CANVAS,
+    VIEW;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePadPathSpace: FfiConverterRustBuffer<PadPathSpace> {
+    override fun read(buf: ByteBuffer) = try {
+        PadPathSpace.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PadPathSpace) = 4UL
+
+    override fun write(value: PadPathSpace, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * A tool the pad can hold, as the `tool` message names it.
+ */
+
+enum class PadTool {
+    
+    PEN,
+    HIGHLIGHTER,
+    ERASER,
+    LASSO,
+    TYPING;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePadTool: FfiConverterRustBuffer<PadTool> {
+    override fun read(buf: ByteBuffer) = try {
+        PadTool.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PadTool) = 4UL
+
+    override fun write(value: PadTool, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -22397,6 +22590,84 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
         value.forEach { (k, v) ->
             FfiConverterString.write(k, buf)
             FfiConverterMapStringString.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapTypeInkToolString: FfiConverterRustBuffer<Map<InkTool, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<InkTool, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<InkTool, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterTypeInkTool.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<InkTool, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterTypeInkTool.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<InkTool, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterTypeInkTool.write(k, buf)
+            FfiConverterString.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapTypeInkToolTypeBrushSize: FfiConverterRustBuffer<Map<InkTool, BrushSize>> {
+    override fun read(buf: ByteBuffer): Map<InkTool, BrushSize> {
+        val len = buf.getInt()
+        return buildMap<InkTool, BrushSize>(len) {
+            repeat(len) {
+                val k = FfiConverterTypeInkTool.read(buf)
+                val v = FfiConverterTypeBrushSize.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<InkTool, BrushSize>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterTypeInkTool.allocationSize(k) +
+            FfiConverterTypeBrushSize.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<InkTool, BrushSize>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterTypeInkTool.write(k, buf)
+            FfiConverterTypeBrushSize.write(v, buf)
         }
     }
 }

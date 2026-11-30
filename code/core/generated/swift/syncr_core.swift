@@ -7637,22 +7637,22 @@ public func FfiConverterTypeOwnDigest_lower(_ value: OwnDigest) -> RustBuffer {
 
 
 /**
- * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `space` is `canvas` or `view` (then `rev` is the
- * target revision the points were taken at); `pts` is x0, y0, x1, y1, ...
+ * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `rev` is the target revision the points were
+ * taken at when `space` is `View`; `pts` is x0, y0, x1, y1, ...
  */
 public struct PadPath: Equatable, Hashable {
-    public var kind: String
+    public var kind: PadPathKind
     public var id: String
     public var note: String
     public var sheet: String
-    public var space: String
+    public var space: PadPathSpace
     public var rev: Int64?
     public var pts: [Double]
-    public var phase: String
+    public var phase: PadPathPhase
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(kind: String, id: String, note: String, sheet: String, space: String, rev: Int64?, pts: [Double], phase: String) {
+    public init(kind: PadPathKind, id: String, note: String, sheet: String, space: PadPathSpace, rev: Int64?, pts: [Double], phase: PadPathPhase) {
         self.kind = kind
         self.id = id
         self.note = note
@@ -7679,26 +7679,26 @@ public struct FfiConverterTypePadPath: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadPath {
         return
             try PadPath(
-                kind: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypePadPathKind.read(from: &buf), 
                 id: FfiConverterString.read(from: &buf), 
                 note: FfiConverterString.read(from: &buf), 
                 sheet: FfiConverterString.read(from: &buf), 
-                space: FfiConverterString.read(from: &buf), 
+                space: FfiConverterTypePadPathSpace.read(from: &buf), 
                 rev: FfiConverterOptionInt64.read(from: &buf), 
                 pts: FfiConverterSequenceDouble.read(from: &buf), 
-                phase: FfiConverterString.read(from: &buf)
+                phase: FfiConverterTypePadPathPhase.read(from: &buf)
         )
     }
 
     public static func write(_ value: PadPath, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterTypePadPathKind.write(value.kind, into: &buf)
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.note, into: &buf)
         FfiConverterString.write(value.sheet, into: &buf)
-        FfiConverterString.write(value.space, into: &buf)
+        FfiConverterTypePadPathSpace.write(value.space, into: &buf)
         FfiConverterOptionInt64.write(value.rev, into: &buf)
         FfiConverterSequenceDouble.write(value.pts, into: &buf)
-        FfiConverterString.write(value.phase, into: &buf)
+        FfiConverterTypePadPathPhase.write(value.phase, into: &buf)
     }
 }
 
@@ -7719,22 +7719,22 @@ public func FfiConverterTypePadPath_lower(_ value: PadPath) -> RustBuffer {
 
 
 /**
- * Either direction: the whole tool state. `tool` is `pen|highlighter|eraser|lasso|typing`, `pen` the pen head, `sizes` per
- * drawing tool (`small|medium|large`), `inks` per drawing tool (`named:INK`, `oklch:l,c,h`), `n` rises per change on the
- * sender and `ack` is the newest `n` it had taken from the other side.
+ * Either direction: the whole tool state. `pen` is the pen head, `sizes` and `inks` are per drawing tool (an ink is
+ * `named:INK` or `oklch:l,c,h`), `n` rises per change on the sender and `ack` is the newest `n` it had taken from the other
+ * side.
  */
 public struct PadToolMessage: Equatable, Hashable {
-    public var tool: String
-    public var pen: String
-    public var sizes: [String: String]
-    public var inks: [String: String]
+    public var tool: PadTool
+    public var pen: PenLook
+    public var sizes: [InkTool: BrushSize]
+    public var inks: [InkTool: String]
     public var lassoBox: Bool
     public var n: Int64
     public var ack: Int64?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(tool: String, pen: String, sizes: [String: String], inks: [String: String], lassoBox: Bool, n: Int64, ack: Int64? = nil) {
+    public init(tool: PadTool, pen: PenLook, sizes: [InkTool: BrushSize], inks: [InkTool: String], lassoBox: Bool, n: Int64, ack: Int64? = nil) {
         self.tool = tool
         self.pen = pen
         self.sizes = sizes
@@ -7760,10 +7760,10 @@ public struct FfiConverterTypePadToolMessage: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadToolMessage {
         return
             try PadToolMessage(
-                tool: FfiConverterString.read(from: &buf), 
-                pen: FfiConverterString.read(from: &buf), 
-                sizes: FfiConverterDictionaryStringString.read(from: &buf), 
-                inks: FfiConverterDictionaryStringString.read(from: &buf), 
+                tool: FfiConverterTypePadTool.read(from: &buf), 
+                pen: FfiConverterTypePenLook.read(from: &buf), 
+                sizes: FfiConverterDictionaryTypeInkToolTypeBrushSize.read(from: &buf), 
+                inks: FfiConverterDictionaryTypeInkToolString.read(from: &buf), 
                 lassoBox: FfiConverterBool.read(from: &buf), 
                 n: FfiConverterInt64.read(from: &buf), 
                 ack: FfiConverterOptionInt64.read(from: &buf)
@@ -7771,10 +7771,10 @@ public struct FfiConverterTypePadToolMessage: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: PadToolMessage, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.tool, into: &buf)
-        FfiConverterString.write(value.pen, into: &buf)
-        FfiConverterDictionaryStringString.write(value.sizes, into: &buf)
-        FfiConverterDictionaryStringString.write(value.inks, into: &buf)
+        FfiConverterTypePadTool.write(value.tool, into: &buf)
+        FfiConverterTypePenLook.write(value.pen, into: &buf)
+        FfiConverterDictionaryTypeInkToolTypeBrushSize.write(value.sizes, into: &buf)
+        FfiConverterDictionaryTypeInkToolString.write(value.inks, into: &buf)
         FfiConverterBool.write(value.lassoBox, into: &buf)
         FfiConverterInt64.write(value.n, into: &buf)
         FfiConverterOptionInt64.write(value.ack, into: &buf)
@@ -13469,6 +13469,89 @@ public func FfiConverterTypeInkPath_lower(_ value: InkPath) -> RustBuffer {
 
 
 /**
+ * A drawing tool that keeps its own size and ink: the key of a `tool` message's `sizes` and `inks`. Written in this order.
+ */
+
+public enum InkTool: Equatable, Hashable {
+    
+    case fountain
+    case ballpoint
+    case fineliner
+    case highlighter
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension InkTool: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkTool: FfiConverterRustBuffer {
+    typealias SwiftType = InkTool
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkTool {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .fountain
+        
+        case 2: return .ballpoint
+        
+        case 3: return .fineliner
+        
+        case 4: return .highlighter
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: InkTool, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .fountain:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ballpoint:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .fineliner:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .highlighter:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkTool_lift(_ buf: RustBuffer) throws -> InkTool {
+    return try FfiConverterTypeInkTool.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkTool_lower(_ value: InkTool) -> RustBuffer {
+    return FfiConverterTypeInkTool.lower(value)
+}
+
+
+
+/**
  * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
  */
 
@@ -14918,6 +15001,324 @@ public func FfiConverterTypeOperationLookup_lift(_ buf: RustBuffer) throws -> Op
 #endif
 public func FfiConverterTypeOperationLookup_lower(_ value: OperationLookup) -> RustBuffer {
     return FfiConverterTypeOperationLookup.lower(value)
+}
+
+
+
+/**
+ * What a pad `path` is for.
+ */
+
+public enum PadPathKind: Equatable, Hashable {
+    
+    case erase
+    case select
+    case tap
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PadPathKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePadPathKind: FfiConverterRustBuffer {
+    typealias SwiftType = PadPathKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadPathKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .erase
+        
+        case 2: return .select
+        
+        case 3: return .tap
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PadPathKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .erase:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .select:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .tap:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPathKind_lift(_ buf: RustBuffer) throws -> PadPathKind {
+    return try FfiConverterTypePadPathKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPathKind_lower(_ value: PadPathKind) -> RustBuffer {
+    return FfiConverterTypePadPathKind.lower(value)
+}
+
+
+
+/**
+ * Where a pad `path` is in its gesture.
+ */
+
+public enum PadPathPhase: Equatable, Hashable {
+    
+    case begin
+    case move
+    case end
+    case cancel
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PadPathPhase: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePadPathPhase: FfiConverterRustBuffer {
+    typealias SwiftType = PadPathPhase
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadPathPhase {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .begin
+        
+        case 2: return .move
+        
+        case 3: return .end
+        
+        case 4: return .cancel
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PadPathPhase, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .begin:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .move:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .end:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .cancel:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPathPhase_lift(_ buf: RustBuffer) throws -> PadPathPhase {
+    return try FfiConverterTypePadPathPhase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPathPhase_lower(_ value: PadPathPhase) -> RustBuffer {
+    return FfiConverterTypePadPathPhase.lower(value)
+}
+
+
+
+/**
+ * The space a pad `path`'s points are in.
+ */
+
+public enum PadPathSpace: Equatable, Hashable {
+    
+    case canvas
+    case view
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PadPathSpace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePadPathSpace: FfiConverterRustBuffer {
+    typealias SwiftType = PadPathSpace
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadPathSpace {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .canvas
+        
+        case 2: return .view
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PadPathSpace, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .canvas:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .view:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPathSpace_lift(_ buf: RustBuffer) throws -> PadPathSpace {
+    return try FfiConverterTypePadPathSpace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadPathSpace_lower(_ value: PadPathSpace) -> RustBuffer {
+    return FfiConverterTypePadPathSpace.lower(value)
+}
+
+
+
+/**
+ * A tool the pad can hold, as the `tool` message names it.
+ */
+
+public enum PadTool: Equatable, Hashable {
+    
+    case pen
+    case highlighter
+    case eraser
+    case lasso
+    case typing
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PadTool: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePadTool: FfiConverterRustBuffer {
+    typealias SwiftType = PadTool
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadTool {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pen
+        
+        case 2: return .highlighter
+        
+        case 3: return .eraser
+        
+        case 4: return .lasso
+        
+        case 5: return .typing
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PadTool, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .pen:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .highlighter:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .eraser:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .lasso:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .typing:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadTool_lift(_ buf: RustBuffer) throws -> PadTool {
+    return try FfiConverterTypePadTool.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePadTool_lower(_ value: PadTool) -> RustBuffer {
+    return FfiConverterTypePadTool.lower(value)
 }
 
 
@@ -18516,6 +18917,58 @@ fileprivate struct FfiConverterDictionaryStringDictionaryStringString: FfiConver
         for _ in 0..<len {
             let key = try FfiConverterString.read(from: &buf)
             let value = try FfiConverterDictionaryStringString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryTypeInkToolString: FfiConverterRustBuffer {
+    public static func write(_ value: [InkTool: String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterTypeInkTool.write(key, into: &buf)
+            FfiConverterString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkTool: String] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [InkTool: String]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterTypeInkTool.read(from: &buf)
+            let value = try FfiConverterString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryTypeInkToolTypeBrushSize: FfiConverterRustBuffer {
+    public static func write(_ value: [InkTool: BrushSize], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterTypeInkTool.write(key, into: &buf)
+            FfiConverterTypeBrushSize.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkTool: BrushSize] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [InkTool: BrushSize]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterTypeInkTool.read(from: &buf)
+            let value = try FfiConverterTypeBrushSize.read(from: &buf)
             dict[key] = value
         }
         return dict

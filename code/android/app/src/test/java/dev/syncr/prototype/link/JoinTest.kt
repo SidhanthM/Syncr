@@ -1,7 +1,13 @@
 package dev.syncr.prototype.link
 
-import dev.syncr.core.PadToolMessage
+import dev.syncr.core.InkTool
 import dev.syncr.core.PadPath
+import dev.syncr.core.PadPathKind
+import dev.syncr.core.PadPathPhase
+import dev.syncr.core.PadPathSpace
+import dev.syncr.core.PadTool
+import dev.syncr.core.PadToolMessage
+import dev.syncr.core.PenLook
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
@@ -1802,36 +1808,36 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             // The Mac side needs two debug-control commands (DebugControl.swift): `padtool` answers `link: pad-tool tool=<t> pen=<p> lassobox=<b>`,
             // `padtool-set <tool>` changes the Mac's tool the way its bar does (and so sends `tool`). Everything else is the pad's own messages.
             run {
-                val toolSizes = mapOf("fountain" to "medium", "ballpoint" to "small", "fineliner" to "small", "highlighter" to "large")
-                val toolInks = mapOf("fountain" to "named:INK", "ballpoint" to "named:BLUE", "fineliner" to "oklch:0.62,0.15,25.5", "highlighter" to "named:ORANGE")
-                fun wire(tool: String, pen: String = "fountain", lassoBox: Boolean = false) = PadToolMessage(tool, pen, toolSizes, toolInks, lassoBox, 0)
+                val toolSizes = mapOf(InkTool.FOUNTAIN to BrushSize.MEDIUM, InkTool.BALLPOINT to BrushSize.SMALL, InkTool.FINELINER to BrushSize.SMALL, InkTool.HIGHLIGHTER to BrushSize.LARGE)
+                val toolInks = mapOf(InkTool.FOUNTAIN to "named:INK", InkTool.BALLPOINT to "named:BLUE", InkTool.FINELINER to "oklch:0.62,0.15,25.5", InkTool.HIGHLIGHTER to "named:ORANGE")
+                fun wire(tool: PadTool, pen: PenLook = PenLook.FOUNTAIN, lassoBox: Boolean = false) = PadToolMessage(tool, pen, toolSizes, toolInks, lassoBox, 0)
                 fun inkState(): String { val m = mark(); control("ink-state"); return awaitLog(m, "^link: ink-state ", 10_000).removePrefix("link: ") }
                 fun macTool(): String { val m = mark(); control("padtool"); return awaitLog(m, "^link: pad-tool ", 10_000) }
-                fun sendPath(kind: String, pts: List<Pair<Double, Double>>, id: String, space: String = "canvas") {
+                fun sendPath(kind: PadPathKind, pts: List<Pair<Double, Double>>, id: String, space: PadPathSpace = PadPathSpace.CANVAS) {
                     val t = cur.target
-                    val rev = if (space == "view") t.rev else null
-                    fun msg(phase: String, p: List<Pair<Double, Double>>) =
+                    val rev = if (space == PadPathSpace.VIEW) t.rev else null
+                    fun msg(phase: PadPathPhase, p: List<Pair<Double, Double>>) =
                         PadPath(kind, id, t.noteId!!, t.sheetId!!, space, rev, p.flatMap { listOf(it.first, it.second) }, phase)
-                    cur.client.sendPath(msg("begin", pts.take(1)))
-                    pts.drop(1).dropLast(1).chunked(6).forEach { cur.client.sendPath(msg("move", it)); Thread.sleep(20) }
-                    cur.client.sendPath(msg("end", pts.takeLast(1)))
+                    cur.client.sendPath(msg(PadPathPhase.BEGIN, pts.take(1)))
+                    pts.drop(1).dropLast(1).chunked(6).forEach { cur.client.sendPath(msg(PadPathPhase.MOVE, it)); Thread.sleep(20) }
+                    cur.client.sendPath(msg(PadPathPhase.END, pts.takeLast(1)))
                 }
                 step("w1 tools: both sides carry them, and a tool chosen on the phone is the Mac's tool") {
                     cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
                     check(poll { cur.toolsOn }) { "the connection does not carry tools" }
                     macNote(macNoteId)
                     check(poll { cur.target.usable && cur.target.frame != null }) { "no pen frame: ${cur.target}" }
-                    cur.client.setTool(wire("pen"))
+                    cur.client.setTool(wire(PadTool.PEN))
                     check(poll(10_000) { macTool().contains("tool=pen ") }) { "the Mac never took the phone's pen: ${macTool()}" }
-                    cur.client.setTool(wire("eraser", pen = "fineliner", lassoBox = true))
+                    cur.client.setTool(wire(PadTool.ERASER, pen = PenLook.FINELINER, lassoBox = true))
                     check(poll(10_000) { macTool().let { it.contains("tool=eraser ") && it.contains("pen=fineliner") && it.contains("lassobox=true") } }) { "the Mac did not follow the phone's tool: ${macTool()}" }
                 }
                 step("w2 tools: a tool chosen on the Mac reaches the phone") {
                     control("padtool-set lasso")
-                    check(poll(10_000) { cur.toolsReceived.lastOrNull()?.tool == "lasso" }) { "the phone never heard the Mac's lasso: ${cur.toolsReceived.map { it.tool }}" }
+                    check(poll(10_000) { cur.toolsReceived.lastOrNull()?.tool == PadTool.LASSO }) { "the phone never heard the Mac's lasso: ${cur.toolsReceived.map { it.tool }}" }
                     control("padtool-set highlighter")
-                    check(poll(10_000) { cur.toolsReceived.lastOrNull()?.tool == "highlighter" }) { "the phone never heard the Mac's highlighter: ${cur.toolsReceived.map { it.tool }}" }
-                    check(cur.toolsReceived.last().inks.keys.containsAll(listOf("fountain", "ballpoint", "fineliner", "highlighter"))) { "the Mac's state is missing inks: ${cur.toolsReceived.last()}" }
+                    check(poll(10_000) { cur.toolsReceived.lastOrNull()?.tool == PadTool.HIGHLIGHTER }) { "the phone never heard the Mac's highlighter: ${cur.toolsReceived.map { it.tool }}" }
+                    check(cur.toolsReceived.last().inks.keys.containsAll(InkTool.entries)) { "the Mac's state is missing inks: ${cur.toolsReceived.last()}" }
                 }
                 var original = emptyList<Float>()
                 fun box(state: String): List<Double>? = Regex("""box=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)""").find(state)?.groupValues?.drop(1)?.map { it.toDouble() }
@@ -1845,27 +1851,27 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     before = awaitReport("the pad stroke is not drawn") { it.pixels > 0 }.pixels
                     val y = ((b[1] + b[3]) / 2).toDouble()
                     val path = (0..20).map { k -> (b[0] - 40 + k * (b[2] - b[0] + 80) / 20.0) to y }
-                    sendPath("erase", path, "join-erase-1")
+                    sendPath(PadPathKind.ERASE, path, "join-erase-1")
                     val after = awaitReport("the erased stroke is still drawn ($before ink pixels before)") { it.pixels < before }.pixels
                     print("JOIN info w3 ink pixels $before -> $after; ${inkState()}")
-                    sendPath("erase", path, "join-erase-2") // nothing left under it: harmless
+                    sendPath(PadPathKind.ERASE, path, "join-erase-2") // nothing left under it: harmless
                 }
                 step("w4 select, then move: a freeform lasso path around a stroke, then a path that begins inside the box, moves it") {
-                    cur.client.setTool(wire("lasso", lassoBox = false))
+                    cur.client.setTool(wire(PadTool.LASSO, lassoBox = false))
                     check(poll(10_000) { macTool().let { it.contains("tool=lasso ") && it.contains("lassobox=false") } }) { "the Mac did not take Freeform: ${macTool()}" }
                     val f = cur.target.frame!!
                     val (b, _) = padStrokeIn(cur, f)
                     val pad = 60.0
                     val ring = listOf(b[0] - pad to b[1] - pad, b[2] + pad to b[1] - pad, b[2] + pad to b[3] + pad, b[0] - pad to b[3] + pad, b[0] - pad to b[1] - pad + 1)
                         .map { (x, y) -> x.toDouble() to y.toDouble() }
-                    sendPath("select", ring, "join-select-1")
+                    sendPath(PadPathKind.SELECT, ring, "join-select-1")
                     var state = ""
                     check(poll(10_000, every = 200) { state = inkState(); state.contains("selection=1") }) { "the lasso selected nothing: $state" }
                     val at = box(state) ?: throw Fail("no selection box in: $state")
                     check(at[0] < b[0] + 1 && at[2] > b[2] - 1 && at[1] < b[1] + 1 && at[3] > b[3] - 1) { "the box $at does not hold the stroke ${b}" }
                     val cx = (at[0] + at[2]) / 2; val cy = (at[1] + at[3]) / 2
                     val dx = 300.0; val dy = 100.0
-                    sendPath("select", (0..10).map { k -> (cx + dx * k / 10) to (cy + dy * k / 10) }, "join-select-2")
+                    sendPath(PadPathKind.SELECT, (0..10).map { k -> (cx + dx * k / 10) to (cy + dy * k / 10) }, "join-select-2")
                     check(poll(20_000, every = 200) { state = inkState(); box(state)?.let { Math.abs(it[0] - (at[0] + dx)) < 3 && Math.abs(it[1] - (at[1] + dy)) < 3 } == true && state.contains("busy=false") }) {
                         "the selection did not move by ($dx, $dy) from $at: $state"
                     }

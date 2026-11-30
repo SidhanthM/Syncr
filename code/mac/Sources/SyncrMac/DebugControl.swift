@@ -224,9 +224,14 @@ import SyncrCore
         case "ink-path":
             // ink-path <erase|select|tap> <begin|move|end|cancel> <gesture id> [x,y ...]: a pad `path` in canvas units, as the phone's pen sends it
             if words.count >= 4 {
-                let n = words.dropFirst(4).flatMap { $0.split(separator: ",").compactMap { Double($0) } }
-                detail.padPath(PadPath(kind: words[1], id: words[3], note: workspace.active ?? "", sheet: "", space: "canvas", pts: n, phase: words[2]))
-                say("ack ink-path")
+                let kinds: [String: PadPathKind] = ["erase": .erase, "select": .select, "tap": .tap]
+                let phases: [String: PadPathPhase] = ["begin": .begin, "move": .move, "end": .end, "cancel": .cancel]
+                // An unknown kind or phase is not a command: ignored, as any unknown word is.
+                if let kind = kinds[words[1]], let phase = phases[words[2]] {
+                    let n = words.dropFirst(4).flatMap { $0.split(separator: ",").compactMap { Double($0) } }
+                    detail.padPath(PadPath(kind: kind, id: words[3], note: workspace.active ?? "", sheet: "", space: .canvas, pts: n, phase: phase))
+                    say("ack ink-path")
+                }
             }
         case "ink-act":
             // ink-act <copy|cut|duplicate|delete|paste|clear|red|blue|ink|thick|thin|highlighter|fountain|style|preview [factor]>: what the pill and

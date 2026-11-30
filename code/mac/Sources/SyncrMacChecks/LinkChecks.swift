@@ -1931,8 +1931,8 @@ private func relayChecks() throws {
     try rig.welcome(v: 1, delta: true, push: true, ptime: true, tools: true)
     rig.logs.removeAll()
     let wire = WireRect(x: 1, y: 2, w: 300, h: 150)
-    let tool = PadToolMessage(tool: "pen", pen: "pen", sizes: [:], inks: [:], lassoBox: false, n: 1)
-    let path = PadPath(kind: "erase", id: "P1", note: "N1", sheet: "S1", space: "canvas", pts: [1, 2, 3, 4], phase: "begin")
+    let tool = PadToolMessage(tool: .pen, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 1)
+    let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", space: .canvas, pts: [1, 2, 3, 4], phase: .begin)
     let handedUp: [LinkMessage] = [.viewing("A"), .pad(on: true), .padMode(local: true, aspect: 2.05, read: false), .scroll(dx: 1, dy: 2, zoom: 1),
                                    .frame(rect: wire), .tool(tool: tool), .path(path: path), .history(redo: true), .pointerMode(v: 1, on: true)]
     for message in handedUp { rig.feed(message) }
@@ -1974,8 +1974,8 @@ private func relayChecks() throws {
     try check(!v0.session.peerTools, "tools needs link v1")
 
     // The three messages reach the host only with the capability; anything else is ignored.
-    let path = PadPath(kind: "erase", id: "P1", note: "N1", sheet: "S1", space: "canvas", pts: [1, 2, 3.5, 4], phase: "begin")
-    let tool = PadToolMessage(tool: "eraser", pen: "fineliner", sizes: ["fountain": "small"], inks: ["highlighter": "oklch:0.85,0.12,95.25"], lassoBox: true, n: 3)
+    let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", space: .canvas, pts: [1, 2, 3.5, 4], phase: .begin)
+    let tool = PadToolMessage(tool: .eraser, pen: .fineliner, sizes: [.fountain: .small], inks: [.highlighter: "oklch:0.85,0.12,95.25"], lassoBox: true, n: 3)
     without.feed(.path(path)); without.feed(.tool(tool)); without.feed(.history(redo: true))
     try check(without.paths.isEmpty && without.toolMessages.isEmpty && without.histories.isEmpty, "without tools the three messages are ignored")
     with.feed(.path(path)); with.feed(.tool(tool)); with.feed(.history(redo: true)); with.feed(.history(redo: false))
@@ -1993,29 +1993,29 @@ private func relayChecks() throws {
     // A tool message drops entries for tools it does not know and keeps the rest.
     let partial = try parseControl("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"ballpoint\",\"sizes\":{\"fountain\":\"large\",\"quill\":\"small\"},\"inks\":{\"fountain\":\"named:BOGUS\",\"fineliner\":\"named:RED\"},\"n\":2}")
     guard case .tool(let kept) = partial else { throw CheckFailure(description: "partial tool message") }
-    try check(kept.sizes == ["fountain": "large"] && kept.inks["fineliner"] == "named:RED", "unknown entries are dropped, known ones kept")
+    try check(kept.sizes == [.fountain: .large] && kept.inks[.fineliner] == "named:RED" && kept.tool == .pen && kept.pen == .ballpoint, "unknown entries are dropped, known ones kept")
 
     // PadTools: adopt, stale `n`, no echo, local change sends once.
     let model = PadTools()
     var sent: [PadToolMessage] = [], changes = 0
     model.onLocalChange = { sent.append($0) }; model.onChange = { changes += 1 }
-    try check(model.adopt(PadToolMessage(tool: "lasso", pen: "fineliner", sizes: ["highlighter": "large"], inks: ["ballpoint": "named:BLUE", "fineliner": "oklch:0.62,0.15,25.5"], lassoBox: true, n: 17)), "adopts a tool message")
+    try check(model.adopt(PadToolMessage(tool: .lasso, pen: .fineliner, sizes: [.highlighter: .large], inks: [.ballpoint: "named:BLUE", .fineliner: "oklch:0.62,0.15,25.5"], lassoBox: true, n: 17)), "adopts a tool message")
     try check(model.state.tool == .lasso && model.state.pen == .fineliner && model.state.lassoBox && model.state.size(.highlighter) == .large
               && model.state.ink(.ballpoint) == .named(.blue) && model.state.ink(.fineliner) == .custom(Oklch(l: 0.62, c: 0.15, h: 25.5)), "its values are kept")
     try check(sent.isEmpty && changes == 1, "a received message is not echoed")
-    try check(!model.adopt(PadToolMessage(tool: "pen", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 17)) && model.state.tool == .lasso, "a message whose n is not above the last is dropped")
+    try check(!model.adopt(PadToolMessage(tool: .pen, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 17)) && model.state.tool == .lasso, "a message whose n is not above the last is dropped")
     model.newPeer()
-    try check(model.adopt(PadToolMessage(tool: "pen", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 1)) && model.tool == .pen, "a new connection starts counting again")
+    try check(model.adopt(PadToolMessage(tool: .pen, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 1)) && model.tool == .pen, "a new connection starts counting again")
     model.choose(.eraser); model.choose(.eraser)
-    try check(sent.count == 1 && sent[0].tool == "eraser" && sent[0].n == 1, "a local change sends once, an unchanged one not at all")
+    try check(sent.count == 1 && sent[0].tool == .eraser && sent[0].n == 1, "a local change sends once, an unchanged one not at all")
     model.set(ink: .custom(Oklch(l: 0.5, c: 0.1, h: 10)))
-    try check(sent.count == 2 && sent[1].n == 2 && sent[1].inks["fountain"] == "oklch:0.5,0.1,10.0" && model.recentInks.count == 1, "an ink change sends the custom ink in the phone's text")
+    try check(sent.count == 2 && sent[1].n == 2 && sent[1].inks[.fountain] == "oklch:0.5,0.1,10.0" && model.recentInks.count == 1, "an ink change sends the custom ink in the phone's text")
     model.choose(pen: .ballpoint)
     try check(model.state.tool == .pen && model.state.brush.look == .ballpoint && sent.count == 3, "choosing a pen head selects the Pen")
     // Two changes that cross on the wire: the phone's was made before it saw the Mac's third, so the Mac keeps its own (the phone takes it).
-    try check(!model.adopt(PadToolMessage(tool: "typing", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 2, ack: 2)) && model.tool == .pen,
+    try check(!model.adopt(PadToolMessage(tool: .typing, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 2, ack: 2)) && model.tool == .pen,
               "a phone change that crossed the Mac's is dropped")
-    try check(model.adopt(PadToolMessage(tool: "typing", pen: "fountain", sizes: [:], inks: [:], lassoBox: false, n: 3, ack: 3)) && model.tool == .typing,
+    try check(model.adopt(PadToolMessage(tool: .typing, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 3, ack: 3)) && model.tool == .typing,
               "one made after seeing the Mac's latest is taken")
     let acked = try parseControl("{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":4,\"ack\":3}")
     guard case .tool(let withAck) = acked else { throw CheckFailure(description: "tool with ack") }

@@ -3,7 +3,9 @@ package dev.syncr.prototype.tablet
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
+import dev.syncr.core.InkTool as WireInkTool
 import dev.syncr.core.Oklch
+import dev.syncr.core.PadTool
 import dev.syncr.core.PenLook
 import dev.syncr.prototype.notes.Ink
 import dev.syncr.prototype.notes.InkPreferences
@@ -20,11 +22,11 @@ class PadToolsTest {
         val prefs = InkPreferences(penLook = PenLook.BALLPOINT, lassoBox = true).withInk(InkTool.FINELINER, Ink.Custom(custom))
             .withSize(InkTool.HIGHLIGHTER, BrushSize.LARGE).withInk(InkTool.BALLPOINT, Ink.Named(InkColour.BLUE))
         val wire = PadTools.toWire(prefs, ToolState(lasso = true))
-        assertEquals("lasso", wire.tool); assertEquals("ballpoint", wire.pen); assertTrue(wire.lassoBox)
-        assertEquals("large", wire.sizes["highlighter"]); assertEquals("medium", wire.sizes["fountain"])
-        assertEquals("oklch:0.62,0.15,25.5", wire.inks["fineliner"]); assertEquals("named:BLUE", wire.inks["ballpoint"])
-        assertEquals("named:ORANGE", wire.inks["highlighter"])
-        assertEquals(setOf("fountain", "ballpoint", "fineliner", "highlighter"), wire.inks.keys)
+        assertEquals(PadTool.LASSO, wire.tool); assertEquals(PenLook.BALLPOINT, wire.pen); assertTrue(wire.lassoBox)
+        assertEquals(BrushSize.LARGE, wire.sizes[WireInkTool.HIGHLIGHTER]); assertEquals(BrushSize.MEDIUM, wire.sizes[WireInkTool.FOUNTAIN])
+        assertEquals("oklch:0.62,0.15,25.5", wire.inks[WireInkTool.FINELINER]); assertEquals("named:BLUE", wire.inks[WireInkTool.BALLPOINT])
+        assertEquals("named:ORANGE", wire.inks[WireInkTool.HIGHLIGHTER])
+        assertEquals(WireInkTool.entries.toSet(), wire.inks.keys)
     }
 
     @Test fun aReceivedStateBecomesThePreferencesAndTheToolChoiceAndTravelsBackUnchanged() {
@@ -42,12 +44,12 @@ class PadToolsTest {
 
     @Test fun penAndHighlighterBecomeTheToolWithTheirRememberedBrush() {
         val wire = PadTools.toWire(InkPreferences(), ToolState())
-        val (prefs, highlighter) = PadTools.fromWire(wire.copy(tool = "highlighter"), InkPreferences(), ToolState(eraser = true))
+        val (prefs, highlighter) = PadTools.fromWire(wire.copy(tool = PadTool.HIGHLIGHTER), InkPreferences(), ToolState(eraser = true))
         assertTrue(highlighter.highlighter); assertEquals(BrushFamily.HIGHLIGHTER, highlighter.brush.family)
         assertEquals(InkColour.ORANGE, highlighter.brush.colour)
-        val (_, pen) = PadTools.fromWire(wire.copy(tool = "pen"), prefs, highlighter)
+        val (_, pen) = PadTools.fromWire(wire.copy(tool = PadTool.PEN), prefs, highlighter)
         assertTrue(pen.pen)
-        val (_, typing) = PadTools.fromWire(wire.copy(tool = "typing"), prefs, pen)
+        val (_, typing) = PadTools.fromWire(wire.copy(tool = PadTool.TYPING), prefs, pen)
         assertTrue(typing.typing && !typing.eraser && !typing.lasso)
     }
 }

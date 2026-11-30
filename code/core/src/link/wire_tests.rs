@@ -1,6 +1,7 @@
 //! The link codec against the shared vectors (`code/shared/link-v0/`): `vectors.json` and `vectors-v1.json` (good messages,
 //! byte for byte as the phone's writer made them) and `vectors-bad.json` (one case per row of the bad-input rules).
 use crate::link::wire::*;
+use crate::{BrushSize, PenLook};
 use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf};
 
@@ -251,10 +252,195 @@ fn tool_keeps_known_entries_and_drops_unknown_ones() {
     };
     assert_eq!(
         tool.sizes,
-        HashMap::from([("fountain".to_string(), "large".to_string())])
+        HashMap::from([(InkTool::Fountain, BrushSize::Large)])
     );
-    assert_eq!(tool.inks.len(), 2);
+    assert_eq!(
+        tool.inks,
+        HashMap::from([
+            (InkTool::Fineliner, "named:RED".to_string()),
+            (InkTool::Fountain, "named:BOGUS".to_string()),
+        ])
+    );
+    assert_eq!((tool.tool, tool.pen), (PadTool::Pen, PenLook::Ballpoint));
     assert_eq!((tool.n, tool.ack, tool.lasso_box), (2, None, false));
+}
+
+const TOOL_JSON: &str =
+    r#"{"t":"tool","tool":"TOOL","pen":"PEN","sizes":{},"inks":{},"lassoBox":false,"n":1}"#;
+const PATH_JSON: &str = r#"{"t":"path","kind":"KIND","id":"a","note":"n","sheet":"s","space":"SPACE","pts":[1,2],"phase":"PHASE"}"#;
+
+fn tool_json(tool: &str, pen: &str) -> String {
+    TOOL_JSON.replace("TOOL", tool).replace("PEN", pen)
+}
+
+fn path_json(kind: &str, space: &str, phase: &str) -> String {
+    PATH_JSON
+        .replace("KIND", kind)
+        .replace("SPACE", space)
+        .replace("PHASE", phase)
+}
+
+/// The wire name of each enum is the one in the contract, and a name reads back as the same case.
+#[test]
+fn every_wire_name_reads_back_as_its_case() {
+    fn check<T: PartialEq + std::fmt::Debug>(
+        all: &[(T, &str)],
+        name: fn(&T) -> &'static str,
+        from: fn(&str) -> Option<T>,
+    ) {
+        for (case, wire) in all {
+            assert_eq!(name(case), *wire);
+            assert_eq!(from(wire).as_ref(), Some(case));
+        }
+        assert_eq!(from(""), None);
+        assert_eq!(from("Pen"), None, "names are case-sensitive");
+    }
+    use PadTool::*;
+    check(
+        &[
+            (Pen, "pen"),
+            (Highlighter, "highlighter"),
+            (Eraser, "eraser"),
+            (Lasso, "lasso"),
+            (Typing, "typing"),
+        ],
+        |t| t.name(),
+        PadTool::from_name,
+    );
+    check(
+        &[
+            (InkTool::Fountain, "fountain"),
+            (InkTool::Ballpoint, "ballpoint"),
+            (InkTool::Fineliner, "fineliner"),
+            (InkTool::Highlighter, "highlighter"),
+        ],
+        |t| t.name(),
+        InkTool::from_name,
+    );
+    check(
+        &[
+            (PenLook::Fountain, "fountain"),
+            (PenLook::Ballpoint, "ballpoint"),
+            (PenLook::Fineliner, "fineliner"),
+        ],
+        |t| t.name(),
+        PenLook::from_name,
+    );
+    check(
+        &[
+            (BrushSize::Small, "small"),
+            (BrushSize::Medium, "medium"),
+            (BrushSize::Large, "large"),
+        ],
+        |t| t.name(),
+        BrushSize::from_name,
+    );
+    check(
+        &[
+            (PadPathKind::Erase, "erase"),
+            (PadPathKind::Select, "select"),
+            (PadPathKind::Tap, "tap"),
+        ],
+        |t| t.name(),
+        PadPathKind::from_name,
+    );
+    check(
+        &[
+            (PadPathSpace::Canvas, "canvas"),
+            (PadPathSpace::View, "view"),
+        ],
+        |t| t.name(),
+        PadPathSpace::from_name,
+    );
+    check(
+        &[
+            (PadPathPhase::Begin, "begin"),
+            (PadPathPhase::Move, "move"),
+            (PadPathPhase::End, "end"),
+            (PadPathPhase::Cancel, "cancel"),
+        ],
+        |t| t.name(),
+        PadPathPhase::from_name,
+    );
+}
+
+/// An unknown `tool`, `pen`, `kind`, `space` or `phase` leaves the message unreadable: ignored by name, never an error.
+#[test]
+fn an_unknown_tool_pen_kind_space_or_phase_is_ignored_by_name() {
+    for json in [
+        tool_json("brush", "fountain"),
+        tool_json("pen", "quill"),
+        tool_json("Pen", "fountain"),
+    ] {
+        let d = decoded(&json);
+        assert!(
+            d.message.is_none() && d.ignored.as_deref() == Some("tool"),
+            "{json}"
+        );
+    }
+    for json in [
+        path_json("zoom", "canvas", "begin"),
+        path_json("erase", "page", "begin"),
+        path_json("erase", "canvas", "later"),
+    ] {
+        let d = decoded(&json);
+        assert!(
+            d.message.is_none() && d.ignored.as_deref() == Some("path"),
+            "{json}"
+        );
+    }
+    // The same messages with known names read.
+    assert!(decoded(&tool_json("typing", "fineliner")).message.is_some());
+    assert!(
+        decoded(&path_json("tap", "view", "cancel"))
+            .message
+            .is_some()
+    );
+}
+
+#[test]
+fn every_tool_and_path_name_decodes_and_re_encodes_to_the_same_bytes() {
+    for tool in ["pen", "highlighter", "eraser", "lasso", "typing"] {
+        for pen in ["fountain", "ballpoint", "fineliner"] {
+            let json = tool_json(tool, pen);
+            let message = decoded(&json).message.unwrap();
+            assert_eq!(body(&encode_link_message(message).unwrap()), json);
+        }
+    }
+    for kind in ["erase", "select", "tap"] {
+        for space in ["canvas", "view"] {
+            for phase in ["begin", "move", "end", "cancel"] {
+                let json =
+                    path_json(kind, space, phase).replace(r#""pts":[1,2]"#, r#""pts":[1.0,2.0]"#);
+                let message = decoded(&json).message.unwrap();
+                assert_eq!(body(&encode_link_message(message).unwrap()), json);
+            }
+        }
+    }
+}
+
+#[test]
+fn sizes_and_inks_are_written_in_the_fixed_tool_order_whatever_the_map_order() {
+    let tool = PadToolMessage {
+        tool: PadTool::Lasso,
+        pen: PenLook::Ballpoint,
+        sizes: HashMap::from([
+            (InkTool::Highlighter, BrushSize::Small),
+            (InkTool::Ballpoint, BrushSize::Large),
+        ]),
+        inks: HashMap::from([
+            (InkTool::Highlighter, "named:RED".to_string()),
+            (InkTool::Fineliner, "oklch:0.5,0.1,20".to_string()),
+            (InkTool::Fountain, "named:INK".to_string()),
+        ]),
+        lasso_box: false,
+        n: 9,
+        ack: None,
+    };
+    assert_eq!(
+        body(&encode_link_message(LinkMessage::Tool { tool }).unwrap()),
+        r#"{"t":"tool","tool":"lasso","pen":"ballpoint","sizes":{"ballpoint":"large","highlighter":"small"},"inks":{"fountain":"named:INK","fineliner":"oklch:0.5,0.1,20","highlighter":"named:RED"},"lassoBox":false,"n":9}"#
+    );
 }
 
 #[test]
@@ -361,12 +547,12 @@ fn rects_scroll_and_page_height_round_to_a_tenth_and_zoom_aspect_and_pointer_val
 #[test]
 fn maps_are_written_in_a_fixed_order() {
     let tool = PadToolMessage {
-        tool: "pen".into(),
-        pen: "fountain".into(),
+        tool: PadTool::Pen,
+        pen: PenLook::Fountain,
         sizes: HashMap::from([
-            ("highlighter".into(), "large".into()),
-            ("fountain".into(), "medium".into()),
-            ("fineliner".into(), "small".into()),
+            (InkTool::Highlighter, BrushSize::Large),
+            (InkTool::Fountain, BrushSize::Medium),
+            (InkTool::Fineliner, BrushSize::Small),
         ]),
         inks: HashMap::new(),
         lasso_box: true,

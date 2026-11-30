@@ -130,17 +130,16 @@ struct ThicknessPreview {
         guard let note = noteId(), path.note == note else { return }
         if shownNote == nil { shownNote = note }
         switch path.kind {
-        case "erase": padErase(path, points)
-        case "select": padSelect(path, points)
-        case "tap": if path.phase == "end", let p = points.first { padTap(p) }
-        default: break
+        case .erase: padErase(path, points)
+        case .select: padSelect(path, points)
+        case .tap: if path.phase == .end, let p = points.first { padTap(p) }
         }
     }
 
     /// Maps a `path`'s points to canvas units with the code that places a stroke's samples: `canvas` points are canvas units, `view` points
     /// are the 4800 x 3000 reference window at the viewport of the revision named.
     func canvasPoints(_ path: PadPath) -> [Pt] {
-        let view = path.space == "view" ? viewForRev(path.rev.map { UInt32(clamping: $0) }) : nil
+        let view = path.space == .view ? viewForRev(path.rev.map { UInt32(clamping: $0) }) : nil
         return stride(from: 0, to: path.pts.count - 1, by: 2).map { i in
             let x = Float(path.pts[i]), y = Float(path.pts[i + 1])
             return view.map { let (px, py) = $0.canvasPoint(x, y); return Pt(px, py) } ?? Pt(x, y)
@@ -153,21 +152,20 @@ struct ThicknessPreview {
 
     private func padErase(_ path: PadPath, _ points: [Pt]) {
         switch path.phase {
-        case "begin":
+        case .begin:
             if erase != nil { cancelErase() }
             guard !readOnly(), let drawing else { return }
             erase = Erase(id: path.id, targets: eraseTargets(drawing))
             feedErase(points)
-        case "move":
+        case .move:
             guard erase?.id == path.id else { return }
             feedErase(points)
-        case "end":
+        case .end:
             guard erase?.id == path.id else { return }
             feedErase(points)
             finishErase()
-        case "cancel":
+        case .cancel:
             if erase?.id == path.id { cancelErase() }
-        default: break
         }
     }
 
@@ -246,22 +244,21 @@ struct ThicknessPreview {
 
     private func padSelect(_ path: PadPath, _ points: [Pt]) {
         switch path.phase {
-        case "begin":
+        case .begin:
             if padGesture != nil { cancelGesture() }
             guard !readOnly(), drawing != nil, !busy else { return }
             padGesture = path.id
             beginSelect(points.first, rest: points.dropFirst())
-        case "move":
+        case .move:
             guard padGesture == path.id else { return }
             continueSelect(points)
-        case "end":
+        case .end:
             guard padGesture == path.id else { return }
             continueSelect(points)
             padGesture = nil
             endSelect()
-        case "cancel":
+        case .cancel:
             if padGesture == path.id { padGesture = nil; cancelGesture() }
-        default: break
         }
     }
 

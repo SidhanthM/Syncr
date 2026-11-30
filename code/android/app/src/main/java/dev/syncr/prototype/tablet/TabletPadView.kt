@@ -15,6 +15,7 @@ import android.widget.FrameLayout
 import androidx.ink.strokes.Stroke
 import dev.syncr.core.Brush
 import dev.syncr.core.CoordinateSpace
+import dev.syncr.core.PadPathSpace
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadPaths
 import dev.syncr.prototype.link.FrameMapping
@@ -481,7 +482,7 @@ class TabletPadView(
         val t = target
         val f = frame
         strokeFrame = f
-        val send = if (t.usable) PathTarget(t.noteId!!, t.sheetId!!, if (f != null) "canvas" else "view", if (f != null) null else t.rev,
+        val send = if (t.usable) PathTarget(t.noteId!!, t.sheetId!!, if (f != null) PadPathSpace.CANVAS else PadPathSpace.VIEW, if (f != null) null else t.rev,
             { streamX(m, f, it) }, { streamY(m, f, it) }) else null
         pathPen.down(gestureTool, e.getX(i), e.getY(i), send) // the path goes first; the hiding below only reads
         eraseSource = null

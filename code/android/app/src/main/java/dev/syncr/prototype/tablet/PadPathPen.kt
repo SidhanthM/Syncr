@@ -7,10 +7,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.SystemClock
 import android.view.View
+import dev.syncr.core.PadPathKind
+import dev.syncr.core.PadPathSpace
 import dev.syncr.prototype.link.PadPaths
 
 /** Where a path goes: the Mac's note and sheet, its units (`canvas` in Local mode, else `view` at target revision [rev]) and the map into them. */
-internal class PathTarget(val note: String, val sheet: String, val space: String, val rev: Long?, val x: (Float) -> Float, val y: (Float) -> Float)
+internal class PathTarget(val note: String, val sheet: String, val space: PadPathSpace, val rev: Long?, val x: (Float) -> Float, val y: (Float) -> Float)
 
 /**
  * The pad's pen under Eraser, Lasso and Typing (tablet-tools-v1 P.4): what it does goes to the Mac as `path` messages through
@@ -44,7 +46,7 @@ internal class PadPathPen(private val view: View, private val density: Float) {
         if (tool == TabletPadView.PenTool.SELECT) { lasso.clear(); lasso += x; lasso += y; lassoEndedAt = 0L }
         val p = paths ?: return
         val t = send ?: return
-        val kind = when (tool) { TabletPadView.PenTool.ERASE -> "erase"; TabletPadView.PenTool.SELECT -> "select"; else -> "tap" }
+        val kind = when (tool) { TabletPadView.PenTool.ERASE -> PadPathKind.ERASE; TabletPadView.PenTool.SELECT -> PadPathKind.SELECT; else -> PadPathKind.TAP }
         p.begin(kind, t.note, t.sheet, t.space, t.rev, t.x(x), t.y(y))
         sending = true
         p.flush()

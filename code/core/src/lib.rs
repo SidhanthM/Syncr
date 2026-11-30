@@ -62,9 +62,9 @@ pub use link::sync_plan::{
 };
 pub use link::types::*;
 pub use link::wire::{
-    DecodedMessage, FileOffer, LinkMessage, NoteEntry, PadPath, PadToolMessage, TargetInfo,
-    WireLimits, WireRect, decode_link_message, encode_link_message, encode_link_message_framed,
-    wire_limits,
+    DecodedMessage, FileOffer, InkTool, LinkMessage, NoteEntry, PadPath, PadPathKind, PadPathPhase,
+    PadPathSpace, PadTool, PadToolMessage, TargetInfo, WireLimits, WireRect, decode_link_message,
+    encode_link_message, encode_link_message_framed, wire_limits,
 };
 pub use pages::plan::*;
 pub use pages::{
