@@ -1394,8 +1394,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     check(kotlin.math.abs(h.stall - 60) <= 10) { "stall ${h.stall} ms, wanted 60 +/- 10: $line" }
                     check(h.gap > 33.4) { "gap ${h.gap} ms is under the threshold: $line" }
                     check((Regex("marks=(\\d+)").find(line)?.groupValues?.get(1)?.toInt() ?: 0) >= 1) { "no red mark was made: $line" }
-                    // The samples sent during the stall: the pen time the marked samples cover is the stall, give or take a frame or two.
-                    check(h.penSpan in 40.0..95.0) { "the marked samples cover ${h.penSpan} ms of pen time, wanted about 60: $line" }
+                    // The samples sent during the stall: a 60 ms stall starts and ends mid-frame, so subtracting a frame or two of normal
+                    // pipeline buffering leaves roughly 34 to 65 ms of marked pen time (decision 51 saw 34 to 45 ms on a quiet Mac).
+                    check(h.penSpan in 30.0..95.0) { "the marked samples cover ${h.penSpan} ms of pen time, wanted about 60: $line" }
                 }
             }
             /** The frames of the report's one stroke that each path brought first: stream, datagram, Bluetooth. */
@@ -1429,7 +1430,10 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 hitchStroke(3, 0)
                 val line = hitchReport(1)
                 print("JOIN info H2b ${line.substringAfter("hitch-report ")}")
-                check(hitches(line).isEmpty()) { "a hitch although the datagrams were on: $line" }
+                // The injected stall is on the Mac's stream read (link); a host display or JVM pause on a loaded machine is another matter (as in H1b/H6).
+                val stalled = hitches(line).filter { it.cause == "link" }
+                check(stalled.isEmpty()) { "a link hitch although the datagrams were on: $line" }
+                check(paths(line)[1] > 600) { "the datagrams did not carry the stroke: $line" }
             }
             // ---- Bluetooth ink v1 B.4: the third path on loopback (the fake air above in place of the radio).
             /** Runs [body] with the fake air on, set up by [setup] before it turns on; waits for the phone to take the third path. */
