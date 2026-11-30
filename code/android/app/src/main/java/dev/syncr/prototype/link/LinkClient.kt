@@ -153,7 +153,7 @@ class LinkClient(
     @Volatile private var socket: Socket? = null
     @Volatile private var session: LinkSession? = null
     @Volatile private var lastInbound = 0L
-    @Volatile private var currentSync: SyncSender? = null
+    @Volatile private var currentSync: SyncEngine? = null
     @Volatile private var welcomed = false
     private var closeReason: String? = null
     private var fatal = false
@@ -531,7 +531,7 @@ class LinkClient(
         scheduler.wake = wake
         scheduler.log = cfg.log
         pump.reset()
-        val sync = SyncSender(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
+        val sync = SyncEngine(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
         val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())
         val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, cfg.linkVersion, watch)
@@ -643,7 +643,7 @@ class LinkClient(
             session = null
             currentScheduler = null
             currentSync = null
-            sync.onClosed()
+            sync.close()
             scheduler.clearControl()
             if (owner) pump.reset()
             if (latency.roundTrip.size() + latency.penToWrite.size() > 0) latency.report("session")
@@ -761,7 +761,7 @@ class LinkClient(
     }
 
     /** A note is on its way in either direction: the link has something to lose. */
-    private fun hasTransfer(sync: SyncSender?): Boolean = currentScheduler?.file != null || sync?.transferring == true || sync?.receiver?.receiving == true
+    private fun hasTransfer(sync: SyncEngine?): Boolean = currentScheduler?.file != null || sync?.transferring == true || sync?.receiver?.receiving == true
 }
 
 /** At a stop, how long the stream's queue may take to go out before `pad` off is written. */

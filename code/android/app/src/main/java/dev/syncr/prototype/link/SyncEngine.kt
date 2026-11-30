@@ -19,7 +19,15 @@ import java.security.MessageDigest
  * The phone's side of note sync, as an adapter over the core's [SyncPlan] (deepen-link P.3). The plan decides which note to ask
  * for, announce and send, and when a transfer is refused, retried or given up; this does what it says: reads digests and heads
  * and exports off the link thread, stages, hashes and merges incoming files, streams chunks, and waits for the phone's editor.
- * [SyncSender] and [SyncReceiver] are the two faces of it.
+ * The session drives the phone-to-Mac half here and hands the Mac's files to [receiver].
+ *
+ * Phone to Mac (wifi-link-v0 §3.3):
+ * - After `welcome` ([welcome]): every non-deleted note, as `notes` messages.
+ * - A changed note is told to the Mac at once (latency-v1 T.3), when its digest differs from the last one told. A Mac that takes
+ *   pushes and is known to hold everything older gets just the new operations as a delta nobody asked for; any other Mac gets a
+ *   `notes` announcement and asks.
+ * - On `want`: `export_copy` into the temp folder off the link thread, SHA-256, then `file`, chunks, `file_end`, one transfer at
+ *   a time; the temp file is deleted once sent. `have` completes it; `file_error` retries once per connection.
  *
  * Link thread only, except [LinkLoop.background] blocks, the files thread and the merge thread. The plan is never asked anything
  * that blocks and never calls back: its results to work done elsewhere come back as events on the link thread, and a result that
@@ -31,15 +39,23 @@ internal class SyncEngine(
     private val loop: LinkLoop,
     private val clock: Clock,
     private val tempDir: File,
-    private val log: (String) -> Unit,
-    private val onDelivered: (id: String, seq: Long) -> Unit,
-    private val onWanted: (List<String>) -> Unit,
-    private val disk: BulkDisk,
-    private val files: java.util.concurrent.Executor?,
-    private val applier: java.util.concurrent.Executor?,
-    memory: SyncMemory,
+    private val log: (String) -> Unit = {},
+    /** Told when the Mac confirms a note with `have`; the probe and tests watch it. */
+    private val onDelivered: (id: String, seq: Long) -> Unit = { _, _ -> },
+    /** Told when the Mac asks for notes. */
+    private val onWanted: (List<String>) -> Unit = {},
+    private val disk: BulkDisk = BulkDisk.REAL,
+    /** Where transfer files are read and written, off the link thread; null does it on the caller's thread (tests). */
+    private val files: java.util.concurrent.Executor? = null,
+    /** Where Mac files are merged into the library (see [SyncReceiver]); null uses [LinkLoop.background]. */
+    private val applier: java.util.concurrent.Executor? = null,
+    /** What outlives a connection: the operation sets whose copy gained nothing. Shared by the clients of one app run. */
+    memory: SyncMemory = SyncMemory(),
 ) {
     val plan = SyncPlan(LinkRole.PHONE, memory)
+
+    /** Mac to phone sync; the session routes the Mac's `notes`, `file`, chunks and `file_end` to it. */
+    val receiver = SyncReceiver(this)
 
     private class Out(val xfer: Long, val id: String, val file: File, val stream: FileStream) {
         var sent = false
@@ -102,6 +118,12 @@ internal class SyncEngine(
         lastPlanTick = Long.MIN_VALUE
     }
 
+    /** After `welcome`: a clean slate for this connection, then the whole manifest. */
+    fun welcome(notes: List<NoteMeta>, version: Int = 0, delta: Boolean = false, push: Boolean = false) {
+        connect(version >= 1, delta, push)
+        manifest(notes)
+    }
+
     // ---- this phone's notes ----
 
     /** The first list of a connection: the whole manifest goes to the Mac. */
@@ -132,12 +154,12 @@ internal class SyncEngine(
 
     fun onNotes(notes: List<NoteMeta>) = run(plan.peerNotes(notes, null, now()))
 
-    fun onWant(ids: List<String>, base: Map<String, Map<String, String>>?) {
+    fun onWant(ids: List<String>, base: Map<String, Map<String, String>>? = null) {
         onWanted(ids)
         run(plan.peerWant(ids, base, now()))
     }
 
-    fun onHave(id: String, seq: Long, digest: String?) = run(plan.peerHave(id, seq, digest, now()))
+    fun onHave(id: String, seq: Long, digest: String? = null) = run(plan.peerHave(id, seq, digest, now()))
 
     fun onFileError(xfer: Long, id: String, reason: String) = run(plan.peerFileError(xfer, id, reason, now()))
 
@@ -443,8 +465,10 @@ internal class SyncEngine(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private companion object {
+    companion object {
+        /** `file_error` reason: a delta fell short; the sender is released and the whole note is asked for separately. */
+        const val DELTA_SHORT = "delta short"
         /** The plan's clock work (held-back requests, the answer timeout) needs no finer a pass than this. */
-        const val PLAN_TICK_MS = 250L
+        private const val PLAN_TICK_MS = 250L
     }
 }

@@ -188,7 +188,7 @@ class SessionHarness(
     val loop = FakeLoop()
     val source = NotesFixture()
     val temp: File = Files.createTempDirectory("syncr-link-test-").toFile()
-    val sync = SyncSender(source, scheduler, loop, clock, temp)
+    internal val sync = SyncEngine(source, scheduler, loop, clock, temp)
     val latency = LatencyLog { }
     val statuses = ArrayList<SessionStatus>()
     val targets = ArrayList<StreamTarget>()

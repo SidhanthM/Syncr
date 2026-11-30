@@ -125,7 +125,7 @@ class DeltaSyncTest {
         h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
         h.loop.runPosted()
         val first = h.collect().file!!
-        h.mac(LinkMessage.FileError(first.xfer, "a", SyncSender.DELTA_SHORT))
+        h.mac(LinkMessage.FileError(first.xfer, "a", SyncEngine.DELTA_SHORT))
         h.loop.runPosted()
         assertTrue(h.collect().file == null) // no automatic retry
         h.mac(LinkMessage.Want(listOf("a")))
@@ -222,7 +222,7 @@ class DeltaSyncTest {
         h.loop.runPosted()
         val sent = h.controls()
         // No Have. The sender's transfer slot is freed first (or its queue would wait behind it), then the note is asked for whole.
-        assertEquals(listOf(LinkMessage.FileError(1, "a", SyncSender.DELTA_SHORT), LinkMessage.Want(listOf("a"))), sent)
+        assertEquals(listOf(LinkMessage.FileError(1, "a", SyncEngine.DELTA_SHORT), LinkMessage.Want(listOf("a"))), sent)
         // The whole note then arrives and is applied as a copy.
         h.deliver(2, "a", ByteArray(50) { 6 }, delta = false)
         assertEquals(listOf("a"), h.source.copiesApplied)

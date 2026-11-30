@@ -56,12 +56,12 @@ data class PadWish(val local: Boolean, val aspect: Double, val read: Boolean = f
  * hello, then either `welcome` (token accepted) or `pair`, a four-digit [submitCode], `paired` and `welcome`. After
  * welcome: the manifest, ping every 2 s, `viewing` and `pad` as the app sets them.
  */
-class LinkSession(
+class LinkSession internal constructor(
     private val device: String,
     private val store: PairingStore,
     private val target: Endpoint,
     private val scheduler: SendScheduler,
-    private val sync: SyncSender,
+    private val sync: SyncEngine,
     private val pump: FeedPump,
     private val feed: PenFeed,
     private val clock: Clock,
@@ -219,7 +219,7 @@ class LinkSession(
         watch.welcome(clock.nowMs().toULong())
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTED, c.mac)))
         events(LinkEvent.Tools(toolsOn))
-        sync.onWelcome(source.list(), features.version, features.delta, features.push)
+        sync.welcome(source.list(), features.version, features.delta, features.push)
         viewing?.let { scheduler.sendControl(LinkMessage.Viewing(it)) }
         if (padOn) {
             scheduler.sendControl(LinkMessage.Pad(true)); sendPadWish(); sendTool(force = true)

@@ -62,7 +62,7 @@ class SyncSenderTest {
         assertEquals(0, h.temp.listFiles()!!.size)
         h.mac(LinkMessage.Have("a", 5))
         assertEquals(listOf("a" to 5L), h.sync.delivered)
-        assertTrue(!h.sync.busy)
+        assertTrue(!h.sync.sending)
         h.cleanup()
     }
 
@@ -84,7 +84,7 @@ class SyncSenderTest {
         val first = h.collect()
         assertEquals("a", first.file!!.id)
         // b waits for the Mac's answer about a.
-        assertTrue(h.sync.busy)
+        assertTrue(h.sync.sending)
         h.mac(LinkMessage.Have("a", 1)); h.loop.runPosted()
         val second = h.collect()
         assertEquals("b", second.file!!.id)
@@ -104,7 +104,7 @@ class SyncSenderTest {
         assertArrayEquals(ByteArray(10) { 7 }, retry.bytes.toByteArray())
         h.mac(LinkMessage.FileError(retry.file!!.xfer, "a", "hash")); h.loop.runPosted()
         assertTrue(h.collect().file == null) // once per connection
-        assertTrue(!h.sync.busy)
+        assertTrue(!h.sync.sending)
         assertEquals(0, h.temp.listFiles()!!.size)
         h.cleanup()
     }
@@ -114,7 +114,7 @@ class SyncSenderTest {
         h.source.contents["a"] = ByteArray(10)
         h.mac(LinkMessage.Want(listOf("a"))); h.loop.runPosted(); h.collect()
         h.mac(LinkMessage.FileError(99, "a", "hash")); h.loop.runPosted()
-        assertTrue(h.sync.busy)
+        assertTrue(h.sync.sending)
         h.cleanup()
     }
 
@@ -122,7 +122,7 @@ class SyncSenderTest {
         val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
         h.mac(LinkMessage.Want(listOf("zzz"))); h.loop.runPosted()
         assertTrue(h.collect().file == null)
-        assertTrue(!h.sync.busy)
+        assertTrue(!h.sync.sending)
         h.cleanup()
     }
 
@@ -139,9 +139,9 @@ class SyncSenderTest {
         h.source.contents["a"] = ByteArray(200_000)
         h.mac(LinkMessage.Want(listOf("a"))); h.loop.runPosted()
         h.scheduler.next(); h.scheduler.next() // the file message, one chunk
-        h.sync.onClosed()
+        h.sync.close()
         assertEquals(0, h.temp.listFiles()!!.size)
-        assertTrue(!h.sync.busy)
+        assertTrue(!h.sync.sending)
         h.cleanup()
     }
 
@@ -149,7 +149,7 @@ class SyncSenderTest {
         val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
         h.source.contents["a"] = ByteArray(10)
         h.mac(LinkMessage.Want(listOf("a")))
-        h.sync.onClosed()
+        h.sync.close()
         h.loop.runPosted()
         assertEquals(0, h.temp.listFiles()!!.size)
         assertTrue(h.collect().file == null)
@@ -203,8 +203,8 @@ class SyncSenderTest {
 
     @Test fun aReconnectSendsTheWholeManifestAgain() {
         val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
-        h.sync.onClosed()
-        h.sync.onWelcome(listOf(NoteMeta("a", 1, "A")))
+        h.sync.close()
+        h.sync.welcome(listOf(NoteMeta("a", 1, "A")))
         assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 1, "A"))), h.controls().single())
         h.cleanup()
     }

@@ -14,7 +14,7 @@ import java.io.File
  *   merges or rebases (off the link thread) and the phone answers `have` with its own digest. Chunks are written and hashed
  *   on `files` (remaining-v1 L.5): the link thread only checks their order and size, so a slow disk never holds up a pen
  *   frame; [backlog] counts the bytes still to write, and the reader stops reading while it is over [MAX_BACKLOG].
- * - `have` from the Mac: if its digest differs from the phone's, ask for the note (see [SyncSender.onHave]).
+ * - `have` from the Mac: if its digest differs from the phone's, ask for the note (see [SyncEngine.onHave]).
  * - The same note and operation set is fetched only so many times a minute (the core's `bounceLimit`); a held-back request
  *   is retried when a slot frees.
  */
@@ -55,7 +55,7 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
     /** A file is arriving, being checked or being merged (read by the watchdog thread). */
     val receiving get() = engine.receiving
 
-    /** Standing alone (tests): a connection at link v1 or v0, with what the Mac understands. [SyncSender.onWelcome] does this for the pair. */
+    /** Standing alone (tests): a connection at link v1 or v0, with what the Mac understands. [SyncEngine.welcome] does this for the pair. */
     fun onWelcome(v1: Boolean, delta: Boolean = false, push: Boolean = false) = engine.connect(v1, delta, push)
 
     /** `notes` from the Mac. */
