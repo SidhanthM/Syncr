@@ -27,6 +27,8 @@ class FakeMac(
     private val version: Int = 0,
     /** Writes leave from a thread of their own, as the real Mac's sends are queued: a Mac sending a big file still reads. */
     private val queuedWrites: Boolean = false,
+    /** `welcome` says `tools` (tablet-tools-v1), when the phone offered it. */
+    private val tools: Boolean = false,
 ) : AutoCloseable {
     private val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
     val port = server.localPort
@@ -115,7 +117,7 @@ class FakeMac(
     private fun welcome() {
         epoch++
         val keep = keepStrokes && hellos.lastOrNull()?.keep == true
-        send(LinkMessage.Welcome(if (keepStrokes) maxOf(version, 1) else version, macName, macId, epoch, keep = keep))
+        send(LinkMessage.Welcome(if (keepStrokes) maxOf(version, 1) else version, macName, macId, epoch, keep = keep, tools = tools && hellos.lastOrNull()?.tools == true))
     }
 
     private fun onControl(c: LinkMessage) {
