@@ -23,6 +23,8 @@ mod sync_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 mod trash;
+#[cfg(test)]
+mod typed_sync_cost_tests;
 
 use crate::{
     error::{invalid, io, locked, storage, unsupported},

@@ -285,10 +285,20 @@ pub(crate) fn load(db: &Connection) -> CoreResult<State> {
 /// The caught-up projection, and whether the stored one was behind the log.
 pub(crate) fn load_behind(db: &Connection) -> CoreResult<(State, bool)> {
     let (state, lag) = load_counting(db)?;
-    Ok((state, lag > 0))
+    Ok((state, lag.operations > 0))
 }
-/// The caught-up projection, and by how many operations the stored one was behind the log.
-pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, u64)> {
+/// How far a stored projection is behind its log, and what that costs a reader.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Lag {
+    /// Operations logged after the stored projection.
+    pub(crate) operations: u64,
+    /// Bytes of their logged payloads: what every reader parses to catch up (a stroke's samples are in its payload).
+    pub(crate) payload_bytes: u64,
+    /// Bytes of the stored projection.
+    pub(crate) projection_bytes: u64,
+}
+/// The caught-up projection, and how far the stored one was behind the log.
+pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, Lag)> {
     let value: String = db
         .query_row("SELECT state FROM document WHERE singleton=1", [], |r| {
             r.get(0)
@@ -296,12 +306,20 @@ pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, u64)> {
         .map_err(storage)?;
     let mut state: State = parse(&value)?;
     validation::id(state.note_id.as_str())?;
-    let lag = catch_up(db, &mut state)?;
-    Ok((state, lag))
+    let (operations, payload_bytes) = catch_up(db, &mut state)?;
+    Ok((
+        state,
+        Lag {
+            operations,
+            payload_bytes,
+            projection_bytes: value.len() as u64,
+        },
+    ))
 }
 /// Applies, in commit order, the logged operations newer than `state` (the local sequence is
 /// stored big-endian, so blob order is commit order), exactly as `replay` does from empty.
-fn catch_up(db: &Connection, state: &mut State) -> CoreResult<u64> {
+/// Returns how many there were and the bytes of their payloads.
+fn catch_up(db: &Connection, state: &mut State) -> CoreResult<(u64, u64)> {
     let mut statement = db
         .prepare("SELECT author_id, payload FROM operations WHERE local_sequence > ?1 ORDER BY local_sequence")
         .map_err(storage)?;
@@ -312,20 +330,21 @@ fn catch_up(db: &Connection, state: &mut State) -> CoreResult<u64> {
         .map_err(storage)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(storage)?;
+    let mut bytes = 0u64;
     for (author, payload) in &rows {
         state.apply_logged(&parse::<Command>(payload)?, author)?;
         state.sequence = state.sequence.checked_add(1).ok_or_else(internal)?;
+        bytes += payload.len() as u64;
     }
     state.text_effects.clear();
-    Ok(rows.len() as u64)
+    Ok((rows.len() as u64, bytes))
 }
-pub(crate) fn save(db: &Connection, state: &State) -> CoreResult<()> {
-    db.execute(
-        "UPDATE document SET state=?1 WHERE singleton=1",
-        [json(state)?],
-    )
-    .map_err(storage)?;
-    Ok(())
+/// Stores the projection; returns its size in bytes.
+pub(crate) fn save(db: &Connection, state: &State) -> CoreResult<u64> {
+    let value = json(state)?;
+    db.execute("UPDATE document SET state=?1 WHERE singleton=1", [&value])
+        .map_err(storage)?;
+    Ok(value.len() as u64)
 }
 /// The stored canonical bytes and original receipt of a committed operation.
 pub(crate) fn lookup(db: &Connection, id: &OperationId) -> CoreResult<Option<(Vec<u8>, Receipt)>> {
@@ -350,7 +369,8 @@ pub(crate) fn record<T: Serialize>(
     payload: &T,
     receipt: &Receipt,
     committed_at_ms: i64,
-) -> CoreResult<()> {
+) -> CoreResult<u64> {
+    let payload = json(payload)?;
     db.execute(
         "INSERT INTO operations(id, local_sequence, note_id, author_id, payload_version, canonical, payload, receipt, committed_at_ms) VALUES (?1,?2,?3,?4,1,?5,?6,?7,?8)",
         params![
@@ -359,13 +379,13 @@ pub(crate) fn record<T: Serialize>(
             state.note_id,
             author,
             canonical,
-            json(payload)?,
+            payload,
             json(receipt)?,
             committed_at_ms
         ],
     )
     .map_err(storage)?;
-    Ok(())
+    Ok(payload.len() as u64)
 }
 /// Writes a new note into the empty file at `path` and fsyncs it, ready for publication.
 pub(crate) fn initialize(

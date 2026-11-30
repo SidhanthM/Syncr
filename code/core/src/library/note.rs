@@ -19,13 +19,23 @@ use std::{
 /// Change events kept per open handle; an older cursor gets `ResyncRequired`.
 const EVENT_RING: usize = 256;
 /// The projection is stored with every `SAVE_EVERY`th commit, or the first commit `SAVE_AFTER` after
-/// the last store, and whenever the note is exported. A close stores it only when it is due by the same
-/// two rules (`Runtime::projection_due`), and an open stores nothing: a note closed after a few commits
-/// is left up to `SAVE_EVERY - 1` commits behind its log, and `store::load` catches up from the log
-/// (remaining-v1 L.3). Rewriting the whole projection with every typed commit cost ~19 MiB/s of writes
-/// on a 2,000-stroke note, and with every close of a note the Mac saves one stroke at a time, the same.
+/// the last store, and whenever the note is exported. A close stores it when it is due by those two rules
+/// or when the payloads logged after it are heavy (`Runtime::projection_due`), and an open stores nothing:
+/// a note closed after a few light commits is left up to `SAVE_EVERY - 1` commits behind its log, and
+/// `store::load` catches up from the log (remaining-v1 L.3). Rewriting the whole projection with every
+/// typed commit cost ~19 MiB/s of writes on a 2,000-stroke note, and with every close of a note the Mac
+/// saves one stroke at a time, the same.
 const SAVE_EVERY: u64 = 64;
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+/// Heavy, for a close: the payloads logged after the stored projection come to at least an eighth of the
+/// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader parses those payloads to catch up, and
+/// every `open_note`, `list_notes` and closed-note digest or heads read scans the whole library, several
+/// times per synced keystroke; a pen stroke's samples are a few hundred KB of payload JSON, so a note left
+/// behind by pen strokes made each scan parse megabytes (fix-close). Past this a store costs less than
+/// the reads it saves; below it a reader's catch-up costs at most an eighth more than parsing the
+/// projection, or under a millisecond.
+const HEAVY_TAIL_SHARE: u64 = 8;
+const HEAVY_TAIL_FLOOR: u64 = 64 * 1024;
 /// Largest page `changes_since` returns.
 const MAX_EVENT_PAGE: u32 = 256;
 
@@ -46,6 +56,9 @@ pub(super) struct Runtime {
     /// The local sequence of the projection last stored in the file, and when it was stored.
     saved: u64,
     saved_at: std::time::Instant,
+    /// Size of that projection, and the payload bytes of the operations logged after it.
+    stored_bytes: u64,
+    tail_bytes: u64,
 }
 
 impl Runtime {
@@ -57,15 +70,22 @@ impl Runtime {
         if self.saved == self.state.sequence {
             return Ok(());
         }
-        store::save(self.db()?, &self.state)?;
-        self.saved = self.state.sequence;
-        self.saved_at = std::time::Instant::now();
+        let bytes = store::save(self.db()?, &self.state)?;
+        self.stored(self.state.sequence, bytes);
         Ok(())
     }
-    /// The stored projection is `SAVE_EVERY` commits behind, or has been since `SAVE_AFTER`: time to store it.
+    fn stored(&mut self, sequence: u64, bytes: u64) {
+        self.saved = sequence;
+        self.saved_at = std::time::Instant::now();
+        self.stored_bytes = bytes;
+        self.tail_bytes = 0;
+    }
+    /// For a close: the stored projection is `SAVE_EVERY` commits behind, or has been since `SAVE_AFTER`, or
+    /// the payloads after it are heavy (`HEAVY_TAIL_SHARE`): time to store it.
     fn projection_due(&self) -> bool {
         self.state.sequence.saturating_sub(self.saved) >= SAVE_EVERY
             || self.saved_at.elapsed() >= SAVE_AFTER
+            || self.tail_bytes >= (self.stored_bytes / HEAVY_TAIL_SHARE).max(HEAVY_TAIL_FLOOR)
     }
     pub(super) fn cursor(&self) -> EventCursor {
         EventCursor {
@@ -103,7 +123,7 @@ impl Note {
         path: PathBuf,
         db: Connection,
         state: State,
-        lag: u64,
+        lag: store::Lag,
     ) -> Arc<Self> {
         let state_sequence = state.sequence;
         Arc::new(Note {
@@ -118,8 +138,10 @@ impl Note {
                 digest: None,
                 ink_bounds: HashMap::new(),
                 // The sequence of the projection in the file: `state` is that projection caught up by `lag` operations.
-                saved: state_sequence.saturating_sub(lag),
+                saved: state_sequence.saturating_sub(lag.operations),
                 saved_at: std::time::Instant::now(),
+                stored_bytes: lag.projection_bytes,
+                tail_bytes: lag.payload_bytes,
             }),
         })
     }
@@ -141,7 +163,7 @@ fn write_commit(
     mark_effects: &[MarkEffect],
     author: &AuthorId,
     save_projection: bool,
-) -> CoreResult<()> {
+) -> CoreResult<(u64, Option<u64>)> {
     if !candidate.text_effects.is_empty() {
         tx.execute_batch("CREATE TABLE IF NOT EXISTS text_effects(operation_id TEXT PRIMARY KEY, effects TEXT NOT NULL);")
             .map_err(storage)?;
@@ -203,9 +225,11 @@ fn write_commit(
         tx.pragma_update(None, "user_version", store::PAGES_NOTE_VERSION)
             .map_err(storage)?;
     }
-    if save_projection {
-        store::save(tx, candidate)?;
-    }
+    let stored = if save_projection {
+        Some(store::save(tx, candidate)?)
+    } else {
+        None
+    };
     if !mark_effects.is_empty() {
         tx.execute(
             "INSERT INTO mark_effects VALUES (?1,?2)",
@@ -227,7 +251,7 @@ fn write_commit(
             }
         }
     }
-    store::record(
+    let payload = store::record(
         tx,
         candidate,
         author,
@@ -235,7 +259,8 @@ fn write_commit(
         command,
         receipt,
         store::now_ms(),
-    )
+    )?;
+    Ok((payload, stored))
 }
 
 /// Whether a command needs a v9 note: a page mutation, a page style, a canvas background or
@@ -443,7 +468,7 @@ pub(super) fn submit_checked(
             .ok_or_else(closed)?
             .transaction()
             .map_err(storage)?;
-    write_commit(
+    let (payload, stored) = write_commit(
         &tx,
         &candidate,
         &command,
@@ -456,9 +481,9 @@ pub(super) fn submit_checked(
     fault::crash_point("command_before_commit");
     tx.commit().map_err(storage)?;
     fault::crash_point("command_after_commit");
-    if save_projection {
-        r.saved = candidate.sequence;
-        r.saved_at = std::time::Instant::now();
+    match stored {
+        Some(bytes) => r.stored(candidate.sequence, bytes),
+        None => r.tail_bytes += payload,
     }
     candidate.text_effects.clear();
     r.digest = None;
@@ -555,7 +580,7 @@ pub(super) fn close_note(note: &Note) -> CoreResult<()> {
         return Ok(());
     }
     // The file keeps the log whole whatever happens here, and every reader catches up from it, so a close stores the projection
-    // only when it is due (exports store it always: copies leave the library).
+    // only when it is due, by count, time or the weight of what a reader would replay (exports store it always: copies leave the library).
     if r.projection_due() {
         r.store_projection()?;
     }

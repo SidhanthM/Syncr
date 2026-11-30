@@ -338,6 +338,116 @@ fn a_note_reopened_behind_its_log_stores_when_it_is_sixty_four_commits_behind() 
     note.close_note().unwrap();
 }
 
+/// An AddStroke of `n` samples on the test note's sheet.
+fn stroke_of(n: usize) -> Command {
+    let mut c = command();
+    c.operation_id = new_id().into();
+    if let CommandBody::Marks { mutations } = &mut c.body
+        && let MarkMutation::AddStroke {
+            mark_id, samples, ..
+        } = &mut mutations[0]
+    {
+        *mark_id = new_id().into();
+        *samples = encode_samples(SampleChannels {
+            x: (0..n).map(|i| i as f32).collect(),
+            y: vec![2.0; n],
+            pressure: vec![0.5; n],
+            elapsed_ms: (0..n as u32).collect(),
+            tilt: None,
+            orientation: None,
+        })
+        .unwrap();
+    }
+    c
+}
+/// The size of the projection stored in `file`, and the payload bytes of the operations logged after it.
+fn stored_and_tail_bytes(file: &Path) -> (u64, u64) {
+    let db = store::open(file, false).unwrap();
+    let stored: String = db
+        .query_row("SELECT state FROM document", [], |r| r.get(0))
+        .unwrap();
+    let after = stored_sequence(file).to_be_bytes();
+    let tail: i64 = db
+        .query_row(
+            "SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM operations WHERE local_sequence > ?1",
+            [after.as_slice()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    (stored.len() as u64, tail as u64)
+}
+
+/// A close also stores the projection when what a reader would replay to catch up is heavy: the payloads logged after it
+/// (a stroke's samples are in its payload) come to an eighth of the projection's size and at least 64 KiB. Below that a
+/// close leaves it behind; a reader that catches up gets the same note either way.
+#[test]
+fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
+    let root = tempfile::tempdir().unwrap();
+    let lib = open_library(path(root.path())).unwrap();
+    lib.create_note(request()).unwrap();
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
+    let note = lib.open_note(NOTE.into()).unwrap();
+    // A large projection: 2,000 one-sample strokes, stored by an export.
+    for _ in 0..2_000 {
+        note.submit(stroke_of(1)).unwrap();
+    }
+    let copies = tempfile::tempdir().unwrap();
+    note.export_copy(path(&copies.path().join("c.syncr")))
+        .unwrap();
+    note.close_note().unwrap();
+    let stored = stored_sequence(&file);
+    assert_eq!(stored, 2_001);
+    // A stroke above the floor but under an eighth of this projection: the close leaves the file behind.
+    let note = lib.open_note(NOTE.into()).unwrap();
+    note.submit(stroke_of(2_000)).unwrap();
+    note.close_note().unwrap();
+    let (projection, tail) = stored_and_tail_bytes(&file);
+    assert!(
+        tail >= 64 * 1024 && tail < projection / 8,
+        "{tail} of {projection}"
+    );
+    assert_eq!(
+        stored_sequence(&file),
+        stored,
+        "a light tail is left behind"
+    );
+    // A bigger one, reopened: the tail counted from the file plus this commit passes an eighth, and the close stores it.
+    let note = lib.open_note(NOTE.into()).unwrap();
+    note.submit(stroke_of(6_000)).unwrap();
+    let mid = stored_and_tail_bytes(&file);
+    assert!(mid.1 >= projection / 8, "{mid:?}");
+    let before = serde_json::to_string(&note.snapshot().unwrap().strokes).unwrap();
+    note.close_note().unwrap();
+    assert_eq!(stored_sequence(&file), stored + 2, "a heavy tail is stored");
+    // In a small note one heavy stroke is enough, and a light commit after it is left behind again.
+    let note = lib.open_note(NOTE.into()).unwrap();
+    assert_eq!(
+        serde_json::to_string(&note.snapshot().unwrap().strokes).unwrap(),
+        before
+    );
+    note.close_note().unwrap();
+    let small = tempfile::tempdir().unwrap();
+    let lib = open_library(path(small.path())).unwrap();
+    lib.create_note(request()).unwrap();
+    let file = crate::files::doc_file(small.path(), &NOTE.into());
+    let note = lib.open_note(NOTE.into()).unwrap();
+    note.submit(stroke_of(2_000)).unwrap();
+    note.close_note().unwrap();
+    assert_eq!(
+        stored_sequence(&file),
+        2,
+        "one heavy stroke in a small note is stored"
+    );
+    let note = lib.open_note(NOTE.into()).unwrap();
+    note.submit(stroke_of(1)).unwrap();
+    note.close_note().unwrap();
+    assert_eq!(
+        stored_sequence(&file),
+        2,
+        "a light commit after it is left behind"
+    );
+}
+
 /// What a library that opens `root` afresh sees of the note: its snapshot (its author and cursor, which differ per root, blanked), its
 /// digest, and the sequence the library's own listing reports.
 fn seen_after_reopen(root: &Path) -> (String, String, u64) {
