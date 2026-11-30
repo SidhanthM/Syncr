@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 
-/// The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`): what the Mac writes and reads. The phone's tests run
-/// the same file.
+/// The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`) through the Mac's own door to the core's reader and
+/// writer. The phone's tests run the same file.
 @MainActor private func pairLinkVectorChecks() throws {
     let table = try sharedJSON("link-v1/pair-link-v1.json")
     func link(_ any: Any?) -> PairingLink? {
@@ -12,11 +12,11 @@ import Foundation
     }
     var wrong: [String] = []
     for row in table["parse"] as! [[String: Any]] {
-        let want = link(row["mac_before"] ?? row["expect"])
+        let want = link(row["expect"])
         let got = PairingLink.parse(row["text"] as! String)
         if got != want { wrong.append("\(row["name"]!): \(String(describing: got))") }
     }
-    try check(wrong.isEmpty, "every link reads as the Mac read it before the core had the rule: \(wrong)")
+    try check(wrong.isEmpty, "every link reads as the table says: \(wrong)")
     for row in table["build"] as! [[String: Any]] {
         let code = link(row["code"])!
         let want = row["url"] as! String

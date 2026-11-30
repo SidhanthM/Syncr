@@ -30,20 +30,6 @@ class PairLinkTest {
         )) assertNull("should be refused: $bad", PairLink.parse(bad))
     }
 
-    @Test fun onlyAddressesOnThisNetwork() {
-        for (good in listOf("10.1.2.3", "10.0.2.2", "172.16.0.9", "172.31.255.1", "192.168.0.1", "169.254.3.4", "macbook-air.local", "Sids-Mac.LOCAL"))
-            assertTrue(good, PairLink.local(good))
-        for (bad in listOf("8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.0.1", "1.2.3", "localhost", "example.com", "a b.local", ".local", "-x.local", "127.0.0.1"))
-            assertFalse(bad, PairLink.local(bad))
-    }
-
-    @Test fun theNameIsPrintableAndShort() {
-        assertEquals("Mac", PairLink.cleanName("\u0007Mac\u001b"))
-        assertEquals(64, PairLink.cleanName("x".repeat(200))!!.length)
-        assertNull(PairLink.cleanName("   "))
-        assertNull(PairLink.cleanName(null))
-    }
-
     @Test fun anExpiredCodeIsKnownByItsTime() {
         val link = PairLink("10.0.0.2", 5050, mac, "Mac", expiresAt = 1_000)
         assertFalse(link.expired(999)); assertFalse(link.expired(1_000)); assertTrue(link.expired(1_001))

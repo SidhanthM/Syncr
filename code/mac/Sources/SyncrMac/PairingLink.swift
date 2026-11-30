@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import SyncrCore
 
 /// What the Mac's QR code holds (remaining-v1 P.1): `syncr://pair?h=<address>&p=<port>&m=<mac_id>&n=<name>&e=<unix seconds>`.
 /// Where this Mac listens and who it is, never a secret: the four digits shown once a phone has connected are what pairs.
@@ -14,32 +15,12 @@ struct PairingLink: Equatable, Sendable {
     /// How long a code is offered.
     static let lifetime: TimeInterval = 120
 
-    private static let nameAllowed: CharacterSet = {
-        var set = CharacterSet.alphanumerics
-        set.insert(charactersIn: "-._~")
-        return set
-    }()
+    var url: String { pairLinkUrl(code: PairingCode(host: host, port: port, macId: macId, name: name, expiresAt: expires)) }
 
-    var url: String {
-        var s = "syncr://pair?h=\(host)&p=\(port)&m=\(macId)&n=\(name.addingPercentEncoding(withAllowedCharacters: Self.nameAllowed) ?? "")"
-        if let expires { s += "&e=\(expires)" }
-        return s
-    }
-
-    /// Reads a link back; nil unless it is a well-formed pairing link. The phone's own parser is stricter about where the host may be.
+    /// Reads a link back, by the one rule both apps use (the core's `parse_pair_link`); nil unless it is a pairing link to an address
+    /// on this network. The phone is who reads links; here the checks do.
     static func parse(_ text: String) -> PairingLink? {
-        let head = "syncr://pair?"
-        guard text.lowercased().hasPrefix(head) else { return nil }
-        var query: [String: String] = [:]
-        for part in text.dropFirst(head.count).split(separator: "&", omittingEmptySubsequences: true) {
-            guard let eq = part.firstIndex(of: "="), eq != part.startIndex else { return nil }
-            let key = String(part[part.startIndex..<eq]), value = String(part[part.index(after: eq)...])
-            guard query[key] == nil, let decoded = value.removingPercentEncoding else { return nil }
-            query[key] = decoded
-        }
-        guard let host = query["h"], !host.isEmpty, let port = query["p"].flatMap({ UInt16($0) }), port > 0,
-              let macId = query["m"], LinkIds.validHex(macId, count: 32) else { return nil }
-        return PairingLink(host: host, port: port, macId: macId.lowercased(), name: query["n"] ?? "", expires: query["e"].flatMap { UInt64($0) })
+        parsePairLink(text: text).map { PairingLink(host: $0.host, port: $0.port, macId: $0.macId, name: $0.name, expires: $0.expiresAt) }
     }
 
     /// This Mac's address on the local network: the first private IPv4 of an up Ethernet or Wi-Fi interface (`en*`), Wi-Fi first.
@@ -62,9 +43,6 @@ struct PairingLink: Equatable, Sendable {
         return found.sorted { $0.name < $1.name }.first?.address
     }
 
-    static func isPrivate(_ address: String) -> Bool {
-        let n = address.split(separator: ".").compactMap { Int($0) }
-        guard n.count == 4 else { return false }
-        return n[0] == 10 || (n[0] == 172 && (16...31).contains(n[1])) || (n[0] == 192 && n[1] == 168) || (n[0] == 169 && n[1] == 254)
-    }
+    /// Whether an IPv4 address is one a pairing link may name: the core's rule (which also allows `.local` names).
+    static func isPrivate(_ address: String) -> Bool { pairHostAllowed(host: address) }
 }
