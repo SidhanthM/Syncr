@@ -15,70 +15,95 @@ data class SheetMapping(val scale: Float, val tx: Float, val ty: Float) {
     }
 }
 
-/** Real measured samples only. Reaching a cap cancels the WHOLE gesture, never truncates. */
+/**
+ * Real measured samples only. Reaching a cap cancels the WHOLE gesture, never truncates. On the pen's path, once per sample: the
+ * samples go into primitive arrays (grown by doubling up to the cap, never boxed), and are boxed once, into [SampleChannels], when
+ * the finished stroke is asked for.
+ */
 class MeasuredGesture(
     private val mapping: SheetMapping,
     private val limit: Int = 100_000,
     private val hasTilt: Boolean = false,
     private val hasOrientation: Boolean = false,
 ) {
-    private val x = mutableListOf<Float>()
-    private val y = mutableListOf<Float>()
-    private val pressure = mutableListOf<Float>()
-    private val elapsed = mutableListOf<UInt>()
-    private val tilt = mutableListOf<Float>()
-    private val orientation = mutableListOf<Float>()
-    private var start: Long? = null
+    private var x = FloatArray(minOf(limit, INITIAL_CAPACITY))
+    private var y = FloatArray(x.size)
+    private var pressure = FloatArray(x.size)
+    /** The stored `UInt`s' bits. */
+    private var elapsed = IntArray(x.size)
+    private var tilt = if (hasTilt) FloatArray(x.size) else EMPTY
+    private var orientation = if (hasOrientation) FloatArray(x.size) else EMPTY
+    private var count = 0
+    private var start = 0L
+    private var lastMs = 0L
 
     var cancelled = false
         private set
+
+    /** How many samples fit before the arrays grow again (for tests). */
+    internal val capacity: Int get() = x.size
 
     /** Adds one screen-space sample. Returns false, cancelling everything, on a cap or invalid input. */
     fun add(screenX: Float, screenY: Float, p: Float, time: Long, t: Float = 0f, o: Float = 0f): Boolean {
         if (cancelled) return false
         val invalid = !screenX.isFinite() || !screenY.isFinite() || !p.isFinite() ||
             (hasTilt && !t.isFinite()) || (hasOrientation && !o.isFinite())
-        if (x.size == limit || invalid) {
+        if (count == limit || invalid) {
             cancel()
             return false
         }
-        val origin = start ?: time.also { start = it }
-        val ms = time - origin
+        if (count == 0) start = time
+        val ms = time - start
         // Elapsed time must fit the stored UInt and never go backwards.
-        if (ms < 0 || ms > UInt.MAX_VALUE.toLong() || (elapsed.lastOrNull()?.toLong() ?: 0L) > ms) {
+        if (ms < 0 || ms > UInt.MAX_VALUE.toLong() || lastMs > ms) {
             cancel()
             return false
         }
-        val point = mapping.toSheet(screenX, screenY)
-        x += point.first
-        y += point.second
-        pressure += p.coerceIn(0f, 1f)
-        elapsed += ms.toUInt()
-        if (hasTilt) tilt += t.coerceIn(0f, (Math.PI / 2).toFloat())
-        if (hasOrientation) orientation += o.coerceIn(-Math.PI.toFloat(), Math.PI.toFloat())
+        if (count == x.size) grow()
+        val i = count
+        // [SheetMapping.toSheet]'s arithmetic, without its Pair.
+        x[i] = (screenX - mapping.tx) / mapping.scale
+        y[i] = (screenY - mapping.ty) / mapping.scale
+        pressure[i] = p.coerceIn(0f, 1f)
+        elapsed[i] = ms.toInt()
+        if (hasTilt) tilt[i] = t.coerceIn(0f, HALF_PI)
+        if (hasOrientation) orientation[i] = o.coerceIn(-PI, PI)
+        lastMs = ms
+        count = i + 1
         return true
+    }
+
+    private fun grow() {
+        val next = minOf(limit, maxOf(1, x.size * 2))
+        x = x.copyOf(next); y = y.copyOf(next); pressure = pressure.copyOf(next); elapsed = elapsed.copyOf(next)
+        if (hasTilt) tilt = tilt.copyOf(next)
+        if (hasOrientation) orientation = orientation.copyOf(next)
     }
 
     fun cancel() {
         cancelled = true
-        x.clear()
-        y.clear()
-        pressure.clear()
-        elapsed.clear()
-        tilt.clear()
-        orientation.clear()
+        count = 0
     }
 
     fun channels(): SampleChannels? {
-        if (cancelled || x.isEmpty()) return null
+        if (cancelled || count == 0) return null
+        val n = count
         return SampleChannels(
-            x.toList(),
-            y.toList(),
-            pressure.toList(),
-            elapsed.toList(),
-            if (hasTilt) tilt.toList() else null,
-            if (hasOrientation) orientation.toList() else null,
+            List(n) { x[it] },
+            List(n) { y[it] },
+            List(n) { pressure[it] },
+            List(n) { elapsed[it].toUInt() },
+            if (hasTilt) List(n) { tilt[it] } else null,
+            if (hasOrientation) List(n) { orientation[it] } else null,
         )
+    }
+
+    private companion object {
+        /** About two seconds of a 240 Hz pen before the first growth. */
+        const val INITIAL_CAPACITY = 512
+        val EMPTY = FloatArray(0)
+        val HALF_PI = (Math.PI / 2).toFloat()
+        val PI = Math.PI.toFloat()
     }
 }
 
