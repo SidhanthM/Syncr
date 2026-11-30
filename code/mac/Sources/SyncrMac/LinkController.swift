@@ -116,6 +116,26 @@ final class LinkRegistry<Session: AnyObject> {
     var isEmpty: Bool { byPhone.isEmpty }
 }
 
+extension LinkController: MacPadHost {
+    var padVisibleRect: CGRect { live.visibleRect() }
+    var padPageBottom: CGFloat { live.pageBottom() }
+    var padNoteIsCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
+    var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
+    var padPeersHaveTools: Bool { registry.sessions.contains { $0.peerTools } }
+    func padOpenNewNote() throws { _ = try workspace.newNote() }
+    func padScrollView(dx: CGFloat, dy: CGFloat) { live.scrollBy(dx, dy) }
+    func padZoomView(_ factor: CGFloat) { live.zoomBy(factor) }
+    func padShowFrame(_ rect: CGRect?) { live.showPadFrame(rect) }
+    func padSetHoverCanvas(_ on: Bool) { live.engine.setHoverCanvas(on) }
+    func padSendTool(_ message: PadToolMessage) {
+        for s in registry.sessions where s.peerTools { let s = s; s.onExecutor { s.send(.tool(message)) } }
+    }
+    func padTargetChanged() { publishTarget() }
+    func padLayoutStale() { layoutOut.reset() }
+    func padStatusChanged() { onStatus?() }
+    func padLog(_ line: String) { log(line) }
+}
+
 /// The sink every session is given: the events of all connections arrive here on their queues, and each goes to the main thread
 /// once (deepen-link-v2 R.1). Two do not: a log line needs no hop, and a closed session is untracked before the hop.
 final class LinkBridge: @unchecked Sendable {
@@ -171,28 +191,30 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private(set) var failure: String?
     private(set) var pairingCode: (phone: String, code: String)?
     private(set) var viewing: String?
-    private(set) var padOn = false
-    /// The tool state shared with the phone (tablet-tools-v1): the bar, the hotkeys, the status bar and ink editing read it.
-    let tools = PadTools()
-    /// Every `path` the phone sends while its pad is on and the tool is Eraser, Lasso or Typing (the pad's pen, not ink), in order.
-    /// Ink editing sets this.
-    var onPadPath: ((PadPath) -> Void)?
-    /// The pad's Undo (`redo` false) or Redo. Ink editing sets this.
-    var onPadHistory: ((_ redo: Bool) -> Void)?
+    /// The Mac's side of the phone's pad (`MacPadSession`).
+    let pad = MacPadSession()
+    var padOn: Bool { pad.on }
+    var tools: PadTools { pad.tools }
+    /// Where the pad's paths and its Undo and Redo go (`MacPadSession.onPath`, `onHistory`). Ink editing sets these.
+    var onPadPath: ((PadPath) -> Void)? {
+        get { pad.onPath }
+        set { pad.onPath = newValue }
+    }
+    var onPadHistory: ((_ redo: Bool) -> Void)? {
+        get { pad.onHistory }
+        set { pad.onHistory = newValue }
+    }
     /// The phone has Trackpad control of the Mac right now (else the pad is the pen).
     var trackpadOn: Bool { remotePointer.isOn }
-    /// The pad is on and both sides said `tools`: the Mac shows the phone's tool bar and listens for paths and history.
-    var toolsOn: Bool { padOn && registry.sessions.contains { $0.peerTools } }
+    var toolsOn: Bool { pad.toolsOn }
     /// The pen the phone last began a stroke with (look and ink); nil until it has written something this session.
     private(set) var penBrush: Brush?
-    /// What the pad asked for with `padmode`; nil until it does (an older phone never does, and gets no pad additions).
-    private(set) var padMode: (local: Bool, aspect: CGFloat, read: Bool)?
-    /// The pen frame while the pad is in Local mode.
-    private(set) var padFrame: PadFrame?
+    var padMode: (local: Bool, aspect: CGFloat, read: Bool)? { pad.mode }
+    var padFrame: PadFrame? { pad.frame }
     /// The note the phone is writing in right now: the pad's target while it is open, else the note it views.
     var liveNote: String? { registry.sessions.isEmpty ? nil : (padOn ? workspace.active : viewing) }
     private let bridge = LinkBridge()
-    private let registry = LinkRegistry<LinkSession>()
+    fileprivate let registry = LinkRegistry<LinkSession>()
     fileprivate let remotePointer = RemotePointer()
 
     fileprivate func pointerMode(_ session: LinkSession, version: Int, on: Bool) {
@@ -241,7 +263,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         store = PairedPhoneStore(folder: model.folder.appendingPathComponent(".mac", isDirectory: true))
         if model.readState(LinkSettings.fileName) == nil { saveSettings() }  // this Mac's ID is generated once and kept
         bridge.controller = self
-        tools.onLocalChange = { [weak self] in self?.sendTools($0) }
+        pad.host = self
         pointDisconnectLog()
         publisher.current = { [unowned self] in desiredTarget() }
         publisher.send = { [unowned self] in sendTarget($0) }
@@ -463,13 +485,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func phoneMessage(_ message: LinkMessage, from session: LinkSession) {
         switch message {
         case .viewing(let id): phoneViewing(id)
-        case .pad(let on): phonePad(on)
-        case .padMode(let local, let aspect, let read): phonePadMode(local: local, aspect: aspect, read: read)
-        case .scroll(let dx, let dy, let zoom): phoneScroll(dx: dx, dy: dy, zoom: zoom)
-        case .frame(let rect): phoneFrame(CGRect(rect))
+        case .pad(let on): pad.setOn(on)
+        case .padMode(let local, let aspect, let read): pad.setMode(local: local, aspect: aspect, read: read)
+        case .scroll(let dx, let dy, let zoom): pad.scroll(dx: dx, dy: dy, zoom: zoom)
+        case .frame(let rect): pad.setFrame(CGRect(rect))
         case .tool(let tool): tools.adopt(tool)
-        case .path(let path): phonePath(path)
-        case .history(let redo): phoneHistory(redo: redo)
+        case .path(let path): pad.path(path)
+        case .history(let redo): pad.history(redo: redo)
         case .pointerMode(let version, let on): pointerMode(session, version: Int(version), on: on)
         default: log("link: message not handled by the app")
         }
@@ -504,8 +526,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         lastPhoneId = id
         penBrush = lastPenBrush
         live.mirrorEnabled = true
-        tools.newPeer()
-        clearPad()
+        pad.newPeer()
         log("link: connected phone=\"\(session.phoneName)\" id=\(id) epoch=\(session.config.epoch)")
         publisher.reset()
         layoutOut.reset()
@@ -545,8 +566,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         live.engine.reset(onlyIfEpoch: epoch)
         live.engine.setClockOffset(nil)
         latestClock = ClockSync()
-        padOn = false; viewing = nil; pendingFollow = nil; penBrush = nil
-        clearPad()
+        viewing = nil; pendingFollow = nil; penBrush = nil
+        pad.disconnected()
     }
 
     fileprivate func clockUpdated(_ clock: ClockSync) {
@@ -726,101 +747,21 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Tablet Stream
 
-    /// The pad in Read mode only scrolls the Mac's view; a path or an Undo from it is refused like any edit in Read mode.
-    fileprivate func phonePath(_ path: PadPath) {
-        guard toolsOn, padMode?.read != true else { return }
-        onPadPath?(path)
-    }
-    fileprivate func phoneHistory(redo: Bool) {
-        guard toolsOn, padMode?.read != true else { return }
-        onPadHistory?(redo)
-    }
-    /// The user changed the tool on the Mac: tell every phone that speaks `tools`.
-    fileprivate func sendTools(_ message: PadToolMessage) {
-        for s in registry.sessions where s.peerTools { let s = s; s.onExecutor { s.send(.tool(message)) } }
-    }
-
-    fileprivate func phonePad(_ on: Bool) {
-        padOn = on
-        log("link: pad on=\(on)")
-        defer { onStatus?() }
-        if on, !(workspace.active != nil && workspace.activeIsWritable) {
-            do { _ = try workspace.newNote() } catch { log("link: pad-note-failed reason=\(error.localizedDescription)") }
-        }
-        if !on { padFrame = nil; live.engine.setHoverCanvas(false) }
-        else { layoutOut.reset(); if let mode = padMode { phonePadMode(local: mode.local, aspect: Double(mode.aspect), read: mode.read); return } }
-        publishTarget()
-    }
-
-    /// The pad says how it maps. Local: the pen writes inside a pen frame the Mac draws as an outline; otherwise the
-    /// pad is the whole view, as before.
-    fileprivate func phonePadMode(local: Bool, aspect: Double, read: Bool = false) {
-        padMode = (local, PadFrame.cleanAspect(CGFloat(aspect)), read)
-        if local && !read && padOn {
-            var frame = padFrame ?? PadFrame(aspect: CGFloat(aspect))
-            frame.aspect = PadFrame.cleanAspect(CGFloat(aspect))
-            frame.unbounded = isCanvas
-            padFrame = frame
-        } else { padFrame = nil }
-        live.engine.setHoverCanvas(padFrame != nil)
-        log("link: padmode local=\(local) read=\(read) aspect=\(String(format: "%.3f", aspect))")
-        layoutOut.reset()
-        publishTarget()
-    }
-
-    /// The phone moved or resized the pen frame. It is sized to fit, the view scrolls so the frame stays in sight, and
-    /// the answer is the next `target`.
-    fileprivate func phoneFrame(_ wanted: CGRect) {
-        guard padOn, var frame = padFrame else { return }
-        frame.unbounded = isCanvas
-        let before = live.visibleRect()
-        let sized = frame.sized(wanted, view: before)
-        let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: frame.unbounded)
-        if abs(scroll.dx) > 0.5 || abs(scroll.dy) > 0.5 { live.scrollBy(scroll.dx, scroll.dy) }
-        // A canvas camera applies its scroll a moment later: place the frame in the view the scroll will make, not the one read back now.
-        frame.place(sized, view: isCanvas ? before.offsetBy(dx: scroll.dx, dy: scroll.dy) : live.visibleRect())
-        padFrame = frame
-        publishTarget()
-    }
-
-    /// A canvas has no edges, so the pen frame is not held to the old page width on it.
-    private var isCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
-
-    /// Read on the pad: the phone moves the Mac's view and zooms it; nothing is written. Ignored unless the pad is open in Read.
-    fileprivate func phoneScroll(dx: Double, dy: Double, zoom: Double) {
-        guard padOn, padMode?.read == true else { return }
-        if zoom != 1 { live.zoomBy(CGFloat(zoom)) }
-        if abs(dx) > 0.001 || abs(dy) > 0.001 { live.scrollBy(CGFloat(dx), CGFloat(dy)) }
-        publishTarget()
-    }
-
-    private func clearPad() {
-        padMode = nil; padFrame = nil
-        live.engine.setHoverCanvas(false)
-        live.showPadFrame(nil)
-    }
-
     /// Call when the active tab, its writability, the shown note or the viewport may have changed.
-    func stateChanged() { padFrame?.unbounded = isCanvas; live.syncTarget(); publishTarget() }
+    func stateChanged() { pad.noteKindChanged(); live.syncTarget(); publishTarget() }
 
     /// Only while a phone is connected: nothing is recorded or logged for an empty room.
-    private func publishTarget() {
+    fileprivate func publishTarget() {
         guard !registry.isEmpty else { return }
         publisher.changed()
         layoutChanged()
-        live.showPadFrame(padOn ? padFrame?.rect(in: live.visibleRect()) : nil)
+        live.showPadFrame(pad.shownFrame(in: live.visibleRect()))
     }
 
     private func desiredTarget() -> TargetSnapshot {
         guard let id = workspace.active, model.shownNote == id, let sheet = model.drawing?.sheetId else { return TargetSnapshot() }
         var target = TargetSnapshot(note: id, sheet: sheet, writable: workspace.activeIsWritable, view: live.viewport())
-        if padOn, padMode != nil {
-            let visible = live.visibleRect()
-            target.visible = visible
-            target.frame = padFrame?.rect(in: visible)
-            // A canvas has no page: no `page` in the target is how the phone knows the frame has no edge to keep inside.
-            if !isCanvas { target.pageHeight = Double(live.pageBottom() + visible.height) }
-        }
+        pad.add(to: &target)
         return target
     }
 
@@ -846,15 +787,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
-    func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) {
-        padOn = true
-        phonePadMode(local: local, aspect: aspect, read: read)
-        if let frame { phoneFrame(frame) }
-        live.showPadFrame(padFrame?.rect(in: live.visibleRect()))
-    }
+    func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) { pad.debug(local: local, aspect: aspect, frame: frame, read: read) }
 
     /// For the debug control: what a `scroll` from the phone does.
-    func debugScroll(dx: Double, dy: Double, zoom: Double) { phoneScroll(dx: dx, dy: dy, zoom: zoom) }
+    func debugScroll(dx: Double, dy: Double, zoom: Double) { pad.scroll(dx: dx, dy: dy, zoom: zoom) }
 
     private func sendTarget(_ control: LinkControl) {
         if case .target(let info) = control {

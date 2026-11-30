@@ -155,6 +155,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--render-reload") { try renderReloadPixelChecks(); try renderReloadUploadChecks(); try renderReloadCost(); print("Render reload checks: OK"); return }
             if CommandLine.arguments.contains("--wet-cost") { try wetCostReport(); return }
             if CommandLine.arguments.contains("--note-view") { try noteViewChecks(); print("Note view checks: OK"); return }
+            if CommandLine.arguments.contains("--pad-session") { try padThroughControllerChecks(); try padSessionChecks(); print("Pad session checks: OK"); return }
             if CommandLine.arguments.contains("--live-ink") { try liveInkChecks(); print("Live ink checks: OK"); return }
             if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
             if CommandLine.arguments.contains("--ink-edit") { try inkEditChecks(); return }
@@ -197,6 +198,8 @@ func viewportAndOffscreenMeshPixels() throws {
             try hitchChecks()
             #endif
             try linkChecks()
+            try padThroughControllerChecks()
+            try padSessionChecks()
             try pairingWindowChecks()
             try pointerScrollChecks()
             try pointerResumeChecks()

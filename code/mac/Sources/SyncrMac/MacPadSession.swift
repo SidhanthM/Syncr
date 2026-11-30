@@ -1,0 +1,155 @@
+import Foundation
+import SyncrCore
+
+/// What the pad session needs of the Mac around it: the view it moves and draws on, the note it writes in and the phones it tells.
+@MainActor protocol MacPadHost: AnyObject {
+    /// What the note view shows, in canvas units.
+    var padVisibleRect: CGRect { get }
+    /// The lowest content of the note, in canvas units.
+    var padPageBottom: CGFloat { get }
+    var padNoteIsCanvas: Bool { get }
+    var padHasWritableNote: Bool { get }
+    /// A connected phone speaks `tools`.
+    var padPeersHaveTools: Bool { get }
+    func padOpenNewNote() throws
+    func padScrollView(dx: CGFloat, dy: CGFloat)
+    func padZoomView(_ factor: CGFloat)
+    /// The pen frame's outline on the Mac, in canvas units; nil hides it.
+    func padShowFrame(_ rect: CGRect?)
+    /// The pad's hover positions are canvas units (Local mode), not view-relative ones.
+    func padSetHoverCanvas(_ on: Bool)
+    /// Tells every phone that speaks `tools` what the user chose on the Mac.
+    func padSendTool(_ message: PadToolMessage)
+    /// What the phone is told about the view may have changed.
+    func padTargetChanged()
+    /// The next `layout` goes out whatever the last one was.
+    func padLayoutStale()
+    func padStatusChanged()
+    func padLog(_ line: String)
+}
+
+/// The Mac's side of the phone's pad (rework-v1 §V, tablet-tools-v1): whether it is on, how it maps (the whole view, or a pen frame in
+/// Local mode, or Read), where the pen frame is, what its messages do to the view, and the tool it shares with the Mac.
+@MainActor final class MacPadSession {
+    weak var host: MacPadHost?
+    private(set) var on = false
+    /// The tool state shared with the phone (tablet-tools-v1): the bar, the hotkeys, the status bar and ink editing read it.
+    let tools = PadTools()
+    /// Every `path` the phone sends while its pad is on and the tool is Eraser, Lasso or Typing (the pad's pen, not ink), in order.
+    /// Ink editing sets this.
+    var onPath: ((PadPath) -> Void)?
+    /// The pad's Undo (`redo` false) or Redo. Ink editing sets this.
+    var onHistory: ((_ redo: Bool) -> Void)?
+    /// What the pad asked for with `padmode`; nil until it does (an older phone never does, and gets no pad additions).
+    private(set) var mode: (local: Bool, aspect: CGFloat, read: Bool)?
+    /// The pen frame while the pad is in Local mode.
+    private(set) var frame: PadFrame?
+    /// The pad is on and both sides said `tools`: the Mac shows the phone's tool bar and listens for paths and history.
+    var toolsOn: Bool { on && host?.padPeersHaveTools == true }
+
+    init() {
+        tools.onLocalChange = { [weak self] in self?.host?.padSendTool($0) }
+    }
+
+    /// A canvas has no edges, so the pen frame is not held to the old page width on it.
+    private var isCanvas: Bool { host?.padNoteIsCanvas ?? false }
+    private var visible: CGRect { host?.padVisibleRect ?? .zero }
+
+    /// A phone was welcomed: its tool numbers start again and nothing of the last one's pad is kept.
+    func newPeer() { tools.newPeer(); clear() }
+
+    func setOn(_ on: Bool) {
+        self.on = on
+        host?.padLog("link: pad on=\(on)")
+        defer { host?.padStatusChanged() }
+        if on, host?.padHasWritableNote == false {
+            do { try host?.padOpenNewNote() } catch { host?.padLog("link: pad-note-failed reason=\(error.localizedDescription)") }
+        }
+        if !on { frame = nil; host?.padSetHoverCanvas(false) }
+        else { host?.padLayoutStale(); if let mode { setMode(local: mode.local, aspect: Double(mode.aspect), read: mode.read); return } }
+        host?.padTargetChanged()
+    }
+
+    /// The pad says how it maps. Local: the pen writes inside a pen frame the Mac draws as an outline; otherwise the
+    /// pad is the whole view, as before.
+    func setMode(local: Bool, aspect: Double, read: Bool = false) {
+        mode = (local, PadFrame.cleanAspect(CGFloat(aspect)), read)
+        if local && !read && on {
+            var next = frame ?? PadFrame(aspect: CGFloat(aspect))
+            next.aspect = PadFrame.cleanAspect(CGFloat(aspect))
+            next.unbounded = isCanvas
+            frame = next
+        } else { frame = nil }
+        host?.padSetHoverCanvas(frame != nil)
+        host?.padLog("link: padmode local=\(local) read=\(read) aspect=\(String(format: "%.3f", aspect))")
+        host?.padLayoutStale()
+        host?.padTargetChanged()
+    }
+
+    /// The phone moved or resized the pen frame. It is sized to fit, the view scrolls so the frame stays in sight, and
+    /// the answer is the next `target`.
+    func setFrame(_ wanted: CGRect) {
+        guard on, var next = frame else { return }
+        next.unbounded = isCanvas
+        let before = visible
+        let sized = next.sized(wanted, view: before)
+        let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: next.unbounded)
+        if abs(scroll.dx) > 0.5 || abs(scroll.dy) > 0.5 { host?.padScrollView(dx: scroll.dx, dy: scroll.dy) }
+        // A canvas camera applies its scroll a moment later: place the frame in the view the scroll will make, not the one read back now.
+        next.place(sized, view: isCanvas ? before.offsetBy(dx: scroll.dx, dy: scroll.dy) : visible)
+        frame = next
+        host?.padTargetChanged()
+    }
+
+    /// Read on the pad: the phone moves the Mac's view and zooms it; nothing is written. Ignored unless the pad is open in Read.
+    func scroll(dx: Double, dy: Double, zoom: Double) {
+        guard on, mode?.read == true else { return }
+        if zoom != 1 { host?.padZoomView(CGFloat(zoom)) }
+        if abs(dx) > 0.001 || abs(dy) > 0.001 { host?.padScrollView(dx: CGFloat(dx), dy: CGFloat(dy)) }
+        host?.padTargetChanged()
+    }
+
+    /// The pad in Read mode only scrolls the Mac's view; a path or an Undo from it is refused like any edit in Read mode.
+    func path(_ path: PadPath) {
+        guard toolsOn, mode?.read != true else { return }
+        onPath?(path)
+    }
+    func history(redo: Bool) {
+        guard toolsOn, mode?.read != true else { return }
+        onHistory?(redo)
+    }
+
+    /// The shown note may have become a canvas, or stopped being one.
+    func noteKindChanged() { frame?.unbounded = isCanvas }
+
+    /// The pen frame as the view `visible` shows it, while the pad is on.
+    func shownFrame(in visible: CGRect) -> CGRect? { on ? frame?.rect(in: visible) : nil }
+
+    /// The pad's additions to what the phone is told about the view, for a pad that asked for them with `padmode`.
+    func add(to target: inout TargetSnapshot) {
+        guard on, mode != nil else { return }
+        let visible = visible
+        target.visible = visible
+        target.frame = frame?.rect(in: visible)
+        // A canvas has no page: no `page` in the target is how the phone knows the frame has no edge to keep inside.
+        if !isCanvas { target.pageHeight = Double((host?.padPageBottom ?? 0) + visible.height) }
+    }
+
+    /// The pad's mode and frame are forgotten.
+    func clear() {
+        mode = nil; frame = nil
+        host?.padSetHoverCanvas(false)
+        host?.padShowFrame(nil)
+    }
+
+    /// No phone is connected any more.
+    func disconnected() { on = false; clear() }
+
+    /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
+    func debug(local: Bool, aspect: Double, frame wanted: CGRect?, read: Bool = false) {
+        on = true
+        setMode(local: local, aspect: aspect, read: read)
+        if let wanted { setFrame(wanted) }
+        host?.padShowFrame(frame?.rect(in: visible))
+    }
+}
