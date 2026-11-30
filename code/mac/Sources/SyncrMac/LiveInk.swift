@@ -169,6 +169,20 @@ extension WetView {
     init(_ v: Viewport) { self.init(left: v.left, top: v.top, zoom: v.zoom, unbounded: v.unbounded) }
 }
 
+/// The strokes whose previews were taken down, so that a late frame cannot bring one back: the last `limit` of them. The set is kept
+/// beside the list because every publish asks it; building one from the list at each publish was most of what a publish cost.
+struct RemovedStrokes {
+    static let limit = 256
+    private var order: [String] = []
+    private var ids: Set<String> = []
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+    mutating func add(_ new: some Sequence<String>) {
+        for id in new where ids.insert(id).inserted { order.append(id) }
+        while order.count > Self.limit { ids.remove(order.removeFirst()) }
+    }
+    mutating func removeAll() { order.removeAll(); ids.removeAll() }
+}
+
 /// The live-ink engine: encoded frame bytes in (from the connection and from the second path's
 /// datagrams), a `WetFrame` and committed strokes out. No sockets and no UI. `receive` may be called
 /// from any queue. Everything else of the pipeline (the core's `InkIn`: ordering of the two paths,
@@ -227,7 +241,7 @@ final class LiveInk: @unchecked Sendable {
     private var statsValue = LiveStats()
     private var frame = WetFrame()
     private var times: [UInt64] = []
-    private var removed: [String] = []
+    private var removed = RemovedStrokes()
     private var epochValue: UInt32 = 1
     /// The connection's key, for the development recorder's Bluetooth arrivals only (the core checks every payload itself).
     nonisolated(unsafe) private var keyValue: UInt64 = 0
@@ -457,14 +471,14 @@ final class LiveInk: @unchecked Sendable {
     func finishMirror(strokeIds ids: Set<String>) {
         lock.lock()
         let published = frame.strokes.map(\.id).filter(ids.contains)
-        removed.append(contentsOf: published); if removed.count > 256 { removed.removeFirst(removed.count - 256) }
+        removed.add(published)
         if !published.isEmpty { frame.strokes.removeAll { ids.contains($0.id) }; frame.version += 1 }
         lock.unlock()
         ingest.async { [self] in
             var dropped: [String] = []
             for id in order where ids.contains(id) { dropped.append(id) }
             guard !dropped.isEmpty || !published.isEmpty else { return }
-            lock.lock(); removed.append(contentsOf: dropped); if removed.count > 256 { removed.removeFirst(removed.count - 256) }; lock.unlock()
+            lock.lock(); removed.add(dropped); lock.unlock()
             for id in dropped { wet.removeValue(forKey: id); order.removeAll { $0 == id } }
             for id in Set(dropped + published) { _ = ink.commit(strokeId: id) }
             publish(times: [])
@@ -486,7 +500,7 @@ final class LiveInk: @unchecked Sendable {
     /// one and not the other. A failed or refused stroke leaves no ghost ink either.
     func finishCommit(strokeId: String, _ outcome: CommitOutcome) {
         lock.lock()
-        removed.append(strokeId); if removed.count > 256 { removed.removeFirst(removed.count - 256) }
+        removed.add(CollectionOfOne(strokeId))
         if frame.strokes.contains(where: { $0.id == strokeId }) {
             frame.strokes.removeAll { $0.id == strokeId }; frame.version += 1
         }
@@ -711,8 +725,7 @@ final class LiveInk: @unchecked Sendable {
     private func publish(times visible: [UInt64]) {
         syncOpen()
         lock.lock()
-        let blocked = Set(removed)
-        var next = WetFrame(strokes: order.compactMap { id in blocked.contains(id) ? nil : wet[id]?.stroke },
+        var next = WetFrame(strokes: order.compactMap { id in removed.contains(id) ? nil : wet[id]?.stroke },
                             hover: hover.map { HoverDot(x: $0.x, y: $0.y) }, version: frame.version + 1)
         if next.strokes.isEmpty && next.hover == nil && frame.isEmpty { next.version = frame.version }
         frame = next
