@@ -39,9 +39,9 @@ import SyncrCompanion
     private var timer: Timer?
     private weak var settingsView: CompanionSettingsView?
     var onShowSettings: (() -> Void)?
-    private var catalogGeneration = 0
-    private(set) var settingsProviderState = "Not checked"
-    var settingsModels: [ProviderModel] { catalog }
+    private let catalog = CompanionModelCatalog()
+    var settingsProviderState: String { catalog.state }
+    var settingsModels: [ProviderModel] { catalog.models }
     var settingsMeter: BudgetMeter {
         var meter = shownMeter; meter.rollover(day: BudgetMeter.dayKey()); return meter
     }
@@ -55,7 +55,7 @@ import SyncrCompanion
     private var savedBudget: Data?
     private var shownMeter = BudgetMeter(day: BudgetMeter.dayKey())
     private var busy: Bool { pass != nil || inkBusy }
-    private var inkBusy = false; private var catalog: [ProviderModel] = []
+    private var inkBusy = false
     private var streamRefresh: DispatchWorkItem?
     private(set) var status = "Ready"; private var lastWireWindow: NSWindow?
     private(set) var lastTiming = "none"
@@ -69,7 +69,7 @@ import SyncrCompanion
         self.notebook = notebook
         self.detail = detail
         folder = model.folder
-        let state = Self.libraryState(model)
+        let state = CompanionLibraryFiles.state(model)
         preferences = state.preferences
         readers = state.readers
         PictureRenderer.handDrawn = state.preferences.handDrawn
@@ -86,7 +86,7 @@ import SyncrCompanion
         detail.companionStrip.voiceChanged = { [weak self] enabled in
             guard let self, let id = self.noteID else { return }
             if enabled { self.voiceNotes.insert(id) } else { self.voiceNotes.remove(id); self.voice.silence() }
-            if let data = try? JSONEncoder().encode(self.voiceNotes) { self.model.writeState("companion-voice-notes.json", data) }
+            CompanionLibraryFiles.save(voiceNotes: self.voiceNotes, in: self.model)
         }
         detail.companionStrip.ask = { [weak self] in self?.ask() }
         detail.companionStrip.settings = { [weak self] in self?.showSettings() }
@@ -99,26 +99,9 @@ import SyncrCompanion
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readAlong() } }
     }
 
-    /// Preferences, budget and readers stored under the library's `.mac/` folder.
-    private static func libraryState(_ model: LibraryModel) -> (preferences: CompanionPreferences, meter: BudgetMeter, readers: [Reader]) {
-        let preferences = model.readState("companion.json").flatMap { try? JSONDecoder().decode(CompanionPreferences.self, from: $0) } ?? CompanionPreferences()
-        var meter = model.readState("companion-budget.json").flatMap { try? JSONDecoder().decode(BudgetMeter.self, from: $0) } ?? BudgetMeter(day: BudgetMeter.dayKey())
-        meter.tokenLimit = max(1, preferences.tokenLimit)
-        meter.requestLimit = max(1, preferences.requestLimit)
-        let readers = (try? Reader.load(at: model.folder.appendingPathComponent(".mac/readers.json"))) ?? Reader.starters
-        return (preferences, meter, readers)
-    }
-
-    private func makeProvider() -> any CompanionProvider {
-        if let debugProvider { return debugProvider }
-        switch preferences.provider {
-        case "claude": return ClaudeProvider()
-        case "openai": return OpenAIProvider()
-        default: return CodexProvider()
-        }
-    }
+    private func makeProvider() -> any CompanionProvider { debugProvider ?? preferences.makeProvider() }
     private var modelSettings: ModelSettings {
-        debugProvider != nil ? ModelSettings(gate: "recorded", answer: "recorded") : ModelSettings(gate: preferences.readingModel, answer: preferences.askingModel)
+        debugProvider != nil ? ModelSettings(gate: "recorded", answer: "recorded") : preferences.models
     }
     private func engine(for id: String) -> CompanionEngine {
         if let engine = engines[id] { return engine }
@@ -135,15 +118,14 @@ import SyncrCompanion
             folder = model.folder
             discardPass(); closeEngines()
             noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1
-            let state = Self.libraryState(model)
+            let state = CompanionLibraryFiles.state(model)
             preferences = state.preferences
             PictureRenderer.handDrawn = preferences.handDrawn
             readers = state.readers; shownMeter = state.meter
             inkSession = CompanionSession(budget: state.meter)
             loadVoice(); images.forget(); pictureWarnings = [:]
             savedBudget = nil; renderColour = nil
-            catalogGeneration += 1; catalog = []; debugProvider = nil
-            settingsProviderState = "Not checked"
+            catalog.reset(); debugProvider = nil
             settingsView?.reloadFromSource()
             if settingsView?.window?.isVisible == true { refreshModels() }
         }
@@ -266,18 +248,9 @@ import SyncrCompanion
         guard let first = remaining.first, generation == requestGeneration, detail.documentEditor.textView.string == text else { return }
         startPass(.ask, reader: first, passage: passage) { [weak self] in self?.askReaders(Array(remaining.dropFirst()),text:text,passage:passage,generation:generation) }
     }
-    private func selection(in text:String) -> ByteSpan? {
-        let selection = detail.documentEditor.textView.selectedRange()
-        let ns = text as NSString
-        guard selection.location <= ns.length else { return nil }
-        let range = selection.length > 0 ? selection : ns.paragraphRange(for:selection)
-        guard let r = Range(range,in:text) else { return nil }
-        return ByteSpan(start:text[..<r.lowerBound].utf8.count,end:text[..<r.upperBound].utf8.count)
-    }
+    private func selection(in text:String) -> ByteSpan? { CompanionRequestBuilder.selection(detail.documentEditor.textView.selectedRange(), in: text) }
 
     // MARK: The engine pass
-
-    private enum PassKind { case ask, reply(String), pause }
 
     /// The named step as the strip and the answer show it.
     static func stepLabel(_ step: CompanionStep) -> String {
@@ -296,8 +269,8 @@ import SyncrCompanion
     private func startDirectAsk() {
         let text = detail.documentEditor.textView.string
         guard pass == nil, !inkBusy, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text),
-              debugProvider != nil || (!preferences.readingModel.isEmpty && !preferences.askingModel.isEmpty) else { startPass(.ask); return }
-        let bytes = Array(text.utf8), ask = String(decoding: bytes[span.start..<min(bytes.count, span.end)], as: UTF8.self)
+              debugProvider != nil || preferences.hasBothModels else { startPass(.ask); return }
+        let ask = CompanionRequestBuilder.passage(span, in: text)
         let thread = newId()
         edit(id, work: { try CompanionStore.addAsk(threadID: thread, span: span, ask: ask, note: $0) }, done: { [weak self] in
             self?.bindScript(thread: thread)
@@ -305,7 +278,7 @@ import SyncrCompanion
         })
     }
 
-    private func startPass(_ kind: PassKind, draw: Bool = false, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, done: (() -> Void)? = nil) {
+    private func startPass(_ kind: CompanionPassKind, draw: Bool = false, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, done: (() -> Void)? = nil) {
         guard pass == nil, !inkBusy, let s = snapshot, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { done?(); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(); return }
@@ -318,29 +291,19 @@ import SyncrCompanion
             return
         }
         guard !reading || text == stored else { done?(); return }
-        let reader = explicit ?? readers.first(where:{$0.id == settings.activeReader}) ?? Reader.starters[0]
-        if debugProvider == nil, preferences.readingModel.isEmpty || preferences.askingModel.isEmpty {
+        let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
+        if debugProvider == nil, !preferences.hasBothModels {
             guard !reading else { done?(); return }
             setStatus("Choose a model in Companion Settings"); showSettings(); done?(); return
         }
-        var instruction: String
-        switch kind {
-        case .reply(let thread): instruction = "Reply to thread_id \(thread), using reply."
-        case .pause: instruction = "Read along quietly. Only speak if it sharpens this thought; at most one margin note."
-        case .ask:
-            if let askThread { instruction = "Answer the owner's question in the selected passage on thread_id \(askThread), using reply." }
-            else if draw { instruction = "Explain the selected passage with a step-by-step picture, then two or three sentences on how to read it." }
-            else if explicit != nil { instruction = "Return one margin note on the selected passage as this reader." }
-            else { instruction = "Respond to the selected passage with one margin note." }
-        }
-        if !preferences.drawings { instruction += " Answer in words only; do not draw a picture." }
-        var input = RequestInput(tell: settings.tell, reader: reader, markdown: text, changed: nil, selection: passage ?? selection(in: text),
-                                 threads: conversations(s, text: text), instruction: instruction, web: settings.web, pagePNG: nil, askThreadID: askThread, pictures: preferences.drawings)
+        var input = CompanionRequestBuilder.pass(kind, text: text, selection: passage ?? selection(in: text), settings: settings, reader: reader,
+                                                 threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread, draw: draw,
+                                                 namedReader: explicit != nil, pictures: preferences.drawings)
         let state = CompanionPass(noteID: id, reader: reader, text: text, generation: requestGeneration, reading: reading)
         state.done = done
         if let askThread, let span = input.selection {
             state.askThread = askThread
-            state.passageEnd = String(decoding: Array(text.utf8)[..<min(text.utf8.count, span.end)], as: UTF8.self).utf16.count
+            state.passageEnd = CompanionRequestBuilder.passageEnd(span, in: text)
         }
         pass = state
         detail.onStreamingAskChanged = { [weak self] in self?.showAll() }
@@ -369,7 +332,7 @@ import SyncrCompanion
             guard self.pass === state else { return }
             let capture = input
             input.changed = await Task.detached(priority:.utility) {
-                TextSplice.between(previous,text).map { ByteSpan(start:Int($0.offset),end:Int($0.offset)+$0.insert.utf8.count) } ?? capture.changed
+                CompanionRequestBuilder.changedSpan(from: previous, to: text) ?? capture.changed
             }.value
             guard self.pass === state else { return }
             state.start = ProcessInfo.processInfo.systemUptime
@@ -506,11 +469,11 @@ import SyncrCompanion
     private func sendInk(explicit: Reader?, confirmed: Bool, done: (() -> Void)?) {
         guard let s = snapshot, let id = noteID else { done?(); return }
         let settings = CompanionStore.settings(s)
-        let reader = explicit ?? readers.first(where:{$0.id == settings.activeReader}) ?? Reader.starters[0]
+        let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
         let modelID = preferences.askingModel
         if modelID.isEmpty && debugProvider == nil { setStatus("Choose a model in Companion Settings"); showSettings(); done?(); return }
         let provider = makeProvider(), session = inkSession, folder = model.folder, generation = requestGeneration
-        var input = RequestInput(tell: settings.tell, reader: reader, markdown: "", changed: nil, selection: nil, threads: [], instruction: "Respond to the handwriting with one margin note.", web: settings.web, pagePNG: nil)
+        var input = CompanionRequestBuilder.handwriting(settings: settings, reader: reader)
         inkBusy = true; detail.companionStrip.thinking = true
         let model = debugProvider != nil ? "recorded" : modelID, clock = ProcessInfo.processInfo.systemUptime
         Task { [weak self] in
@@ -551,18 +514,6 @@ import SyncrCompanion
         detail.companionStrip.show(meter: shownMeter, status: status)
         if !busy { detail.companionStrip.thinking = false }
     }
-    private func quote(of anchorID: String, in s: NoteSnapshot, text: String) -> String {
-        guard let a = s.companionItems.first(where:{$0.id == anchorID}), case .anchor(.text(_,let start,let end,_)) = a.body, Int(end) <= text.utf8.count else { return "" }
-        return String(decoding:Array(text.utf8)[Int(start)..<Int(end)],as:UTF8.self)
-    }
-    private func conversations(_ s:NoteSnapshot,text:String) -> [Conversation] {
-        s.companionItems.compactMap { v in
-            guard !v.tombstone, case .marginNote(let anchor,let kind,let body,let reader,let state,_) = v.body else { return nil }
-            let quote = quote(of: anchor, in: s, text: text)
-            let messages = s.companionItems.compactMap { m -> (UInt32,ConversationMessage)? in guard !m.tombstone, case .threadMessage(let id,let order,let who,let text,let sources) = m.body, id == v.id else { return nil }; return (order,ConversationMessage(who:who == .you ? "you" : "companion",text:text,sources:sources.map { Source(title:$0.title,url:$0.url) })) }.sorted {$0.0 < $1.0}.map(\.1)
-            return Conversation(id:v.id,quote:quote,kind:String(describing:kind),text:body,reader:reader,state:String(describing:state),messages:messages)
-        }
-    }
     private func edit(_ id:String,work:@escaping @Sendable (Note) throws -> Void,done:(() -> Void)? = nil) {
         // Reading view: the companion changes nothing in the note, not even a pin or a reply.
         guard !workspace.isReading(id) else { setStatus("Switch to Editing to change this note"); return }
@@ -579,14 +530,13 @@ import SyncrCompanion
     // MARK: Voice
 
     private func loadVoice() {
-        voiceNotes = model.readState("companion-voice-notes.json").flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
-        voicePreferences = model.readState("companion-voice.json").flatMap { try? JSONDecoder().decode(VoicePreferences.self, from: $0) } ?? VoicePreferences()
+        (voiceNotes, voicePreferences) = CompanionLibraryFiles.voice(model)
         voice.voiceID = voicePreferences.identifier; voice.rate = voicePreferences.rate
         spoken = []
     }
     func saveVoice(_ value: VoicePreferences) {
         voicePreferences = value; voice.voiceID = value.identifier; voice.rate = value.rate
-        if let data = try? JSONEncoder().encode(value) { model.writeState("companion-voice.json", data) }
+        CompanionLibraryFiles.save(value, in: model)
     }
     func readAloud(_ body: CompanionBody) {
         switch body {
@@ -601,14 +551,14 @@ import SyncrCompanion
     func setState(_ id:String,_ state:MarginState) {
         guard let note = noteID else { return }
         if let s = snapshot, let item = s.companionItems.first(where:{$0.id == id}), case .marginNote(let anchor,_,_,_,_,_) = item.body, state != .open {
-            let passage = quote(of: anchor, in: s, text: detail.documentEditor.textView.string), action: FeedbackAction = state == .pinned ? .pin : .dismiss, log = decisions
+            let passage = CompanionRequestBuilder.quote(of: anchor, in: s, text: detail.documentEditor.textView.string), action: FeedbackAction = state == .pinned ? .pin : .dismiss, log = decisions
             Task { try? await log.recordFeedback(action: action, passage: passage, itemID: id) }
         }
         edit(note) { try CompanionStore.setState(id,state,note:$0) }
     }
     func addToNote(_ text:String) {
         if let s = snapshot, let item = s.companionItems.first(where:{ if case .marginNote(_,_,let t,_,_,_) = $0.body { return t == text && !$0.tombstone }; return false }), case .marginNote(let anchor,_,_,_,_,_) = item.body {
-            let passage = quote(of: anchor, in: s, text: detail.documentEditor.textView.string), log = decisions, id = item.id
+            let passage = CompanionRequestBuilder.quote(of: anchor, in: s, text: detail.documentEditor.textView.string), log = decisions, id = item.id
             Task { try? await log.recordFeedback(action: .addToNote, passage: passage, itemID: id) }
         }
         detail.documentEditor.textView.insertText(text,replacementRange:detail.documentEditor.textView.selectedRange()); detail.documentEditor.flush()
@@ -635,7 +585,7 @@ import SyncrCompanion
     }
     func reply(_ id:String,text:String) {
         guard let note = noteID, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { return }
-        edit(note,work:{try CompanionStore.userReply(id,text:text,note:$0)}) { [weak self] in self?.startPass(.reply(id)) }
+        edit(note,work:{try CompanionStore.userReply(id,text:text,note:$0)}) { [weak self] in self?.startPass(.reply(thread: id)) }
     }
     func undoAgent(redo: Bool = false) {
         guard let id = noteID else { return }
@@ -702,44 +652,21 @@ import SyncrCompanion
     func makeSettingsView() -> CompanionSettingsView {
         let view = CompanionSettingsView(source: self)
         settingsView = view
-        view.update(models: catalog, state: settingsProviderState)
+        view.update(models: catalog.models, state: catalog.state)
         return view
     }
     func refreshModels() {
-        catalogGeneration += 1
-        let generation = catalogGeneration, library = folder
-        let provider = makeProvider()
-        settingsProviderState = "Checking connection…"
-        settingsView?.update(models: catalog, state: settingsProviderState)
-        Task {
-            let state = await provider.signInState()
-            do {
-                let offered = try await provider.models()
-                guard catalogGeneration == generation, folder == library, model.folder == library else { return }
-                catalog = offered
-                if preferences.readingModel.isEmpty || preferences.askingModel.isEmpty, let defaults = try? ModelSettings.defaults(from: catalog) {
-                    if preferences.readingModel.isEmpty { preferences.readingModel = defaults.gate }
-                    if preferences.askingModel.isEmpty { preferences.askingModel = defaults.answer }
-                    persistPreferences()
-                }
-                settingsProviderState = state
-                settingsView?.update(models: catalog, state: state)
-            } catch {
-                guard catalogGeneration == generation, folder == library, model.folder == library else { return }
-                settingsProviderState = state + " · " + error.localizedDescription
-                catalog = []
-                settingsView?.update(models: [], state: settingsProviderState)
-            }
-        }
+        let library = folder
+        catalog.refresh(makeProvider(), current: { [self] in folder == library && model.folder == library }, offered: { [self] offered in
+            if preferences.chooseDefaults(from: offered) { persistPreferences() }
+        }, changed: { [self] in settingsView?.update(models: catalog.models, state: catalog.state) })
     }
     func savePreferences(_ value:CompanionPreferences) {
-        let changedProvider = value.provider != preferences.provider
-        let changedModels = value.readingModel != preferences.readingModel || value.askingModel != preferences.askingModel
-        let changedStyle = value.handDrawn != preferences.handDrawn || value.drawings != preferences.drawings
+        let change = CompanionPreferences.Change(from: preferences, to: value)
         preferences = value
         PictureRenderer.handDrawn = value.handDrawn
-        if changedProvider { preferences.readingModel = ""; preferences.askingModel = ""; catalog = []; discardPass(); closeEngines() }
-        else if changedModels { let models = modelSettings; discardPass(); for engine in engines.values { Task { await engine.setModels(models) } } }
+        if change.provider { preferences.forgetModels(); catalog.clear(); discardPass(); closeEngines() }
+        else if change.models { let models = modelSettings; discardPass(); for engine in engines.values { Task { await engine.setModels(models) } } }
         requestGeneration += 1
         let limits = (preferences.tokenLimit, preferences.requestLimit)
         Task {
@@ -749,12 +676,12 @@ import SyncrCompanion
         }
         persistPreferences()
         settingsView?.reloadPreferences()
-        if changedProvider { refreshModels() }
-        if changedStyle { renderDrawings = !preferences.drawings }
+        if change.provider { refreshModels() }
+        if change.style { renderDrawings = !preferences.drawings }
         updateUI()
     }
-    private func persistPreferences() { if let data = try? JSONEncoder().encode(preferences) { model.writeState("companion.json",data) } }
-    func saveReaders(_ value:[Reader]) throws { try Reader.save(value,at:model.folder.appendingPathComponent(".mac/readers.json")); readers = value; updateUI() }
+    private func persistPreferences() { CompanionLibraryFiles.save(preferences, in: model) }
+    func saveReaders(_ value:[Reader]) throws { try CompanionLibraryFiles.save(value, in: model); readers = value; updateUI() }
 
     // MARK: Debug control (debug flag only)
 
@@ -823,7 +750,7 @@ import SyncrCompanion
             await engine.idleActivity(at: lastTyped)
             guard Self.pauseDue(now: second, lastActivity: lastTyped, lastPause: lastPassAt, changed: changed, mode: .thinksWithYou) else { continue }
             lastPassAt = second; changed = false; asked += 1
-            let input = RequestInput(markdown: text, changed: passage, instruction: "Read along quietly.")
+            let input = CompanionRequestBuilder.scriptedPause(text: text, changed: passage)
             guard let stream = try? await engine.events(for: .pause(input), at: second) else { continue }
             for await out in stream { if case .gate(let d, _) = out { gates += 1; if d.speaks { answers += 1 } } }
         }
