@@ -90,6 +90,15 @@ private final class LoadToken: @unchecked Sendable {
     var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 }
 
+/// What storing a live stroke came to. `saved`: the note holds it now; the mesh is nil, with the reason, when it could not be made.
+/// `alreadyInNote`: an earlier write stored it (or it was deleted there on purpose); this one changed nothing.
+enum LiveWrite {
+    case saved(DrawStroke?, renderError: String?)
+    case alreadyInNote
+}
+
+typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChannels) throws -> DrawStroke
+
 /// UI-owned model. Tessellation is serial background work; callbacks are main-thread only.
 /// Originals are never opened by core: copy, validate/migrate in staging, then publish.
 @MainActor final class LibraryModel {
@@ -120,6 +129,9 @@ private final class LoadToken: @unchecked Sendable {
     /// Heavy import work (copy and validate a note) that must not wait behind, or hold up, live ink.
     let importQueue = DispatchQueue(label: "dev.syncr.mac.import", qos: .utility)
     private var loadToken: LoadToken?
+    /// The step of a live stroke's write that follows the durable one: read it back and make its mesh. A property so the checks can make it
+    /// fail after the stroke is stored, which the core's own failures cannot be made to do on demand.
+    var prepareStroke: PrepareStroke = LibraryModel.readBackStroke
 
     init(folder: URL? = nil) {
         self.folder = folder ?? ProcessInfo.processInfo.environment["SYNCR_MAC_LIBRARY_FOLDER"].map {
@@ -687,9 +699,11 @@ private final class LoadToken: @unchecked Sendable {
     // MARK: Live ink commit
 
     /// Writes a reassembled live stroke into a writable note on the tessellation queue (serial with
-    /// loads and metadata edits, so the note is never opened twice), then reads it back and tessellates
-    /// exactly as a reopen would. `completion` runs on the main thread; on failure the note is unchanged.
-    func appendLiveStroke(_ commit: StrokeCommit, view: Viewport, completion: @escaping @MainActor (Result<DrawStroke, Error>) -> Void) {
+    /// loads and metadata edits, so the note is never opened twice). `completion` runs on the main thread.
+    /// It fails only when nothing was written: the note is then unchanged, and a retry is judged afresh.
+    /// Once the stroke is stored the result is a success, whatever happens to its mesh: durable and ready to draw
+    /// are separate (`LiveWrite`), so a stroke the note holds is never reported as failed.
+    func appendLiveStroke(_ commit: StrokeCommit, view: Viewport, completion: @escaping @MainActor (Result<LiveWrite, Error>) -> Void) {
         guard let library, isWritable(commit.noteId) else {
             completion(.failure(library == nil ? ViewerError.unavailable : ViewerError.readOnly)); return
         }
@@ -697,19 +711,21 @@ private final class LoadToken: @unchecked Sendable {
         // give (its stored pages in its saved page view), built from the stored note when it is written.
         let geometry = shownNote == commit.noteId ? drawing?.geometry : nil
         let pages = pageView(for: commit.noteId)
+        let prepare = prepareStroke
         worker.async {
-            let result = Result { try Self.write(commit, view: view, library: library, geometry: geometry, pageView: pages) }
-            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success = result { self.onCommit?(commit.noteId) }; completion(result) } }
+            let result = Result { try Self.write(commit, view: view, library: library, geometry: geometry, pageView: pages, prepare: prepare) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.onCommit?(commit.noteId) }; completion(result) } }
         }
     }
 
-    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, geometry shown: NoteGeometry?, pageView: NoteGeometry.View) throws -> DrawStroke {
+    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, geometry shown: NoteGeometry?, pageView: NoteGeometry.View,
+                                          prepare: PrepareStroke) throws -> LiveWrite {
         let note = try library.openNote(noteId: commit.noteId)
         defer { try? note.closeNote() }
         let snapshot = try note.snapshot()
         // The same stroke ID again (the phone sends a stroke again when a drop cost it the confirmation, even across a Mac restart):
         // it is in the note once, or it was deleted there on purpose and stays deleted.
-        if snapshot.strokes.contains(where: { $0.id == commit.strokeId }) { throw ViewerError.alreadySaved }
+        if snapshot.strokes.contains(where: { $0.id == commit.strokeId }) { return .alreadyInNote }
         // Stored samples are local to the sheet: canvas coordinates minus its origin.
         var channels = try decodeSamples(blob: commit.samples)
         var canvas = channels
@@ -733,6 +749,13 @@ private final class LoadToken: @unchecked Sendable {
             ? commit.samples : try encodeSamples(channels: channels)
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId],
             body: .marks(mutations: [.addStroke(markId: commit.strokeId, sheetId: sheet.id, samples: blob, brush: commit.brush)])))
+        // From here the stroke is in the note. Making its mesh can still fail; that is reported beside the stroke, never instead of it.
+        do { return .saved(try prepare(note, commit, sheet, channels), renderError: nil) }
+        catch { return .saved(nil, renderError: error.localizedDescription) }
+    }
+
+    /// What a live stroke is made into once it is stored: read back and tessellated exactly as a reopen would.
+    nonisolated static func readBackStroke(_ note: Note, _ commit: StrokeCommit, _ sheet: SheetView, _ channels: SampleChannels) throws -> DrawStroke {
         let mesh = try tessellateStroke(samples: note.getSamples(markId: commit.strokeId),
             style: defaultStrokeStyle(brush: commit.brush), transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
         guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
@@ -749,6 +772,28 @@ private final class LoadToken: @unchecked Sendable {
         onChange?()
     }
 
+    enum Install: Equatable {
+        /// The note is not on screen (or is still opening): opening it reads the stroke from the file, after this write.
+        case notShown
+        /// The shown drawing already holds it.
+        case present
+        case inserted
+        /// The note holds it, the drawing does not and there is no mesh to add: read the note again.
+        case needsReload
+    }
+
+    /// Puts a stroke the note now holds into the shown drawing, unless it is already there (main thread, in the block that removes its preview).
+    /// `written` is `generation` when the write was queued. If it has not moved no reload has run since and the stroke is added as it always was.
+    /// If it has, a reload that was queued before the write may have read the note without the stroke, so the drawing is asked instead.
+    func install(noteId: String, markId: String, _ stroke: DrawStroke?, writtenAt written: Int) -> Install {
+        guard shownNote == noteId, drawing != nil else { return .notShown }
+        if generation == written, let stroke { insert(stroke); return .inserted }
+        if loading { return .notShown }
+        if drawing?.strokes.contains(where: { $0.markId == markId }) == true { return .present }
+        if let stroke { insert(stroke); return .inserted }
+        return .needsReload
+    }
+
     private func append(_ strokes: [DrawStroke], token: LoadToken) {
         guard !token.cancelled, let drawing else { return }
         drawing.strokes.append(contentsOf: strokes)
@@ -758,7 +803,7 @@ private final class LoadToken: @unchecked Sendable {
 }
 
 enum ViewerError: Error, LocalizedError {
-    case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, badName, macNote, alreadySaved
+    case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, badName, macNote
     var errorDescription: String? {
         switch self {
         case .unavailable: "Library is unavailable"
@@ -769,7 +814,6 @@ enum ViewerError: Error, LocalizedError {
         case .readOnly: "This note is not in the library"
         case .badName: "Name cannot be empty"
         case .macNote: "A note with this ID was created on this Mac; refusing to replace it with a copy"
-        case .alreadySaved: "This stroke is already in the note"
         }
     }
 }

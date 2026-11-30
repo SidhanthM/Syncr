@@ -338,6 +338,96 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(rig.answers.last { $0.id == small.strokeId }?.answer == .saved, "and the refused stroke is saved when sent again")
 }
 
+/// C1 (improve-v1 slice 1): a stroke the note holds is answered saved and ends up drawn, whatever fails after it was stored.
+@MainActor private func liveInkSavedButNotDrawn() throws {
+    typealias Fail = PrepareStroke
+    let failures: [(String, Fail)] = [
+        ("samples unreadable (retryable)", { _, _, _, _ in throw CoreError.StorageIo(detail: "injected", retryable: true) }),
+        ("samples not found", { _, _, _, _ in throw CoreError.NotFound(detail: "injected", retryable: false) }),
+        ("mesh refused", { _, _, _, _ in throw CoreError.InvalidInput(detail: "injected", retryable: false) }),
+        ("mesh over its budget", { _, _, _, _ in throw CoreError.ResourceLimit(detail: "injected", retryable: false) }),
+        ("renderer version differs", { _, _, _, _ in throw ViewerError.invalidSource }),
+    ]
+    for (what, fail) in failures {
+        let rig = try LiveRig()
+        rig.watchAnswers()
+        rig.model.prepareStroke = fail
+        let plan = try rig.plan(.pen)
+        let id = commitStep(plan).commit!.strokeId
+        try rig.feed(previewSteps(plan))
+        try check(rig.engine.currentFrame.strokes.count == 1, "\(what): the stroke is live before its commit")
+        try rig.feed([commitStep(plan)])
+        let first = try rig.answer(id, what)
+        try check(first == .saved, "\(what): a stroke the note holds is answered saved (it was answered \(first))")
+        rig.model.worker.sync {}
+        try check(try rig.snapshot(rig.noteId).strokes.filter { $0.id == id }.count == 1, "\(what): it is in the note once")
+        var neither = 0
+        try pump("\(what): it is drawn", timeout: 5) {
+            let inDrawing = rig.model.drawing?.strokes.contains { $0.markId == id } == true
+            if !inDrawing && rig.engine.currentFrame.strokes.isEmpty { neither += 1 }
+            return inDrawing && rig.engine.currentFrame.strokes.isEmpty
+        }
+        try check(neither == 0, "\(what): no turn had the stroke in neither the drawing nor the wet layer (\(neither))")
+        try check(rig.answers.filter { $0.id == id }.allSatisfy { $0.answer == .saved }, "\(what): never answered anything but saved")
+    }
+}
+
+/// C1: a stroke stored while a reload that predates it is in flight, and one saved earlier whose commit comes again, are drawn once.
+@MainActor private func liveInkInstallAfterReload() throws {
+    // The reload's snapshot predates the write; its swap runs before the write's completion and bumps `generation`.
+    let rig = try LiveRig()
+    rig.watchAnswers()
+    let gate = DispatchSemaphore(value: 0)
+    rig.model.worker.async { gate.wait() }
+    rig.model.reloadInPlace(id: rig.noteId)
+    let c = try rig.commit(rig.noteId, rig.sheetId, line(30, x: 300, y: 300))
+    try rig.send(c)
+    RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.2))   // the commit reaches the coordinator and queues behind the reload
+    gate.signal()
+    try check(try rig.answer(c.strokeId, "write behind a reload") == .saved, "a write queued behind a reload is answered saved")
+    rig.model.worker.sync {}
+    RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.3))
+    try check(rig.model.drawing?.strokes.filter { $0.markId == c.strokeId }.count == 1, "a reload that predates the write does not leave the stroke undrawn, or draw it twice")
+
+    // Already in the note, not in the drawing: the answer is saved and the stroke appears, the preview leaving with it.
+    let rig2 = try LiveRig()
+    rig2.watchAnswers()
+    let plan = try rig2.plan(.pen)
+    let stored = commitStep(plan).commit!
+    let writer = try rig2.model.library!.openNote(noteId: rig2.noteId)
+    let sheet = try writer.snapshot().sheets[0]
+    _ = try writer.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId],
+        body: .marks(mutations: [.addStroke(markId: stored.strokeId, sheetId: sheet.id, samples: stored.samples, brush: stored.brush)])))
+    try writer.closeNote()
+    try rig2.feed(previewSteps(plan))
+    try rig2.feed([commitStep(plan)])
+    try check(try rig2.answer(stored.strokeId, "already in the note") == .saved, "a stroke already in the note is answered saved")
+    try pump("already-saved stroke drawn", timeout: 5) {
+        rig2.model.drawing?.strokes.contains { $0.markId == stored.strokeId } == true && rig2.engine.currentFrame.strokes.isEmpty
+    }
+
+    // Resends of strokes the drawing already holds start no reload (a reload bumps `generation`).
+    let rig3 = try LiveRig()
+    rig3.watchAnswers()
+    var commits: [StrokeCommit] = []
+    for i in 0..<50 {
+        let c = try rig3.commit(rig3.noteId, rig3.sheetId, line(8, x: 100 + Float(i) * 20, y: 100))
+        try rig3.send(c); _ = try rig3.answer(c.strokeId, "stroke \(i)"); commits.append(c)
+    }
+    try check(rig3.model.drawing?.strokes.count == 50, "fifty strokes are drawn")
+    let before = rig3.model.generation
+    for c in commits {
+        rig3.engine.finishCommit(strokeId: c.strokeId, .refused)   // forget it was seen, as a restart would, so the write sees it again
+        rig3.engine.waitIdle()
+        try rig3.send(c)
+    }
+    try pump("fifty resends answered", timeout: 20) { rig3.answers.count >= 100 }
+    rig3.model.worker.sync {}
+    RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.2))
+    try check(rig3.model.generation == before, "fifty resends of strokes that are drawn start no reload")
+    try check(rig3.model.drawing?.strokes.count == 50, "and none is drawn twice")
+}
+
 /// A stroke in a paged note lands on the same page whether the note is shown or not (S.3.1); a view-relative resend is placed by the
 /// phone's echoed placement when the Mac has forgotten the view, and is refused as unplaceable when nothing places it (S.3.2).
 @MainActor private func liveInkPlacement() throws {
@@ -649,6 +739,8 @@ private final class DoneFlag: @unchecked Sendable {
     try liveInkRefusals()
     try liveInkSwitchingNotes()
     try liveInkDelivery()
+    try liveInkSavedButNotDrawn()
+    try liveInkInstallAfterReload()
     try liveInkPlacement()
     try liveInkMalformed()
     try liveInkViewRelative()

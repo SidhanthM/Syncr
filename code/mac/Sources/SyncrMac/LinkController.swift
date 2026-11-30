@@ -257,6 +257,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         live.onStrokeSaved = { [weak self] note, stroke in
             self?.log("link: stroke-saved note=\(note) stroke=\(stroke)")
         }
+        live.onStrokeNotDrawn = { [weak self] note, stroke, why in
+            self?.log("link: stroke-saved-undrawn note=\(note) stroke=\(stroke) why=\(why)")
+        }
         live.engine.onStrokeEnded = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.scheduleLatencyLog() } }
         }

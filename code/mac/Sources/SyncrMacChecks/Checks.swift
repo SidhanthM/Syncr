@@ -152,6 +152,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--editor") { try editorRuleChecks(); return }
             if CommandLine.arguments.contains("--dry-cache") { try dryCachePixelChecks(); print("Dry cache checks: OK"); return }
             if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
+            if CommandLine.arguments.contains("--live-ink") { try liveInkChecks(); print("Live ink checks: OK"); return }
             if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
             if CommandLine.arguments.contains("--ink-edit") { try inkEditChecks(); return }
             if CommandLine.arguments.contains("--pad-bar") { try padToolBarChecks(); return }

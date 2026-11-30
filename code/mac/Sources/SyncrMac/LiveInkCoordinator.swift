@@ -38,6 +38,8 @@ enum StrokeAnswer: Equatable, Sendable {
     var onViewport: ((Viewport) -> Void)?
     /// A live stroke was written into a Mac note (main thread).
     var onStrokeSaved: ((_ noteId: String, _ strokeId: String) -> Void)?
+    /// A stroke is in the note but its mesh could not be made; the note is read again to draw it (main thread).
+    var onStrokeNotDrawn: ((_ noteId: String, _ strokeId: String, _ why: String) -> Void)?
     /// The Mac's answer to a pad stroke (link K.4, deepen-link S.3.3): exactly one per reassembled commit, sent once the outcome is known.
     var onStrokeResolved: ((_ strokeId: String, _ answer: StrokeAnswer) -> Void)?
     /// Pad strokes known to be in a note, newest last, so a stroke sent again is confirmed without a read.
@@ -106,23 +108,28 @@ enum StrokeAnswer: Equatable, Sendable {
             defer { HitchRecorder.shared.endSpan("commit", hitchStart) }
             #endif
             switch result {
-            case .success(let stroke):
-                // One main-thread block: the committed stroke goes in and the preview comes out, so
-                // no draw can show both or neither. A reload since the write already contains it. A note that is not on screen
-                // has nothing to insert into: opening it reads the stroke from disk.
-                if self.model.shownNote == commit.noteId, self.model.generation == generation { self.model.insert(stroke) }
-                self.engine.finishCommit(strokeId: commit.strokeId, .saved)
+            case .success(let write):
+                // The note holds the stroke: it is answered saved at once. Whether it is drawn is a separate matter, settled here.
+                // One main-thread block puts it in the drawing (unless it is there) and removes the preview, so no draw can show both
+                // or neither. A note that is not on screen has nothing to insert into: opening it reads the stroke from disk.
+                var mesh: DrawStroke?
+                if case .saved(let made, let why) = write {
+                    mesh = made
+                    if let why { self.onStrokeNotDrawn?(commit.noteId, commit.strokeId, why) }
+                }
+                let installed = self.model.install(noteId: commit.noteId, markId: commit.strokeId, mesh, writtenAt: generation)
+                if installed == .needsReload {
+                    // Keep the preview on screen until the reread note, which holds the stroke, is swapped in.
+                    self.model.reloadInPlace(id: commit.noteId) { [weak self] _ in self?.engine.finishCommit(strokeId: commit.strokeId, .saved) }
+                } else {
+                    self.engine.finishCommit(strokeId: commit.strokeId, .saved)
+                }
                 self.remember(commit.strokeId)
-                self.onStrokeSaved?(commit.noteId, commit.strokeId)
-                self.onStrokeResolved?(commit.strokeId, .saved)
-            case .failure(let error as ViewerError) where error == .alreadySaved:
-                // Sent again after a drop that cost the phone the confirmation: it is in the note, once.
-                self.engine.finishCommit(strokeId: commit.strokeId, .saved)
-                self.remember(commit.strokeId)
+                if case .saved = write { self.onStrokeSaved?(commit.noteId, commit.strokeId) }
                 self.onStrokeResolved?(commit.strokeId, .saved)
             case .failure(let error):
+                // Nothing was written. Failed or refused: forget the shortcut, so the phone's resend is judged again, not swallowed as a duplicate.
                 let answer = self.answer(for: error, noteId: commit.noteId)
-                // Failed or refused: forget the shortcut, so the phone's resend is judged again, not swallowed as a duplicate.
                 self.engine.finishCommit(strokeId: commit.strokeId, answer == .later ? .failed(error.localizedDescription) : .refused)
                 self.forget(commit.strokeId)
                 self.onStrokeResolved?(commit.strokeId, answer)
