@@ -12,6 +12,11 @@
 //!
 //! [`InkStroke`] collects the samples of a stroke that will be committed, whatever happens to its preview, and builds the
 //! `StrokeCommit` at pen-up, repairing values the sample format refuses (deepen-link S.2.4).
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     Brush, CoordinateSpace, CoreError, CoreResult, MarkId, NoteId, SampleChannels, SheetId,
     error::{invalid, limit},
@@ -23,7 +28,7 @@ use crate::{
         PREVIEW_PROTOCOL_VERSION, SAMPLES_FIXED, brush_bytes, id_bytes, space_byte,
     },
     ink::samples,
-    lock,
+    lock, serialised_u32,
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -56,7 +61,8 @@ fn batch_head(batch: &[u8], mask: u8) -> CoreResult<BatchHead> {
         return Err(invalid("Truncated sample batch"));
     }
     let first = u32::from_le_bytes([batch[0], batch[1], batch[2], batch[3]]);
-    let count = usize::from(u16::from_le_bytes([batch[4], batch[5]]));
+    let counted = u16::from_le_bytes([batch[4], batch[5]]);
+    let count = usize::from(counted);
     let got = batch[6];
     if got != mask {
         return Err(invalid("Sample batch channels differ from the stroke's"));
@@ -64,7 +70,7 @@ fn batch_head(batch: &[u8], mask: u8) -> CoreResult<BatchHead> {
     if count == 0 {
         return Err(invalid("Samples frame must not be empty"));
     }
-    if first.checked_add(count as u32).is_none() {
+    if first.checked_add(u32::from(counted)).is_none() {
         return Err(limit("Sample index overflow"));
     }
     if batch.len() != SAMPLES_FIXED + count * 4 * channels_of(mask) {
@@ -202,7 +208,12 @@ impl InkStroke {
 
     /// Samples collected so far.
     pub fn count(&self) -> u32 {
-        lock(&self.collected).x.len() as u32
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "at most u32::MAX: collect_batch takes only a batch that starts at the count, and batch_head refuses one ending past u32::MAX"
+        )]
+        let count = lock(&self.collected).x.len() as u32;
+        count
     }
 
     /// Pen-up: the stroke as a commit, from everything collected (which is handed over: a second call finds nothing). An
@@ -212,7 +223,9 @@ impl InkStroke {
         if c.broken {
             return Err(invalid("Stroke samples do not follow on"));
         }
-        let total = c.x.len() as u32;
+        // Within a u32 already (see `count`), so neither of these refuses.
+        const TOO_MANY: &str = "Stroke has too many samples";
+        let total = serialised_u32(c.x.len(), TOO_MANY)?;
         if total == 0 {
             return Ok(StrokeFinish {
                 commit: None,
@@ -233,7 +246,7 @@ impl InkStroke {
             Err(e @ CoreError::ResourceLimit { .. }) => return Err(e),
             Err(_) => repaired(channels),
         };
-        let kept = channels.x.len() as u32;
+        let kept = serialised_u32(channels.x.len(), TOO_MANY)?;
         if kept == 0 {
             return Ok(StrokeFinish {
                 commit: None,
@@ -366,7 +379,12 @@ pub(crate) fn write_datagram(out: &mut Vec<u8>, key: u64, first: u32, frames: &[
     out.extend_from_slice(&key.to_be_bytes());
     out.extend_from_slice(&first.to_be_bytes());
     for f in frames {
-        out.extend_from_slice(&(f.len() as u16).to_be_bytes());
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "f.len() <= 0xffff: write_datagram returns above, with nothing written, for a longer frame"
+        )]
+        let length = f.len() as u16;
+        out.extend_from_slice(&length.to_be_bytes());
         out.extend_from_slice(f);
     }
     true
@@ -429,10 +447,20 @@ impl Run {
         let a = &self.first;
         let body_at = PREFIX + HEADER;
         let mut bytes = Vec::with_capacity(PREFIX + self.size);
-        bytes.extend_from_slice(&(self.size as u32).to_be_bytes());
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "size <= MAX_FRAME_BYTES (64 KiB): InkOut::samples queues no larger frame and Run::takes no larger merge"
+        )]
+        let size = self.size as u32;
+        bytes.extend_from_slice(&size.to_be_bytes());
         bytes.extend_from_slice(&a.bytes[PREFIX..body_at]);
         bytes.extend_from_slice(&a.first.to_le_bytes());
-        bytes.extend_from_slice(&(self.count as u16).to_le_bytes());
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "count <= u16::MAX: a queued count comes from a u16 (batch_head) and Run::takes stops a merge there"
+        )]
+        let count = self.count as u16;
+        bytes.extend_from_slice(&count.to_le_bytes());
         bytes.push(a.mask);
         for c in 0..channels_of(a.mask) {
             for q in std::iter::once(&self.first).chain(&self.rest) {
@@ -564,7 +592,12 @@ impl OutState {
             0
         };
         let mut bytes = Vec::with_capacity(PREFIX + size + room);
-        bytes.extend_from_slice(&(size as u32).to_be_bytes());
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "size <= MAX_FRAME_BYTES (64 KiB): buffer is given a fixed head and short body, or a frame InkOut::samples has bounded"
+        )]
+        let length = size as u32;
+        bytes.extend_from_slice(&length.to_be_bytes());
         bytes
     }
 
@@ -847,17 +880,33 @@ impl InkOut {
             }
             return Some(InkSend {
                 bytes,
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "at most 4 + MAX_FRAME_BYTES: one queued frame with its length, bounded by InkOut::samples and Run::takes"
+                )]
                 stream_len: stream_len as u32,
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "at most MAX_DATAGRAM (1400), or 0: write_datagram writes no larger one"
+                )]
                 datagram_len: datagram_len as u32,
                 body: item.body,
                 queued_preview: s.preview_bytes as u64,
                 number: numbered,
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "at most MAX_DATAGRAM, or 0: Compact::payload keeps to the size bluetooth_path capped"
+                )]
                 bluetooth_len: bluetooth_len as u32,
             });
         }
         let bytes = s.durable.pop_front()?;
         s.durable_bytes -= bytes.len() - PREFIX;
         Some(InkSend {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "at most 4 + 64 KiB: a durable chunk with its length, as encode_chunks_framed makes it"
+            )]
             stream_len: bytes.len() as u32,
             bytes,
             datagram_len: 0,
@@ -898,5 +947,47 @@ fn item(bytes: Vec<u8>, body: u8, stroke: &InkStroke, ids: &[u8; 48]) -> Queued 
         first: 0,
         count: 0,
         mask: stroke.mask,
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    /// A queued Samples frame that claims `count` samples in `size` bytes. `takes` reads only what is here, so the
+    /// edges need no frame of that many samples.
+    fn queued(first: u32, count: usize, size: usize) -> Queued {
+        Queued {
+            bytes: vec![0; PREFIX + size],
+            body: BODY_SAMPLES,
+            stroke: [1; 16],
+            epoch: 7,
+            first,
+            count,
+            mask: 0,
+        }
+    }
+
+    fn run(count: usize, size: usize) -> Run {
+        Run {
+            first: queued(0, count, HEADER + SAMPLES_FIXED),
+            rest: Vec::new(),
+            count,
+            size,
+        }
+    }
+
+    /// A merged frame counts its samples in a u16 and stays within the frame limit; the merged frame's two narrow
+    /// fields rest on this.
+    #[test]
+    fn a_run_stops_at_a_u16_of_samples_and_at_the_frame_limit() {
+        let most = usize::from(u16::MAX);
+        let one = |first: usize| queued(u32::try_from(first).unwrap(), 1, HEADER + SAMPLES_FIXED);
+        assert!(run(most - 1, 100).takes(&one(most - 1)));
+        assert!(!run(most, 100).takes(&one(most)));
+        // 16 more bytes of values: the run may reach the limit and not pass it.
+        let next = queued(1, 1, HEADER + SAMPLES_FIXED + 16);
+        assert!(run(1, MAX_FRAME_BYTES - 16).takes(&next));
+        assert!(!run(1, MAX_FRAME_BYTES - 15).takes(&next));
     }
 }

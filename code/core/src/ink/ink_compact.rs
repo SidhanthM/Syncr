@@ -15,6 +15,11 @@
 //! The phone's core writes one frame a payload ([`Compact::payload`]), each with the running values of the frame before it, so
 //! the phone's carrier packs consecutive frames into one write by keeping the first payload whole and adding only the item of
 //! each one after it ([`HEAD`] bytes in), as long as the shared part ([`SAME`] bytes after [`KEYED`]) is the same.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::ink::preview::{
     BODY_SAMPLES, HEADER, KIND_PREVIEW, PREVIEW_PROTOCOL_VERSION, Reader, SAMPLES_FIXED,
 };
@@ -48,6 +53,8 @@ struct Parts<'a> {
     same: [u8; SAME],
     sent_ms: u64,
     sequence: u32,
+    /// The body's length, which an item writes as a u16: a longer body is not a frame this layout rebuilds.
+    length: u16,
     body: &'a [u8],
 }
 
@@ -63,7 +70,6 @@ fn le64(b: &[u8]) -> u64 {
 
 fn parts(frame: &[u8]) -> Option<Parts<'_>> {
     if frame.len() < HEADER
-        || frame.len() - HEADER > usize::from(u16::MAX)
         || frame[0] != KIND_PREVIEW
         || frame[1] != PREVIEW_PROTOCOL_VERSION
         || frame[2] > 7
@@ -71,6 +77,7 @@ fn parts(frame: &[u8]) -> Option<Parts<'_>> {
     {
         return None;
     }
+    let length = u16::try_from(frame.len() - HEADER).ok()?;
     let mut same = [0u8; SAME];
     same[..36].copy_from_slice(&frame[4..40]);
     same[36..].copy_from_slice(&frame[52..68]);
@@ -79,6 +86,7 @@ fn parts(frame: &[u8]) -> Option<Parts<'_>> {
         same,
         sent_ms: le64(&frame[40..48]),
         sequence: le32(&frame[48..52]),
+        length,
         body: &frame[HEADER..],
     })
 }
@@ -88,17 +96,14 @@ fn channels(mask: u8) -> usize {
 }
 
 /// A Samples body's first index, count and channel mask, when the body is exactly its head and that many values.
-fn samples(kind: u8, body: &[u8]) -> Option<(u32, usize, u8)> {
+fn samples(kind: u8, body: &[u8]) -> Option<(u32, u16, u8)> {
     if kind != BODY_SAMPLES || body.len() < SAMPLES_FIXED {
         return None;
     }
-    let count = usize::from(u16::from_le_bytes([body[4], body[5]]));
+    let count = u16::from_le_bytes([body[4], body[5]]);
     let mask = body[6];
-    (mask <= 3 && body.len() == SAMPLES_FIXED + count * channels(mask) * 4).then_some((
-        le32(body),
-        count,
-        mask,
-    ))
+    (mask <= 3 && body.len() == SAMPLES_FIXED + usize::from(count) * channels(mask) * 4)
+        .then_some((le32(body), count, mask))
 }
 
 fn after(running: Running, kind: u8, body: &[u8], sent_ms: u64, sequence: u32) -> Running {
@@ -107,7 +112,7 @@ fn after(running: Running, kind: u8, body: &[u8], sent_ms: u64, sequence: u32) -
         sent_ms,
         sequence,
         next: s.map_or(running.next, |(first, count, _)| {
-            first.wrapping_add(count as u32)
+            first.wrapping_add(u32::from(count))
         }),
         mask: s.map_or(running.mask, |(_, _, mask)| mask),
     }
@@ -125,25 +130,30 @@ fn put_head(out: &mut Vec<u8>, key: u64, first: u32, same: &[u8; SAME], r: Runni
 
 /// Appends the frame's item, the running values being `r`; returns them after it.
 fn put_item(out: &mut Vec<u8>, p: &Parts, r: Running) -> Running {
-    let run = samples(p.kind, p.body).filter(|&(first, count, mask)| {
-        first == r.next && mask == r.mask && (1..=255).contains(&count)
-    });
-    let late = p.sent_ms.wrapping_sub(r.sent_ms);
-    let absolute = p.sent_ms < r.sent_ms || late > 255 || p.sequence != r.sequence.wrapping_add(1);
+    // A run's count is one byte: from 1 to 255 samples that follow on.
+    let run = samples(p.kind, p.body)
+        .filter(|&(first, count, mask)| first == r.next && mask == r.mask && count > 0)
+        .and_then(|(_, count, _)| u8::try_from(count).ok());
+    // The time since the frame before is one byte when it fits one and the sequence is the next.
+    let late = u8::try_from(p.sent_ms.wrapping_sub(r.sent_ms))
+        .ok()
+        .filter(|_| p.sent_ms >= r.sent_ms && p.sequence == r.sequence.wrapping_add(1));
+    let absolute = late.is_none();
     out.push(p.kind | if run.is_some() { RUN } else { 0 } | if absolute { ABSOLUTE } else { 0 });
-    if absolute {
-        out.extend_from_slice(&p.sent_ms.to_le_bytes());
-        out.extend_from_slice(&p.sequence.to_le_bytes());
-    } else {
-        out.push(late as u8);
+    match late {
+        Some(late) => out.push(late),
+        None => {
+            out.extend_from_slice(&p.sent_ms.to_le_bytes());
+            out.extend_from_slice(&p.sequence.to_le_bytes());
+        }
     }
     match run {
-        Some((_, count, _)) => {
-            out.push(count as u8);
+        Some(count) => {
+            out.push(count);
             out.extend_from_slice(&p.body[SAMPLES_FIXED..]);
         }
         None => {
-            out.extend_from_slice(&(p.body.len() as u16).to_le_bytes());
+            out.extend_from_slice(&p.length.to_le_bytes());
             out.extend_from_slice(p.body);
         }
     }
@@ -262,14 +272,14 @@ pub(crate) fn read(payload: &[u8]) -> Option<(u64, u32, Vec<Vec<u8>>)> {
         frame.extend_from_slice(&sequence.to_le_bytes());
         frame.extend_from_slice(&same[36..]);
         if flags & RUN != 0 {
-            let count = usize::from(rest.u8().ok()?);
+            let count = rest.u8().ok()?;
             if kind != BODY_SAMPLES || count == 0 || r.mask > 3 {
                 return None;
             }
             frame.extend_from_slice(&r.next.to_le_bytes());
-            frame.extend_from_slice(&(count as u16).to_le_bytes());
+            frame.extend_from_slice(&u16::from(count).to_le_bytes());
             frame.push(r.mask);
-            frame.extend_from_slice(rest.take(count * channels(r.mask) * 4).ok()?);
+            frame.extend_from_slice(rest.take(usize::from(count) * channels(r.mask) * 4).ok()?);
         } else {
             let n = rest.take(2).ok()?;
             frame.extend_from_slice(

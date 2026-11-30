@@ -8,12 +8,17 @@
 //!
 //! Nothing is evicted. A file that cannot be read goes to `<dir>/damaged/`; a refused stroke goes to `<dir>/refused/`
 //! with a `<id>.why` note. Neither folder is ever read back by `open`.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     CoreResult, MarkId, NoteId, SheetId, StrokeCommit,
     error::{invalid, io},
     ink::commit::crc32,
     ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
-    lock,
+    lock, serialised_u32, shown_u32,
 };
 use std::{
     collections::{HashSet, VecDeque},
@@ -122,6 +127,8 @@ fn file_name(id: &MarkId) -> String {
 
 fn encode_file(stroke: &KeptStroke, seq: u64) -> CoreResult<Vec<u8>> {
     let c = &stroke.commit;
+    // Refused before the file is built: `keep` checks only the IDs.
+    let samples_len = serialised_u32(c.samples.len(), "Stroke is too large to keep")?;
     let mut out = Vec::with_capacity(128 + c.samples.len());
     out.push(FILE_VERSION);
     out.extend_from_slice(&seq.to_le_bytes());
@@ -140,7 +147,7 @@ fn encode_file(stroke: &KeptStroke, seq: u64) -> CoreResult<Vec<u8>> {
         }
         _ => out.push(0),
     }
-    out.extend_from_slice(&(c.samples.len() as u32).to_le_bytes());
+    out.extend_from_slice(&samples_len.to_le_bytes());
     out.extend_from_slice(&c.samples);
     let crc = crc32(&out);
     out.extend_from_slice(&crc.to_le_bytes());
@@ -250,9 +257,11 @@ fn move_into(dir: &Path, sub: &str, from: &Path) -> std::io::Result<PathBuf> {
 fn count_refused(dir: &Path) -> u32 {
     fs::read_dir(dir.join("refused"))
         .map(|rd| {
-            rd.filter_map(Result::ok)
-                .filter(|e| e.path().extension().is_some_and(|x| x == EXT))
-                .count() as u32
+            shown_u32(
+                rd.filter_map(Result::ok)
+                    .filter(|e| e.path().extension().is_some_and(|x| x == EXT))
+                    .count(),
+            )
         })
         .unwrap_or(0)
 }
@@ -307,9 +316,10 @@ impl StrokeOutbox {
             to_park: Vec::new(),
             refused: count_refused(&dir),
         };
-        let count = loaded.len() as u32;
+        let count = shown_u32(loaded.len());
         for (seq, stroke) in loaded {
-            state.next_seq = state.next_seq.max(seq + 1);
+            // `seq` is whatever a file holds: at the top of u64 the order stops rising instead of overflowing.
+            state.next_seq = state.next_seq.max(seq.saturating_add(1));
             if !state.known.insert(stroke.commit.stroke_id.clone()) {
                 continue;
             }
@@ -362,7 +372,7 @@ impl StrokeOutbox {
             return Ok(false);
         }
         let seq = s.next_seq;
-        s.next_seq += 1;
+        s.next_seq = seq.saturating_add(1);
         s.entries.push_back(Entry {
             stroke: Arc::new(stroke),
             seq,
@@ -475,7 +485,7 @@ impl StrokeOutbox {
             }
         }
         s.to_remove.extend(retry_remove);
-        s.refused += report.parked;
+        s.refused = s.refused.saturating_add(report.parked);
         s.to_park.extend(retry_park);
         report
     }
@@ -571,8 +581,9 @@ impl StrokeOutbox {
     pub fn counts(&self) -> OutboxCounts {
         let s = lock(&self.state);
         OutboxCounts {
-            waiting: s.entries.len() as u32,
-            refused: s.refused + s.to_park.len() as u32,
+            waiting: shown_u32(s.entries.len()),
+            // Both are only shown, so the sum stops at the top too.
+            refused: s.refused.saturating_add(shown_u32(s.to_park.len())),
             bytes_waiting: s
                 .entries
                 .iter()

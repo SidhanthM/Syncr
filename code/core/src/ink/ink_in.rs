@@ -17,6 +17,11 @@
 //! starts up to 32 samples back, far enough to cover the start and end tapers, so each piece's tapered ends lie under its
 //! neighbour's full-width body and the union looks like one stroke. The cost per update is bounded by the window, not the stroke.
 //! The committed stroke is later tessellated whole from disk; the live joins are only a preview.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     Affine, Brush, CoordinateSpace, MarkId, NoteId, PreviewDropReason, SampleChannels, SheetId,
     StrokeMesh, StrokeStyle,
@@ -261,7 +266,12 @@ impl Wet {
                 r.pressure.drain(..covered);
                 r.elapsed.drain(..covered);
                 self.ahead_samples += r.x.len();
-                self.ahead.insert(k + covered as u32, r);
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "covered <= r.x.len() <= WET_AHEAD (512): Wet::ahead keeps no more samples ahead than that"
+                )]
+                let rest = k + covered as u32;
+                self.ahead.insert(rest, r);
             }
         }
     }
@@ -354,7 +364,7 @@ impl Wet {
         }
         let tail = self.piece(self.anchor, self.x.len(), true)?;
         work += self.x.len() - self.anchor + self.ahead_samples;
-        Ok((Some(tail), work as u32))
+        Ok((Some(tail), crate::shown_u32(work)))
     }
 }
 
@@ -468,10 +478,15 @@ impl InState {
                     if let Some(w) = self.wet.get_mut(&stroke_id) {
                         w.append(&channels);
                     }
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "RecvState::handle appends only while next_index + count <= MAX_PREVIEW_SAMPLES (1,000,000)"
+                    )]
+                    let count = channels.x.len() as u32;
                     InkEvent::SamplesAppended {
                         stroke_id,
                         first_index,
-                        count: channels.x.len() as u32,
+                        count,
                         sent_ms,
                         frame: self.current.map(|(n, _)| n),
                         path: self.current.map_or(InkPath::Stream, |(_, p)| p),
@@ -648,10 +663,15 @@ impl InState {
         }
         self.race.shown.insert(seq);
         self.race.count(path);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "RecvState::may_draw_ahead passed above: first_index + count <= MAX_PREVIEW_SAMPLES (1,000,000)"
+        )]
+        let count = channels.x.len() as u32;
         out.push(InkEvent::SamplesAppended {
             stroke_id,
             first_index,
-            count: channels.x.len() as u32,
+            count,
             sent_ms: frame.sent_ms,
             frame: Some(seq),
             path,
@@ -667,14 +687,10 @@ impl InState {
         let Some((first, frames)) = parse_datagram(&datagram[8..]) else {
             return out;
         };
-        for (i, f) in frames.into_iter().enumerate() {
-            self.raced(
-                first.wrapping_add(i as u32),
-                f,
-                InkPath::Datagram,
-                now_ms,
-                &mut out,
-            );
+        let mut number = first;
+        for f in frames {
+            self.raced(number, f, InkPath::Datagram, now_ms, &mut out);
+            number = number.wrapping_add(1);
         }
         out
     }
@@ -688,14 +704,10 @@ impl InState {
         let Some((_, first, frames)) = crate::ink::ink_compact::read(payload) else {
             return out;
         };
-        for (i, f) in frames.iter().enumerate() {
-            self.raced(
-                first.wrapping_add(i as u32),
-                f,
-                InkPath::Bluetooth,
-                now_ms,
-                &mut out,
-            );
+        let mut number = first;
+        for f in &frames {
+            self.raced(number, f, InkPath::Bluetooth, now_ms, &mut out);
+            number = number.wrapping_add(1);
         }
         out
     }

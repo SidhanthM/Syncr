@@ -1,4 +1,9 @@
 //! Two-way sync records (`tasks/contracts/sync-v1.md`).
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{AuthorId, OperationId};
 
 /// Identity of a note's operation set: equal sets give equal digests whatever the log order.

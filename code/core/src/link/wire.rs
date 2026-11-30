@@ -9,6 +9,11 @@
 //!
 //! What stays native on each side: the 4-byte length framing on the stream, the file chunk header and the
 //! datagram layout (they sit on bulk and live paths; their constants come from `wire_limits()`).
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{BrushSize, CoreResult, PenLook, error::invalid};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -34,7 +39,7 @@ pub(crate) const MAX_LAYOUT_CARDS: usize = 200;
 /// A line starts within a block of at most this many UTF-16 units (a text block is at most 1 MiB), and tops are in tenths of a unit.
 const MAX_LAYOUT_UNITS: i64 = 1 << 21;
 /// A line's top moves by at most this many tenths either way: across the whole range of `RECT_BOUND`.
-const MAX_LAYOUT_TOP_STEP: i64 = (RECT_BOUND as i64) * 20;
+const MAX_LAYOUT_TOP_STEP: i64 = RECT_BOUND_UNITS * 20;
 const MAX_AUTHORS: usize = 64;
 const MAX_PATH_NUMBERS: usize = 4_096;
 const MAX_DEPTH: usize = 8;
@@ -47,7 +52,8 @@ const MAX_ID: usize = 64;
 const POINTER_BOUND: f64 = 2048.0;
 const REFERENCE_WIDTH: f64 = 4800.0;
 const REFERENCE_HEIGHT: f64 = 3000.0;
-const RECT_BOUND: f64 = 10_000_000.0;
+const RECT_BOUND_UNITS: i64 = 10_000_000;
+const RECT_BOUND: f64 = RECT_BOUND_UNITS as f64;
 
 /// Gives a closed set of names its wire spelling in one table: `name()` for the writer and `from_name()` for the reader.
 macro_rules! wire_names {
@@ -205,10 +211,21 @@ pub struct WireLimits {
     pub reference_height: f64,
 }
 
+/// A limit as `wire_limits()` publishes it. Every call is in a `const` block, so a limit that does not fit stops the build.
+const fn published(limit: usize) -> u32 {
+    assert!(limit <= u32::MAX as usize);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "limit <= u32::MAX: published() asserts it, at compile time in every const block that calls it"
+    )]
+    let value = limit as u32;
+    value
+}
+
 #[uniffi::export]
 pub fn wire_limits() -> WireLimits {
     WireLimits {
-        max_message: MAX_MESSAGE as u32,
+        max_message: const { published(MAX_MESSAGE) },
         file_chunk_data: MAX_FILE_CHUNK_DATA,
         file_header: FILE_HEADER,
         max_file_bytes: MAX_FILE_BYTES,
@@ -217,19 +234,19 @@ pub fn wire_limits() -> WireLimits {
         notes_batch_bytes: NOTES_BATCH_BYTES,
         max_note_title: MAX_NOTE_TITLE,
         max_trash: MAX_TRASH_SENT,
-        max_list_entries: MAX_LIST as u32,
-        max_authors: MAX_AUTHORS as u32,
-        max_path_numbers: MAX_PATH_NUMBERS as u32,
-        max_json_depth: MAX_DEPTH as u32,
-        max_json_nodes: MAX_NODES as u32,
-        max_string: MAX_STRING as u32,
-        max_device: MAX_DEVICE as u32,
-        max_code: MAX_CODE as u32,
-        max_token: MAX_TOKEN as u32,
-        max_id: MAX_ID as u32,
-        max_layout_blocks: MAX_LAYOUT_BLOCKS as u32,
-        max_layout_lines: MAX_LAYOUT_LINES as u32,
-        max_layout_cards: MAX_LAYOUT_CARDS as u32,
+        max_list_entries: const { published(MAX_LIST) },
+        max_authors: const { published(MAX_AUTHORS) },
+        max_path_numbers: const { published(MAX_PATH_NUMBERS) },
+        max_json_depth: const { published(MAX_DEPTH) },
+        max_json_nodes: const { published(MAX_NODES) },
+        max_string: const { published(MAX_STRING) },
+        max_device: const { published(MAX_DEVICE) },
+        max_code: const { published(MAX_CODE) },
+        max_token: const { published(MAX_TOKEN) },
+        max_id: const { published(MAX_ID) },
+        max_layout_blocks: const { published(MAX_LAYOUT_BLOCKS) },
+        max_layout_lines: const { published(MAX_LAYOUT_LINES) },
+        max_layout_cards: const { published(MAX_LAYOUT_CARDS) },
         pointer_bound: POINTER_BOUND,
         reference_width: REFERENCE_WIDTH,
         reference_height: REFERENCE_HEIGHT,
@@ -764,13 +781,12 @@ impl Writer {
         }
         self.out.push(b'}');
         let body = self.out.len() - if prefix { 4 } else { 0 };
-        if body > MAX_MESSAGE {
-            return Err(invalid(
-                "link message: larger than the 64 KiB message limit",
-            ));
-        }
+        let length = u32::try_from(body)
+            .ok()
+            .filter(|_| body <= MAX_MESSAGE)
+            .ok_or_else(|| invalid("link message: larger than the 64 KiB message limit"))?;
         if prefix {
-            self.out[..4].copy_from_slice(&(body as u32).to_be_bytes());
+            self.out[..4].copy_from_slice(&length.to_be_bytes());
         }
         Ok(self.out)
     }
@@ -1190,8 +1206,15 @@ fn write_layout(w: &mut Writer, blocks: &[LayoutBlock], cards: &[LayoutCard]) {
     w.out.push(b']');
 }
 
+/// In whole tenths of a unit. A float cast saturates at the ends of `i64` and gives 0 for NaN: `write_layout` compares
+/// tops through this before it has checked them, then refuses the block unless each is finite and within `RECT_BOUND`.
 fn tenths(v: f64) -> i64 {
-    (v * 10.0).round() as i64
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "write_layout writes a tenth only of a top it found finite and within RECT_BOUND, at most 1e8"
+    )]
+    let whole = (v * 10.0).round() as i64;
+    whole
 }
 
 /// A short stamp of a text block's words (16 lowercase hex digits): FNV-1a over its UTF-16 code units, then its length. The Mac stamps
@@ -1294,7 +1317,12 @@ fn int_of(v: &Value) -> Option<i64> {
     }
     // A whole float such as 1e3 is an integer.
     let f = n.as_f64()?;
-    (f.is_finite() && f.fract() == 0.0 && f.abs() < 9.2e18).then_some(f as i64)
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "int_of keeps it only when f is finite, whole and under 9.2e18 in size, inside i64"
+    )]
+    let whole = f as i64;
+    (f.is_finite() && f.fract() == 0.0 && f.abs() < 9.2e18).then_some(whole)
 }
 
 fn uint_of(v: &Value) -> Option<i64> {
@@ -1381,12 +1409,10 @@ impl Obj<'_> {
         }
     }
 
-    fn small(&self, key: &str, max: i64) -> R<i32> {
-        let v = self.uint(key)?;
-        if v > max {
-            bad("an integer is out of range")
-        } else {
-            Ok(v as i32)
+    fn small(&self, key: &str, max: i32) -> R<i32> {
+        match i32::try_from(self.uint(key)?) {
+            Ok(v) if v <= max => Ok(v),
+            _ => bad("an integer is out of range"),
         }
     }
 
@@ -1565,7 +1591,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
     use LinkMessage as M;
     Ok(Some(match t {
         "hello" => M::Hello {
-            v: m.small("v", i32::MAX as i64)?,
+            v: m.small("v", i32::MAX)?,
             device: m.string_or_empty("device", MAX_DEVICE)?,
             phone_id: m.hex("phone_id", 32)?,
             token: m.opt_string("token", MAX_TOKEN)?,
@@ -1577,8 +1603,8 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
         },
         "welcome" => M::Welcome {
             v: m.opt_uint("v")
-                .filter(|v| *v <= i32::MAX as i64)
-                .unwrap_or(0) as i32,
+                .and_then(|v| i32::try_from(v).ok())
+                .unwrap_or(0),
             mac: m.string("mac", MAX_DEVICE)?,
             mac_id: m.id("mac_id")?,
             epoch: m.u32("epoch")?,
@@ -1596,7 +1622,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             token: m.string("token", MAX_TOKEN)?,
         },
         "denied" => M::Denied {
-            left: m.small("left", i32::MAX as i64)?,
+            left: m.small("left", i32::MAX)?,
         },
         "bye" => M::Bye {
             reason: m.string_or_empty("reason", MAX_STRING)?,
@@ -1706,12 +1732,12 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
         }
         "frame" => M::Frame { rect: m.rect()? },
         "udp" => {
-            let port = m.uint("port")?;
-            if !(1..=65_535).contains(&port) {
-                return bad("udp port is out of range");
-            }
+            let port = match i32::try_from(m.uint("port")?) {
+                Ok(port) if (1..=65_535).contains(&port) => port,
+                _ => return bad("udp port is out of range"),
+            };
             M::Udp {
-                port: port as i32,
+                port,
                 key: m.hex("key", 16)?,
             }
         }
@@ -1743,14 +1769,17 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             {
                 return bad("pointer values are out of range");
             }
+            let (Ok(buttons), Ok(click)) = (i32::try_from(buttons), i32::try_from(click)) else {
+                return bad("pointer values are out of range");
+            };
             M::Pointer {
                 seq,
                 dx,
                 dy,
                 sx,
                 sy,
-                buttons: buttons as i32,
-                click: click as i32,
+                buttons,
+                click,
                 scroll_end: m.flag("se"),
                 ts: m.opt_uint("ts"),
             }
@@ -1824,7 +1853,7 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
             if start > MAX_LAYOUT_UNITS || (top as f64 / 10.0).abs() > RECT_BOUND {
                 return None;
             }
-            starts.push(start as u32);
+            starts.push(u32::try_from(start).ok()?);
             tops.push(top as f64 / 10.0);
         }
         let (x, w) = (b.num("x").ok()?, b.num("w").ok()?);

@@ -30,6 +30,11 @@
 //! Every frame is at most 64 KiB, enforced on encode and decode. Decoding treats all bytes as
 //! hostile: every length is checked before it is used, every float must be finite, and trailing
 //! bytes are an error.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     Brush, CoreResult, MarkId, NoteId, SampleChannels, SheetId,
     error::{invalid, limit, unsupported},
@@ -277,12 +282,13 @@ pub(crate) fn encode_frame(frame: &PreviewFrame) -> CoreResult<Vec<u8>> {
             channels,
         } => {
             samples::validate(channels)?;
-            let n = channels.x.len();
-            if n > usize::from(u16::MAX) || first_index.checked_add(n as u32).is_none() {
+            let count =
+                u16::try_from(channels.x.len()).map_err(|_| limit("Sample index overflow"))?;
+            if first_index.checked_add(u32::from(count)).is_none() {
                 return Err(limit("Sample index overflow"));
             }
             out.extend_from_slice(&first_index.to_le_bytes());
-            out.extend_from_slice(&(n as u16).to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
             out.push(
                 u8::from(channels.tilt.is_some()) | (u8::from(channels.orientation.is_some()) << 1),
             );
@@ -363,7 +369,8 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
         }
         BODY_SAMPLES => {
             let first_index = r.u32()?;
-            let n = usize::from(r.u16()?);
+            let count = r.u16()?;
+            let n = usize::from(count);
             let mask = r.u8()?;
             if n == 0 {
                 return Err(invalid("Samples frame must not be empty"));
@@ -371,7 +378,7 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
             if mask & !0b11 != 0 {
                 return Err(invalid("Invalid sample channel mask"));
             }
-            if first_index.checked_add(n as u32).is_none() {
+            if first_index.checked_add(u32::from(count)).is_none() {
                 return Err(invalid("Sample index overflow"));
             }
             let tilt = mask & 1 != 0;
@@ -666,7 +673,8 @@ impl RecvState {
                 first_index,
                 channels,
             } => {
-                let n = channels.x.len() as u32;
+                // More than a u32 counts is past the preview's limit, which refuses it below.
+                let n = u32::try_from(channels.x.len()).unwrap_or(u32::MAX);
                 let set = (channels.tilt.is_some(), channels.orientation.is_some());
                 if live.ended_ms.is_some() {
                     Err(PreviewDropReason::InvalidData)
@@ -740,7 +748,8 @@ impl RecvState {
         let Some(live) = self.live.get(id) else {
             return false;
         };
-        let n = channels.x.len() as u32;
+        // As in `handle`: a count past a u32 is past the limit checked below.
+        let n = u32::try_from(channels.x.len()).unwrap_or(u32::MAX);
         let set = (channels.tilt.is_some(), channels.orientation.is_some());
         live.ended_ms.is_none()
             && n > 0

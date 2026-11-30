@@ -6,11 +6,16 @@
 //! operation count per author (u32 pairs, so the receiver can tell whether it ended up with
 //! at least as many operations from each author), operation count (u32), then per operation: ID, author, canonical bytes, payload JSON (each length-prefixed),
 //! extras count (u32) and per extra a kind byte (0 samples, 1 image), key and bytes.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use super::sync::{Extra, LogRow, apply_row, fill_bytes, log_rows, read_note, table_fetch};
 use super::{Note, SyncrLibrary, lock};
 use crate::{
     error::{invalid, io, storage},
-    store, *,
+    serialised_u32, store, *,
 };
 use rusqlite::Connection;
 use std::{collections::HashMap, path::Path};
@@ -21,9 +26,12 @@ const MAX_DELTA_BYTES: u64 = 64 * 1024 * 1024;
 /// Authors a peer may list; more and the answer is a copy.
 const MAX_HEADS: usize = 64;
 
-fn put(out: &mut Vec<u8>, bytes: &[u8]) {
-    out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
+const TOO_LARGE: &str = "Delta is too large";
+
+fn put(out: &mut Vec<u8>, bytes: &[u8]) -> CoreResult<()> {
+    out.extend_from_slice(&serialised_u32(bytes.len(), TOO_LARGE)?.to_be_bytes());
     out.extend_from_slice(bytes);
+    Ok(())
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -135,20 +143,21 @@ pub(super) fn export_delta(
         // Left-out bytes ride along, read from the same database.
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
-        put(&mut out, r.state.note_id.as_str().as_bytes());
+        put(&mut out, r.state.note_id.as_str().as_bytes())?;
         let counts = author_counts(db)?;
-        out.extend_from_slice(&(counts.len() as u32).to_be_bytes());
+        out.extend_from_slice(&serialised_u32(counts.len(), TOO_LARGE)?.to_be_bytes());
         for (author, count) in &counts {
-            put(&mut out, author.as_str().as_bytes());
+            put(&mut out, author.as_str().as_bytes())?;
             out.extend_from_slice(&count.to_be_bytes());
         }
-        out.extend_from_slice(&(rows.len() as u32).to_be_bytes());
+        let row_count = serialised_u32(rows.len(), TOO_LARGE)?;
+        out.extend_from_slice(&row_count.to_be_bytes());
         let mut fetch = table_fetch(db);
         for row in &rows {
-            put(&mut out, row.id.as_str().as_bytes());
-            put(&mut out, row.author.as_str().as_bytes());
-            put(&mut out, &row.canonical);
-            put(&mut out, row.payload.as_bytes());
+            put(&mut out, row.id.as_str().as_bytes())?;
+            put(&mut out, row.author.as_str().as_bytes())?;
+            put(&mut out, &row.canonical)?;
+            put(&mut out, row.payload.as_bytes())?;
             let mut extras: Vec<(u8, String, Vec<u8>)> = vec![];
             if let Ok(mut command) = store::parse::<Command>(&row.payload) {
                 let mut record = |kind: Extra, key: &MarkId| {
@@ -160,14 +169,14 @@ pub(super) fn export_delta(
                 };
                 fill_bytes(&mut command, &mut record)?;
             }
-            out.extend_from_slice(&(extras.len() as u32).to_be_bytes());
+            out.extend_from_slice(&serialised_u32(extras.len(), TOO_LARGE)?.to_be_bytes());
             for (kind, key, bytes) in extras {
                 out.push(kind);
-                put(&mut out, key.as_bytes());
-                put(&mut out, &bytes);
+                put(&mut out, key.as_bytes())?;
+                put(&mut out, &bytes)?;
             }
         }
-        (out, rows.len() as u32, sequence)
+        (out, row_count, sequence)
     };
     // Not worth it: a copy of the note would be no bigger.
     if file_len > 0 && out.len() as u64 >= file_len {

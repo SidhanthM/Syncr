@@ -9,6 +9,11 @@
 //! - colour byte: named Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` = custom OKLCH ink,
 //!   followed by three little-endian f32 (l, c, h).
 //! - feel block: pressure u8, smoothing u8, taper u8 (0 or 1).
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     Brush, BrushFamily, BrushSize, CoreResult, InkColour, Oklch, PenFeel, PenLook, error::invalid,
     ink::preview::Reader,

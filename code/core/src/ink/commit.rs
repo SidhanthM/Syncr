@@ -29,11 +29,17 @@
 //! progress is refused with a retryable limit error; a transfer idle for 30 s is abandoned when
 //! the next chunk arrives. Chunks may arrive in any order; duplicates are ignored; a transfer
 //! with a missing chunk never completes and never yields anything.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     Brush, CoordinateSpace, CoreError, CoreResult, MarkId, NoteId, SheetId,
     error::{invalid, limit, unsupported},
     ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
     ink::samples,
+    serialised_u32,
 };
 
 pub(crate) const KIND_CHUNK: u8 = 0x43;
@@ -59,9 +65,9 @@ pub struct StrokeCommit {
 
 const fn crc_table() -> [u32; 256] {
     let mut table = [0u32; 256];
-    let mut i = 0;
+    let mut i = 0u32;
     while i < 256 {
-        let mut c = i as u32;
+        let mut c = i;
         let mut k = 0;
         while k < 8 {
             c = if c & 1 != 0 {
@@ -71,7 +77,7 @@ const fn crc_table() -> [u32; 256] {
             };
             k += 1;
         }
-        table[i] = c;
+        table[i as usize] = c;
         i += 1;
     }
     table
@@ -113,27 +119,32 @@ fn chunks(commit: &StrokeCommit, framed: bool) -> CoreResult<Vec<Vec<u8>>> {
     let sheet = id_bytes(commit.sheet_id.as_str())?;
     let stroke = id_bytes(commit.stroke_id.as_str())?;
     samples::decode(&commit.samples)?; // size limit and full validation
+    const TOO_LARGE: &str = "Stroke exceeds 16 MiB of samples";
+    let samples_len = serialised_u32(commit.samples.len(), TOO_LARGE)?;
     let mut payload = Vec::with_capacity(PAYLOAD_META + commit.samples.len());
     payload.extend_from_slice(&note);
     payload.extend_from_slice(&sheet);
     payload.extend_from_slice(&brush_bytes(&commit.brush));
     payload.push(space_byte(commit.space));
-    payload.extend_from_slice(&(commit.samples.len() as u32).to_le_bytes());
+    payload.extend_from_slice(&samples_len.to_le_bytes());
     payload.extend_from_slice(&commit.samples);
     let crc = crc32(&payload);
-    let count = payload.len().div_ceil(CHUNK_DATA);
-    let mut frames = Vec::with_capacity(count);
-    for (index, data) in payload.chunks(CHUNK_DATA).enumerate() {
+    let payload_len = serialised_u32(payload.len(), TOO_LARGE)?;
+    let chunks = payload.len().div_ceil(CHUNK_DATA);
+    let count = serialised_u32(chunks, TOO_LARGE)?;
+    let mut frames = Vec::with_capacity(chunks);
+    for (index, data) in (0u32..).zip(payload.chunks(CHUNK_DATA)) {
+        let length = serialised_u32(HEADER + data.len(), TOO_LARGE)?;
         let mut f = Vec::with_capacity(4 + HEADER + data.len());
         if framed {
-            f.extend_from_slice(&((HEADER + data.len()) as u32).to_be_bytes());
+            f.extend_from_slice(&length.to_be_bytes());
         }
         f.extend_from_slice(&[KIND_CHUNK, VERSION, MSG_STROKE_CHUNK, 0]);
         f.extend_from_slice(&stroke);
-        f.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        f.extend_from_slice(&payload_len.to_le_bytes());
         f.extend_from_slice(&crc.to_le_bytes());
-        f.extend_from_slice(&(count as u32).to_le_bytes());
-        f.extend_from_slice(&(index as u32).to_le_bytes());
+        f.extend_from_slice(&count.to_le_bytes());
+        f.extend_from_slice(&index.to_le_bytes());
         f.extend_from_slice(data);
         frames.push(f);
     }

@@ -91,6 +91,16 @@ pub(crate) fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// A count or length that is stored or sent. One that does not fit is refused: cut short, it would read as another.
+pub(crate) fn serialised_u32(n: usize, too_large: &str) -> CoreResult<u32> {
+    u32::try_from(n).map_err(|_| error::limit(too_large))
+}
+
+/// A count that is only shown or logged: it stops at `u32::MAX`.
+pub(crate) fn shown_u32(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
 /// A new ID, for whatever kind the caller is making.
 #[uniffi::export]
 pub fn new_id() -> String {
@@ -119,5 +129,23 @@ pub fn canvas_size() -> CanvasSize {
         width: CANVAS_WIDTH,
         view_height: CANVAS_VIEW_HEIGHT,
         phone_column: CANVAS_PHONE_COLUMN,
+    }
+}
+
+#[cfg(test)]
+mod count_tests {
+    use super::*;
+
+    /// The two ways a `usize` becomes a `u32`, at the last value that fits and the first that does not.
+    #[test]
+    fn a_stored_length_past_u32_is_refused_and_a_shown_count_stops_there() {
+        let most = u32::MAX as usize;
+        assert_eq!(serialised_u32(most, "over").unwrap(), u32::MAX);
+        assert!(matches!(
+            serialised_u32(most + 1, "over"),
+            Err(CoreError::ResourceLimit { detail, retryable: false }) if detail == "over"
+        ));
+        assert_eq!((shown_u32(most), shown_u32(most + 1)), (u32::MAX, u32::MAX));
+        assert_eq!(shown_u32(most - 1), u32::MAX - 1);
     }
 }

@@ -11,6 +11,11 @@
 //! The platform keeps sockets, files, hashing, chunk streaming, the disk backlog, the editor, and every executor hop. Transfers are one
 //! at a time in each direction. Pushing, delta, the bounce guard and the answer timeout are decided here, once, for both roles.
 //! Link v0 peers have no digests: a note is then announced by sequence, and only the phone serves one.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     LinkMessage, LinkRole, LinkTimings, NoteEntry,
     link::link_policy::link_timings,
@@ -18,7 +23,7 @@ use crate::{
         FileOffer, MAX_FILE_BYTES, MAX_FILE_CHUNK_DATA, MAX_NOTE_TITLE, MAX_TRASH_SENT,
         NOTES_BATCH_BYTES, NOTES_PER_MESSAGE, valid_hex, valid_id,
     },
-    lock,
+    lock, shown_u32,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -47,7 +52,7 @@ impl SyncMemory {
 
     /// How many notes are settled.
     pub fn fruitless_count(&self) -> u32 {
-        lock(&self.fruitless).len() as u32
+        shown_u32(lock(&self.fruitless).len())
     }
 }
 
@@ -1014,7 +1019,7 @@ impl SyncPlan {
     /// Notes the bounce guard is holding back, both ways.
     pub fn held_back(&self) -> u32 {
         let s = lock(&self.state);
-        (s.held_in.len() + s.held_out.len()) as u32
+        shown_u32(s.held_in.len() + s.held_out.len())
     }
 }
 

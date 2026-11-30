@@ -6,6 +6,11 @@
 //!
 //! Alive means any byte. "Active" (the short limit and the one-second ping) is one definition for both roles: a pad or the pointer
 //! open, the pen active, a note transfer in either direction, or file bytes received in the last [`LinkTimings::file_active_ms`].
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::lock;
 use std::{
     collections::{HashMap, VecDeque},

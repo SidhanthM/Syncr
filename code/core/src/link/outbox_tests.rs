@@ -79,6 +79,36 @@ fn keep_without_persist_is_absent_after_reopen_and_others_are_intact() {
     assert_eq!(ids(&o.due(0)), ids(&[a]));
 }
 
+/// The kept order is a `u64` read back from the file. A file that checks out but holds the largest one must not
+/// overflow the next number, at opening or at the next stroke kept.
+#[test]
+fn a_file_with_the_largest_sequence_opens_and_takes_another_stroke() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_str().unwrap().to_string();
+    let first = stroke(3);
+    let outbox = StrokeOutbox::open(path.clone()).unwrap();
+    outbox.keep(first.clone()).unwrap();
+    assert_eq!(outbox.persist().written, 1);
+    drop(outbox);
+    // Bytes 1..9 are the sequence; the last four are the CRC of the rest.
+    let mut bytes = std::fs::read(file(dir.path(), &first)).unwrap();
+    bytes[1..9].copy_from_slice(&u64::MAX.to_le_bytes());
+    let body = bytes.len() - 4;
+    let crc = crate::ink::commit::crc32(&bytes[..body]);
+    bytes[body..].copy_from_slice(&crc.to_le_bytes());
+    std::fs::write(file(dir.path(), &first), bytes).unwrap();
+
+    let outbox = StrokeOutbox::open(path.clone()).unwrap();
+    assert_eq!(outbox.open_report().loaded, 1);
+    assert!(outbox.keep(stroke(3)).unwrap());
+    assert!(outbox.keep(stroke(3)).unwrap());
+    assert_eq!(outbox.persist().written, 2);
+    drop(outbox);
+    let reopened = StrokeOutbox::open(path).unwrap();
+    assert_eq!(reopened.open_report().loaded, 3);
+    assert!(reopened.open_report().damaged.is_empty());
+}
+
 #[test]
 fn a_truncated_file_goes_to_damaged_and_is_not_deleted() {
     let tmp = tempfile::tempdir().unwrap();

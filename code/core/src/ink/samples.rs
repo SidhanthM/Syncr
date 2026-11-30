@@ -3,6 +3,11 @@
 //! Layout (little-endian): `SYNS`, u16 version 1, u16 channel mask, u32 count, then each
 //! present channel as `count` 4-byte values in order x, y, pressure (f32), elapsed_ms
 //! (u32), tilt, orientation (f32). The four core channels are always present.
+#![deny(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap
+)]
 use crate::{
     CoreResult, SampleChannels,
     error::{invalid, limit, unsupported},
@@ -81,11 +86,12 @@ pub fn encode_samples(channels: SampleChannels) -> CoreResult<Vec<u8>> {
     if channels.orientation.is_some() {
         mask |= ORIENTATION;
     }
+    let count = crate::serialised_u32(channels.x.len(), "Sample blob exceeds 16 MiB")?;
     let mut blob = Vec::with_capacity(length);
     blob.extend_from_slice(MAGIC);
     blob.extend_from_slice(&VERSION.to_le_bytes());
     blob.extend_from_slice(&mask.to_le_bytes());
-    blob.extend_from_slice(&(channels.x.len() as u32).to_le_bytes());
+    blob.extend_from_slice(&count.to_le_bytes());
     for values in [&channels.x, &channels.y, &channels.pressure] {
         for x in values {
             blob.extend_from_slice(&x.to_le_bytes());
