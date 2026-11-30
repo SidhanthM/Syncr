@@ -317,6 +317,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::marks;
     const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     const OP: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
     fn delete() -> MarkMutation {
@@ -327,11 +328,11 @@ mod tests {
             },
         }
     }
-    fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
+    /// `marks` under the ID `OP`, so that a command can name itself.
+    fn under_op(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
         Command {
             operation_id: OP.into(),
-            dependencies,
-            body: CommandBody::Marks { mutations },
+            ..marks(mutations, dependencies)
         }
     }
     #[test]
@@ -347,25 +348,25 @@ mod tests {
     }
     #[test]
     fn batch_unique_and_dependencies_explicit() {
-        assert!(command(&marks(vec![delete()], vec![ID.into(), ID.into()])).is_ok());
+        assert!(command(&under_op(vec![delete()], vec![ID.into(), ID.into()])).is_ok());
         assert!(matches!(
-            command(&marks(vec![delete()], vec![])),
+            command(&under_op(vec![delete()], vec![])),
             Err(CoreError::MissingDependency { .. })
         ));
         assert!(matches!(
-            command(&marks(vec![delete(), delete()], vec![ID.into()])),
+            command(&under_op(vec![delete(), delete()], vec![ID.into()])),
             Err(CoreError::InvalidInput { .. })
         ));
         assert!(matches!(
-            command(&marks(vec![], vec![])),
+            command(&under_op(vec![], vec![])),
             Err(CoreError::ResourceLimit { .. })
         ));
         assert!(matches!(
-            command(&marks(vec![delete(); 1025], vec![ID.into()])),
+            command(&under_op(vec![delete(); 1025], vec![ID.into()])),
             Err(CoreError::ResourceLimit { .. })
         ));
         assert!(matches!(
-            command(&marks(vec![delete()], vec![OP.into()])),
+            command(&under_op(vec![delete()], vec![OP.into()])),
             Err(CoreError::InvalidInput { .. })
         ));
     }
@@ -458,7 +459,7 @@ mod tests {
             *base = Base::Confirmed { revision: u64::MAX };
         }
         assert!(matches!(
-            command(&marks(vec![mutation], vec![])),
+            command(&under_op(vec![mutation], vec![])),
             Err(CoreError::InvalidInput { .. })
         ));
     }

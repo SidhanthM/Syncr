@@ -1,29 +1,20 @@
 //! `Note::stroke_target` answers what a snapshot would, for a fraction of it: every field is compared with the snapshot of
 //! the same note, on a handle that has not taken one (the old page's height is then read from the samples).
 use crate::{
-    test_support::{brush, history_command, marks, new_note, path},
+    test_support::{
+        history_command,
+        ink::{add_stroke, blob},
+        marks, new_note, path,
+    },
     *,
 };
 use std::sync::Arc;
 
 fn stroke(note: &Note, sheet: &SheetView, y: f32) -> MarkId {
     let mark: MarkId = new_id().into();
-    let samples = encode_samples(SampleChannels {
-        x: vec![100.0, 140.0],
-        y: vec![y, y + 40.0],
-        pressure: vec![0.5, 0.5],
-        elapsed_ms: vec![0, 8],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap();
+    let samples = blob(&[(100.0, y, 0.5, 0), (140.0, y + 40.0, 0.5, 8)]);
     note.submit(marks(
-        vec![MarkMutation::AddStroke {
-            mark_id: mark.clone(),
-            sheet_id: sheet.id.clone(),
-            samples,
-            brush: brush(),
-        }],
+        vec![add_stroke(mark.clone(), sheet.id.clone(), samples)],
         vec![sheet.creation_operation_id.clone()],
     ))
     .unwrap();

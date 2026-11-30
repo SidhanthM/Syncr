@@ -4,7 +4,10 @@
 use crate::{
     model::reducer::State,
     store::{self, BACKUP_DIR, NOTE_VERSION},
-    test_support::{brush, path},
+    test_support::{
+        ink::{add_stroke, blob, brush},
+        path,
+    },
     *,
 };
 use rusqlite::{Connection, OpenFlags};
@@ -103,15 +106,7 @@ fn without_cursor(mut s: NoteSnapshot) -> NoteSnapshot {
     s
 }
 fn stroke_at(x: f32, y: f32) -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: vec![x, x + 5.0],
-        y: vec![y, y + 5.0],
-        pressure: vec![0.5, 0.5],
-        elapsed_ms: vec![0, 8],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
+    blob(&[(x, y, 0.5, 0), (x + 5.0, y + 5.0, 0.5, 8)])
 }
 fn add_on(note: &Arc<Note>, sheet: &SheetView, x: f32, y: f32) -> (MarkId, Command) {
     let mark: MarkId = new_id().into();
@@ -119,12 +114,7 @@ fn add_on(note: &Arc<Note>, sheet: &SheetView, x: f32, y: f32) -> (MarkId, Comma
         operation_id: new_id().into(),
         dependencies: vec![sheet.creation_operation_id.clone()],
         body: CommandBody::Marks {
-            mutations: vec![MarkMutation::AddStroke {
-                mark_id: mark.clone(),
-                sheet_id: sheet.id.clone(),
-                samples: stroke_at(x, y),
-                brush: brush(),
-            }],
+            mutations: vec![add_stroke(mark.clone(), sheet.id.clone(), stroke_at(x, y))],
         },
     };
     note.submit(command.clone()).unwrap();

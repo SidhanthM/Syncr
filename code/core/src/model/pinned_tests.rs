@@ -6,13 +6,18 @@
 //! `SYNCR_BLESS=1 cargo test --locked pinned`, then read its diff.
 //!
 //! IDs are built by [`id`], whose type is whatever the place it is put in takes, so this file does not name the ID types.
-use crate::{library::sync::sha256_hex, model::canonical, test_support::hex, *};
+use crate::{
+    library::sync::sha256_hex,
+    model::canonical,
+    test_support::{
+        at, hex, id,
+        ink::{blob, brush},
+        numbered_command as command, png,
+    },
+    *,
+};
 use rusqlite::{Connection, OpenFlags, types::Value};
 use std::{fmt::Write as _, path::Path};
-
-fn id<T: From<String>>(n: u32) -> T {
-    T::from(format!("{n:026}"))
-}
 
 /// The installation's author, put in the library before it is first opened.
 const AUTHOR: u32 = 900;
@@ -20,20 +25,6 @@ const AUTHOR: u32 = 900;
 const NOTE: u32 = 2;
 const SHEET: u32 = 3;
 const CREATION: u32 = 1;
-
-fn command(operation: u32, deps: &[u32], body: CommandBody) -> Command {
-    Command {
-        operation_id: id(operation),
-        dependencies: deps.iter().map(|d| id(*d)).collect(),
-        body,
-    }
-}
-
-fn at(operation: u32) -> Base {
-    Base::Operation {
-        operation_id: id(operation),
-    }
-}
 
 fn marks(operation: u32, deps: &[u32], mutations: Vec<MarkMutation>) -> Command {
     command(operation, deps, CommandBody::Marks { mutations })
@@ -62,19 +53,7 @@ fn images(operation: u32, deps: &[u32], mutations: Vec<ImageMutation>) -> Comman
 }
 
 fn samples() -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: vec![10.0, 20.5],
-        y: vec![30.0, -0.0],
-        pressure: vec![0.25, 1.0],
-        elapsed_ms: vec![0, 8],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
-}
-
-fn plain() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
+    blob(&[(10.0, 30.0, 0.25, 0), (20.5, -0.0, 1.0, 8)])
 }
 
 fn extended() -> Brush {
@@ -90,7 +69,7 @@ fn extended() -> Brush {
             smoothing: 60,
             taper: false,
         }),
-        ..plain()
+        ..brush()
     }
 }
 
@@ -165,7 +144,7 @@ fn user_commands() -> Vec<Command> {
         },
     };
     vec![
-        marks(101, &[CREATION], vec![add(10, plain()), add(11, extended())]),
+        marks(101, &[CREATION], vec![add(10, brush()), add(11, extended())]),
         marks(
             102,
             &[101],
@@ -181,7 +160,7 @@ fn user_commands() -> Vec<Command> {
             vec![M::RestyleStroke {
                 mark_id: id(11),
                 base: at(101),
-                brush: plain(),
+                brush: brush(),
             }],
         ),
         marks(
@@ -401,7 +380,7 @@ fn user_commands() -> Vec<Command> {
             vec![
                 ImageMutation::Add {
                     image_id: id(50),
-                    bytes: crate::test_support::png(),
+                    bytes: png(),
                     media_type: ImageMediaType::Png,
                     pixel_width: 1,
                     pixel_height: 1,
@@ -415,7 +394,7 @@ fn user_commands() -> Vec<Command> {
                 },
                 ImageMutation::Add {
                     image_id: id(51),
-                    bytes: crate::test_support::png(),
+                    bytes: png(),
                     media_type: ImageMediaType::Png,
                     pixel_width: 1,
                     pixel_height: 1,
@@ -901,7 +880,7 @@ fn ink_bytes(out: &mut String) {
         id(NOTE),
         id(SHEET),
         id(10),
-        plain(),
+        brush(),
         CoordinateSpace::Canvas,
         4,
         7,

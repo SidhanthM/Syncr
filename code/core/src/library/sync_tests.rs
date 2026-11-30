@@ -1,17 +1,17 @@
 //! Two-way sync: merge, install and rebase between in-process libraries with different authors.
-use crate::{library::sync::sha256_hex, test_support::*, *};
+use crate::{
+    library::sync::sha256_hex,
+    test_support::{
+        ink::{add_stroke, blob, brush},
+        *,
+    },
+    *,
+};
 use std::{path::Path, process::Command as ProcessCommand, sync::Arc};
 
-fn blob(x: f32) -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: vec![x, x + 1.0],
-        y: vec![2.0, 3.0],
-        pressure: vec![0.5, 0.6],
-        elapsed_ms: vec![0, 4],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
+/// The two-sample stroke of these tests, starting at `x`.
+fn short(x: f32) -> Vec<u8> {
+    blob(&[(x, 2.0, 0.5, 0), (x + 1.0, 3.0, 0.6, 4)])
 }
 
 struct Device {
@@ -40,12 +40,7 @@ fn stroke(d: &Device, r: &CreateNoteRequest, x: f32) -> MarkId {
     let id: MarkId = new_id().into();
     d.note
         .submit(marks(
-            vec![MarkMutation::AddStroke {
-                mark_id: id.clone(),
-                sheet_id: r.first_sheet_id.clone(),
-                samples: blob(x),
-                brush: brush(),
-            }],
+            vec![add_stroke(id.clone(), r.first_sheet_id.clone(), short(x))],
             vec![r.operation_id.clone()],
         ))
         .unwrap();
@@ -324,8 +319,8 @@ fn merges_every_kind_of_operation_both_ways() {
     assert!(snap.strokes.iter().find(|s| s.id == s2).unwrap().tombstone);
     assert_eq!(snap.companion_items.len(), 4);
     // Samples and image bytes arrived with the operations.
-    assert_eq!(b.note.get_samples(s1.clone()).unwrap(), blob(1.0));
-    assert_eq!(a.note.get_samples(s3).unwrap(), blob(20.0));
+    assert_eq!(b.note.get_samples(s1.clone()).unwrap(), short(1.0));
+    assert_eq!(a.note.get_samples(s3).unwrap(), short(20.0));
     assert_eq!(a.note.get_image_bytes(img).unwrap(), png());
     // Authors are kept: B's view of A's stroke names A's author.
     let author = a.lib.author_id();
@@ -568,7 +563,7 @@ fn tampered_canonical_bytes_are_rejected() {
             )
             .unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&payload).unwrap();
-        v["body"]["Marks"]["mutations"][0]["AddStroke"]["samples"] = serde_json::json!(blob(9.0));
+        v["body"]["Marks"]["mutations"][0]["AddStroke"]["samples"] = serde_json::json!(short(9.0));
         db.execute(
             "UPDATE operations SET payload=?1 WHERE local_sequence=?2",
             rusqlite::params![v.to_string(), 2u64.to_be_bytes().as_slice()],
@@ -863,7 +858,7 @@ fn a_delta_carries_only_the_new_operations_and_converges() {
     assert!(report.applied >= 6, "{report:?}");
     assert_eq!(a.note.sync_digest().unwrap(), b.note.sync_digest().unwrap());
     assert_eq!(norm(&a), norm(&b));
-    assert_eq!(b.note.get_samples(s2).unwrap(), blob(2.0));
+    assert_eq!(b.note.get_samples(s2).unwrap(), short(2.0));
     assert_eq!(b.note.get_image_bytes(img).unwrap(), png());
     // A repeat offers nothing new.
     let (_, again) = delta(&a, &b);
@@ -1112,7 +1107,7 @@ fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
                     vec![MarkMutation::AddStroke {
                         mark_id: new_id().into(),
                         sheet_id: sheet.clone(),
-                        samples: blob(i as f32),
+                        samples: short(i as f32),
                         brush: brush(),
                     }],
                     vec![creation.clone()],

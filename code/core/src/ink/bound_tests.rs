@@ -3,19 +3,15 @@
 //! tested on the private writer: `InkOut` never makes a frame that long.
 use crate::{
     ink::ink_compact,
-    ink::ink_fixtures::*,
     ink::ink_out::write_datagram,
     ink::preview::{HEADER, KIND_PREVIEW, PREVIEW_PROTOCOL_VERSION},
+    test_support::ink::*,
     *,
 };
 
-fn id() -> MarkId {
-    S1.into()
-}
-
 /// A preview frame of `n` samples from `first`, sent at `sent_ms`.
 fn encoded(sequence: u32, first: u32, n: u32, sent_ms: u64) -> Vec<u8> {
-    let mut f = samples_frame(&id(), sequence, first, n);
+    let mut f = samples_frame(&S1.into(), sequence, first, n);
     f.sent_ms = sent_ms;
     encode_preview_frame(f).unwrap()
 }
@@ -105,7 +101,7 @@ fn a_datagram_writes_nothing_for_a_frame_longer_than_a_u16() {
 #[test]
 fn preview_sample_count_and_index_edges_are_refused_by_name() {
     let refusal = |first: u32, n: u32| {
-        let mut f = samples_frame(&id(), 1, 0, n);
+        let mut f = samples_frame(&S1.into(), 1, 0, n);
         let PreviewBody::Samples { first_index, .. } = &mut f.body else {
             unreachable!()
         };
@@ -141,8 +137,8 @@ fn a_packed_batch_ends_within_a_u32() {
     let stroke = InkStroke::new(
         NOTE.into(),
         SHEET.into(),
-        id(),
-        brush(),
+        MarkId::from(S1),
+        blue_brush(),
         CoordinateSpace::Canvas,
         3,
         7,

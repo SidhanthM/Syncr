@@ -1,6 +1,9 @@
 //! The link codec against the shared vectors (`code/shared/link-v0/`): `vectors.json` and `vectors-v1.json` (good messages,
-//! byte for byte as the phone's writer made them) and `vectors-bad.json` (one case per row of the bad-input rules).
+//! byte for byte as the phone's writer made them) and `vectors-bad.json` (one case per row of the bad-input rules). Then
+//! what the field-by-field tables of `wire_corpus_tests.rs` do not say: the codec's published limits and wire names, the
+//! few rules no table row reaches, and what the Mac's text layout costs in bytes.
 use crate::link::wire::*;
+use crate::test_support::unhex;
 use crate::{BrushSize, PenLook};
 use serde_json::Value;
 use std::{collections::HashMap, path::PathBuf};
@@ -13,13 +16,6 @@ fn shared(name: &str) -> Value {
         &std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
     )
     .unwrap()
-}
-
-fn from_hex(s: &str) -> Vec<u8> {
-    assert!(s.len().is_multiple_of(2), "odd hex");
-    (0..s.len() / 2)
-        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap())
-        .collect()
 }
 
 fn control(json: &str) -> Vec<u8> {
@@ -60,7 +56,7 @@ fn run_good(file: &str) -> usize {
         let Some(json) = v.get("json").filter(|j| !j.is_null()) else {
             continue;
         };
-        let framed = from_hex(v["framed_hex"].as_str().unwrap());
+        let framed = unhex(v["framed_hex"].as_str().unwrap());
         let n = u32::from_be_bytes(framed[..4].try_into().unwrap()) as usize;
         assert_eq!(n, framed.len() - 4, "{name}: length prefix");
         let message = &framed[4..];
@@ -156,7 +152,7 @@ fn every_message_type_has_a_vector() {
 
 fn bad_body(v: &Value) -> Vec<u8> {
     if let Some(h) = v.get("body_hex").and_then(Value::as_str) {
-        return from_hex(h);
+        return unhex(h);
     }
     if let Some(r) = v.get("body_repeat") {
         let part = |k: &str| r[k].as_str().unwrap().to_string();
@@ -223,47 +219,6 @@ fn bad_input_vectors_have_the_stated_outcome() {
 }
 
 // ---- the rules, one by one ----
-
-#[test]
-fn unknown_type_is_ignored_with_its_name() {
-    let d = decoded(r#"{"t":"future","x":[1,2,{"y":null}]}"#);
-    assert_eq!((d.message, d.ignored.as_deref()), (None, Some("future")));
-    assert_eq!(decoded(r#"{"t":""}"#).ignored.as_deref(), Some(""));
-}
-
-#[test]
-fn a_tool_path_or_history_that_does_not_read_is_ignored_not_fatal() {
-    for json in [
-        r#"{"t":"tool","tool":"paintbrush","pen":"fountain","sizes":{},"inks":{},"n":1}"#,
-        r#"{"t":"path","kind":"erase","id":"a","note":"n","sheet":"s","space":"canvas","pts":[1],"phase":"move"}"#,
-        r#"{"t":"history","redo":"yes"}"#,
-    ] {
-        assert!(decoded(json).message.is_none(), "{json}");
-    }
-}
-
-#[test]
-fn tool_keeps_known_entries_and_drops_unknown_ones() {
-    let d = decoded(
-        r#"{"t":"tool","tool":"pen","pen":"ballpoint","sizes":{"fountain":"large","quill":"small","fineliner":"huge"},"inks":{"fountain":"named:BOGUS","fineliner":"named:RED","ballpoint":"red"},"n":2}"#,
-    );
-    let Some(LinkMessage::Tool { tool }) = d.message else {
-        panic!("not a tool")
-    };
-    assert_eq!(
-        tool.sizes,
-        HashMap::from([(InkTool::Fountain, BrushSize::Large)])
-    );
-    assert_eq!(
-        tool.inks,
-        HashMap::from([
-            (InkTool::Fineliner, "named:RED".to_string()),
-            (InkTool::Fountain, "named:BOGUS".to_string()),
-        ])
-    );
-    assert_eq!((tool.tool, tool.pen), (PadTool::Pen, PenLook::Ballpoint));
-    assert_eq!((tool.n, tool.ack, tool.lasso_box), (2, None, false));
-}
 
 const TOOL_JSON: &str =
     r#"{"t":"tool","tool":"TOOL","pen":"PEN","sizes":{},"inks":{},"lassoBox":false,"n":1}"#;
@@ -364,40 +319,6 @@ fn every_wire_name_reads_back_as_its_case() {
     );
 }
 
-/// An unknown `tool`, `pen`, `kind`, `space` or `phase` leaves the message unreadable: ignored by name, never an error.
-#[test]
-fn an_unknown_tool_pen_kind_space_or_phase_is_ignored_by_name() {
-    for json in [
-        tool_json("brush", "fountain"),
-        tool_json("pen", "quill"),
-        tool_json("Pen", "fountain"),
-    ] {
-        let d = decoded(&json);
-        assert!(
-            d.message.is_none() && d.ignored.as_deref() == Some("tool"),
-            "{json}"
-        );
-    }
-    for json in [
-        path_json("zoom", "canvas", "begin"),
-        path_json("erase", "page", "begin"),
-        path_json("erase", "canvas", "later"),
-    ] {
-        let d = decoded(&json);
-        assert!(
-            d.message.is_none() && d.ignored.as_deref() == Some("path"),
-            "{json}"
-        );
-    }
-    // The same messages with known names read.
-    assert!(decoded(&tool_json("typing", "fineliner")).message.is_some());
-    assert!(
-        decoded(&path_json("tap", "view", "cancel"))
-            .message
-            .is_some()
-    );
-}
-
 #[test]
 fn every_tool_and_path_name_decodes_and_re_encodes_to_the_same_bytes() {
     for tool in ["pen", "highlighter", "eraser", "lasso", "typing"] {
@@ -417,211 +338,6 @@ fn every_tool_and_path_name_decodes_and_re_encodes_to_the_same_bytes() {
             }
         }
     }
-}
-
-#[test]
-fn sizes_and_inks_are_written_in_the_fixed_tool_order_whatever_the_map_order() {
-    let tool = PadToolMessage {
-        tool: PadTool::Lasso,
-        pen: PenLook::Ballpoint,
-        sizes: HashMap::from([
-            (InkTool::Highlighter, BrushSize::Small),
-            (InkTool::Ballpoint, BrushSize::Large),
-        ]),
-        inks: HashMap::from([
-            (InkTool::Highlighter, "named:RED".to_string()),
-            (InkTool::Fineliner, "oklch:0.5,0.1,20".to_string()),
-            (InkTool::Fountain, "named:INK".to_string()),
-        ]),
-        lasso_box: false,
-        n: 9,
-        ack: None,
-    };
-    assert_eq!(
-        body(&encode_link_message(LinkMessage::Tool { tool }).unwrap()),
-        r#"{"t":"tool","tool":"lasso","pen":"ballpoint","sizes":{"ballpoint":"large","highlighter":"small"},"inks":{"fountain":"named:INK","fineliner":"oklch:0.5,0.1,20","highlighter":"named:RED"},"lassoBox":false,"n":9}"#
-    );
-}
-
-#[test]
-fn capabilities_are_written_only_when_true() {
-    let plain = String::from_utf8(encode_link_message(hello()).unwrap()[1..].to_vec()).unwrap();
-    assert_eq!(
-        plain,
-        r#"{"t":"hello","v":1,"device":"Galaxy","phone_id":"0123456789abcdef0123456789abcdef","token":null}"#
-    );
-    let LinkMessage::Hello {
-        device,
-        phone_id,
-        token,
-        v,
-        ..
-    } = hello()
-    else {
-        unreachable!()
-    };
-    let all = LinkMessage::Hello {
-        device,
-        phone_id,
-        token,
-        v,
-        delta: true,
-        push: true,
-        keep: true,
-        ptime: true,
-        tools: true,
-    };
-    assert!(
-        body(&encode_link_message(all).unwrap())
-            .ends_with(r#","delta":true,"push":true,"keep":true,"ptime":true,"tools":true}"#)
-    );
-}
-
-#[test]
-fn rects_scroll_and_page_height_round_to_a_tenth_and_zoom_aspect_and_pointer_values_do_not() {
-    let rect = WireRect {
-        x: 10.04,
-        y: 20.06,
-        w: 300.0,
-        h: 150.25,
-    };
-    let target = LinkMessage::Target {
-        info: Some(TargetInfo {
-            note: "n".into(),
-            sheet: "s".into(),
-            writable: true,
-            rev: 1,
-            frame: Some(rect),
-            view: None,
-            page_height: Some(1234.56),
-            vp: None,
-        }),
-    };
-    let written = String::from_utf8(encode_link_message(target).unwrap()[1..].to_vec()).unwrap();
-    assert!(
-        written.contains(r#""frame":{"x":10.0,"y":20.1,"w":300.0,"h":150.3}"#),
-        "{written}"
-    );
-    assert!(
-        written.contains(r#""page":{"w":4800,"h":1234.6}"#),
-        "{written}"
-    );
-    let scroll = encode_link_message(LinkMessage::Scroll {
-        dx: -12.54,
-        dy: 400.0,
-        zoom: 1.2345,
-    })
-    .unwrap();
-    assert_eq!(
-        body(&scroll),
-        r#"{"t":"scroll","dx":-12.5,"dy":400.0,"zoom":1.2345}"#
-    );
-    let mode = encode_link_message(LinkMessage::PadMode {
-        local: true,
-        aspect: 1.77777,
-        read: true,
-    })
-    .unwrap();
-    assert_eq!(
-        body(&mode),
-        r#"{"t":"padmode","local":true,"pics":false,"aspect":1.77777,"mode":"read"}"#
-    );
-    let pointer = encode_link_message(LinkMessage::Pointer {
-        seq: 7,
-        dx: 0.123456,
-        dy: -3.0,
-        sx: 0.0,
-        sy: 2.5,
-        buttons: 1,
-        click: 0,
-        scroll_end: true,
-        ts: Some(99),
-    })
-    .unwrap();
-    assert_eq!(
-        body(&pointer),
-        r#"{"t":"pointer","v":1,"seq":7,"dx":0.123456,"dy":-3.0,"sx":0.0,"sy":2.5,"buttons":1,"click":0,"se":true,"ts":99}"#
-    );
-}
-
-#[test]
-fn maps_are_written_in_a_fixed_order() {
-    let tool = PadToolMessage {
-        tool: PadTool::Pen,
-        pen: PenLook::Fountain,
-        sizes: HashMap::from([
-            (InkTool::Highlighter, BrushSize::Large),
-            (InkTool::Fountain, BrushSize::Medium),
-            (InkTool::Fineliner, BrushSize::Small),
-        ]),
-        inks: HashMap::new(),
-        lasso_box: true,
-        n: 3,
-        ack: Some(2),
-    };
-    let written = encode_link_message(LinkMessage::Tool { tool }).unwrap();
-    assert_eq!(
-        body(&written),
-        r#"{"t":"tool","tool":"pen","pen":"fountain","sizes":{"fountain":"medium","fineliner":"small","highlighter":"large"},"inks":{},"lassoBox":true,"n":3,"ack":2}"#
-    );
-    let offer = FileOffer {
-        xfer: 1,
-        id: "a".into(),
-        seq: 2,
-        size: 3,
-        sha256: "0".repeat(64),
-        chunks: 1,
-        delta: true,
-        heads: Some(HashMap::from([
-            ("zed".into(), "1".into()),
-            ("abe".into(), "2".into()),
-        ])),
-    };
-    assert!(
-        body(&encode_link_message(LinkMessage::File { offer }).unwrap())
-            .ends_with(r#""delta":true,"heads":{"abe":"2","zed":"1"}}"#)
-    );
-}
-
-#[test]
-fn framed_and_unframed_agree() {
-    let m = LinkMessage::Ping { id: 1, at: 2 };
-    let plain = encode_link_message(m.clone()).unwrap();
-    let framed = encode_link_message_framed(m).unwrap();
-    assert_eq!(&framed[4..], &plain[..]);
-    assert_eq!(
-        u32::from_be_bytes(framed[..4].try_into().unwrap()) as usize,
-        plain.len()
-    );
-    assert_eq!(plain[0], 0x4A);
-}
-
-#[test]
-fn a_message_over_the_limit_or_with_a_non_finite_number_does_not_encode() {
-    let big = LinkMessage::Bye {
-        reason: "x".repeat(70_000),
-    };
-    assert!(encode_link_message(big.clone()).is_err() && encode_link_message_framed(big).is_err());
-    assert!(
-        encode_link_message(LinkMessage::Scroll {
-            dx: f64::NAN,
-            dy: 0.0,
-            zoom: 1.0
-        })
-        .is_err()
-    );
-    assert!(
-        encode_link_message(LinkMessage::PadMode {
-            local: true,
-            aspect: f64::INFINITY,
-            read: false
-        })
-        .is_err()
-    );
-    let at_limit = LinkMessage::Bye {
-        reason: "x".repeat(65_536 - 1 - r#"{"t":"bye","reason":""}"#.len()),
-    };
-    assert_eq!(encode_link_message(at_limit).unwrap().len(), 65_536);
 }
 
 #[test]
@@ -652,44 +368,16 @@ fn nested_too_deep_or_too_many_values_is_an_error() {
 }
 
 #[test]
-fn not_a_control_message_is_an_error() {
-    assert!(decode_link_message(vec![]).is_err());
-    assert!(decode_link_message(vec![0x50, 1]).is_err());
-    assert!(decode_link_message(vec![0x4A]).is_err());
-    assert!(decode_link_message(vec![0x4A, b'{', 0xC3, 0x28, b'}']).is_err());
-    assert!(decode_link_message(vec![0x4A; 65_537]).is_err());
-}
-
-#[test]
-fn lists_and_entries() {
+fn skipped_entries_are_counted_across_both_lists() {
     let d = decoded(
-        r#"{"t":"notes","notes":[{"id":"A1","seq":42,"title":"x","digest":"AB","ops":"n"},5,{"id":"bad id!","seq":1}],"trash":["B2",7]}"#,
+        r#"{"t":"notes","notes":[{"id":"A1","seq":42},5,{"id":"bad id!","seq":1}],"trash":["B2",7]}"#,
     );
     assert_eq!(d.skipped, 3);
     let Some(LinkMessage::Notes { notes, trash }) = d.message else {
         panic!()
     };
-    assert_eq!(
-        notes,
-        vec![NoteEntry {
-            id: "A1".into(),
-            seq: 42,
-            title: "x".into(),
-            digest: None,
-            ops: None
-        }]
-    );
+    assert_eq!(notes.len(), 1);
     assert_eq!(trash, Some(vec!["B2".to_string()]));
-    let entries = format!(r#"{{"t":"notes","notes":[{}1]}}"#, "1,".repeat(5_000));
-    assert!(
-        decode_link_message(control(&entries)).is_err(),
-        "5,001 entries"
-    );
-    let at_limit = format!(r#"{{"t":"notes","notes":[{}1]}}"#, "1,".repeat(4_999));
-    assert_eq!(
-        decode_link_message(control(&at_limit)).unwrap().skipped,
-        5_000
-    );
 }
 
 #[test]
@@ -768,90 +456,6 @@ fn limits_agree_with_what_the_codec_enforces() {
     assert!(decode_link_message(control(r#"{"t":"pointer","v":1,"seq":1,"dx":2048.5,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#)).is_err());
 }
 
-// ---- every message has a place in each app's one dispatch (deepen-link-v2 R.3) ----
-
-/// The text of the function that starts at `signature` in `file` (relative to the repository), up to its closing brace at the same indent.
-fn function_body(file: &str, signature: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(file);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let start = text
-        .find(signature)
-        .unwrap_or_else(|| panic!("{file}: no `{signature}`"));
-    let end = text[start..]
-        .find("\n    }\n")
-        .unwrap_or_else(|| panic!("{file}: `{signature}` does not end"))
-        + start;
-    text[start..end].to_string()
-}
-
-/// True when `name` occurs in `text` as a whole word (not as the start of a longer name, as `Pad` is of `PadMode`).
-fn has_word(text: &str, name: &str) -> bool {
-    text.match_indices(name).any(|(at, _)| {
-        let before = text[..at].chars().next_back();
-        let after = text[at + name.len()..].chars().next();
-        let part = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-        !part(before) && !part(after)
-    })
-}
-
-/// The variants of `LinkMessage`, read from this file's own source.
-fn link_message_variants() -> Vec<String> {
-    let source = include_str!("wire.rs");
-    let start =
-        source.find("pub enum LinkMessage {").expect("the enum") + "pub enum LinkMessage {".len();
-    let end = source[start..].find("\n}\n").expect("its end") + start;
-    source[start..end]
-        .lines()
-        .filter(|l| {
-            l.starts_with("    ")
-                && !l.starts_with("     ")
-                && !l.trim_start().starts_with("//")
-                && !l.trim_start().starts_with('#')
-        })
-        .map(|l| l.trim().trim_end_matches(['{', ',']).trim().to_string())
-        .filter(|name| name.chars().next().is_some_and(|c| c.is_uppercase()))
-        .collect()
-}
-
-#[test]
-fn every_link_message_has_a_place_in_each_apps_dispatch_and_nothing_catches_the_rest() {
-    let variants = link_message_variants();
-    assert!(
-        variants.len() >= 30,
-        "read the variants of LinkMessage: {variants:?}"
-    );
-    let swift = function_body(
-        "code/mac/Sources/SyncrMac/LinkSession.swift",
-        "private func handle(_ control: LinkControl",
-    );
-    let kotlin = function_body(
-        "code/android/app/src/main/java/dev/syncr/prototype/link/LinkSession.kt",
-        "fun onControl(c: LinkMessage",
-    );
-    for name in &variants {
-        let camel = format!("{}{}", name[..1].to_lowercase(), &name[1..]);
-        assert!(
-            has_word(&swift, &format!(".{camel}")),
-            "the Mac's dispatch (LinkSession.handle) has no case for `{name}`: put it under handled, handed up or not expected"
-        );
-        assert!(
-            has_word(&kotlin, &format!("LinkMessage.{name}")),
-            "the phone's dispatch (LinkSession.onControl) has no branch for `{name}`: put it under handled, handed up or not expected"
-        );
-    }
-    // A catch-all would let the next variant in without anyone deciding what it does.
-    assert!(
-        !has_word(&swift, "default"),
-        "the Mac's dispatch must list every message: no `default`"
-    );
-    assert!(
-        !kotlin.contains("else ->"),
-        "the phone's dispatch must list every message: no `else`"
-    );
-}
-
 // ---- the Mac's text layout (native pad v1 N.3) ----
 
 fn block(id: &str, starts: &[u32], tops: &[f64]) -> LayoutBlock {
@@ -873,32 +477,6 @@ fn layout(blocks: Vec<LayoutBlock>, cards: Vec<LayoutCard>) -> LinkMessage {
         blocks,
         cards,
     }
-}
-
-#[test]
-fn a_layout_reads_back_as_written_with_absolute_starts_and_tops() {
-    let m = layout(
-        vec![block(
-            "D1",
-            &[0, 71, 135, 136],
-            &[260.0, 333.0, 406.0, 436.5],
-        )],
-        vec![LayoutCard {
-            id: "A1".into(),
-            x: 100.0,
-            y: 1290.5,
-            w: 1400.0,
-            h: 189.0,
-        }],
-    );
-    let bytes = encode_link_message(m.clone()).unwrap();
-    assert_eq!(decode_link_message(bytes.clone()).unwrap().message, Some(m));
-    // Differences, tops in tenths: the first line from zero, each later one from the line before.
-    assert!(
-        body(&bytes).contains(r#""l":[0,2600,71,730,64,730,1,305]"#),
-        "{}",
-        body(&bytes)
-    );
 }
 
 #[test]
@@ -952,70 +530,6 @@ fn the_largest_layout_fits_the_message_limit() {
             .message
             .is_some()
     );
-}
-
-#[test]
-fn a_layout_over_its_limits_or_out_of_order_is_not_written() {
-    let too_many = (0..MAX_LAYOUT_LINES as u32 + 1).collect::<Vec<_>>();
-    let tops = vec![0.0; too_many.len()];
-    for bad in [
-        layout(vec![block("D1", &too_many, &tops)], vec![]),
-        layout(vec![block("D1", &[5, 5], &[0.0, 1.0])], vec![]),
-        layout(vec![block("D1", &[0, 5], &[10.0, 9.0])], vec![]),
-        layout(vec![block("D1", &[0, 5], &[10.0])], vec![]),
-        layout(vec![block("D1", &[0], &[f64::NAN])], vec![]),
-        layout(vec![block("bad id", &[0], &[1.0])], vec![]),
-        layout(
-            (0..=MAX_LAYOUT_BLOCKS)
-                .map(|_| block("D1", &[], &[]))
-                .collect(),
-            vec![],
-        ),
-        layout(
-            vec![],
-            vec![LayoutCard {
-                id: "A1".into(),
-                x: 0.0,
-                y: 0.0,
-                w: 0.0,
-                h: 1.0,
-            }],
-        ),
-    ] {
-        assert!(encode_link_message(bad).is_err());
-    }
-}
-
-/// The first line's top step is the one number the reader bounds by size alone, so it can be any `i64`: `i64::MIN`
-/// has no absolute value, and taking one overflowed.
-#[test]
-fn a_layout_line_step_of_any_size_is_ignored_not_a_panic() {
-    for step in [i64::MIN, i64::MIN + 1, -200_000_001, 200_000_001, i64::MAX] {
-        let json = format!(
-            r#"{{"t":"layout","note":"N1","sheet":"S1","blocks":[{{"id":"B1","stamp":"0123456789abcdef","x":100.0,"w":1400.0,"l":[0,{step}]}}]}}"#
-        );
-        let d = decoded(&json);
-        assert_eq!(
-            (d.message, d.ignored.as_deref()),
-            (None, Some("layout")),
-            "{step}"
-        );
-    }
-}
-
-#[test]
-fn a_layout_without_a_scale_is_at_one_hundred_percent() {
-    let d = decoded(r#"{"t":"layout","note":"N1","sheet":"S1","blocks":[]}"#);
-    let Some(LinkMessage::Layout {
-        scale,
-        blocks,
-        cards,
-        ..
-    }) = d.message
-    else {
-        panic!("not a layout")
-    };
-    assert_eq!((scale, blocks.len(), cards.len()), (1.0, 0, 0));
 }
 
 #[test]

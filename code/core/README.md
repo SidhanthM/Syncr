@@ -46,7 +46,8 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `ink/ink_out.rs` | The phone's live ink: `InkStroke` (a stroke given once, its samples collected for the commit) and `InkOut` (frames encoded once, popped ready for the socket and the second path, numbered from `welcome`) |
 | `ink/ink_in.rs` | The Mac's live ink: `InkIn` (stream frames, datagrams and Bluetooth payloads in, the paths' ordering, receiver and reassembler, wet meshes and events out) |
 | `ink/ink_compact.rs` | The compact layout of the Bluetooth LE path |
-| `link/wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`) |
+| `link/wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`). `./syncr check rules` checks that each message has a case in both apps' dispatch |
+| `link/wire_tests.rs` | The shared vectors, and what the corpus tables do not say: the published limits and nesting bounds, every wire name, string escapes, a few reader rules no table row reaches, the Mac text layout's size and its text stamp |
 | `link/wire_corpus_tests.rs`, `link/corpus/` | What the codec does today, field by field: the bytes of every message and what the reader makes of malformed and hostile input. A table changes only with an intended change of behaviour (`SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read its diff) |
 | `link/link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
 | `link/negotiate.rs` | `link_offer` and `negotiate`: what a connection carries, from both sides' versions and flags (table: `code/shared/link-v1/negotiate-v1.json`, run by the core and both apps) |
@@ -60,8 +61,8 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `panic_log.rs` | A panic hook that logs where, never note content |
-| `*_tests.rs`, `*/tests.rs` | Unit tests that need crate internals, next to the module they test (`ink/ink_tests.rs`, `ink/preview_tests.rs`, `link/*_tests.rs`, `pages/tests.rs`, `pages/plan_tests.rs`, `companion/tests.rs`, `companion/golden_tests.rs`, `image/tests.rs`, `picture/tests.rs`, `layout/*_tests.rs`, `highlight_tests.rs`) |
-| `test_support.rs`, `ink/ink_fixtures.rs` | Fixtures those tests share |
+| `*_tests.rs`, `*/tests.rs` | Unit tests that need crate internals, next to and named for the module they test: `ink/` has `ink_out_tests.rs`, `ink_in_tests.rs`, `ink_compact_tests.rs`, `preview_tests.rs`, `commit_tests.rs` and `bound_tests.rs` (the last value each narrow codec field takes); also `link/*_tests.rs`, `pages/tests.rs`, `pages/plan_tests.rs`, `companion/tests.rs`, `companion/golden_tests.rs`, `image/tests.rs`, `picture/tests.rs`, `layout/*_tests.rs`, `highlight_tests.rs` |
+| `test_support/` | The fixtures those tests share: `ids.rs` (numbered IDs, hex), `notes.rs` (libraries, commands, copies), `ink.rs` (brushes, sample blobs, the live-ink frames and shared vectors). `tests/common/` is the same for `tests/` and `benches/`, which see the exported surface only |
 
 UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::export]` item, or a `uniffi::Object` derive, to another module therefore reorders the generated bindings, and changes the checksums of every export that module (or a type it holds) touches, as the regroup into folders did. Move them only together with regenerated bindings.
 

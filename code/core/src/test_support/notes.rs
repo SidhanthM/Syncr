@@ -1,5 +1,5 @@
-//! Fixtures the in-crate tests share. What tells one file's tests from another's (sample blobs,
-//! command shapes) stays beside them.
+//! Notes: libraries in temporary folders, commands and what two copies of a note share.
+use super::id;
 use crate::*;
 use std::{path::Path, sync::Arc};
 
@@ -12,27 +12,32 @@ pub(crate) fn base(op: &OperationId) -> Base {
         operation_id: op.clone(),
     }
 }
-/// A plain medium pen in the theme's ink.
-pub(crate) fn brush() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
-}
 pub(crate) fn png() -> Vec<u8> {
-    include_bytes!("../fixtures/image-v2/pixel.png").to_vec()
+    include_bytes!("../../fixtures/image-v2/pixel.png").to_vec()
 }
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|v| format!("{v:02x}")).collect()
-}
-pub(crate) fn unhex(value: &str) -> Vec<u8> {
-    (0..value.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap())
-        .collect()
-}
-pub(crate) fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
+/// A command with a fresh operation ID.
+pub(crate) fn command(body: CommandBody, dependencies: Vec<OperationId>) -> Command {
     Command {
         operation_id: new_id().into(),
         dependencies,
-        body: CommandBody::Marks { mutations },
+        body,
+    }
+}
+pub(crate) fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
+    command(CommandBody::Marks { mutations }, dependencies)
+}
+/// A command whose operation ID and dependencies are [`id`]s, for runs whose bytes are compared.
+pub(crate) fn numbered_command(operation: u32, deps: &[u32], body: CommandBody) -> Command {
+    Command {
+        operation_id: id(operation),
+        dependencies: deps.iter().map(|d| id(*d)).collect(),
+        body,
+    }
+}
+/// The base that is operation [`id`]`(operation)`.
+pub(crate) fn at(operation: u32) -> Base {
+    Base::Operation {
+        operation_id: id(operation),
     }
 }
 /// The undo (or redo) of the user's top action, as the snapshot offers it.

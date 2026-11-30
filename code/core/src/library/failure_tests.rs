@@ -1,7 +1,7 @@
 //! Crash tests: a child process exits at a fault point (see `fault.rs`) and the parent
 //! checks what a reopened library sees.
 use crate::{
-    test_support::{brush, path},
+    test_support::{ink::brush, path},
     *,
 };
 use std::{path::Path, process::Command as ProcessCommand, sync::Arc};

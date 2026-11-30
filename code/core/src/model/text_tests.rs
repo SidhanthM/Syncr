@@ -3,7 +3,7 @@ use crate::{
     model::reducer::State,
     model::text::*,
     store,
-    test_support::{NewNote, base, history_command as history, marks, new_note, path},
+    test_support::{NewNote, base, history_command as history, ink::blob, marks, new_note, path},
     *,
 };
 use rusqlite::{Connection, OpenFlags};
@@ -587,15 +587,7 @@ fn stroke(request: &CreateNoteRequest, id: &MarkId) -> MarkMutation {
     MarkMutation::AddStroke {
         mark_id: id.clone(),
         sheet_id: request.first_sheet_id.clone(),
-        samples: encode_samples(SampleChannels {
-            x: vec![0.0],
-            y: vec![0.0],
-            pressure: vec![0.5],
-            elapsed_ms: vec![0],
-            tilt: None,
-            orientation: None,
-        })
-        .unwrap(),
+        samples: blob(&[(0.0, 0.0, 0.5, 0)]),
         brush: Brush::plain(BrushFamily::Pen, BrushSize::Small, InkColour::Ink),
     }
 }

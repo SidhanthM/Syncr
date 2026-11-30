@@ -1,5 +1,5 @@
 //! Exercise the full 1024-head history boundary without thousands of disk commits.
-use crate::{model::reducer::State, *};
+use crate::{model::reducer::State, test_support::ink::blob, *};
 
 #[test]
 fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
@@ -15,15 +15,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     let mut state = State::new(&request);
     let action: OperationId = new_id().into();
     let marks: Vec<MarkId> = (0..1024).map(|_| new_id().into()).collect();
-    let samples = encode_samples(SampleChannels {
-        x: vec![0.0],
-        y: vec![0.0],
-        pressure: vec![1.0],
-        elapsed_ms: vec![0],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap();
+    let samples = blob(&[(0.0, 0.0, 1.0, 0)]);
     // Reducer-only read-model boundary: the public API separately enforces the
     // 64 KiB budget, so a 1024-stroke Add is not an admission-test fixture.
     state
