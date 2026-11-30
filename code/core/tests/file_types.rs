@@ -51,7 +51,7 @@ fn names(root: &Path) -> Vec<String> {
 fn archive(note: &Note) -> Command {
     let head = note.snapshot().unwrap().metadata_head.operation_id;
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![head.clone()],
         body: CommandBody::SetArchived {
             archived: true,
@@ -65,8 +65,8 @@ fn make(lib: &SyncrLibrary, kind: NoteKind) -> CreateNoteRequest {
     lib.create_note(r.clone()).unwrap();
     r
 }
-fn export_of(lib: &std::sync::Arc<SyncrLibrary>, id: &str, to: &Path) {
-    let note = lib.open_note(id.into()).unwrap();
+fn export_of(lib: &std::sync::Arc<SyncrLibrary>, id: &NoteId, to: &Path) {
+    let note = lib.open_note(id.clone()).unwrap();
     note.export_copy(path(to)).unwrap();
     note.close_note().unwrap();
 }
@@ -74,7 +74,7 @@ fn ids(lib: &SyncrLibrary) -> Vec<String> {
     lib.list_notes()
         .unwrap()
         .into_iter()
-        .map(|n| n.id)
+        .map(|n| n.id.to_string())
         .collect()
 }
 
@@ -137,7 +137,7 @@ fn legacy_rebase_and_install_keep_the_file_where_it_is() {
     let lib = open_library(path(root.path())).unwrap();
     let copies = tempfile::tempdir().unwrap();
     let copy = copies.path().join("mac.snote");
-    export_of(&lib, B, &copy);
+    export_of(&lib, &B.into(), &copy);
     // Rebase onto a copy replaces the legacy file's bytes under the same name.
     lib.rebase_onto_copy(B.into(), path(&copy)).unwrap();
     assert_eq!(
@@ -180,7 +180,7 @@ fn new_documents_take_their_kinds_extension_through_delete_and_restore() {
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert!(trashed[0].ends_with(".scanvas") && trashed[0].starts_with(&canvas.note_id));
+    assert!(trashed[0].ends_with(".scanvas") && trashed[0].starts_with(canvas.note_id.as_str()));
     assert_eq!(lib.list_deleted_notes().unwrap().len(), 1);
     lib.restore_note(canvas.note_id.clone()).unwrap();
     assert!(
@@ -199,9 +199,9 @@ fn a_mixed_library_lists_all_three_extensions() {
     let c = make(&lib, NoteKind::Canvas);
     let listed = ids(&lib);
     assert_eq!(listed.len(), 4);
-    for id in [A, B, &n.note_id, &c.note_id] {
+    for id in [A, B, n.note_id.as_str(), c.note_id.as_str()] {
         assert!(listed.contains(&id.to_string()));
-        lib.open_note(id.to_string()).unwrap().close_note().unwrap();
+        lib.open_note(id.into()).unwrap().close_note().unwrap();
     }
 }
 
@@ -217,12 +217,12 @@ fn one_id_under_two_extensions_uses_the_legacy_file_and_deletes_nothing() {
         .list_notes()
         .unwrap()
         .into_iter()
-        .filter(|n| n.id == A)
+        .filter(|n| n.id == A.into())
         .count();
     assert_eq!(found, 1);
     assert_eq!(documents(root.path()), before);
     assert_eq!(
-        doc_file(root.path(), A),
+        doc_file(root.path(), &A.into()),
         root.path().join(format!("{A}.syncr"))
     );
     // Deleting moves the winner only; the twin stays put, untouched.
@@ -256,7 +256,7 @@ fn a_legacy_file_imported_elsewhere_gets_its_kinds_name() {
     let src = open_library(path(source.path())).unwrap();
     let copies = tempfile::tempdir().unwrap();
     let copy = copies.path().join("legacy.syncr");
-    export_of(&src, B, &copy);
+    export_of(&src, &B.into(), &copy);
     let target = tempfile::tempdir().unwrap();
     let lib = open_library(path(target.path())).unwrap();
     let s = lib.install_copy(path(&copy)).unwrap();

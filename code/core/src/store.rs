@@ -225,7 +225,7 @@ pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
     let rows = statement
         .query_map([], |r| {
             Ok((
-                r.get::<_, String>(0)?,
+                r.get::<_, AuthorId>(0)?,
                 r.get::<_, Vec<u8>>(1)?,
                 r.get::<_, String>(2)?,
             ))
@@ -271,7 +271,7 @@ pub(crate) fn times(db: &Connection, state: &State) -> CoreResult<(i64, i64)> {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(storage)?;
-    let created = created.unwrap_or_else(|| ulid_ms(&state.note_id));
+    let created = created.unwrap_or_else(|| ulid_ms(state.note_id.as_str()));
     let modified = modified.unwrap_or_else(|| ulid_ms(&latest));
     Ok((created, modified.max(created)))
 }
@@ -289,7 +289,7 @@ pub(crate) fn load_behind(db: &Connection) -> CoreResult<(State, bool)> {
         })
         .map_err(storage)?;
     let mut state: State = parse(&value)?;
-    validation::id(&state.note_id)?;
+    validation::id(state.note_id.as_str())?;
     let behind = catch_up(db, &mut state)?;
     Ok((state, behind))
 }
@@ -301,7 +301,7 @@ fn catch_up(db: &Connection, state: &mut State) -> CoreResult<bool> {
         .map_err(storage)?;
     let rows = statement
         .query_map([state.sequence.to_be_bytes().as_slice()], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            Ok((r.get::<_, AuthorId>(0)?, r.get::<_, String>(1)?))
         })
         .map_err(storage)?
         .collect::<Result<Vec<_>, _>>()
@@ -322,7 +322,7 @@ pub(crate) fn save(db: &Connection, state: &State) -> CoreResult<()> {
     Ok(())
 }
 /// The stored canonical bytes and original receipt of a committed operation.
-pub(crate) fn lookup(db: &Connection, id: &str) -> CoreResult<Option<(Vec<u8>, Receipt)>> {
+pub(crate) fn lookup(db: &Connection, id: &OperationId) -> CoreResult<Option<(Vec<u8>, Receipt)>> {
     let row: Option<(Vec<u8>, String)> = db
         .query_row(
             "SELECT canonical, receipt FROM operations WHERE id=?1",
@@ -339,7 +339,7 @@ pub(crate) fn lookup(db: &Connection, id: &str) -> CoreResult<Option<(Vec<u8>, R
 pub(crate) fn record<T: Serialize>(
     db: &Connection,
     state: &State,
-    author: &str,
+    author: &AuthorId,
     canonical: &[u8],
     payload: &T,
     receipt: &Receipt,
@@ -365,7 +365,7 @@ pub(crate) fn record<T: Serialize>(
 pub(crate) fn initialize(
     path: &Path,
     request: &CreateNoteRequest,
-    author: &str,
+    author: &AuthorId,
     canonical: &[u8],
     receipt: &Receipt,
 ) -> CoreResult<()> {

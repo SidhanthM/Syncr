@@ -4,17 +4,17 @@ use crate::{model::reducer::State, *};
 #[test]
 fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: String::new(),
         notebook: None,
         kind: NoteKind::Note,
     };
-    let author = new_id();
+    let author: AuthorId = new_id().into();
     let mut state = State::new(&request);
-    let action = new_id();
-    let marks: Vec<_> = (0..1024).map(|_| new_id()).collect();
+    let action: OperationId = new_id().into();
+    let marks: Vec<MarkId> = (0..1024).map(|_| new_id().into()).collect();
     let samples = encode_samples(SampleChannels {
         x: vec![0.0],
         y: vec![0.0],
@@ -48,7 +48,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
         .unwrap();
     let mut edits = vec![];
     for mark in &marks {
-        let operation = new_id();
+        let operation: OperationId = new_id().into();
         state
             .apply(
                 &Command {
@@ -70,7 +70,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     }
     let mut expected = vec![];
     for edit in edits.into_iter().rev() {
-        let operation = new_id();
+        let operation: OperationId = new_id().into();
         state
             .apply(
                 &Command {
@@ -87,7 +87,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     }
     expected.sort();
     let cursor = EventCursor {
-        stream_id: new_id(),
+        stream_id: new_id().into(),
         sequence: 0,
     };
     let s = state.snapshot(&author, cursor.clone(), 0.0);
@@ -95,7 +95,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     assert_eq!(s.undo_dependencies.len(), 1024);
     assert_eq!(s.undo_dependencies, expected);
     assert_eq!(s.redo_dependencies.len(), 1);
-    let undo = new_id();
+    let undo: OperationId = new_id().into();
     state
         .apply(
             &Command {
@@ -114,7 +114,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     assert!(s.undo_dependencies.is_empty());
     assert_eq!(s.redo_target, Some(action));
     assert_eq!(s.redo_dependencies, vec![undo]);
-    let other = state.snapshot(&new_id(), cursor, 0.0);
+    let other = state.snapshot(&new_id().into(), cursor, 0.0);
     assert_eq!(other.undo_target, None);
     assert_eq!(other.redo_target, None);
     assert!(other.undo_dependencies.is_empty() && other.redo_dependencies.is_empty());

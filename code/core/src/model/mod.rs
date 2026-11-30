@@ -2,6 +2,10 @@
 pub(crate) mod canonical;
 #[cfg(test)]
 mod dependency_tests;
+#[cfg(test)]
+mod history_error_tests;
+#[cfg(test)]
+mod pinned_tests;
 pub(crate) mod reducer;
 pub(crate) mod text;
 #[cfg(test)]

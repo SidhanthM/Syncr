@@ -2,14 +2,14 @@
 use crate::{library::sync::sha256_hex, test_support::*, *};
 use std::{path::Path, sync::Arc};
 
-fn cmd(body: CommandBody, deps: &[&str]) -> Command {
+fn cmd(body: CommandBody, deps: &[&OperationId]) -> Command {
     Command {
-        operation_id: new_id(),
-        dependencies: deps.iter().map(|s| (*s).into()).collect(),
+        operation_id: new_id().into(),
+        dependencies: deps.iter().map(|d| (*d).clone()).collect(),
         body,
     }
 }
-fn marks(m: Vec<MarkMutation>, deps: &[&str]) -> Command {
+fn marks(m: Vec<MarkMutation>, deps: &[&OperationId]) -> Command {
     cmd(CommandBody::Marks { mutations: m }, deps)
 }
 fn blob(y: f32) -> Vec<u8> {
@@ -64,15 +64,15 @@ fn version(d: &Device) -> u32 {
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap()
 }
-fn live(snap: &NoteSnapshot) -> Vec<(String, f32, f32)> {
+fn live(snap: &NoteSnapshot) -> Vec<(SheetId, f32, f32)> {
     snap.pages
         .iter()
         .filter(|p| !p.tombstone)
         .map(|p| (p.sheet_id.clone(), p.width, p.height))
         .collect()
 }
-fn add_page(d: &Device, after: Option<&str>, w: f32, h: f32) -> (String, Command) {
-    let id = new_id();
+fn add_page(d: &Device, after: Option<&SheetId>, w: f32, h: f32) -> (SheetId, Command) {
+    let id: SheetId = new_id().into();
     let creation = d.request.operation_id.clone();
     let mut deps = vec![creation];
     if let Some(a) = after {
@@ -80,7 +80,7 @@ fn add_page(d: &Device, after: Option<&str>, w: f32, h: f32) -> (String, Command
         deps.push(
             snap.sheets
                 .iter()
-                .find(|s| s.id == a)
+                .find(|s| s.id == *a)
                 .unwrap()
                 .creation_operation_id
                 .clone(),
@@ -89,27 +89,27 @@ fn add_page(d: &Device, after: Option<&str>, w: f32, h: f32) -> (String, Command
     let c = marks(
         vec![MarkMutation::AddPage {
             sheet_id: id.clone(),
-            after: after.map(Into::into),
+            after: after.cloned(),
             width: w,
             height: h,
         }],
-        &deps.iter().map(String::as_str).collect::<Vec<_>>(),
+        &deps.iter().collect::<Vec<_>>(),
     );
     d.note.submit(c.clone()).unwrap();
     (id, c)
 }
-fn page_head(d: &Device, id: &str) -> Id {
+fn page_head(d: &Device, id: &SheetId) -> OperationId {
     d.note
         .snapshot()
         .unwrap()
         .pages
         .into_iter()
-        .find(|p| p.sheet_id == id)
+        .find(|p| p.sheet_id == *id)
         .unwrap()
         .head
         .operation_id
 }
-fn page_cmd(d: &Device, id: &str, make: impl FnOnce(Base) -> MarkMutation) -> Command {
+fn page_cmd(d: &Device, id: &SheetId, make: impl FnOnce(Base) -> MarkMutation) -> Command {
     let h = page_head(d, id);
     marks(vec![make(base(&h))], &[&h])
 }
@@ -131,7 +131,7 @@ fn undo(d: &Device, redo: bool) {
     };
     d.note
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: deps,
             body,
         })
@@ -199,7 +199,7 @@ fn an_empty_legacy_note_is_3000_tall_and_a_low_stroke_grows_it() {
     let d = create(NoteKind::Note);
     let p = &d.note.snapshot().unwrap().pages[0];
     assert_eq!((p.width, p.height, p.auto_height), (4800.0, 3000.0, true));
-    let id = new_id();
+    let id: MarkId = new_id().into();
     d.note
         .submit(marks(
             vec![MarkMutation::AddStroke {
@@ -268,7 +268,7 @@ fn canvas_and_note_commands_are_kept_apart() {
     let c = create(NoteKind::Canvas);
     let add = marks(
         vec![MarkMutation::AddPage {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             after: None,
             width: 1600.0,
             height: 2000.0,
@@ -312,7 +312,7 @@ fn canvas_and_note_commands_are_kept_apart() {
     // Sheets still cannot be added by the old command.
     let sheet = cmd(
         CommandBody::AddSheet {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             base: base(&n.request.operation_id),
         },
         &[&n.request.operation_id],
@@ -332,7 +332,7 @@ fn pages_add_resize_move_delete_restore_and_undo() {
     let (p2, _) = add_page(&d, Some(&first), a4().0, a4().1);
     let (p3, _) = add_page(&d, Some(&p2), 1127.6, 1600.0);
     let (p0, _) = add_page(&d, None, 800.0, 800.0);
-    let order = |d: &Device| -> Vec<String> {
+    let order = |d: &Device| -> Vec<SheetId> {
         d.note
             .snapshot()
             .unwrap()
@@ -472,7 +472,7 @@ fn the_last_live_page_cannot_be_deleted_and_a_page_action_commits_with_its_conte
     assert_eq!(detail, "A note must keep at least one page.");
     // A rotation: resize plus a stroke added on the page, one undo step.
     let (p2, _) = add_page(&d, Some(&first), 1600.0, 2262.9);
-    let stroke = new_id();
+    let stroke: MarkId = new_id().into();
     let creation = d.note.snapshot().unwrap().pages[1]
         .head
         .operation_id
@@ -541,7 +541,7 @@ fn page_commands_check_bases_and_ids() {
         Err(CoreError::StaleBase { .. })
     ));
     // Unknown sheet, reused sheet id, a missing `after`, and moving after itself.
-    let unknown = new_id();
+    let unknown: SheetId = new_id().into();
     let c = marks(
         vec![MarkMutation::ResizePage {
             sheet_id: unknown.clone(),
@@ -567,7 +567,7 @@ fn page_commands_check_bases_and_ids() {
     ));
     let lost = marks(
         vec![MarkMutation::AddPage {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             after: Some(unknown),
             width: 900.0,
             height: 900.0,
@@ -587,7 +587,7 @@ fn page_commands_check_bases_and_ids() {
     // An add after a page needs that page's creation operation among the dependencies.
     let no_dep = marks(
         vec![MarkMutation::AddPage {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             after: Some(p2.clone()),
             width: 900.0,
             height: 900.0,
@@ -602,7 +602,7 @@ fn page_commands_check_bases_and_ids() {
     add_page(&d, None, 76.0, 15238.0);
     let big = marks(
         vec![MarkMutation::AddPage {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             after: None,
             width: 15239.0,
             height: 100.0,
@@ -825,7 +825,7 @@ fn a_canvas_takes_ink_anywhere_without_a_range_check() {
     };
     let c = marks(
         vec![MarkMutation::AddStroke {
-            mark_id: new_id(),
+            mark_id: new_id().into(),
             sheet_id: d.request.first_sheet_id.clone(),
             samples: encode_samples(ch).unwrap(),
             brush: brush(),
@@ -834,7 +834,7 @@ fn a_canvas_takes_ink_anywhere_without_a_range_check() {
     );
     d.note.submit(c).unwrap();
     let pic = ImageMutation::Add {
-        image_id: new_id(),
+        image_id: new_id().into(),
         bytes: png(),
         media_type: ImageMediaType::Png,
         pixel_width: 1,
@@ -1008,7 +1008,7 @@ fn a_concurrent_move_of_one_page_is_rejected_on_the_merger_and_the_mac_wins() {
     let (p2, _) = add_page(&mac, Some(&first), 1000.0, 1000.0);
     let (p3, _) = add_page(&mac, Some(&p2), 1000.0, 1000.0);
     let phone = peer_of(&mac);
-    let order = |d: &Device| -> Vec<String> {
+    let order = |d: &Device| -> Vec<SheetId> {
         d.note
             .snapshot()
             .unwrap()
@@ -1045,7 +1045,7 @@ fn a_concurrent_move_of_one_page_is_rejected_on_the_merger_and_the_mac_wins() {
         .unwrap();
     assert_eq!(rebased.rejected.len(), 1);
     let reopened = phone.lib.open_note(phone.request.note_id.clone()).unwrap();
-    let got: Vec<String> = reopened
+    let got: Vec<SheetId> = reopened
         .snapshot()
         .unwrap()
         .pages

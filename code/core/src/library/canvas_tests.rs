@@ -98,7 +98,7 @@ fn backups(root: &Path) -> Vec<PathBuf> {
     files
 }
 fn without_cursor(mut s: NoteSnapshot) -> NoteSnapshot {
-    s.cursor.stream_id = String::new();
+    s.cursor.stream_id = String::new().into();
     s.cursor.sequence = 0;
     s
 }
@@ -113,10 +113,10 @@ fn stroke_at(x: f32, y: f32) -> Vec<u8> {
     })
     .unwrap()
 }
-fn add_on(note: &Arc<Note>, sheet: &SheetView, x: f32, y: f32) -> (Id, Command) {
-    let mark = new_id();
+fn add_on(note: &Arc<Note>, sheet: &SheetView, x: f32, y: f32) -> (MarkId, Command) {
+    let mark: MarkId = new_id().into();
     let command = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![sheet.creation_operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
@@ -161,7 +161,7 @@ fn v2_notes_of_both_formats_upgrade_to_one_canvas() {
         let lib = open_library(path(root.path())).unwrap();
         // Listing reads the v2 note without touching it.
         let summary = lib.list_notes().unwrap();
-        assert!(summary.iter().any(|s| s.id == note_id));
+        assert!(summary.iter().any(|s| s.id == note_id.into()));
         assert_eq!(std::fs::read(&file).unwrap(), original);
         assert!(backups(root.path()).is_empty());
 
@@ -248,11 +248,11 @@ fn v2_notes_of_both_formats_upgrade_to_one_canvas() {
         // canvas coordinates, anywhere on the canvas.
         let lower = &snapshot.sheets[2];
         let wrong = Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![snapshot.sheets[0].creation_operation_id.clone()],
             body: CommandBody::Marks {
                 mutations: vec![MarkMutation::AddStroke {
-                    mark_id: new_id(),
+                    mark_id: new_id().into(),
                     sheet_id: lower.id.clone(),
                     samples: stroke_at(1.0, 1.0),
                     brush: brush(),
@@ -349,7 +349,12 @@ fn crash_during_upgrade_leaves_the_v2_note_and_a_backup() {
         assert_eq!(log(&saved[0]), old_log);
         // The v2 note is still listed and opens (upgrading now, with a second backup).
         let lib = open_library(path(root.path())).unwrap();
-        assert!(lib.list_notes().unwrap().iter().any(|s| s.id == note_id));
+        assert!(
+            lib.list_notes()
+                .unwrap()
+                .iter()
+                .any(|s| s.id == note_id.into())
+        );
         let note = lib.open_note(note_id.into()).unwrap();
         assert_eq!(note.snapshot().unwrap().sheets[2].origin_y, 6400.0);
         assert_eq!(version(&file), NOTE_VERSION);
@@ -410,7 +415,10 @@ fn failed_upgrade_rolls_back_and_failed_backup_changes_nothing() {
 fn pre_canvas_creation_retries_match_and_new_creations_have_no_format() {
     let root = copy_root();
     let lib = open_library(path(root.path())).unwrap();
-    assert_eq!(lib.author_id(), expected()["author_id"].as_str().unwrap());
+    assert_eq!(
+        lib.author_id().as_str(),
+        expected()["author_id"].as_str().unwrap()
+    );
     for fixture in notes() {
         let r = &fixture["creation_request"];
         let request = CreateNoteRequest {
@@ -446,9 +454,9 @@ fn pre_canvas_creation_retries_match_and_new_creations_have_no_format() {
         ));
     }
     let fresh = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: "Canvas".into(),
         notebook: Some("Fixtures".into()),
         kind: NoteKind::Note,
@@ -488,25 +496,25 @@ fn add_sheet_and_reorder_are_rejected_and_change_nothing() {
     let fixture = &notes()[0];
     let upgraded = fixture["creation_request"]["note_id"].as_str().unwrap();
     let fresh = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: "New".into(),
         notebook: None,
         kind: NoteKind::Note,
     };
     lib.create_note(fresh.clone()).unwrap();
-    for note_id in [upgraded.to_string(), fresh.note_id.clone()] {
+    for note_id in [NoteId::from(upgraded), fresh.note_id.clone()] {
         let note = lib.open_note(note_id.clone()).unwrap();
         let before = note.snapshot().unwrap();
         let file = crate::files::doc_file(root.path(), &note_id);
         let log_before = log(&file);
         let head = before.structure_head.operation_id.clone();
-        let mut order: Vec<Id> = before.sheets.iter().map(|s| s.id.clone()).collect();
+        let mut order: Vec<SheetId> = before.sheets.iter().map(|s| s.id.clone()).collect();
         order.reverse();
         for body in [
             CommandBody::AddSheet {
-                sheet_id: new_id(),
+                sheet_id: new_id().into(),
                 base: Base::Operation {
                     operation_id: head.clone(),
                 },
@@ -519,7 +527,7 @@ fn add_sheet_and_reorder_are_rejected_and_change_nothing() {
             },
         ] {
             let command = Command {
-                operation_id: new_id(),
+                operation_id: new_id().into(),
                 dependencies: vec![head.clone()],
                 body,
             };

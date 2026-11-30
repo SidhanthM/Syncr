@@ -9,7 +9,7 @@
 //! Nothing is evicted. A file that cannot be read goes to `<dir>/damaged/`; a refused stroke goes to `<dir>/refused/`
 //! with a `<id>.why` note. Neither folder is ever read back by `open`.
 use crate::{
-    CoreResult, Id, StrokeCommit,
+    CoreResult, MarkId, NoteId, SheetId, StrokeCommit,
     error::{invalid, io},
     ink::commit::crc32,
     ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
@@ -91,7 +91,7 @@ struct Entry {
 }
 
 struct Parked {
-    id: Id,
+    id: MarkId,
     stroke: Arc<KeptStroke>,
     seq: u64,
     reason: String,
@@ -99,11 +99,11 @@ struct Parked {
 
 struct State {
     entries: VecDeque<Entry>,
-    known: HashSet<Id>,
+    known: HashSet<MarkId>,
     next_seq: u64,
     connected: bool,
     conn: u64,
-    to_remove: Vec<Id>,
+    to_remove: Vec<MarkId>,
     to_park: Vec<Parked>,
     refused: u32,
 }
@@ -116,7 +116,7 @@ pub struct StrokeOutbox {
     report: OutboxReport,
 }
 
-fn file_name(id: &str) -> String {
+fn file_name(id: &MarkId) -> String {
     format!("{id}.{EXT}")
 }
 
@@ -125,9 +125,9 @@ fn encode_file(stroke: &KeptStroke, seq: u64) -> CoreResult<Vec<u8>> {
     let mut out = Vec::with_capacity(128 + c.samples.len());
     out.push(FILE_VERSION);
     out.extend_from_slice(&seq.to_le_bytes());
-    out.extend_from_slice(&id_bytes(&c.note_id)?);
-    out.extend_from_slice(&id_bytes(&c.sheet_id)?);
-    out.extend_from_slice(&id_bytes(&c.stroke_id)?);
+    out.extend_from_slice(&id_bytes(c.note_id.as_str())?);
+    out.extend_from_slice(&id_bytes(c.sheet_id.as_str())?);
+    out.extend_from_slice(&id_bytes(c.stroke_id.as_str())?);
     out.extend_from_slice(&brush_bytes(&c.brush));
     out.push(space_byte(c.space));
     out.extend_from_slice(&stroke.rev.to_le_bytes());
@@ -161,9 +161,9 @@ fn decode_file(bytes: &[u8]) -> CoreResult<(KeptStroke, u64)> {
         return Err(invalid("Unknown stroke file version"));
     }
     let seq = r.u64()?;
-    let note_id = bytes_id(r.take(16)?);
-    let sheet_id = bytes_id(r.take(16)?);
-    let stroke_id = bytes_id(r.take(16)?);
+    let note_id = NoteId::from(bytes_id(r.take(16)?));
+    let sheet_id = SheetId::from(bytes_id(r.take(16)?));
+    let stroke_id = MarkId::from(bytes_id(r.take(16)?));
     let brush = crate::ink::brush::decode(&mut r)?;
     let space = read_space(&mut r)?;
     let rev = r.u64()?;
@@ -346,9 +346,9 @@ impl StrokeOutbox {
 
     /// Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
     pub fn keep(&self, stroke: KeptStroke) -> CoreResult<bool> {
-        id_bytes(&stroke.commit.note_id)?;
-        id_bytes(&stroke.commit.sheet_id)?;
-        id_bytes(&stroke.commit.stroke_id)?;
+        id_bytes(stroke.commit.note_id.as_str())?;
+        id_bytes(stroke.commit.sheet_id.as_str())?;
+        id_bytes(stroke.commit.stroke_id.as_str())?;
         let mut stroke = stroke;
         if stroke
             .vp
@@ -381,7 +381,7 @@ impl StrokeOutbox {
         let _gate = lock(&self.persist_gate);
         let (writes, removes, parks) = {
             let mut s = lock(&self.state);
-            let writes: Vec<(Id, Arc<KeptStroke>, u64)> = s
+            let writes: Vec<(MarkId, Arc<KeptStroke>, u64)> = s
                 .entries
                 .iter()
                 .filter(|e| !e.on_disk)
@@ -417,7 +417,7 @@ impl StrokeOutbox {
                     report.failed += 1;
                     report
                         .errors
-                        .push(format!("{}: {e}", &id[..id.len().min(8)]));
+                        .push(format!("{}: {e}", &id.as_str()[..id.as_str().len().min(8)]));
                 }
             }
         }
@@ -429,7 +429,7 @@ impl StrokeOutbox {
                 Err(e) => {
                     report.errors.push(format!(
                         "{}: remove failed ({:?})",
-                        &id[..id.len().min(8)],
+                        &id.as_str()[..id.as_str().len().min(8)],
                         e.kind()
                     ));
                     retry_remove.push(id);
@@ -461,7 +461,7 @@ impl StrokeOutbox {
                 Err(e) => {
                     report.errors.push(format!(
                         "{}: park failed ({:?})",
-                        &p.id[..p.id.len().min(8)],
+                        &p.id.as_str()[..p.id.as_str().len().min(8)],
                         e.kind()
                     ));
                     retry_park.push(p);
@@ -533,7 +533,7 @@ impl StrokeOutbox {
     }
 
     /// The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
-    pub fn resolve(&self, stroke_id: String, verdict: StrokeVerdict, now_ms: u64) -> bool {
+    pub fn resolve(&self, stroke_id: MarkId, verdict: StrokeVerdict, now_ms: u64) -> bool {
         let mut s = lock(&self.state);
         let Some(pos) = s
             .entries

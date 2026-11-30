@@ -127,7 +127,7 @@ pub(super) fn digest(note: &Note) -> CoreResult<SyncDigest> {
     Ok(d)
 }
 
-pub(super) fn note_sync_digest(library: &SyncrLibrary, note_id: Id) -> CoreResult<SyncDigest> {
+pub(super) fn note_sync_digest(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<SyncDigest> {
     read_note(library, note_id, digest, compute_digest)
 }
 
@@ -135,11 +135,11 @@ pub(super) fn note_sync_digest(library: &SyncrLibrary, note_id: Id) -> CoreResul
 /// opened read-only, after which the sidecars that open leaves are removed.
 pub(super) fn read_note<T>(
     library: &SyncrLibrary,
-    note_id: Id,
+    note_id: NoteId,
     open: fn(&Note) -> CoreResult<T>,
     closed: fn(&Connection) -> CoreResult<T>,
 ) -> CoreResult<T> {
-    validation::id(&note_id)?;
+    validation::id(note_id.as_str())?;
     let mut cat = lock(&library.catalog)?;
     if let Some(note) = cat.open_handle(&note_id)? {
         drop(cat);
@@ -186,8 +186,8 @@ fn rejection(error: &CoreError) -> Option<&'static str> {
 }
 
 pub(super) struct LogRow {
-    pub(super) id: Id,
-    pub(super) author: Id,
+    pub(super) id: OperationId,
+    pub(super) author: AuthorId,
     pub(super) canonical: Vec<u8>,
     pub(super) payload: String,
 }
@@ -219,12 +219,12 @@ pub(super) enum Extra {
 }
 
 /// Where left-out bytes come from: a copy's tables, or the extras a delta carries.
-pub(super) type Fetch<'a> = dyn FnMut(Extra, &str) -> CoreResult<Option<Vec<u8>>> + 'a;
+pub(super) type Fetch<'a> = dyn FnMut(Extra, &MarkId) -> CoreResult<Option<Vec<u8>>> + 'a;
 
 /// Reads left-out bytes from a database's `samples` and `images` tables.
 pub(super) fn table_fetch(
     db: &Connection,
-) -> impl FnMut(Extra, &str) -> CoreResult<Option<Vec<u8>>> + '_ {
+) -> impl FnMut(Extra, &MarkId) -> CoreResult<Option<Vec<u8>>> + '_ {
     move |kind, key| match kind {
         Extra::Samples => db
             .query_row("SELECT bytes FROM samples WHERE mark_id=?1", [key], |r| {
@@ -286,7 +286,7 @@ pub(super) fn fill_bytes(command: &mut Command, fetch: &mut Fetch) -> CoreResult
 /// Applies one stored operation of another device's log to `note`, counting it in `report`.
 pub(super) fn apply_row(
     note: &Note,
-    note_id: &Id,
+    note_id: &NoteId,
     row: &LogRow,
     fetch: &mut Fetch,
     report: &mut MergeReport,
@@ -315,7 +315,7 @@ pub(super) fn apply_row(
         return Ok(());
     };
     fill_bytes(&mut command, fetch)?;
-    let recomputed = validation::id(&row.author)
+    let recomputed = validation::id(row.author.as_str())
         .and_then(|()| canonical::command(&command, note_id, &row.author));
     if !matches!(&recomputed, Ok(c) if *c == row.canonical) {
         report.rejected.push(reject("canonical mismatch".into()));
@@ -412,10 +412,10 @@ pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreRes
 
 pub(super) fn rebase_onto_copy(
     library: &Arc<SyncrLibrary>,
-    note_id: Id,
+    note_id: NoteId,
     copy_path: String,
 ) -> CoreResult<MergeReport> {
-    validation::id(&note_id)?;
+    validation::id(note_id.as_str())?;
     let copy = open_copy(&copy_path)?;
     let mut cat = lock(&library.catalog)?;
     if cat.open_handle(&note_id)?.is_some() {

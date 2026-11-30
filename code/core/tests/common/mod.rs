@@ -8,9 +8,9 @@ use syncr_core::*;
 pub fn path(p: &Path) -> String {
     p.to_str().unwrap().into()
 }
-pub fn base(id: &str) -> Base {
+pub fn base(id: &OperationId) -> Base {
     Base::Operation {
-        operation_id: id.into(),
+        operation_id: id.clone(),
     }
 }
 pub fn brush() -> Brush {
@@ -25,9 +25,9 @@ pub fn blob() -> Vec<u8> {
 /// A creation request with fresh IDs.
 pub fn request(notebook: Option<&str>) -> CreateNoteRequest {
     CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: "Note".into(),
         notebook: notebook.map(Into::into),
         kind: NoteKind::Note,
@@ -54,7 +54,7 @@ pub fn new_note(title: &str) -> NewNote {
 }
 
 /// The file of document `id` in a library root, whatever its extension.
-pub fn doc_file(root: &Path, id: &str) -> std::path::PathBuf {
+pub fn doc_file(root: &Path, id: &NoteId) -> std::path::PathBuf {
     ["syncr", "snote", "scanvas"]
         .into_iter()
         .map(|e| root.join(format!("{id}.{e}")))

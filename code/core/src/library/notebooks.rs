@@ -67,7 +67,7 @@ pub(super) fn rename_notebook(
     if old_name == new_name {
         return Ok(());
     }
-    let members: Vec<Id> = {
+    let members: Vec<NoteId> = {
         let mut catalog = lock(&library.catalog)?;
         let tx = catalog.db.transaction().map_err(storage)?;
         let registered = tx
@@ -96,7 +96,7 @@ pub(super) fn rename_notebook(
         }
         let head = snapshot.metadata_head.operation_id;
         note.submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![head.clone()],
             body: CommandBody::SetNotebook {
                 notebook: Some(new_name.clone()),

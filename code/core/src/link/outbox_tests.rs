@@ -1,5 +1,5 @@
 use crate::{
-    Brush, BrushFamily, BrushSize, CoordinateSpace, InkColour, KeptStroke, SampleChannels,
+    Brush, BrushFamily, BrushSize, CoordinateSpace, InkColour, KeptStroke, MarkId, SampleChannels,
     StrokeCommit, StrokeOutbox, StrokeVerdict, encode_samples, new_id,
 };
 use std::path::Path;
@@ -19,9 +19,9 @@ fn blob(n: u32) -> Vec<u8> {
 fn stroke(n: u32) -> KeptStroke {
     KeptStroke {
         commit: StrokeCommit {
-            note_id: new_id(),
-            sheet_id: new_id(),
-            stroke_id: new_id(),
+            note_id: new_id().into(),
+            sheet_id: new_id().into(),
+            stroke_id: new_id().into(),
             brush: Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Blue),
             space: CoordinateSpace::ViewRelative,
             samples: blob(n),
@@ -35,7 +35,7 @@ fn file(dir: &Path, s: &KeptStroke) -> std::path::PathBuf {
     dir.join(format!("{}.stroke", s.commit.stroke_id))
 }
 
-fn ids(v: &[KeptStroke]) -> Vec<String> {
+fn ids(v: &[KeptStroke]) -> Vec<MarkId> {
     v.iter().map(|s| s.commit.stroke_id.clone()).collect()
 }
 

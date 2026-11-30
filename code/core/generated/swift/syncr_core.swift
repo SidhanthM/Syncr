@@ -696,7 +696,7 @@ public protocol InkInProtocol: AnyObject, Sendable {
     /**
      * The durable stroke exists: drop its preview (if any) and ignore its late frames.
      */
-    func commit(strokeId: String)  -> [InkEvent]
+    func commit(strokeId: MarkId)  -> [InkEvent]
     
     /**
      * Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
@@ -721,7 +721,7 @@ public protocol InkInProtocol: AnyObject, Sendable {
      * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
      * Samples that came before are kept and drawn with it.
      */
-    func wetBegin(strokeId: String, view: WetView?) 
+    func wetBegin(strokeId: MarkId, view: WetView?) 
     
     /**
      * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
@@ -731,13 +731,13 @@ public protocol InkInProtocol: AnyObject, Sendable {
     /**
      * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
      */
-    func wetDrop(strokeId: String) 
+    func wetDrop(strokeId: MarkId) 
     
     /**
      * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */
-    func wetSamples(strokeId: String)  -> SampleChannels?
+    func wetSamples(strokeId: MarkId)  -> SampleChannels?
     
     /**
      * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
@@ -871,12 +871,12 @@ open func bluetoothFrames() -> UInt64  {
     /**
      * The durable stroke exists: drop its preview (if any) and ignore its late frames.
      */
-open func commit(strokeId: String) -> [InkEvent]  {
+open func commit(strokeId: MarkId) -> [InkEvent]  {
     return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkin_commit(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(strokeId),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(strokeId),uniffiCallStatus
     )
 })
 }
@@ -935,11 +935,11 @@ open func tick(nowMs: UInt64) -> [InkEvent]  {
      * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
      * Samples that came before are kept and drawn with it.
      */
-open func wetBegin(strokeId: String, view: WetView?)  {try! rustCall() {
+open func wetBegin(strokeId: MarkId, view: WetView?)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkin_wet_begin(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(strokeId),
+        FfiConverterTypeMarkId_lower(strokeId),
         FfiConverterOptionTypeWetView.lower(view),uniffiCallStatus
     )
 }
@@ -959,11 +959,11 @@ open func wetClear()  {try! rustCall() {
     /**
      * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
      */
-open func wetDrop(strokeId: String)  {try! rustCall() {
+open func wetDrop(strokeId: MarkId)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkin_wet_drop(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(strokeId),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(strokeId),uniffiCallStatus
     )
 }
 }
@@ -972,12 +972,12 @@ open func wetDrop(strokeId: String)  {try! rustCall() {
      * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */
-open func wetSamples(strokeId: String) -> SampleChannels?  {
+open func wetSamples(strokeId: MarkId) -> SampleChannels?  {
     return try!  FfiConverterOptionTypeSampleChannels.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkin_wet_samples(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(strokeId),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(strokeId),uniffiCallStatus
     )
 })
 }
@@ -1092,7 +1092,7 @@ public protocol InkOutProtocol: AnyObject, Sendable {
     /**
      * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
      */
-    func hover(epoch: UInt32, noteId: String, sheetId: String, sequence: UInt32, x: Float, y: Float, sentMs: UInt64)  -> Bool
+    func hover(epoch: UInt32, noteId: NoteId, sheetId: SheetId, sequence: UInt32, x: Float, y: Float, sentMs: UInt64)  -> Bool
     
     /**
      * The next thing to send: preview first, then durable chunks; None when nothing is queued.
@@ -1293,14 +1293,14 @@ open func end(stroke: InkStroke, sequence: UInt32, total: UInt32, sentMs: UInt64
     /**
      * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
      */
-open func hover(epoch: UInt32, noteId: String, sheetId: String, sequence: UInt32, x: Float, y: Float, sentMs: UInt64) -> Bool  {
+open func hover(epoch: UInt32, noteId: NoteId, sheetId: SheetId, sequence: UInt32, x: Float, y: Float, sentMs: UInt64) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkout_hover(
             self.uniffiCloneHandle(),
         FfiConverterUInt32.lower(epoch),
-        FfiConverterString.lower(noteId),
-        FfiConverterString.lower(sheetId),
+        FfiConverterTypeNoteId_lower(noteId),
+        FfiConverterTypeSheetId_lower(sheetId),
         FfiConverterUInt32.lower(sequence),
         FfiConverterFloat.lower(x),
         FfiConverterFloat.lower(y),
@@ -1471,15 +1471,15 @@ public protocol InkStrokeProtocol: AnyObject, Sendable {
      */
     func finish() throws  -> StrokeFinish
     
-    func noteId()  -> String
+    func noteId()  -> NoteId
     
     func revision()  -> UInt32
     
-    func sheetId()  -> String
+    func sheetId()  -> SheetId
     
     func space()  -> CoordinateSpace
     
-    func strokeId()  -> String
+    func strokeId()  -> MarkId
     
 }
 /**
@@ -1525,14 +1525,14 @@ open class InkStroke: InkStrokeProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_syncr_core_fn_clone_inkstroke(self.handle, $0) }
     }
-public convenience init(noteId: String, sheetId: String, strokeId: String, brush: Brush, space: CoordinateSpace, revision: UInt32, epoch: UInt32, hasTilt: Bool, hasOrientation: Bool) {
+public convenience init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brush: Brush, space: CoordinateSpace, revision: UInt32, epoch: UInt32, hasTilt: Bool, hasOrientation: Bool) {
     let handle =
         try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_constructor_inkstroke_new(
-        FfiConverterString.lower(noteId),
-        FfiConverterString.lower(sheetId),
-        FfiConverterString.lower(strokeId),
+        FfiConverterTypeNoteId_lower(noteId),
+        FfiConverterTypeSheetId_lower(sheetId),
+        FfiConverterTypeMarkId_lower(strokeId),
         FfiConverterTypeBrush_lower(brush),
         FfiConverterTypeCoordinateSpace_lower(space),
         FfiConverterUInt32.lower(revision),
@@ -1613,8 +1613,8 @@ open func finish()throws  -> StrokeFinish  {
 })
 }
     
-open func noteId() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
+open func noteId() -> NoteId  {
+    return try!  FfiConverterTypeNoteId_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkstroke_note_id(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -1631,8 +1631,8 @@ open func revision() -> UInt32  {
 })
 }
     
-open func sheetId() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
+open func sheetId() -> SheetId  {
+    return try!  FfiConverterTypeSheetId_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkstroke_sheet_id(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -1649,8 +1649,8 @@ open func space() -> CoordinateSpace  {
 })
 }
     
-open func strokeId() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
+open func strokeId() -> MarkId  {
+    return try!  FfiConverterTypeMarkId_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkstroke_stroke_id(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -2079,7 +2079,7 @@ public protocol NoteProtocol: AnyObject, Sendable {
     /**
      * Stable companion undo owner, distinct from this installation's user author.
      */
-    func agentAuthorId()  -> String
+    func agentAuthorId()  -> AuthorId
     
     func agentSnapshot() throws  -> NoteSnapshot
     
@@ -2100,11 +2100,11 @@ public protocol NoteProtocol: AnyObject, Sendable {
     /**
      * Original immutable PNG/JPEG container, also available for tombstoned marks.
      */
-    func getImageBytes(imageId: String) throws  -> Data
+    func getImageBytes(imageId: MarkId) throws  -> Data
     
-    func getSamples(markId: String) throws  -> Data
+    func getSamples(markId: MarkId) throws  -> Data
     
-    func lookupOperation(operationId: String) throws  -> OperationLookup
+    func lookupOperation(operationId: OperationId) throws  -> OperationLookup
     
     /**
      * Appends every operation of `copy_path` this note lacks, under its stored author.
@@ -2195,8 +2195,8 @@ open class Note: NoteProtocol, @unchecked Sendable {
     /**
      * Stable companion undo owner, distinct from this installation's user author.
      */
-open func agentAuthorId() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
+open func agentAuthorId() -> AuthorId  {
+    return try!  FfiConverterTypeAuthorId_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_note_agent_author_id(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -2262,32 +2262,32 @@ open func exportDelta(heads: [AuthorHead], destinationPath: String)throws  -> De
     /**
      * Original immutable PNG/JPEG container, also available for tombstoned marks.
      */
-open func getImageBytes(imageId: String)throws  -> Data  {
+open func getImageBytes(imageId: MarkId)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_note_get_image_bytes(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(imageId),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(imageId),uniffiCallStatus
     )
 })
 }
     
-open func getSamples(markId: String)throws  -> Data  {
+open func getSamples(markId: MarkId)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_note_get_samples(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(markId),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(markId),uniffiCallStatus
     )
 })
 }
     
-open func lookupOperation(operationId: String)throws  -> OperationLookup  {
+open func lookupOperation(operationId: OperationId)throws  -> OperationLookup  {
     return try  FfiConverterTypeOperationLookup_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_note_lookup_operation(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(operationId),uniffiCallStatus
+        FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
     )
 })
 }
@@ -2471,7 +2471,7 @@ public protocol StrokeOutboxProtocol: AnyObject, Sendable {
     /**
      * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
      */
-    func resolve(strokeId: String, verdict: StrokeVerdict, nowMs: UInt64)  -> Bool
+    func resolve(strokeId: MarkId, verdict: StrokeVerdict, nowMs: UInt64)  -> Bool
     
 }
 open class StrokeOutbox: StrokeOutboxProtocol, @unchecked Sendable {
@@ -2638,12 +2638,12 @@ open func refusedDir() -> String  {
     /**
      * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
      */
-open func resolve(strokeId: String, verdict: StrokeVerdict, nowMs: UInt64) -> Bool  {
+open func resolve(strokeId: MarkId, verdict: StrokeVerdict, nowMs: UInt64) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_strokeoutbox_resolve(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(strokeId),
+        FfiConverterTypeMarkId_lower(strokeId),
         FfiConverterTypeStrokeVerdict_lower(verdict),
         FfiConverterUInt64.lower(nowMs),uniffiCallStatus
     )
@@ -3499,7 +3499,7 @@ public func FfiConverterTypeSyncPlan_lower(_ value: SyncPlan) -> UInt64 {
 
 public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     
-    func authorId()  -> String
+    func authorId()  -> AuthorId
     
     func createNote(request: CreateNoteRequest) throws  -> Receipt
     
@@ -3513,7 +3513,7 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
      * folded first so the moved file holds every commit. `NoteLocked` while a live handle
      * has it open. Idempotent: an already-deleted note returns Ok.
      */
-    func deleteNote(noteId: String) throws 
+    func deleteNote(noteId: NoteId) throws 
     
     /**
      * Removes only the registry entry. Notes must be moved out first.
@@ -3543,19 +3543,19 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
      * Committed for notes in the library AND in Recently deleted (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
-    func lookupCreation(operationId: String) throws  -> OperationLookup
+    func lookupCreation(operationId: OperationId) throws  -> OperationLookup
     
     /**
      * `Note::sync_digest` for a note that may be closed (read-only when closed).
      */
-    func noteSyncDigest(noteId: String) throws  -> SyncDigest
+    func noteSyncDigest(noteId: NoteId) throws  -> SyncDigest
     
     /**
      * `Note::sync_heads` for a note that may be closed (read-only when closed).
      */
-    func noteSyncHeads(noteId: String) throws  -> [AuthorHead]
+    func noteSyncHeads(noteId: NoteId) throws  -> [AuthorHead]
     
-    func openNote(noteId: String) throws  -> Note
+    func openNote(noteId: NoteId) throws  -> Note
     
     /**
      * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
@@ -3567,14 +3567,14 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
      * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
      */
-    func purgeNote(noteId: String) throws 
+    func purgeNote(noteId: NoteId) throws 
     
     /**
      * Phone side of a conflict: rebuilds the closed note as the copy plus this file's own
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
      */
-    func rebaseOntoCopy(noteId: String, copyPath: String) throws  -> MergeReport
+    func rebaseOntoCopy(noteId: NoteId, copyPath: String) throws  -> MergeReport
     
     /**
      * Renames the registry entry, then submits one SetNotebook per member note,
@@ -3590,7 +3590,7 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
      * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
      * already back in the library returns Ok.
      */
-    func restoreNote(noteId: String) throws 
+    func restoreNote(noteId: NoteId) throws 
     
 }
 open class SyncrLibrary: SyncrLibraryProtocol, @unchecked Sendable {
@@ -3646,8 +3646,8 @@ open class SyncrLibrary: SyncrLibraryProtocol, @unchecked Sendable {
     
 
     
-open func authorId() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
+open func authorId() -> AuthorId  {
+    return try!  FfiConverterTypeAuthorId_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_author_id(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -3682,11 +3682,11 @@ open func createNotebook(name: String)throws   {try rustCallWithError(FfiConvert
      * folded first so the moved file holds every commit. `NoteLocked` while a live handle
      * has it open. Idempotent: an already-deleted note returns Ok.
      */
-open func deleteNote(noteId: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+open func deleteNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_delete_note(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),uniffiCallStatus
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
 }
 }
@@ -3755,12 +3755,12 @@ open func listNotes()throws  -> [NoteSummary]  {
      * Committed for notes in the library AND in Recently deleted (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
-open func lookupCreation(operationId: String)throws  -> OperationLookup  {
+open func lookupCreation(operationId: OperationId)throws  -> OperationLookup  {
     return try  FfiConverterTypeOperationLookup_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_lookup_creation(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(operationId),uniffiCallStatus
+        FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
     )
 })
 }
@@ -3768,12 +3768,12 @@ open func lookupCreation(operationId: String)throws  -> OperationLookup  {
     /**
      * `Note::sync_digest` for a note that may be closed (read-only when closed).
      */
-open func noteSyncDigest(noteId: String)throws  -> SyncDigest  {
+open func noteSyncDigest(noteId: NoteId)throws  -> SyncDigest  {
     return try  FfiConverterTypeSyncDigest_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_note_sync_digest(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),uniffiCallStatus
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
 })
 }
@@ -3781,22 +3781,22 @@ open func noteSyncDigest(noteId: String)throws  -> SyncDigest  {
     /**
      * `Note::sync_heads` for a note that may be closed (read-only when closed).
      */
-open func noteSyncHeads(noteId: String)throws  -> [AuthorHead]  {
+open func noteSyncHeads(noteId: NoteId)throws  -> [AuthorHead]  {
     return try  FfiConverterSequenceTypeAuthorHead.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_note_sync_heads(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),uniffiCallStatus
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
 })
 }
     
-open func openNote(noteId: String)throws  -> Note  {
+open func openNote(noteId: NoteId)throws  -> Note  {
     return try  FfiConverterTypeNote_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_open_note(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),uniffiCallStatus
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
 })
 }
@@ -3819,11 +3819,11 @@ open func purgeDeletedOlderThan(cutoffMs: Int64)throws  -> UInt32  {
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
      * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
      */
-open func purgeNote(noteId: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+open func purgeNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_purge_note(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),uniffiCallStatus
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
 }
 }
@@ -3833,12 +3833,12 @@ open func purgeNote(noteId: String)throws   {try rustCallWithError(FfiConverterT
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
      */
-open func rebaseOntoCopy(noteId: String, copyPath: String)throws  -> MergeReport  {
+open func rebaseOntoCopy(noteId: NoteId, copyPath: String)throws  -> MergeReport  {
     return try  FfiConverterTypeMergeReport_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_rebase_onto_copy(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),
+        FfiConverterTypeNoteId_lower(noteId),
         FfiConverterString.lower(copyPath),uniffiCallStatus
     )
 })
@@ -3866,11 +3866,11 @@ open func renameNotebook(oldName: String, newName: String)throws   {try rustCall
      * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
      * already back in the library returns Ok.
      */
-open func restoreNote(noteId: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+open func restoreNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncrlibrary_restore_note(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(noteId),uniffiCallStatus
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
 }
 }
@@ -3928,11 +3928,11 @@ public func FfiConverterTypeSyncrLibrary_lower(_ value: SyncrLibrary) -> UInt64 
  */
 public struct AddPagePlan: Equatable, Hashable {
     public var command: Command
-    public var sheetId: String
+    public var sheetId: SheetId
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(command: Command, sheetId: String) {
+    public init(command: Command, sheetId: SheetId) {
         self.command = command
         self.sheetId = sheetId
     }
@@ -3954,13 +3954,13 @@ public struct FfiConverterTypeAddPagePlan: FfiConverterRustBuffer {
         return
             try AddPagePlan(
                 command: FfiConverterTypeCommand.read(from: &buf), 
-                sheetId: FfiConverterString.read(from: &buf)
+                sheetId: FfiConverterTypeSheetId.read(from: &buf)
         )
     }
 
     public static func write(_ value: AddPagePlan, into buf: inout [UInt8]) {
         FfiConverterTypeCommand.write(value.command, into: &buf)
-        FfiConverterString.write(value.sheetId, into: &buf)
+        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
     }
 }
 
@@ -4054,12 +4054,12 @@ public func FfiConverterTypeAffine_lower(_ value: Affine) -> RustBuffer {
  * The newest operation a log holds from one author.
  */
 public struct AuthorHead: Equatable, Hashable {
-    public var authorId: String
-    public var newestId: String
+    public var authorId: AuthorId
+    public var newestId: OperationId
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(authorId: String, newestId: String) {
+    public init(authorId: AuthorId, newestId: OperationId) {
         self.authorId = authorId
         self.newestId = newestId
     }
@@ -4080,14 +4080,14 @@ public struct FfiConverterTypeAuthorHead: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AuthorHead {
         return
             try AuthorHead(
-                authorId: FfiConverterString.read(from: &buf), 
-                newestId: FfiConverterString.read(from: &buf)
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
+                newestId: FfiConverterTypeOperationId.read(from: &buf)
         )
     }
 
     public static func write(_ value: AuthorHead, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.authorId, into: &buf)
-        FfiConverterString.write(value.newestId, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
+        FfiConverterTypeOperationId.write(value.newestId, into: &buf)
     }
 }
 
@@ -4594,12 +4594,12 @@ public func FfiConverterTypeCardPlacement_lower(_ value: CardPlacement) -> RustB
 
 public struct ChangeEvent: Equatable, Hashable {
     public var cursor: EventCursor
-    public var operationId: String
+    public var operationId: OperationId
     public var kind: ChangeKind
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(cursor: EventCursor, operationId: String, kind: ChangeKind) {
+    public init(cursor: EventCursor, operationId: OperationId, kind: ChangeKind) {
         self.cursor = cursor
         self.operationId = operationId
         self.kind = kind
@@ -4622,14 +4622,14 @@ public struct FfiConverterTypeChangeEvent: FfiConverterRustBuffer {
         return
             try ChangeEvent(
                 cursor: FfiConverterTypeEventCursor.read(from: &buf), 
-                operationId: FfiConverterString.read(from: &buf), 
+                operationId: FfiConverterTypeOperationId.read(from: &buf), 
                 kind: FfiConverterTypeChangeKind.read(from: &buf)
         )
     }
 
     public static func write(_ value: ChangeEvent, into buf: inout [UInt8]) {
         FfiConverterTypeEventCursor.write(value.cursor, into: &buf)
-        FfiConverterString.write(value.operationId, into: &buf)
+        FfiConverterTypeOperationId.write(value.operationId, into: &buf)
         FfiConverterTypeChangeKind.write(value.kind, into: &buf)
     }
 }
@@ -4712,13 +4712,13 @@ public func FfiConverterTypeCodeSpan_lower(_ value: CodeSpan) -> RustBuffer {
 
 
 public struct Command: Equatable, Hashable {
-    public var operationId: String
-    public var dependencies: [String]
+    public var operationId: OperationId
+    public var dependencies: [OperationId]
     public var body: CommandBody
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(operationId: String, dependencies: [String], body: CommandBody) {
+    public init(operationId: OperationId, dependencies: [OperationId], body: CommandBody) {
         self.operationId = operationId
         self.dependencies = dependencies
         self.body = body
@@ -4740,15 +4740,15 @@ public struct FfiConverterTypeCommand: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Command {
         return
             try Command(
-                operationId: FfiConverterString.read(from: &buf), 
-                dependencies: FfiConverterSequenceString.read(from: &buf), 
+                operationId: FfiConverterTypeOperationId.read(from: &buf), 
+                dependencies: FfiConverterSequenceTypeOperationId.read(from: &buf), 
                 body: FfiConverterTypeCommandBody.read(from: &buf)
         )
     }
 
     public static func write(_ value: Command, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.operationId, into: &buf)
-        FfiConverterSequenceString.write(value.dependencies, into: &buf)
+        FfiConverterTypeOperationId.write(value.operationId, into: &buf)
+        FfiConverterSequenceTypeOperationId.write(value.dependencies, into: &buf)
         FfiConverterTypeCommandBody.write(value.body, into: &buf)
     }
 }
@@ -4824,15 +4824,15 @@ public func FfiConverterTypeCompanionDrawingStep_lower(_ value: CompanionDrawing
 
 
 public struct CompanionItemView: Equatable, Hashable {
-    public var id: String
-    public var authorId: String
+    public var id: MarkId
+    public var authorId: AuthorId
     public var head: EntityHead
     public var tombstone: Bool
     public var body: CompanionBody
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, authorId: String, head: EntityHead, tombstone: Bool, body: CompanionBody) {
+    public init(id: MarkId, authorId: AuthorId, head: EntityHead, tombstone: Bool, body: CompanionBody) {
         self.id = id
         self.authorId = authorId
         self.head = head
@@ -4856,8 +4856,8 @@ public struct FfiConverterTypeCompanionItemView: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionItemView {
         return
             try CompanionItemView(
-                id: FfiConverterString.read(from: &buf), 
-                authorId: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeMarkId.read(from: &buf), 
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
                 head: FfiConverterTypeEntityHead.read(from: &buf), 
                 tombstone: FfiConverterBool.read(from: &buf), 
                 body: FfiConverterTypeCompanionBody.read(from: &buf)
@@ -4865,8 +4865,8 @@ public struct FfiConverterTypeCompanionItemView: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: CompanionItemView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.authorId, into: &buf)
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
         FfiConverterTypeEntityHead.write(value.head, into: &buf)
         FfiConverterBool.write(value.tombstone, into: &buf)
         FfiConverterTypeCompanionBody.write(value.body, into: &buf)
@@ -4890,14 +4890,14 @@ public func FfiConverterTypeCompanionItemView_lower(_ value: CompanionItemView) 
 
 
 public struct CompanionMutation: Equatable, Hashable {
-    public var id: String
+    public var id: MarkId
     public var base: Base
     public var tombstone: Bool
     public var body: CompanionBody
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, base: Base, tombstone: Bool, body: CompanionBody) {
+    public init(id: MarkId, base: Base, tombstone: Bool, body: CompanionBody) {
         self.id = id
         self.base = base
         self.tombstone = tombstone
@@ -4920,7 +4920,7 @@ public struct FfiConverterTypeCompanionMutation: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionMutation {
         return
             try CompanionMutation(
-                id: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeMarkId.read(from: &buf), 
                 base: FfiConverterTypeBase.read(from: &buf), 
                 tombstone: FfiConverterBool.read(from: &buf), 
                 body: FfiConverterTypeCompanionBody.read(from: &buf)
@@ -4928,7 +4928,7 @@ public struct FfiConverterTypeCompanionMutation: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: CompanionMutation, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
         FfiConverterTypeBase.write(value.base, into: &buf)
         FfiConverterBool.write(value.tombstone, into: &buf)
         FfiConverterTypeCompanionBody.write(value.body, into: &buf)
@@ -5126,9 +5126,9 @@ public func FfiConverterTypeCompanionSource_lower(_ value: CompanionSource) -> R
 
 
 public struct CreateNoteRequest: Equatable, Hashable {
-    public var operationId: String
-    public var noteId: String
-    public var firstSheetId: String
+    public var operationId: OperationId
+    public var noteId: NoteId
+    public var firstSheetId: SheetId
     public var title: String
     public var notebook: String?
     /**
@@ -5139,7 +5139,7 @@ public struct CreateNoteRequest: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(operationId: String, noteId: String, firstSheetId: String, title: String, notebook: String?, 
+    public init(operationId: OperationId, noteId: NoteId, firstSheetId: SheetId, title: String, notebook: String?, 
         /**
          * Note or Canvas. A Note is created with creation tag 3, a Canvas with tag 4. UniFFI cannot
          * default an enum, so every constructor names it (serde defaults it to Note for stored JSON).
@@ -5168,9 +5168,9 @@ public struct FfiConverterTypeCreateNoteRequest: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CreateNoteRequest {
         return
             try CreateNoteRequest(
-                operationId: FfiConverterString.read(from: &buf), 
-                noteId: FfiConverterString.read(from: &buf), 
-                firstSheetId: FfiConverterString.read(from: &buf), 
+                operationId: FfiConverterTypeOperationId.read(from: &buf), 
+                noteId: FfiConverterTypeNoteId.read(from: &buf), 
+                firstSheetId: FfiConverterTypeSheetId.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 notebook: FfiConverterOptionString.read(from: &buf), 
                 kind: FfiConverterTypeNoteKind.read(from: &buf)
@@ -5178,9 +5178,9 @@ public struct FfiConverterTypeCreateNoteRequest: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: CreateNoteRequest, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.operationId, into: &buf)
-        FfiConverterString.write(value.noteId, into: &buf)
-        FfiConverterString.write(value.firstSheetId, into: &buf)
+        FfiConverterTypeOperationId.write(value.operationId, into: &buf)
+        FfiConverterTypeNoteId.write(value.noteId, into: &buf)
+        FfiConverterTypeSheetId.write(value.firstSheetId, into: &buf)
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.notebook, into: &buf)
         FfiConverterTypeNoteKind.write(value.kind, into: &buf)
@@ -5270,7 +5270,7 @@ public func FfiConverterTypeDecodedMessage_lower(_ value: DecodedMessage) -> Rus
  * A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
  */
 public struct DeletedNoteSummary: Equatable, Hashable {
-    public var id: String
+    public var id: NoteId
     public var title: String
     /**
      * None = Inbox.
@@ -5284,7 +5284,7 @@ public struct DeletedNoteSummary: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, title: String, 
+    public init(id: NoteId, title: String, 
         /**
          * None = Inbox.
          */notebook: String?, 
@@ -5314,7 +5314,7 @@ public struct FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeletedNoteSummary {
         return
             try DeletedNoteSummary(
-                id: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeNoteId.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 notebook: FfiConverterOptionString.read(from: &buf), 
                 deletedAtMs: FfiConverterInt64.read(from: &buf), 
@@ -5323,7 +5323,7 @@ public struct FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: DeletedNoteSummary, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeNoteId.write(value.id, into: &buf)
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.notebook, into: &buf)
         FfiConverterInt64.write(value.deletedAtMs, into: &buf)
@@ -5521,12 +5521,12 @@ public func FfiConverterTypeDrawingPoint_lower(_ value: DrawingPoint) -> RustBuf
 
 
 public struct EntityHead: Equatable, Hashable {
-    public var operationId: String
+    public var operationId: OperationId
     public var confirmedRevision: UInt64?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(operationId: String, confirmedRevision: UInt64?) {
+    public init(operationId: OperationId, confirmedRevision: UInt64?) {
         self.operationId = operationId
         self.confirmedRevision = confirmedRevision
     }
@@ -5547,13 +5547,13 @@ public struct FfiConverterTypeEntityHead: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EntityHead {
         return
             try EntityHead(
-                operationId: FfiConverterString.read(from: &buf), 
+                operationId: FfiConverterTypeOperationId.read(from: &buf), 
                 confirmedRevision: FfiConverterOptionUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: EntityHead, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.operationId, into: &buf)
+        FfiConverterTypeOperationId.write(value.operationId, into: &buf)
         FfiConverterOptionUInt64.write(value.confirmedRevision, into: &buf)
     }
 }
@@ -5575,12 +5575,12 @@ public func FfiConverterTypeEntityHead_lower(_ value: EntityHead) -> RustBuffer 
 
 
 public struct EventCursor: Equatable, Hashable {
-    public var streamId: String
+    public var streamId: StreamId
     public var sequence: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(streamId: String, sequence: UInt64) {
+    public init(streamId: StreamId, sequence: UInt64) {
         self.streamId = streamId
         self.sequence = sequence
     }
@@ -5601,13 +5601,13 @@ public struct FfiConverterTypeEventCursor: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EventCursor {
         return
             try EventCursor(
-                streamId: FfiConverterString.read(from: &buf), 
+                streamId: FfiConverterTypeStreamId.read(from: &buf), 
                 sequence: FfiConverterUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: EventCursor, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.streamId, into: &buf)
+        FfiConverterTypeStreamId.write(value.streamId, into: &buf)
         FfiConverterUInt64.write(value.sequence, into: &buf)
     }
 }
@@ -5629,12 +5629,12 @@ public func FfiConverterTypeEventCursor_lower(_ value: EventCursor) -> RustBuffe
 
 
 public struct ExportReceipt: Equatable, Hashable {
-    public var noteId: String
+    public var noteId: NoteId
     public var exportedLocalSequence: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(noteId: String, exportedLocalSequence: UInt64) {
+    public init(noteId: NoteId, exportedLocalSequence: UInt64) {
         self.noteId = noteId
         self.exportedLocalSequence = exportedLocalSequence
     }
@@ -5655,13 +5655,13 @@ public struct FfiConverterTypeExportReceipt: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ExportReceipt {
         return
             try ExportReceipt(
-                noteId: FfiConverterString.read(from: &buf), 
+                noteId: FfiConverterTypeNoteId.read(from: &buf), 
                 exportedLocalSequence: FfiConverterUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: ExportReceipt, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.noteId, into: &buf)
+        FfiConverterTypeNoteId.write(value.noteId, into: &buf)
         FfiConverterUInt64.write(value.exportedLocalSequence, into: &buf)
     }
 }
@@ -5765,8 +5765,8 @@ public func FfiConverterTypeFileOffer_lower(_ value: FileOffer) -> RustBuffer {
 
 
 public struct ImageMarkView: Equatable, Hashable {
-    public var id: String
-    public var authorId: String
+    public var id: MarkId
+    public var authorId: AuthorId
     public var head: EntityHead
     public var mediaType: ImageMediaType
     public var pixelWidth: UInt32
@@ -5777,7 +5777,7 @@ public struct ImageMarkView: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, authorId: String, head: EntityHead, mediaType: ImageMediaType, pixelWidth: UInt32, pixelHeight: UInt32, placement: ImagePlacement, tombstone: Bool, seenByCompanion: Bool) {
+    public init(id: MarkId, authorId: AuthorId, head: EntityHead, mediaType: ImageMediaType, pixelWidth: UInt32, pixelHeight: UInt32, placement: ImagePlacement, tombstone: Bool, seenByCompanion: Bool) {
         self.id = id
         self.authorId = authorId
         self.head = head
@@ -5805,8 +5805,8 @@ public struct FfiConverterTypeImageMarkView: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ImageMarkView {
         return
             try ImageMarkView(
-                id: FfiConverterString.read(from: &buf), 
-                authorId: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeMarkId.read(from: &buf), 
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
                 head: FfiConverterTypeEntityHead.read(from: &buf), 
                 mediaType: FfiConverterTypeImageMediaType.read(from: &buf), 
                 pixelWidth: FfiConverterUInt32.read(from: &buf), 
@@ -5818,8 +5818,8 @@ public struct FfiConverterTypeImageMarkView: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: ImageMarkView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.authorId, into: &buf)
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
         FfiConverterTypeEntityHead.write(value.head, into: &buf)
         FfiConverterTypeImageMediaType.write(value.mediaType, into: &buf)
         FfiConverterUInt32.write(value.pixelWidth, into: &buf)
@@ -7059,7 +7059,7 @@ public func FfiConverterTypeNotePageExtent_lower(_ value: NotePageExtent) -> Rus
 
 
 public struct NoteSnapshot: Equatable, Hashable {
-    public var noteId: String
+    public var noteId: NoteId
     public var title: String
     public var notebook: String?
     public var metadataHead: EntityHead
@@ -7068,10 +7068,10 @@ public struct NoteSnapshot: Equatable, Hashable {
     public var strokes: [StrokeView]
     public var localSequence: UInt64
     public var cursor: EventCursor
-    public var undoTarget: String?
-    public var redoTarget: String?
-    public var undoDependencies: [String]
-    public var redoDependencies: [String]
+    public var undoTarget: OperationId?
+    public var redoTarget: OperationId?
+    public var undoDependencies: [OperationId]
+    public var redoDependencies: [OperationId]
     /**
      * Metadata, like `notebook`; changed by SetArchived. Trailing with a default.
      */
@@ -7104,7 +7104,7 @@ public struct NoteSnapshot: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(noteId: String, title: String, notebook: String?, metadataHead: EntityHead, structureHead: EntityHead, sheets: [SheetView], strokes: [StrokeView], localSequence: UInt64, cursor: EventCursor, undoTarget: String?, redoTarget: String?, undoDependencies: [String], redoDependencies: [String], 
+    public init(noteId: NoteId, title: String, notebook: String?, metadataHead: EntityHead, structureHead: EntityHead, sheets: [SheetView], strokes: [StrokeView], localSequence: UInt64, cursor: EventCursor, undoTarget: OperationId?, redoTarget: OperationId?, undoDependencies: [OperationId], redoDependencies: [OperationId], 
         /**
          * Metadata, like `notebook`; changed by SetArchived. Trailing with a default.
          */archived: Bool = false, textBlocks: [TextBlockView] = [], companionItems: [CompanionItemView] = [], companionSettings: CompanionSettingsView? = nil, images: [ImageMarkView] = [], 
@@ -7165,7 +7165,7 @@ public struct FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteSnapshot {
         return
             try NoteSnapshot(
-                noteId: FfiConverterString.read(from: &buf), 
+                noteId: FfiConverterTypeNoteId.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 notebook: FfiConverterOptionString.read(from: &buf), 
                 metadataHead: FfiConverterTypeEntityHead.read(from: &buf), 
@@ -7174,10 +7174,10 @@ public struct FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer {
                 strokes: FfiConverterSequenceTypeStrokeView.read(from: &buf), 
                 localSequence: FfiConverterUInt64.read(from: &buf), 
                 cursor: FfiConverterTypeEventCursor.read(from: &buf), 
-                undoTarget: FfiConverterOptionString.read(from: &buf), 
-                redoTarget: FfiConverterOptionString.read(from: &buf), 
-                undoDependencies: FfiConverterSequenceString.read(from: &buf), 
-                redoDependencies: FfiConverterSequenceString.read(from: &buf), 
+                undoTarget: FfiConverterOptionTypeOperationId.read(from: &buf), 
+                redoTarget: FfiConverterOptionTypeOperationId.read(from: &buf), 
+                undoDependencies: FfiConverterSequenceTypeOperationId.read(from: &buf), 
+                redoDependencies: FfiConverterSequenceTypeOperationId.read(from: &buf), 
                 archived: FfiConverterBool.read(from: &buf), 
                 textBlocks: FfiConverterSequenceTypeTextBlockView.read(from: &buf), 
                 companionItems: FfiConverterSequenceTypeCompanionItemView.read(from: &buf), 
@@ -7192,7 +7192,7 @@ public struct FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: NoteSnapshot, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.noteId, into: &buf)
+        FfiConverterTypeNoteId.write(value.noteId, into: &buf)
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.notebook, into: &buf)
         FfiConverterTypeEntityHead.write(value.metadataHead, into: &buf)
@@ -7201,10 +7201,10 @@ public struct FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceTypeStrokeView.write(value.strokes, into: &buf)
         FfiConverterUInt64.write(value.localSequence, into: &buf)
         FfiConverterTypeEventCursor.write(value.cursor, into: &buf)
-        FfiConverterOptionString.write(value.undoTarget, into: &buf)
-        FfiConverterOptionString.write(value.redoTarget, into: &buf)
-        FfiConverterSequenceString.write(value.undoDependencies, into: &buf)
-        FfiConverterSequenceString.write(value.redoDependencies, into: &buf)
+        FfiConverterOptionTypeOperationId.write(value.undoTarget, into: &buf)
+        FfiConverterOptionTypeOperationId.write(value.redoTarget, into: &buf)
+        FfiConverterSequenceTypeOperationId.write(value.undoDependencies, into: &buf)
+        FfiConverterSequenceTypeOperationId.write(value.redoDependencies, into: &buf)
         FfiConverterBool.write(value.archived, into: &buf)
         FfiConverterSequenceTypeTextBlockView.write(value.textBlocks, into: &buf)
         FfiConverterSequenceTypeCompanionItemView.write(value.companionItems, into: &buf)
@@ -7235,7 +7235,7 @@ public func FfiConverterTypeNoteSnapshot_lower(_ value: NoteSnapshot) -> RustBuf
 
 
 public struct NoteSummary: Equatable, Hashable {
-    public var id: String
+    public var id: NoteId
     public var title: String
     public var localSequence: UInt64
     /**
@@ -7259,7 +7259,7 @@ public struct NoteSummary: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, title: String, localSequence: UInt64, 
+    public init(id: NoteId, title: String, localSequence: UInt64, 
         /**
          * None = Inbox.
          */notebook: String?, 
@@ -7299,7 +7299,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteSummary {
         return
             try NoteSummary(
-                id: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeNoteId.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 localSequence: FfiConverterUInt64.read(from: &buf), 
                 notebook: FfiConverterOptionString.read(from: &buf), 
@@ -7311,7 +7311,7 @@ public struct FfiConverterTypeNoteSummary: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: NoteSummary, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeNoteId.write(value.id, into: &buf)
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterUInt64.write(value.localSequence, into: &buf)
         FfiConverterOptionString.write(value.notebook, into: &buf)
@@ -8439,7 +8439,7 @@ public func FfiConverterTypePageStyleView_lower(_ value: PageStyleView) -> RustB
  * One page of a Note. A page is a sheet; strokes, text and pictures stay sheet-local.
  */
 public struct PageView: Equatable, Hashable {
-    public var sheetId: String
+    public var sheetId: SheetId
     public var width: Float
     /**
      * For an `auto_height` page this is `max(3000, content_bottom + 1000)`, computed by the
@@ -8464,7 +8464,7 @@ public struct PageView: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(sheetId: String, width: Float, 
+    public init(sheetId: SheetId, width: Float, 
         /**
          * For an `auto_height` page this is `max(3000, content_bottom + 1000)`, computed by the
          * core in the snapshot.
@@ -8505,7 +8505,7 @@ public struct FfiConverterTypePageView: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageView {
         return
             try PageView(
-                sheetId: FfiConverterString.read(from: &buf), 
+                sheetId: FfiConverterTypeSheetId.read(from: &buf), 
                 width: FfiConverterFloat.read(from: &buf), 
                 height: FfiConverterFloat.read(from: &buf), 
                 autoHeight: FfiConverterBool.read(from: &buf), 
@@ -8518,7 +8518,7 @@ public struct FfiConverterTypePageView: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: PageView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.sheetId, into: &buf)
+        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
         FfiConverterFloat.write(value.width, into: &buf)
         FfiConverterFloat.write(value.height, into: &buf)
         FfiConverterBool.write(value.autoHeight, into: &buf)
@@ -8941,16 +8941,16 @@ public func FfiConverterTypePictureStep_lower(_ value: PictureStep) -> RustBuffe
  */
 public struct PreviewFrame: Equatable, Hashable {
     public var epoch: UInt32
-    public var noteId: String
-    public var sheetId: String
-    public var strokeId: String?
+    public var noteId: NoteId
+    public var sheetId: SheetId
+    public var strokeId: MarkId?
     public var sequence: UInt32
     public var sentMs: UInt64
     public var body: PreviewBody
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(epoch: UInt32, noteId: String, sheetId: String, strokeId: String?, sequence: UInt32, sentMs: UInt64, body: PreviewBody) {
+    public init(epoch: UInt32, noteId: NoteId, sheetId: SheetId, strokeId: MarkId?, sequence: UInt32, sentMs: UInt64, body: PreviewBody) {
         self.epoch = epoch
         self.noteId = noteId
         self.sheetId = sheetId
@@ -8977,9 +8977,9 @@ public struct FfiConverterTypePreviewFrame: FfiConverterRustBuffer {
         return
             try PreviewFrame(
                 epoch: FfiConverterUInt32.read(from: &buf), 
-                noteId: FfiConverterString.read(from: &buf), 
-                sheetId: FfiConverterString.read(from: &buf), 
-                strokeId: FfiConverterOptionString.read(from: &buf), 
+                noteId: FfiConverterTypeNoteId.read(from: &buf), 
+                sheetId: FfiConverterTypeSheetId.read(from: &buf), 
+                strokeId: FfiConverterOptionTypeMarkId.read(from: &buf), 
                 sequence: FfiConverterUInt32.read(from: &buf), 
                 sentMs: FfiConverterUInt64.read(from: &buf), 
                 body: FfiConverterTypePreviewBody.read(from: &buf)
@@ -8988,9 +8988,9 @@ public struct FfiConverterTypePreviewFrame: FfiConverterRustBuffer {
 
     public static func write(_ value: PreviewFrame, into buf: inout [UInt8]) {
         FfiConverterUInt32.write(value.epoch, into: &buf)
-        FfiConverterString.write(value.noteId, into: &buf)
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterOptionString.write(value.strokeId, into: &buf)
+        FfiConverterTypeNoteId.write(value.noteId, into: &buf)
+        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
+        FfiConverterOptionTypeMarkId.write(value.strokeId, into: &buf)
         FfiConverterUInt32.write(value.sequence, into: &buf)
         FfiConverterUInt64.write(value.sentMs, into: &buf)
         FfiConverterTypePreviewBody.write(value.body, into: &buf)
@@ -9199,14 +9199,14 @@ public func FfiConverterTypePushOutcome_lower(_ value: PushOutcome) -> RustBuffe
 
 
 public struct Receipt: Equatable, Hashable {
-    public var operationId: String
+    public var operationId: OperationId
     public var localSequence: UInt64
     public var cursor: EventCursor
     public var duplicate: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(operationId: String, localSequence: UInt64, cursor: EventCursor, duplicate: Bool) {
+    public init(operationId: OperationId, localSequence: UInt64, cursor: EventCursor, duplicate: Bool) {
         self.operationId = operationId
         self.localSequence = localSequence
         self.cursor = cursor
@@ -9229,7 +9229,7 @@ public struct FfiConverterTypeReceipt: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Receipt {
         return
             try Receipt(
-                operationId: FfiConverterString.read(from: &buf), 
+                operationId: FfiConverterTypeOperationId.read(from: &buf), 
                 localSequence: FfiConverterUInt64.read(from: &buf), 
                 cursor: FfiConverterTypeEventCursor.read(from: &buf), 
                 duplicate: FfiConverterBool.read(from: &buf)
@@ -9237,7 +9237,7 @@ public struct FfiConverterTypeReceipt: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: Receipt, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.operationId, into: &buf)
+        FfiConverterTypeOperationId.write(value.operationId, into: &buf)
         FfiConverterUInt64.write(value.localSequence, into: &buf)
         FfiConverterTypeEventCursor.write(value.cursor, into: &buf)
         FfiConverterBool.write(value.duplicate, into: &buf)
@@ -9264,15 +9264,15 @@ public func FfiConverterTypeReceipt_lower(_ value: Receipt) -> RustBuffer {
  * An operation of a copy that was not applied, kept whole so nothing is lost.
  */
 public struct RejectedOperation: Equatable, Hashable {
-    public var operationId: String
-    public var authorId: String
+    public var operationId: OperationId
+    public var authorId: AuthorId
     public var payloadJson: String
     public var canonicalHex: String
     public var reason: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(operationId: String, authorId: String, payloadJson: String, canonicalHex: String, reason: String) {
+    public init(operationId: OperationId, authorId: AuthorId, payloadJson: String, canonicalHex: String, reason: String) {
         self.operationId = operationId
         self.authorId = authorId
         self.payloadJson = payloadJson
@@ -9296,8 +9296,8 @@ public struct FfiConverterTypeRejectedOperation: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RejectedOperation {
         return
             try RejectedOperation(
-                operationId: FfiConverterString.read(from: &buf), 
-                authorId: FfiConverterString.read(from: &buf), 
+                operationId: FfiConverterTypeOperationId.read(from: &buf), 
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
                 payloadJson: FfiConverterString.read(from: &buf), 
                 canonicalHex: FfiConverterString.read(from: &buf), 
                 reason: FfiConverterString.read(from: &buf)
@@ -9305,8 +9305,8 @@ public struct FfiConverterTypeRejectedOperation: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: RejectedOperation, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.operationId, into: &buf)
-        FfiConverterString.write(value.authorId, into: &buf)
+        FfiConverterTypeOperationId.write(value.operationId, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
         FfiConverterString.write(value.payloadJson, into: &buf)
         FfiConverterString.write(value.canonicalHex, into: &buf)
         FfiConverterString.write(value.reason, into: &buf)
@@ -9599,8 +9599,8 @@ public func FfiConverterTypeSampleChannels_lower(_ value: SampleChannels) -> Rus
 
 
 public struct SheetView: Equatable, Hashable {
-    public var id: String
-    public var creationOperationId: String
+    public var id: SheetId
+    public var creationOperationId: OperationId
     /**
      * Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
      * plus its transform applied to its (sheet-local) samples. Sheets of notes written
@@ -9612,7 +9612,7 @@ public struct SheetView: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, creationOperationId: String, 
+    public init(id: SheetId, creationOperationId: OperationId, 
         /**
          * Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
          * plus its transform applied to its (sheet-local) samples. Sheets of notes written
@@ -9641,16 +9641,16 @@ public struct FfiConverterTypeSheetView: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SheetView {
         return
             try SheetView(
-                id: FfiConverterString.read(from: &buf), 
-                creationOperationId: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeSheetId.read(from: &buf), 
+                creationOperationId: FfiConverterTypeOperationId.read(from: &buf), 
                 originX: FfiConverterFloat.read(from: &buf), 
                 originY: FfiConverterFloat.read(from: &buf)
         )
     }
 
     public static func write(_ value: SheetView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.creationOperationId, into: &buf)
+        FfiConverterTypeSheetId.write(value.id, into: &buf)
+        FfiConverterTypeOperationId.write(value.creationOperationId, into: &buf)
         FfiConverterFloat.write(value.originX, into: &buf)
         FfiConverterFloat.write(value.originY, into: &buf)
     }
@@ -9746,16 +9746,16 @@ public func FfiConverterTypeSlashCommandRow_lower(_ value: SlashCommandRow) -> R
  * One complete stroke. `samples` is a SYNS blob exactly as `encode_samples` makes it.
  */
 public struct StrokeCommit: Equatable, Hashable {
-    public var noteId: String
-    public var sheetId: String
-    public var strokeId: String
+    public var noteId: NoteId
+    public var sheetId: SheetId
+    public var strokeId: MarkId
     public var brush: Brush
     public var space: CoordinateSpace
     public var samples: Data
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(noteId: String, sheetId: String, strokeId: String, brush: Brush, space: CoordinateSpace, samples: Data) {
+    public init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brush: Brush, space: CoordinateSpace, samples: Data) {
         self.noteId = noteId
         self.sheetId = sheetId
         self.strokeId = strokeId
@@ -9780,9 +9780,9 @@ public struct FfiConverterTypeStrokeCommit: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeCommit {
         return
             try StrokeCommit(
-                noteId: FfiConverterString.read(from: &buf), 
-                sheetId: FfiConverterString.read(from: &buf), 
-                strokeId: FfiConverterString.read(from: &buf), 
+                noteId: FfiConverterTypeNoteId.read(from: &buf), 
+                sheetId: FfiConverterTypeSheetId.read(from: &buf), 
+                strokeId: FfiConverterTypeMarkId.read(from: &buf), 
                 brush: FfiConverterTypeBrush.read(from: &buf), 
                 space: FfiConverterTypeCoordinateSpace.read(from: &buf), 
                 samples: FfiConverterData.read(from: &buf)
@@ -9790,9 +9790,9 @@ public struct FfiConverterTypeStrokeCommit: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: StrokeCommit, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.noteId, into: &buf)
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterString.write(value.strokeId, into: &buf)
+        FfiConverterTypeNoteId.write(value.noteId, into: &buf)
+        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
+        FfiConverterTypeMarkId.write(value.strokeId, into: &buf)
         FfiConverterTypeBrush.write(value.brush, into: &buf)
         FfiConverterTypeCoordinateSpace.write(value.space, into: &buf)
         FfiConverterData.write(value.samples, into: &buf)
@@ -10086,9 +10086,9 @@ public func FfiConverterTypeStrokeStyle_lower(_ value: StrokeStyle) -> RustBuffe
 
 
 public struct StrokeView: Equatable, Hashable {
-    public var id: String
-    public var sheetId: String
-    public var authorId: String
+    public var id: MarkId
+    public var sheetId: SheetId
+    public var authorId: AuthorId
     public var head: EntityHead
     public var transform: Affine
     public var brush: Brush
@@ -10096,7 +10096,7 @@ public struct StrokeView: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, sheetId: String, authorId: String, head: EntityHead, transform: Affine, brush: Brush, tombstone: Bool) {
+    public init(id: MarkId, sheetId: SheetId, authorId: AuthorId, head: EntityHead, transform: Affine, brush: Brush, tombstone: Bool) {
         self.id = id
         self.sheetId = sheetId
         self.authorId = authorId
@@ -10122,9 +10122,9 @@ public struct FfiConverterTypeStrokeView: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeView {
         return
             try StrokeView(
-                id: FfiConverterString.read(from: &buf), 
-                sheetId: FfiConverterString.read(from: &buf), 
-                authorId: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeMarkId.read(from: &buf), 
+                sheetId: FfiConverterTypeSheetId.read(from: &buf), 
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
                 head: FfiConverterTypeEntityHead.read(from: &buf), 
                 transform: FfiConverterTypeAffine.read(from: &buf), 
                 brush: FfiConverterTypeBrush.read(from: &buf), 
@@ -10133,9 +10133,9 @@ public struct FfiConverterTypeStrokeView: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: StrokeView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterString.write(value.authorId, into: &buf)
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
+        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
         FfiConverterTypeEntityHead.write(value.head, into: &buf)
         FfiConverterTypeAffine.write(value.transform, into: &buf)
         FfiConverterTypeBrush.write(value.brush, into: &buf)
@@ -10305,9 +10305,9 @@ public func FfiConverterTypeTargetInfo_lower(_ value: TargetInfo) -> RustBuffer 
 
 
 public struct TextBlockView: Equatable, Hashable {
-    public var id: String
-    public var sheetId: String
-    public var authorId: String
+    public var id: MarkId
+    public var sheetId: SheetId
+    public var authorId: AuthorId
     public var head: EntityHead
     public var role: TextRole
     public var originX: Float
@@ -10320,7 +10320,7 @@ public struct TextBlockView: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, sheetId: String, authorId: String, head: EntityHead, role: TextRole, originX: Float, originY: Float, transform: Affine, width: Float, text: String, style: TextStyle, tombstone: Bool) {
+    public init(id: MarkId, sheetId: SheetId, authorId: AuthorId, head: EntityHead, role: TextRole, originX: Float, originY: Float, transform: Affine, width: Float, text: String, style: TextStyle, tombstone: Bool) {
         self.id = id
         self.sheetId = sheetId
         self.authorId = authorId
@@ -10351,9 +10351,9 @@ public struct FfiConverterTypeTextBlockView: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TextBlockView {
         return
             try TextBlockView(
-                id: FfiConverterString.read(from: &buf), 
-                sheetId: FfiConverterString.read(from: &buf), 
-                authorId: FfiConverterString.read(from: &buf), 
+                id: FfiConverterTypeMarkId.read(from: &buf), 
+                sheetId: FfiConverterTypeSheetId.read(from: &buf), 
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
                 head: FfiConverterTypeEntityHead.read(from: &buf), 
                 role: FfiConverterTypeTextRole.read(from: &buf), 
                 originX: FfiConverterFloat.read(from: &buf), 
@@ -10367,9 +10367,9 @@ public struct FfiConverterTypeTextBlockView: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: TextBlockView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterString.write(value.authorId, into: &buf)
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
+        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
         FfiConverterTypeEntityHead.write(value.head, into: &buf)
         FfiConverterTypeTextRole.write(value.role, into: &buf)
         FfiConverterFloat.write(value.originX, into: &buf)
@@ -10742,7 +10742,7 @@ public func FfiConverterTypeWaypointsView_lower(_ value: WaypointsView) -> RustB
  * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
  */
 public struct WetUpdate: Equatable, Hashable {
-    public var strokeId: String
+    public var strokeId: MarkId
     public var frozen: [StrokeMesh]
     public var tail: StrokeMesh?
     public var work: UInt32
@@ -10750,7 +10750,7 @@ public struct WetUpdate: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(strokeId: String, frozen: [StrokeMesh], tail: StrokeMesh?, work: UInt32, error: String?) {
+    public init(strokeId: MarkId, frozen: [StrokeMesh], tail: StrokeMesh?, work: UInt32, error: String?) {
         self.strokeId = strokeId
         self.frozen = frozen
         self.tail = tail
@@ -10774,7 +10774,7 @@ public struct FfiConverterTypeWetUpdate: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WetUpdate {
         return
             try WetUpdate(
-                strokeId: FfiConverterString.read(from: &buf), 
+                strokeId: FfiConverterTypeMarkId.read(from: &buf), 
                 frozen: FfiConverterSequenceTypeStrokeMesh.read(from: &buf), 
                 tail: FfiConverterOptionTypeStrokeMesh.read(from: &buf), 
                 work: FfiConverterUInt32.read(from: &buf), 
@@ -10783,7 +10783,7 @@ public struct FfiConverterTypeWetUpdate: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: WetUpdate, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.strokeId, into: &buf)
+        FfiConverterTypeMarkId.write(value.strokeId, into: &buf)
         FfiConverterSequenceTypeStrokeMesh.write(value.frozen, into: &buf)
         FfiConverterOptionTypeStrokeMesh.write(value.tail, into: &buf)
         FfiConverterUInt32.write(value.work, into: &buf)
@@ -11174,9 +11174,9 @@ public func FfiConverterTypeWireRect_lower(_ value: WireRect) -> RustBuffer {
 
 public enum AnchorTarget: Equatable, Hashable {
     
-    case text(blockId: String, start: UInt32, end: UInt32, detached: Bool
+    case text(blockId: MarkId, start: UInt32, end: UInt32, detached: Bool
     )
-    case canvas(sheetId: String, x: Double, y: Double, width: Double, height: Double
+    case canvas(sheetId: SheetId, x: Double, y: Double, width: Double, height: Double
     )
 
 
@@ -11199,10 +11199,10 @@ public struct FfiConverterTypeAnchorTarget: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .text(blockId: try FfiConverterString.read(from: &buf), start: try FfiConverterUInt32.read(from: &buf), end: try FfiConverterUInt32.read(from: &buf), detached: try FfiConverterBool.read(from: &buf)
+        case 1: return .text(blockId: try FfiConverterTypeMarkId.read(from: &buf), start: try FfiConverterUInt32.read(from: &buf), end: try FfiConverterUInt32.read(from: &buf), detached: try FfiConverterBool.read(from: &buf)
         )
         
-        case 2: return .canvas(sheetId: try FfiConverterString.read(from: &buf), x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
+        case 2: return .canvas(sheetId: try FfiConverterTypeSheetId.read(from: &buf), x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -11215,7 +11215,7 @@ public struct FfiConverterTypeAnchorTarget: FfiConverterRustBuffer {
         
         case let .text(blockId,start,end,detached):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(blockId, into: &buf)
+            FfiConverterTypeMarkId.write(blockId, into: &buf)
             FfiConverterUInt32.write(start, into: &buf)
             FfiConverterUInt32.write(end, into: &buf)
             FfiConverterBool.write(detached, into: &buf)
@@ -11223,7 +11223,7 @@ public struct FfiConverterTypeAnchorTarget: FfiConverterRustBuffer {
         
         case let .canvas(sheetId,x,y,width,height):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterDouble.write(x, into: &buf)
             FfiConverterDouble.write(y, into: &buf)
             FfiConverterDouble.write(width, into: &buf)
@@ -11370,7 +11370,7 @@ public func FfiConverterTypeApplyResult_lower(_ value: ApplyResult) -> RustBuffe
 public enum Base: Equatable, Hashable {
     
     case absent
-    case operation(operationId: String
+    case operation(operationId: OperationId
     )
     case confirmed(revision: UInt64
     )
@@ -11397,7 +11397,7 @@ public struct FfiConverterTypeBase: FfiConverterRustBuffer {
         
         case 1: return .absent
         
-        case 2: return .operation(operationId: try FfiConverterString.read(from: &buf)
+        case 2: return .operation(operationId: try FfiConverterTypeOperationId.read(from: &buf)
         )
         
         case 3: return .confirmed(revision: try FfiConverterUInt64.read(from: &buf)
@@ -11417,7 +11417,7 @@ public struct FfiConverterTypeBase: FfiConverterRustBuffer {
         
         case let .operation(operationId):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(operationId, into: &buf)
+            FfiConverterTypeOperationId.write(operationId, into: &buf)
             
         
         case let .confirmed(revision):
@@ -11885,9 +11885,9 @@ public enum CommandBody: Equatable, Hashable {
     )
     case marks(mutations: [MarkMutation]
     )
-    case addSheet(sheetId: String, base: Base
+    case addSheet(sheetId: SheetId, base: Base
     )
-    case reorderSheets(sheetIds: [String], base: Base
+    case reorderSheets(sheetIds: [SheetId], base: Base
     )
     case renameNote(title: String, base: Base
     )
@@ -11901,9 +11901,9 @@ public enum CommandBody: Equatable, Hashable {
      */
     case setArchived(archived: Bool, base: Base
     )
-    case undo(targetOperationId: String
+    case undo(targetOperationId: OperationId
     )
-    case redo(targetOperationId: String
+    case redo(targetOperationId: OperationId
     )
     case companionMarks(mutations: [CompanionMutation]
     )
@@ -11913,7 +11913,7 @@ public enum CommandBody: Equatable, Hashable {
      * A Note's page style: the note-wide one, or with `sheet_id` that page's own override.
      * Base: `PageStyleView.head`, or that page's `style_head`. Not undoable.
      */
-    case setPageStyle(sheetId: String?, template: PagePattern, paper: Rgba?, patternColour: Rgba?, spacing: Float?, base: Base
+    case setPageStyle(sheetId: SheetId?, template: PagePattern, paper: Rgba?, patternColour: Rgba?, spacing: Float?, base: Base
     )
     /**
      * A Canvas's background. Base: `CanvasBackgroundView.head`. Not undoable.
@@ -11952,10 +11952,10 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         case 2: return .marks(mutations: try FfiConverterSequenceTypeMarkMutation.read(from: &buf)
         )
         
-        case 3: return .addSheet(sheetId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 3: return .addSheet(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 4: return .reorderSheets(sheetIds: try FfiConverterSequenceString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 4: return .reorderSheets(sheetIds: try FfiConverterSequenceTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
         case 5: return .renameNote(title: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
@@ -11967,10 +11967,10 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         case 7: return .setArchived(archived: try FfiConverterBool.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 8: return .undo(targetOperationId: try FfiConverterString.read(from: &buf)
+        case 8: return .undo(targetOperationId: try FfiConverterTypeOperationId.read(from: &buf)
         )
         
-        case 9: return .redo(targetOperationId: try FfiConverterString.read(from: &buf)
+        case 9: return .redo(targetOperationId: try FfiConverterTypeOperationId.read(from: &buf)
         )
         
         case 10: return .companionMarks(mutations: try FfiConverterSequenceTypeCompanionMutation.read(from: &buf)
@@ -11979,7 +11979,7 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         case 11: return .setCompanionSettings(settings: try FfiConverterTypeCompanionSettings.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 12: return .setPageStyle(sheetId: try FfiConverterOptionString.read(from: &buf), template: try FfiConverterTypePagePattern.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 12: return .setPageStyle(sheetId: try FfiConverterOptionTypeSheetId.read(from: &buf), template: try FfiConverterTypePagePattern.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
         case 13: return .setCanvasBackground(pattern: try FfiConverterTypePagePattern.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
@@ -12008,13 +12008,13 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         
         case let .addSheet(sheetId,base):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .reorderSheets(sheetIds,base):
             writeInt(&buf, Int32(4))
-            FfiConverterSequenceString.write(sheetIds, into: &buf)
+            FfiConverterSequenceTypeSheetId.write(sheetIds, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
@@ -12038,12 +12038,12 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         
         case let .undo(targetOperationId):
             writeInt(&buf, Int32(8))
-            FfiConverterString.write(targetOperationId, into: &buf)
+            FfiConverterTypeOperationId.write(targetOperationId, into: &buf)
             
         
         case let .redo(targetOperationId):
             writeInt(&buf, Int32(9))
-            FfiConverterString.write(targetOperationId, into: &buf)
+            FfiConverterTypeOperationId.write(targetOperationId, into: &buf)
             
         
         case let .companionMarks(mutations):
@@ -12059,7 +12059,7 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         
         case let .setPageStyle(sheetId,template,paper,patternColour,spacing,base):
             writeInt(&buf, Int32(12))
-            FfiConverterOptionString.write(sheetId, into: &buf)
+            FfiConverterOptionTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypePagePattern.write(template, into: &buf)
             FfiConverterOptionTypeRgba.write(paper, into: &buf)
             FfiConverterOptionTypeRgba.write(patternColour, into: &buf)
@@ -12107,13 +12107,13 @@ public enum CompanionBody: Equatable, Hashable {
     
     case anchor(target: AnchorTarget
     )
-    case marginNote(anchorId: String, kind: MarginKind, text: String, reader: String, state: MarginState, sources: [CompanionSource]
+    case marginNote(anchorId: MarkId, kind: MarginKind, text: String, reader: String, state: MarginState, sources: [CompanionSource]
     )
-    case threadMessage(marginId: String, order: UInt32, who: MessageWho, text: String, sources: [CompanionSource]
+    case threadMessage(marginId: MarkId, order: UInt32, who: MessageWho, text: String, sources: [CompanionSource]
     )
-    case picture(anchorId: String, title: String, svg: String
+    case picture(anchorId: MarkId, title: String, svg: String
     )
-    case drawing(anchorId: String, title: String, width: Double, height: Double, steps: [CompanionDrawingStep]
+    case drawing(anchorId: MarkId, title: String, width: Double, height: Double, steps: [CompanionDrawingStep]
     )
 
 
@@ -12139,16 +12139,16 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         case 1: return .anchor(target: try FfiConverterTypeAnchorTarget.read(from: &buf)
         )
         
-        case 2: return .marginNote(anchorId: try FfiConverterString.read(from: &buf), kind: try FfiConverterTypeMarginKind.read(from: &buf), text: try FfiConverterString.read(from: &buf), reader: try FfiConverterString.read(from: &buf), state: try FfiConverterTypeMarginState.read(from: &buf), sources: try FfiConverterSequenceTypeCompanionSource.read(from: &buf)
+        case 2: return .marginNote(anchorId: try FfiConverterTypeMarkId.read(from: &buf), kind: try FfiConverterTypeMarginKind.read(from: &buf), text: try FfiConverterString.read(from: &buf), reader: try FfiConverterString.read(from: &buf), state: try FfiConverterTypeMarginState.read(from: &buf), sources: try FfiConverterSequenceTypeCompanionSource.read(from: &buf)
         )
         
-        case 3: return .threadMessage(marginId: try FfiConverterString.read(from: &buf), order: try FfiConverterUInt32.read(from: &buf), who: try FfiConverterTypeMessageWho.read(from: &buf), text: try FfiConverterString.read(from: &buf), sources: try FfiConverterSequenceTypeCompanionSource.read(from: &buf)
+        case 3: return .threadMessage(marginId: try FfiConverterTypeMarkId.read(from: &buf), order: try FfiConverterUInt32.read(from: &buf), who: try FfiConverterTypeMessageWho.read(from: &buf), text: try FfiConverterString.read(from: &buf), sources: try FfiConverterSequenceTypeCompanionSource.read(from: &buf)
         )
         
-        case 4: return .picture(anchorId: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), svg: try FfiConverterString.read(from: &buf)
+        case 4: return .picture(anchorId: try FfiConverterTypeMarkId.read(from: &buf), title: try FfiConverterString.read(from: &buf), svg: try FfiConverterString.read(from: &buf)
         )
         
-        case 5: return .drawing(anchorId: try FfiConverterString.read(from: &buf), title: try FfiConverterString.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf), steps: try FfiConverterSequenceTypeCompanionDrawingStep.read(from: &buf)
+        case 5: return .drawing(anchorId: try FfiConverterTypeMarkId.read(from: &buf), title: try FfiConverterString.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf), steps: try FfiConverterSequenceTypeCompanionDrawingStep.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -12166,7 +12166,7 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         
         case let .marginNote(anchorId,kind,text,reader,state,sources):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(anchorId, into: &buf)
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterTypeMarginKind.write(kind, into: &buf)
             FfiConverterString.write(text, into: &buf)
             FfiConverterString.write(reader, into: &buf)
@@ -12176,7 +12176,7 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         
         case let .threadMessage(marginId,order,who,text,sources):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(marginId, into: &buf)
+            FfiConverterTypeMarkId.write(marginId, into: &buf)
             FfiConverterUInt32.write(order, into: &buf)
             FfiConverterTypeMessageWho.write(who, into: &buf)
             FfiConverterString.write(text, into: &buf)
@@ -12185,14 +12185,14 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         
         case let .picture(anchorId,title,svg):
             writeInt(&buf, Int32(4))
-            FfiConverterString.write(anchorId, into: &buf)
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterString.write(title, into: &buf)
             FfiConverterString.write(svg, into: &buf)
             
         
         case let .drawing(anchorId,title,width,height,steps):
             writeInt(&buf, Int32(5))
-            FfiConverterString.write(anchorId, into: &buf)
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterString.write(title, into: &buf)
             FfiConverterDouble.write(width, into: &buf)
             FfiConverterDouble.write(height, into: &buf)
@@ -12937,21 +12937,21 @@ public func FfiConverterTypeImageMediaType_lower(_ value: ImageMediaType) -> Rus
 
 public enum ImageMutation: Equatable, Hashable {
     
-    case add(imageId: String, 
+    case add(imageId: MarkId, 
         /**
          * Omitted from log JSON; carried in canonical bytes and the images table.
          */bytes: Data, mediaType: ImageMediaType, pixelWidth: UInt32, pixelHeight: UInt32, placement: ImagePlacement
     )
-    case delete(imageId: String, base: Base
+    case delete(imageId: MarkId, base: Base
     )
-    case restore(imageId: String, base: Base
+    case restore(imageId: MarkId, base: Base
     )
-    case move(imageId: String, base: Base, placement: ImagePlacement
+    case move(imageId: MarkId, base: Base, placement: ImagePlacement
     )
     /**
      * Agent-only; monotone, not undoable, and does not change the placement head.
      */
-    case markSeen(imageId: String, base: Base
+    case markSeen(imageId: MarkId, base: Base
     )
 
 
@@ -12974,19 +12974,19 @@ public struct FfiConverterTypeImageMutation: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .add(imageId: try FfiConverterString.read(from: &buf), bytes: try FfiConverterData.read(from: &buf), mediaType: try FfiConverterTypeImageMediaType.read(from: &buf), pixelWidth: try FfiConverterUInt32.read(from: &buf), pixelHeight: try FfiConverterUInt32.read(from: &buf), placement: try FfiConverterTypeImagePlacement.read(from: &buf)
+        case 1: return .add(imageId: try FfiConverterTypeMarkId.read(from: &buf), bytes: try FfiConverterData.read(from: &buf), mediaType: try FfiConverterTypeImageMediaType.read(from: &buf), pixelWidth: try FfiConverterUInt32.read(from: &buf), pixelHeight: try FfiConverterUInt32.read(from: &buf), placement: try FfiConverterTypeImagePlacement.read(from: &buf)
         )
         
-        case 2: return .delete(imageId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 2: return .delete(imageId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 3: return .restore(imageId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 3: return .restore(imageId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 4: return .move(imageId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), placement: try FfiConverterTypeImagePlacement.read(from: &buf)
+        case 4: return .move(imageId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), placement: try FfiConverterTypeImagePlacement.read(from: &buf)
         )
         
-        case 5: return .markSeen(imageId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 5: return .markSeen(imageId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -12999,7 +12999,7 @@ public struct FfiConverterTypeImageMutation: FfiConverterRustBuffer {
         
         case let .add(imageId,bytes,mediaType,pixelWidth,pixelHeight,placement):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(imageId, into: &buf)
+            FfiConverterTypeMarkId.write(imageId, into: &buf)
             FfiConverterData.write(bytes, into: &buf)
             FfiConverterTypeImageMediaType.write(mediaType, into: &buf)
             FfiConverterUInt32.write(pixelWidth, into: &buf)
@@ -13009,26 +13009,26 @@ public struct FfiConverterTypeImageMutation: FfiConverterRustBuffer {
         
         case let .delete(imageId,base):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(imageId, into: &buf)
+            FfiConverterTypeMarkId.write(imageId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .restore(imageId,base):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(imageId, into: &buf)
+            FfiConverterTypeMarkId.write(imageId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .move(imageId,base,placement):
             writeInt(&buf, Int32(4))
-            FfiConverterString.write(imageId, into: &buf)
+            FfiConverterTypeMarkId.write(imageId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterTypeImagePlacement.write(placement, into: &buf)
             
         
         case let .markSeen(imageId,base):
             writeInt(&buf, Int32(5))
-            FfiConverterString.write(imageId, into: &buf)
+            FfiConverterTypeMarkId.write(imageId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         }
@@ -13055,12 +13055,12 @@ public func FfiConverterTypeImageMutation_lower(_ value: ImageMutation) -> RustB
 
 public enum ImagePlacement: Equatable, Hashable {
     
-    case canvas(sheetId: String, x: Double, y: Double, width: Double, height: Double
+    case canvas(sheetId: SheetId, x: Double, y: Double, width: Double, height: Double
     )
     /**
      * Under the text passage named by an existing companion text anchor.
      */
-    case text(anchorId: String, width: Double, height: Double
+    case text(anchorId: MarkId, width: Double, height: Double
     )
 
 
@@ -13083,10 +13083,10 @@ public struct FfiConverterTypeImagePlacement: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .canvas(sheetId: try FfiConverterString.read(from: &buf), x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
+        case 1: return .canvas(sheetId: try FfiConverterTypeSheetId.read(from: &buf), x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
         )
         
-        case 2: return .text(anchorId: try FfiConverterString.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
+        case 2: return .text(anchorId: try FfiConverterTypeMarkId.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -13099,7 +13099,7 @@ public struct FfiConverterTypeImagePlacement: FfiConverterRustBuffer {
         
         case let .canvas(sheetId,x,y,width,height):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterDouble.write(x, into: &buf)
             FfiConverterDouble.write(y, into: &buf)
             FfiConverterDouble.write(width, into: &buf)
@@ -13108,7 +13108,7 @@ public struct FfiConverterTypeImagePlacement: FfiConverterRustBuffer {
         
         case let .text(anchorId,width,height):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(anchorId, into: &buf)
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterDouble.write(width, into: &buf)
             FfiConverterDouble.write(height, into: &buf)
             
@@ -13223,23 +13223,23 @@ public func FfiConverterTypeInkColour_lower(_ value: InkColour) -> RustBuffer {
 
 public enum InkEvent: Equatable, Hashable {
     
-    case strokeStarted(strokeId: String, noteId: String, sheetId: String, brush: Brush, viewportRevision: UInt32, space: CoordinateSpace
+    case strokeStarted(strokeId: MarkId, noteId: NoteId, sheetId: SheetId, brush: Brush, viewportRevision: UInt32, space: CoordinateSpace
     )
     /**
      * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
      * monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
      * [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
      */
-    case samplesAppended(strokeId: String, firstIndex: UInt32, count: UInt32, sentMs: UInt64, frame: UInt32?, path: InkPath
+    case samplesAppended(strokeId: MarkId, firstIndex: UInt32, count: UInt32, sentMs: UInt64, frame: UInt32?, path: InkPath
     )
-    case strokeEnded(strokeId: String, totalSamples: UInt32
+    case strokeEnded(strokeId: MarkId, totalSamples: UInt32
     )
     /**
      * Remove this stroke's preview and never invent its geometry. Once per stroke.
      */
-    case dropped(strokeId: String, reason: PreviewDropReason
+    case dropped(strokeId: MarkId, reason: PreviewDropReason
     )
-    case hoverMoved(noteId: String, sheetId: String, x: Float, y: Float, sentMs: UInt64
+    case hoverMoved(noteId: NoteId, sheetId: SheetId, x: Float, y: Float, sentMs: UInt64
     )
     /**
      * A durable stroke arrived whole and verified.
@@ -13250,7 +13250,7 @@ public enum InkEvent: Equatable, Hashable {
      * A chunk of this stroke was refused because another stroke's transfer is open (or it would not fit): the phone is to
      * send it again later.
      */
-    case commitRefused(strokeId: String
+    case commitRefused(strokeId: MarkId
     )
     /**
      * A frame or chunk that does not read; nothing changed.
@@ -13277,25 +13277,25 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .strokeStarted(strokeId: try FfiConverterString.read(from: &buf), noteId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
+        case 1: return .strokeStarted(strokeId: try FfiConverterTypeMarkId.read(from: &buf), noteId: try FfiConverterTypeNoteId.read(from: &buf), sheetId: try FfiConverterTypeSheetId.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
         )
         
-        case 2: return .samplesAppended(strokeId: try FfiConverterString.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf), frame: try FfiConverterOptionUInt32.read(from: &buf), path: try FfiConverterTypeInkPath.read(from: &buf)
+        case 2: return .samplesAppended(strokeId: try FfiConverterTypeMarkId.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf), frame: try FfiConverterOptionUInt32.read(from: &buf), path: try FfiConverterTypeInkPath.read(from: &buf)
         )
         
-        case 3: return .strokeEnded(strokeId: try FfiConverterString.read(from: &buf), totalSamples: try FfiConverterUInt32.read(from: &buf)
+        case 3: return .strokeEnded(strokeId: try FfiConverterTypeMarkId.read(from: &buf), totalSamples: try FfiConverterUInt32.read(from: &buf)
         )
         
-        case 4: return .dropped(strokeId: try FfiConverterString.read(from: &buf), reason: try FfiConverterTypePreviewDropReason.read(from: &buf)
+        case 4: return .dropped(strokeId: try FfiConverterTypeMarkId.read(from: &buf), reason: try FfiConverterTypePreviewDropReason.read(from: &buf)
         )
         
-        case 5: return .hoverMoved(noteId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
+        case 5: return .hoverMoved(noteId: try FfiConverterTypeNoteId.read(from: &buf), sheetId: try FfiConverterTypeSheetId.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf)
         )
         
         case 6: return .commitReady(commit: try FfiConverterTypeStrokeCommit.read(from: &buf)
         )
         
-        case 7: return .commitRefused(strokeId: try FfiConverterString.read(from: &buf)
+        case 7: return .commitRefused(strokeId: try FfiConverterTypeMarkId.read(from: &buf)
         )
         
         case 8: return .malformed
@@ -13310,9 +13310,9 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         
         case let .strokeStarted(strokeId,noteId,sheetId,brush,viewportRevision,space):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(strokeId, into: &buf)
-            FfiConverterString.write(noteId, into: &buf)
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeMarkId.write(strokeId, into: &buf)
+            FfiConverterTypeNoteId.write(noteId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBrush.write(brush, into: &buf)
             FfiConverterUInt32.write(viewportRevision, into: &buf)
             FfiConverterTypeCoordinateSpace.write(space, into: &buf)
@@ -13320,7 +13320,7 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         
         case let .samplesAppended(strokeId,firstIndex,count,sentMs,frame,path):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterTypeMarkId.write(strokeId, into: &buf)
             FfiConverterUInt32.write(firstIndex, into: &buf)
             FfiConverterUInt32.write(count, into: &buf)
             FfiConverterUInt64.write(sentMs, into: &buf)
@@ -13330,20 +13330,20 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         
         case let .strokeEnded(strokeId,totalSamples):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterTypeMarkId.write(strokeId, into: &buf)
             FfiConverterUInt32.write(totalSamples, into: &buf)
             
         
         case let .dropped(strokeId,reason):
             writeInt(&buf, Int32(4))
-            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterTypeMarkId.write(strokeId, into: &buf)
             FfiConverterTypePreviewDropReason.write(reason, into: &buf)
             
         
         case let .hoverMoved(noteId,sheetId,x,y,sentMs):
             writeInt(&buf, Int32(5))
-            FfiConverterString.write(noteId, into: &buf)
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeNoteId.write(noteId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterFloat.write(x, into: &buf)
             FfiConverterFloat.write(y, into: &buf)
             FfiConverterUInt64.write(sentMs, into: &buf)
@@ -13356,7 +13356,7 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         
         case let .commitRefused(strokeId):
             writeInt(&buf, Int32(7))
-            FfiConverterString.write(strokeId, into: &buf)
+            FfiConverterTypeMarkId.write(strokeId, into: &buf)
             
         
         case .malformed:
@@ -14538,45 +14538,45 @@ public func FfiConverterTypeMarginState_lower(_ value: MarginState) -> RustBuffe
 
 public enum MarkMutation: Equatable, Hashable {
     
-    case addStroke(markId: String, sheetId: String, samples: Data, brush: Brush
+    case addStroke(markId: MarkId, sheetId: SheetId, samples: Data, brush: Brush
     )
-    case deleteStroke(markId: String, base: Base
+    case deleteStroke(markId: MarkId, base: Base
     )
-    case restoreStroke(markId: String, base: Base
+    case restoreStroke(markId: MarkId, base: Base
     )
-    case transformStroke(markId: String, base: Base, transform: Affine
+    case transformStroke(markId: MarkId, base: Base, transform: Affine
     )
-    case restyleStroke(markId: String, base: Base, brush: Brush
+    case restyleStroke(markId: MarkId, base: Base, brush: Brush
     )
-    case addText(markId: String, sheetId: String, role: TextRole, originX: Float, originY: Float, width: Float, text: String, style: TextStyle
+    case addText(markId: MarkId, sheetId: SheetId, role: TextRole, originX: Float, originY: Float, width: Float, text: String, style: TextStyle
     )
-    case spliceText(markId: String, base: Base, offset: UInt32, delete: UInt32, insert: String
+    case spliceText(markId: MarkId, base: Base, offset: UInt32, delete: UInt32, insert: String
     )
-    case setTextWidth(markId: String, base: Base, width: Float
+    case setTextWidth(markId: MarkId, base: Base, width: Float
     )
-    case deleteText(markId: String, base: Base
+    case deleteText(markId: MarkId, base: Base
     )
-    case restoreText(markId: String, base: Base
+    case restoreText(markId: MarkId, base: Base
     )
-    case transformText(markId: String, base: Base, transform: Affine
+    case transformText(markId: MarkId, base: Base, transform: Affine
     )
-    case restyleText(markId: String, base: Base, style: TextStyle
+    case restyleText(markId: MarkId, base: Base, style: TextStyle
     )
     /**
      * Pages (Note only). `after` None = first. Each side 76..15238 units.
      */
-    case addPage(sheetId: String, after: String?, width: Float, height: Float
+    case addPage(sheetId: SheetId, after: SheetId?, width: Float, height: Float
     )
-    case resizePage(sheetId: String, base: Base, width: Float, height: Float
+    case resizePage(sheetId: SheetId, base: Base, width: Float, height: Float
     )
-    case movePage(sheetId: String, base: Base, after: String?
+    case movePage(sheetId: SheetId, base: Base, after: SheetId?
     )
     /**
      * Refused when it would leave no live page.
      */
-    case deletePage(sheetId: String, base: Base
+    case deletePage(sheetId: SheetId, base: Base
     )
-    case restorePage(sheetId: String, base: Base
+    case restorePage(sheetId: SheetId, base: Base
     )
 
 
@@ -14599,55 +14599,55 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .addStroke(markId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), samples: try FfiConverterData.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf)
+        case 1: return .addStroke(markId: try FfiConverterTypeMarkId.read(from: &buf), sheetId: try FfiConverterTypeSheetId.read(from: &buf), samples: try FfiConverterData.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf)
         )
         
-        case 2: return .deleteStroke(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 2: return .deleteStroke(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 3: return .restoreStroke(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 3: return .restoreStroke(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 4: return .transformStroke(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), transform: try FfiConverterTypeAffine.read(from: &buf)
+        case 4: return .transformStroke(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), transform: try FfiConverterTypeAffine.read(from: &buf)
         )
         
-        case 5: return .restyleStroke(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf)
+        case 5: return .restyleStroke(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf)
         )
         
-        case 6: return .addText(markId: try FfiConverterString.read(from: &buf), sheetId: try FfiConverterString.read(from: &buf), role: try FfiConverterTypeTextRole.read(from: &buf), originX: try FfiConverterFloat.read(from: &buf), originY: try FfiConverterFloat.read(from: &buf), width: try FfiConverterFloat.read(from: &buf), text: try FfiConverterString.read(from: &buf), style: try FfiConverterTypeTextStyle.read(from: &buf)
+        case 6: return .addText(markId: try FfiConverterTypeMarkId.read(from: &buf), sheetId: try FfiConverterTypeSheetId.read(from: &buf), role: try FfiConverterTypeTextRole.read(from: &buf), originX: try FfiConverterFloat.read(from: &buf), originY: try FfiConverterFloat.read(from: &buf), width: try FfiConverterFloat.read(from: &buf), text: try FfiConverterString.read(from: &buf), style: try FfiConverterTypeTextStyle.read(from: &buf)
         )
         
-        case 7: return .spliceText(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), offset: try FfiConverterUInt32.read(from: &buf), delete: try FfiConverterUInt32.read(from: &buf), insert: try FfiConverterString.read(from: &buf)
+        case 7: return .spliceText(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), offset: try FfiConverterUInt32.read(from: &buf), delete: try FfiConverterUInt32.read(from: &buf), insert: try FfiConverterString.read(from: &buf)
         )
         
-        case 8: return .setTextWidth(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), width: try FfiConverterFloat.read(from: &buf)
+        case 8: return .setTextWidth(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), width: try FfiConverterFloat.read(from: &buf)
         )
         
-        case 9: return .deleteText(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 9: return .deleteText(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 10: return .restoreText(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 10: return .restoreText(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 11: return .transformText(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), transform: try FfiConverterTypeAffine.read(from: &buf)
+        case 11: return .transformText(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), transform: try FfiConverterTypeAffine.read(from: &buf)
         )
         
-        case 12: return .restyleText(markId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), style: try FfiConverterTypeTextStyle.read(from: &buf)
+        case 12: return .restyleText(markId: try FfiConverterTypeMarkId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), style: try FfiConverterTypeTextStyle.read(from: &buf)
         )
         
-        case 13: return .addPage(sheetId: try FfiConverterString.read(from: &buf), after: try FfiConverterOptionString.read(from: &buf), width: try FfiConverterFloat.read(from: &buf), height: try FfiConverterFloat.read(from: &buf)
+        case 13: return .addPage(sheetId: try FfiConverterTypeSheetId.read(from: &buf), after: try FfiConverterOptionTypeSheetId.read(from: &buf), width: try FfiConverterFloat.read(from: &buf), height: try FfiConverterFloat.read(from: &buf)
         )
         
-        case 14: return .resizePage(sheetId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), width: try FfiConverterFloat.read(from: &buf), height: try FfiConverterFloat.read(from: &buf)
+        case 14: return .resizePage(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), width: try FfiConverterFloat.read(from: &buf), height: try FfiConverterFloat.read(from: &buf)
         )
         
-        case 15: return .movePage(sheetId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), after: try FfiConverterOptionString.read(from: &buf)
+        case 15: return .movePage(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf), after: try FfiConverterOptionTypeSheetId.read(from: &buf)
         )
         
-        case 16: return .deletePage(sheetId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 16: return .deletePage(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 17: return .restorePage(sheetId: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 17: return .restorePage(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -14660,42 +14660,42 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
         
         case let .addStroke(markId,sheetId,samples,brush):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(markId, into: &buf)
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterData.write(samples, into: &buf)
             FfiConverterTypeBrush.write(brush, into: &buf)
             
         
         case let .deleteStroke(markId,base):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .restoreStroke(markId,base):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .transformStroke(markId,base,transform):
             writeInt(&buf, Int32(4))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterTypeAffine.write(transform, into: &buf)
             
         
         case let .restyleStroke(markId,base,brush):
             writeInt(&buf, Int32(5))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterTypeBrush.write(brush, into: &buf)
             
         
         case let .addText(markId,sheetId,role,originX,originY,width,text,style):
             writeInt(&buf, Int32(6))
-            FfiConverterString.write(markId, into: &buf)
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeTextRole.write(role, into: &buf)
             FfiConverterFloat.write(originX, into: &buf)
             FfiConverterFloat.write(originY, into: &buf)
@@ -14706,7 +14706,7 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
         
         case let .spliceText(markId,base,offset,delete,insert):
             writeInt(&buf, Int32(7))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterUInt32.write(offset, into: &buf)
             FfiConverterUInt32.write(delete, into: &buf)
@@ -14715,48 +14715,48 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
         
         case let .setTextWidth(markId,base,width):
             writeInt(&buf, Int32(8))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterFloat.write(width, into: &buf)
             
         
         case let .deleteText(markId,base):
             writeInt(&buf, Int32(9))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .restoreText(markId,base):
             writeInt(&buf, Int32(10))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .transformText(markId,base,transform):
             writeInt(&buf, Int32(11))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterTypeAffine.write(transform, into: &buf)
             
         
         case let .restyleText(markId,base,style):
             writeInt(&buf, Int32(12))
-            FfiConverterString.write(markId, into: &buf)
+            FfiConverterTypeMarkId.write(markId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterTypeTextStyle.write(style, into: &buf)
             
         
         case let .addPage(sheetId,after,width,height):
             writeInt(&buf, Int32(13))
-            FfiConverterString.write(sheetId, into: &buf)
-            FfiConverterOptionString.write(after, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
+            FfiConverterOptionTypeSheetId.write(after, into: &buf)
             FfiConverterFloat.write(width, into: &buf)
             FfiConverterFloat.write(height, into: &buf)
             
         
         case let .resizePage(sheetId,base,width,height):
             writeInt(&buf, Int32(14))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             FfiConverterFloat.write(width, into: &buf)
             FfiConverterFloat.write(height, into: &buf)
@@ -14764,20 +14764,20 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
         
         case let .movePage(sheetId,base,after):
             writeInt(&buf, Int32(15))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
-            FfiConverterOptionString.write(after, into: &buf)
+            FfiConverterOptionTypeSheetId.write(after, into: &buf)
             
         
         case let .deletePage(sheetId,base):
             writeInt(&buf, Int32(16))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .restorePage(sheetId,base):
             writeInt(&buf, Int32(17))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         }
@@ -15573,7 +15573,7 @@ public enum PageSlot: Equatable, Hashable {
     
     case first
     case last
-    case after(sheetId: String
+    case after(sheetId: SheetId
     )
 
 
@@ -15600,7 +15600,7 @@ public struct FfiConverterTypePageSlot: FfiConverterRustBuffer {
         
         case 2: return .last
         
-        case 3: return .after(sheetId: try FfiConverterString.read(from: &buf)
+        case 3: return .after(sheetId: try FfiConverterTypeSheetId.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -15621,7 +15621,7 @@ public struct FfiConverterTypePageSlot: FfiConverterRustBuffer {
         
         case let .after(sheetId):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(sheetId, into: &buf)
+            FfiConverterTypeSheetId.write(sheetId, into: &buf)
             
         }
     }
@@ -17649,6 +17649,78 @@ fileprivate struct FfiConverterOptionDictionaryStringDictionaryStringString: Ffi
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMarkId: FfiConverterRustBuffer {
+    typealias SwiftType = MarkId?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMarkId.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMarkId.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeOperationId: FfiConverterRustBuffer {
+    typealias SwiftType = OperationId?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOperationId.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOperationId.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSheetId: FfiConverterRustBuffer {
+    typealias SwiftType = SheetId?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSheetId.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSheetId.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
     typealias SwiftType = [UInt32]
 
@@ -18874,6 +18946,56 @@ fileprivate struct FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOperationId: FfiConverterRustBuffer {
+    typealias SwiftType = [OperationId]
+
+    public static func write(_ value: [OperationId], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOperationId.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OperationId] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OperationId]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOperationId.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSheetId: FfiConverterRustBuffer {
+    typealias SwiftType = [SheetId]
+
+    public static func write(_ value: [SheetId], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSheetId.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SheetId] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SheetId]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSheetId.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringString: FfiConverterRustBuffer {
     public static func write(_ value: [String: String], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -18974,6 +19096,246 @@ fileprivate struct FfiConverterDictionaryTypeInkToolTypeBrushSize: FfiConverterR
         return dict
     }
 }
+
+
+public typealias AuthorId = String
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAuthorId: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AuthorId {
+        return try FfiConverterString.read(from: &buf)
+    }
+
+    public static func write(_ value: AuthorId, into buf: inout [UInt8]) {
+        return FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> AuthorId {
+        return try FfiConverterString.lift(value)
+    }
+
+    public static func lower(_ value: AuthorId) -> RustBuffer {
+        return FfiConverterString.lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAuthorId_lift(_ value: RustBuffer) throws -> AuthorId {
+    return try FfiConverterTypeAuthorId.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAuthorId_lower(_ value: AuthorId) -> RustBuffer {
+    return FfiConverterTypeAuthorId.lower(value)
+}
+
+
+
+public typealias MarkId = String
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMarkId: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MarkId {
+        return try FfiConverterString.read(from: &buf)
+    }
+
+    public static func write(_ value: MarkId, into buf: inout [UInt8]) {
+        return FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> MarkId {
+        return try FfiConverterString.lift(value)
+    }
+
+    public static func lower(_ value: MarkId) -> RustBuffer {
+        return FfiConverterString.lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMarkId_lift(_ value: RustBuffer) throws -> MarkId {
+    return try FfiConverterTypeMarkId.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMarkId_lower(_ value: MarkId) -> RustBuffer {
+    return FfiConverterTypeMarkId.lower(value)
+}
+
+
+
+public typealias NoteId = String
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteId: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteId {
+        return try FfiConverterString.read(from: &buf)
+    }
+
+    public static func write(_ value: NoteId, into buf: inout [UInt8]) {
+        return FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> NoteId {
+        return try FfiConverterString.lift(value)
+    }
+
+    public static func lower(_ value: NoteId) -> RustBuffer {
+        return FfiConverterString.lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteId_lift(_ value: RustBuffer) throws -> NoteId {
+    return try FfiConverterTypeNoteId.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteId_lower(_ value: NoteId) -> RustBuffer {
+    return FfiConverterTypeNoteId.lower(value)
+}
+
+
+
+public typealias OperationId = String
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOperationId: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OperationId {
+        return try FfiConverterString.read(from: &buf)
+    }
+
+    public static func write(_ value: OperationId, into buf: inout [UInt8]) {
+        return FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> OperationId {
+        return try FfiConverterString.lift(value)
+    }
+
+    public static func lower(_ value: OperationId) -> RustBuffer {
+        return FfiConverterString.lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationId_lift(_ value: RustBuffer) throws -> OperationId {
+    return try FfiConverterTypeOperationId.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOperationId_lower(_ value: OperationId) -> RustBuffer {
+    return FfiConverterTypeOperationId.lower(value)
+}
+
+
+
+public typealias SheetId = String
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSheetId: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SheetId {
+        return try FfiConverterString.read(from: &buf)
+    }
+
+    public static func write(_ value: SheetId, into buf: inout [UInt8]) {
+        return FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> SheetId {
+        return try FfiConverterString.lift(value)
+    }
+
+    public static func lower(_ value: SheetId) -> RustBuffer {
+        return FfiConverterString.lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSheetId_lift(_ value: RustBuffer) throws -> SheetId {
+    return try FfiConverterTypeSheetId.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSheetId_lower(_ value: SheetId) -> RustBuffer {
+    return FfiConverterTypeSheetId.lower(value)
+}
+
+
+
+public typealias StreamId = String
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamId: FfiConverter {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamId {
+        return try FfiConverterString.read(from: &buf)
+    }
+
+    public static func write(_ value: StreamId, into buf: inout [UInt8]) {
+        return FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func lift(_ value: RustBuffer) throws -> StreamId {
+        return try FfiConverterString.lift(value)
+    }
+
+    public static func lower(_ value: StreamId) -> RustBuffer {
+        return FfiConverterString.lower(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamId_lift(_ value: RustBuffer) throws -> StreamId {
+    return try FfiConverterTypeStreamId.lift(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamId_lower(_ value: StreamId) -> RustBuffer {
+    return FfiConverterTypeStreamId.lower(value)
+}
+
 /**
  * The canvas every note uses: 4800 units wide, a 4800 x 3000 Mac window, a 1600-unit
  * phone column.
@@ -19010,6 +19372,9 @@ public func documentFileName(title: String, kind: NoteKind) -> String  {
     )
 })
 }
+/**
+ * A new ID, for whatever kind the caller is making.
+ */
 public func newId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -19464,15 +19829,15 @@ public func resolvePageStyle(note: PageStyle?, page: PageStyle?) -> ResolvedPage
  * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
  * `operation_id` and `sheet_id` are the new IDs the caller minted.
  */
-public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, operationId: String, sheetId: String)throws  -> AddPagePlan  {
+public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, operationId: OperationId, sheetId: SheetId)throws  -> AddPagePlan  {
     return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_plan_add_page(
         FfiConverterTypeNoteSnapshot_lower(note),
         FfiConverterTypePageSlot_lower(slot),
         FfiConverterOptionTypePageDims.lower(size),
-        FfiConverterString.lower(operationId),
-        FfiConverterString.lower(sheetId),uniffiCallStatus
+        FfiConverterTypeOperationId_lower(operationId),
+        FfiConverterTypeSheetId_lower(sheetId),uniffiCallStatus
     )
 })
 }
@@ -19482,14 +19847,14 @@ public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, ope
  * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
  * rotation are kept. None when the turn is a whole one.
  */
-public func planRotatePages(note: NoteSnapshot, sheetIds: [String], quarters: Int32, operationId: String)throws  -> Command?  {
+public func planRotatePages(note: NoteSnapshot, sheetIds: [SheetId], quarters: Int32, operationId: OperationId)throws  -> Command?  {
     return try  FfiConverterOptionTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_plan_rotate_pages(
         FfiConverterTypeNoteSnapshot_lower(note),
-        FfiConverterSequenceString.lower(sheetIds),
+        FfiConverterSequenceTypeSheetId.lower(sheetIds),
         FfiConverterInt32.lower(quarters),
-        FfiConverterString.lower(operationId),uniffiCallStatus
+        FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
     )
 })
 }
@@ -19540,7 +19905,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_document_file_name() != 44626) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_new_id() != 18470) {
+    if (uniffi_syncr_core_checksum_func_new_id() != 15131) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_slash_commands() != 36239) {
@@ -19663,10 +20028,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_resolve_page_style() != 63447) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_plan_add_page() != 60257) {
+    if (uniffi_syncr_core_checksum_func_plan_add_page() != 64572) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_plan_rotate_pages() != 39639) {
+    if (uniffi_syncr_core_checksum_func_plan_rotate_pages() != 16643) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_filter_picture() != 12158) {
@@ -19687,7 +20052,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() != 64051) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_commit() != 24057) {
+    if (uniffi_syncr_core_checksum_method_inkin_commit() != 19279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_datagram_frames() != 35764) {
@@ -19702,16 +20067,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkin_tick() != 19507) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 59276) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 44692) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_wet_clear() != 60486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 28372) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 38787) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 30380) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 33856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 6009) {
@@ -19738,7 +20103,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkout_end() != 23101) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_hover() != 42663) {
+    if (uniffi_syncr_core_checksum_method_inkout_hover() != 17301) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_pop() != 10331) {
@@ -19777,22 +20142,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkstroke_finish() != 177) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkstroke_note_id() != 7124) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_note_id() != 50695) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkstroke_revision() != 44143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkstroke_sheet_id() != 15993) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_sheet_id() != 46756) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkstroke_space() != 41935) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 48338) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 946) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_agent_author_id() != 46781) {
+    if (uniffi_syncr_core_checksum_method_note_agent_author_id() != 3282) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_agent_snapshot() != 54471) {
@@ -19810,13 +20175,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_export_delta() != 22541) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_get_image_bytes() != 11641) {
+    if (uniffi_syncr_core_checksum_method_note_get_image_bytes() != 46948) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_get_samples() != 38126) {
+    if (uniffi_syncr_core_checksum_method_note_get_samples() != 59252) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_lookup_operation() != 31127) {
+    if (uniffi_syncr_core_checksum_method_note_lookup_operation() != 64783) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_merge_copy() != 63617) {
@@ -19840,7 +20205,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_sync_heads() != 59195) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_author_id() != 11347) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_author_id() != 54743) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_create_note() != 32454) {
@@ -19849,7 +20214,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_create_notebook() != 51422) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_note() != 9330) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_note() != 40621) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() != 146) {
@@ -19867,31 +20232,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_list_notes() != 64583) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 2947) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 37190) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() != 24616) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() != 58223) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() != 25529) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() != 47353) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_open_note() != 18546) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_open_note() != 39531) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() != 10720) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 64) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 28726) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 64899) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 45888) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 6705) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 46031) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 4084) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 27877) {
@@ -19957,7 +20322,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() != 59797) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 38784) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 61772) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() != 434) {
@@ -20050,7 +20415,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_constructor_inkout_new() != 49780) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 22289) {
+    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 34344) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_linkwatch_new() != 2955) {

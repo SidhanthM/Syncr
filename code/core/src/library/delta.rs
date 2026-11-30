@@ -82,11 +82,11 @@ pub(super) fn heads(note: &Note) -> CoreResult<Vec<AuthorHead>> {
     heads_of(r.db()?)
 }
 
-pub(super) fn note_heads(library: &SyncrLibrary, note_id: Id) -> CoreResult<Vec<AuthorHead>> {
+pub(super) fn note_heads(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<Vec<AuthorHead>> {
     read_note(library, note_id, heads, heads_of)
 }
 
-fn author_counts(db: &Connection) -> CoreResult<Vec<(String, u32)>> {
+fn author_counts(db: &Connection) -> CoreResult<Vec<(AuthorId, u32)>> {
     let mut statement = db
         .prepare("SELECT author_id, COUNT(*) FROM operations GROUP BY author_id ORDER BY author_id")
         .map_err(storage)?;
@@ -100,8 +100,8 @@ fn author_counts(db: &Connection) -> CoreResult<Vec<(String, u32)>> {
 /// Whether an operation may be unknown to a peer whose newest operation from the author is
 /// `newest`. Operations made in the same millisecond may sort either way, so those are sent
 /// (the peer skips one it has); the peer's own newest is not.
-fn is_newer(id: &str, newest: &str) -> bool {
-    let time = |s: &str| s.get(..10).map(str::to_owned);
+fn is_newer(id: &OperationId, newest: &OperationId) -> bool {
+    let time = |s: &OperationId| s.as_str().get(..10).map(str::to_owned);
     id > newest || (id != newest && time(id) == time(newest))
 }
 
@@ -123,13 +123,11 @@ pub(super) fn export_delta(
         if heads.is_empty() || heads.len() > MAX_HEADS {
             return Ok(DeltaReceipt::unanchored(sequence));
         }
-        let known: HashMap<&str, &str> = heads
-            .iter()
-            .map(|h| (h.author_id.as_str(), h.newest_id.as_str()))
-            .collect();
+        let known: HashMap<&AuthorId, &OperationId> =
+            heads.iter().map(|h| (&h.author_id, &h.newest_id)).collect();
         let rows = log_rows(db)?
             .into_iter()
-            .filter(|row| match known.get(row.author.as_str()) {
+            .filter(|row| match known.get(&row.author) {
                 Some(newest) => is_newer(&row.id, newest),
                 None => true,
             })
@@ -137,26 +135,26 @@ pub(super) fn export_delta(
         // Left-out bytes ride along, read from the same database.
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
-        put(&mut out, r.state.note_id.as_bytes());
+        put(&mut out, r.state.note_id.as_str().as_bytes());
         let counts = author_counts(db)?;
         out.extend_from_slice(&(counts.len() as u32).to_be_bytes());
         for (author, count) in &counts {
-            put(&mut out, author.as_bytes());
+            put(&mut out, author.as_str().as_bytes());
             out.extend_from_slice(&count.to_be_bytes());
         }
         out.extend_from_slice(&(rows.len() as u32).to_be_bytes());
         let mut fetch = table_fetch(db);
         for row in &rows {
-            put(&mut out, row.id.as_bytes());
-            put(&mut out, row.author.as_bytes());
+            put(&mut out, row.id.as_str().as_bytes());
+            put(&mut out, row.author.as_str().as_bytes());
             put(&mut out, &row.canonical);
             put(&mut out, row.payload.as_bytes());
             let mut extras: Vec<(u8, String, Vec<u8>)> = vec![];
             if let Ok(mut command) = store::parse::<Command>(&row.payload) {
-                let mut record = |kind: Extra, key: &str| {
+                let mut record = |kind: Extra, key: &MarkId| {
                     let bytes = fetch(kind, key)?;
                     if let Some(b) = &bytes {
-                        extras.push((kind as u8, key.to_string(), b.clone()));
+                        extras.push((kind as u8, key.as_str().to_string(), b.clone()));
                     }
                     Ok(bytes)
                 };
@@ -190,24 +188,24 @@ struct DeltaRow {
     extras: HashMap<(u8, String), Vec<u8>>,
 }
 
-type ParsedDelta = (Id, Vec<(String, u32)>, Vec<DeltaRow>);
+type ParsedDelta = (NoteId, Vec<(AuthorId, u32)>, Vec<DeltaRow>);
 
 fn parse(bytes: &[u8]) -> CoreResult<ParsedDelta> {
     let Some(rest) = bytes.strip_prefix(MAGIC) else {
         return Err(invalid("Not a delta"));
     };
     let mut r = Reader(rest);
-    let note_id = r.text()?;
+    let note_id = NoteId::from(r.text()?);
     let mut counts = Vec::new();
     for _ in 0..r.u32()? {
-        let author = r.text()?;
+        let author = AuthorId::from(r.text()?);
         counts.push((author, r.u32()?));
     }
     let count = r.u32()?;
     let mut rows = Vec::new();
     for _ in 0..count {
-        let id = r.text()?;
-        let author = r.text()?;
+        let id = OperationId::from(r.text()?);
+        let author = AuthorId::from(r.text()?);
         let canonical = r.bytes()?.to_vec();
         let payload = r.text()?;
         let mut extras = HashMap::new();
@@ -250,14 +248,15 @@ pub(super) fn merge_delta(note: &Note, delta_path: String) -> CoreResult<DeltaMe
         if row.id == creation {
             continue;
         }
-        let mut fetch =
-            |kind: Extra, key: &str| Ok(extras.get(&(kind as u8, key.to_string())).cloned());
+        let mut fetch = |kind: Extra, key: &MarkId| {
+            Ok(extras.get(&(kind as u8, key.as_str().to_string())).cloned())
+        };
         apply_row(note, &note_id, &row, &mut fetch, &mut report)?;
     }
     // Complete when this log now holds at least as many operations from each author as the sender's.
     let complete = {
         let r = lock(&note.runtime)?;
-        let mine: HashMap<String, u32> = author_counts(r.db()?)?.into_iter().collect();
+        let mine: HashMap<AuthorId, u32> = author_counts(r.db()?)?.into_iter().collect();
         counts
             .iter()
             .all(|(author, count)| mine.get(author).copied().unwrap_or(0) >= *count)

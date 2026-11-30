@@ -35,7 +35,7 @@ fn pack(first: u32, c: &SampleChannels) -> Vec<u8> {
     out
 }
 
-fn ink(id: &Id, extra: bool) -> Arc<InkStroke> {
+fn ink(id: &MarkId, extra: bool) -> Arc<InkStroke> {
     InkStroke::new(
         NOTE.into(),
         SHEET.into(),
@@ -113,7 +113,7 @@ fn drain(q: &InkOut) -> Vec<PreviewFrame> {
 
 #[test]
 fn a_packed_batch_is_the_frame_encode_preview_frame_makes() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let frames = vec![
         begin(&id, 0),
         samples_frame(&id, 1, 0, 3),
@@ -174,12 +174,19 @@ fn refused_frames_queue_nothing() {
     let mut c = chans(0, 4, false);
     c.pressure[2] = 1.5;
     assert!(
-        !q.samples(ink(&S1.to_string(), false), pack(0, &c), 1, 0, true, false),
+        !q.samples(
+            ink(&MarkId::from(S1), false),
+            pack(0, &c),
+            1,
+            0,
+            true,
+            false
+        ),
         "pressure out of range"
     );
     assert!(
         !q.samples(
-            ink(&S1.to_string(), false),
+            ink(&MarkId::from(S1), false),
             pack(0, &chans(0, 2, true)),
             1,
             0,
@@ -196,7 +203,7 @@ fn refused_frames_queue_nothing() {
 fn queue_is_fifo_and_empty_pops_none() {
     let q = InkOut::new();
     assert!(q.pop().is_none());
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     for f in [begin(&id, 0), samples_frame(&id, 1, 0, 2), end(&id, 2, 2)] {
         assert!(offer(&q, &f));
     }
@@ -208,7 +215,7 @@ fn queue_is_fifo_and_empty_pops_none() {
 #[test]
 fn merging_under_pressure_keeps_every_sample_in_order() {
     let q = InkOut::new();
-    let a = S1.to_string();
+    let a: MarkId = S1.into();
     let b = stroke(2);
     offer(&q, &begin(&a, 0));
     offer(&q, &begin(&b, 0));
@@ -272,7 +279,7 @@ fn merging_under_pressure_keeps_every_sample_in_order() {
 #[test]
 fn merged_frames_respect_the_frame_limit_and_channel_sets() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     for i in 0..2000u32 {
         offer(&q, &samples_frame(&id, 1 + i * 2, i * 3, 3));
     }
@@ -305,7 +312,7 @@ fn merged_frames_respect_the_frame_limit_and_channel_sets() {
 #[test]
 fn hover_keeps_only_the_newest() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     offer(&q, &hover(1, 1.0));
     offer(&q, &begin(&id, 0));
     offer(&q, &hover(2, 2.0));
@@ -318,7 +325,7 @@ fn hover_keeps_only_the_newest() {
 #[test]
 fn overflow_drops_oldest_samples_and_the_mac_sees_the_gap() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     offer(&q, &begin(&id, 0));
     for i in 0..8u32 {
         assert!(offer(&q, &samples_frame(&id, 1 + i, i * 4000, 4000)));
@@ -362,7 +369,7 @@ fn overflow_with_only_control_frames_still_stays_bounded() {
 #[test]
 fn commit_chunks_are_never_dropped_come_framed_and_yield_to_preview() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let commit = commit_of(&id, 100_000);
     let chunks = encode_stroke_commit(commit.clone()).unwrap();
     assert!(chunks.len() > 30);
@@ -416,7 +423,7 @@ fn commit_chunks_are_never_dropped_come_framed_and_yield_to_preview() {
 
 #[test]
 fn the_collected_commit_is_encode_samples_of_the_same_samples() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     for extra in [false, true] {
         let s = ink(&id, extra);
         let q = InkOut::new();
@@ -463,7 +470,7 @@ fn slice(c: &SampleChannels, at: u32, n: u32) -> SampleChannels {
 
 #[test]
 fn collecting_never_depends_on_the_preview_and_bad_values_are_repaired() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let s = ink(&id, true);
     let q = InkOut::new();
     let mut c = chans(0, 6, true);
@@ -504,7 +511,7 @@ fn collecting_never_depends_on_the_preview_and_bad_values_are_repaired() {
 
 #[test]
 fn a_stroke_with_a_missing_batch_is_never_committed() {
-    let s = ink(&S1.to_string(), false);
+    let s = ink(&MarkId::from(S1), false);
     assert!(s.collect(pack(0, &chans(0, 4, false))));
     assert!(!s.collect(pack(9, &chans(9, 4, false))), "skips 4..9");
     assert!(!s.collect(pack(4, &chans(4, 4, false))), "stays broken");
@@ -657,7 +664,7 @@ fn a_frame_too_large_for_a_datagram_goes_by_the_connection_only() {
     let q = InkOut::new();
     q.welcomed();
     q.second_path(9);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     offer(&q, &samples_frame(&id, 1, 0, 2));
     offer(&q, &samples_frame(&id, 2, 2, 100)); // 1,675 bytes: no datagram at all
     offer(&q, &samples_frame(&id, 3, 102, 70)); // fits alone, not with the one before
@@ -679,7 +686,7 @@ fn a_frame_too_large_for_a_datagram_goes_by_the_connection_only() {
 #[test]
 fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     offer(&q, &begin(&id, 0));
     assert_eq!(q.pop().unwrap().number, None, "not welcomed: no number");
     q.welcomed();
@@ -740,7 +747,7 @@ fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
 fn a_frame_of_another_connection_has_no_number() {
     let r = InkIn::new(7);
     r.reset(8, 0);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     // Epoch 7 frames reach an epoch 8 receiver: the receiver's own rules decide; nothing is numbered.
     for ev in [
         r.accept_stream(encode_preview_frame(begin(&id, 0)).unwrap(), 0),
@@ -884,7 +891,7 @@ fn carrier_writes(sends: &[InkSend], limit: usize) -> Vec<Vec<u8>> {
 #[test]
 fn each_bluetooth_payload_carries_its_own_frame_once() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     offer(&q, &begin(&id, 0));
     q.welcomed();
     let before = q.pop().unwrap();
@@ -911,7 +918,7 @@ fn each_bluetooth_payload_carries_its_own_frame_once() {
 #[test]
 fn a_small_payload_takes_one_frame_and_a_frame_too_large_is_left_to_the_other_paths() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     q.welcomed();
     q.second_path(9);
     q.bluetooth_path(9, (ink_compact::HEAD + 3 + 4 * 4 * 4 + 30) as u32); // a 4-sample frame fits, a 20-sample one does not
@@ -950,7 +957,7 @@ fn a_small_payload_takes_one_frame_and_a_frame_too_large_is_left_to_the_other_pa
 #[test]
 fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
     let q = InkOut::new();
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     q.welcomed();
     q.second_path(9);
     q.bluetooth_path(9, 512);
@@ -1000,7 +1007,7 @@ fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
 }
 
 /// A pen stroke as the S Pen makes it: one sample a frame with tilt and orientation, a frame every 2 ms.
-fn pen_frame(id: &Id, seq: u32) -> PreviewFrame {
+fn pen_frame(id: &MarkId, seq: u32) -> PreviewFrame {
     let mut f = frame(
         Some(id.clone()),
         seq,
@@ -1081,7 +1088,7 @@ fn packed_bluetooth_writes_rebuild_every_frame_byte_for_byte_at_a_quarter_of_the
 
 #[test]
 fn a_bluetooth_frame_that_does_not_follow_on_says_its_time_and_sequence_in_full() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let mut frames = vec![];
     // Sent 300 ms later, sent earlier, a sequence that jumps, an index that jumps, other channels, 300 samples in one frame.
     for (seq, sent, first, n, extra) in [
@@ -1130,7 +1137,7 @@ fn a_bluetooth_frame_that_does_not_follow_on_says_its_time_and_sequence_in_full(
 
 #[test]
 fn a_bluetooth_payload_that_does_not_read_changes_nothing_and_never_panics() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let frames: Vec<Vec<u8>> = (1..=4)
         .map(|seq| encode_preview_frame(pen_frame(&id, seq)).unwrap())
         .collect();
@@ -1196,7 +1203,7 @@ fn a_bluetooth_payload_that_does_not_read_changes_nothing_and_never_panics() {
 fn a_reset_starts_the_numbering_again_and_drops_previews() {
     let r = InkIn::new(7);
     r.reset(7, 1);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     assert_eq!(
         r.accept_stream(encode_preview_frame(begin(&id, 0)).unwrap(), 0)
             .len(),
@@ -1232,7 +1239,7 @@ fn a_reset_starts_the_numbering_again_and_drops_previews() {
 #[test]
 fn commits_come_whole_and_a_refused_chunk_names_its_stroke() {
     let r = InkIn::new(7);
-    let a = S1.to_string();
+    let a: MarkId = S1.into();
     let b = stroke(9);
     let first = encode_stroke_commit(commit_of(&a, 30_000)).unwrap();
     let other = encode_stroke_commit(commit_of(&b, 10)).unwrap();
@@ -1304,7 +1311,7 @@ fn hostile_input_is_malformed_and_never_panics() {
         seed ^= seed << 17;
         seed
     };
-    let good = encode_preview_frame(samples_frame(&S1.to_string(), 1, 0, 8)).unwrap();
+    let good = encode_preview_frame(samples_frame(&MarkId::from(S1), 1, 0, 8)).unwrap();
     for _ in 0..2000 {
         let mut f = good.clone();
         for _ in 0..(next() % 4 + 1) {
@@ -1434,7 +1441,7 @@ fn written(n: u32, origin: (f32, f32)) -> SampleChannels {
     }
 }
 
-fn wet_frame(id: &Id, seq: u32, body: PreviewBody) -> Vec<u8> {
+fn wet_frame(id: &MarkId, seq: u32, body: PreviewBody) -> Vec<u8> {
     encode_preview_frame(frame(Some(id.clone()), seq, body)).unwrap()
 }
 
@@ -1446,7 +1453,7 @@ fn compare_with_old(
     c: &SampleChannels,
     batches: &[u32],
 ) {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let r = InkIn::new(7);
     let started = r.accept_stream(
         wet_frame(
@@ -1574,7 +1581,7 @@ fn view_relative_wet_pieces_are_placed_like_the_old_builder() {
 
 #[test]
 fn samples_that_came_before_the_mac_decided_are_drawn_with_the_stroke() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let view = WetView {
         left: 100.0,
         top: 0.0,
@@ -1671,7 +1678,7 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
             0,
         );
     }
-    let got: Vec<Id> = r.wet_take().into_iter().map(|u| u.stroke_id).collect();
+    let got: Vec<MarkId> = r.wet_take().into_iter().map(|u| u.stroke_id).collect();
     assert_eq!(got, vec![c.clone()], "only the drawn stroke");
     // A gap drops the preview, and its wet ink with it.
     let ev = r.accept_stream(
@@ -1754,7 +1761,7 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
 
 const K_KEY: u64 = 5;
 
-fn k_begin(id: &Id, seq: u32) -> Vec<u8> {
+fn k_begin(id: &MarkId, seq: u32) -> Vec<u8> {
     wet_frame(
         id,
         seq,
@@ -1766,7 +1773,7 @@ fn k_begin(id: &Id, seq: u32) -> Vec<u8> {
     )
 }
 
-fn k_samples(id: &Id, seq: u32, c: &SampleChannels, at: u32, n: u32) -> Vec<u8> {
+fn k_samples(id: &MarkId, seq: u32, c: &SampleChannels, at: u32, n: u32) -> Vec<u8> {
     wet_frame(
         id,
         seq,
@@ -1821,7 +1828,7 @@ impl Drawn {
 
 #[test]
 fn a_frame_past_a_gap_is_drawn_at_once_and_the_gap_is_drawn_when_it_comes() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let c = written(90, (0.0, 0.0));
     // Frame 0 Begin, frames 1..=10 nine samples each.
     let frames: Vec<Vec<u8>> = std::iter::once(k_begin(&id, 0))
@@ -1904,7 +1911,7 @@ fn a_frame_past_a_gap_is_drawn_at_once_and_the_gap_is_drawn_when_it_comes() {
 
 #[test]
 fn a_frozen_piece_never_spans_a_gap() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let c = written(200, (0.0, 0.0));
     let r = InkIn::new(7);
     r.reset(7, K_KEY);
@@ -1957,7 +1964,7 @@ fn begin_end_cancel_and_hover_past_a_gap_wait_for_it() {
 
 #[test]
 fn samples_that_would_not_follow_are_not_drawn_ahead() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let c = written(40, (0.0, 0.0));
     let r = InkIn::new(7);
     r.reset(7, K_KEY);
@@ -2010,7 +2017,7 @@ fn samples_that_would_not_follow_are_not_drawn_ahead() {
 
 #[test]
 fn at_most_the_race_window_of_samples_is_drawn_ahead() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let c = written(700, (0.0, 0.0));
     let r = InkIn::new(7);
     r.reset(7, K_KEY);
@@ -2036,7 +2043,7 @@ fn at_most_the_race_window_of_samples_is_drawn_ahead() {
 
 #[test]
 fn samples_ahead_of_a_stroke_not_yet_drawn_are_drawn_with_it() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let c = written(30, (0.0, 0.0));
     let view = WetView {
         left: 100.0,

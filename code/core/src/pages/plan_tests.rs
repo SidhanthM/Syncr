@@ -8,7 +8,7 @@ use std::sync::Arc;
 struct Device {
     _root: tempfile::TempDir,
     note: Arc<Note>,
-    first: Id,
+    first: SheetId,
 }
 fn create() -> Device {
     let (root, _, request, note) = new_note("Plans", NoteKind::Note);
@@ -18,19 +18,20 @@ fn create() -> Device {
         first: request.first_sheet_id,
     }
 }
-fn marks(deps: Vec<Id>, mutations: Vec<MarkMutation>) -> Command {
+fn marks(deps: Vec<OperationId>, mutations: Vec<MarkMutation>) -> Command {
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: deps,
         body: CommandBody::Marks { mutations },
     }
 }
-fn add(d: &Device, slot: PageSlot, size: Option<PageDims>) -> Id {
-    let plan = plan_add_page(d.note.snapshot().unwrap(), slot, size, new_id(), new_id()).unwrap();
+fn add(d: &Device, slot: PageSlot, size: Option<PageDims>) -> SheetId {
+    let snapshot = d.note.snapshot().unwrap();
+    let plan = plan_add_page(snapshot, slot, size, new_id().into(), new_id().into()).unwrap();
     d.note.submit(plan.command).unwrap();
     plan.sheet_id
 }
-fn live(d: &Device) -> Vec<(Id, f32, f32, bool)> {
+fn live(d: &Device) -> Vec<(SheetId, f32, f32, bool)> {
     d.note
         .snapshot()
         .unwrap()
@@ -40,11 +41,11 @@ fn live(d: &Device) -> Vec<(Id, f32, f32, bool)> {
         .map(|p| (p.sheet_id.clone(), p.width, p.height, p.auto_height))
         .collect()
 }
-fn creation(d: &Device, sheet: &str) -> Id {
+fn creation(d: &Device, sheet: &SheetId) -> OperationId {
     let snap = d.note.snapshot().unwrap();
     snap.sheets
         .iter()
-        .find(|s| s.id == sheet)
+        .find(|s| s.id == *sheet)
         .unwrap()
         .creation_operation_id
         .clone()
@@ -92,10 +93,10 @@ fn a_page_after_the_old_page_is_a4_and_after_a_sized_page_is_its_size() {
         },
         None,
     );
-    let size = |id: &str| {
+    let size = |id: &SheetId| {
         live(&d)
             .into_iter()
-            .find(|p| p.0 == id)
+            .find(|p| p.0 == *id)
             .map(|p| (p.1, p.2))
             .unwrap()
     };
@@ -122,7 +123,7 @@ fn slots_first_last_and_after_place_the_page() {
         },
         None,
     );
-    let ids: Vec<Id> = live(&d).into_iter().map(|p| p.0).collect();
+    let ids: Vec<SheetId> = live(&d).into_iter().map(|p| p.0).collect();
     assert_eq!(ids, [a, d.first.clone(), b, m, c]);
 }
 
@@ -144,8 +145,8 @@ fn an_add_depends_on_the_first_sheet_and_the_one_it_follows_and_refuses_a_missin
     let mut want = vec![creation(&d, &d.first), creation(&d, &second)];
     want.sort();
     assert_eq!(plan.command.dependencies, want);
-    assert_eq!(plan.sheet_id, "new");
-    assert_eq!(plan.command.operation_id, "op");
+    assert_eq!(plan.sheet_id.as_str(), "new");
+    assert_eq!(plan.command.operation_id.as_str(), "op");
     // After the first sheet itself: one dependency, not two.
     let one = plan_add_page(
         snap.clone(),
@@ -176,9 +177,9 @@ fn an_add_depends_on_the_first_sheet_and_the_one_it_follows_and_refuses_a_missin
     assert_eq!(detail, "That page no longer exists.");
 }
 
-fn ink_and_text(d: &Device, sheet: &str) -> (Id, Id) {
-    let stroke = new_id();
-    let text = new_id();
+fn ink_and_text(d: &Device, sheet: &SheetId) -> (MarkId, MarkId) {
+    let stroke: MarkId = new_id().into();
+    let text: MarkId = new_id().into();
     let samples = encode_samples(SampleChannels {
         x: vec![10.0, 20.0],
         y: vec![30.0, 31.0],
@@ -194,13 +195,13 @@ fn ink_and_text(d: &Device, sheet: &str) -> (Id, Id) {
             vec![
                 MarkMutation::AddStroke {
                     mark_id: stroke.clone(),
-                    sheet_id: sheet.into(),
+                    sheet_id: sheet.clone(),
                     samples,
                     brush: brush(),
                 },
                 MarkMutation::AddText {
                     mark_id: text.clone(),
-                    sheet_id: sheet.into(),
+                    sheet_id: sheet.clone(),
                     role: TextRole::Free,
                     origin_x: 100.0,
                     origin_y: 50.0,
@@ -258,9 +259,14 @@ fn a_quarter_turn_swaps_the_page_turns_the_ink_and_moves_only_the_corner_of_a_te
         }),
     );
     let (stroke, text) = ink_and_text(&d, &page);
-    let command = plan_rotate_pages(d.note.snapshot().unwrap(), vec![page.clone()], 1, new_id())
-        .unwrap()
-        .unwrap();
+    let command = plan_rotate_pages(
+        d.note.snapshot().unwrap(),
+        vec![page.clone()],
+        1,
+        new_id().into(),
+    )
+    .unwrap()
+    .unwrap();
     d.note.submit(command).unwrap();
     let snap = d.note.snapshot().unwrap();
     let p = snap.pages.iter().find(|p| p.sheet_id == page).unwrap();
@@ -309,17 +315,17 @@ fn turns_wrap_a_whole_turn_is_nothing_and_four_quarters_come_home() {
     let (stroke, text) = ink_and_text(&d, &page);
     let before = d.note.snapshot().unwrap();
     assert!(
-        plan_rotate_pages(before.clone(), vec![page.clone()], 0, new_id())
+        plan_rotate_pages(before.clone(), vec![page.clone()], 0, new_id().into())
             .unwrap()
             .is_none()
     );
     assert!(
-        plan_rotate_pages(before.clone(), vec![page.clone()], 4, new_id())
+        plan_rotate_pages(before.clone(), vec![page.clone()], 4, new_id().into())
             .unwrap()
             .is_none()
     );
     assert!(
-        plan_rotate_pages(before.clone(), vec![page.clone()], -4, new_id())
+        plan_rotate_pages(before.clone(), vec![page.clone()], -4, new_id().into())
             .unwrap()
             .is_none()
     );
@@ -336,9 +342,14 @@ fn turns_wrap_a_whole_turn_is_nothing_and_four_quarters_come_home() {
         plan_rotate_pages(before.clone(), vec![page.clone()], 5, "x".into()).unwrap(),
     );
     for _ in 0..4 {
-        let c = plan_rotate_pages(d.note.snapshot().unwrap(), vec![page.clone()], 1, new_id())
-            .unwrap()
-            .unwrap();
+        let c = plan_rotate_pages(
+            d.note.snapshot().unwrap(),
+            vec![page.clone()],
+            1,
+            new_id().into(),
+        )
+        .unwrap()
+        .unwrap();
         d.note.submit(c).unwrap();
     }
     let snap = d.note.snapshot().unwrap();
@@ -390,7 +401,7 @@ fn a_rotation_is_one_undo_step_and_several_pages_turn_in_one_command() {
         d.note.snapshot().unwrap(),
         vec![a.clone(), b.clone()],
         2,
-        new_id(),
+        new_id().into(),
     )
     .unwrap()
     .unwrap();
@@ -399,10 +410,10 @@ fn a_rotation_is_one_undo_step_and_several_pages_turn_in_one_command() {
     };
     assert_eq!(mutations.len(), 2);
     d.note.submit(c).unwrap();
-    let size = |id: &str| {
+    let size = |id: &SheetId| {
         live(&d)
             .into_iter()
-            .find(|p| p.0 == id)
+            .find(|p| p.0 == *id)
             .map(|p| (p.1, p.2))
             .unwrap()
     };
@@ -410,7 +421,7 @@ fn a_rotation_is_one_undo_step_and_several_pages_turn_in_one_command() {
     let snap = d.note.snapshot().unwrap();
     d.note
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: snap.undo_dependencies.clone(),
             body: CommandBody::Undo {
                 target_operation_id: snap.undo_target.clone().unwrap(),
@@ -421,9 +432,12 @@ fn a_rotation_is_one_undo_step_and_several_pages_turn_in_one_command() {
     let after = d.note.snapshot().unwrap();
     assert_ne!(after.undo_target, snap.undo_target);
     assert_eq!(after.redo_target, snap.undo_target);
-    let Err(CoreError::InvalidInput { detail, .. }) =
-        plan_rotate_pages(d.note.snapshot().unwrap(), vec!["nope".into()], 1, new_id())
-    else {
+    let Err(CoreError::InvalidInput { detail, .. }) = plan_rotate_pages(
+        d.note.snapshot().unwrap(),
+        vec!["nope".into()],
+        1,
+        new_id().into(),
+    ) else {
         panic!("a missing page turned")
     };
     assert_eq!(detail, "That page no longer exists.");

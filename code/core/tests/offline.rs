@@ -15,17 +15,17 @@ fn json(name: &str) -> serde_json::Value {
     )
     .unwrap()
 }
-fn cmd(body: CommandBody, deps: &[&str]) -> Command {
+fn cmd(body: CommandBody, deps: &[&OperationId]) -> Command {
     Command {
-        operation_id: new_id(),
-        dependencies: deps.iter().map(|s| (*s).into()).collect(),
+        operation_id: new_id().into(),
+        dependencies: deps.iter().map(|d| (*d).clone()).collect(),
         body,
     }
 }
 fn setup() -> NewNote {
     new_note("Private note")
 }
-fn add(note: &Note, r: &CreateNoteRequest, marks: &[String]) -> Command {
+fn add(note: &Note, r: &CreateNoteRequest, marks: &[MarkId]) -> Command {
     let c = cmd(
         CommandBody::Marks {
             mutations: marks
@@ -152,8 +152,8 @@ fn reviewed_workflow_fixture_survives_every_restart() {
     let root = tempfile::tempdir().unwrap();
     let input = json("workflow.input.json");
     let expected = json("workflow.expected.json");
-    let ids: Vec<String> = serde_json::from_value(input["operation_ids"].clone()).unwrap();
-    let marks: Vec<String> = serde_json::from_value(input["mark_ids"].clone()).unwrap();
+    let ids: Vec<OperationId> = serde_json::from_value(input["operation_ids"].clone()).unwrap();
+    let marks: Vec<MarkId> = serde_json::from_value(input["mark_ids"].clone()).unwrap();
     let samples = STANDARD
         .decode(input["samples_base64"].as_str().unwrap())
         .unwrap();
@@ -254,8 +254,8 @@ fn reviewed_workflow_fixture_survives_every_restart() {
 #[test]
 fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
     let (root, lib, r, note) = setup();
-    let a = new_id();
-    let b = new_id();
+    let a: MarkId = new_id().into();
+    let b: MarkId = new_id().into();
     let mut c = cmd(
         CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
@@ -313,7 +313,7 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
         Err(CoreError::NotFound { .. })
     ));
     assert_eq!(note.snapshot().unwrap(), before);
-    batch.dependencies.push(new_id());
+    batch.dependencies.push(new_id().into());
     assert!(matches!(
         note.submit(batch),
         Err(CoreError::MissingDependency { .. })
@@ -356,7 +356,7 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .unwrap();
-    assert_eq!(author, lib.author_id());
+    assert_eq!(author, lib.author_id().as_str());
     assert_eq!(serde_json::from_str::<Command>(&payload).unwrap(), c);
     assert!(canonical.starts_with(b"SYNO\x01\x00"));
     assert_eq!(seq, 2u64.to_be_bytes());
@@ -370,12 +370,15 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
         .unwrap();
     let effects: serde_json::Value = serde_json::from_str(&effects).unwrap();
     assert!(effects[0]["before"].is_null());
-    assert_eq!(effects[0]["after"]["head"]["operation_id"], c.operation_id);
+    assert_eq!(
+        effects[0]["after"]["head"]["operation_id"],
+        c.operation_id.as_str()
+    );
 }
 #[test]
 fn history_chains_branches_metadata_and_structure() {
     let (_root, _lib, r, note) = setup();
-    let a = new_id();
+    let a: MarkId = new_id().into();
     let add = add(&note, &r, std::slice::from_ref(&a));
     let transform = Affine {
         a: 2.0,
@@ -422,7 +425,7 @@ fn history_chains_branches_metadata_and_structure() {
     let before_structure = note.snapshot().unwrap();
     let structure = cmd(
         CommandBody::AddSheet {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             base: base(&r.operation_id),
         },
         &[&r.operation_id],
@@ -501,7 +504,7 @@ fn history_chains_branches_metadata_and_structure() {
     let add_new = cmd(
         CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
-                mark_id: new_id(),
+                mark_id: new_id().into(),
                 sheet_id: r.first_sheet_id.clone(),
                 samples: blob(),
                 brush: brush(),
@@ -593,11 +596,11 @@ fn event_pages_gap_reopen_and_closed_handles() {
         Err(CoreError::Closed { .. })
     ));
     assert!(matches!(
-        note.lookup_operation(new_id()),
+        note.lookup_operation(new_id().into()),
         Err(CoreError::Closed { .. })
     ));
     assert!(matches!(
-        note.get_samples(new_id()),
+        note.get_samples(new_id().into()),
         Err(CoreError::Closed { .. })
     ));
     assert!(matches!(
@@ -621,7 +624,7 @@ fn event_pages_gap_reopen_and_closed_handles() {
 #[test]
 fn live_wal_export_reopens_without_device_history_and_refuses_overwrite() {
     let (_root, lib, r, note) = setup();
-    let marks = vec![new_id(), new_id()];
+    let marks: Vec<MarkId> = vec![new_id().into(), new_id().into()];
     let action = add(&note, &r, &marks);
     let output = tempfile::tempdir().unwrap();
     let destination = output.path().join("arbitrary-name.syncr");
@@ -668,8 +671,8 @@ fn live_wal_export_reopens_without_device_history_and_refuses_overwrite() {
 #[test]
 fn restore_stacking_independent_heads_and_exact_inverse_state() {
     let (_root, _lib, r, note) = setup();
-    let a = new_id();
-    let b = new_id();
+    let a: MarkId = new_id().into();
+    let b: MarkId = new_id().into();
     let add = add(&note, &r, &[a.clone(), b.clone()]);
     let delete = cmd(
         CommandBody::Marks {
@@ -780,7 +783,7 @@ fn aggregate_sample_limit_rejects_whole_gesture() {
         CommandBody::Marks {
             mutations: (0..2)
                 .map(|_| MarkMutation::AddStroke {
-                    mark_id: new_id(),
+                    mark_id: new_id().into(),
                     sheet_id: r.first_sheet_id.clone(),
                     samples: samples.clone(),
                     brush: brush(),
@@ -803,7 +806,7 @@ fn aggregate_sample_limit_rejects_whole_gesture() {
 #[test]
 fn concurrent_same_id_commits_once_and_limits_leave_no_sequence() {
     let (_root, _lib, r, note) = setup();
-    let a = new_id();
+    let a: MarkId = new_id().into();
     let c = cmd(
         CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {

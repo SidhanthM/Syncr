@@ -62,24 +62,24 @@ fn timed<T>(c: &Counters, f: impl FnOnce() -> T) -> T {
 
 fn editor(
     note: Arc<Note>,
-    sheet: String,
-    creation: String,
+    sheet: SheetId,
+    creation: OperationId,
     seed: u64,
     text: bool,
     c: Arc<Counters>,
     stop: Arc<AtomicBool>,
 ) {
     let mut rng = Rng(seed | 1);
-    let mut block: Option<String> = None;
+    let mut block: Option<MarkId> = None;
     while !stop.load(Ordering::Relaxed) {
         let result = timed(&c, || -> CoreResult<()> {
             let snapshot = note.snapshot()?;
             if text {
                 match &block {
                     None => {
-                        let id = new_id();
+                        let id: MarkId = new_id().into();
                         note.submit(Command {
-                            operation_id: new_id(),
+                            operation_id: new_id().into(),
                             dependencies: vec![creation.clone()],
                             body: CommandBody::Marks {
                                 mutations: vec![MarkMutation::AddText {
@@ -105,7 +105,7 @@ fn editor(
                         };
                         let len = view.text.chars().count() as u64;
                         note.submit(Command {
-                            operation_id: new_id(),
+                            operation_id: new_id().into(),
                             dependencies: vec![view.head.operation_id.clone()],
                             body: CommandBody::Marks {
                                 mutations: vec![MarkMutation::SpliceText {
@@ -125,11 +125,11 @@ fn editor(
             let roll = rng.below(10);
             if (roll < 5 && live.len() < 150) || live.is_empty() {
                 note.submit(Command {
-                    operation_id: new_id(),
+                    operation_id: new_id().into(),
                     dependencies: vec![creation.clone()],
                     body: CommandBody::Marks {
                         mutations: vec![MarkMutation::AddStroke {
-                            mark_id: new_id(),
+                            mark_id: new_id().into(),
                             sheet_id: sheet.clone(),
                             samples: blob(),
                             brush: brush(),
@@ -139,7 +139,7 @@ fn editor(
             } else if roll < 8 {
                 let s = live[rng.below(live.len() as u64) as usize];
                 note.submit(Command {
-                    operation_id: new_id(),
+                    operation_id: new_id().into(),
                     dependencies: vec![s.head.operation_id.clone()],
                     body: CommandBody::Marks {
                         mutations: vec![MarkMutation::TransformStroke {
@@ -159,7 +159,7 @@ fn editor(
             } else {
                 let s = live[rng.below(live.len() as u64) as usize];
                 note.submit(Command {
-                    operation_id: new_id(),
+                    operation_id: new_id().into(),
                     dependencies: vec![s.head.operation_id.clone()],
                     body: CommandBody::Marks {
                         mutations: vec![MarkMutation::DeleteStroke {

@@ -19,7 +19,7 @@ pub(crate) fn placement(p: &ImagePlacement) -> CoreResult<()> {
             width,
             height,
         } => {
-            crate::model::validation::id(sheet_id)?;
+            crate::model::validation::id(sheet_id.as_str())?;
             if !x.is_finite() || !y.is_finite() {
                 return Err(invalid("Image position must be finite"));
             }
@@ -30,7 +30,7 @@ pub(crate) fn placement(p: &ImagePlacement) -> CoreResult<()> {
             width,
             height,
         } => {
-            crate::model::validation::id(anchor_id)?;
+            crate::model::validation::id(anchor_id.as_str())?;
             (*width, *height)
         }
     };
@@ -147,7 +147,10 @@ pub(crate) fn container(bs: &[u8], media: &ImageMediaType, w: u32, h: u32) -> Co
     }
     Ok(())
 }
-pub(crate) fn validate(mutations: &[ImageMutation], deps: &HashSet<&str>) -> CoreResult<()> {
+pub(crate) fn validate(
+    mutations: &[ImageMutation],
+    deps: &HashSet<&OperationId>,
+) -> CoreResult<()> {
     if mutations.is_empty() || mutations.len() > MAX_IMAGES {
         return Err(limit("Image batch requires 1 to 200 targets"));
     }
@@ -187,7 +190,7 @@ pub(crate) fn validate(mutations: &[ImageMutation], deps: &HashSet<&str>) -> Cor
                 image_id
             }
         };
-        crate::model::validation::id(id)?;
+        crate::model::validation::id(id.as_str())?;
         if !ids.insert(id) {
             return Err(invalid("Image targets must be unique"));
         }
@@ -195,7 +198,7 @@ pub(crate) fn validate(mutations: &[ImageMutation], deps: &HashSet<&str>) -> Cor
     Ok(())
 }
 impl State {
-    fn image_reference(&self, p: &ImagePlacement, deps: &HashSet<&str>) -> CoreResult<()> {
+    fn image_reference(&self, p: &ImagePlacement, deps: &HashSet<&OperationId>) -> CoreResult<()> {
         match p {
             ImagePlacement::Canvas { sheet_id, .. } => {
                 let s = self
@@ -227,9 +230,9 @@ impl State {
     pub(crate) fn apply_images(
         &mut self,
         mutations: &[ImageMutation],
-        op: &Id,
-        author: &str,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         let mut before = vec![];
         let mut after = vec![];
@@ -254,7 +257,7 @@ impl State {
                 self.image_reference(placement, deps)?;
                 let v = ImageMarkView {
                     id: image_id.clone(),
-                    author_id: author.into(),
+                    author_id: author.clone(),
                     head: head(op),
                     media_type: media_type.clone(),
                     pixel_width: *pixel_width,
@@ -305,15 +308,14 @@ impl State {
             }
         }
         if !after.is_empty() {
-            let h = self.histories.entry(author.into()).or_default();
+            let h = self.histories.entry(author.clone()).or_default();
             for v in &after {
-                h.expected.insert(v.id.clone(), op.clone());
+                h.expected.insert((&v.id).into(), op.clone());
             }
             h.undo.push(Action {
-                operation: op.clone(),
                 image_before: before,
                 image_after: after,
-                ..Default::default()
+                ..Action::new(op.clone())
             });
             h.redo.clear();
         }
@@ -322,8 +324,8 @@ impl State {
     pub(crate) fn check_image_history(
         &self,
         values: &[ImageMarkView],
-        author: &str,
-        deps: &HashSet<&str>,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         let h = self.histories.get(author).ok_or_else(stale)?;
         for v in values {
@@ -332,7 +334,7 @@ impl State {
                 .iter()
                 .find(|c| c.id == v.id)
                 .ok_or_else(stale)?;
-            check_history_head(&h.expected, &v.id, &current.head, deps)?;
+            check_history_head(&h.expected, (&v.id).into(), &current.head, deps)?;
         }
         Ok(())
     }
@@ -347,7 +349,7 @@ pub enum ImageMediaType {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum ImagePlacement {
     Canvas {
-        sheet_id: Id,
+        sheet_id: SheetId,
         x: f64,
         y: f64,
         width: f64,
@@ -355,15 +357,15 @@ pub enum ImagePlacement {
     },
     /// Under the text passage named by an existing companion text anchor.
     Text {
-        anchor_id: Id,
+        anchor_id: MarkId,
         width: f64,
         height: f64,
     },
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct ImageMarkView {
-    pub id: Id,
-    pub author_id: Id,
+    pub id: MarkId,
+    pub author_id: AuthorId,
     pub head: EntityHead,
     pub media_type: ImageMediaType,
     pub pixel_width: u32,
@@ -375,7 +377,7 @@ pub struct ImageMarkView {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum ImageMutation {
     Add {
-        image_id: Id,
+        image_id: MarkId,
         /// Omitted from log JSON; carried in canonical bytes and the images table.
         #[serde(skip)]
         bytes: Vec<u8>,
@@ -385,21 +387,21 @@ pub enum ImageMutation {
         placement: ImagePlacement,
     },
     Delete {
-        image_id: Id,
+        image_id: MarkId,
         base: Base,
     },
     Restore {
-        image_id: Id,
+        image_id: MarkId,
         base: Base,
     },
     Move {
-        image_id: Id,
+        image_id: MarkId,
         base: Base,
         placement: ImagePlacement,
     },
     /// Agent-only; monotone, not undoable, and does not change the placement head.
     MarkSeen {
-        image_id: Id,
+        image_id: MarkId,
         base: Base,
     },
 }

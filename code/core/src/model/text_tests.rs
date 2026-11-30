@@ -18,9 +18,9 @@ fn style() -> TextStyle {
         colour: InkColour::Ink,
     }
 }
-fn add(request: &CreateNoteRequest, id: &str, role: TextRole, text: &str) -> MarkMutation {
+fn add(request: &CreateNoteRequest, id: &MarkId, role: TextRole, text: &str) -> MarkMutation {
     MarkMutation::AddText {
-        mark_id: id.into(),
+        mark_id: id.clone(),
         sheet_id: request.first_sheet_id.clone(),
         role,
         origin_x: 10.0,
@@ -30,7 +30,7 @@ fn add(request: &CreateNoteRequest, id: &str, role: TextRole, text: &str) -> Mar
         style: style(),
     }
 }
-fn add_command(request: &CreateNoteRequest, id: &str, role: TextRole, text: &str) -> Command {
+fn add_command(request: &CreateNoteRequest, id: &MarkId, role: TextRole, text: &str) -> Command {
     marks(
         vec![add(request, id, role, text)],
         vec![request.operation_id.clone()],
@@ -63,7 +63,7 @@ fn reject(note: &Note, c: Command, check: impl FnOnce(CoreError) -> bool) {
 }
 fn without_cursor(mut snapshot: NoteSnapshot) -> NoteSnapshot {
     snapshot.cursor = EventCursor {
-        stream_id: String::new(),
+        stream_id: String::new().into(),
         sequence: 0,
     };
     snapshot
@@ -72,7 +72,7 @@ fn without_cursor(mut snapshot: NoteSnapshot) -> NoteSnapshot {
 #[test]
 fn every_text_operation_retries_and_undoes_redoes_across_full_restarts() {
     let (root, lib, request, note) = setup();
-    let id = new_id();
+    let id: MarkId = new_id().into();
     let add = add_command(&request, &id, TextRole::Document, "Hello é🙂\n");
     let cursor = note.snapshot().unwrap().cursor;
     note.submit(add.clone()).unwrap();
@@ -200,8 +200,13 @@ fn reject_collision(note: &Note, c: Command) {
 #[test]
 fn splice_ranges_are_utf8_byte_boundaries_and_errors_are_atomic() {
     let (_root, _lib, request, note) = setup();
-    note.submit(add_command(&request, &new_id(), TextRole::Free, "aé🙂z"))
-        .unwrap();
+    note.submit(add_command(
+        &request,
+        &new_id().into(),
+        TextRole::Free,
+        "aé🙂z",
+    ))
+    .unwrap();
     for (offset, delete) in [
         (2, 0),
         (1, 1),
@@ -252,7 +257,7 @@ fn text_content_geometry_and_result_limits_are_typed() {
     for text in ["a\0b", "a\rb", "a\r\nb"] {
         reject(
             &note,
-            add_command(&request, &new_id(), TextRole::Free, text),
+            add_command(&request, &new_id().into(), TextRole::Free, text),
             |e| {
                 matches!(
                     e,
@@ -265,7 +270,7 @@ fn text_content_geometry_and_result_limits_are_typed() {
         );
     }
     for width in [0.0, -0.0, -1.0, f32::NAN, f32::INFINITY] {
-        let mut m = add(&request, &new_id(), TextRole::Free, "");
+        let mut m = add(&request, &new_id().into(), TextRole::Free, "");
         if let MarkMutation::AddText { width: w, .. } = &mut m {
             *w = width;
         }
@@ -276,7 +281,7 @@ fn text_content_geometry_and_result_limits_are_typed() {
         );
     }
     for (x, y) in [(f32::NAN, 0.0), (0.0, f32::NEG_INFINITY)] {
-        let mut m = add(&request, &new_id(), TextRole::Free, "");
+        let mut m = add(&request, &new_id().into(), TextRole::Free, "");
         if let MarkMutation::AddText {
             origin_x, origin_y, ..
         } = &mut m
@@ -295,7 +300,7 @@ fn text_content_geometry_and_result_limits_are_typed() {
         &note,
         add_command(
             &request,
-            &new_id(),
+            &new_id().into(),
             TextRole::Free,
             &"a".repeat(MAX_TEXT_BYTES + 1),
         ),
@@ -303,7 +308,7 @@ fn text_content_geometry_and_result_limits_are_typed() {
     );
     note.submit(add_command(
         &request,
-        &new_id(),
+        &new_id().into(),
         TextRole::Free,
         &"é".repeat(MAX_TEXT_BYTES / 2),
     ))
@@ -362,7 +367,7 @@ fn splice_history_and_effects_store_edits_not_whole_blocks() {
     let initial = "a".repeat(MAX_TEXT_BYTES);
     note.submit(add_command(
         &request,
-        &new_id(),
+        &new_id().into(),
         TextRole::Document,
         &initial,
     ))
@@ -410,10 +415,10 @@ fn splice_history_and_effects_store_edits_not_whole_blocks() {
 #[test]
 fn document_uniqueness_covers_add_restore_history_and_atomic_swaps() {
     let (_root, _lib, request, note) = setup();
-    let a = new_id();
+    let a: MarkId = new_id().into();
     note.submit(add_command(&request, &a, TextRole::Document, "first"))
         .unwrap();
-    let b = new_id();
+    let b: MarkId = new_id().into();
     reject(
         &note,
         add_command(&request, &b, TextRole::Document, "second"),
@@ -465,7 +470,7 @@ fn document_uniqueness_covers_add_restore_history_and_atomic_swaps() {
     assert!(!note.snapshot().unwrap().text_blocks[0].tombstone);
     // Another author can add a document after a deletion; undo must not restore two.
     let mut state = State::new(&request);
-    let author = new_id();
+    let author: AuthorId = new_id().into();
     state
         .apply(&add_command(&request, &a, TextRole::Document, ""), &author)
         .unwrap();
@@ -481,19 +486,19 @@ fn document_uniqueness_covers_add_restore_history_and_atomic_swaps() {
     state
         .apply(
             &add_command(&request, &b, TextRole::Document, ""),
-            &new_id(),
+            &new_id().into(),
         )
         .unwrap();
     let s = state.snapshot(
         &author,
         EventCursor {
-            stream_id: new_id(),
+            stream_id: new_id().into(),
             sequence: 0,
         },
         0.0,
     );
     let c = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: s.undo_dependencies,
         body: CommandBody::Undo {
             target_operation_id: del.operation_id,
@@ -508,7 +513,7 @@ fn document_uniqueness_covers_add_restore_history_and_atomic_swaps() {
 #[test]
 fn text_dependencies_bases_and_entity_identity_match_strokes() {
     let (_root, _lib, request, note) = setup();
-    let id = new_id();
+    let id: MarkId = new_id().into();
     let mut add = add_command(&request, &id, TextRole::Free, "");
     let mut no_dep = add.clone();
     no_dep.dependencies.clear();
@@ -519,13 +524,13 @@ fn text_dependencies_bases_and_entity_identity_match_strokes() {
     if let CommandBody::Marks { mutations } = &mut wrong_sheet.body
         && let MarkMutation::AddText { sheet_id, .. } = &mut mutations[0]
     {
-        *sheet_id = new_id();
+        *sheet_id = new_id().into();
     }
     reject(&note, wrong_sheet, |e| {
         matches!(e, CoreError::NotFound { .. })
     });
     note.submit(add.clone()).unwrap();
-    add.operation_id = new_id();
+    add.operation_id = new_id().into();
     reject(&note, add, |e| matches!(e, CoreError::IdCollision { .. }));
     let good = edit(&note, |b| MarkMutation::SetTextWidth {
         mark_id: id.clone(),
@@ -560,13 +565,13 @@ fn text_dependencies_bases_and_entity_identity_match_strokes() {
         });
     }
     let mut unknown = good.clone();
-    unknown.dependencies.push(new_id());
+    unknown.dependencies.push(new_id().into());
     reject(&note, unknown, |e| {
         matches!(e, CoreError::MissingDependency { .. })
     });
     note.submit(good.clone()).unwrap();
     let mut stale = good.clone();
-    stale.operation_id = new_id();
+    stale.operation_id = new_id().into();
     reject(&note, stale, |e| matches!(e, CoreError::StaleBase { .. }));
     let mut changed = good;
     changed.body = CommandBody::Marks {
@@ -578,9 +583,9 @@ fn text_dependencies_bases_and_entity_identity_match_strokes() {
     reject_collision(&note, changed);
 }
 
-fn stroke(request: &CreateNoteRequest, id: &str) -> MarkMutation {
+fn stroke(request: &CreateNoteRequest, id: &MarkId) -> MarkMutation {
     MarkMutation::AddStroke {
-        mark_id: id.into(),
+        mark_id: id.clone(),
         sheet_id: request.first_sheet_id.clone(),
         samples: encode_samples(SampleChannels {
             x: vec![0.0],
@@ -597,8 +602,8 @@ fn stroke(request: &CreateNoteRequest, id: &str) -> MarkMutation {
 #[test]
 fn mixed_batches_share_identity_history_dependencies_and_atomicity() {
     let (root, _lib, request, note) = setup();
-    let a = new_id();
-    let b = new_id();
+    let a: MarkId = new_id().into();
+    let b: MarkId = new_id().into();
     reject(
         &note,
         marks(
@@ -664,28 +669,28 @@ fn block_limit_counts_tombstones_and_rejects_without_an_extra_block() {
     let mut state = State::new(&request);
     state
         .apply(
-            &add_command(&request, &new_id(), TextRole::Free, ""),
+            &add_command(&request, &new_id().into(), TextRole::Free, ""),
             &lib.author_id(),
         )
         .unwrap();
     let template = state.text_blocks[0].clone();
     state.text_blocks = (0..MAX_TEXT_BLOCKS - 1)
         .map(|_| TextBlockView {
-            id: new_id(),
+            id: new_id().into(),
             tombstone: true,
             ..template.clone()
         })
         .collect();
     state
         .apply(
-            &add_command(&request, &new_id(), TextRole::Free, ""),
+            &add_command(&request, &new_id().into(), TextRole::Free, ""),
             &lib.author_id(),
         )
         .unwrap();
     assert_eq!(state.text_blocks.len(), MAX_TEXT_BLOCKS);
     assert!(matches!(
         state.apply(
-            &add_command(&request, &new_id(), TextRole::Free, ""),
+            &add_command(&request, &new_id().into(), TextRole::Free, ""),
             &lib.author_id()
         ),
         Err(CoreError::ResourceLimit { .. })
@@ -698,7 +703,7 @@ fn v3_open_and_stroke_writes_do_not_promote_or_backup_and_v4_refuses_old_readers
     let (root, lib, request, note) = setup();
     assert_eq!(version(&db(root.path(), &request)), 3);
     note.submit(marks(
-        vec![stroke(&request, &new_id())],
+        vec![stroke(&request, &new_id().into())],
         vec![request.operation_id.clone()],
     ))
     .unwrap();
@@ -714,13 +719,13 @@ fn v3_open_and_stroke_writes_do_not_promote_or_backup_and_v4_refuses_old_readers
     assert!(!root.path().join(".backups").exists());
     reject(
         &note,
-        add_command(&request, &new_id(), TextRole::Free, "\r"),
+        add_command(&request, &new_id().into(), TextRole::Free, "\r"),
         |e| matches!(e, CoreError::InvalidText { .. }),
     );
     assert_eq!(version(&db(root.path(), &request)), 3);
     let database = Connection::open(&file).unwrap();
     database.execute_batch("CREATE TRIGGER reject_text_log BEFORE INSERT ON operations BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
-    let c = add_command(&request, &new_id(), TextRole::Document, "v4");
+    let c = add_command(&request, &new_id().into(), TextRole::Document, "v4");
     reject(&note, c.clone(), |e| {
         matches!(e, CoreError::StorageIo { .. })
     });
@@ -762,8 +767,13 @@ fn v4_export_reimport_keeps_immutable_rows_text_and_samples() {
     let (root, lib, request, note) = setup();
     note.submit(marks(
         vec![
-            add(&request, &new_id(), TextRole::Document, "Markdown\n🙂"),
-            stroke(&request, &new_id()),
+            add(
+                &request,
+                &new_id().into(),
+                TextRole::Document,
+                "Markdown\n🙂",
+            ),
+            stroke(&request, &new_id().into()),
         ],
         vec![request.operation_id.clone()],
     ))
@@ -836,24 +846,16 @@ fn text_canonical_golden_vectors_and_budgets() {
         serde_json::from_str(include_str!("../../fixtures/text-v1/canonical.json")).unwrap();
     for case in vectors.as_array().unwrap() {
         let mut c: Command = serde_json::from_value(case["command"].clone()).unwrap();
-        let bytes = crate::model::canonical::command(
-            &c,
-            case["note_id"].as_str().unwrap(),
-            case["author_id"].as_str().unwrap(),
-        )
-        .unwrap();
+        let note_id: NoteId = case["note_id"].as_str().unwrap().into();
+        let author: AuthorId = case["author_id"].as_str().unwrap().into();
+        let bytes = crate::model::canonical::command(&c, &note_id, &author).unwrap();
         let hex: String = bytes.iter().map(|v| format!("{v:02x}")).collect();
         assert_eq!(hex, case["canonical_hex"], "{}", case["name"]);
         assert_eq!(bytes.len(), case["canonical_length"]);
         c.dependencies.sort();
         c.dependencies.dedup();
         assert_eq!(
-            crate::model::canonical::command(
-                &c,
-                case["note_id"].as_str().unwrap(),
-                case["author_id"].as_str().unwrap()
-            )
-            .unwrap(),
+            crate::model::canonical::command(&c, &note_id, &author).unwrap(),
             bytes
         );
         if case["name"] == "AddText" {
@@ -863,20 +865,15 @@ fn text_canonical_golden_vectors_and_budgets() {
                 *origin_x = 0.0;
             }
             assert_ne!(
-                crate::model::canonical::command(
-                    &c,
-                    case["note_id"].as_str().unwrap(),
-                    case["author_id"].as_str().unwrap()
-                )
-                .unwrap(),
+                crate::model::canonical::command(&c, &note_id, &author).unwrap(),
                 bytes
             );
         }
     }
     let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: String::new(),
         notebook: None,
         kind: NoteKind::Note,
@@ -884,16 +881,16 @@ fn text_canonical_golden_vectors_and_budgets() {
     let text = "a".repeat(MAX_TEXT_BYTES);
     let mut c = marks(
         (0..16)
-            .map(|_| add(&request, &new_id(), TextRole::Free, &text))
+            .map(|_| add(&request, &new_id().into(), TextRole::Free, &text))
             .collect(),
         vec![request.operation_id.clone()],
     );
-    assert!(crate::model::canonical::command(&c, &request.note_id, &new_id()).is_ok());
+    assert!(crate::model::canonical::command(&c, &request.note_id, &new_id().into()).is_ok());
     if let CommandBody::Marks { mutations } = &mut c.body {
-        mutations.push(add(&request, &new_id(), TextRole::Free, "x"));
+        mutations.push(add(&request, &new_id().into(), TextRole::Free, "x"));
     }
     assert!(matches!(
-        crate::model::canonical::command(&c, &request.note_id, &new_id()),
+        crate::model::canonical::command(&c, &request.note_id, &new_id().into()),
         Err(CoreError::ResourceLimit { .. })
     ));
 }
@@ -901,7 +898,7 @@ fn text_canonical_golden_vectors_and_budgets() {
 #[test]
 fn concurrent_text_retry_commits_once_and_reopen_keeps_receipt() {
     let (_root, lib, request, note) = setup();
-    let c = add_command(&request, &new_id(), TextRole::Free, "threaded");
+    let c = add_command(&request, &new_id().into(), TextRole::Free, "threaded");
     let receipts = std::thread::scope(|scope| {
         let a = scope.spawn(|| note.submit(c.clone()).unwrap());
         let b = scope.spawn(|| note.submit(c.clone()).unwrap());
@@ -922,7 +919,7 @@ fn another_authors_text_edit_makes_the_inverse_stale() {
     let (_root, lib, request, _note) = setup();
     let author = lib.author_id();
     let mut state = State::new(&request);
-    let add = add_command(&request, &new_id(), TextRole::Free, "hello");
+    let add = add_command(&request, &new_id().into(), TextRole::Free, "hello");
     state.apply(&add, &author).unwrap();
     let block = &state.text_blocks[0];
     let c = marks(
@@ -935,9 +932,9 @@ fn another_authors_text_edit_makes_the_inverse_stale() {
         }],
         vec![block.head.operation_id.clone()],
     );
-    state.apply(&c, &new_id()).unwrap();
+    state.apply(&c, &new_id().into()).unwrap();
     let cursor = EventCursor {
-        stream_id: new_id(),
+        stream_id: new_id().into(),
         sequence: 0,
     };
     let s = state.snapshot(&author, cursor, 0.0);
@@ -945,7 +942,7 @@ fn another_authors_text_edit_makes_the_inverse_stale() {
     assert!(matches!(
         state.apply(
             &Command {
-                operation_id: new_id(),
+                operation_id: new_id().into(),
                 dependencies: s.undo_dependencies,
                 body: CommandBody::Undo {
                     target_operation_id: add.operation_id
@@ -976,8 +973,13 @@ fn text_version_log_effects_and_projection_commit_together_across_crashes() {
         for stage in ["command_before_commit", "command_after_commit"] {
             let (root, lib, request, note) = setup();
             if splice {
-                note.submit(add_command(&request, &new_id(), TextRole::Free, "before"))
-                    .unwrap();
+                note.submit(add_command(
+                    &request,
+                    &new_id().into(),
+                    TextRole::Free,
+                    "before",
+                ))
+                .unwrap();
             }
             let before = note.snapshot().unwrap();
             let c = if splice {
@@ -989,7 +991,7 @@ fn text_version_log_effects_and_projection_commit_together_across_crashes() {
                     insert: "after".into(),
                 })
             } else {
-                add_command(&request, &new_id(), TextRole::Free, "after")
+                add_command(&request, &new_id().into(), TextRole::Free, "after")
             };
             note.close_note().unwrap();
             drop((note, lib));

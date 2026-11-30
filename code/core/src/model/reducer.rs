@@ -1,6 +1,7 @@
 //! In-memory candidate projection; it is installed only by the same transaction as the log.
 use crate::{
     error::{collision, dependency, invalid, missing, stale},
+    ids::TargetKey,
     model::text::{TextEdit, TextEffect},
     pages::{CanvasStyle, Headed, PageEdit, install_page_edit},
     *,
@@ -27,8 +28,8 @@ impl LegacyPageFormat {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Sheet {
-    pub id: Id,
-    pub creation: Id,
+    pub id: SheetId,
+    pub creation: OperationId,
     // Absent in state written before the canvas amendment; set by the v3 upgrade.
     #[serde(default)]
     pub origin_x: f32,
@@ -53,7 +54,7 @@ fn is_zero(value: &f32) -> bool {
     *value == 0.0
 }
 impl Sheet {
-    pub fn new(id: Id, creation: Id) -> Self {
+    pub fn new(id: SheetId, creation: OperationId) -> Self {
         Self {
             id,
             creation,
@@ -68,9 +69,9 @@ impl Sheet {
         }
     }
 }
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Action {
-    pub operation: Id,
+    pub operation: OperationId,
     pub before: Vec<StrokeView>,
     pub after: Vec<StrokeView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -90,34 +91,52 @@ pub(crate) struct Action {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub page_after: Vec<PageEdit>,
 }
+impl Action {
+    /// An action of `operation` that has changed nothing yet.
+    pub fn new(operation: OperationId) -> Self {
+        Self {
+            operation,
+            before: vec![],
+            after: vec![],
+            text_before: vec![],
+            text_after: vec![],
+            companion_before: vec![],
+            companion_after: vec![],
+            image_before: vec![],
+            image_after: vec![],
+            page_before: vec![],
+            page_after: vec![],
+        }
+    }
+}
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct History {
     pub undo: Vec<Action>,
     pub redo: Vec<Action>,
-    pub expected: BTreeMap<Id, Id>,
+    pub expected: BTreeMap<TargetKey, OperationId>,
 }
 /// Undo and redo may replace entity `id` only while it still has the head its history last
 /// gave it (`History::expected`), and the command must depend on that head.
 pub(crate) fn check_history_head(
-    expected: &BTreeMap<Id, Id>,
-    id: &str,
+    expected: &BTreeMap<TargetKey, OperationId>,
+    key: TargetKey,
     current: &EntityHead,
-    deps: &HashSet<&str>,
+    deps: &HashSet<&OperationId>,
 ) -> CoreResult<()> {
-    if expected.get(id) != Some(&current.operation_id) {
+    if expected.get(&key) != Some(&current.operation_id) {
         return Err(stale());
     }
     require(deps, &current.operation_id)
 }
 #[derive(Serialize, Deserialize)]
 pub(crate) struct MarkEffect {
-    pub mark_id: Id,
+    pub mark_id: MarkId,
     pub before: Option<StrokeView>,
     pub after: StrokeView,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct State {
-    pub note_id: Id,
+    pub note_id: NoteId,
     pub title: String,
     // Pre-canvas state (schema v1/v2) only: read to place old sheets, never written
     // again. Absent before page formats existed (Sheet16x10) and in canvas state.
@@ -128,7 +147,7 @@ pub(crate) struct State {
     // Absent in note state written before archiving existed: not archived.
     #[serde(default)]
     pub archived: bool,
-    pub creation: Id,
+    pub creation: OperationId,
     pub metadata_head: EntityHead,
     pub structure_head: EntityHead,
     pub sheets: Vec<Sheet>,
@@ -137,7 +156,7 @@ pub(crate) struct State {
     #[serde(default, skip_serializing_if = "is_note")]
     pub kind: NoteKind,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pages: Vec<Id>,
+    pub pages: Vec<SheetId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_style: Option<Headed<PageStyle>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -157,7 +176,7 @@ pub(crate) struct State {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<ImageMarkView>,
     pub sequence: u64,
-    pub histories: BTreeMap<Id, History>,
+    pub histories: BTreeMap<AuthorId, History>,
 }
 fn is_note(kind: &NoteKind) -> bool {
     *kind == NoteKind::Note
@@ -171,9 +190,9 @@ pub(crate) const IDENTITY: Affine = Affine {
     ty: 0.0,
 };
 
-pub(crate) fn head(operation: &str) -> EntityHead {
+pub(crate) fn head(operation: &OperationId) -> EntityHead {
     EntityHead {
-        operation_id: operation.into(),
+        operation_id: operation.clone(),
         confirmed_revision: None,
     }
 }
@@ -206,7 +225,12 @@ impl State {
     }
     /// `content_bottom` is the lowest content on the auto-height page (see
     /// `content_bottom()`); it is only read when the note has such a page.
-    pub fn snapshot(&self, author: &str, cursor: EventCursor, content_bottom: f32) -> NoteSnapshot {
+    pub fn snapshot(
+        &self,
+        author: &AuthorId,
+        cursor: EventCursor,
+        content_bottom: f32,
+    ) -> NoteSnapshot {
         let history = self.histories.get(author);
         let undo = history.and_then(|h| h.undo.last());
         let redo = history.and_then(|h| h.redo.last());
@@ -245,48 +269,49 @@ impl State {
             waypoints: self.waypoints_view(),
         }
     }
-    fn action_dependencies(&self, action: Option<&Action>) -> Vec<Id> {
+    fn action_dependencies(&self, action: Option<&Action>) -> Vec<OperationId> {
         let Some(action) = action else {
             return vec![];
         };
         // Both inverse directions affect the same <=1024 marks, including tombstones.
         // Read current heads, not the original action heads or History.expected:
         // submission still checks expected heads transactionally in apply().
-        let affected: HashSet<&Id> = action
+        // Marks and page sheets in one set, as in `History::expected`: so, as text.
+        let affected: HashSet<&str> = action
             .after
             .iter()
-            .map(|s| &s.id)
-            .chain(action.text_after.iter().map(|e| &e.mark_id))
-            .chain(action.companion_after.iter().map(|e| &e.id))
-            .chain(action.image_after.iter().map(|e| &e.id))
-            .chain(action.page_after.iter().map(|e| &e.sheet_id))
+            .map(|s| s.id.as_str())
+            .chain(action.text_after.iter().map(|e| e.mark_id.as_str()))
+            .chain(action.companion_after.iter().map(|e| e.id.as_str()))
+            .chain(action.image_after.iter().map(|e| e.id.as_str()))
+            .chain(action.page_after.iter().map(|e| e.sheet_id.as_str()))
             .collect();
         self.strokes
             .iter()
-            .filter(|s| affected.contains(&s.id))
+            .filter(|s| affected.contains(s.id.as_str()))
             .map(|s| s.head.operation_id.clone())
             .chain(
                 self.text_blocks
                     .iter()
-                    .filter(|b| affected.contains(&b.id))
+                    .filter(|b| affected.contains(b.id.as_str()))
                     .map(|b| b.head.operation_id.clone()),
             )
             .chain(
                 self.companion_items
                     .iter()
-                    .filter(|v| affected.contains(&v.id))
+                    .filter(|v| affected.contains(v.id.as_str()))
                     .map(|v| v.head.operation_id.clone()),
             )
             .chain(
                 self.images
                     .iter()
-                    .filter(|v| affected.contains(&v.id))
+                    .filter(|v| affected.contains(v.id.as_str()))
                     .map(|v| v.head.operation_id.clone()),
             )
             .chain(
                 self.sheets
                     .iter()
-                    .filter(|s| affected.contains(&s.id))
+                    .filter(|s| affected.contains(s.id.as_str()))
                     .map(|s| s.page_head().operation_id),
             )
             .collect::<BTreeSet<_>>()
@@ -318,7 +343,7 @@ impl State {
     }
     /// A new command. Sheets can no longer be added or reordered: the order fixes every
     /// sheet's origin on the canvas.
-    pub fn apply(&mut self, c: &Command, author: &str) -> CoreResult<ChangeKind> {
+    pub fn apply(&mut self, c: &Command, author: &AuthorId) -> CoreResult<ChangeKind> {
         if matches!(
             c.body,
             CommandBody::AddSheet { .. } | CommandBody::ReorderSheets { .. }
@@ -329,9 +354,9 @@ impl State {
     }
     /// Applies a command exactly as it was admitted when committed, including AddSheet and
     /// ReorderSheets from logs written before the canvas amendment. Used only by replay.
-    pub fn apply_logged(&mut self, c: &Command, author: &str) -> CoreResult<ChangeKind> {
+    pub fn apply_logged(&mut self, c: &Command, author: &AuthorId) -> CoreResult<ChangeKind> {
         self.text_effects.clear();
-        let deps: HashSet<&str> = c.dependencies.iter().map(String::as_str).collect();
+        let deps: HashSet<&OperationId> = c.dependencies.iter().collect();
         let op = &c.operation_id;
         match &c.body {
             CommandBody::ImageMarks { mutations } => {
@@ -452,9 +477,9 @@ impl State {
     fn apply_marks(
         &mut self,
         mutations: &[MarkMutation],
-        op: &Id,
-        author: &str,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         let mut before = Vec::with_capacity(mutations.len());
         let mut after = Vec::with_capacity(mutations.len());
@@ -509,47 +534,46 @@ impl State {
             after.push(new);
         }
         self.check_document_text()?;
-        let history = self.histories.entry(author.into()).or_default();
+        let history = self.histories.entry(author.clone()).or_default();
         for edit in &text_after {
-            history.expected.insert(edit.mark_id.clone(), op.clone());
+            history.expected.insert((&edit.mark_id).into(), op.clone());
         }
         for s in &after {
-            history.expected.insert(s.id.clone(), op.clone());
+            history.expected.insert((&s.id).into(), op.clone());
         }
         for e in &page_after {
-            history.expected.insert(e.sheet_id.clone(), op.clone());
+            history.expected.insert((&e.sheet_id).into(), op.clone());
         }
         history.undo.push(Action {
-            operation: op.clone(),
             before,
             after,
             text_before,
             text_after,
             page_before,
             page_after,
-            ..Default::default()
+            ..Action::new(op.clone())
         });
         history.redo.clear();
         Ok(())
     }
 
     /// Whether a stroke, text block, companion item or picture already has this ID.
-    pub(crate) fn mark_id_taken(&self, id: &str) -> bool {
-        self.strokes.iter().any(|v| v.id == id)
-            || self.text_blocks.iter().any(|v| v.id == id)
-            || self.companion_items.iter().any(|v| v.id == id)
-            || self.images.iter().any(|v| v.id == id)
+    pub(crate) fn mark_id_taken(&self, id: &MarkId) -> bool {
+        self.strokes.iter().any(|v| v.id == *id)
+            || self.text_blocks.iter().any(|v| v.id == *id)
+            || self.companion_items.iter().any(|v| v.id == *id)
+            || self.images.iter().any(|v| v.id == *id)
     }
 
     /// Adds a stroke; returns (inverse, added). The inverse of an add is its tombstone.
     fn add_stroke(
         &mut self,
-        mark_id: &Id,
-        sheet_id: &Id,
+        mark_id: &MarkId,
+        sheet_id: &SheetId,
         brush: &Brush,
-        op: &Id,
-        author: &str,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<(StrokeView, StrokeView)> {
         if self.mark_id_taken(mark_id) {
             return Err(collision());
@@ -563,7 +587,7 @@ impl State {
         let stroke = StrokeView {
             id: mark_id.clone(),
             sheet_id: sheet_id.clone(),
-            author_id: author.into(),
+            author_id: author.clone(),
             head: head(op),
             transform: IDENTITY,
             brush: brush.clone(),
@@ -580,10 +604,10 @@ impl State {
     /// Edits an existing stroke whose head matches `base`; returns (before, after).
     fn edit_stroke(
         &mut self,
-        mark_id: &Id,
+        mark_id: &MarkId,
         base: &Base,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
         edit: impl FnOnce(&mut StrokeView),
     ) -> CoreResult<(StrokeView, StrokeView)> {
         let stroke = self
@@ -602,8 +626,8 @@ impl State {
     fn set_metadata(
         &mut self,
         base: &Base,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
         set: impl FnOnce(&mut Self),
     ) -> CoreResult<ChangeKind> {
         check_base(base, &self.metadata_head, deps)?;
@@ -617,11 +641,11 @@ impl State {
     /// installed.
     fn apply_history(
         &mut self,
-        target: &Id,
+        target: &OperationId,
         redo: bool,
-        op: &Id,
-        author: &str,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<ChangeKind> {
         let action = self
             .histories
@@ -663,7 +687,7 @@ impl State {
                 .iter()
                 .find(|v| v.id == s.id)
                 .ok_or_else(stale)?;
-            check_history_head(&history.expected, &s.id, &current.head, deps)?;
+            check_history_head(&history.expected, (&s.id).into(), &current.head, deps)?;
         }
         let text_desired = if redo {
             &action.text_after
@@ -676,7 +700,12 @@ impl State {
                 .iter()
                 .find(|b| b.id == edit.mark_id)
                 .ok_or_else(stale)?;
-            check_history_head(&history.expected, &edit.mark_id, &current.head, deps)?;
+            check_history_head(
+                &history.expected,
+                (&edit.mark_id).into(),
+                &current.head,
+                deps,
+            )?;
         }
         let text_desired = text_desired.clone();
         for s in desired {
@@ -687,7 +716,7 @@ impl State {
                 .ok_or_else(stale)?;
             *current = s.clone();
             current.head = head(op);
-            history.expected.insert(s.id.clone(), op.clone());
+            history.expected.insert((&s.id).into(), op.clone());
         }
         let action = stack.pop().ok_or_else(stale)?;
         if redo {
@@ -696,7 +725,7 @@ impl State {
             history.redo.push(action);
         }
         for edit in &text_desired {
-            history.expected.insert(edit.mark_id.clone(), op.clone());
+            history.expected.insert((&edit.mark_id).into(), op.clone());
         }
         for value in companion_desired {
             let current = self
@@ -706,7 +735,7 @@ impl State {
                 .ok_or_else(stale)?;
             *current = value;
             current.head = head(op);
-            history.expected.insert(current.id.clone(), op.clone());
+            history.expected.insert((&current.id).into(), op.clone());
         }
         for mut value in image_desired {
             let current = self
@@ -717,10 +746,10 @@ impl State {
             value.seen_by_companion |= current.seen_by_companion;
             *current = value;
             current.head = head(op);
-            history.expected.insert(current.id.clone(), op.clone());
+            history.expected.insert((&current.id).into(), op.clone());
         }
         for edit in &page_desired {
-            history.expected.insert(edit.sheet_id.clone(), op.clone());
+            history.expected.insert((&edit.sheet_id).into(), op.clone());
             install_page_edit(&mut self.sheets, &mut self.pages, edit, op)?;
         }
         for edit in &text_desired {
@@ -733,7 +762,7 @@ impl State {
 pub(crate) fn sheets_fixed() -> CoreError {
     invalid("A note is one canvas: sheets can no longer be added or reordered")
 }
-pub(crate) fn require(deps: &HashSet<&str>, operation: &str) -> CoreResult<()> {
+pub(crate) fn require(deps: &HashSet<&OperationId>, operation: &OperationId) -> CoreResult<()> {
     if !deps.contains(operation) {
         return Err(dependency());
     }
@@ -742,7 +771,7 @@ pub(crate) fn require(deps: &HashSet<&str>, operation: &str) -> CoreResult<()> {
 pub(crate) fn check_base(
     base: &Base,
     current: &EntityHead,
-    deps: &HashSet<&str>,
+    deps: &HashSet<&OperationId>,
 ) -> CoreResult<()> {
     match base {
         Base::Operation { operation_id } if *operation_id == current.operation_id => {

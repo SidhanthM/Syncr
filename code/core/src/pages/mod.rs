@@ -31,12 +31,12 @@ pub(crate) struct CanvasStyle {
 /// page before it (None = first).
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct PageEdit {
-    pub sheet_id: Id,
+    pub sheet_id: SheetId,
     pub width: f32,
     pub height: f32,
     pub auto_height: bool,
     pub tombstone: bool,
-    pub after: Option<Id>,
+    pub after: Option<SheetId>,
 }
 
 pub(crate) fn side(value: f32) -> CoreResult<()> {
@@ -97,7 +97,7 @@ impl State {
     }
     /// The note's pages, tombstoned included. Before the first page command a note has one
     /// virtual page: its first sheet (K4).
-    fn page_ids(&self) -> Vec<Id> {
+    fn page_ids(&self) -> Vec<SheetId> {
         if self.is_canvas() {
             vec![]
         } else if self.pages.is_empty() {
@@ -127,11 +127,11 @@ impl State {
         }
         Ok(())
     }
-    fn page_edit(&self, id: &str) -> Option<PageEdit> {
+    fn page_edit(&self, id: &SheetId) -> Option<PageEdit> {
         let at = self.pages.iter().position(|p| p == id)?;
-        let s = self.sheets.iter().find(|s| s.id == id)?;
+        let s = self.sheets.iter().find(|s| s.id == *id)?;
         Some(PageEdit {
-            sheet_id: id.into(),
+            sheet_id: id.clone(),
             width: s.page_width,
             height: s.page_height,
             auto_height: s.auto_height,
@@ -145,13 +145,13 @@ impl State {
             .filter(|p| self.sheets.iter().any(|s| s.id == **p && !s.tombstone))
             .count()
     }
-    fn page_sheet(&mut self, id: &str) -> CoreResult<&mut Sheet> {
+    fn page_sheet(&mut self, id: &SheetId) -> CoreResult<&mut Sheet> {
         if !self.pages.iter().any(|p| p == id) {
             return Err(missing());
         }
         self.sheets
             .iter_mut()
-            .find(|s| s.id == id)
+            .find(|s| s.id == *id)
             .ok_or_else(missing)
     }
 
@@ -160,8 +160,8 @@ impl State {
     pub(crate) fn apply_page_mutation(
         &mut self,
         m: &MarkMutation,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<(PageEdit, PageEdit)> {
         self.require_note()?;
         self.ensure_pages();
@@ -175,7 +175,8 @@ impl State {
                 side(*width)?;
                 side(*height)?;
                 if self.sheets.iter().any(|s| s.id == *sheet_id)
-                    || self.strokes.iter().any(|s| s.id == *sheet_id)
+                    // Strokes only, not the other marks: a sheet is refused where it is spelled as a stroke is.
+                    || self.strokes.iter().any(|s| s.id.as_str() == sheet_id.as_str())
                 {
                     return Err(collision());
                 }
@@ -267,10 +268,10 @@ impl State {
 
     fn edit_page(
         &mut self,
-        id: &Id,
+        id: &SheetId,
         base: &Base,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
         edit: impl FnOnce(&mut Sheet),
     ) -> CoreResult<(PageEdit, PageEdit)> {
         let before = self.page_edit(id).ok_or_else(missing)?;
@@ -285,8 +286,8 @@ impl State {
     pub(crate) fn check_page_history(
         &self,
         edits: &[PageEdit],
-        author: &str,
-        deps: &HashSet<&str>,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         let h = self.histories.get(author).ok_or_else(stale)?;
         for e in edits {
@@ -295,14 +296,14 @@ impl State {
                 .iter()
                 .find(|s| s.id == e.sheet_id)
                 .ok_or_else(stale)?;
-            check_history_head(&h.expected, &e.sheet_id, &sheet.page_head(), deps)?;
+            check_history_head(&h.expected, (&e.sheet_id).into(), &sheet.page_head(), deps)?;
         }
         Ok(())
     }
 }
 
 /// Moves a page in the order to just after `edit.after` (None = first).
-fn place(pages: &mut Vec<Id>, edit: &PageEdit) {
+fn place(pages: &mut Vec<SheetId>, edit: &PageEdit) {
     if let Some(at) = pages.iter().position(|p| *p == edit.sheet_id) {
         pages.remove(at);
     }
@@ -319,9 +320,9 @@ fn place(pages: &mut Vec<Id>, edit: &PageEdit) {
 /// Installs a page edit from the undo stack (head `op`), as the reducer does for strokes.
 pub(crate) fn install_page_edit(
     sheets: &mut [Sheet],
-    pages: &mut Vec<Id>,
+    pages: &mut Vec<SheetId>,
     edit: &PageEdit,
-    op: &Id,
+    op: &OperationId,
 ) -> CoreResult<()> {
     let sheet = sheets
         .iter_mut()
@@ -339,11 +340,11 @@ pub(crate) fn install_page_edit(
 impl State {
     pub(crate) fn set_page_style(
         &mut self,
-        sheet_id: &Option<Id>,
+        sheet_id: &Option<SheetId>,
         style: PageStyle,
         base: &Base,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         self.require_note()?;
         style_parts(style.spacing)?;
@@ -376,8 +377,8 @@ impl State {
         &mut self,
         value: CanvasStyle,
         base: &Base,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         if !self.is_canvas() {
             return Err(invalid("Only a canvas has a background"));
@@ -397,8 +398,8 @@ impl State {
         &mut self,
         list: &[Waypoint],
         base: &Base,
-        op: &Id,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         if !self.is_canvas() {
             return Err(invalid("Only a canvas has waypoints"));
@@ -426,30 +427,33 @@ impl State {
     }
     /// Sheets drawn inside the auto-height page: its own and every sheet that is not a page
     /// (the pre-canvas sheets, at their existing origins).
-    fn auto_sheets(&self) -> HashSet<&str> {
+    fn auto_sheets(&self) -> HashSet<&SheetId> {
         self.sheets
             .iter()
             .enumerate()
             .filter(|(i, s)| *i == 0 || (!self.pages.is_empty() && !self.pages.contains(&s.id)))
-            .map(|(_, s)| s.id.as_str())
+            .map(|(_, s)| &s.id)
             .collect()
     }
     /// The lowest live ink, text or picture bottom on the auto-height page, in page units.
     /// `bounds` gives a stroke's sample bounds `[min_x, min_y, max_x, max_y]`, sheet-local.
     /// Text height is an estimate (see README): the core cannot measure type.
-    pub(crate) fn content_bottom(&self, bounds: &mut dyn FnMut(&str) -> Option<[f32; 4]>) -> f32 {
+    pub(crate) fn content_bottom(
+        &self,
+        bounds: &mut dyn FnMut(&MarkId) -> Option<[f32; 4]>,
+    ) -> f32 {
         let sheets = self.auto_sheets();
-        let origin = |id: &str| {
+        let origin = |id: &SheetId| {
             self.sheets
                 .iter()
-                .find(|s| s.id == id)
+                .find(|s| s.id == *id)
                 .map_or(0.0, |s| s.origin_y)
         };
         let mut bottom = 0.0f32;
         for s in self
             .strokes
             .iter()
-            .filter(|s| !s.tombstone && sheets.contains(s.sheet_id.as_str()))
+            .filter(|s| !s.tombstone && sheets.contains(&s.sheet_id))
         {
             let Some([x0, y0, x1, y1]) = bounds(&s.id) else {
                 continue;
@@ -465,7 +469,7 @@ impl State {
         for b in self
             .text_blocks
             .iter()
-            .filter(|b| !b.tombstone && sheets.contains(b.sheet_id.as_str()))
+            .filter(|b| !b.tombstone && sheets.contains(&b.sheet_id))
         {
             bottom = bottom.max(text_bottom(b) + origin(&b.sheet_id));
         }
@@ -476,7 +480,7 @@ impl State {
                 height,
                 ..
             } = &i.placement
-                && sheets.contains(sheet_id.as_str())
+                && sheets.contains(sheet_id)
             {
                 bottom = bottom.max((y + height) as f32 + origin(sheet_id));
             }
@@ -646,7 +650,7 @@ pub struct PageStyleView {
 /// One page of a Note. A page is a sheet; strokes, text and pictures stay sheet-local.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct PageView {
-    pub sheet_id: Id,
+    pub sheet_id: SheetId,
     pub width: f32,
     /// For an `auto_height` page this is `max(3000, content_bottom + 1000)`, computed by the
     /// core in the snapshot.

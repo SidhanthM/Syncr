@@ -6,12 +6,12 @@ fn setup() -> (
     Arc<SyncrLibrary>,
     Arc<Note>,
     CreateNoteRequest,
-    Id,
+    MarkId,
 ) {
     let (root, lib, r, note) = new_note("Companion", NoteKind::Note);
-    let block = new_id();
+    let block: MarkId = new_id().into();
     note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::AddText {
@@ -32,21 +32,21 @@ fn setup() -> (
     .unwrap();
     (root, lib, note, r, block)
 }
-fn command(mutations: Vec<CompanionMutation>, deps: Vec<Id>) -> Command {
+fn command(mutations: Vec<CompanionMutation>, deps: Vec<OperationId>) -> Command {
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: deps,
         body: CommandBody::CompanionMarks { mutations },
     }
 }
-fn anchor(block: &str, id: &str) -> CompanionMutation {
+fn anchor(block: &MarkId, id: &MarkId) -> CompanionMutation {
     CompanionMutation {
-        id: id.into(),
+        id: id.clone(),
         base: Base::Absent,
         tombstone: false,
         body: CompanionBody::Anchor {
             target: AnchorTarget::Text {
-                block_id: block.into(),
+                block_id: block.clone(),
                 start: 7,
                 end: 31,
                 detached: false,
@@ -54,13 +54,13 @@ fn anchor(block: &str, id: &str) -> CompanionMutation {
         },
     }
 }
-fn margin(id: &str, a: &str) -> CompanionMutation {
+fn margin(id: &MarkId, a: &MarkId) -> CompanionMutation {
     CompanionMutation {
-        id: id.into(),
+        id: id.clone(),
         base: Base::Absent,
         tombstone: false,
         body: CompanionBody::MarginNote {
-            anchor_id: a.into(),
+            anchor_id: a.clone(),
             kind: MarginKind::Flag,
             text: "How is this invalidated?".into(),
             reader: "Staff engineer".into(),
@@ -69,20 +69,20 @@ fn margin(id: &str, a: &str) -> CompanionMutation {
         },
     }
 }
-fn splice(note: &Note, block: &str, offset: u32, delete: u32, insert: &str) {
+fn splice(note: &Note, block: &MarkId, offset: u32, delete: u32, insert: &str) {
     let b = note
         .snapshot()
         .unwrap()
         .text_blocks
         .into_iter()
-        .find(|b| b.id == block)
+        .find(|b| b.id == *block)
         .unwrap();
     note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![b.head.operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::SpliceText {
-                mark_id: block.into(),
+                mark_id: block.clone(),
                 base: Base::Operation {
                     operation_id: b.head.operation_id,
                 },
@@ -97,7 +97,7 @@ fn splice(note: &Note, block: &str, offset: u32, delete: u32, insert: &str) {
 fn agent_undo(note: &Note, redo: bool) {
     let s = note.agent_snapshot().unwrap();
     note.submit_agent(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: if redo {
             s.redo_dependencies
         } else {
@@ -118,8 +118,8 @@ fn agent_undo(note: &Note, redo: bool) {
 #[test]
 fn anchors_follow_splices_and_agent_history_is_separate() {
     let (_root, _lib, note, _r, block) = setup();
-    let a = new_id();
-    let m = new_id();
+    let a: MarkId = new_id().into();
+    let m: MarkId = new_id().into();
     let user_target = note.snapshot().unwrap().undo_target;
     let c = command(
         vec![anchor(&block, &a), margin(&m, &a)],
@@ -178,7 +178,7 @@ fn anchors_follow_splices_and_agent_history_is_separate() {
     ));
     let s = note.snapshot().unwrap();
     note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: s.undo_dependencies,
         body: CommandBody::Undo {
             target_operation_id: s.undo_target.unwrap(),
@@ -204,7 +204,7 @@ fn agent_cannot_rewrite_text_and_bad_batches_are_atomic() {
     let b = &before.text_blocks[0];
     assert!(
         note.submit_agent(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![b.head.operation_id.clone()],
             body: CommandBody::Marks {
                 mutations: vec![MarkMutation::SpliceText {
@@ -220,7 +220,7 @@ fn agent_cannot_rewrite_text_and_bad_batches_are_atomic() {
         })
         .is_err()
     );
-    let a = new_id();
+    let a: MarkId = new_id().into();
     let mut bad = anchor(&block, &a);
     if let CompanionBody::Anchor {
         target: AnchorTarget::Text { end, .. },
@@ -243,9 +243,9 @@ fn threads_settings_and_lazy_version_survive_restart_and_export() {
             .unwrap(),
         4
     );
-    let a = new_id();
-    let m = new_id();
-    let msg = new_id();
+    let a: MarkId = new_id().into();
+    let m: MarkId = new_id().into();
+    let msg: MarkId = new_id().into();
     let c = command(
         vec![
             anchor(&block, &a),
@@ -282,7 +282,7 @@ fn threads_settings_and_lazy_version_survive_restart_and_export() {
         colour: InkColour::Blue,
     };
     note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id.clone()],
         body: CommandBody::SetCompanionSettings {
             settings: s.clone(),

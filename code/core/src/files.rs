@@ -188,7 +188,7 @@ fn is_unsupported(_: &std::io::Error) -> bool {
 
 /// Test helper: the file of document `id` in `root`, whatever its extension.
 #[cfg(test)]
-pub(crate) fn doc_file(root: &Path, id: &str) -> PathBuf {
+pub(crate) fn doc_file(root: &Path, id: &crate::NoteId) -> PathBuf {
     [EXT_LEGACY, EXT_NOTE, EXT_CANVAS]
         .into_iter()
         .map(|e| root.join(format!("{id}.{e}")))

@@ -76,13 +76,13 @@ pub(crate) fn affine(value: &Affine) -> CoreResult<()> {
 
 /// Offline, a base is either absent or a pending operation that the command lists as a
 /// dependency. The reducer later checks it against the entity's current head.
-pub(crate) fn base(value: &Base, dependencies: &HashSet<&str>) -> CoreResult<()> {
+pub(crate) fn base(value: &Base, dependencies: &HashSet<&OperationId>) -> CoreResult<()> {
     match value {
         Base::Absent => Ok(()),
         Base::Confirmed { .. } => Err(invalid("Confirmed bases are not valid for unadopted notes")),
         Base::Operation { operation_id } => {
-            id(operation_id)?;
-            if !dependencies.contains(operation_id.as_str()) {
+            id(operation_id.as_str())?;
+            if !dependencies.contains(operation_id) {
                 return Err(missing_dependency(
                     "Entity head operation must be included in dependencies",
                 ));
@@ -93,15 +93,15 @@ pub(crate) fn base(value: &Base, dependencies: &HashSet<&str>) -> CoreResult<()>
 }
 
 pub(crate) fn command(command: &Command) -> CoreResult<()> {
-    id(&command.operation_id)?;
+    id(command.operation_id.as_str())?;
     for dep in &command.dependencies {
-        id(dep)?;
+        id(dep.as_str())?;
         if *dep == command.operation_id {
             return Err(invalid("An operation cannot depend on itself"));
         }
     }
     // Duplicates are legal and will be deduplicated/sorted by canonical encoding.
-    let dependencies = command.dependencies.iter().map(String::as_str).collect();
+    let dependencies = command.dependencies.iter().collect();
     match &command.body {
         CommandBody::ImageMarks { mutations } => crate::image::validate(mutations, &dependencies)?,
         CommandBody::CompanionMarks { mutations } => {
@@ -110,7 +110,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
             }
             let mut ids = HashSet::new();
             for m in mutations {
-                id(&m.id)?;
+                id(m.id.as_str())?;
                 base(&m.base, &dependencies)?;
                 crate::companion::validate(&m.body)?;
                 if !ids.insert(&m.id) {
@@ -129,14 +129,15 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
             let mut targets = HashSet::new();
             let mut sample_bytes = 0usize;
             for mutation in mutations {
-                let mark_id = match mutation {
+                // Marks and page sheets go in one set: no gesture touches one text twice, whatever its kind.
+                let target = match mutation {
                     MarkMutation::AddStroke {
                         mark_id,
                         sheet_id,
                         samples: blob,
                         brush,
                     } => {
-                        id(sheet_id)?;
+                        id(sheet_id.as_str())?;
                         crate::ink::brush::validate(brush)?;
                         sample_bytes = sample_bytes
                             .checked_add(blob.len())
@@ -145,7 +146,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                             return Err(limit("Gesture samples exceed 16 MiB"));
                         }
                         samples::decode(blob)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                     MarkMutation::AddText {
                         mark_id,
@@ -156,13 +157,13 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                         text,
                         ..
                     } => {
-                        id(sheet_id)?;
+                        id(sheet_id.as_str())?;
                         if !origin_x.is_finite() || !origin_y.is_finite() {
                             return Err(invalid("Text origin must be finite"));
                         }
                         crate::model::text::width(*width)?;
                         crate::model::text::content(text)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                     MarkMutation::SpliceText {
                         mark_id,
@@ -172,7 +173,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                     } => {
                         base(b, &dependencies)?;
                         crate::model::text::content(insert)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                     MarkMutation::SetTextWidth {
                         mark_id,
@@ -181,7 +182,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                     } => {
                         base(b, &dependencies)?;
                         crate::model::text::width(*width)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                     MarkMutation::DeleteText { mark_id, base: b }
                     | MarkMutation::RestoreText { mark_id, base: b }
@@ -191,7 +192,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                     | MarkMutation::DeleteStroke { mark_id, base: b }
                     | MarkMutation::RestoreStroke { mark_id, base: b } => {
                         base(b, &dependencies)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                     MarkMutation::AddPage {
                         sheet_id,
@@ -199,13 +200,13 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                         width,
                         height,
                     } => {
-                        id(sheet_id)?;
+                        id(sheet_id.as_str())?;
                         if let Some(after) = after {
-                            id(after)?;
+                            id(after.as_str())?;
                         }
                         crate::pages::side(*width)?;
                         crate::pages::side(*height)?;
-                        sheet_id
+                        sheet_id.as_str()
                     }
                     MarkMutation::ResizePage {
                         sheet_id,
@@ -216,7 +217,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                         base(b, &dependencies)?;
                         crate::pages::side(*width)?;
                         crate::pages::side(*height)?;
-                        sheet_id
+                        sheet_id.as_str()
                     }
                     MarkMutation::MovePage {
                         sheet_id,
@@ -225,14 +226,14 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                     } => {
                         base(b, &dependencies)?;
                         if let Some(after) = after {
-                            id(after)?;
+                            id(after.as_str())?;
                         }
-                        sheet_id
+                        sheet_id.as_str()
                     }
                     MarkMutation::DeletePage { sheet_id, base: b }
                     | MarkMutation::RestorePage { sheet_id, base: b } => {
                         base(b, &dependencies)?;
-                        sheet_id
+                        sheet_id.as_str()
                     }
                     MarkMutation::RestyleStroke {
                         mark_id,
@@ -241,7 +242,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                     } => {
                         base(b, &dependencies)?;
                         crate::ink::brush::validate(brush)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                     MarkMutation::TransformText {
                         mark_id,
@@ -255,11 +256,11 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                     } => {
                         base(b, &dependencies)?;
                         affine(transform)?;
-                        mark_id
+                        mark_id.as_str()
                     }
                 };
-                id(mark_id)?;
-                if !targets.insert(mark_id) {
+                id(target)?;
+                if !targets.insert(target) {
                     return Err(invalid("Gesture targets must be unique"));
                 }
             }
@@ -281,7 +282,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
         } => {
             base(b, &dependencies)?;
             if let Some(sheet_id) = sheet_id {
-                id(sheet_id)?;
+                id(sheet_id.as_str())?;
             }
             crate::pages::style_parts(*spacing)?;
         }
@@ -308,7 +309,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
         }
         | CommandBody::Redo {
             target_operation_id,
-        } => id(target_operation_id)?,
+        } => id(target_operation_id.as_str())?,
     }
     Ok(())
 }
@@ -326,7 +327,7 @@ mod tests {
             },
         }
     }
-    fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<Id>) -> Command {
+    fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
         Command {
             operation_id: OP.into(),
             dependencies,

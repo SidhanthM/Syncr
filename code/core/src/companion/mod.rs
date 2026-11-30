@@ -66,7 +66,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
                 end,
                 ..
             } => {
-                crate::model::validation::id(block_id)?;
+                crate::model::validation::id(block_id.as_str())?;
                 if start > end {
                     return Err(invalid("Invalid anchor range"));
                 }
@@ -78,7 +78,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
                 width,
                 height,
             } => {
-                crate::model::validation::id(sheet_id)?;
+                crate::model::validation::id(sheet_id.as_str())?;
                 finite(&[*x, *y, *width, *height])?;
                 if *width <= 0.0 || *height <= 0.0 {
                     return Err(invalid("Invalid anchor rectangle"));
@@ -92,7 +92,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             sources: urls,
             ..
         } => {
-            crate::model::validation::id(anchor_id)?;
+            crate::model::validation::id(anchor_id.as_str())?;
             bounded(text, 8192, false)?;
             bounded(reader, 128, false)?;
             sources(urls)?;
@@ -103,7 +103,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             sources: urls,
             ..
         } => {
-            crate::model::validation::id(margin_id)?;
+            crate::model::validation::id(margin_id.as_str())?;
             bounded(text, 8192, false)?;
             sources(urls)?;
         }
@@ -112,7 +112,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             title,
             svg,
         } => {
-            crate::model::validation::id(anchor_id)?;
+            crate::model::validation::id(anchor_id.as_str())?;
             bounded(title, 256, false)?;
             let clean = filter_picture(svg.clone()).map_err(|_| invalid("Invalid picture SVG"))?;
             if clean != *svg {
@@ -126,7 +126,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             height,
             steps,
         } => {
-            crate::model::validation::id(anchor_id)?;
+            crate::model::validation::id(anchor_id.as_str())?;
             bounded(title, 256, false)?;
             finite(&[*width, *height])?;
             if !(100.0..=1600.0).contains(width)
@@ -212,12 +212,12 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AnchorRestore {
-    pub id: Id,
+    pub id: MarkId,
     pub target: AnchorTarget,
 }
 
 impl State {
-    pub(crate) fn anchor_positions(&self, block: &str) -> Vec<AnchorRestore> {
+    pub(crate) fn anchor_positions(&self, block: &MarkId) -> Vec<AnchorRestore> {
         self.companion_items
             .iter()
             .filter_map(|v| match &v.body {
@@ -254,7 +254,7 @@ impl State {
             }
         }
     }
-    pub(crate) fn detach_block_anchors(&mut self, block: &str, deleted: bool) {
+    pub(crate) fn detach_block_anchors(&mut self, block: &MarkId, deleted: bool) {
         let mut positions = self.anchor_positions(block);
         for position in &mut positions {
             if let AnchorTarget::Text {
@@ -272,9 +272,9 @@ impl State {
     pub(crate) fn apply_companion(
         &mut self,
         mutations: &[CompanionMutation],
-        op: &Id,
-        author: &str,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         let mut before = vec![];
         let mut after = vec![];
@@ -296,7 +296,7 @@ impl State {
                 }
                 CompanionItemView {
                     id: m.id.clone(),
-                    author_id: author.into(),
+                    author_id: author.clone(),
                     head: head(op),
                     tombstone: true,
                     body: m.body.clone(),
@@ -318,15 +318,14 @@ impl State {
             before.push(old);
             after.push(value);
         }
-        let history = self.histories.entry(author.into()).or_default();
+        let history = self.histories.entry(author.clone()).or_default();
         for value in &after {
-            history.expected.insert(value.id.clone(), op.clone());
+            history.expected.insert((&value.id).into(), op.clone());
         }
         history.undo.push(Action {
-            operation: op.clone(),
             companion_before: before,
             companion_after: after,
-            ..Default::default()
+            ..Action::new(op.clone())
         });
         history.redo.clear();
         Ok(())
@@ -334,9 +333,9 @@ impl State {
     fn check_companion_reference(
         &self,
         body: &CompanionBody,
-        item_id: &str,
-        op: &str,
-        deps: &HashSet<&str>,
+        item_id: &MarkId,
+        op: &OperationId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         match body {
             CompanionBody::Anchor { target } => match target {
@@ -381,7 +380,7 @@ impl State {
                             && matches!(v.body, CompanionBody::Anchor { .. })
                     })
                     .ok_or_else(missing)?;
-                if anchor.head.operation_id != op {
+                if anchor.head.operation_id != *op {
                     require(deps, &anchor.head.operation_id)?;
                 }
             }
@@ -397,10 +396,10 @@ impl State {
                             && matches!(v.body, CompanionBody::MarginNote { .. })
                     })
                     .ok_or_else(missing)?;
-                if margin.head.operation_id != op {
+                if margin.head.operation_id != *op {
                     require(deps, &margin.head.operation_id)?;
                 }
-                if self.companion_items.iter().any(|v| v.id != item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
+                if self.companion_items.iter().any(|v| v.id != *item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
             }
         }
         Ok(())
@@ -408,8 +407,8 @@ impl State {
     pub(crate) fn check_companion_history(
         &self,
         values: &[CompanionItemView],
-        author: &str,
-        deps: &HashSet<&str>,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         let h = self.histories.get(author).ok_or_else(stale)?;
         for v in values {
@@ -418,14 +417,14 @@ impl State {
                 .iter()
                 .find(|c| c.id == v.id)
                 .ok_or_else(stale)?;
-            check_history_head(&h.expected, &v.id, &current.head, deps)?;
+            check_history_head(&h.expected, (&v.id).into(), &current.head, deps)?;
         }
         Ok(())
     }
-    pub(crate) fn move_anchors(&mut self, block: &str, offset: u32, delete: u32, insert: u32) {
+    pub(crate) fn move_anchors(&mut self, block: &MarkId, offset: u32, delete: u32, insert: u32) {
         fn move_item(
             value: &mut CompanionItemView,
-            block: &str,
+            block: &MarkId,
             offset: u32,
             delete: u32,
             insert: u32,
@@ -512,13 +511,13 @@ pub struct CompanionSource {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum AnchorTarget {
     Text {
-        block_id: Id,
+        block_id: MarkId,
         start: u32,
         end: u32,
         detached: bool,
     },
     Canvas {
-        sheet_id: Id,
+        sheet_id: SheetId,
         x: f64,
         y: f64,
         width: f64,
@@ -581,7 +580,7 @@ pub enum CompanionBody {
         target: AnchorTarget,
     },
     MarginNote {
-        anchor_id: Id,
+        anchor_id: MarkId,
         kind: MarginKind,
         text: String,
         reader: String,
@@ -589,19 +588,19 @@ pub enum CompanionBody {
         sources: Vec<CompanionSource>,
     },
     ThreadMessage {
-        margin_id: Id,
+        margin_id: MarkId,
         order: u32,
         who: MessageWho,
         text: String,
         sources: Vec<CompanionSource>,
     },
     Picture {
-        anchor_id: Id,
+        anchor_id: MarkId,
         title: String,
         svg: String,
     },
     Drawing {
-        anchor_id: Id,
+        anchor_id: MarkId,
         title: String,
         width: f64,
         height: f64,
@@ -610,8 +609,8 @@ pub enum CompanionBody {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CompanionItemView {
-    pub id: Id,
-    pub author_id: Id,
+    pub id: MarkId,
+    pub author_id: AuthorId,
     pub head: EntityHead,
     pub tombstone: bool,
     pub body: CompanionBody,
@@ -631,7 +630,7 @@ pub struct CompanionSettingsView {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CompanionMutation {
-    pub id: Id,
+    pub id: MarkId,
     pub base: Base,
     pub tombstone: bool,
     pub body: CompanionBody,

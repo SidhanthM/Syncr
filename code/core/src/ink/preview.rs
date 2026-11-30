@@ -31,7 +31,7 @@
 //! hostile: every length is checked before it is used, every float must be finite, and trailing
 //! bytes are an error.
 use crate::{
-    Brush, CoreResult, Id, SampleChannels,
+    Brush, CoreResult, MarkId, NoteId, SampleChannels, SheetId,
     error::{invalid, limit, unsupported},
     ink::samples,
     model::validation,
@@ -99,9 +99,9 @@ pub enum PreviewBody {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PreviewFrame {
     pub epoch: u32,
-    pub note_id: Id,
-    pub sheet_id: Id,
-    pub stroke_id: Option<Id>,
+    pub note_id: NoteId,
+    pub sheet_id: SheetId,
+    pub stroke_id: Option<MarkId>,
     pub sequence: u32,
     pub sent_ms: u64,
     pub body: PreviewBody,
@@ -116,7 +116,8 @@ pub(crate) fn id_bytes(id: &str) -> CoreResult<[u8; 16]> {
         .map_err(|_| invalid("Invalid ID"))
 }
 
-pub(crate) fn bytes_id(bytes: &[u8]) -> Id {
+/// The text of 16 ID bytes. The caller says what kind of ID those bytes are.
+pub(crate) fn bytes_id(bytes: &[u8]) -> String {
     let mut raw = [0u8; 16];
     raw.copy_from_slice(&bytes[..16]);
     ulid::Ulid::from_bytes(raw).to_string()
@@ -253,12 +254,12 @@ pub(crate) fn encode_frame(frame: &PreviewFrame) -> CoreResult<Vec<u8>> {
         0,
     ]);
     out.extend_from_slice(&frame.epoch.to_le_bytes());
-    out.extend_from_slice(&id_bytes(&frame.note_id)?);
-    out.extend_from_slice(&id_bytes(&frame.sheet_id)?);
+    out.extend_from_slice(&id_bytes(frame.note_id.as_str())?);
+    out.extend_from_slice(&id_bytes(frame.sheet_id.as_str())?);
     out.extend_from_slice(&frame.sent_ms.to_le_bytes());
     out.extend_from_slice(&frame.sequence.to_le_bytes());
     match &frame.stroke_id {
-        Some(id) => out.extend_from_slice(&id_bytes(id)?),
+        Some(id) => out.extend_from_slice(&id_bytes(id.as_str())?),
         None => out.extend_from_slice(&[0u8; 16]),
     }
     match &frame.body {
@@ -337,8 +338,8 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
         return Err(invalid("Reserved preview flags must be zero"));
     }
     let epoch = r.u32()?;
-    let note_id = bytes_id(r.take(16)?);
-    let sheet_id = bytes_id(r.take(16)?);
+    let note_id = NoteId::from(bytes_id(r.take(16)?));
+    let sheet_id = SheetId::from(bytes_id(r.take(16)?));
     let sent_ms = r.u64()?;
     let sequence = r.u32()?;
     let stroke = r.take(16)?;
@@ -348,7 +349,7 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
         }
         None
     } else {
-        Some(bytes_id(stroke))
+        Some(MarkId::from(bytes_id(stroke)))
     };
     let body = match kind {
         BODY_BEGIN => {
@@ -464,32 +465,32 @@ pub enum PreviewDropReason {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PreviewEvent {
     StrokeStarted {
-        stroke_id: Id,
-        note_id: Id,
-        sheet_id: Id,
+        stroke_id: MarkId,
+        note_id: NoteId,
+        sheet_id: SheetId,
         brush: Brush,
         viewport_revision: u32,
         space: CoordinateSpace,
     },
     /// `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
     SamplesAppended {
-        stroke_id: Id,
+        stroke_id: MarkId,
         first_index: u32,
         channels: SampleChannels,
         sent_ms: u64,
     },
     StrokeEnded {
-        stroke_id: Id,
+        stroke_id: MarkId,
         total_samples: u32,
     },
     /// Remove this stroke's preview and never invent its geometry. Emitted once per stroke.
     Dropped {
-        stroke_id: Id,
+        stroke_id: MarkId,
         reason: PreviewDropReason,
     },
     HoverMoved {
-        note_id: Id,
-        sheet_id: Id,
+        note_id: NoteId,
+        sheet_id: SheetId,
         x: f32,
         y: f32,
         sent_ms: u64,
@@ -497,8 +498,8 @@ pub enum PreviewEvent {
 }
 
 struct Live {
-    note_id: Id,
-    sheet_id: Id,
+    note_id: NoteId,
+    sheet_id: SheetId,
     last_sequence: u32,
     next_index: u32,
     last_elapsed: u32,
@@ -512,9 +513,9 @@ struct Live {
 
 pub(crate) struct RecvState {
     epoch: u32,
-    live: HashMap<Id, Live>,
-    terminal: HashSet<Id>,
-    terminal_order: VecDeque<Id>,
+    live: HashMap<MarkId, Live>,
+    terminal: HashSet<MarkId>,
+    terminal_order: VecDeque<MarkId>,
     hover_sequence: Option<u32>,
     counter: u64,
 }
@@ -531,7 +532,7 @@ impl RecvState {
         }
     }
 
-    fn remember(&mut self, id: &Id) {
+    fn remember(&mut self, id: &MarkId) {
         if self.terminal.insert(id.clone()) {
             self.terminal_order.push_back(id.clone());
             while self.terminal_order.len() > MAX_TERMINAL_IDS {
@@ -542,7 +543,7 @@ impl RecvState {
         }
     }
 
-    fn drop_stroke(&mut self, id: &Id, reason: PreviewDropReason) -> PreviewEvent {
+    fn drop_stroke(&mut self, id: &MarkId, reason: PreviewDropReason) -> PreviewEvent {
         self.live.remove(id);
         self.remember(id);
         PreviewEvent::Dropped {
@@ -552,7 +553,7 @@ impl RecvState {
     }
 
     pub(crate) fn clear(&mut self, epoch: u32) -> Vec<PreviewEvent> {
-        let mut ids: Vec<(u64, Id)> = self
+        let mut ids: Vec<(u64, MarkId)> = self
             .live
             .iter()
             .map(|(k, v)| (v.started_order, k.clone()))
@@ -757,7 +758,7 @@ impl RecvState {
 
     /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
     pub(crate) fn tick(&mut self, now_ms: u64) -> Vec<PreviewEvent> {
-        let mut expired: Vec<(u64, Id)> = self
+        let mut expired: Vec<(u64, MarkId)> = self
             .live
             .iter()
             .filter(|(_, v)| match v.ended_ms {
@@ -774,7 +775,7 @@ impl RecvState {
     }
 
     /// The durable stroke exists: drop its preview (if any) and ignore its late frames. `stroke_id` is a checked ID.
-    pub(crate) fn commit(&mut self, stroke_id: &Id) -> Vec<PreviewEvent> {
+    pub(crate) fn commit(&mut self, stroke_id: &MarkId) -> Vec<PreviewEvent> {
         if self.live.contains_key(stroke_id) {
             vec![self.drop_stroke(stroke_id, PreviewDropReason::Committed)]
         } else {

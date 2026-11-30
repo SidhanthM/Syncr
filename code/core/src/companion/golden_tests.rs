@@ -1,7 +1,9 @@
 use crate::*;
 #[test]
 fn independent_companion_canonical_vectors() {
-    let id = |n| format!("{n:026}");
+    fn id<T: From<String>>(n: u32) -> T {
+        T::from(format!("{n:026}"))
+    }
     let fixtures = [
         (
             include_str!("../../fixtures/companion-v1/anchor.hex"),
@@ -100,7 +102,7 @@ fn independent_companion_canonical_vectors() {
 #[test]
 fn every_primitive_is_bounded_and_drawing_limits_fail_closed() {
     let valid = CompanionBody::Drawing {
-        anchor_id: new_id(),
+        anchor_id: new_id().into(),
         title: "Bounds".into(),
         width: 500.0,
         height: 300.0,

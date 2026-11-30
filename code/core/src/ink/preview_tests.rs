@@ -11,7 +11,7 @@ use crate::{
 };
 use std::path::Path;
 
-fn cancel(id: &Id, seq: u32) -> PreviewFrame {
+fn cancel(id: &MarkId, seq: u32) -> PreviewFrame {
     frame(Some(id.clone()), seq, PreviewBody::Cancel)
 }
 fn enc(f: &PreviewFrame) -> Vec<u8> {
@@ -24,7 +24,7 @@ fn accept(r: &mut RecvState, bytes: Vec<u8>, now: u64) -> CoreResult<Vec<Preview
 fn feed(r: &mut RecvState, f: &PreviewFrame, now: u64) -> Vec<PreviewEvent> {
     accept(r, enc(f), now).unwrap()
 }
-fn dropped(id: &Id, reason: PreviewDropReason) -> PreviewEvent {
+fn dropped(id: &MarkId, reason: PreviewDropReason) -> PreviewEvent {
     PreviewEvent::Dropped {
         stroke_id: id.clone(),
         reason,
@@ -43,7 +43,7 @@ fn is_limit(e: &CoreError) -> bool {
 /// `[0x12, size, 5, l, c, h (f32 LE), pressure, smoothing, taper]`; a plain brush stays three bytes.
 #[test]
 fn begin_carries_the_look_custom_ink_and_feel_after_the_original_three_bytes() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let plain = enc(&begin(&id, 0));
     let mut b = brush();
     b.colour = InkColour::Ink; // the fallback colour of a custom ink is not carried
@@ -84,7 +84,7 @@ fn begin_carries_the_look_custom_ink_and_feel_after_the_original_three_bytes() {
 
 #[test]
 fn every_body_round_trips() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let frames = vec![
         begin(&id, 0),
         frame(
@@ -122,7 +122,7 @@ fn every_body_round_trips() {
 
 #[test]
 fn golden_vectors_do_not_drift() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let named: Vec<(&str, PreviewFrame)> = vec![
         ("begin", begin(&id, 0)),
         (
@@ -192,7 +192,7 @@ fn golden_vectors_do_not_drift() {
 
 #[test]
 fn header_layout_is_as_documented() {
-    let b = enc(&begin(&S1.to_string(), 0));
+    let b = enc(&begin(&MarkId::from(S1), 0));
     assert_eq!(&b[..4], &[0x50, 1, 1, 0]);
     assert_eq!(&b[4..8], &7u32.to_le_bytes());
     assert_eq!(b.len(), 68 + 8);
@@ -202,7 +202,7 @@ fn header_layout_is_as_documented() {
 
 #[test]
 fn malformed_input_is_rejected_with_typed_errors() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let good = enc(&samples_frame(&id, 1, 0, 3));
     // Empty and every truncation of valid frames: error, never panic.
     for f in [
@@ -324,7 +324,7 @@ fn malformed_input_is_rejected_with_typed_errors() {
 
 #[test]
 fn sixty_four_kib_boundary_is_exact() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     // 68 header + 7 fixed + 16 per sample: 4091 samples = 65,531 bytes fit, 4092 do not.
     let fits = enc(&samples_frame(&id, 1, 0, 4091));
     assert_eq!(fits.len(), 68 + 7 + 4091 * 16);
@@ -371,7 +371,7 @@ fn hostile_bytes_never_panic() {
         state ^= state << 17;
         state
     };
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let seeds = [
         enc(&begin(&id, 0)),
         enc(&samples_frame(&id, 1, 0, 6)),
@@ -422,7 +422,7 @@ fn crc32_matches_the_standard_check_value() {
 #[test]
 fn receiver_happy_path_and_hover() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let ev = feed(&mut r, &begin(&id, 0), 10);
     assert!(
         matches!(&ev[..], [PreviewEvent::StrokeStarted { stroke_id, viewport_revision: 3, space: CoordinateSpace::Canvas, .. }] if *stroke_id == id)
@@ -455,7 +455,7 @@ fn receiver_happy_path_and_hover() {
 #[test]
 fn old_epoch_is_ignored_and_new_epoch_resets() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     let mut old = begin(&stroke(1), 0);
     old.epoch = 6;
@@ -477,7 +477,7 @@ fn old_epoch_is_ignored_and_new_epoch_resets() {
 #[test]
 fn cancel_is_terminal_for_the_stroke_id() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     feed(&mut r, &samples_frame(&id, 1, 0, 2), 1);
     assert_eq!(
@@ -500,7 +500,7 @@ fn cancel_is_terminal_for_the_stroke_id() {
 #[test]
 fn gap_and_missing_begin_drop_without_inventing_geometry() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     feed(&mut r, &samples_frame(&id, 1, 0, 3), 1);
     // Samples 3..5 lost.
@@ -533,7 +533,7 @@ fn gap_and_missing_begin_drop_without_inventing_geometry() {
 fn inconsistent_frames_drop_the_preview() {
     let mut r = RecvState::new(7);
     // Changed sheet.
-    let a = S1.to_string();
+    let a: MarkId = S1.into();
     feed(&mut r, &begin(&a, 0), 0);
     let mut f = samples_frame(&a, 1, 0, 1);
     f.sheet_id = NOTE.into();
@@ -582,7 +582,7 @@ fn inconsistent_frames_drop_the_preview() {
 #[test]
 fn duplicate_and_stale_frames_are_ignored() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     assert!(feed(&mut r, &begin(&id, 0), 0).is_empty());
     assert_eq!(feed(&mut r, &samples_frame(&id, 1, 0, 2), 0).len(), 1);
@@ -593,7 +593,7 @@ fn duplicate_and_stale_frames_are_ignored() {
 #[test]
 fn commit_blocks_late_frames() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     feed(&mut r, &samples_frame(&id, 1, 0, 2), 0);
     assert_eq!(
@@ -615,7 +615,7 @@ fn commit_blocks_late_frames() {
 #[test]
 fn live_previews_expire_after_5_s_idle_and_survive_a_still_pen() {
     let mut r = RecvState::new(7);
-    let a = S1.to_string();
+    let a: MarkId = S1.into();
     let b = stroke(2);
     feed(&mut r, &begin(&a, 0), 1000);
     feed(&mut r, &samples_frame(&a, 1, 0, 1), 1000);
@@ -642,7 +642,7 @@ fn live_previews_expire_after_5_s_idle_and_survive_a_still_pen() {
 #[test]
 fn ended_previews_are_held_until_commit_reset_or_10_s() {
     let mut r = RecvState::new(7);
-    let a = S1.to_string();
+    let a: MarkId = S1.into();
     let b = stroke(2);
     let c = stroke(3);
     for id in [&a, &b, &c] {
@@ -677,7 +677,7 @@ fn ended_previews_are_held_until_commit_reset_or_10_s() {
 #[test]
 fn reset_clears_everything() {
     let mut r = RecvState::new(7);
-    let a = S1.to_string();
+    let a: MarkId = S1.into();
     let b = stroke(2);
     feed(&mut r, &begin(&a, 0), 0);
     feed(&mut r, &begin(&b, 0), 0);
@@ -729,7 +729,7 @@ fn receiver_memory_is_bounded() {
     assert!(feed(&mut r, &begin(&stroke(MAX_TERMINAL_IDS as u32 + 9), 0), 0).is_empty());
     // Samples per preview.
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     let mut seq = 1;
     let mut first = 0u32;
@@ -751,7 +751,7 @@ fn receiver_memory_is_bounded() {
 #[test]
 fn receiver_rejects_bad_bytes_without_changing_state() {
     let mut r = RecvState::new(7);
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     feed(&mut r, &begin(&id, 0), 0);
     assert!(accept(&mut r, vec![1, 2, 3], 1).is_err());
     assert!(accept(&mut r, vec![0; MAX_FRAME_BYTES + 1], 1).is_err());
@@ -763,7 +763,7 @@ fn receiver_rejects_bad_bytes_without_changing_state() {
 
 #[test]
 fn sixteen_mib_stroke_round_trips() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     // 16 MiB of samples exactly: 12 bytes header + 16 bytes x 1,048,575 = 16,777,212 (core channels).
     let n = (16 * 1024 * 1024 - 12) / 16;
     let big = StrokeCommit {
@@ -805,7 +805,7 @@ fn sixteen_mib_stroke_round_trips() {
 
 #[test]
 fn strokes_above_16_mib_are_refused() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let n = (16 * 1024 * 1024) / 16 + 1;
     let c = SampleChannels {
         x: vec![0.0; n],
@@ -831,7 +831,7 @@ fn strokes_above_16_mib_are_refused() {
 }
 
 fn multi_chunk() -> (StrokeCommit, Vec<Vec<u8>>) {
-    let c = commit_of(&S1.to_string(), 12_000); // ~288 KB: 5 chunks
+    let c = commit_of(&MarkId::from(S1), 12_000); // ~288 KB: 5 chunks
     let frames = encode_stroke_commit(c.clone()).unwrap();
     assert!(frames.len() >= 4);
     (c, frames)
@@ -953,7 +953,7 @@ fn malformed_chunks_are_typed_errors() {
 
 #[test]
 fn commit_payload_is_validated() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     let mut c = commit_of(&id, 3);
     c.samples[0] = 0;
     assert!(is_invalid(&encode_stroke_commit(c).unwrap_err()));
@@ -965,7 +965,7 @@ fn commit_payload_is_validated() {
     let mut payload = vec![0u8; 40];
     payload[36..40].copy_from_slice(&0u32.to_le_bytes());
     let mut f = vec![0x43, 1, 1, 0];
-    f.extend_from_slice(&ulid::Ulid::from_string(&id).unwrap().to_bytes());
+    f.extend_from_slice(&ulid::Ulid::from_string(id.as_str()).unwrap().to_bytes());
     f.extend_from_slice(&40u32.to_le_bytes());
     f.extend_from_slice(&crc32(&payload).to_le_bytes());
     f.extend_from_slice(&1u32.to_le_bytes());
@@ -979,7 +979,7 @@ fn commit_payload_is_validated() {
 
 #[test]
 fn frame_kinds_are_distinguishable_by_the_first_byte() {
-    let id = S1.to_string();
+    let id: MarkId = S1.into();
     assert_eq!(enc(&hover(1, 1.0))[0], 0x50);
     let chunk = encode_stroke_commit(commit_of(&id, 2)).unwrap().remove(0);
     assert_eq!(chunk[0], 0x43);

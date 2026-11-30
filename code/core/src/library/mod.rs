@@ -52,7 +52,7 @@ const WRITER_LOCK: &str = ".syncr-writer.lock";
 
 #[derive(uniffi::Object)]
 pub struct SyncrLibrary {
-    author: Id,
+    author: AuthorId,
     root: PathBuf,
     catalog: Mutex<Catalog>,
     // Held for the library's lifetime; open notes keep the library, and so the lock, alive.
@@ -141,7 +141,7 @@ fn acquire_writer_lock(root: &Path) -> CoreResult<File> {
 
 /// Opens `library.sqlite3`, creating or migrating it, and returns it with the persistent
 /// installation author ID. A newer schema is refused before anything is written.
-fn open_catalog(root: &Path) -> CoreResult<(Connection, Id)> {
+fn open_catalog(root: &Path) -> CoreResult<(Connection, AuthorId)> {
     let mut db = Connection::open(root.join(LIBRARY_DB)).map_err(storage)?;
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -156,12 +156,12 @@ fn open_catalog(root: &Path) -> CoreResult<(Connection, Id)> {
         .query_row(
             "SELECT value FROM installation WHERE key='author_id'",
             [],
-            |r| r.get::<_, String>(0),
+            |r| r.get::<_, AuthorId>(0),
         )
         .optional()
         .map_err(storage)?
-        .unwrap_or_else(new_id);
-    validation::id(&author)?;
+        .unwrap_or_else(|| new_id().into());
+    validation::id(author.as_str())?;
     tx.execute(
         "INSERT OR IGNORE INTO installation VALUES ('author_id',?1)",
         [&author],
@@ -188,7 +188,7 @@ fn remove_unpublished_temporaries(root: &Path) -> CoreResult<()> {
 
 #[uniffi::export]
 impl SyncrLibrary {
-    pub fn author_id(&self) -> Id {
+    pub fn author_id(&self) -> AuthorId {
         self.author.clone()
     }
     pub fn list_notes(&self) -> CoreResult<Vec<NoteSummary>> {
@@ -197,18 +197,18 @@ impl SyncrLibrary {
     pub fn create_note(&self, request: CreateNoteRequest) -> CoreResult<Receipt> {
         catalog::create_note(self, request)
     }
-    pub fn open_note(self: &Arc<Self>, note_id: Id) -> CoreResult<Arc<Note>> {
+    pub fn open_note(self: &Arc<Self>, note_id: NoteId) -> CoreResult<Arc<Note>> {
         catalog::open_note(self, note_id)
     }
     /// Committed for notes in the library AND in Recently deleted (the creation happened and
     /// its record still exists; lookup never restores the note). NotRecorded once purged.
-    pub fn lookup_creation(&self, operation_id: Id) -> CoreResult<OperationLookup> {
+    pub fn lookup_creation(&self, operation_id: OperationId) -> CoreResult<OperationLookup> {
         catalog::lookup_creation(self, operation_id)
     }
     /// Moves a closed note into Recently deleted with one no-overwrite rename. Its WAL is
     /// folded first so the moved file holds every commit. `NoteLocked` while a live handle
     /// has it open. Idempotent: an already-deleted note returns Ok.
-    pub fn delete_note(&self, note_id: Id) -> CoreResult<()> {
+    pub fn delete_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::delete_note(self, note_id)
     }
     /// Recently deleted, newest deletion first.
@@ -218,12 +218,12 @@ impl SyncrLibrary {
     /// Moves a deleted note back to `<root>/<note-id>.syncr` without overwriting. A library
     /// note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
     /// already back in the library returns Ok.
-    pub fn restore_note(&self, note_id: Id) -> CoreResult<()> {
+    pub fn restore_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::restore_note(self, note_id)
     }
     /// Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
     /// deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
-    pub fn purge_note(&self, note_id: Id) -> CoreResult<()> {
+    pub fn purge_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::purge_note(self, note_id)
     }
     /// Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
@@ -262,17 +262,17 @@ impl SyncrLibrary {
     /// that were dropped. `NoteLocked` while a handle is open.
     pub fn rebase_onto_copy(
         self: &Arc<Self>,
-        note_id: Id,
+        note_id: NoteId,
         copy_path: String,
     ) -> CoreResult<MergeReport> {
         sync::rebase_onto_copy(self, note_id, copy_path)
     }
     /// `Note::sync_digest` for a note that may be closed (read-only when closed).
-    pub fn note_sync_digest(&self, note_id: Id) -> CoreResult<SyncDigest> {
+    pub fn note_sync_digest(&self, note_id: NoteId) -> CoreResult<SyncDigest> {
         sync::note_sync_digest(self, note_id)
     }
     /// `Note::sync_heads` for a note that may be closed (read-only when closed).
-    pub fn note_sync_heads(&self, note_id: Id) -> CoreResult<Vec<AuthorHead>> {
+    pub fn note_sync_heads(&self, note_id: NoteId) -> CoreResult<Vec<AuthorHead>> {
         delta::note_heads(self, note_id)
     }
 }
@@ -282,17 +282,17 @@ impl Note {
     pub fn snapshot(&self) -> CoreResult<NoteSnapshot> {
         note::snapshot(self)
     }
-    pub fn get_samples(&self, mark_id: Id) -> CoreResult<Vec<u8>> {
+    pub fn get_samples(&self, mark_id: MarkId) -> CoreResult<Vec<u8>> {
         note::get_samples(self, mark_id)
     }
     /// Original immutable PNG/JPEG container, also available for tombstoned marks.
-    pub fn get_image_bytes(&self, image_id: Id) -> CoreResult<Vec<u8>> {
+    pub fn get_image_bytes(&self, image_id: MarkId) -> CoreResult<Vec<u8>> {
         note::get_image_bytes(self, image_id)
     }
     pub fn submit(&self, command: Command) -> CoreResult<Receipt> {
         note::submit(self, command)
     }
-    pub fn lookup_operation(&self, operation_id: Id) -> CoreResult<OperationLookup> {
+    pub fn lookup_operation(&self, operation_id: OperationId) -> CoreResult<OperationLookup> {
         note::lookup_operation(self, operation_id)
     }
     pub fn changes_since(&self, cursor: EventCursor, limit: u32) -> CoreResult<ChangePage> {
@@ -335,13 +335,14 @@ impl Note {
         note::close_note(self)
     }
     /// Stable companion undo owner, distinct from this installation's user author.
-    pub fn agent_author_id(&self) -> Id {
+    pub fn agent_author_id(&self) -> AuthorId {
         let id: ulid::Ulid = self
             .library
             .author
+            .as_str()
             .parse()
             .expect("validated installation author");
-        ulid::Ulid::from(u128::from(id) ^ 1).to_string()
+        AuthorId::from(ulid::Ulid::from(u128::from(id) ^ 1).to_string())
     }
     pub fn agent_snapshot(&self) -> CoreResult<NoteSnapshot> {
         let mut r = lock(&self.runtime)?;
@@ -370,10 +371,11 @@ impl Note {
                     .and_then(|s| s.strip_suffix("]]\n"))
                     .ok_or_else(|| invalid("Agent can insert only a drawing embed"))?;
                 validation::id(id)?;
+                let drawing = MarkId::from(id);
                 let r = lock(&self.runtime)?;
                 r.db()?;
                 if !r.state.companion_items.iter().any(|v| {
-                    v.id == id
+                    v.id == drawing
                         && !v.tombstone
                         && matches!(
                             v.body,

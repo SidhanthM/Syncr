@@ -19,11 +19,11 @@ struct Device {
     lib: Arc<SyncrLibrary>,
     note: Arc<Note>,
 }
-fn device_with(copy: &Path, note_id: &str) -> Device {
+fn device_with(copy: &Path, note_id: &NoteId) -> Device {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();
     lib.install_copy(path(copy)).unwrap();
-    let note = lib.open_note(note_id.into()).unwrap();
+    let note = lib.open_note(note_id.clone()).unwrap();
     Device { root, lib, note }
 }
 /// Two devices holding the same new note.
@@ -36,8 +36,8 @@ fn pair() -> (Device, Device, CreateNoteRequest) {
     let b = device_with(&copy, &request.note_id);
     (a, b, request)
 }
-fn stroke(d: &Device, r: &CreateNoteRequest, x: f32) -> Id {
-    let id = new_id();
+fn stroke(d: &Device, r: &CreateNoteRequest, x: f32) -> MarkId {
+    let id: MarkId = new_id().into();
     d.note
         .submit(marks(
             vec![MarkMutation::AddStroke {
@@ -51,22 +51,22 @@ fn stroke(d: &Device, r: &CreateNoteRequest, x: f32) -> Id {
         .unwrap();
     id
 }
-fn head(d: &Device, mark: &str) -> Id {
+fn head(d: &Device, mark: &MarkId) -> OperationId {
     d.note
         .snapshot()
         .unwrap()
         .strokes
         .into_iter()
-        .find(|s| s.id == mark)
+        .find(|s| s.id == *mark)
         .unwrap()
         .head
         .operation_id
 }
-fn transform(d: &Device, mark: &str, tx: f64) -> Command {
+fn transform(d: &Device, mark: &MarkId, tx: f64) -> Command {
     let h = head(d, mark);
     marks(
         vec![MarkMutation::TransformStroke {
-            mark_id: mark.into(),
+            mark_id: mark.clone(),
             base: base(&h),
             transform: Affine {
                 a: 1.0,
@@ -80,12 +80,12 @@ fn transform(d: &Device, mark: &str, tx: f64) -> Command {
         vec![h],
     )
 }
-fn delete(d: &Device, mark: &str) {
+fn delete(d: &Device, mark: &MarkId) {
     let h = head(d, mark);
     d.note
         .submit(marks(
             vec![MarkMutation::DeleteStroke {
-                mark_id: mark.into(),
+                mark_id: mark.clone(),
                 base: base(&h),
             }],
             vec![h],
@@ -99,7 +99,7 @@ fn rename(d: &Device, title: &str) {
     let s = d.note.snapshot().unwrap();
     d.note
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![s.metadata_head.operation_id.clone()],
             body: CommandBody::RenameNote {
                 title: title.into(),
@@ -108,8 +108,8 @@ fn rename(d: &Device, title: &str) {
         })
         .unwrap();
 }
-fn text(d: &Device, r: &CreateNoteRequest, body: &str) -> Id {
-    let id = new_id();
+fn text(d: &Device, r: &CreateNoteRequest, body: &str) -> MarkId {
+    let id: MarkId = new_id().into();
     d.note
         .submit(marks(
             vec![MarkMutation::AddText {
@@ -130,19 +130,19 @@ fn text(d: &Device, r: &CreateNoteRequest, body: &str) -> Id {
         .unwrap();
     id
 }
-fn splice(d: &Device, block: &str, offset: u32, insert: &str) {
+fn splice(d: &Device, block: &MarkId, offset: u32, insert: &str) {
     let b = d
         .note
         .snapshot()
         .unwrap()
         .text_blocks
         .into_iter()
-        .find(|b| b.id == block)
+        .find(|b| b.id == *block)
         .unwrap();
     d.note
         .submit(marks(
             vec![MarkMutation::SpliceText {
-                mark_id: block.into(),
+                mark_id: block.clone(),
                 base: base(&b.head.operation_id),
                 offset,
                 delete: 0,
@@ -152,16 +152,16 @@ fn splice(d: &Device, block: &str, offset: u32, insert: &str) {
         ))
         .unwrap();
 }
-fn companion(d: &Device, block: &str, picture: bool) {
-    let anchor = new_id();
-    let item = new_id();
+fn companion(d: &Device, block: &MarkId, picture: bool) {
+    let anchor: MarkId = new_id().into();
+    let item: MarkId = new_id().into();
     let mut m = vec![CompanionMutation {
         id: anchor.clone(),
         base: Base::Absent,
         tombstone: false,
         body: CompanionBody::Anchor {
             target: AnchorTarget::Text {
-                block_id: block.into(),
+                block_id: block.clone(),
                 start: 0,
                 end: 4,
                 detached: false,
@@ -195,23 +195,23 @@ fn companion(d: &Device, block: &str, picture: bool) {
         .unwrap()
         .text_blocks
         .into_iter()
-        .find(|b| b.id == block)
+        .find(|b| b.id == *block)
         .unwrap()
         .head
         .operation_id;
     d.note
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![dep],
             body: CommandBody::CompanionMarks { mutations: m },
         })
         .unwrap();
 }
-fn image(d: &Device, r: &CreateNoteRequest) -> Id {
-    let id = new_id();
+fn image(d: &Device, r: &CreateNoteRequest) -> MarkId {
+    let id: MarkId = new_id().into();
     d.note
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![r.operation_id.clone()],
             body: CommandBody::ImageMarks {
                 mutations: vec![ImageMutation::Add {
@@ -349,7 +349,7 @@ fn merge_is_idempotent_and_converges_with_notebook_and_archive() {
     let s = a.note.snapshot().unwrap();
     a.note
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![s.metadata_head.operation_id.clone()],
             body: CommandBody::SetNotebook {
                 notebook: Some("Work".into()),
@@ -511,8 +511,8 @@ fn hostile_copies_are_refused_and_change_nothing() {
     let other_root = tempfile::tempdir().unwrap();
     let other_lib = open_library(path(other_root.path())).unwrap();
     let mut other = r.clone();
-    other.operation_id = new_id();
-    other.note_id = new_id();
+    other.operation_id = new_id().into();
+    other.note_id = new_id().into();
     other_lib.create_note(other.clone()).unwrap();
     let other_note = other_lib.open_note(other.note_id.clone()).unwrap();
     let wrong = tmp.path().join("w.syncr");
@@ -522,7 +522,7 @@ fn hostile_copies_are_refused_and_change_nothing() {
     let forged_root = tempfile::tempdir().unwrap();
     let forged_lib = open_library(path(forged_root.path())).unwrap();
     let mut forged = r.clone();
-    forged.operation_id = new_id();
+    forged.operation_id = new_id().into();
     forged_lib.create_note(forged.clone()).unwrap();
     let forged_note = forged_lib.open_note(forged.note_id.clone()).unwrap();
     let f = tmp.path().join("f.syncr");
@@ -639,7 +639,7 @@ fn rebase_survives_a_crash_at_every_step() {
             let tmp = tempfile::tempdir().unwrap();
             let copy = tmp.path().join("c.syncr");
             a.note.export_copy(path(&copy)).unwrap();
-            let b = device_with(&copy, CRASH_NOTE);
+            let b = device_with(&copy, &CRASH_NOTE.into());
             let r = CreateNoteRequest {
                 operation_id: a
                     .note
@@ -647,7 +647,7 @@ fn rebase_survives_a_crash_at_every_step() {
                     .unwrap()
                     .sheets
                     .first()
-                    .map(|_| String::new())
+                    .map(|_| String::new().into())
                     .unwrap(),
                 note_id: CRASH_NOTE.into(),
                 first_sheet_id: a.note.snapshot().unwrap().sheets[0].id.clone(),
@@ -672,7 +672,7 @@ fn rebase_survives_a_crash_at_every_step() {
         phone.note.close_note().unwrap();
         let phone_dir = work.path().join("phone");
         std::fs::create_dir_all(&phone_dir).unwrap();
-        let src = crate::files::doc_file(phone.root.path(), CRASH_NOTE);
+        let src = crate::files::doc_file(phone.root.path(), &CRASH_NOTE.into());
         let old_bytes = std::fs::read(&src).unwrap();
         drop(phone.note);
         drop(phone.lib);
@@ -737,7 +737,7 @@ fn r_fixed(lib: &SyncrLibrary) {
     lib.create_note(CreateNoteRequest {
         operation_id: CRASH_CREATE.into(),
         note_id: CRASH_NOTE.into(),
-        first_sheet_id: new_id(),
+        first_sheet_id: new_id().into(),
         title: "Crash".into(),
         notebook: None,
         kind: NoteKind::Note,
@@ -896,8 +896,8 @@ fn a_delta_without_heads_is_not_written_and_a_stranger_gets_everything() {
     let none = a.note.export_delta(vec![], path(&file)).unwrap();
     assert!(!none.anchored && !file.exists());
     let stranger = AuthorHead {
-        author_id: new_id(),
-        newest_id: new_id(),
+        author_id: new_id().into(),
+        newest_id: new_id().into(),
     };
     let all = a.note.export_delta(vec![stranger], path(&file)).unwrap();
     assert!(all.anchored && all.operations == 2 && file.exists());
@@ -912,10 +912,10 @@ fn a_delta_missing_an_earlier_operation_reports_it_and_the_copy_fallback_converg
     a.note.submit(transform(&a, &s1, 5.0)).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("d");
-    let ms = s1.parse::<ulid::Ulid>().unwrap().timestamp_ms();
+    let ms = s1.as_str().parse::<ulid::Ulid>().unwrap().timestamp_ms();
     let claim = AuthorHead {
         author_id: a.lib.author_id(),
-        newest_id: ulid::Ulid::from_parts(ms + 1, 0).to_string(),
+        newest_id: ulid::Ulid::from_parts(ms + 1, 0).to_string().into(),
     };
     let receipt = a.note.export_delta(vec![claim], path(&file)).unwrap();
     assert_eq!(receipt.operations, 1);
@@ -939,10 +939,15 @@ fn a_delta_that_skips_an_independent_operation_is_reported_incomplete() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("d");
     let head = a.note.sync_heads().unwrap().remove(0);
-    let ms = head.newest_id.parse::<ulid::Ulid>().unwrap().timestamp_ms();
+    let ms = head
+        .newest_id
+        .as_str()
+        .parse::<ulid::Ulid>()
+        .unwrap()
+        .timestamp_ms();
     let claim = AuthorHead {
         author_id: head.author_id,
-        newest_id: ulid::Ulid::from_parts(ms - 1, 0).to_string(),
+        newest_id: ulid::Ulid::from_parts(ms - 1, 0).to_string().into(),
     };
     let receipt = a.note.export_delta(vec![claim], path(&file)).unwrap();
     assert_eq!(receipt.operations, 1);
@@ -1015,7 +1020,7 @@ fn heads_read_from_closed_notes_and_name_each_author_once() {
     assert!(open.iter().any(|h| h.author_id == a.lib.author_id()));
     a.note.close_note().unwrap();
     assert_eq!(a.lib.note_sync_heads(r.note_id.clone()).unwrap(), open);
-    assert!(a.lib.note_sync_heads(new_id()).is_err());
+    assert!(a.lib.note_sync_heads(new_id().into()).is_err());
 }
 
 /// The 10 MB fixture of the brief: what one announce costs, whole copy against delta.
@@ -1038,7 +1043,7 @@ fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
         a.note
             .submit(marks(
                 vec![MarkMutation::AddStroke {
-                    mark_id: new_id(),
+                    mark_id: new_id().into(),
                     sheet_id: r.first_sheet_id.clone(),
                     samples: big(i as f32),
                     brush: brush(),
@@ -1085,7 +1090,7 @@ fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
         a.note
             .submit(marks(
                 vec![MarkMutation::AddStroke {
-                    mark_id: new_id(),
+                    mark_id: new_id().into(),
                     sheet_id: r.first_sheet_id.clone(),
                     samples: big(i as f32),
                     brush: brush(),
@@ -1105,7 +1110,7 @@ fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
             for i in 0..150 {
                 note.submit(marks(
                     vec![MarkMutation::AddStroke {
-                        mark_id: new_id(),
+                        mark_id: new_id().into(),
                         sheet_id: sheet.clone(),
                         samples: blob(i as f32),
                         brush: brush(),

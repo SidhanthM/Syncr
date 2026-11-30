@@ -71,7 +71,7 @@ fn crash_probe() {
     let stage = std::env::var("SYNCR_CRASH_STAGE").unwrap();
     if stage.starts_with("upgrade_") {
         let note = std::env::var("SYNCR_CRASH_NOTE").unwrap();
-        lib.open_note(note).unwrap();
+        lib.open_note(note.into()).unwrap();
     } else if stage.starts_with("delete_") {
         lib.delete_note(NOTE.into()).unwrap();
     } else if stage.starts_with("restore_") {
@@ -99,11 +99,11 @@ const TYPED: usize = 150;
 /// The `i`th of [TYPED] strokes, each its own commit, as a stand-in for typed text commits.
 fn typed(i: usize) -> Command {
     let mut c = command();
-    c.operation_id = format!("01ARZ3NDEKTSV4RRFFQ7{i:06}");
+    c.operation_id = format!("01ARZ3NDEKTSV4RRFFQ7{i:06}").into();
     if let CommandBody::Marks { mutations } = &mut c.body
         && let MarkMutation::AddStroke { mark_id, .. } = &mut mutations[0]
     {
-        *mark_id = format!("01ARZ3NDEKTSV4RRFFQ8{i:06}");
+        *mark_id = format!("01ARZ3NDEKTSV4RRFFQ8{i:06}").into();
     }
     c
 }
@@ -120,7 +120,7 @@ fn a_kill_between_projection_stores_loses_no_commit() {
         .create_note(request())
         .unwrap();
     run_crash_probe(root.path(), "typing_then_kill", None);
-    let file = crate::files::doc_file(root.path(), NOTE);
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
     {
         let db = store::open(&file, false).unwrap();
         let (state, behind) = store::load_behind(&db).unwrap();
@@ -167,7 +167,7 @@ fn close_and_export_leave_a_current_projection() {
     for i in 0..5 {
         note.submit(typed(i)).unwrap();
     }
-    let file = crate::files::doc_file(root.path(), NOTE);
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
     let stored = |f: &Path| {
         let db = store::open(f, false).unwrap();
         let value: String = db
@@ -333,7 +333,7 @@ fn process_exit_during_delete_restore_and_purge() {
 /// An AddStroke of 64 Ki samples (about 1 MiB), large enough to overflow a capped page count.
 pub(crate) fn large_add(note: &Arc<Note>, request: &CreateNoteRequest) -> Command {
     let mut c = command();
-    c.operation_id = new_id();
+    c.operation_id = new_id().into();
     c.dependencies = vec![request.operation_id.clone()];
     if let CommandBody::Marks { mutations } = &mut c.body
         && let MarkMutation::AddStroke {
@@ -344,7 +344,7 @@ pub(crate) fn large_add(note: &Arc<Note>, request: &CreateNoteRequest) -> Comman
         } = &mut mutations[0]
     {
         *sheet_id = request.first_sheet_id.clone();
-        *mark_id = new_id();
+        *mark_id = new_id().into();
         *samples = encode_samples(SampleChannels {
             x: vec![0.0; 65536],
             y: vec![0.0; 65536],

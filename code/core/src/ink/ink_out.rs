@@ -13,7 +13,7 @@
 //! [`InkStroke`] collects the samples of a stroke that will be committed, whatever happens to its preview, and builds the
 //! `StrokeCommit` at pen-up, repairing values the sample format refuses (deepen-link S.2.4).
 use crate::{
-    Brush, CoordinateSpace, CoreError, CoreResult, Id, SampleChannels,
+    Brush, CoordinateSpace, CoreError, CoreResult, MarkId, NoteId, SampleChannels, SheetId,
     error::{invalid, limit},
     ink::commit::StrokeCommit,
     ink::ink_compact::Compact,
@@ -141,9 +141,9 @@ pub struct StrokeFinish {
 /// samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
 #[derive(uniffi::Object)]
 pub struct InkStroke {
-    note_id: Id,
-    sheet_id: Id,
-    stroke_id: Id,
+    note_id: NoteId,
+    sheet_id: SheetId,
+    stroke_id: MarkId,
     brush: Brush,
     space: CoordinateSpace,
     revision: u32,
@@ -154,12 +154,12 @@ pub struct InkStroke {
     collected: Mutex<Collected>,
 }
 
-fn three_ids(note: &str, sheet: &str, stroke: Option<&str>) -> Option<[u8; 48]> {
+fn three_ids(note: &NoteId, sheet: &SheetId, stroke: Option<&MarkId>) -> Option<[u8; 48]> {
     let mut out = [0u8; 48];
-    out[..16].copy_from_slice(&id_bytes(note).ok()?);
-    out[16..32].copy_from_slice(&id_bytes(sheet).ok()?);
+    out[..16].copy_from_slice(&id_bytes(note.as_str()).ok()?);
+    out[16..32].copy_from_slice(&id_bytes(sheet.as_str()).ok()?);
     if let Some(stroke) = stroke {
-        out[32..].copy_from_slice(&id_bytes(stroke).ok()?);
+        out[32..].copy_from_slice(&id_bytes(stroke.as_str()).ok()?);
     }
     Some(out)
 }
@@ -169,9 +169,9 @@ impl InkStroke {
     #[allow(clippy::too_many_arguments)]
     #[uniffi::constructor]
     pub fn new(
-        note_id: Id,
-        sheet_id: Id,
-        stroke_id: Id,
+        note_id: NoteId,
+        sheet_id: SheetId,
+        stroke_id: MarkId,
         brush: Brush,
         space: CoordinateSpace,
         revision: u32,
@@ -256,13 +256,13 @@ impl InkStroke {
         })
     }
 
-    pub fn note_id(&self) -> Id {
+    pub fn note_id(&self) -> NoteId {
         self.note_id.clone()
     }
-    pub fn sheet_id(&self) -> Id {
+    pub fn sheet_id(&self) -> SheetId {
         self.sheet_id.clone()
     }
-    pub fn stroke_id(&self) -> Id {
+    pub fn stroke_id(&self) -> MarkId {
         self.stroke_id.clone()
     }
     pub fn brush(&self) -> Brush {
@@ -708,8 +708,8 @@ impl InkOut {
     pub fn hover(
         &self,
         epoch: u32,
-        note_id: Id,
-        sheet_id: Id,
+        note_id: NoteId,
+        sheet_id: SheetId,
         sequence: u32,
         x: f32,
         y: f32,

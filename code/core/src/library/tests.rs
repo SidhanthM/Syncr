@@ -57,7 +57,7 @@ fn stale_inverse_heads_abort_the_entire_batch() {
         if let CommandBody::Marks { mutations } = &mut c.body {
             let mut second = mutations[0].clone();
             if let MarkMutation::AddStroke { mark_id, .. } = &mut second {
-                *mark_id = new_id();
+                *mark_id = new_id().into();
             }
             mutations.push(second);
         }
@@ -65,7 +65,7 @@ fn stale_inverse_heads_abort_the_entire_batch() {
         let expected_head = if redo {
             let before = note.snapshot().unwrap();
             let undo = Command {
-                operation_id: new_id(),
+                operation_id: new_id().into(),
                 dependencies: before.undo_dependencies,
                 body: CommandBody::Undo {
                     target_operation_id: c.operation_id.clone(),
@@ -76,7 +76,7 @@ fn stale_inverse_heads_abort_the_entire_batch() {
         } else {
             c.operation_id.clone()
         };
-        let foreign = new_id();
+        let foreign: OperationId = new_id().into();
         {
             // Simulate a future foreign-author head without weakening the checked inverse.
             let mut r = note.runtime.lock().unwrap();
@@ -92,7 +92,7 @@ fn stale_inverse_heads_abort_the_entire_batch() {
         };
         assert_eq!(dependencies, &expected);
         let undo = Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: dependencies.clone(),
             body: if redo {
                 CommandBody::Redo {
@@ -118,7 +118,7 @@ fn stale_inverse_heads_abort_the_entire_batch() {
             store::record(
                 r.db().unwrap(),
                 &fake_state,
-                "test",
+                &"test".into(),
                 b"test",
                 &"foreign",
                 &receipt,
@@ -141,7 +141,7 @@ fn close_checkpoint_failure_keeps_handle_open_and_export_failure_is_not_success(
         .execute_batch("BEGIN; SELECT state FROM document;")
         .unwrap();
     let c = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![request.operation_id.clone()],
         body: CommandBody::RenameNote {
             title: "Pending checkpoint".into(),
@@ -188,9 +188,9 @@ fn interrupted_index_update_is_recovered_from_published_metadata() {
     let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
     lib.catalog.lock().unwrap().db.execute_batch("CREATE TRIGGER fail_index BEFORE INSERT ON notes BEGIN SELECT RAISE(FAIL,'test'); END;").unwrap();
     let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: "Lost creation response".into(),
         notebook: None,
         kind: NoteKind::Note,

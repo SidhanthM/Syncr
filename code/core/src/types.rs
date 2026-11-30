@@ -1,9 +1,10 @@
 //! The FFI records and enums, first fixed by offline-api.md and extended since. IDs are
-//! canonical uppercase ULID strings.
+//! canonical uppercase ULID strings, one type per kind (`ids.rs`).
 
-use crate::{CompanionItemView, CompanionMutation, CompanionSettings, CompanionSettingsView};
-
-pub type Id = String;
+use crate::{
+    AuthorId, CompanionItemView, CompanionMutation, CompanionSettings, CompanionSettingsView,
+    MarkId, NoteId, OperationId, SheetId, StreamId,
+};
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum BrushFamily {
@@ -97,23 +98,23 @@ pub struct Affine {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum Base {
     Absent,
-    Operation { operation_id: Id },
+    Operation { operation_id: OperationId },
     Confirmed { revision: u64 },
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct EntityHead {
-    pub operation_id: Id,
+    pub operation_id: OperationId,
     pub confirmed_revision: Option<u64>,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct EventCursor {
-    pub stream_id: Id,
+    pub stream_id: StreamId,
     pub sequence: u64,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SheetView {
-    pub id: Id,
-    pub creation_operation_id: Id,
+    pub id: SheetId,
+    pub creation_operation_id: OperationId,
     /// Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
     /// plus its transform applied to its (sheet-local) samples. Sheets of notes written
     /// before the canvas amendment sit at (0, index x old page height), no gap; the first
@@ -123,9 +124,9 @@ pub struct SheetView {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct StrokeView {
-    pub id: Id,
-    pub sheet_id: Id,
-    pub author_id: Id,
+    pub id: MarkId,
+    pub sheet_id: SheetId,
+    pub author_id: AuthorId,
     pub head: EntityHead,
     pub transform: Affine,
     pub brush: Brush,
@@ -143,9 +144,9 @@ pub struct TextStyle {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct TextBlockView {
-    pub id: Id,
-    pub sheet_id: Id,
-    pub author_id: Id,
+    pub id: MarkId,
+    pub sheet_id: SheetId,
+    pub author_id: AuthorId,
     pub head: EntityHead,
     pub role: TextRole,
     pub origin_x: f32,
@@ -158,7 +159,7 @@ pub struct TextBlockView {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct NoteSummary {
-    pub id: Id,
+    pub id: NoteId,
     pub title: String,
     pub local_sequence: u64,
     /// None = Inbox.
@@ -177,7 +178,7 @@ pub struct NoteSummary {
 /// A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct DeletedNoteSummary {
-    pub id: Id,
+    pub id: NoteId,
     pub title: String,
     /// None = Inbox.
     pub notebook: Option<String>,
@@ -187,7 +188,7 @@ pub struct DeletedNoteSummary {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct NoteSnapshot {
-    pub note_id: Id,
+    pub note_id: NoteId,
     pub title: String,
     pub notebook: Option<String>,
     pub metadata_head: EntityHead,
@@ -196,10 +197,10 @@ pub struct NoteSnapshot {
     pub strokes: Vec<StrokeView>,
     pub local_sequence: u64,
     pub cursor: EventCursor,
-    pub undo_target: Option<Id>,
-    pub redo_target: Option<Id>,
-    pub undo_dependencies: Vec<Id>,
-    pub redo_dependencies: Vec<Id>,
+    pub undo_target: Option<OperationId>,
+    pub redo_target: Option<OperationId>,
+    pub undo_dependencies: Vec<OperationId>,
+    pub redo_dependencies: Vec<OperationId>,
     /// Metadata, like `notebook`; changed by SetArchived. Trailing with a default.
     #[uniffi(default = false)]
     pub archived: bool,
@@ -248,9 +249,9 @@ pub struct SampleChannels {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CreateNoteRequest {
-    pub operation_id: Id,
-    pub note_id: Id,
-    pub first_sheet_id: Id,
+    pub operation_id: OperationId,
+    pub note_id: NoteId,
+    pub first_sheet_id: SheetId,
     pub title: String,
     // Default only applies to internal JSON (fixtures, stored payloads), not the FFI.
     // Stored pre-canvas creation payloads also carry `page_format`; it is ignored here
@@ -265,32 +266,32 @@ pub struct CreateNoteRequest {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum MarkMutation {
     AddStroke {
-        mark_id: Id,
-        sheet_id: Id,
+        mark_id: MarkId,
+        sheet_id: SheetId,
         samples: Vec<u8>,
         brush: Brush,
     },
     DeleteStroke {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
     },
     RestoreStroke {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
     },
     TransformStroke {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
         transform: Affine,
     },
     RestyleStroke {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
         brush: Brush,
     },
     AddText {
-        mark_id: Id,
-        sheet_id: Id,
+        mark_id: MarkId,
+        sheet_id: SheetId,
         role: TextRole,
         origin_x: f32,
         origin_y: f32,
@@ -299,60 +300,60 @@ pub enum MarkMutation {
         style: TextStyle,
     },
     SpliceText {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
         offset: u32,
         delete: u32,
         insert: String,
     },
     SetTextWidth {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
         width: f32,
     },
     DeleteText {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
     },
     RestoreText {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
     },
     TransformText {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
         transform: Affine,
     },
     RestyleText {
-        mark_id: Id,
+        mark_id: MarkId,
         base: Base,
         style: TextStyle,
     },
     /// Pages (Note only). `after` None = first. Each side 76..15238 units.
     AddPage {
-        sheet_id: Id,
-        after: Option<Id>,
+        sheet_id: SheetId,
+        after: Option<SheetId>,
         width: f32,
         height: f32,
     },
     ResizePage {
-        sheet_id: Id,
+        sheet_id: SheetId,
         base: Base,
         width: f32,
         height: f32,
     },
     MovePage {
-        sheet_id: Id,
+        sheet_id: SheetId,
         base: Base,
-        after: Option<Id>,
+        after: Option<SheetId>,
     },
     /// Refused when it would leave no live page.
     DeletePage {
-        sheet_id: Id,
+        sheet_id: SheetId,
         base: Base,
     },
     RestorePage {
-        sheet_id: Id,
+        sheet_id: SheetId,
         base: Base,
     },
 }
@@ -365,11 +366,11 @@ pub enum CommandBody {
         mutations: Vec<MarkMutation>,
     },
     AddSheet {
-        sheet_id: Id,
+        sheet_id: SheetId,
         base: Base,
     },
     ReorderSheets {
-        sheet_ids: Vec<Id>,
+        sheet_ids: Vec<SheetId>,
         base: Base,
     },
     RenameNote {
@@ -387,10 +388,10 @@ pub enum CommandBody {
         base: Base,
     },
     Undo {
-        target_operation_id: Id,
+        target_operation_id: OperationId,
     },
     Redo {
-        target_operation_id: Id,
+        target_operation_id: OperationId,
     },
     CompanionMarks {
         mutations: Vec<CompanionMutation>,
@@ -402,7 +403,7 @@ pub enum CommandBody {
     /// A Note's page style: the note-wide one, or with `sheet_id` that page's own override.
     /// Base: `PageStyleView.head`, or that page's `style_head`. Not undoable.
     SetPageStyle {
-        sheet_id: Option<Id>,
+        sheet_id: Option<SheetId>,
         template: crate::PagePattern,
         paper: Option<crate::Rgba>,
         pattern_colour: Option<crate::Rgba>,
@@ -425,13 +426,13 @@ pub enum CommandBody {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct Command {
-    pub operation_id: Id,
-    pub dependencies: Vec<Id>,
+    pub operation_id: OperationId,
+    pub dependencies: Vec<OperationId>,
     pub body: CommandBody,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct Receipt {
-    pub operation_id: Id,
+    pub operation_id: OperationId,
     pub local_sequence: u64,
     pub cursor: EventCursor,
     pub duplicate: bool,
@@ -452,7 +453,7 @@ pub enum ChangeKind {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct ChangeEvent {
     pub cursor: EventCursor,
-    pub operation_id: Id,
+    pub operation_id: OperationId,
     pub kind: ChangeKind,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
@@ -466,6 +467,6 @@ pub enum ChangePage {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct ExportReceipt {
-    pub note_id: Id,
+    pub note_id: NoteId,
     pub exported_local_sequence: u64,
 }

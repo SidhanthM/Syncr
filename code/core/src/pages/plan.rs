@@ -9,27 +9,31 @@ fn live(note: &NoteSnapshot) -> impl Iterator<Item = &PageView> {
     note.pages.iter().filter(|p| !p.tombstone)
 }
 
-fn page<'a>(note: &'a NoteSnapshot, sheet_id: &str) -> CoreResult<&'a PageView> {
+fn page<'a>(note: &'a NoteSnapshot, sheet_id: &SheetId) -> CoreResult<&'a PageView> {
     live(note)
-        .find(|p| p.sheet_id == sheet_id)
+        .find(|p| p.sheet_id == *sheet_id)
         .ok_or_else(|| invalid(GONE))
 }
 
-fn creation(note: &NoteSnapshot, sheet_id: &str) -> CoreResult<Id> {
+fn creation(note: &NoteSnapshot, sheet_id: &SheetId) -> CoreResult<OperationId> {
     note.sheets
         .iter()
-        .find(|s| s.id == sheet_id)
+        .find(|s| s.id == *sheet_id)
         .map(|s| s.creation_operation_id.clone())
         .ok_or_else(|| invalid(GONE))
 }
 
-fn operation_base(operation_id: &str) -> Base {
+fn operation_base(operation_id: &OperationId) -> Base {
     Base::Operation {
-        operation_id: operation_id.into(),
+        operation_id: operation_id.clone(),
     }
 }
 
-fn command(operation_id: Id, mut dependencies: Vec<Id>, mutations: Vec<MarkMutation>) -> Command {
+fn command(
+    operation_id: OperationId,
+    mut dependencies: Vec<OperationId>,
+    mutations: Vec<MarkMutation>,
+) -> Command {
     dependencies.sort();
     dependencies.dedup();
     Command {
@@ -44,7 +48,7 @@ fn command(operation_id: Id, mut dependencies: Vec<Id>, mutations: Vec<MarkMutat
 pub enum PageSlot {
     First,
     Last,
-    After { sheet_id: Id },
+    After { sheet_id: SheetId },
 }
 
 /// A page size in note units.
@@ -58,7 +62,7 @@ pub struct PageDims {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct AddPagePlan {
     pub command: Command,
-    pub sheet_id: Id,
+    pub sheet_id: SheetId,
 }
 
 /// A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
@@ -69,10 +73,10 @@ pub fn plan_add_page(
     note: NoteSnapshot,
     slot: PageSlot,
     size: Option<PageDims>,
-    operation_id: Id,
-    sheet_id: Id,
+    operation_id: OperationId,
+    sheet_id: SheetId,
 ) -> CoreResult<AddPagePlan> {
-    let after: Option<Id> = match slot {
+    let after: Option<SheetId> = match slot {
         PageSlot::First => None,
         PageSlot::Last => Some(
             live(&note)
@@ -134,9 +138,9 @@ fn compose(outer: &Affine, inner: &Affine) -> Affine {
 #[uniffi::export]
 pub fn plan_rotate_pages(
     note: NoteSnapshot,
-    sheet_ids: Vec<Id>,
+    sheet_ids: Vec<SheetId>,
     quarters: i32,
-    operation_id: Id,
+    operation_id: OperationId,
 ) -> CoreResult<Option<Command>> {
     let turns = quarters.rem_euclid(4);
     if turns == 0 {

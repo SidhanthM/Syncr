@@ -3,9 +3,9 @@ use crate::{
     *,
 };
 use std::sync::Arc;
-fn placement(sheet: &str) -> ImagePlacement {
+fn placement(sheet: &SheetId) -> ImagePlacement {
     ImagePlacement::Canvas {
-        sheet_id: sheet.into(),
+        sheet_id: sheet.clone(),
         x: 10.0,
         y: 20.0,
         width: 100.0,
@@ -21,16 +21,16 @@ fn setup() -> (
     let (root, lib, r, note) = new_note("Images", NoteKind::Note);
     (root, lib, note, r)
 }
-fn command(mutations: Vec<ImageMutation>, dependencies: Vec<Id>) -> Command {
+fn command(mutations: Vec<ImageMutation>, dependencies: Vec<OperationId>) -> Command {
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies,
         body: CommandBody::ImageMarks { mutations },
     }
 }
-fn add(id: &str, sheet: &str) -> ImageMutation {
+fn add(id: &MarkId, sheet: &SheetId) -> ImageMutation {
     ImageMutation::Add {
-        image_id: id.into(),
+        image_id: id.clone(),
         bytes: png(),
         media_type: ImageMediaType::Png,
         pixel_width: 1,
@@ -71,14 +71,14 @@ fn image_container_validation_and_limits() {
     }
     for bad in [
         ImagePlacement::Canvas {
-            sheet_id: new_id(),
+            sheet_id: new_id().into(),
             x: f64::NAN,
             y: 0.0,
             width: 1.0,
             height: 1.0,
         },
         ImagePlacement::Text {
-            anchor_id: new_id(),
+            anchor_id: new_id().into(),
             width: 0.0,
             height: 1.0,
         },
@@ -89,7 +89,7 @@ fn image_container_validation_and_limits() {
 #[test]
 fn image_add_move_delete_restore_undo_redo_seen_reopen_and_export() {
     let (root, lib, note, r) = setup();
-    let id = new_id();
+    let id: MarkId = new_id().into();
     let add = command(
         vec![add(&id, &r.first_sheet_id)],
         vec![r.operation_id.clone()],
@@ -188,7 +188,7 @@ fn image_add_move_delete_restore_undo_redo_seen_reopen_and_export() {
 #[test]
 fn image_namespace_dependencies_atomicity_and_capacity() {
     let (_root, _lib, note, r) = setup();
-    let id = new_id();
+    let id: MarkId = new_id().into();
     let first = command(
         vec![add(&id, &r.first_sheet_id)],
         vec![r.operation_id.clone()],
@@ -210,9 +210,9 @@ fn image_namespace_dependencies_atomicity_and_capacity() {
     assert!(
         note.submit(command(
             vec![
-                add(&new_id(), &r.first_sheet_id),
+                add(&new_id().into(), &r.first_sheet_id),
                 ImageMutation::Delete {
-                    image_id: new_id(),
+                    image_id: new_id().into(),
                     base: base(&first.operation_id)
                 }
             ],
@@ -225,15 +225,15 @@ fn image_namespace_dependencies_atomicity_and_capacity() {
     state.images = vec![snapshot.images[0].clone(); 200];
     assert!(matches!(
         state.apply_images(
-            &[add(&new_id(), &r.first_sheet_id)],
-            &new_id(),
-            &new_id(),
-            &[r.operation_id.as_str()].into_iter().collect()
+            &[add(&new_id().into(), &r.first_sheet_id)],
+            &new_id().into(),
+            &new_id().into(),
+            &[&r.operation_id].into_iter().collect()
         ),
         Err(CoreError::ResourceLimit { .. })
     ));
     let collision = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id],
         body: CommandBody::CompanionMarks {
             mutations: vec![CompanionMutation {
@@ -259,7 +259,9 @@ fn image_namespace_dependencies_atomicity_and_capacity() {
 }
 #[test]
 fn image_independent_canonical_vectors() {
-    let id = |n| format!("{n:026}");
+    fn id<T: From<String>>(n: u32) -> T {
+        T::from(format!("{n:026}"))
+    }
     for (name, m) in [
         ("add", add(&id(4), &id(5))),
         (
@@ -321,12 +323,15 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
     let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
     assert_eq!(crate::store::check_version(&db).unwrap(), 3);
     assert!(
-        note.submit(command(vec![add(&new_id(), &new_id())], vec![]))
-            .is_err()
+        note.submit(command(
+            vec![add(&new_id().into(), &new_id().into())],
+            vec![]
+        ))
+        .is_err()
     );
     assert_eq!(crate::store::check_version(&db).unwrap(), 3);
-    let block = new_id();
-    let text_op = new_id();
+    let block: MarkId = new_id().into();
+    let text_op: OperationId = new_id().into();
     note.submit(Command {
         operation_id: text_op.clone(),
         dependencies: vec![r.operation_id.clone()],
@@ -347,8 +352,8 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
         },
     })
     .unwrap();
-    let anchor = new_id();
-    let anchor_op = new_id();
+    let anchor: MarkId = new_id().into();
+    let anchor_op: OperationId = new_id().into();
     note.submit(Command {
         operation_id: anchor_op.clone(),
         dependencies: vec![text_op.clone()],
@@ -369,7 +374,7 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
         },
     })
     .unwrap();
-    let id = new_id();
+    let id: MarkId = new_id().into();
     note.submit(command(
         vec![ImageMutation::Add {
             image_id: id.clone(),
@@ -387,7 +392,7 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
     ))
     .unwrap();
     let edit = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![text_op.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::SpliceText {
@@ -430,7 +435,7 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
         colour: InkColour::Ink,
     };
     note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id.clone()],
         body: CommandBody::SetCompanionSettings {
             settings,

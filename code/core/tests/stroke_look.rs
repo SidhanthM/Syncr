@@ -25,10 +25,10 @@ fn curve() -> Vec<u8> {
     .unwrap()
 }
 
-fn add(note: &Note, r: &CreateNoteRequest, brush: Brush) -> (Id, Result<Receipt, CoreError>) {
-    let id = new_id();
+fn add(note: &Note, r: &CreateNoteRequest, brush: Brush) -> (MarkId, Result<Receipt, CoreError>) {
+    let id: MarkId = new_id().into();
     let receipt = note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
@@ -42,17 +42,17 @@ fn add(note: &Note, r: &CreateNoteRequest, brush: Brush) -> (Id, Result<Receipt,
     (id, receipt)
 }
 
-fn version(root: &std::path::Path, note_id: &str) -> u32 {
+fn version(root: &std::path::Path, note_id: &NoteId) -> u32 {
     let db = rusqlite::Connection::open(common::doc_file(root, note_id)).unwrap();
     db.pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap()
 }
 
-fn mesh_of(note: &Note, id: &str) -> StrokeMesh {
+fn mesh_of(note: &Note, id: &MarkId) -> StrokeMesh {
     let snap = note.snapshot().unwrap();
-    let stroke = snap.strokes.iter().find(|s| s.id == id).unwrap();
+    let stroke = snap.strokes.iter().find(|s| s.id == *id).unwrap();
     tessellate_stroke(
-        note.get_samples(id.into()).unwrap(),
+        note.get_samples(id.clone()).unwrap(),
         default_stroke_style(stroke.brush.clone()),
         stroke.transform.clone(),
     )
@@ -111,9 +111,9 @@ fn custom_ink_and_feel_are_stored_as_chosen_and_retries_are_duplicates() {
         }),
         ..brush()
     };
-    let id = new_id();
+    let id: MarkId = new_id().into();
     let command = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
@@ -221,7 +221,7 @@ fn switching_pens_never_changes_an_existing_strokes_mesh() {
 #[test]
 fn each_look_and_feel_tessellates_differently_and_deterministically() {
     let (_root, _lib, r, note) = setup();
-    let ids: Vec<Id> = [
+    let ids: Vec<MarkId> = [
         brush(),
         with(Some(PenLook::Ballpoint)),
         with(Some(PenLook::Fineliner)),
@@ -285,9 +285,9 @@ fn a_phone_ballpoint_stroke_tessellates_the_same_on_the_mac() {
         ..brush()
     };
     let commit = StrokeCommit {
-        note_id: new_id(),
-        sheet_id: new_id(),
-        stroke_id: new_id(),
+        note_id: new_id().into(),
+        sheet_id: new_id().into(),
+        stroke_id: new_id().into(),
         brush: b.clone(),
         space: CoordinateSpace::Canvas,
         samples: curve(),
@@ -339,7 +339,7 @@ fn looks_survive_merge_and_a_restyle_can_change_them_on_purpose() {
     let head = snap.strokes[0].head.operation_id.clone();
     theirs
         .submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![head.clone()],
             body: CommandBody::Marks {
                 mutations: vec![MarkMutation::RestyleStroke {

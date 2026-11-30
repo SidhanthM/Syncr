@@ -31,7 +31,7 @@ pub(super) struct Published {
 pub(super) struct Catalog {
     pub(super) db: Connection,
     /// Handles given out by `open_note`, so a second open shares the live writer.
-    notes: BTreeMap<Id, Weak<Note>>,
+    notes: BTreeMap<NoteId, Weak<Note>>,
 }
 
 /// A catalog transaction rolls back when its panic unwinds, and the handle map only caches
@@ -47,7 +47,7 @@ impl Catalog {
     }
 
     /// The open handle for `note_id`, if one is live. A closed or released handle is not.
-    pub(super) fn open_handle(&self, note_id: &str) -> CoreResult<Option<Arc<Note>>> {
+    pub(super) fn open_handle(&self, note_id: &NoteId) -> CoreResult<Option<Arc<Note>>> {
         let Some(note) = self.notes.get(note_id).and_then(Weak::upgrade) else {
             return Ok(None);
         };
@@ -77,7 +77,7 @@ impl SyncrLibrary {
     /// The one place a document's path is decided. An existing file is found by id under
     /// any of the three extensions (the legacy one first) and returned as it is; a document
     /// that does not exist yet gets its kind's extension.
-    pub(super) fn note_path(&self, note_id: &str, kind: NoteKind) -> PathBuf {
+    pub(super) fn note_path(&self, note_id: &NoteId, kind: NoteKind) -> PathBuf {
         [files::EXT_LEGACY, files::EXT_NOTE, files::EXT_CANVAS]
             .into_iter()
             .map(|e| self.root.join(format!("{note_id}.{e}")))
@@ -146,12 +146,12 @@ impl SyncrLibrary {
     pub(super) fn find_published(
         &self,
         catalog: &mut Catalog,
-        note_id: &str,
+        note_id: &NoteId,
     ) -> CoreResult<Option<Published>> {
         Ok(self
             .scan(catalog)?
             .into_iter()
-            .find(|p| p.state.note_id == note_id))
+            .find(|p| p.state.note_id == *note_id))
     }
 
     /// A creation retry of a published note, or `IdCollision` if its note ID is taken.
@@ -179,7 +179,7 @@ impl SyncrLibrary {
 pub(super) fn creation_retry(
     stored: Option<(Vec<u8>, Receipt)>,
     request: &CreateNoteRequest,
-    author: &str,
+    author: &AuthorId,
 ) -> CoreResult<Receipt> {
     let (canonical, mut receipt) = stored.ok_or_else(internal)?;
     if !canonical::creation_matches(&canonical, request, author)? {
@@ -212,9 +212,9 @@ pub(super) fn create_note(
     library: &SyncrLibrary,
     request: CreateNoteRequest,
 ) -> CoreResult<Receipt> {
-    validation::id(&request.operation_id)?;
-    validation::id(&request.note_id)?;
-    validation::id(&request.first_sheet_id)?;
+    validation::id(request.operation_id.as_str())?;
+    validation::id(request.note_id.as_str())?;
+    validation::id(request.first_sheet_id.as_str())?;
     if let Some(name) = &request.notebook {
         validation::notebook_name(name)?;
     }
@@ -237,7 +237,7 @@ pub(super) fn create_note(
         operation_id: request.operation_id.clone(),
         local_sequence: 1,
         cursor: EventCursor {
-            stream_id: new_id(),
+            stream_id: new_id().into(),
             sequence: 1,
         },
         duplicate: false,
@@ -252,8 +252,8 @@ pub(super) fn create_note(
     published.map(|()| receipt)
 }
 
-pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: Id) -> CoreResult<Arc<Note>> {
-    validation::id(&note_id)?;
+pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: NoteId) -> CoreResult<Arc<Note>> {
+    validation::id(note_id.as_str())?;
     let mut catalog = lock(&library.catalog)?;
     if let Some(note) = catalog.open_handle(&note_id)? {
         return Ok(note);
@@ -278,9 +278,9 @@ pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: Id) -> CoreResult<
 
 pub(super) fn lookup_creation(
     library: &SyncrLibrary,
-    operation_id: Id,
+    operation_id: OperationId,
 ) -> CoreResult<OperationLookup> {
-    validation::id(&operation_id)?;
+    validation::id(operation_id.as_str())?;
     let mut catalog = lock(&library.catalog)?;
     for Published { path, state, .. } in library.scan(&mut catalog)? {
         if state.creation == operation_id {

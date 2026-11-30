@@ -1579,7 +1579,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_document_file_name() and 0xFFFF) != 44626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 18470) {
+    if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 15131) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 36239) {
@@ -1702,10 +1702,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_resolve_page_style() and 0xFFFF) != 63447) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_plan_add_page() and 0xFFFF) != 60257) {
+    if ((lib.uniffi_syncr_core_checksum_func_plan_add_page() and 0xFFFF) != 64572) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_plan_rotate_pages() and 0xFFFF) != 39639) {
+    if ((lib.uniffi_syncr_core_checksum_func_plan_rotate_pages() and 0xFFFF) != 16643) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_filter_picture() and 0xFFFF) != 12158) {
@@ -1726,7 +1726,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() and 0xFFFF) != 64051) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_commit() and 0xFFFF) != 24057) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_commit() and 0xFFFF) != 19279) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_datagram_frames() and 0xFFFF) != 35764) {
@@ -1741,16 +1741,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 19507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 59276) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 44692) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_clear() and 0xFFFF) != 60486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 28372) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 38787) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 30380) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 33856) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_take() and 0xFFFF) != 6009) {
@@ -1777,7 +1777,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkout_end() and 0xFFFF) != 23101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_hover() and 0xFFFF) != 42663) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_hover() and 0xFFFF) != 17301) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_pop() and 0xFFFF) != 10331) {
@@ -1816,22 +1816,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_finish() and 0xFFFF) != 177) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_note_id() and 0xFFFF) != 7124) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_note_id() and 0xFFFF) != 50695) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_revision() and 0xFFFF) != 44143) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_sheet_id() and 0xFFFF) != 15993) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_sheet_id() and 0xFFFF) != 46756) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_space() and 0xFFFF) != 41935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 48338) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_agent_author_id() and 0xFFFF) != 46781) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_agent_author_id() and 0xFFFF) != 3282) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_agent_snapshot() and 0xFFFF) != 54471) {
@@ -1849,13 +1849,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_export_delta() and 0xFFFF) != 22541) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_get_image_bytes() and 0xFFFF) != 11641) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_get_image_bytes() and 0xFFFF) != 46948) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_get_samples() and 0xFFFF) != 38126) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_get_samples() and 0xFFFF) != 59252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_lookup_operation() and 0xFFFF) != 31127) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_lookup_operation() and 0xFFFF) != 64783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_merge_copy() and 0xFFFF) != 63617) {
@@ -1879,7 +1879,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_sync_heads() and 0xFFFF) != 59195) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_author_id() and 0xFFFF) != 11347) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_author_id() and 0xFFFF) != 54743) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_create_note() and 0xFFFF) != 32454) {
@@ -1888,7 +1888,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_create_notebook() and 0xFFFF) != 51422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_note() and 0xFFFF) != 9330) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_note() and 0xFFFF) != 40621) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() and 0xFFFF) != 146) {
@@ -1906,31 +1906,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_list_notes() and 0xFFFF) != 64583) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() and 0xFFFF) != 2947) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() and 0xFFFF) != 37190) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() and 0xFFFF) != 24616) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() and 0xFFFF) != 58223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() and 0xFFFF) != 25529) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() and 0xFFFF) != 47353) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_open_note() and 0xFFFF) != 18546) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_open_note() and 0xFFFF) != 39531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() and 0xFFFF) != 10720) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 64) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 28726) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 64899) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 45888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() and 0xFFFF) != 6705) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 46031) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 4084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 27877) {
@@ -1996,7 +1996,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() and 0xFFFF) != 59797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 38784) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 61772) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() and 0xFFFF) != 434) {
@@ -2089,7 +2089,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_constructor_inkout_new() and 0xFFFF) != 49780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 22289) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 34344) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_new() and 0xFFFF) != 2955) {
@@ -2658,7 +2658,7 @@ public interface InkInInterface {
     /**
      * The durable stroke exists: drop its preview (if any) and ignore its late frames.
      */
-    fun `commit`(`strokeId`: kotlin.String): List<InkEvent>
+    fun `commit`(`strokeId`: MarkId): List<InkEvent>
     
     /**
      * Frames the datagrams brought before the connection did, since the last reset (for the disconnect line).
@@ -2683,7 +2683,7 @@ public interface InkInInterface {
      * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
      * Samples that came before are kept and drawn with it.
      */
-    fun `wetBegin`(`strokeId`: kotlin.String, `view`: WetView?)
+    fun `wetBegin`(`strokeId`: MarkId, `view`: WetView?)
     
     /**
      * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
@@ -2693,13 +2693,13 @@ public interface InkInInterface {
     /**
      * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
      */
-    fun `wetDrop`(`strokeId`: kotlin.String)
+    fun `wetDrop`(`strokeId`: MarkId)
     
     /**
      * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */
-    fun `wetSamples`(`strokeId`: kotlin.String): SampleChannels?
+    fun `wetSamples`(`strokeId`: MarkId): SampleChannels?
     
     /**
      * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
@@ -2899,14 +2899,14 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
     
     /**
      * The durable stroke exists: drop its preview (if any) and ignore its late frames.
-     */override fun `commit`(`strokeId`: kotlin.String): List<InkEvent> {
+     */override fun `commit`(`strokeId`: MarkId): List<InkEvent> {
             return FfiConverterSequenceTypeInkEvent.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkin_commit(
         it,
         
-        FfiConverterString.lower(`strokeId`),_status)
+        FfiConverterTypeMarkId.lower(`strokeId`),_status)
 }
     }
     )
@@ -2983,14 +2983,14 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
     /**
      * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
      * Samples that came before are kept and drawn with it.
-     */override fun `wetBegin`(`strokeId`: kotlin.String, `view`: WetView?)
+     */override fun `wetBegin`(`strokeId`: MarkId, `view`: WetView?)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_begin(
         it,
         
-        FfiConverterString.lower(`strokeId`),
+        FfiConverterTypeMarkId.lower(`strokeId`),
         FfiConverterOptionalTypeWetView.lower(`view`),_status)
 }
     }
@@ -3015,14 +3015,14 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
     
     /**
      * The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
-     */override fun `wetDrop`(`strokeId`: kotlin.String)
+     */override fun `wetDrop`(`strokeId`: MarkId)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_drop(
         it,
         
-        FfiConverterString.lower(`strokeId`),_status)
+        FfiConverterTypeMarkId.lower(`strokeId`),_status)
 }
     }
     
@@ -3032,14 +3032,14 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
     /**
      * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
-     */override fun `wetSamples`(`strokeId`: kotlin.String): SampleChannels? {
+     */override fun `wetSamples`(`strokeId`: MarkId): SampleChannels? {
             return FfiConverterOptionalTypeSampleChannels.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_samples(
         it,
         
-        FfiConverterString.lower(`strokeId`),_status)
+        FfiConverterTypeMarkId.lower(`strokeId`),_status)
 }
     }
     )
@@ -3244,7 +3244,7 @@ public interface InkOutInterface {
     /**
      * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
      */
-    fun `hover`(`epoch`: kotlin.UInt, `noteId`: kotlin.String, `sheetId`: kotlin.String, `sequence`: kotlin.UInt, `x`: kotlin.Float, `y`: kotlin.Float, `sentMs`: kotlin.ULong): kotlin.Boolean
+    fun `hover`(`epoch`: kotlin.UInt, `noteId`: NoteId, `sheetId`: SheetId, `sequence`: kotlin.UInt, `x`: kotlin.Float, `y`: kotlin.Float, `sentMs`: kotlin.ULong): kotlin.Boolean
     
     /**
      * The next thing to send: preview first, then durable chunks; None when nothing is queued.
@@ -3524,7 +3524,7 @@ open class InkOut: Disposable, AutoCloseable, InkOutInterface
     
     /**
      * Queues a hover position, replacing any hover still queued. False for a position or IDs that are not valid.
-     */override fun `hover`(`epoch`: kotlin.UInt, `noteId`: kotlin.String, `sheetId`: kotlin.String, `sequence`: kotlin.UInt, `x`: kotlin.Float, `y`: kotlin.Float, `sentMs`: kotlin.ULong): kotlin.Boolean {
+     */override fun `hover`(`epoch`: kotlin.UInt, `noteId`: NoteId, `sheetId`: SheetId, `sequence`: kotlin.UInt, `x`: kotlin.Float, `y`: kotlin.Float, `sentMs`: kotlin.ULong): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -3532,8 +3532,8 @@ open class InkOut: Disposable, AutoCloseable, InkOutInterface
         it,
         
         FfiConverterUInt.lower(`epoch`),
-        FfiConverterString.lower(`noteId`),
-        FfiConverterString.lower(`sheetId`),
+        FfiConverterTypeNoteId.lower(`noteId`),
+        FfiConverterTypeSheetId.lower(`sheetId`),
         FfiConverterUInt.lower(`sequence`),
         FfiConverterFloat.lower(`x`),
         FfiConverterFloat.lower(`y`),
@@ -3818,15 +3818,15 @@ public interface InkStrokeInterface {
      */
     fun `finish`(): StrokeFinish
     
-    fun `noteId`(): kotlin.String
+    fun `noteId`(): NoteId
     
     fun `revision`(): kotlin.UInt
     
-    fun `sheetId`(): kotlin.String
+    fun `sheetId`(): SheetId
     
     fun `space`(): CoordinateSpace
     
-    fun `strokeId`(): kotlin.String
+    fun `strokeId`(): MarkId
     
     companion object
 }
@@ -3859,15 +3859,15 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
         this.handle = 0
         this.cleanable = null
     }
-    constructor(`noteId`: kotlin.String, `sheetId`: kotlin.String, `strokeId`: kotlin.String, `brush`: Brush, `space`: CoordinateSpace, `revision`: kotlin.UInt, `epoch`: kotlin.UInt, `hasTilt`: kotlin.Boolean, `hasOrientation`: kotlin.Boolean) :
+    constructor(`noteId`: NoteId, `sheetId`: SheetId, `strokeId`: MarkId, `brush`: Brush, `space`: CoordinateSpace, `revision`: kotlin.UInt, `epoch`: kotlin.UInt, `hasTilt`: kotlin.Boolean, `hasOrientation`: kotlin.Boolean) :
         this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_constructor_inkstroke_new(
     
         
-        FfiConverterString.lower(`noteId`),
-        FfiConverterString.lower(`sheetId`),
-        FfiConverterString.lower(`strokeId`),
+        FfiConverterTypeNoteId.lower(`noteId`),
+        FfiConverterTypeSheetId.lower(`sheetId`),
+        FfiConverterTypeMarkId.lower(`strokeId`),
         FfiConverterTypeBrush.lower(`brush`),
         FfiConverterTypeCoordinateSpace.lower(`space`),
         FfiConverterUInt.lower(`revision`),
@@ -4031,8 +4031,8 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
     }
     
 
-    override fun `noteId`(): kotlin.String {
-            return FfiConverterString.lift(
+    override fun `noteId`(): NoteId {
+            return FfiConverterTypeNoteId.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkstroke_note_id(
@@ -4057,8 +4057,8 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
     }
     
 
-    override fun `sheetId`(): kotlin.String {
-            return FfiConverterString.lift(
+    override fun `sheetId`(): SheetId {
+            return FfiConverterTypeSheetId.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkstroke_sheet_id(
@@ -4083,8 +4083,8 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
     }
     
 
-    override fun `strokeId`(): kotlin.String {
-            return FfiConverterString.lift(
+    override fun `strokeId`(): MarkId {
+            return FfiConverterTypeMarkId.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkstroke_stroke_id(
@@ -4788,7 +4788,7 @@ public interface NoteInterface {
     /**
      * Stable companion undo owner, distinct from this installation's user author.
      */
-    fun `agentAuthorId`(): kotlin.String
+    fun `agentAuthorId`(): AuthorId
     
     fun `agentSnapshot`(): NoteSnapshot
     
@@ -4809,11 +4809,11 @@ public interface NoteInterface {
     /**
      * Original immutable PNG/JPEG container, also available for tombstoned marks.
      */
-    fun `getImageBytes`(`imageId`: kotlin.String): kotlin.ByteArray
+    fun `getImageBytes`(`imageId`: MarkId): kotlin.ByteArray
     
-    fun `getSamples`(`markId`: kotlin.String): kotlin.ByteArray
+    fun `getSamples`(`markId`: MarkId): kotlin.ByteArray
     
-    fun `lookupOperation`(`operationId`: kotlin.String): OperationLookup
+    fun `lookupOperation`(`operationId`: OperationId): OperationLookup
     
     /**
      * Appends every operation of `copy_path` this note lacks, under its stored author.
@@ -4954,8 +4954,8 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
     /**
      * Stable companion undo owner, distinct from this installation's user author.
-     */override fun `agentAuthorId`(): kotlin.String {
-            return FfiConverterString.lift(
+     */override fun `agentAuthorId`(): AuthorId {
+            return FfiConverterTypeAuthorId.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_note_agent_author_id(
@@ -5051,14 +5051,14 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     /**
      * Original immutable PNG/JPEG container, also available for tombstoned marks.
      */
-    @Throws(CoreException::class)override fun `getImageBytes`(`imageId`: kotlin.String): kotlin.ByteArray {
+    @Throws(CoreException::class)override fun `getImageBytes`(`imageId`: MarkId): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_note_get_image_bytes(
         it,
         
-        FfiConverterString.lower(`imageId`),_status)
+        FfiConverterTypeMarkId.lower(`imageId`),_status)
 }
     }
     )
@@ -5066,14 +5066,14 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
 
     
-    @Throws(CoreException::class)override fun `getSamples`(`markId`: kotlin.String): kotlin.ByteArray {
+    @Throws(CoreException::class)override fun `getSamples`(`markId`: MarkId): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_note_get_samples(
         it,
         
-        FfiConverterString.lower(`markId`),_status)
+        FfiConverterTypeMarkId.lower(`markId`),_status)
 }
     }
     )
@@ -5081,14 +5081,14 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
 
     
-    @Throws(CoreException::class)override fun `lookupOperation`(`operationId`: kotlin.String): OperationLookup {
+    @Throws(CoreException::class)override fun `lookupOperation`(`operationId`: OperationId): OperationLookup {
             return FfiConverterTypeOperationLookup.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_note_lookup_operation(
         it,
         
-        FfiConverterString.lower(`operationId`),_status)
+        FfiConverterTypeOperationId.lower(`operationId`),_status)
 }
     }
     )
@@ -5393,7 +5393,7 @@ public interface StrokeOutboxInterface {
     /**
      * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
      */
-    fun `resolve`(`strokeId`: kotlin.String, `verdict`: StrokeVerdict, `nowMs`: kotlin.ULong): kotlin.Boolean
+    fun `resolve`(`strokeId`: MarkId, `verdict`: StrokeVerdict, `nowMs`: kotlin.ULong): kotlin.Boolean
     
     companion object
 }
@@ -5631,14 +5631,14 @@ open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
     
     /**
      * The Mac's verdict. `false` when the stroke is not kept (an answer to a duplicate, say).
-     */override fun `resolve`(`strokeId`: kotlin.String, `verdict`: StrokeVerdict, `nowMs`: kotlin.ULong): kotlin.Boolean {
+     */override fun `resolve`(`strokeId`: MarkId, `verdict`: StrokeVerdict, `nowMs`: kotlin.ULong): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_resolve(
         it,
         
-        FfiConverterString.lower(`strokeId`),
+        FfiConverterTypeMarkId.lower(`strokeId`),
         FfiConverterTypeStrokeVerdict.lower(`verdict`),
         FfiConverterULong.lower(`nowMs`),_status)
 }
@@ -6975,7 +6975,7 @@ public object FfiConverterTypeSyncPlan: FfiConverter<SyncPlan, Long> {
 
 public interface SyncrLibraryInterface {
     
-    fun `authorId`(): kotlin.String
+    fun `authorId`(): AuthorId
     
     fun `createNote`(`request`: CreateNoteRequest): Receipt
     
@@ -6989,7 +6989,7 @@ public interface SyncrLibraryInterface {
      * folded first so the moved file holds every commit. `NoteLocked` while a live handle
      * has it open. Idempotent: an already-deleted note returns Ok.
      */
-    fun `deleteNote`(`noteId`: kotlin.String)
+    fun `deleteNote`(`noteId`: NoteId)
     
     /**
      * Removes only the registry entry. Notes must be moved out first.
@@ -7019,19 +7019,19 @@ public interface SyncrLibraryInterface {
      * Committed for notes in the library AND in Recently deleted (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
-    fun `lookupCreation`(`operationId`: kotlin.String): OperationLookup
+    fun `lookupCreation`(`operationId`: OperationId): OperationLookup
     
     /**
      * `Note::sync_digest` for a note that may be closed (read-only when closed).
      */
-    fun `noteSyncDigest`(`noteId`: kotlin.String): SyncDigest
+    fun `noteSyncDigest`(`noteId`: NoteId): SyncDigest
     
     /**
      * `Note::sync_heads` for a note that may be closed (read-only when closed).
      */
-    fun `noteSyncHeads`(`noteId`: kotlin.String): List<AuthorHead>
+    fun `noteSyncHeads`(`noteId`: NoteId): List<AuthorHead>
     
-    fun `openNote`(`noteId`: kotlin.String): Note
+    fun `openNote`(`noteId`: NoteId): Note
     
     /**
      * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
@@ -7043,14 +7043,14 @@ public interface SyncrLibraryInterface {
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
      * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
      */
-    fun `purgeNote`(`noteId`: kotlin.String)
+    fun `purgeNote`(`noteId`: NoteId)
     
     /**
      * Phone side of a conflict: rebuilds the closed note as the copy plus this file's own
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
      */
-    fun `rebaseOntoCopy`(`noteId`: kotlin.String, `copyPath`: kotlin.String): MergeReport
+    fun `rebaseOntoCopy`(`noteId`: NoteId, `copyPath`: kotlin.String): MergeReport
     
     /**
      * Renames the registry entry, then submits one SetNotebook per member note,
@@ -7066,7 +7066,7 @@ public interface SyncrLibraryInterface {
      * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
      * already back in the library returns Ok.
      */
-    fun `restoreNote`(`noteId`: kotlin.String)
+    fun `restoreNote`(`noteId`: NoteId)
     
     companion object
 }
@@ -7172,8 +7172,8 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
         }
     }
 
-    override fun `authorId`(): kotlin.String {
-            return FfiConverterString.lift(
+    override fun `authorId`(): AuthorId {
+            return FfiConverterTypeAuthorId.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_author_id(
@@ -7223,14 +7223,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
      * folded first so the moved file holds every commit. `NoteLocked` while a live handle
      * has it open. Idempotent: an already-deleted note returns Ok.
      */
-    @Throws(CoreException::class)override fun `deleteNote`(`noteId`: kotlin.String)
+    @Throws(CoreException::class)override fun `deleteNote`(`noteId`: NoteId)
         = 
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_delete_note(
         it,
         
-        FfiConverterString.lower(`noteId`),_status)
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
     
@@ -7326,14 +7326,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
      * Committed for notes in the library AND in Recently deleted (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
-    @Throws(CoreException::class)override fun `lookupCreation`(`operationId`: kotlin.String): OperationLookup {
+    @Throws(CoreException::class)override fun `lookupCreation`(`operationId`: OperationId): OperationLookup {
             return FfiConverterTypeOperationLookup.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_lookup_creation(
         it,
         
-        FfiConverterString.lower(`operationId`),_status)
+        FfiConverterTypeOperationId.lower(`operationId`),_status)
 }
     }
     )
@@ -7344,14 +7344,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     /**
      * `Note::sync_digest` for a note that may be closed (read-only when closed).
      */
-    @Throws(CoreException::class)override fun `noteSyncDigest`(`noteId`: kotlin.String): SyncDigest {
+    @Throws(CoreException::class)override fun `noteSyncDigest`(`noteId`: NoteId): SyncDigest {
             return FfiConverterTypeSyncDigest.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_note_sync_digest(
         it,
         
-        FfiConverterString.lower(`noteId`),_status)
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
     )
@@ -7362,14 +7362,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     /**
      * `Note::sync_heads` for a note that may be closed (read-only when closed).
      */
-    @Throws(CoreException::class)override fun `noteSyncHeads`(`noteId`: kotlin.String): List<AuthorHead> {
+    @Throws(CoreException::class)override fun `noteSyncHeads`(`noteId`: NoteId): List<AuthorHead> {
             return FfiConverterSequenceTypeAuthorHead.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_note_sync_heads(
         it,
         
-        FfiConverterString.lower(`noteId`),_status)
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
     )
@@ -7377,14 +7377,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     
 
     
-    @Throws(CoreException::class)override fun `openNote`(`noteId`: kotlin.String): Note {
+    @Throws(CoreException::class)override fun `openNote`(`noteId`: NoteId): Note {
             return FfiConverterTypeNote.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_open_note(
         it,
         
-        FfiConverterString.lower(`noteId`),_status)
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
     )
@@ -7415,14 +7415,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
      * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
      */
-    @Throws(CoreException::class)override fun `purgeNote`(`noteId`: kotlin.String)
+    @Throws(CoreException::class)override fun `purgeNote`(`noteId`: NoteId)
         = 
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_purge_note(
         it,
         
-        FfiConverterString.lower(`noteId`),_status)
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
     
@@ -7434,14 +7434,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
      */
-    @Throws(CoreException::class)override fun `rebaseOntoCopy`(`noteId`: kotlin.String, `copyPath`: kotlin.String): MergeReport {
+    @Throws(CoreException::class)override fun `rebaseOntoCopy`(`noteId`: NoteId, `copyPath`: kotlin.String): MergeReport {
             return FfiConverterTypeMergeReport.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_rebase_onto_copy(
         it,
         
-        FfiConverterString.lower(`noteId`),
+        FfiConverterTypeNoteId.lower(`noteId`),
         FfiConverterString.lower(`copyPath`),_status)
 }
     }
@@ -7477,14 +7477,14 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
      * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
      * already back in the library returns Ok.
      */
-    @Throws(CoreException::class)override fun `restoreNote`(`noteId`: kotlin.String)
+    @Throws(CoreException::class)override fun `restoreNote`(`noteId`: NoteId)
         = 
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_restore_note(
         it,
         
-        FfiConverterString.lower(`noteId`),_status)
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
     
@@ -7536,7 +7536,7 @@ public object FfiConverterTypeSyncrLibrary: FfiConverter<SyncrLibrary, Long> {
 data class AddPagePlan (
     var `command`: Command
     , 
-    var `sheetId`: kotlin.String
+    var `sheetId`: SheetId
     
 ){
     
@@ -7554,18 +7554,18 @@ public object FfiConverterTypeAddPagePlan: FfiConverterRustBuffer<AddPagePlan> {
     override fun read(buf: ByteBuffer): AddPagePlan {
         return AddPagePlan(
             FfiConverterTypeCommand.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeSheetId.read(buf),
         )
     }
 
     override fun allocationSize(value: AddPagePlan) = (
             FfiConverterTypeCommand.allocationSize(value.`command`) +
-            FfiConverterString.allocationSize(value.`sheetId`)
+            FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
     )
 
     override fun write(value: AddPagePlan, buf: ByteBuffer) {
             FfiConverterTypeCommand.write(value.`command`, buf)
-            FfiConverterString.write(value.`sheetId`, buf)
+            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
     }
 }
 
@@ -7633,9 +7633,9 @@ public object FfiConverterTypeAffine: FfiConverterRustBuffer<Affine> {
  * The newest operation a log holds from one author.
  */
 data class AuthorHead (
-    var `authorId`: kotlin.String
+    var `authorId`: AuthorId
     , 
-    var `newestId`: kotlin.String
+    var `newestId`: OperationId
     
 ){
     
@@ -7652,19 +7652,19 @@ data class AuthorHead (
 public object FfiConverterTypeAuthorHead: FfiConverterRustBuffer<AuthorHead> {
     override fun read(buf: ByteBuffer): AuthorHead {
         return AuthorHead(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
+            FfiConverterTypeOperationId.read(buf),
         )
     }
 
     override fun allocationSize(value: AuthorHead) = (
-            FfiConverterString.allocationSize(value.`authorId`) +
-            FfiConverterString.allocationSize(value.`newestId`)
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`newestId`)
     )
 
     override fun write(value: AuthorHead, buf: ByteBuffer) {
-            FfiConverterString.write(value.`authorId`, buf)
-            FfiConverterString.write(value.`newestId`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
+            FfiConverterTypeOperationId.write(value.`newestId`, buf)
     }
 }
 
@@ -8045,7 +8045,7 @@ public object FfiConverterTypeCardPlacement: FfiConverterRustBuffer<CardPlacemen
 data class ChangeEvent (
     var `cursor`: EventCursor
     , 
-    var `operationId`: kotlin.String
+    var `operationId`: OperationId
     , 
     var `kind`: ChangeKind
     
@@ -8065,20 +8065,20 @@ public object FfiConverterTypeChangeEvent: FfiConverterRustBuffer<ChangeEvent> {
     override fun read(buf: ByteBuffer): ChangeEvent {
         return ChangeEvent(
             FfiConverterTypeEventCursor.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeOperationId.read(buf),
             FfiConverterTypeChangeKind.read(buf),
         )
     }
 
     override fun allocationSize(value: ChangeEvent) = (
             FfiConverterTypeEventCursor.allocationSize(value.`cursor`) +
-            FfiConverterString.allocationSize(value.`operationId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`operationId`) +
             FfiConverterTypeChangeKind.allocationSize(value.`kind`)
     )
 
     override fun write(value: ChangeEvent, buf: ByteBuffer) {
             FfiConverterTypeEventCursor.write(value.`cursor`, buf)
-            FfiConverterString.write(value.`operationId`, buf)
+            FfiConverterTypeOperationId.write(value.`operationId`, buf)
             FfiConverterTypeChangeKind.write(value.`kind`, buf)
     }
 }
@@ -8132,9 +8132,9 @@ public object FfiConverterTypeCodeSpan: FfiConverterRustBuffer<CodeSpan> {
 
 
 data class Command (
-    var `operationId`: kotlin.String
+    var `operationId`: OperationId
     , 
-    var `dependencies`: List<kotlin.String>
+    var `dependencies`: List<OperationId>
     , 
     var `body`: CommandBody
     
@@ -8153,21 +8153,21 @@ data class Command (
 public object FfiConverterTypeCommand: FfiConverterRustBuffer<Command> {
     override fun read(buf: ByteBuffer): Command {
         return Command(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeOperationId.read(buf),
+            FfiConverterSequenceTypeOperationId.read(buf),
             FfiConverterTypeCommandBody.read(buf),
         )
     }
 
     override fun allocationSize(value: Command) = (
-            FfiConverterString.allocationSize(value.`operationId`) +
-            FfiConverterSequenceString.allocationSize(value.`dependencies`) +
+            FfiConverterTypeOperationId.allocationSize(value.`operationId`) +
+            FfiConverterSequenceTypeOperationId.allocationSize(value.`dependencies`) +
             FfiConverterTypeCommandBody.allocationSize(value.`body`)
     )
 
     override fun write(value: Command, buf: ByteBuffer) {
-            FfiConverterString.write(value.`operationId`, buf)
-            FfiConverterSequenceString.write(value.`dependencies`, buf)
+            FfiConverterTypeOperationId.write(value.`operationId`, buf)
+            FfiConverterSequenceTypeOperationId.write(value.`dependencies`, buf)
             FfiConverterTypeCommandBody.write(value.`body`, buf)
     }
 }
@@ -8213,9 +8213,9 @@ public object FfiConverterTypeCompanionDrawingStep: FfiConverterRustBuffer<Compa
 
 
 data class CompanionItemView (
-    var `id`: kotlin.String
+    var `id`: MarkId
     , 
-    var `authorId`: kotlin.String
+    var `authorId`: AuthorId
     , 
     var `head`: EntityHead
     , 
@@ -8238,8 +8238,8 @@ data class CompanionItemView (
 public object FfiConverterTypeCompanionItemView: FfiConverterRustBuffer<CompanionItemView> {
     override fun read(buf: ByteBuffer): CompanionItemView {
         return CompanionItemView(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
             FfiConverterTypeEntityHead.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterTypeCompanionBody.read(buf),
@@ -8247,16 +8247,16 @@ public object FfiConverterTypeCompanionItemView: FfiConverterRustBuffer<Companio
     }
 
     override fun allocationSize(value: CompanionItemView) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`authorId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
             FfiConverterTypeEntityHead.allocationSize(value.`head`) +
             FfiConverterBoolean.allocationSize(value.`tombstone`) +
             FfiConverterTypeCompanionBody.allocationSize(value.`body`)
     )
 
     override fun write(value: CompanionItemView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`authorId`, buf)
+            FfiConverterTypeMarkId.write(value.`id`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
             FfiConverterTypeEntityHead.write(value.`head`, buf)
             FfiConverterBoolean.write(value.`tombstone`, buf)
             FfiConverterTypeCompanionBody.write(value.`body`, buf)
@@ -8266,7 +8266,7 @@ public object FfiConverterTypeCompanionItemView: FfiConverterRustBuffer<Companio
 
 
 data class CompanionMutation (
-    var `id`: kotlin.String
+    var `id`: MarkId
     , 
     var `base`: Base
     , 
@@ -8289,7 +8289,7 @@ data class CompanionMutation (
 public object FfiConverterTypeCompanionMutation: FfiConverterRustBuffer<CompanionMutation> {
     override fun read(buf: ByteBuffer): CompanionMutation {
         return CompanionMutation(
-            FfiConverterString.read(buf),
+            FfiConverterTypeMarkId.read(buf),
             FfiConverterTypeBase.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterTypeCompanionBody.read(buf),
@@ -8297,14 +8297,14 @@ public object FfiConverterTypeCompanionMutation: FfiConverterRustBuffer<Companio
     }
 
     override fun allocationSize(value: CompanionMutation) = (
-            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
             FfiConverterTypeBase.allocationSize(value.`base`) +
             FfiConverterBoolean.allocationSize(value.`tombstone`) +
             FfiConverterTypeCompanionBody.allocationSize(value.`body`)
     )
 
     override fun write(value: CompanionMutation, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeMarkId.write(value.`id`, buf)
             FfiConverterTypeBase.write(value.`base`, buf)
             FfiConverterBoolean.write(value.`tombstone`, buf)
             FfiConverterTypeCompanionBody.write(value.`body`, buf)
@@ -8443,11 +8443,11 @@ public object FfiConverterTypeCompanionSource: FfiConverterRustBuffer<CompanionS
 
 
 data class CreateNoteRequest (
-    var `operationId`: kotlin.String
+    var `operationId`: OperationId
     , 
-    var `noteId`: kotlin.String
+    var `noteId`: NoteId
     , 
-    var `firstSheetId`: kotlin.String
+    var `firstSheetId`: SheetId
     , 
     var `title`: kotlin.String
     , 
@@ -8474,9 +8474,9 @@ data class CreateNoteRequest (
 public object FfiConverterTypeCreateNoteRequest: FfiConverterRustBuffer<CreateNoteRequest> {
     override fun read(buf: ByteBuffer): CreateNoteRequest {
         return CreateNoteRequest(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeOperationId.read(buf),
+            FfiConverterTypeNoteId.read(buf),
+            FfiConverterTypeSheetId.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterTypeNoteKind.read(buf),
@@ -8484,18 +8484,18 @@ public object FfiConverterTypeCreateNoteRequest: FfiConverterRustBuffer<CreateNo
     }
 
     override fun allocationSize(value: CreateNoteRequest) = (
-            FfiConverterString.allocationSize(value.`operationId`) +
-            FfiConverterString.allocationSize(value.`noteId`) +
-            FfiConverterString.allocationSize(value.`firstSheetId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`operationId`) +
+            FfiConverterTypeNoteId.allocationSize(value.`noteId`) +
+            FfiConverterTypeSheetId.allocationSize(value.`firstSheetId`) +
             FfiConverterString.allocationSize(value.`title`) +
             FfiConverterOptionalString.allocationSize(value.`notebook`) +
             FfiConverterTypeNoteKind.allocationSize(value.`kind`)
     )
 
     override fun write(value: CreateNoteRequest, buf: ByteBuffer) {
-            FfiConverterString.write(value.`operationId`, buf)
-            FfiConverterString.write(value.`noteId`, buf)
-            FfiConverterString.write(value.`firstSheetId`, buf)
+            FfiConverterTypeOperationId.write(value.`operationId`, buf)
+            FfiConverterTypeNoteId.write(value.`noteId`, buf)
+            FfiConverterTypeSheetId.write(value.`firstSheetId`, buf)
             FfiConverterString.write(value.`title`, buf)
             FfiConverterOptionalString.write(value.`notebook`, buf)
             FfiConverterTypeNoteKind.write(value.`kind`, buf)
@@ -8556,7 +8556,7 @@ public object FfiConverterTypeDecodedMessage: FfiConverterRustBuffer<DecodedMess
  * A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
  */
 data class DeletedNoteSummary (
-    var `id`: kotlin.String
+    var `id`: NoteId
     , 
     var `title`: kotlin.String
     , 
@@ -8587,7 +8587,7 @@ data class DeletedNoteSummary (
 public object FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer<DeletedNoteSummary> {
     override fun read(buf: ByteBuffer): DeletedNoteSummary {
         return DeletedNoteSummary(
-            FfiConverterString.read(buf),
+            FfiConverterTypeNoteId.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterLong.read(buf),
@@ -8596,7 +8596,7 @@ public object FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer<Deleted
     }
 
     override fun allocationSize(value: DeletedNoteSummary) = (
-            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeNoteId.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`title`) +
             FfiConverterOptionalString.allocationSize(value.`notebook`) +
             FfiConverterLong.allocationSize(value.`deletedAtMs`) +
@@ -8604,7 +8604,7 @@ public object FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer<Deleted
     )
 
     override fun write(value: DeletedNoteSummary, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeNoteId.write(value.`id`, buf)
             FfiConverterString.write(value.`title`, buf)
             FfiConverterOptionalString.write(value.`notebook`, buf)
             FfiConverterLong.write(value.`deletedAtMs`, buf)
@@ -8742,7 +8742,7 @@ public object FfiConverterTypeDrawingPoint: FfiConverterRustBuffer<DrawingPoint>
 
 
 data class EntityHead (
-    var `operationId`: kotlin.String
+    var `operationId`: OperationId
     , 
     var `confirmedRevision`: kotlin.ULong?
     
@@ -8761,18 +8761,18 @@ data class EntityHead (
 public object FfiConverterTypeEntityHead: FfiConverterRustBuffer<EntityHead> {
     override fun read(buf: ByteBuffer): EntityHead {
         return EntityHead(
-            FfiConverterString.read(buf),
+            FfiConverterTypeOperationId.read(buf),
             FfiConverterOptionalULong.read(buf),
         )
     }
 
     override fun allocationSize(value: EntityHead) = (
-            FfiConverterString.allocationSize(value.`operationId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`operationId`) +
             FfiConverterOptionalULong.allocationSize(value.`confirmedRevision`)
     )
 
     override fun write(value: EntityHead, buf: ByteBuffer) {
-            FfiConverterString.write(value.`operationId`, buf)
+            FfiConverterTypeOperationId.write(value.`operationId`, buf)
             FfiConverterOptionalULong.write(value.`confirmedRevision`, buf)
     }
 }
@@ -8780,7 +8780,7 @@ public object FfiConverterTypeEntityHead: FfiConverterRustBuffer<EntityHead> {
 
 
 data class EventCursor (
-    var `streamId`: kotlin.String
+    var `streamId`: StreamId
     , 
     var `sequence`: kotlin.ULong
     
@@ -8799,18 +8799,18 @@ data class EventCursor (
 public object FfiConverterTypeEventCursor: FfiConverterRustBuffer<EventCursor> {
     override fun read(buf: ByteBuffer): EventCursor {
         return EventCursor(
-            FfiConverterString.read(buf),
+            FfiConverterTypeStreamId.read(buf),
             FfiConverterULong.read(buf),
         )
     }
 
     override fun allocationSize(value: EventCursor) = (
-            FfiConverterString.allocationSize(value.`streamId`) +
+            FfiConverterTypeStreamId.allocationSize(value.`streamId`) +
             FfiConverterULong.allocationSize(value.`sequence`)
     )
 
     override fun write(value: EventCursor, buf: ByteBuffer) {
-            FfiConverterString.write(value.`streamId`, buf)
+            FfiConverterTypeStreamId.write(value.`streamId`, buf)
             FfiConverterULong.write(value.`sequence`, buf)
     }
 }
@@ -8818,7 +8818,7 @@ public object FfiConverterTypeEventCursor: FfiConverterRustBuffer<EventCursor> {
 
 
 data class ExportReceipt (
-    var `noteId`: kotlin.String
+    var `noteId`: NoteId
     , 
     var `exportedLocalSequence`: kotlin.ULong
     
@@ -8837,18 +8837,18 @@ data class ExportReceipt (
 public object FfiConverterTypeExportReceipt: FfiConverterRustBuffer<ExportReceipt> {
     override fun read(buf: ByteBuffer): ExportReceipt {
         return ExportReceipt(
-            FfiConverterString.read(buf),
+            FfiConverterTypeNoteId.read(buf),
             FfiConverterULong.read(buf),
         )
     }
 
     override fun allocationSize(value: ExportReceipt) = (
-            FfiConverterString.allocationSize(value.`noteId`) +
+            FfiConverterTypeNoteId.allocationSize(value.`noteId`) +
             FfiConverterULong.allocationSize(value.`exportedLocalSequence`)
     )
 
     override fun write(value: ExportReceipt, buf: ByteBuffer) {
-            FfiConverterString.write(value.`noteId`, buf)
+            FfiConverterTypeNoteId.write(value.`noteId`, buf)
             FfiConverterULong.write(value.`exportedLocalSequence`, buf)
     }
 }
@@ -8928,9 +8928,9 @@ public object FfiConverterTypeFileOffer: FfiConverterRustBuffer<FileOffer> {
 
 
 data class ImageMarkView (
-    var `id`: kotlin.String
+    var `id`: MarkId
     , 
-    var `authorId`: kotlin.String
+    var `authorId`: AuthorId
     , 
     var `head`: EntityHead
     , 
@@ -8961,8 +8961,8 @@ data class ImageMarkView (
 public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkView> {
     override fun read(buf: ByteBuffer): ImageMarkView {
         return ImageMarkView(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
             FfiConverterTypeEntityHead.read(buf),
             FfiConverterTypeImageMediaType.read(buf),
             FfiConverterUInt.read(buf),
@@ -8974,8 +8974,8 @@ public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkVie
     }
 
     override fun allocationSize(value: ImageMarkView) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`authorId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
             FfiConverterTypeEntityHead.allocationSize(value.`head`) +
             FfiConverterTypeImageMediaType.allocationSize(value.`mediaType`) +
             FfiConverterUInt.allocationSize(value.`pixelWidth`) +
@@ -8986,8 +8986,8 @@ public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkVie
     )
 
     override fun write(value: ImageMarkView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`authorId`, buf)
+            FfiConverterTypeMarkId.write(value.`id`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
             FfiConverterTypeEntityHead.write(value.`head`, buf)
             FfiConverterTypeImageMediaType.write(value.`mediaType`, buf)
             FfiConverterUInt.write(value.`pixelWidth`, buf)
@@ -9964,7 +9964,7 @@ public object FfiConverterTypeNotePageExtent: FfiConverterRustBuffer<NotePageExt
 
 
 data class NoteSnapshot (
-    var `noteId`: kotlin.String
+    var `noteId`: NoteId
     , 
     var `title`: kotlin.String
     , 
@@ -9982,13 +9982,13 @@ data class NoteSnapshot (
     , 
     var `cursor`: EventCursor
     , 
-    var `undoTarget`: kotlin.String?
+    var `undoTarget`: OperationId?
     , 
-    var `redoTarget`: kotlin.String?
+    var `redoTarget`: OperationId?
     , 
-    var `undoDependencies`: List<kotlin.String>
+    var `undoDependencies`: List<OperationId>
     , 
-    var `redoDependencies`: List<kotlin.String>
+    var `redoDependencies`: List<OperationId>
     , 
     /**
      * Metadata, like `notebook`; changed by SetArchived. Trailing with a default.
@@ -10044,7 +10044,7 @@ data class NoteSnapshot (
 public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot> {
     override fun read(buf: ByteBuffer): NoteSnapshot {
         return NoteSnapshot(
-            FfiConverterString.read(buf),
+            FfiConverterTypeNoteId.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterTypeEntityHead.read(buf),
@@ -10053,10 +10053,10 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
             FfiConverterSequenceTypeStrokeView.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterTypeEventCursor.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalTypeOperationId.read(buf),
+            FfiConverterOptionalTypeOperationId.read(buf),
+            FfiConverterSequenceTypeOperationId.read(buf),
+            FfiConverterSequenceTypeOperationId.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterSequenceTypeTextBlockView.read(buf),
             FfiConverterSequenceTypeCompanionItemView.read(buf),
@@ -10071,7 +10071,7 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
     }
 
     override fun allocationSize(value: NoteSnapshot) = (
-            FfiConverterString.allocationSize(value.`noteId`) +
+            FfiConverterTypeNoteId.allocationSize(value.`noteId`) +
             FfiConverterString.allocationSize(value.`title`) +
             FfiConverterOptionalString.allocationSize(value.`notebook`) +
             FfiConverterTypeEntityHead.allocationSize(value.`metadataHead`) +
@@ -10080,10 +10080,10 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
             FfiConverterSequenceTypeStrokeView.allocationSize(value.`strokes`) +
             FfiConverterULong.allocationSize(value.`localSequence`) +
             FfiConverterTypeEventCursor.allocationSize(value.`cursor`) +
-            FfiConverterOptionalString.allocationSize(value.`undoTarget`) +
-            FfiConverterOptionalString.allocationSize(value.`redoTarget`) +
-            FfiConverterSequenceString.allocationSize(value.`undoDependencies`) +
-            FfiConverterSequenceString.allocationSize(value.`redoDependencies`) +
+            FfiConverterOptionalTypeOperationId.allocationSize(value.`undoTarget`) +
+            FfiConverterOptionalTypeOperationId.allocationSize(value.`redoTarget`) +
+            FfiConverterSequenceTypeOperationId.allocationSize(value.`undoDependencies`) +
+            FfiConverterSequenceTypeOperationId.allocationSize(value.`redoDependencies`) +
             FfiConverterBoolean.allocationSize(value.`archived`) +
             FfiConverterSequenceTypeTextBlockView.allocationSize(value.`textBlocks`) +
             FfiConverterSequenceTypeCompanionItemView.allocationSize(value.`companionItems`) +
@@ -10097,7 +10097,7 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
     )
 
     override fun write(value: NoteSnapshot, buf: ByteBuffer) {
-            FfiConverterString.write(value.`noteId`, buf)
+            FfiConverterTypeNoteId.write(value.`noteId`, buf)
             FfiConverterString.write(value.`title`, buf)
             FfiConverterOptionalString.write(value.`notebook`, buf)
             FfiConverterTypeEntityHead.write(value.`metadataHead`, buf)
@@ -10106,10 +10106,10 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
             FfiConverterSequenceTypeStrokeView.write(value.`strokes`, buf)
             FfiConverterULong.write(value.`localSequence`, buf)
             FfiConverterTypeEventCursor.write(value.`cursor`, buf)
-            FfiConverterOptionalString.write(value.`undoTarget`, buf)
-            FfiConverterOptionalString.write(value.`redoTarget`, buf)
-            FfiConverterSequenceString.write(value.`undoDependencies`, buf)
-            FfiConverterSequenceString.write(value.`redoDependencies`, buf)
+            FfiConverterOptionalTypeOperationId.write(value.`undoTarget`, buf)
+            FfiConverterOptionalTypeOperationId.write(value.`redoTarget`, buf)
+            FfiConverterSequenceTypeOperationId.write(value.`undoDependencies`, buf)
+            FfiConverterSequenceTypeOperationId.write(value.`redoDependencies`, buf)
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterSequenceTypeTextBlockView.write(value.`textBlocks`, buf)
             FfiConverterSequenceTypeCompanionItemView.write(value.`companionItems`, buf)
@@ -10126,7 +10126,7 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
 
 
 data class NoteSummary (
-    var `id`: kotlin.String
+    var `id`: NoteId
     , 
     var `title`: kotlin.String
     , 
@@ -10170,7 +10170,7 @@ data class NoteSummary (
 public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
     override fun read(buf: ByteBuffer): NoteSummary {
         return NoteSummary(
-            FfiConverterString.read(buf),
+            FfiConverterTypeNoteId.read(buf),
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -10182,7 +10182,7 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
     }
 
     override fun allocationSize(value: NoteSummary) = (
-            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeNoteId.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`title`) +
             FfiConverterULong.allocationSize(value.`localSequence`) +
             FfiConverterOptionalString.allocationSize(value.`notebook`) +
@@ -10193,7 +10193,7 @@ public object FfiConverterTypeNoteSummary: FfiConverterRustBuffer<NoteSummary> {
     )
 
     override fun write(value: NoteSummary, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeNoteId.write(value.`id`, buf)
             FfiConverterString.write(value.`title`, buf)
             FfiConverterULong.write(value.`localSequence`, buf)
             FfiConverterOptionalString.write(value.`notebook`, buf)
@@ -11081,7 +11081,7 @@ public object FfiConverterTypePageStyleView: FfiConverterRustBuffer<PageStyleVie
  * One page of a Note. A page is a sheet; strokes, text and pictures stay sheet-local.
  */
 data class PageView (
-    var `sheetId`: kotlin.String
+    var `sheetId`: SheetId
     , 
     var `width`: kotlin.Float
     , 
@@ -11127,7 +11127,7 @@ data class PageView (
 public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
     override fun read(buf: ByteBuffer): PageView {
         return PageView(
-            FfiConverterString.read(buf),
+            FfiConverterTypeSheetId.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterBoolean.read(buf),
@@ -11140,7 +11140,7 @@ public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
     }
 
     override fun allocationSize(value: PageView) = (
-            FfiConverterString.allocationSize(value.`sheetId`) +
+            FfiConverterTypeSheetId.allocationSize(value.`sheetId`) +
             FfiConverterFloat.allocationSize(value.`width`) +
             FfiConverterFloat.allocationSize(value.`height`) +
             FfiConverterBoolean.allocationSize(value.`autoHeight`) +
@@ -11152,7 +11152,7 @@ public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
     )
 
     override fun write(value: PageView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sheetId`, buf)
+            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
             FfiConverterFloat.write(value.`width`, buf)
             FfiConverterFloat.write(value.`height`, buf)
             FfiConverterBoolean.write(value.`autoHeight`, buf)
@@ -11471,11 +11471,11 @@ public object FfiConverterTypePictureStep: FfiConverterRustBuffer<PictureStep> {
 data class PreviewFrame (
     var `epoch`: kotlin.UInt
     , 
-    var `noteId`: kotlin.String
+    var `noteId`: NoteId
     , 
-    var `sheetId`: kotlin.String
+    var `sheetId`: SheetId
     , 
-    var `strokeId`: kotlin.String?
+    var `strokeId`: MarkId?
     , 
     var `sequence`: kotlin.UInt
     , 
@@ -11499,9 +11499,9 @@ public object FfiConverterTypePreviewFrame: FfiConverterRustBuffer<PreviewFrame>
     override fun read(buf: ByteBuffer): PreviewFrame {
         return PreviewFrame(
             FfiConverterUInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterTypeNoteId.read(buf),
+            FfiConverterTypeSheetId.read(buf),
+            FfiConverterOptionalTypeMarkId.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterTypePreviewBody.read(buf),
@@ -11510,9 +11510,9 @@ public object FfiConverterTypePreviewFrame: FfiConverterRustBuffer<PreviewFrame>
 
     override fun allocationSize(value: PreviewFrame) = (
             FfiConverterUInt.allocationSize(value.`epoch`) +
-            FfiConverterString.allocationSize(value.`noteId`) +
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterOptionalString.allocationSize(value.`strokeId`) +
+            FfiConverterTypeNoteId.allocationSize(value.`noteId`) +
+            FfiConverterTypeSheetId.allocationSize(value.`sheetId`) +
+            FfiConverterOptionalTypeMarkId.allocationSize(value.`strokeId`) +
             FfiConverterUInt.allocationSize(value.`sequence`) +
             FfiConverterULong.allocationSize(value.`sentMs`) +
             FfiConverterTypePreviewBody.allocationSize(value.`body`)
@@ -11520,9 +11520,9 @@ public object FfiConverterTypePreviewFrame: FfiConverterRustBuffer<PreviewFrame>
 
     override fun write(value: PreviewFrame, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`epoch`, buf)
-            FfiConverterString.write(value.`noteId`, buf)
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterOptionalString.write(value.`strokeId`, buf)
+            FfiConverterTypeNoteId.write(value.`noteId`, buf)
+            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
+            FfiConverterOptionalTypeMarkId.write(value.`strokeId`, buf)
             FfiConverterUInt.write(value.`sequence`, buf)
             FfiConverterULong.write(value.`sentMs`, buf)
             FfiConverterTypePreviewBody.write(value.`body`, buf)
@@ -11671,7 +11671,7 @@ public object FfiConverterTypePushOutcome: FfiConverterRustBuffer<PushOutcome> {
 
 
 data class Receipt (
-    var `operationId`: kotlin.String
+    var `operationId`: OperationId
     , 
     var `localSequence`: kotlin.ULong
     , 
@@ -11694,7 +11694,7 @@ data class Receipt (
 public object FfiConverterTypeReceipt: FfiConverterRustBuffer<Receipt> {
     override fun read(buf: ByteBuffer): Receipt {
         return Receipt(
-            FfiConverterString.read(buf),
+            FfiConverterTypeOperationId.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterTypeEventCursor.read(buf),
             FfiConverterBoolean.read(buf),
@@ -11702,14 +11702,14 @@ public object FfiConverterTypeReceipt: FfiConverterRustBuffer<Receipt> {
     }
 
     override fun allocationSize(value: Receipt) = (
-            FfiConverterString.allocationSize(value.`operationId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`operationId`) +
             FfiConverterULong.allocationSize(value.`localSequence`) +
             FfiConverterTypeEventCursor.allocationSize(value.`cursor`) +
             FfiConverterBoolean.allocationSize(value.`duplicate`)
     )
 
     override fun write(value: Receipt, buf: ByteBuffer) {
-            FfiConverterString.write(value.`operationId`, buf)
+            FfiConverterTypeOperationId.write(value.`operationId`, buf)
             FfiConverterULong.write(value.`localSequence`, buf)
             FfiConverterTypeEventCursor.write(value.`cursor`, buf)
             FfiConverterBoolean.write(value.`duplicate`, buf)
@@ -11722,9 +11722,9 @@ public object FfiConverterTypeReceipt: FfiConverterRustBuffer<Receipt> {
  * An operation of a copy that was not applied, kept whole so nothing is lost.
  */
 data class RejectedOperation (
-    var `operationId`: kotlin.String
+    var `operationId`: OperationId
     , 
-    var `authorId`: kotlin.String
+    var `authorId`: AuthorId
     , 
     var `payloadJson`: kotlin.String
     , 
@@ -11747,8 +11747,8 @@ data class RejectedOperation (
 public object FfiConverterTypeRejectedOperation: FfiConverterRustBuffer<RejectedOperation> {
     override fun read(buf: ByteBuffer): RejectedOperation {
         return RejectedOperation(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeOperationId.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
@@ -11756,16 +11756,16 @@ public object FfiConverterTypeRejectedOperation: FfiConverterRustBuffer<Rejected
     }
 
     override fun allocationSize(value: RejectedOperation) = (
-            FfiConverterString.allocationSize(value.`operationId`) +
-            FfiConverterString.allocationSize(value.`authorId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`operationId`) +
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
             FfiConverterString.allocationSize(value.`payloadJson`) +
             FfiConverterString.allocationSize(value.`canonicalHex`) +
             FfiConverterString.allocationSize(value.`reason`)
     )
 
     override fun write(value: RejectedOperation, buf: ByteBuffer) {
-            FfiConverterString.write(value.`operationId`, buf)
-            FfiConverterString.write(value.`authorId`, buf)
+            FfiConverterTypeOperationId.write(value.`operationId`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
             FfiConverterString.write(value.`payloadJson`, buf)
             FfiConverterString.write(value.`canonicalHex`, buf)
             FfiConverterString.write(value.`reason`, buf)
@@ -11979,9 +11979,9 @@ public object FfiConverterTypeSampleChannels: FfiConverterRustBuffer<SampleChann
 
 
 data class SheetView (
-    var `id`: kotlin.String
+    var `id`: SheetId
     , 
-    var `creationOperationId`: kotlin.String
+    var `creationOperationId`: OperationId
     , 
     /**
      * Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
@@ -12008,23 +12008,23 @@ data class SheetView (
 public object FfiConverterTypeSheetView: FfiConverterRustBuffer<SheetView> {
     override fun read(buf: ByteBuffer): SheetView {
         return SheetView(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeSheetId.read(buf),
+            FfiConverterTypeOperationId.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
         )
     }
 
     override fun allocationSize(value: SheetView) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`creationOperationId`) +
+            FfiConverterTypeSheetId.allocationSize(value.`id`) +
+            FfiConverterTypeOperationId.allocationSize(value.`creationOperationId`) +
             FfiConverterFloat.allocationSize(value.`originX`) +
             FfiConverterFloat.allocationSize(value.`originY`)
     )
 
     override fun write(value: SheetView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`creationOperationId`, buf)
+            FfiConverterTypeSheetId.write(value.`id`, buf)
+            FfiConverterTypeOperationId.write(value.`creationOperationId`, buf)
             FfiConverterFloat.write(value.`originX`, buf)
             FfiConverterFloat.write(value.`originY`, buf)
     }
@@ -12093,11 +12093,11 @@ public object FfiConverterTypeSlashCommandRow: FfiConverterRustBuffer<SlashComma
  * One complete stroke. `samples` is a SYNS blob exactly as `encode_samples` makes it.
  */
 data class StrokeCommit (
-    var `noteId`: kotlin.String
+    var `noteId`: NoteId
     , 
-    var `sheetId`: kotlin.String
+    var `sheetId`: SheetId
     , 
-    var `strokeId`: kotlin.String
+    var `strokeId`: MarkId
     , 
     var `brush`: Brush
     , 
@@ -12120,9 +12120,9 @@ data class StrokeCommit (
 public object FfiConverterTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit> {
     override fun read(buf: ByteBuffer): StrokeCommit {
         return StrokeCommit(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeNoteId.read(buf),
+            FfiConverterTypeSheetId.read(buf),
+            FfiConverterTypeMarkId.read(buf),
             FfiConverterTypeBrush.read(buf),
             FfiConverterTypeCoordinateSpace.read(buf),
             FfiConverterByteArray.read(buf),
@@ -12130,18 +12130,18 @@ public object FfiConverterTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit>
     }
 
     override fun allocationSize(value: StrokeCommit) = (
-            FfiConverterString.allocationSize(value.`noteId`) +
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterString.allocationSize(value.`strokeId`) +
+            FfiConverterTypeNoteId.allocationSize(value.`noteId`) +
+            FfiConverterTypeSheetId.allocationSize(value.`sheetId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`strokeId`) +
             FfiConverterTypeBrush.allocationSize(value.`brush`) +
             FfiConverterTypeCoordinateSpace.allocationSize(value.`space`) +
             FfiConverterByteArray.allocationSize(value.`samples`)
     )
 
     override fun write(value: StrokeCommit, buf: ByteBuffer) {
-            FfiConverterString.write(value.`noteId`, buf)
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterString.write(value.`strokeId`, buf)
+            FfiConverterTypeNoteId.write(value.`noteId`, buf)
+            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
+            FfiConverterTypeMarkId.write(value.`strokeId`, buf)
             FfiConverterTypeBrush.write(value.`brush`, buf)
             FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
             FfiConverterByteArray.write(value.`samples`, buf)
@@ -12397,11 +12397,11 @@ public object FfiConverterTypeStrokeStyle: FfiConverterRustBuffer<StrokeStyle> {
 
 
 data class StrokeView (
-    var `id`: kotlin.String
+    var `id`: MarkId
     , 
-    var `sheetId`: kotlin.String
+    var `sheetId`: SheetId
     , 
-    var `authorId`: kotlin.String
+    var `authorId`: AuthorId
     , 
     var `head`: EntityHead
     , 
@@ -12426,9 +12426,9 @@ data class StrokeView (
 public object FfiConverterTypeStrokeView: FfiConverterRustBuffer<StrokeView> {
     override fun read(buf: ByteBuffer): StrokeView {
         return StrokeView(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeSheetId.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
             FfiConverterTypeEntityHead.read(buf),
             FfiConverterTypeAffine.read(buf),
             FfiConverterTypeBrush.read(buf),
@@ -12437,9 +12437,9 @@ public object FfiConverterTypeStrokeView: FfiConverterRustBuffer<StrokeView> {
     }
 
     override fun allocationSize(value: StrokeView) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterString.allocationSize(value.`authorId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
+            FfiConverterTypeSheetId.allocationSize(value.`sheetId`) +
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
             FfiConverterTypeEntityHead.allocationSize(value.`head`) +
             FfiConverterTypeAffine.allocationSize(value.`transform`) +
             FfiConverterTypeBrush.allocationSize(value.`brush`) +
@@ -12447,9 +12447,9 @@ public object FfiConverterTypeStrokeView: FfiConverterRustBuffer<StrokeView> {
     )
 
     override fun write(value: StrokeView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterString.write(value.`authorId`, buf)
+            FfiConverterTypeMarkId.write(value.`id`, buf)
+            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
             FfiConverterTypeEntityHead.write(value.`head`, buf)
             FfiConverterTypeAffine.write(value.`transform`, buf)
             FfiConverterTypeBrush.write(value.`brush`, buf)
@@ -12576,11 +12576,11 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
 
 
 data class TextBlockView (
-    var `id`: kotlin.String
+    var `id`: MarkId
     , 
-    var `sheetId`: kotlin.String
+    var `sheetId`: SheetId
     , 
-    var `authorId`: kotlin.String
+    var `authorId`: AuthorId
     , 
     var `head`: EntityHead
     , 
@@ -12615,9 +12615,9 @@ data class TextBlockView (
 public object FfiConverterTypeTextBlockView: FfiConverterRustBuffer<TextBlockView> {
     override fun read(buf: ByteBuffer): TextBlockView {
         return TextBlockView(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeSheetId.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
             FfiConverterTypeEntityHead.read(buf),
             FfiConverterTypeTextRole.read(buf),
             FfiConverterFloat.read(buf),
@@ -12631,9 +12631,9 @@ public object FfiConverterTypeTextBlockView: FfiConverterRustBuffer<TextBlockVie
     }
 
     override fun allocationSize(value: TextBlockView) = (
-            FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterString.allocationSize(value.`authorId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
+            FfiConverterTypeSheetId.allocationSize(value.`sheetId`) +
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
             FfiConverterTypeEntityHead.allocationSize(value.`head`) +
             FfiConverterTypeTextRole.allocationSize(value.`role`) +
             FfiConverterFloat.allocationSize(value.`originX`) +
@@ -12646,9 +12646,9 @@ public object FfiConverterTypeTextBlockView: FfiConverterRustBuffer<TextBlockVie
     )
 
     override fun write(value: TextBlockView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`id`, buf)
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterString.write(value.`authorId`, buf)
+            FfiConverterTypeMarkId.write(value.`id`, buf)
+            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
             FfiConverterTypeEntityHead.write(value.`head`, buf)
             FfiConverterTypeTextRole.write(value.`role`, buf)
             FfiConverterFloat.write(value.`originX`, buf)
@@ -12920,7 +12920,7 @@ public object FfiConverterTypeWaypointsView: FfiConverterRustBuffer<WaypointsVie
  * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
  */
 data class WetUpdate (
-    var `strokeId`: kotlin.String
+    var `strokeId`: MarkId
     , 
     var `frozen`: List<StrokeMesh>
     , 
@@ -12945,7 +12945,7 @@ data class WetUpdate (
 public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
     override fun read(buf: ByteBuffer): WetUpdate {
         return WetUpdate(
-            FfiConverterString.read(buf),
+            FfiConverterTypeMarkId.read(buf),
             FfiConverterSequenceTypeStrokeMesh.read(buf),
             FfiConverterOptionalTypeStrokeMesh.read(buf),
             FfiConverterUInt.read(buf),
@@ -12954,7 +12954,7 @@ public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
     }
 
     override fun allocationSize(value: WetUpdate) = (
-            FfiConverterString.allocationSize(value.`strokeId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`strokeId`) +
             FfiConverterSequenceTypeStrokeMesh.allocationSize(value.`frozen`) +
             FfiConverterOptionalTypeStrokeMesh.allocationSize(value.`tail`) +
             FfiConverterUInt.allocationSize(value.`work`) +
@@ -12962,7 +12962,7 @@ public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
     )
 
     override fun write(value: WetUpdate, buf: ByteBuffer) {
-            FfiConverterString.write(value.`strokeId`, buf)
+            FfiConverterTypeMarkId.write(value.`strokeId`, buf)
             FfiConverterSequenceTypeStrokeMesh.write(value.`frozen`, buf)
             FfiConverterOptionalTypeStrokeMesh.write(value.`tail`, buf)
             FfiConverterUInt.write(value.`work`, buf)
@@ -13276,7 +13276,7 @@ public object FfiConverterTypeWireRect: FfiConverterRustBuffer<WireRect> {
 sealed class AnchorTarget {
     
     data class Text(
-        val `blockId`: kotlin.String, 
+        val `blockId`: dev.syncr.core.MarkId, 
         val `start`: kotlin.UInt, 
         val `end`: kotlin.UInt, 
         val `detached`: kotlin.Boolean) : AnchorTarget()
@@ -13288,7 +13288,7 @@ sealed class AnchorTarget {
     }
     
     data class Canvas(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `x`: kotlin.Double, 
         val `y`: kotlin.Double, 
         val `width`: kotlin.Double, 
@@ -13317,13 +13317,13 @@ public object FfiConverterTypeAnchorTarget : FfiConverterRustBuffer<AnchorTarget
     override fun read(buf: ByteBuffer): AnchorTarget {
         return when(buf.getInt()) {
             1 -> AnchorTarget.Text(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
             2 -> AnchorTarget.Canvas(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -13338,7 +13338,7 @@ public object FfiConverterTypeAnchorTarget : FfiConverterRustBuffer<AnchorTarget
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`blockId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`blockId`)
                 + FfiConverterUInt.allocationSize(value.`start`)
                 + FfiConverterUInt.allocationSize(value.`end`)
                 + FfiConverterBoolean.allocationSize(value.`detached`)
@@ -13348,7 +13348,7 @@ public object FfiConverterTypeAnchorTarget : FfiConverterRustBuffer<AnchorTarget
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterDouble.allocationSize(value.`x`)
                 + FfiConverterDouble.allocationSize(value.`y`)
                 + FfiConverterDouble.allocationSize(value.`width`)
@@ -13361,7 +13361,7 @@ public object FfiConverterTypeAnchorTarget : FfiConverterRustBuffer<AnchorTarget
         when(value) {
             is AnchorTarget.Text -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`blockId`, buf)
+                FfiConverterTypeMarkId.write(value.`blockId`, buf)
                 FfiConverterUInt.write(value.`start`, buf)
                 FfiConverterUInt.write(value.`end`, buf)
                 FfiConverterBoolean.write(value.`detached`, buf)
@@ -13369,7 +13369,7 @@ public object FfiConverterTypeAnchorTarget : FfiConverterRustBuffer<AnchorTarget
             }
             is AnchorTarget.Canvas -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterDouble.write(value.`x`, buf)
                 FfiConverterDouble.write(value.`y`, buf)
                 FfiConverterDouble.write(value.`width`, buf)
@@ -13557,7 +13557,7 @@ sealed class Base {
     
     
     data class Operation(
-        val `operationId`: kotlin.String) : Base()
+        val `operationId`: dev.syncr.core.OperationId) : Base()
         
     {
         
@@ -13592,7 +13592,7 @@ public object FfiConverterTypeBase : FfiConverterRustBuffer<Base>{
         return when(buf.getInt()) {
             1 -> Base.Absent
             2 -> Base.Operation(
-                FfiConverterString.read(buf),
+                FfiConverterTypeOperationId.read(buf),
                 )
             3 -> Base.Confirmed(
                 FfiConverterULong.read(buf),
@@ -13612,7 +13612,7 @@ public object FfiConverterTypeBase : FfiConverterRustBuffer<Base>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`operationId`)
+                + FfiConverterTypeOperationId.allocationSize(value.`operationId`)
             )
         }
         is Base.Confirmed -> {
@@ -13632,7 +13632,7 @@ public object FfiConverterTypeBase : FfiConverterRustBuffer<Base>{
             }
             is Base.Operation -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`operationId`, buf)
+                FfiConverterTypeOperationId.write(value.`operationId`, buf)
                 Unit
             }
             is Base.Confirmed -> {
@@ -13900,7 +13900,7 @@ sealed class CommandBody {
     }
     
     data class AddSheet(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `base`: dev.syncr.core.Base) : CommandBody()
         
     {
@@ -13910,7 +13910,7 @@ sealed class CommandBody {
     }
     
     data class ReorderSheets(
-        val `sheetIds`: List<kotlin.String>, 
+        val `sheetIds`: List<dev.syncr.core.SheetId>, 
         val `base`: dev.syncr.core.Base) : CommandBody()
         
     {
@@ -13956,7 +13956,7 @@ sealed class CommandBody {
     }
     
     data class Undo(
-        val `targetOperationId`: kotlin.String) : CommandBody()
+        val `targetOperationId`: dev.syncr.core.OperationId) : CommandBody()
         
     {
         
@@ -13965,7 +13965,7 @@ sealed class CommandBody {
     }
     
     data class Redo(
-        val `targetOperationId`: kotlin.String) : CommandBody()
+        val `targetOperationId`: dev.syncr.core.OperationId) : CommandBody()
         
     {
         
@@ -13997,7 +13997,7 @@ sealed class CommandBody {
      * Base: `PageStyleView.head`, or that page's `style_head`. Not undoable.
      */
     data class SetPageStyle(
-        val `sheetId`: kotlin.String?, 
+        val `sheetId`: dev.syncr.core.SheetId?, 
         val `template`: dev.syncr.core.PagePattern, 
         val `paper`: dev.syncr.core.Rgba?, 
         val `patternColour`: dev.syncr.core.Rgba?, 
@@ -14062,11 +14062,11 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 FfiConverterSequenceTypeMarkMutation.read(buf),
                 )
             3 -> CommandBody.AddSheet(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             4 -> CommandBody.ReorderSheets(
-                FfiConverterSequenceString.read(buf),
+                FfiConverterSequenceTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             5 -> CommandBody.RenameNote(
@@ -14082,10 +14082,10 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 FfiConverterTypeBase.read(buf),
                 )
             8 -> CommandBody.Undo(
-                FfiConverterString.read(buf),
+                FfiConverterTypeOperationId.read(buf),
                 )
             9 -> CommandBody.Redo(
-                FfiConverterString.read(buf),
+                FfiConverterTypeOperationId.read(buf),
                 )
             10 -> CommandBody.CompanionMarks(
                 FfiConverterSequenceTypeCompanionMutation.read(buf),
@@ -14095,7 +14095,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 FfiConverterTypeBase.read(buf),
                 )
             12 -> CommandBody.SetPageStyle(
-                FfiConverterOptionalString.read(buf),
+                FfiConverterOptionalTypeSheetId.read(buf),
                 FfiConverterTypePagePattern.read(buf),
                 FfiConverterOptionalTypeRgba.read(buf),
                 FfiConverterOptionalTypeRgba.read(buf),
@@ -14136,7 +14136,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -14144,7 +14144,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterSequenceString.allocationSize(value.`sheetIds`)
+                + FfiConverterSequenceTypeSheetId.allocationSize(value.`sheetIds`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -14176,14 +14176,14 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`targetOperationId`)
+                + FfiConverterTypeOperationId.allocationSize(value.`targetOperationId`)
             )
         }
         is CommandBody.Redo -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`targetOperationId`)
+                + FfiConverterTypeOperationId.allocationSize(value.`targetOperationId`)
             )
         }
         is CommandBody.CompanionMarks -> {
@@ -14205,7 +14205,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterOptionalString.allocationSize(value.`sheetId`)
+                + FfiConverterOptionalTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypePagePattern.allocationSize(value.`template`)
                 + FfiConverterOptionalTypeRgba.allocationSize(value.`paper`)
                 + FfiConverterOptionalTypeRgba.allocationSize(value.`patternColour`)
@@ -14248,13 +14248,13 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             }
             is CommandBody.AddSheet -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is CommandBody.ReorderSheets -> {
                 buf.putInt(4)
-                FfiConverterSequenceString.write(value.`sheetIds`, buf)
+                FfiConverterSequenceTypeSheetId.write(value.`sheetIds`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
@@ -14278,12 +14278,12 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             }
             is CommandBody.Undo -> {
                 buf.putInt(8)
-                FfiConverterString.write(value.`targetOperationId`, buf)
+                FfiConverterTypeOperationId.write(value.`targetOperationId`, buf)
                 Unit
             }
             is CommandBody.Redo -> {
                 buf.putInt(9)
-                FfiConverterString.write(value.`targetOperationId`, buf)
+                FfiConverterTypeOperationId.write(value.`targetOperationId`, buf)
                 Unit
             }
             is CommandBody.CompanionMarks -> {
@@ -14299,7 +14299,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             }
             is CommandBody.SetPageStyle -> {
                 buf.putInt(12)
-                FfiConverterOptionalString.write(value.`sheetId`, buf)
+                FfiConverterOptionalTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypePagePattern.write(value.`template`, buf)
                 FfiConverterOptionalTypeRgba.write(value.`paper`, buf)
                 FfiConverterOptionalTypeRgba.write(value.`patternColour`, buf)
@@ -14342,7 +14342,7 @@ sealed class CompanionBody {
     }
     
     data class MarginNote(
-        val `anchorId`: kotlin.String, 
+        val `anchorId`: dev.syncr.core.MarkId, 
         val `kind`: dev.syncr.core.MarginKind, 
         val `text`: kotlin.String, 
         val `reader`: kotlin.String, 
@@ -14356,7 +14356,7 @@ sealed class CompanionBody {
     }
     
     data class ThreadMessage(
-        val `marginId`: kotlin.String, 
+        val `marginId`: dev.syncr.core.MarkId, 
         val `order`: kotlin.UInt, 
         val `who`: dev.syncr.core.MessageWho, 
         val `text`: kotlin.String, 
@@ -14369,7 +14369,7 @@ sealed class CompanionBody {
     }
     
     data class Picture(
-        val `anchorId`: kotlin.String, 
+        val `anchorId`: dev.syncr.core.MarkId, 
         val `title`: kotlin.String, 
         val `svg`: kotlin.String) : CompanionBody()
         
@@ -14380,7 +14380,7 @@ sealed class CompanionBody {
     }
     
     data class Drawing(
-        val `anchorId`: kotlin.String, 
+        val `anchorId`: dev.syncr.core.MarkId, 
         val `title`: kotlin.String, 
         val `width`: kotlin.Double, 
         val `height`: kotlin.Double, 
@@ -14412,7 +14412,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterTypeAnchorTarget.read(buf),
                 )
             2 -> CompanionBody.MarginNote(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeMarginKind.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -14420,19 +14420,19 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterSequenceTypeCompanionSource.read(buf),
                 )
             3 -> CompanionBody.ThreadMessage(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterTypeMessageWho.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterSequenceTypeCompanionSource.read(buf),
                 )
             4 -> CompanionBody.Picture(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
             5 -> CompanionBody.Drawing(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -14454,7 +14454,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`anchorId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
                 + FfiConverterTypeMarginKind.allocationSize(value.`kind`)
                 + FfiConverterString.allocationSize(value.`text`)
                 + FfiConverterString.allocationSize(value.`reader`)
@@ -14466,7 +14466,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`marginId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`marginId`)
                 + FfiConverterUInt.allocationSize(value.`order`)
                 + FfiConverterTypeMessageWho.allocationSize(value.`who`)
                 + FfiConverterString.allocationSize(value.`text`)
@@ -14477,7 +14477,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`anchorId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
                 + FfiConverterString.allocationSize(value.`title`)
                 + FfiConverterString.allocationSize(value.`svg`)
             )
@@ -14486,7 +14486,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`anchorId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
                 + FfiConverterString.allocationSize(value.`title`)
                 + FfiConverterDouble.allocationSize(value.`width`)
                 + FfiConverterDouble.allocationSize(value.`height`)
@@ -14504,7 +14504,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             }
             is CompanionBody.MarginNote -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`anchorId`, buf)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterTypeMarginKind.write(value.`kind`, buf)
                 FfiConverterString.write(value.`text`, buf)
                 FfiConverterString.write(value.`reader`, buf)
@@ -14514,7 +14514,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             }
             is CompanionBody.ThreadMessage -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`marginId`, buf)
+                FfiConverterTypeMarkId.write(value.`marginId`, buf)
                 FfiConverterUInt.write(value.`order`, buf)
                 FfiConverterTypeMessageWho.write(value.`who`, buf)
                 FfiConverterString.write(value.`text`, buf)
@@ -14523,14 +14523,14 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             }
             is CompanionBody.Picture -> {
                 buf.putInt(4)
-                FfiConverterString.write(value.`anchorId`, buf)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterString.write(value.`title`, buf)
                 FfiConverterString.write(value.`svg`, buf)
                 Unit
             }
             is CompanionBody.Drawing -> {
                 buf.putInt(5)
-                FfiConverterString.write(value.`anchorId`, buf)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterString.write(value.`title`, buf)
                 FfiConverterDouble.write(value.`width`, buf)
                 FfiConverterDouble.write(value.`height`, buf)
@@ -15538,7 +15538,7 @@ public object FfiConverterTypeImageMediaType: FfiConverterRustBuffer<ImageMediaT
 sealed class ImageMutation {
     
     data class Add(
-        val `imageId`: kotlin.String, 
+        val `imageId`: dev.syncr.core.MarkId, 
         /**
          * Omitted from log JSON; carried in canonical bytes and the images table.
          */
@@ -15555,7 +15555,7 @@ sealed class ImageMutation {
     }
     
     data class Delete(
-        val `imageId`: kotlin.String, 
+        val `imageId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : ImageMutation()
         
     {
@@ -15565,7 +15565,7 @@ sealed class ImageMutation {
     }
     
     data class Restore(
-        val `imageId`: kotlin.String, 
+        val `imageId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : ImageMutation()
         
     {
@@ -15575,7 +15575,7 @@ sealed class ImageMutation {
     }
     
     data class Move(
-        val `imageId`: kotlin.String, 
+        val `imageId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `placement`: dev.syncr.core.ImagePlacement) : ImageMutation()
         
@@ -15589,7 +15589,7 @@ sealed class ImageMutation {
      * Agent-only; monotone, not undoable, and does not change the placement head.
      */
     data class MarkSeen(
-        val `imageId`: kotlin.String, 
+        val `imageId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : ImageMutation()
         
     {
@@ -15615,7 +15615,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
     override fun read(buf: ByteBuffer): ImageMutation {
         return when(buf.getInt()) {
             1 -> ImageMutation.Add(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterByteArray.read(buf),
                 FfiConverterTypeImageMediaType.read(buf),
                 FfiConverterUInt.read(buf),
@@ -15623,20 +15623,20 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
                 FfiConverterTypeImagePlacement.read(buf),
                 )
             2 -> ImageMutation.Delete(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             3 -> ImageMutation.Restore(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             4 -> ImageMutation.Move(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterTypeImagePlacement.read(buf),
                 )
             5 -> ImageMutation.MarkSeen(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -15648,7 +15648,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`imageId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`imageId`)
                 + FfiConverterByteArray.allocationSize(value.`bytes`)
                 + FfiConverterTypeImageMediaType.allocationSize(value.`mediaType`)
                 + FfiConverterUInt.allocationSize(value.`pixelWidth`)
@@ -15660,7 +15660,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`imageId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`imageId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -15668,7 +15668,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`imageId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`imageId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -15676,7 +15676,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`imageId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`imageId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterTypeImagePlacement.allocationSize(value.`placement`)
             )
@@ -15685,7 +15685,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`imageId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`imageId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -15695,7 +15695,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
         when(value) {
             is ImageMutation.Add -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`imageId`, buf)
+                FfiConverterTypeMarkId.write(value.`imageId`, buf)
                 FfiConverterByteArray.write(value.`bytes`, buf)
                 FfiConverterTypeImageMediaType.write(value.`mediaType`, buf)
                 FfiConverterUInt.write(value.`pixelWidth`, buf)
@@ -15705,26 +15705,26 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
             }
             is ImageMutation.Delete -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`imageId`, buf)
+                FfiConverterTypeMarkId.write(value.`imageId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is ImageMutation.Restore -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`imageId`, buf)
+                FfiConverterTypeMarkId.write(value.`imageId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is ImageMutation.Move -> {
                 buf.putInt(4)
-                FfiConverterString.write(value.`imageId`, buf)
+                FfiConverterTypeMarkId.write(value.`imageId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterTypeImagePlacement.write(value.`placement`, buf)
                 Unit
             }
             is ImageMutation.MarkSeen -> {
                 buf.putInt(5)
-                FfiConverterString.write(value.`imageId`, buf)
+                FfiConverterTypeMarkId.write(value.`imageId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
@@ -15739,7 +15739,7 @@ public object FfiConverterTypeImageMutation : FfiConverterRustBuffer<ImageMutati
 sealed class ImagePlacement {
     
     data class Canvas(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `x`: kotlin.Double, 
         val `y`: kotlin.Double, 
         val `width`: kotlin.Double, 
@@ -15755,7 +15755,7 @@ sealed class ImagePlacement {
      * Under the text passage named by an existing companion text anchor.
      */
     data class Text(
-        val `anchorId`: kotlin.String, 
+        val `anchorId`: dev.syncr.core.MarkId, 
         val `width`: kotlin.Double, 
         val `height`: kotlin.Double) : ImagePlacement()
         
@@ -15782,14 +15782,14 @@ public object FfiConverterTypeImagePlacement : FfiConverterRustBuffer<ImagePlace
     override fun read(buf: ByteBuffer): ImagePlacement {
         return when(buf.getInt()) {
             1 -> ImagePlacement.Canvas(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 )
             2 -> ImagePlacement.Text(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
                 )
@@ -15802,7 +15802,7 @@ public object FfiConverterTypeImagePlacement : FfiConverterRustBuffer<ImagePlace
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterDouble.allocationSize(value.`x`)
                 + FfiConverterDouble.allocationSize(value.`y`)
                 + FfiConverterDouble.allocationSize(value.`width`)
@@ -15813,7 +15813,7 @@ public object FfiConverterTypeImagePlacement : FfiConverterRustBuffer<ImagePlace
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`anchorId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
                 + FfiConverterDouble.allocationSize(value.`width`)
                 + FfiConverterDouble.allocationSize(value.`height`)
             )
@@ -15824,7 +15824,7 @@ public object FfiConverterTypeImagePlacement : FfiConverterRustBuffer<ImagePlace
         when(value) {
             is ImagePlacement.Canvas -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterDouble.write(value.`x`, buf)
                 FfiConverterDouble.write(value.`y`, buf)
                 FfiConverterDouble.write(value.`width`, buf)
@@ -15833,7 +15833,7 @@ public object FfiConverterTypeImagePlacement : FfiConverterRustBuffer<ImagePlace
             }
             is ImagePlacement.Text -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`anchorId`, buf)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterDouble.write(value.`width`, buf)
                 FfiConverterDouble.write(value.`height`, buf)
                 Unit
@@ -15886,9 +15886,9 @@ public object FfiConverterTypeInkColour: FfiConverterRustBuffer<InkColour> {
 sealed class InkEvent {
     
     data class StrokeStarted(
-        val `strokeId`: kotlin.String, 
-        val `noteId`: kotlin.String, 
-        val `sheetId`: kotlin.String, 
+        val `strokeId`: dev.syncr.core.MarkId, 
+        val `noteId`: dev.syncr.core.NoteId, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `brush`: dev.syncr.core.Brush, 
         val `viewportRevision`: kotlin.UInt, 
         val `space`: dev.syncr.core.CoordinateSpace) : InkEvent()
@@ -15905,7 +15905,7 @@ sealed class InkEvent {
      * [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
      */
     data class SamplesAppended(
-        val `strokeId`: kotlin.String, 
+        val `strokeId`: dev.syncr.core.MarkId, 
         val `firstIndex`: kotlin.UInt, 
         val `count`: kotlin.UInt, 
         val `sentMs`: kotlin.ULong, 
@@ -15919,7 +15919,7 @@ sealed class InkEvent {
     }
     
     data class StrokeEnded(
-        val `strokeId`: kotlin.String, 
+        val `strokeId`: dev.syncr.core.MarkId, 
         val `totalSamples`: kotlin.UInt) : InkEvent()
         
     {
@@ -15932,7 +15932,7 @@ sealed class InkEvent {
      * Remove this stroke's preview and never invent its geometry. Once per stroke.
      */
     data class Dropped(
-        val `strokeId`: kotlin.String, 
+        val `strokeId`: dev.syncr.core.MarkId, 
         val `reason`: dev.syncr.core.PreviewDropReason) : InkEvent()
         
     {
@@ -15942,8 +15942,8 @@ sealed class InkEvent {
     }
     
     data class HoverMoved(
-        val `noteId`: kotlin.String, 
-        val `sheetId`: kotlin.String, 
+        val `noteId`: dev.syncr.core.NoteId, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `x`: kotlin.Float, 
         val `y`: kotlin.Float, 
         val `sentMs`: kotlin.ULong) : InkEvent()
@@ -15971,7 +15971,7 @@ sealed class InkEvent {
      * send it again later.
      */
     data class CommitRefused(
-        val `strokeId`: kotlin.String) : InkEvent()
+        val `strokeId`: dev.syncr.core.MarkId) : InkEvent()
         
     {
         
@@ -16002,15 +16002,15 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
     override fun read(buf: ByteBuffer): InkEvent {
         return when(buf.getInt()) {
             1 -> InkEvent.StrokeStarted(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterTypeNoteId.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBrush.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterTypeCoordinateSpace.read(buf),
                 )
             2 -> InkEvent.SamplesAppended(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterULong.read(buf),
@@ -16018,16 +16018,16 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterTypeInkPath.read(buf),
                 )
             3 -> InkEvent.StrokeEnded(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterUInt.read(buf),
                 )
             4 -> InkEvent.Dropped(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypePreviewDropReason.read(buf),
                 )
             5 -> InkEvent.HoverMoved(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
+                FfiConverterTypeNoteId.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterFloat.read(buf),
                 FfiConverterFloat.read(buf),
                 FfiConverterULong.read(buf),
@@ -16036,7 +16036,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterTypeStrokeCommit.read(buf),
                 )
             7 -> InkEvent.CommitRefused(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 )
             8 -> InkEvent.Malformed
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -16048,9 +16048,9 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`strokeId`)
-                + FfiConverterString.allocationSize(value.`noteId`)
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`strokeId`)
+                + FfiConverterTypeNoteId.allocationSize(value.`noteId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBrush.allocationSize(value.`brush`)
                 + FfiConverterUInt.allocationSize(value.`viewportRevision`)
                 + FfiConverterTypeCoordinateSpace.allocationSize(value.`space`)
@@ -16060,7 +16060,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`strokeId`)
                 + FfiConverterUInt.allocationSize(value.`firstIndex`)
                 + FfiConverterUInt.allocationSize(value.`count`)
                 + FfiConverterULong.allocationSize(value.`sentMs`)
@@ -16072,7 +16072,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`strokeId`)
                 + FfiConverterUInt.allocationSize(value.`totalSamples`)
             )
         }
@@ -16080,7 +16080,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`strokeId`)
                 + FfiConverterTypePreviewDropReason.allocationSize(value.`reason`)
             )
         }
@@ -16088,8 +16088,8 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`noteId`)
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeNoteId.allocationSize(value.`noteId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterFloat.allocationSize(value.`x`)
                 + FfiConverterFloat.allocationSize(value.`y`)
                 + FfiConverterULong.allocationSize(value.`sentMs`)
@@ -16106,7 +16106,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`strokeId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`strokeId`)
             )
         }
         is InkEvent.Malformed -> {
@@ -16121,9 +16121,9 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
         when(value) {
             is InkEvent.StrokeStarted -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`strokeId`, buf)
-                FfiConverterString.write(value.`noteId`, buf)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeMarkId.write(value.`strokeId`, buf)
+                FfiConverterTypeNoteId.write(value.`noteId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBrush.write(value.`brush`, buf)
                 FfiConverterUInt.write(value.`viewportRevision`, buf)
                 FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
@@ -16131,7 +16131,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             }
             is InkEvent.SamplesAppended -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterTypeMarkId.write(value.`strokeId`, buf)
                 FfiConverterUInt.write(value.`firstIndex`, buf)
                 FfiConverterUInt.write(value.`count`, buf)
                 FfiConverterULong.write(value.`sentMs`, buf)
@@ -16141,20 +16141,20 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             }
             is InkEvent.StrokeEnded -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterTypeMarkId.write(value.`strokeId`, buf)
                 FfiConverterUInt.write(value.`totalSamples`, buf)
                 Unit
             }
             is InkEvent.Dropped -> {
                 buf.putInt(4)
-                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterTypeMarkId.write(value.`strokeId`, buf)
                 FfiConverterTypePreviewDropReason.write(value.`reason`, buf)
                 Unit
             }
             is InkEvent.HoverMoved -> {
                 buf.putInt(5)
-                FfiConverterString.write(value.`noteId`, buf)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeNoteId.write(value.`noteId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterFloat.write(value.`x`, buf)
                 FfiConverterFloat.write(value.`y`, buf)
                 FfiConverterULong.write(value.`sentMs`, buf)
@@ -16167,7 +16167,7 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
             }
             is InkEvent.CommitRefused -> {
                 buf.putInt(7)
-                FfiConverterString.write(value.`strokeId`, buf)
+                FfiConverterTypeMarkId.write(value.`strokeId`, buf)
                 Unit
             }
             is InkEvent.Malformed -> {
@@ -17652,8 +17652,8 @@ public object FfiConverterTypeMarginState: FfiConverterRustBuffer<MarginState> {
 sealed class MarkMutation {
     
     data class AddStroke(
-        val `markId`: kotlin.String, 
-        val `sheetId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `samples`: kotlin.ByteArray, 
         val `brush`: dev.syncr.core.Brush) : MarkMutation()
         
@@ -17664,7 +17664,7 @@ sealed class MarkMutation {
     }
     
     data class DeleteStroke(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : MarkMutation()
         
     {
@@ -17674,7 +17674,7 @@ sealed class MarkMutation {
     }
     
     data class RestoreStroke(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : MarkMutation()
         
     {
@@ -17684,7 +17684,7 @@ sealed class MarkMutation {
     }
     
     data class TransformStroke(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `transform`: dev.syncr.core.Affine) : MarkMutation()
         
@@ -17695,7 +17695,7 @@ sealed class MarkMutation {
     }
     
     data class RestyleStroke(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `brush`: dev.syncr.core.Brush) : MarkMutation()
         
@@ -17706,8 +17706,8 @@ sealed class MarkMutation {
     }
     
     data class AddText(
-        val `markId`: kotlin.String, 
-        val `sheetId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `role`: dev.syncr.core.TextRole, 
         val `originX`: kotlin.Float, 
         val `originY`: kotlin.Float, 
@@ -17722,7 +17722,7 @@ sealed class MarkMutation {
     }
     
     data class SpliceText(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `offset`: kotlin.UInt, 
         val `delete`: kotlin.UInt, 
@@ -17735,7 +17735,7 @@ sealed class MarkMutation {
     }
     
     data class SetTextWidth(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `width`: kotlin.Float) : MarkMutation()
         
@@ -17746,7 +17746,7 @@ sealed class MarkMutation {
     }
     
     data class DeleteText(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : MarkMutation()
         
     {
@@ -17756,7 +17756,7 @@ sealed class MarkMutation {
     }
     
     data class RestoreText(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base) : MarkMutation()
         
     {
@@ -17766,7 +17766,7 @@ sealed class MarkMutation {
     }
     
     data class TransformText(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `transform`: dev.syncr.core.Affine) : MarkMutation()
         
@@ -17777,7 +17777,7 @@ sealed class MarkMutation {
     }
     
     data class RestyleText(
-        val `markId`: kotlin.String, 
+        val `markId`: dev.syncr.core.MarkId, 
         val `base`: dev.syncr.core.Base, 
         val `style`: dev.syncr.core.TextStyle) : MarkMutation()
         
@@ -17791,8 +17791,8 @@ sealed class MarkMutation {
      * Pages (Note only). `after` None = first. Each side 76..15238 units.
      */
     data class AddPage(
-        val `sheetId`: kotlin.String, 
-        val `after`: kotlin.String?, 
+        val `sheetId`: dev.syncr.core.SheetId, 
+        val `after`: dev.syncr.core.SheetId?, 
         val `width`: kotlin.Float, 
         val `height`: kotlin.Float) : MarkMutation()
         
@@ -17803,7 +17803,7 @@ sealed class MarkMutation {
     }
     
     data class ResizePage(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `base`: dev.syncr.core.Base, 
         val `width`: kotlin.Float, 
         val `height`: kotlin.Float) : MarkMutation()
@@ -17815,9 +17815,9 @@ sealed class MarkMutation {
     }
     
     data class MovePage(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `base`: dev.syncr.core.Base, 
-        val `after`: kotlin.String?) : MarkMutation()
+        val `after`: dev.syncr.core.SheetId?) : MarkMutation()
         
     {
         
@@ -17829,7 +17829,7 @@ sealed class MarkMutation {
      * Refused when it would leave no live page.
      */
     data class DeletePage(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `base`: dev.syncr.core.Base) : MarkMutation()
         
     {
@@ -17839,7 +17839,7 @@ sealed class MarkMutation {
     }
     
     data class RestorePage(
-        val `sheetId`: kotlin.String, 
+        val `sheetId`: dev.syncr.core.SheetId, 
         val `base`: dev.syncr.core.Base) : MarkMutation()
         
     {
@@ -17865,32 +17865,32 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
     override fun read(buf: ByteBuffer): MarkMutation {
         return when(buf.getInt()) {
             1 -> MarkMutation.AddStroke(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterByteArray.read(buf),
                 FfiConverterTypeBrush.read(buf),
                 )
             2 -> MarkMutation.DeleteStroke(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             3 -> MarkMutation.RestoreStroke(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             4 -> MarkMutation.TransformStroke(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterTypeAffine.read(buf),
                 )
             5 -> MarkMutation.RestyleStroke(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterTypeBrush.read(buf),
                 )
             6 -> MarkMutation.AddText(
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeTextRole.read(buf),
                 FfiConverterFloat.read(buf),
                 FfiConverterFloat.read(buf),
@@ -17899,58 +17899,58 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
                 FfiConverterTypeTextStyle.read(buf),
                 )
             7 -> MarkMutation.SpliceText(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterString.read(buf),
                 )
             8 -> MarkMutation.SetTextWidth(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterFloat.read(buf),
                 )
             9 -> MarkMutation.DeleteText(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             10 -> MarkMutation.RestoreText(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             11 -> MarkMutation.TransformText(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterTypeAffine.read(buf),
                 )
             12 -> MarkMutation.RestyleText(
-                FfiConverterString.read(buf),
+                FfiConverterTypeMarkId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterTypeTextStyle.read(buf),
                 )
             13 -> MarkMutation.AddPage(
-                FfiConverterString.read(buf),
-                FfiConverterOptionalString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
+                FfiConverterOptionalTypeSheetId.read(buf),
                 FfiConverterFloat.read(buf),
                 FfiConverterFloat.read(buf),
                 )
             14 -> MarkMutation.ResizePage(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 FfiConverterFloat.read(buf),
                 FfiConverterFloat.read(buf),
                 )
             15 -> MarkMutation.MovePage(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
-                FfiConverterOptionalString.read(buf),
+                FfiConverterOptionalTypeSheetId.read(buf),
                 )
             16 -> MarkMutation.DeletePage(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             17 -> MarkMutation.RestorePage(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -17962,8 +17962,8 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterByteArray.allocationSize(value.`samples`)
                 + FfiConverterTypeBrush.allocationSize(value.`brush`)
             )
@@ -17972,7 +17972,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -17980,7 +17980,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -17988,7 +17988,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterTypeAffine.allocationSize(value.`transform`)
             )
@@ -17997,7 +17997,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterTypeBrush.allocationSize(value.`brush`)
             )
@@ -18006,8 +18006,8 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeTextRole.allocationSize(value.`role`)
                 + FfiConverterFloat.allocationSize(value.`originX`)
                 + FfiConverterFloat.allocationSize(value.`originY`)
@@ -18020,7 +18020,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterUInt.allocationSize(value.`offset`)
                 + FfiConverterUInt.allocationSize(value.`delete`)
@@ -18031,7 +18031,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterFloat.allocationSize(value.`width`)
             )
@@ -18040,7 +18040,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -18048,7 +18048,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -18056,7 +18056,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterTypeAffine.allocationSize(value.`transform`)
             )
@@ -18065,7 +18065,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`markId`)
+                + FfiConverterTypeMarkId.allocationSize(value.`markId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterTypeTextStyle.allocationSize(value.`style`)
             )
@@ -18074,8 +18074,8 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
-                + FfiConverterOptionalString.allocationSize(value.`after`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
+                + FfiConverterOptionalTypeSheetId.allocationSize(value.`after`)
                 + FfiConverterFloat.allocationSize(value.`width`)
                 + FfiConverterFloat.allocationSize(value.`height`)
             )
@@ -18084,7 +18084,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
                 + FfiConverterFloat.allocationSize(value.`width`)
                 + FfiConverterFloat.allocationSize(value.`height`)
@@ -18094,16 +18094,16 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
-                + FfiConverterOptionalString.allocationSize(value.`after`)
+                + FfiConverterOptionalTypeSheetId.allocationSize(value.`after`)
             )
         }
         is MarkMutation.DeletePage -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -18111,7 +18111,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
@@ -18121,42 +18121,42 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
         when(value) {
             is MarkMutation.AddStroke -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`markId`, buf)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterByteArray.write(value.`samples`, buf)
                 FfiConverterTypeBrush.write(value.`brush`, buf)
                 Unit
             }
             is MarkMutation.DeleteStroke -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is MarkMutation.RestoreStroke -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is MarkMutation.TransformStroke -> {
                 buf.putInt(4)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterTypeAffine.write(value.`transform`, buf)
                 Unit
             }
             is MarkMutation.RestyleStroke -> {
                 buf.putInt(5)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterTypeBrush.write(value.`brush`, buf)
                 Unit
             }
             is MarkMutation.AddText -> {
                 buf.putInt(6)
-                FfiConverterString.write(value.`markId`, buf)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeTextRole.write(value.`role`, buf)
                 FfiConverterFloat.write(value.`originX`, buf)
                 FfiConverterFloat.write(value.`originY`, buf)
@@ -18167,7 +18167,7 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             }
             is MarkMutation.SpliceText -> {
                 buf.putInt(7)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterUInt.write(value.`offset`, buf)
                 FfiConverterUInt.write(value.`delete`, buf)
@@ -18176,48 +18176,48 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             }
             is MarkMutation.SetTextWidth -> {
                 buf.putInt(8)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterFloat.write(value.`width`, buf)
                 Unit
             }
             is MarkMutation.DeleteText -> {
                 buf.putInt(9)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is MarkMutation.RestoreText -> {
                 buf.putInt(10)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is MarkMutation.TransformText -> {
                 buf.putInt(11)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterTypeAffine.write(value.`transform`, buf)
                 Unit
             }
             is MarkMutation.RestyleText -> {
                 buf.putInt(12)
-                FfiConverterString.write(value.`markId`, buf)
+                FfiConverterTypeMarkId.write(value.`markId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterTypeTextStyle.write(value.`style`, buf)
                 Unit
             }
             is MarkMutation.AddPage -> {
                 buf.putInt(13)
-                FfiConverterString.write(value.`sheetId`, buf)
-                FfiConverterOptionalString.write(value.`after`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
+                FfiConverterOptionalTypeSheetId.write(value.`after`, buf)
                 FfiConverterFloat.write(value.`width`, buf)
                 FfiConverterFloat.write(value.`height`, buf)
                 Unit
             }
             is MarkMutation.ResizePage -> {
                 buf.putInt(14)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 FfiConverterFloat.write(value.`width`, buf)
                 FfiConverterFloat.write(value.`height`, buf)
@@ -18225,20 +18225,20 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             }
             is MarkMutation.MovePage -> {
                 buf.putInt(15)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
-                FfiConverterOptionalString.write(value.`after`, buf)
+                FfiConverterOptionalTypeSheetId.write(value.`after`, buf)
                 Unit
             }
             is MarkMutation.DeletePage -> {
                 buf.putInt(16)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is MarkMutation.RestorePage -> {
                 buf.putInt(17)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
@@ -18676,7 +18676,7 @@ sealed class PageSlot {
     
     
     data class After(
-        val `sheetId`: kotlin.String) : PageSlot()
+        val `sheetId`: dev.syncr.core.SheetId) : PageSlot()
         
     {
         
@@ -18703,7 +18703,7 @@ public object FfiConverterTypePageSlot : FfiConverterRustBuffer<PageSlot>{
             1 -> PageSlot.First
             2 -> PageSlot.Last
             3 -> PageSlot.After(
-                FfiConverterString.read(buf),
+                FfiConverterTypeSheetId.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -18726,7 +18726,7 @@ public object FfiConverterTypePageSlot : FfiConverterRustBuffer<PageSlot>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`sheetId`)
+                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
             )
         }
     }
@@ -18743,7 +18743,7 @@ public object FfiConverterTypePageSlot : FfiConverterRustBuffer<PageSlot>{
             }
             is PageSlot.After -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`sheetId`, buf)
+                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -21150,6 +21150,102 @@ public object FfiConverterOptionalMapStringMapStringString: FfiConverterRustBuff
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMarkId: FfiConverterRustBuffer<MarkId?> {
+    override fun read(buf: ByteBuffer): MarkId? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMarkId.read(buf)
+    }
+
+    override fun allocationSize(value: MarkId?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMarkId.allocationSize(value)
+        }
+    }
+
+    override fun write(value: MarkId?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMarkId.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeOperationId: FfiConverterRustBuffer<OperationId?> {
+    override fun read(buf: ByteBuffer): OperationId? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOperationId.read(buf)
+    }
+
+    override fun allocationSize(value: OperationId?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOperationId.allocationSize(value)
+        }
+    }
+
+    override fun write(value: OperationId?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOperationId.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSheetId: FfiConverterRustBuffer<SheetId?> {
+    override fun read(buf: ByteBuffer): SheetId? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSheetId.read(buf)
+    }
+
+    override fun allocationSize(value: SheetId?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSheetId.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SheetId?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSheetId.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>> {
     override fun read(buf: ByteBuffer): List<kotlin.UInt> {
         val len = buf.getInt()
@@ -22522,6 +22618,62 @@ public object FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer<List<Sy
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeOperationId: FfiConverterRustBuffer<List<OperationId>> {
+    override fun read(buf: ByteBuffer): List<OperationId> {
+        val len = buf.getInt()
+        return List<OperationId>(len) {
+            FfiConverterTypeOperationId.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<OperationId>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeOperationId.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<OperationId>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeOperationId.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSheetId: FfiConverterRustBuffer<List<SheetId>> {
+    override fun read(buf: ByteBuffer): List<SheetId> {
+        val len = buf.getInt()
+        return List<SheetId>(len) {
+            FfiConverterTypeSheetId.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SheetId>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSheetId.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SheetId>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSheetId.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
         val len = buf.getInt()
@@ -22671,6 +22823,36 @@ public object FfiConverterMapTypeInkToolTypeBrushSize: FfiConverterRustBuffer<Ma
         }
     }
 }
+
+
+
+public typealias AuthorId = kotlin.String
+public typealias FfiConverterTypeAuthorId = FfiConverterString
+
+
+
+public typealias MarkId = kotlin.String
+public typealias FfiConverterTypeMarkId = FfiConverterString
+
+
+
+public typealias NoteId = kotlin.String
+public typealias FfiConverterTypeNoteId = FfiConverterString
+
+
+
+public typealias OperationId = kotlin.String
+public typealias FfiConverterTypeOperationId = FfiConverterString
+
+
+
+public typealias SheetId = kotlin.String
+public typealias FfiConverterTypeSheetId = FfiConverterString
+
+
+
+public typealias StreamId = kotlin.String
+public typealias FfiConverterTypeStreamId = FfiConverterString
         /**
          * The canvas every note uses: 4800 units wide, a 4800 x 3000 Mac window, a 1600-unit
          * phone column.
@@ -22715,7 +22897,10 @@ public object FfiConverterMapTypeInkToolTypeBrushSize: FfiConverterRustBuffer<Ma
     )
     }
     
- fun `newId`(): kotlin.String {
+
+        /**
+         * A new ID, for whatever kind the caller is making.
+         */ fun `newId`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_new_id(
@@ -23303,7 +23488,7 @@ public object FfiConverterMapTypeInkToolTypeBrushSize: FfiConverterRustBuffer<Ma
          * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
          * `operation_id` and `sheet_id` are the new IDs the caller minted.
          */
-    @Throws(CoreException::class) fun `planAddPage`(`note`: NoteSnapshot, `slot`: PageSlot, `size`: PageDims?, `operationId`: kotlin.String, `sheetId`: kotlin.String): AddPagePlan {
+    @Throws(CoreException::class) fun `planAddPage`(`note`: NoteSnapshot, `slot`: PageSlot, `size`: PageDims?, `operationId`: OperationId, `sheetId`: SheetId): AddPagePlan {
             return FfiConverterTypeAddPagePlan.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_plan_add_page(
@@ -23312,8 +23497,8 @@ public object FfiConverterMapTypeInkToolTypeBrushSize: FfiConverterRustBuffer<Ma
         FfiConverterTypeNoteSnapshot.lower(`note`),
         FfiConverterTypePageSlot.lower(`slot`),
         FfiConverterOptionalTypePageDims.lower(`size`),
-        FfiConverterString.lower(`operationId`),
-        FfiConverterString.lower(`sheetId`),_status)
+        FfiConverterTypeOperationId.lower(`operationId`),
+        FfiConverterTypeSheetId.lower(`sheetId`),_status)
 }
     )
     }
@@ -23325,16 +23510,16 @@ public object FfiConverterMapTypeInkToolTypeBrushSize: FfiConverterRustBuffer<Ma
          * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
          * rotation are kept. None when the turn is a whole one.
          */
-    @Throws(CoreException::class) fun `planRotatePages`(`note`: NoteSnapshot, `sheetIds`: List<kotlin.String>, `quarters`: kotlin.Int, `operationId`: kotlin.String): Command? {
+    @Throws(CoreException::class) fun `planRotatePages`(`note`: NoteSnapshot, `sheetIds`: List<SheetId>, `quarters`: kotlin.Int, `operationId`: OperationId): Command? {
             return FfiConverterOptionalTypeCommand.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_plan_rotate_pages(
     
         
         FfiConverterTypeNoteSnapshot.lower(`note`),
-        FfiConverterSequenceString.lower(`sheetIds`),
+        FfiConverterSequenceTypeSheetId.lower(`sheetIds`),
         FfiConverterInt.lower(`quarters`),
-        FfiConverterString.lower(`operationId`),_status)
+        FfiConverterTypeOperationId.lower(`operationId`),_status)
 }
     )
     }

@@ -26,7 +26,7 @@ const TRASH_DIR: &str = ".trash";
 /// One file in Recently deleted, described by its name alone.
 struct Trashed {
     path: PathBuf,
-    note_id: Id,
+    note_id: NoteId,
     deleted_at_ms: i64,
 }
 
@@ -59,7 +59,7 @@ impl Trashed {
 }
 
 impl Catalog {
-    fn record_purge(&self, note_id: &str, creation: Option<Id>) -> CoreResult<()> {
+    fn record_purge(&self, note_id: &NoteId, creation: Option<OperationId>) -> CoreResult<()> {
         self.db
             .execute(
                 "INSERT OR REPLACE INTO purged VALUES (?1,?2,?3)",
@@ -68,13 +68,13 @@ impl Catalog {
             .map_err(storage)?;
         Ok(())
     }
-    fn clear_purge(&self, note_id: &str) -> CoreResult<()> {
+    fn clear_purge(&self, note_id: &NoteId) -> CoreResult<()> {
         self.db
             .execute("DELETE FROM purged WHERE note_id=?1", [note_id])
             .map_err(storage)?;
         Ok(())
     }
-    pub(super) fn is_purged(&self, note_id: &str) -> CoreResult<bool> {
+    pub(super) fn is_purged(&self, note_id: &NoteId) -> CoreResult<bool> {
         self.db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM purged WHERE note_id=?1)",
@@ -84,7 +84,11 @@ impl Catalog {
             .map_err(storage)
     }
     /// Whether a purged note still reserves this note ID or creation operation ID.
-    pub(super) fn purge_reserves(&self, note_id: &str, operation_id: &str) -> CoreResult<bool> {
+    pub(super) fn purge_reserves(
+        &self,
+        note_id: &NoteId,
+        operation_id: &OperationId,
+    ) -> CoreResult<bool> {
         self.db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM purged WHERE note_id=?1 OR creation_operation_id=?2)",
@@ -126,14 +130,14 @@ impl SyncrLibrary {
     pub(super) fn is_deleted_or_purged(
         &self,
         catalog: &Catalog,
-        note_id: &str,
+        note_id: &NoteId,
     ) -> CoreResult<bool> {
         Ok(!self.trashed(note_id)?.is_empty() || catalog.is_purged(note_id)?)
     }
 
-    fn trashed(&self, note_id: &str) -> CoreResult<Vec<Trashed>> {
+    fn trashed(&self, note_id: &NoteId) -> CoreResult<Vec<Trashed>> {
         let mut entries = self.scan_trash()?;
-        entries.retain(|t| t.note_id == note_id);
+        entries.retain(|t| t.note_id == *note_id);
         Ok(entries)
     }
 
@@ -176,11 +180,11 @@ impl SyncrLibrary {
     /// The original receipt of a deleted note's creation. Unreadable files are skipped.
     pub(super) fn trashed_creation_receipt(
         &self,
-        operation_id: &str,
+        operation_id: &OperationId,
     ) -> CoreResult<Option<Receipt>> {
         for entry in self.scan_trash()? {
             let found = entry.read(|db, state| {
-                if state.creation != operation_id {
+                if state.creation != *operation_id {
                     return Ok(None);
                 }
                 Ok(Some(
@@ -195,8 +199,8 @@ impl SyncrLibrary {
     }
 }
 
-pub(super) fn delete_note(library: &SyncrLibrary, note_id: Id) -> CoreResult<()> {
-    validation::id(&note_id)?;
+pub(super) fn delete_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
+    validation::id(note_id.as_str())?;
     let mut catalog = lock(&library.catalog)?;
     if catalog.open_handle(&note_id)?.is_some() {
         return Err(locked("Close the note before deleting it"));
@@ -252,8 +256,8 @@ pub(super) fn list_deleted_notes(library: &SyncrLibrary) -> CoreResult<Vec<Delet
         .collect()
 }
 
-pub(super) fn restore_note(library: &SyncrLibrary, note_id: Id) -> CoreResult<()> {
-    validation::id(&note_id)?;
+pub(super) fn restore_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
+    validation::id(note_id.as_str())?;
     let mut catalog = lock(&library.catalog)?;
     let in_library = library.find_published(&mut catalog, &note_id)?.is_some();
     let entries = library.trashed(&note_id)?;
@@ -277,8 +281,8 @@ pub(super) fn restore_note(library: &SyncrLibrary, note_id: Id) -> CoreResult<()
     Ok(())
 }
 
-pub(super) fn purge_note(library: &SyncrLibrary, note_id: Id) -> CoreResult<()> {
-    validation::id(&note_id)?;
+pub(super) fn purge_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
+    validation::id(note_id.as_str())?;
     let mut catalog = lock(&library.catalog)?;
     let entries = library.trashed(&note_id)?;
     if entries.is_empty() {

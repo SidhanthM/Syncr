@@ -1,5 +1,5 @@
 //! Two-way sync records (`tasks/contracts/sync-v1.md`).
-use crate::Id;
+use crate::{AuthorId, OperationId};
 
 /// Identity of a note's operation set: equal sets give equal digests whatever the log order.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
@@ -12,8 +12,8 @@ pub struct SyncDigest {
 /// An operation of a copy that was not applied, kept whole so nothing is lost.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct RejectedOperation {
-    pub operation_id: Id,
-    pub author_id: Id,
+    pub operation_id: OperationId,
+    pub author_id: AuthorId,
     pub payload_json: String,
     pub canonical_hex: String,
     pub reason: String,
@@ -51,8 +51,8 @@ impl DeltaReceipt {
 /// The newest operation a log holds from one author.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct AuthorHead {
-    pub author_id: Id,
-    pub newest_id: Id,
+    pub author_id: AuthorId,
+    pub newest_id: OperationId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]

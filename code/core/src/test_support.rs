@@ -7,9 +7,9 @@ use std::{path::Path, sync::Arc};
 pub(crate) fn path(p: &Path) -> String {
     p.to_str().unwrap().into()
 }
-pub(crate) fn base(op: &str) -> Base {
+pub(crate) fn base(op: &OperationId) -> Base {
     Base::Operation {
-        operation_id: op.into(),
+        operation_id: op.clone(),
     }
 }
 /// A plain medium pen in the theme's ink.
@@ -28,9 +28,9 @@ pub(crate) fn unhex(value: &str) -> Vec<u8> {
         .map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap())
         .collect()
 }
-pub(crate) fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<Id>) -> Command {
+pub(crate) fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies,
         body: CommandBody::Marks { mutations },
     }
@@ -39,7 +39,7 @@ pub(crate) fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<Id>) -> Comm
 pub(crate) fn history_command(note: &Note, redo: bool) -> Command {
     let s = note.snapshot().unwrap();
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: if redo {
             s.redo_dependencies
         } else {
@@ -68,9 +68,9 @@ pub(crate) fn new_note(title: &str, kind: NoteKind) -> NewNote {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();
     let request = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: title.into(),
         notebook: None,
         kind,
@@ -91,7 +91,7 @@ pub(crate) fn merge_copy(from: &Note, to: &Note) -> MergeReport {
 pub(crate) fn shared_snapshot(note: &Note) -> NoteSnapshot {
     let mut s = note.snapshot().unwrap();
     s.cursor = EventCursor {
-        stream_id: String::new(),
+        stream_id: String::new().into(),
         sequence: 0,
     };
     s.local_sequence = 0;

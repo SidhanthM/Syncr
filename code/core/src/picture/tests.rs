@@ -236,24 +236,24 @@ fn picture_storage_admission_history_reopen_and_vector() {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
     let r = CreateNoteRequest {
-        operation_id: new_id(),
-        note_id: new_id(),
-        first_sheet_id: new_id(),
+        operation_id: new_id().into(),
+        note_id: new_id().into(),
+        first_sheet_id: new_id().into(),
         title: "Pictures".into(),
         notebook: None,
         kind: NoteKind::Note,
     };
     lib.create_note(r.clone()).unwrap();
     let note = lib.open_note(r.note_id.clone()).unwrap();
-    let anchor = new_id();
-    let id = new_id();
+    let anchor: MarkId = new_id().into();
+    let id: MarkId = new_id().into();
     let body = CompanionBody::Picture {
         anchor_id: anchor.clone(),
         title: "Flow".into(),
         svg: filter_picture(svg(shapes())).unwrap(),
     };
     let command = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![r.operation_id.clone()],
         body: CommandBody::CompanionMarks {
             mutations: vec![
@@ -285,7 +285,7 @@ fn picture_storage_admission_history_reopen_and_vector() {
     for redo in [false, true] {
         let s = note.agent_snapshot().unwrap();
         note.submit_agent(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: if redo {
                 s.redo_dependencies
             } else {
@@ -314,13 +314,15 @@ fn picture_storage_admission_history_reopen_and_vector() {
     assert_eq!(reopened.snapshot().unwrap().companion_items[1].body, body);
     let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
     assert_eq!(crate::store::check_version(&db).unwrap(), 6);
-    let id = |n| format!("{n:026}");
+    fn numbered<T: From<String>>(n: u32) -> T {
+        T::from(format!("{n:026}"))
+    }
     let vector: Command = serde_json::from_str(include_str!(
         "../../fixtures/picture-v2/picture.command.json"
     ))
     .unwrap();
     assert_eq!(
-        crate::model::canonical::command(&vector, &id(1), &id(2))
+        crate::model::canonical::command(&vector, &numbered(1), &numbered(2))
             .unwrap()
             .iter()
             .map(|v| format!("{v:02x}"))

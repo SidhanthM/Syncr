@@ -8,7 +8,7 @@ use syncr_core::*;
 fn set_notebook(note: &Note, notebook: Option<&str>) -> Command {
     let head = note.snapshot().unwrap().metadata_head.operation_id;
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![head.clone()],
         body: CommandBody::SetNotebook {
             notebook: notebook.map(Into::into),
@@ -18,11 +18,11 @@ fn set_notebook(note: &Note, notebook: Option<&str>) -> Command {
 }
 fn add_stroke(note: &Note, sheet: &SheetView) -> Command {
     let c = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![sheet.creation_operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
-                mark_id: new_id(),
+                mark_id: new_id().into(),
                 sheet_id: sheet.id.clone(),
                 samples: blob(),
                 brush: brush(),
@@ -32,11 +32,11 @@ fn add_stroke(note: &Note, sheet: &SheetView) -> Command {
     note.submit(c.clone()).unwrap();
     c
 }
-fn summary(lib: &SyncrLibrary, id: &str) -> NoteSummary {
+fn summary(lib: &SyncrLibrary, id: &NoteId) -> NoteSummary {
     lib.list_notes()
         .unwrap()
         .into_iter()
-        .find(|s| s.id == id)
+        .find(|s| s.id == *id)
         .unwrap()
 }
 fn invalid<T: std::fmt::Debug>(result: CoreResult<T>) {
@@ -70,7 +70,7 @@ fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
         orientation: None,
     })
     .unwrap();
-    let mark = new_id();
+    let mark: MarkId = new_id().into();
     {
         let lib = open_library(path(root.path())).unwrap();
         lib.create_note(r.clone()).unwrap();
@@ -80,7 +80,7 @@ fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
         assert_eq!((s.sheets[0].origin_x, s.sheets[0].origin_y), (0.0, 0.0));
         // Anywhere on the canvas, in canvas coordinates, on the first sheet. No clamping.
         note.submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![r.operation_id.clone()],
             body: CommandBody::Marks {
                 mutations: vec![MarkMutation::AddStroke {
@@ -94,10 +94,10 @@ fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
         .unwrap();
         let head = s.structure_head.operation_id;
         invalid(note.submit(Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![head.clone()],
             body: CommandBody::AddSheet {
-                sheet_id: new_id(),
+                sheet_id: new_id().into(),
                 base: base(&head),
             },
         }));
@@ -162,13 +162,13 @@ fn set_notebook_uses_metadata_base_rules_and_stays_out_of_ink_history() {
     let ink = add_stroke(&note, &note.snapshot().unwrap().sheets[0]);
     let before = note.snapshot().unwrap();
     assert_eq!(
-        before.undo_target.as_deref(),
+        before.undo_target.as_ref().map(OperationId::as_str),
         Some(ink.operation_id.as_str())
     );
 
     // Stale base (metadata head is still the creation op, not the ink op).
     let stale = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![ink.operation_id.clone()],
         body: CommandBody::SetNotebook {
             notebook: Some("Physics".into()),
@@ -408,7 +408,7 @@ fn legacy_v1_note_reads_as_inbox_upgrades_to_canvas_with_backup_and_accepts_new_
     assert_eq!(version(&root.path().join("library.sqlite3")), 3);
 
     // Listing reads v1 read-only: no migration, fallback ULID display times.
-    let s = summary(&lib, LEGACY_NOTE);
+    let s = summary(&lib, &LEGACY_NOTE.into());
     assert_eq!(s.notebook, None);
     assert_eq!(s.local_sequence, 6);
     assert_eq!(s.created_at_ms, ulid_ms(LEGACY_NOTE));
@@ -468,17 +468,20 @@ fn legacy_v1_note_reads_as_inbox_upgrades_to_canvas_with_backup_and_accepts_new_
     );
     assert_eq!(snap.notebook, None);
     assert_eq!(snap.local_sequence, 6);
-    assert_eq!(snap.sheets[0].creation_operation_id, LEGACY_CREATION);
+    assert_eq!(
+        snap.sheets[0].creation_operation_id.as_str(),
+        LEGACY_CREATION
+    );
     let ink = add_stroke(&note, &snap.sheets[0]);
     assert!(note.submit(ink.clone()).unwrap().duplicate);
     note.submit(set_notebook(&note, Some("Physics"))).unwrap();
     let after = note.snapshot().unwrap();
     assert_eq!(after.local_sequence, 8);
     assert_eq!(
-        after.undo_target.as_deref(),
+        after.undo_target.as_ref().map(OperationId::as_str),
         Some(ink.operation_id.as_str())
     );
-    let s = summary(&lib, LEGACY_NOTE);
+    let s = summary(&lib, &LEGACY_NOTE.into());
     assert_eq!(s.created_at_ms, ulid_ms(LEGACY_NOTE));
     assert!(s.modified_at_ms > ulid_ms(LEGACY_LAST_OP));
     assert_eq!(s.notebook.as_deref(), Some("Physics"));

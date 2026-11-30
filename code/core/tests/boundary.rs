@@ -105,7 +105,10 @@ fn library_identity_is_persistent_and_exclusively_locked() {
     let root = tempfile::tempdir().unwrap();
     let library = open_library(path(root.path())).unwrap();
     let author = library.author_id();
-    assert_eq!(author.parse::<ulid::Ulid>().unwrap().to_string(), author);
+    assert_eq!(
+        author.as_str().parse::<ulid::Ulid>().unwrap().to_string(),
+        author.as_str()
+    );
     assert!(matches!(
         open_library(path(root.path())),
         Err(CoreError::NoteLocked {
@@ -231,6 +234,7 @@ fn sqlite_full_synchronous_transaction_rollback_and_reopen() {
         open_library(path(root.path()))
             .unwrap()
             .author_id()
+            .as_str()
             .parse::<ulid::Ulid>()
             .is_ok()
     );

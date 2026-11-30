@@ -18,7 +18,8 @@
 //! neighbour's full-width body and the union looks like one stroke. The cost per update is bounded by the window, not the stroke.
 //! The committed stroke is later tessellated whole from disk; the live joins are only a preview.
 use crate::{
-    Affine, Brush, CoordinateSpace, Id, PreviewDropReason, SampleChannels, StrokeMesh, StrokeStyle,
+    Affine, Brush, CoordinateSpace, MarkId, NoteId, PreviewDropReason, SampleChannels, SheetId,
+    StrokeMesh, StrokeStyle,
     ink::commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
     ink::mesh::{CurveMemo, default_stroke_style, tessellate_channels_with},
     ink::preview::{KIND_PREVIEW, MAX_FRAME_BYTES, PreviewEvent, RecvState, decode_frame},
@@ -54,9 +55,9 @@ pub enum InkPath {
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum InkEvent {
     StrokeStarted {
-        stroke_id: Id,
-        note_id: Id,
-        sheet_id: Id,
+        stroke_id: MarkId,
+        note_id: NoteId,
+        sheet_id: SheetId,
         brush: Brush,
         viewport_revision: u32,
         space: CoordinateSpace,
@@ -65,7 +66,7 @@ pub enum InkEvent {
     /// monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
     /// [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
     SamplesAppended {
-        stroke_id: Id,
+        stroke_id: MarkId,
         first_index: u32,
         count: u32,
         sent_ms: u64,
@@ -73,30 +74,26 @@ pub enum InkEvent {
         path: InkPath,
     },
     StrokeEnded {
-        stroke_id: Id,
+        stroke_id: MarkId,
         total_samples: u32,
     },
     /// Remove this stroke's preview and never invent its geometry. Once per stroke.
     Dropped {
-        stroke_id: Id,
+        stroke_id: MarkId,
         reason: PreviewDropReason,
     },
     HoverMoved {
-        note_id: Id,
-        sheet_id: Id,
+        note_id: NoteId,
+        sheet_id: SheetId,
         x: f32,
         y: f32,
         sent_ms: u64,
     },
     /// A durable stroke arrived whole and verified.
-    CommitReady {
-        commit: StrokeCommit,
-    },
+    CommitReady { commit: StrokeCommit },
     /// A chunk of this stroke was refused because another stroke's transfer is open (or it would not fit): the phone is to
     /// send it again later.
-    CommitRefused {
-        stroke_id: Id,
-    },
+    CommitRefused { stroke_id: MarkId },
     /// A frame or chunk that does not read; nothing changed.
     Malformed,
 }
@@ -131,7 +128,7 @@ impl WetView {
 /// now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WetUpdate {
-    pub stroke_id: Id,
+    pub stroke_id: MarkId,
     pub frozen: Vec<StrokeMesh>,
     pub tail: Option<StrokeMesh>,
     pub work: u32,
@@ -412,7 +409,7 @@ impl Race {
 
 struct InState {
     recv: RecvState,
-    wet: HashMap<Id, Wet>,
+    wet: HashMap<MarkId, Wet>,
     reassembly: Reassembly,
     race: Race,
     /// The connection's epoch: only its preview frames take part in the race.
@@ -755,8 +752,8 @@ impl InkIn {
     }
 
     /// The durable stroke exists: drop its preview (if any) and ignore its late frames.
-    pub fn commit(&self, stroke_id: Id) -> Vec<InkEvent> {
-        if validation::id(&stroke_id).is_err() {
+    pub fn commit(&self, stroke_id: MarkId) -> Vec<InkEvent> {
+        if validation::id(stroke_id.as_str()).is_err() {
             return vec![];
         }
         let mut s = lock(&self.state);
@@ -799,20 +796,20 @@ impl InkIn {
 
     /// The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
     /// Samples that came before are kept and drawn with it.
-    pub fn wet_begin(&self, stroke_id: Id, view: Option<WetView>) {
+    pub fn wet_begin(&self, stroke_id: MarkId, view: Option<WetView>) {
         if let Some(w) = lock(&self.state).wet.get_mut(&stroke_id) {
             w.begin(view);
         }
     }
 
     /// The Mac does not draw this stroke (any more): its samples go. The preview itself carries on in the receiver.
-    pub fn wet_drop(&self, stroke_id: Id) {
+    pub fn wet_drop(&self, stroke_id: MarkId) {
         lock(&self.state).wet.remove(&stroke_id);
     }
 
     /// The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
     /// recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
-    pub fn wet_samples(&self, stroke_id: Id) -> Option<SampleChannels> {
+    pub fn wet_samples(&self, stroke_id: MarkId) -> Option<SampleChannels> {
         let s = lock(&self.state);
         let w = s.wet.get(&stroke_id)?;
         Some(SampleChannels {

@@ -8,6 +8,7 @@ mod files;
 mod highlight;
 #[cfg(test)]
 mod highlight_tests;
+mod ids;
 mod image;
 mod ink;
 mod layout;
@@ -30,6 +31,7 @@ pub use companion::{
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
 pub use highlight::{CodeSpan, CodeToken, highlight_code, highlight_languages};
+pub use ids::{AuthorId, MarkId, NoteId, OperationId, SheetId, StreamId};
 pub use image::{ImageMarkView, ImageMediaType, ImageMutation, ImagePlacement};
 pub use ink::commit::{StrokeCommit, encode_stroke_commit};
 pub use ink::ink_compact::{BluetoothInkFrames, decode_bluetooth_ink, encode_bluetooth_ink};
@@ -89,8 +91,9 @@ pub(crate) fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// A new ID, for whatever kind the caller is making.
 #[uniffi::export]
-pub fn new_id() -> Id {
+pub fn new_id() -> String {
     ulid::Ulid::generate().to_string()
 }
 

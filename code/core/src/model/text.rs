@@ -30,7 +30,7 @@ pub(crate) fn width(width: f32) -> CoreResult<()> {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct TextEdit {
-    pub mark_id: Id,
+    pub mark_id: MarkId,
     pub change: TextChange,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub anchor_restore: Vec<crate::companion::AnchorRestore>,
@@ -58,7 +58,7 @@ impl State {
     /// single splice path for commands, replay, undo and redo, and it moves the block's anchors.
     fn splice(
         &mut self,
-        mark_id: &str,
+        mark_id: &MarkId,
         offset: u32,
         delete: u32,
         insert: &str,
@@ -66,7 +66,7 @@ impl State {
         let block = self
             .text_blocks
             .iter_mut()
-            .find(|b| b.id == mark_id)
+            .find(|b| b.id == *mark_id)
             .ok_or_else(missing)?;
         let start = offset as usize;
         let end = start.checked_add(delete as usize).ok_or_else(text_range)?;
@@ -108,9 +108,9 @@ impl State {
     pub(crate) fn apply_text_mutation(
         &mut self,
         mutation: &MarkMutation,
-        op: &Id,
-        author: &str,
-        deps: &HashSet<&str>,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
     ) -> CoreResult<(TextEdit, TextEdit)> {
         let (mark_id, base, change) = match mutation {
             MarkMutation::AddText {
@@ -138,7 +138,7 @@ impl State {
                 let block = TextBlockView {
                     id: mark_id.clone(),
                     sheet_id: sheet_id.clone(),
-                    author_id: author.into(),
+                    author_id: author.clone(),
                     head: head(op),
                     role: role.clone(),
                     origin_x: *origin_x,
@@ -220,7 +220,11 @@ impl State {
     }
 
     /// History heads are checked by the caller before applying any edit in the batch.
-    pub(crate) fn apply_text_edit(&mut self, edit: &TextEdit, op: &Id) -> CoreResult<TextEdit> {
+    pub(crate) fn apply_text_edit(
+        &mut self,
+        edit: &TextEdit,
+        op: &OperationId,
+    ) -> CoreResult<TextEdit> {
         let anchors_before = self.anchor_positions(&edit.mark_id);
         let splice_inverse = if let TextChange::Splice {
             offset,

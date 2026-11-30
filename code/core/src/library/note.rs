@@ -33,14 +33,14 @@ pub(super) struct Runtime {
     pub(super) state: State,
     /// Event stream of this handle. A reopen starts a new stream, so cursors from an
     /// earlier handle (or persisted receipts) force a resync.
-    stream: Id,
+    stream: StreamId,
     sequence: u64,
     events: VecDeque<ChangeEvent>,
     /// Cached `sync_digest`; cleared on every commit.
     pub(super) digest: Option<SyncDigest>,
     /// Sample bounds per stroke `[min_x, min_y, max_x, max_y]` (samples never change), read
     /// lazily for the auto-height page's content bottom.
-    ink_bounds: HashMap<Id, [f32; 4]>,
+    ink_bounds: HashMap<MarkId, [f32; 4]>,
     /// The local sequence of the projection last stored in the file, and when it was stored.
     saved: u64,
     saved_at: std::time::Instant,
@@ -86,7 +86,7 @@ impl super::Recover for Runtime {
         self.digest = None;
         self.events.clear();
         self.sequence = 0;
-        self.stream = new_id();
+        self.stream = new_id().into();
     }
 }
 
@@ -104,7 +104,7 @@ impl Note {
             runtime: Mutex::new(Runtime {
                 db: Some(db),
                 state,
-                stream: new_id(),
+                stream: new_id().into(),
                 sequence: 0,
                 events: VecDeque::new(),
                 digest: None,
@@ -131,7 +131,7 @@ fn write_commit(
     canonical: &[u8],
     receipt: &Receipt,
     mark_effects: &[MarkEffect],
-    author: &str,
+    author: &AuthorId,
     save_projection: bool,
 ) -> CoreResult<()> {
     if !candidate.text_effects.is_empty() {
@@ -254,7 +254,7 @@ fn uses_pages(body: &CommandBody) -> bool {
 impl Runtime {
     /// The snapshot for `author`, with the auto-height page's content bottom (K4) computed
     /// from stroke sample bounds read once per stroke and kept.
-    pub(super) fn snapshot_for(&mut self, author: &str) -> CoreResult<NoteSnapshot> {
+    pub(super) fn snapshot_for(&mut self, author: &AuthorId) -> CoreResult<NoteSnapshot> {
         let cursor = self.cursor();
         let Runtime {
             db,
@@ -284,7 +284,7 @@ impl Runtime {
                     fold(&c.x, f32::max, f32::NEG_INFINITY),
                     fold(&c.y, f32::max, f32::NEG_INFINITY),
                 ];
-                ink_bounds.insert(id.to_string(), b);
+                ink_bounds.insert(id.clone(), b);
                 Some(b)
             })
         } else {
@@ -300,10 +300,10 @@ pub(super) fn snapshot(note: &Note) -> CoreResult<NoteSnapshot> {
     r.snapshot_for(&note.library.author)
 }
 
-pub(super) fn get_samples(note: &Note, mark_id: Id) -> CoreResult<Vec<u8>> {
+pub(super) fn get_samples(note: &Note, mark_id: MarkId) -> CoreResult<Vec<u8>> {
     let r = lock(&note.runtime)?;
     let db = r.db()?;
-    validation::id(&mark_id)?;
+    validation::id(mark_id.as_str())?;
     db.query_row(
         "SELECT bytes FROM samples WHERE mark_id=?1",
         [mark_id],
@@ -314,10 +314,10 @@ pub(super) fn get_samples(note: &Note, mark_id: Id) -> CoreResult<Vec<u8>> {
     .ok_or_else(missing)
 }
 
-pub(super) fn get_image_bytes(note: &Note, image_id: Id) -> CoreResult<Vec<u8>> {
+pub(super) fn get_image_bytes(note: &Note, image_id: MarkId) -> CoreResult<Vec<u8>> {
     let r = lock(&note.runtime)?;
     let db = r.db()?;
-    validation::id(&image_id)?;
+    validation::id(image_id.as_str())?;
     if !r.state.images.iter().any(|v| v.id == image_id) {
         return Err(missing());
     }
@@ -334,7 +334,7 @@ pub(super) fn get_image_bytes(note: &Note, image_id: Id) -> CoreResult<Vec<u8>> 
 pub(super) fn submit(note: &Note, command: Command) -> CoreResult<Receipt> {
     submit_as(note, command, &note.library.author)
 }
-pub(super) fn submit_as(note: &Note, command: Command, author: &str) -> CoreResult<Receipt> {
+pub(super) fn submit_as(note: &Note, command: Command, author: &AuthorId) -> CoreResult<Receipt> {
     submit_checked(note, command, author, true)
 }
 /// `enforce_author_policy` is false only for operations merged from another copy of the
@@ -342,21 +342,21 @@ pub(super) fn submit_as(note: &Note, command: Command, author: &str) -> CoreResu
 pub(super) fn submit_checked(
     note: &Note,
     mut command: Command,
-    author: &str,
+    author: &AuthorId,
     enforce_author_policy: bool,
 ) -> CoreResult<Receipt> {
     let mut r = lock(&note.runtime)?;
     let db = r.db()?;
-    validation::id(&command.operation_id)?;
+    validation::id(command.operation_id.as_str())?;
     command.dependencies.sort();
     command.dependencies.dedup();
-    validation::id(author)?;
+    validation::id(author.as_str())?;
     if enforce_author_policy
         && let CommandBody::ImageMarks { mutations } = &command.body
         && mutations
             .iter()
             .any(|m| matches!(m, ImageMutation::MarkSeen { .. }))
-        && author != note.agent_author_id()
+        && *author != note.agent_author_id()
     {
         return Err(invalid("Only the companion author may mark an image seen"));
     }
@@ -433,10 +433,13 @@ pub(super) fn submit_checked(
     Ok(receipt)
 }
 
-pub(super) fn lookup_operation(note: &Note, operation_id: Id) -> CoreResult<OperationLookup> {
+pub(super) fn lookup_operation(
+    note: &Note,
+    operation_id: OperationId,
+) -> CoreResult<OperationLookup> {
     let r = lock(&note.runtime)?;
     let db = r.db()?;
-    validation::id(&operation_id)?;
+    validation::id(operation_id.as_str())?;
     Ok(match store::lookup(db, &operation_id)? {
         Some((_, receipt)) => OperationLookup::Committed { receipt },
         None => OperationLookup::NotRecorded,
@@ -450,7 +453,7 @@ pub(super) fn changes_since(
 ) -> CoreResult<ChangePage> {
     let r = lock(&note.runtime)?;
     r.db()?;
-    validation::id(&cursor.stream_id)?;
+    validation::id(cursor.stream_id.as_str())?;
     if !(1..=MAX_EVENT_PAGE).contains(&limit) {
         return Err(invalid("Event page limit must be in [1,256]"));
     }

@@ -30,7 +30,7 @@
 //! the next chunk arrives. Chunks may arrive in any order; duplicates are ignored; a transfer
 //! with a missing chunk never completes and never yields anything.
 use crate::{
-    Brush, CoordinateSpace, CoreError, CoreResult, Id,
+    Brush, CoordinateSpace, CoreError, CoreResult, MarkId, NoteId, SheetId,
     error::{invalid, limit, unsupported},
     ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
     ink::samples,
@@ -49,9 +49,9 @@ pub const REASSEMBLY_IDLE_MS: u64 = 30_000;
 /// One complete stroke. `samples` is a SYNS blob exactly as `encode_samples` makes it.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct StrokeCommit {
-    pub note_id: Id,
-    pub sheet_id: Id,
-    pub stroke_id: Id,
+    pub note_id: NoteId,
+    pub sheet_id: SheetId,
+    pub stroke_id: MarkId,
     pub brush: Brush,
     pub space: CoordinateSpace,
     pub samples: Vec<u8>,
@@ -109,9 +109,9 @@ pub(crate) fn encode_chunks_framed(commit: &StrokeCommit) -> CoreResult<Vec<Vec<
 }
 
 fn chunks(commit: &StrokeCommit, framed: bool) -> CoreResult<Vec<Vec<u8>>> {
-    let note = id_bytes(&commit.note_id)?;
-    let sheet = id_bytes(&commit.sheet_id)?;
-    let stroke = id_bytes(&commit.stroke_id)?;
+    let note = id_bytes(commit.note_id.as_str())?;
+    let sheet = id_bytes(commit.sheet_id.as_str())?;
+    let stroke = id_bytes(commit.stroke_id.as_str())?;
     samples::decode(&commit.samples)?; // size limit and full validation
     let mut payload = Vec::with_capacity(PAYLOAD_META + commit.samples.len());
     payload.extend_from_slice(&note);
@@ -141,7 +141,7 @@ fn chunks(commit: &StrokeCommit, framed: bool) -> CoreResult<Vec<Vec<u8>>> {
 }
 
 struct Chunk<'a> {
-    stroke_id: Id,
+    stroke_id: MarkId,
     payload_len: usize,
     crc: u32,
     count: usize,
@@ -166,7 +166,7 @@ fn decode_chunk(bytes: &[u8]) -> CoreResult<Chunk<'_>> {
     if r.u8()? != 0 {
         return Err(invalid("Reserved chunk flags must be zero"));
     }
-    let stroke_id = bytes_id(r.take(16)?);
+    let stroke_id = MarkId::from(bytes_id(r.take(16)?));
     let payload_len = r.u32()? as usize;
     let crc = r.u32()?;
     let count = r.u32()? as usize;
@@ -197,7 +197,7 @@ fn decode_chunk(bytes: &[u8]) -> CoreResult<Chunk<'_>> {
 }
 
 struct Transfer {
-    stroke_id: Id,
+    stroke_id: MarkId,
     crc: u32,
     count: usize,
     buf: Vec<u8>,
@@ -206,10 +206,10 @@ struct Transfer {
     last_ms: u64,
 }
 
-fn parse_payload(stroke_id: Id, payload: &[u8]) -> CoreResult<StrokeCommit> {
+fn parse_payload(stroke_id: MarkId, payload: &[u8]) -> CoreResult<StrokeCommit> {
     let mut r = Reader::new(payload);
-    let note_id = bytes_id(r.take(16)?);
-    let sheet_id = bytes_id(r.take(16)?);
+    let note_id = NoteId::from(bytes_id(r.take(16)?));
+    let sheet_id = SheetId::from(bytes_id(r.take(16)?));
     let brush = crate::ink::brush::decode(&mut r)?;
     let space = read_space(&mut r)?;
     let len = r.u32()? as usize;
@@ -300,6 +300,6 @@ impl Reassembly {
 }
 
 /// The stroke ID in a chunk frame's header, without reading the rest; None when the frame is not a chunk or is too short.
-pub(crate) fn chunk_stroke_id(frame: &[u8]) -> Option<Id> {
-    (frame.len() >= 20 && frame[0] == KIND_CHUNK).then(|| bytes_id(&frame[4..20]))
+pub(crate) fn chunk_stroke_id(frame: &[u8]) -> Option<MarkId> {
+    (frame.len() >= 20 && frame[0] == KIND_CHUNK).then(|| MarkId::from(bytes_id(&frame[4..20])))
 }

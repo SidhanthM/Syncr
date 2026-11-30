@@ -14,6 +14,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 |---|---|
 | `lib.rs` | Crate root: `new_id`, `canvas_size`, re-exports |
 | `types.rs` | FFI records and enums (commands, snapshots, receipts) |
+| `ids.rs` | One type per kind of ID (`NoteId`, `SheetId`, `OperationId`, `AuthorId`, `MarkId`, `StreamId`) and the private `TargetKey` of the undo history's map |
 | `error.rs` | `CoreError` (16 variants, each with `detail` and `retryable`) and its constructors; SQLite and I/O mapping |
 | `library/mod.rs` | `SyncrLibrary`, `Note` and `open_library`: the whole exported surface. Each method delegates to one of the files below |
 | `library/catalog.rs` | Scanning published notes, plus create, open, list and creation lookup |
@@ -64,6 +65,8 @@ UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::exp
 ## Public API
 
 Every fallible call returns `CoreResult<T>`, which is `CoreException` in Kotlin. IDs are canonical uppercase ULID strings.
+
+In Rust each kind of ID is its own type, so one cannot be passed for another. It is a transparent wrapper of the text: stored, canonical and wire bytes are those of the string. In Kotlin and Swift each is a type alias of `String` (`typealias NoteId = String`), so the apps get no such check. `new_id()` returns plain text for whatever the caller is making. Text becomes an ID only where the code writes the conversion out, and the types do not validate it. The link's own records (`NoteEntry`, the sync plan, wire messages) keep plain strings.
 
 **Free functions**
 

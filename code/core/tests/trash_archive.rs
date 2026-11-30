@@ -7,7 +7,7 @@ use syncr_core::*;
 fn set_archived(note: &Note, archived: bool) -> Command {
     let head = note.snapshot().unwrap().metadata_head.operation_id;
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![head.clone()],
         body: CommandBody::SetArchived {
             archived,
@@ -18,11 +18,11 @@ fn set_archived(note: &Note, archived: bool) -> Command {
 fn add_stroke(note: &Note) -> Command {
     let sheet = note.snapshot().unwrap().sheets[0].clone();
     let c = Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: vec![sheet.creation_operation_id.clone()],
         body: CommandBody::Marks {
             mutations: vec![MarkMutation::AddStroke {
-                mark_id: new_id(),
+                mark_id: new_id().into(),
                 sheet_id: sheet.id,
                 samples: blob(),
                 brush: brush(),
@@ -32,10 +32,10 @@ fn add_stroke(note: &Note) -> Command {
     note.submit(c.clone()).unwrap();
     c
 }
-fn summary(lib: &SyncrLibrary, id: &str) -> Option<NoteSummary> {
-    lib.list_notes().unwrap().into_iter().find(|s| s.id == id)
+fn summary(lib: &SyncrLibrary, id: &NoteId) -> Option<NoteSummary> {
+    lib.list_notes().unwrap().into_iter().find(|s| s.id == *id)
 }
-fn deleted_ids(lib: &SyncrLibrary) -> Vec<Id> {
+fn deleted_ids(lib: &SyncrLibrary) -> Vec<NoteId> {
     lib.list_deleted_notes()
         .unwrap()
         .into_iter()
@@ -68,7 +68,7 @@ fn archive_uses_metadata_base_rules_stays_out_of_ink_history_and_survives_restar
 
         // Stale base: the metadata head is the creation, not the ink operation.
         let stale = Command {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             dependencies: vec![ink.operation_id.clone()],
             body: CommandBody::SetArchived {
                 archived: true,
@@ -133,7 +133,7 @@ fn archive_uses_metadata_base_rules_stays_out_of_ink_history_and_survives_restar
     let s = note.snapshot().unwrap();
     assert!(s.undo_target.is_some());
     note.submit(Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies: s.undo_dependencies.clone(),
         body: CommandBody::Undo {
             target_operation_id: s.undo_target.unwrap(),
@@ -149,7 +149,7 @@ fn archive_uses_metadata_base_rules_stays_out_of_ink_history_and_survives_restar
 fn legacy_v1_note_reads_as_not_archived_and_can_be_archived() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/legacy-v1");
     let root = tempfile::tempdir().unwrap();
-    let id = "01M759CD8RBPHQNP94FKX26ZHT";
+    let id: NoteId = "01M759CD8RBPHQNP94FKX26ZHT".into();
     std::fs::copy(
         fixtures.join("note-v1.syncr"),
         root.path().join(format!("{id}.syncr")),
@@ -161,22 +161,22 @@ fn legacy_v1_note_reads_as_not_archived_and_can_be_archived() {
     )
     .unwrap();
     let lib = open_library(path(root.path())).unwrap();
-    assert!(!summary(&lib, id).unwrap().archived);
-    let note = lib.open_note(id.into()).unwrap();
+    assert!(!summary(&lib, &id).unwrap().archived);
+    let note = lib.open_note(id.clone()).unwrap();
     assert!(!note.snapshot().unwrap().archived);
     note.submit(set_archived(&note, true)).unwrap();
     note.close_note().unwrap();
     drop(note);
     drop(lib);
     let lib = open_library(path(root.path())).unwrap();
-    let s = summary(&lib, id).unwrap();
+    let s = summary(&lib, &id).unwrap();
     assert!(s.archived);
     assert_eq!(s.local_sequence, 7);
     // Legacy notes go through Recently deleted like any other.
-    lib.delete_note(id.into()).unwrap();
-    assert_eq!(deleted_ids(&lib), vec![id.to_string()]);
-    lib.restore_note(id.into()).unwrap();
-    assert!(summary(&lib, id).unwrap().archived);
+    lib.delete_note(id.clone()).unwrap();
+    assert_eq!(deleted_ids(&lib), vec![id.clone()]);
+    lib.restore_note(id.clone()).unwrap();
+    assert!(summary(&lib, &id).unwrap().archived);
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn delete_hides_the_note_lists_it_as_deleted_and_restore_gives_back_the_identica
     note.close_note().unwrap();
 
     // Unknown IDs are NotFound for every trash operation.
-    let unknown = new_id();
+    let unknown: NoteId = new_id().into();
     for result in [
         lib.delete_note(unknown.clone()),
         lib.restore_note(unknown.clone()),
@@ -323,7 +323,7 @@ fn creation_lookup_and_retry_of_a_deleted_or_purged_note_never_resurrect_it() {
             ..r.clone()
         },
         CreateNoteRequest {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             ..r.clone()
         },
     ] {
@@ -344,11 +344,11 @@ fn creation_lookup_and_retry_of_a_deleted_or_purged_note_never_resurrect_it() {
     for retry in [
         r.clone(),
         CreateNoteRequest {
-            note_id: new_id(),
+            note_id: new_id().into(),
             ..r.clone()
         },
         CreateNoteRequest {
-            operation_id: new_id(),
+            operation_id: new_id().into(),
             ..r.clone()
         },
     ] {
@@ -405,14 +405,14 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
             .find(|n| n.starts_with(id) && n.ends_with(".snote"))
             .map(|n| root.path().join(".trash").join(n))
     };
-    let first = file(&notes[0].note_id).unwrap();
+    let first = file(notes[0].note_id.as_str()).unwrap();
     for suffix in ["-wal", "-shm", "-journal"] {
         let mut name = first.as_os_str().to_os_string();
         name.push(suffix);
         std::fs::write(name, b"").unwrap();
     }
     assert_eq!(lib.purge_deleted_older_than(cutoff).unwrap(), 1);
-    assert!(file(&notes[0].note_id).is_none());
+    assert!(file(notes[0].note_id.as_str()).is_none());
     assert!(
         trash_files(root.path())
             .iter()
@@ -451,7 +451,7 @@ fn an_unreadable_deleted_file_never_blocks_other_creations_and_still_reserves_it
     let r = request(None);
     lib.create_note(r.clone()).unwrap();
     lib.delete_note(r.note_id.clone()).unwrap();
-    let corrupt_id = new_id();
+    let corrupt_id: NoteId = new_id().into();
     std::fs::write(
         root.path()
             .join(".trash")

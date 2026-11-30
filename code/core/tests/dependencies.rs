@@ -7,14 +7,14 @@ use syncr_core::*;
 fn setup() -> NewNote {
     new_note("Dependencies")
 }
-fn command(body: CommandBody, dependencies: Vec<Id>) -> Command {
+fn command(body: CommandBody, dependencies: Vec<OperationId>) -> Command {
     Command {
-        operation_id: new_id(),
+        operation_id: new_id().into(),
         dependencies,
         body,
     }
 }
-fn add(mark_id: Id, sheet: &SheetView) -> MarkMutation {
+fn add(mark_id: MarkId, sheet: &SheetView) -> MarkMutation {
     MarkMutation::AddStroke {
         mark_id,
         sheet_id: sheet.id.clone(),
@@ -80,11 +80,11 @@ fn every_legacy_sheet_retains_exact_creator_after_upgrade_rename_and_full_restar
     for file in [fixture["file"].as_str().unwrap(), "library.sqlite3"] {
         std::fs::copy(fixtures.join(file), root.path().join(file)).unwrap();
     }
-    let note_id: Id = fixture["creation_request"]["note_id"]
+    let note_id: NoteId = fixture["creation_request"]["note_id"]
         .as_str()
         .unwrap()
         .into();
-    let expected: Vec<(Id, Id)> = fixture["sheets_in_order"]
+    let expected: Vec<(SheetId, OperationId)> = fixture["sheets_in_order"]
         .as_array()
         .unwrap()
         .iter()
@@ -115,7 +115,7 @@ fn every_legacy_sheet_retains_exact_creator_after_upgrade_rename_and_full_restar
     let s = note.snapshot().unwrap();
     assert_eq!(s.title, "Renamed");
     assert_eq!(
-        s.structure_head.operation_id,
+        s.structure_head.operation_id.as_str(),
         fixture["reorder_operation_id"].as_str().unwrap()
     );
     assert_eq!(
@@ -130,7 +130,7 @@ fn every_legacy_sheet_retains_exact_creator_after_upgrade_rename_and_full_restar
     assert!(s.undo_target.is_some() && !s.undo_dependencies.is_empty());
     for sheet in &s.sheets {
         let body = CommandBody::Marks {
-            mutations: vec![add(new_id(), sheet)],
+            mutations: vec![add(new_id().into(), sheet)],
         };
         // Neither absence, latest structure head, nor another sheet's creator is valid.
         for deps in [
@@ -176,7 +176,7 @@ fn exact_history_dependencies_ignore_unrelated_marks_and_survive_restart_branche
     for count in [512, 512, 128] {
         note.submit(command(
             CommandBody::Marks {
-                mutations: (0..count).map(|_| add(new_id(), &sheet)).collect(),
+                mutations: (0..count).map(|_| add(new_id().into(), &sheet)).collect(),
             },
             vec![sheet.creation_operation_id.clone()],
         ))
@@ -195,7 +195,7 @@ fn exact_history_dependencies_ignore_unrelated_marks_and_survive_restart_branche
         ))
         .unwrap();
     }
-    let marks: Vec<_> = (0..3).map(|_| new_id()).collect();
+    let marks: Vec<MarkId> = (0..3).map(|_| new_id().into()).collect();
     let action = command(
         CommandBody::Marks {
             mutations: marks.iter().map(|id| add(id.clone(), &sheet)).collect(),
@@ -224,11 +224,11 @@ fn exact_history_dependencies_ignore_unrelated_marks_and_survive_restart_branche
     assert_eq!(s.undo_dependencies, vec![edit.operation_id.clone()]); // includes tombstones
     let staged_undo = history(&s, false);
     let mut missing = staged_undo.clone();
-    missing.operation_id = new_id();
+    missing.operation_id = new_id().into();
     missing.dependencies.clear();
     rejected(&note, &missing, false);
     let mut wrong = staged_undo.clone();
-    wrong.operation_id = new_id();
+    wrong.operation_id = new_id().into();
     wrong.dependencies = vec![action.operation_id.clone()];
     rejected(&note, &wrong, false);
     note.submit(staged_undo.clone()).unwrap();
@@ -314,7 +314,7 @@ fn exact_history_dependencies_ignore_unrelated_marks_and_survive_restart_branche
     let abandoned_redo = history(&note.snapshot().unwrap(), true);
     let branch = command(
         CommandBody::Marks {
-            mutations: vec![add(new_id(), &sheet)],
+            mutations: vec![add(new_id().into(), &sheet)],
         },
         vec![sheet.creation_operation_id],
     );

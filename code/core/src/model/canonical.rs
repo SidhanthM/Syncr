@@ -125,7 +125,7 @@ impl Encoder {
             Base::Absent => self.tag(0),
             Base::Operation { operation_id } => {
                 self.tag(1);
-                self.string(operation_id)?;
+                self.string(operation_id.as_str())?;
             }
             Base::Confirmed { revision } => {
                 self.tag(2);
@@ -148,19 +148,19 @@ impl Encoder {
                 brush,
             } => {
                 self.tag(0);
-                self.string(mark_id)?;
-                self.string(sheet_id)?;
+                self.string(mark_id.as_str())?;
+                self.string(sheet_id.as_str())?;
                 self.blob(samples)?;
                 self.brush(brush);
             }
             MarkMutation::DeleteStroke { mark_id, base } => {
                 self.tag(1);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
             }
             MarkMutation::RestoreStroke { mark_id, base } => {
                 self.tag(2);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
             }
             MarkMutation::TransformStroke {
@@ -169,7 +169,7 @@ impl Encoder {
                 transform,
             } => {
                 self.tag(3);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
                 self.affine(transform);
             }
@@ -179,7 +179,7 @@ impl Encoder {
                 brush,
             } => {
                 self.tag(4);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
                 self.brush(brush);
             }
@@ -194,8 +194,8 @@ impl Encoder {
                 style,
             } => {
                 self.tag(5);
-                self.string(mark_id)?;
-                self.string(sheet_id)?;
+                self.string(mark_id.as_str())?;
+                self.string(sheet_id.as_str())?;
                 self.tag(match role {
                     TextRole::Document => 0,
                     TextRole::Free => 1,
@@ -214,7 +214,7 @@ impl Encoder {
                 insert,
             } => {
                 self.tag(6);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
                 self.raw(&offset.to_le_bytes());
                 self.raw(&delete.to_le_bytes());
@@ -226,7 +226,7 @@ impl Encoder {
                 width,
             } => {
                 self.tag(7);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
                 self.raw(&width.to_bits().to_le_bytes());
             }
@@ -237,7 +237,7 @@ impl Encoder {
                 } else {
                     9
                 });
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
             }
             MarkMutation::TransformText {
@@ -246,7 +246,7 @@ impl Encoder {
                 transform,
             } => {
                 self.tag(10);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
                 self.affine(transform);
             }
@@ -256,7 +256,7 @@ impl Encoder {
                 style,
             } => {
                 self.tag(11);
-                self.string(mark_id)?;
+                self.string(mark_id.as_str())?;
                 self.base(base)?;
                 self.text_style(style);
             }
@@ -267,8 +267,8 @@ impl Encoder {
                 height,
             } => {
                 self.tag(12);
-                self.string(sheet_id)?;
-                self.optional(after.as_deref())?;
+                self.string(sheet_id.as_str())?;
+                self.optional(after.as_ref().map(SheetId::as_str))?;
                 self.f32s(&[*width, *height]);
             }
             MarkMutation::ResizePage {
@@ -278,7 +278,7 @@ impl Encoder {
                 height,
             } => {
                 self.tag(13);
-                self.string(sheet_id)?;
+                self.string(sheet_id.as_str())?;
                 self.base(base)?;
                 self.f32s(&[*width, *height]);
             }
@@ -288,9 +288,9 @@ impl Encoder {
                 after,
             } => {
                 self.tag(14);
-                self.string(sheet_id)?;
+                self.string(sheet_id.as_str())?;
                 self.base(base)?;
-                self.optional(after.as_deref())?;
+                self.optional(after.as_ref().map(SheetId::as_str))?;
             }
             MarkMutation::DeletePage { sheet_id, base }
             | MarkMutation::RestorePage { sheet_id, base } => {
@@ -299,7 +299,7 @@ impl Encoder {
                 } else {
                     16
                 });
-                self.string(sheet_id)?;
+                self.string(sheet_id.as_str())?;
                 self.base(base)?;
             }
         }
@@ -315,7 +315,7 @@ impl Encoder {
                 height,
             } => {
                 self.tag(0);
-                self.string(sheet_id)?;
+                self.string(sheet_id.as_str())?;
                 for v in [x, y, width, height] {
                     self.raw(&v.to_bits().to_le_bytes());
                 }
@@ -326,7 +326,7 @@ impl Encoder {
                 height,
             } => {
                 self.tag(1);
-                self.string(anchor_id)?;
+                self.string(anchor_id.as_str())?;
                 for v in [width, height] {
                     self.raw(&v.to_bits().to_le_bytes());
                 }
@@ -345,7 +345,7 @@ impl Encoder {
                 placement,
             } => {
                 self.tag(0);
-                self.string(image_id)?;
+                self.string(image_id.as_str())?;
                 self.blob(bytes)?;
                 self.tag(match media_type {
                     ImageMediaType::Png => 0,
@@ -363,7 +363,7 @@ impl Encoder {
                     ImageMutation::Restore { .. } => 2,
                     _ => 4,
                 });
-                self.string(image_id)?;
+                self.string(image_id.as_str())?;
                 self.base(base)?;
             }
             ImageMutation::Move {
@@ -372,7 +372,7 @@ impl Encoder {
                 placement,
             } => {
                 self.tag(3);
-                self.string(image_id)?;
+                self.string(image_id.as_str())?;
                 self.base(base)?;
                 self.image_placement(placement)?;
             }
@@ -397,17 +397,17 @@ const KIND_CREATION: u8 = 4;
 /// `format` is the tag-2 page format byte (Phone 0, Sheet16x10 1); other tags ignore it.
 fn creation_with(
     request: &CreateNoteRequest,
-    author: &str,
+    author: &AuthorId,
     tag: u8,
     format: u8,
 ) -> CoreResult<Vec<u8>> {
     let mut e = Encoder::new();
     e.tag(tag);
     for s in [
-        &request.note_id,
-        author,
-        &request.operation_id,
-        &request.first_sheet_id,
+        request.note_id.as_str(),
+        author.as_str(),
+        request.operation_id.as_str(),
+        request.first_sheet_id.as_str(),
         &request.title,
     ] {
         e.string(s)?;
@@ -428,7 +428,7 @@ fn creation_with(
 }
 /// Creation identity for new notes: tag 3, the five strings and the initial notebook.
 /// A note is one canvas, so there is no page format.
-pub(crate) fn creation(request: &CreateNoteRequest, author: &str) -> CoreResult<Vec<u8>> {
+pub(crate) fn creation(request: &CreateNoteRequest, author: &AuthorId) -> CoreResult<Vec<u8>> {
     let tag = match request.kind {
         NoteKind::Note => CREATION,
         NoteKind::Canvas => KIND_CREATION,
@@ -442,7 +442,7 @@ pub(crate) fn creation(request: &CreateNoteRequest, author: &str) -> CoreResult<
 pub(crate) fn creation_matches(
     stored: &[u8],
     request: &CreateNoteRequest,
-    author: &str,
+    author: &AuthorId,
 ) -> CoreResult<bool> {
     Ok(match stored.get(PREFIX.len()) {
         Some(&LEGACY_CREATION) => {
@@ -460,10 +460,18 @@ pub(crate) fn creation_matches(
 }
 /// A command's identity. Dependencies are sorted and deduplicated here, so their order
 /// and repetition never change identity.
-pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreResult<Vec<u8>> {
+pub(crate) fn command(
+    command: &Command,
+    note_id: &NoteId,
+    author: &AuthorId,
+) -> CoreResult<Vec<u8>> {
     let mut e = Encoder::new();
     e.tag(1);
-    for s in [note_id, author, &command.operation_id] {
+    for s in [
+        note_id.as_str(),
+        author.as_str(),
+        command.operation_id.as_str(),
+    ] {
         e.string(s)?;
     }
     let mut dependencies = command.dependencies.iter().collect::<Vec<_>>();
@@ -471,7 +479,7 @@ pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreRes
     dependencies.dedup();
     e.length(dependencies.len())?;
     for d in dependencies {
-        e.string(d)?;
+        e.string(d.as_str())?;
     }
     match &command.body {
         CommandBody::ImageMarks { mutations } => {
@@ -485,7 +493,7 @@ pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreRes
             e.tag(8);
             e.length(mutations.len())?;
             for m in mutations {
-                e.string(&m.id)?;
+                e.string(m.id.as_str())?;
                 e.base(&m.base)?;
                 e.tag(u8::from(m.tombstone));
                 let json = serde_json::to_string(&m.body)
@@ -509,14 +517,14 @@ pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreRes
         }
         CommandBody::AddSheet { sheet_id, base } => {
             e.tag(1);
-            e.string(sheet_id)?;
+            e.string(sheet_id.as_str())?;
             e.base(base)?;
         }
         CommandBody::ReorderSheets { sheet_ids, base } => {
             e.tag(2);
             e.length(sheet_ids.len())?;
             for s in sheet_ids {
-                e.string(s)?;
+                e.string(s.as_str())?;
             }
             e.base(base)?;
         }
@@ -544,7 +552,7 @@ pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreRes
             base,
         } => {
             e.tag(11);
-            e.optional(sheet_id.as_deref())?;
+            e.optional(sheet_id.as_ref().map(SheetId::as_str))?;
             e.pattern(*template);
             e.rgba(paper);
             e.rgba(pattern_colour);
@@ -578,13 +586,13 @@ pub(crate) fn command(command: &Command, note_id: &str, author: &str) -> CoreRes
             target_operation_id,
         } => {
             e.tag(4);
-            e.string(target_operation_id)?;
+            e.string(target_operation_id.as_str())?;
         }
         CommandBody::Redo {
             target_operation_id,
         } => {
             e.tag(5);
-            e.string(target_operation_id)?;
+            e.string(target_operation_id.as_str())?;
         }
     }
     e.finish()
@@ -604,19 +612,22 @@ mod tests {
             serde_json::from_slice(&std::fs::read(root.join("canonical.expected.json")).unwrap())
                 .unwrap();
         let mut c: Command = serde_json::from_value(input["command"].clone()).unwrap();
-        let note = input["note_id"].as_str().unwrap();
-        let author = input["author_id"].as_str().unwrap();
-        let bytes = command(&c, note, author).unwrap();
+        let note: NoteId = input["note_id"].as_str().unwrap().into();
+        let author: AuthorId = input["author_id"].as_str().unwrap().into();
+        let bytes = command(&c, &note, &author).unwrap();
         let hex: String = bytes.iter().map(|v| format!("{v:02x}")).collect();
         assert_eq!(hex, expected["canonical_hex"]);
         assert_eq!(bytes.len(), expected["canonical_length"]);
         c.dependencies.sort();
         c.dependencies.dedup();
-        assert_eq!(command(&c, note, author).unwrap(), bytes);
+        assert_eq!(command(&c, &note, &author).unwrap(), bytes);
     }
     #[test]
     fn creation_v3_golden_and_pre_canvas_retries() {
         let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        // The same text is also the author.
+        let author: AuthorId = id.into();
+        let note_id: NoteId = id.into();
         let mut r = CreateNoteRequest {
             operation_id: id.into(),
             note_id: id.into(),
@@ -630,13 +641,13 @@ mod tests {
         let legacy = format!("53594e4f0100{}{}{}", "00", ids, tail);
         // Tag 3: no page format byte, then Some("P").
         let current = format!("53594e4f0100{}{}{}010100000050", "03", ids, tail);
-        assert_eq!(hex(&creation(&r, id).unwrap()), current);
+        assert_eq!(hex(&creation(&r, &author).unwrap()), current);
         // Pre-canvas tag 2 envelopes as the previous core stored them.
         let phone = format!("53594e4f0100{}{}{}00010100000050", "02", ids, tail);
         let sheet = format!("53594e4f0100{}{}{}01010100000050", "02", ids, tail);
         for stored in [&phone, &sheet] {
             let stored = unhex(stored);
-            assert!(creation_matches(&stored, &r, id).unwrap());
+            assert!(creation_matches(&stored, &r, &author).unwrap());
             for changed in [
                 CreateNoteRequest {
                     notebook: None,
@@ -647,21 +658,21 @@ mod tests {
                     ..r.clone()
                 },
             ] {
-                assert!(!creation_matches(&stored, &changed, id).unwrap());
+                assert!(!creation_matches(&stored, &changed, &author).unwrap());
             }
             // A tag-3 envelope never equals a tag-2 one.
-            assert_ne!(creation(&r, id).unwrap(), stored);
+            assert_ne!(creation(&r, &author).unwrap(), stored);
         }
         r.notebook = None;
         // Inbox: title then optional-None, no format byte.
         assert_eq!(
-            hex(&creation(&r, id).unwrap()),
+            hex(&creation(&r, &author).unwrap()),
             format!("53594e4f0100{}{}{}00", "03", ids, tail)
         );
-        let stored = creation_with(&r, id, LEGACY_CREATION, 0).unwrap();
+        let stored = creation_with(&r, &author, LEGACY_CREATION, 0).unwrap();
         assert_eq!(hex(&stored), legacy);
         // A pre-format note's retry (Inbox) still matches; a notebook or title change does not.
-        assert!(creation_matches(&stored, &r, id).unwrap());
+        assert!(creation_matches(&stored, &r, &author).unwrap());
         for changed in [
             CreateNoteRequest {
                 notebook: Some("P".into()),
@@ -672,9 +683,9 @@ mod tests {
                 ..r.clone()
             },
         ] {
-            assert!(!creation_matches(&stored, &changed, id).unwrap());
+            assert!(!creation_matches(&stored, &changed, &author).unwrap());
         }
-        assert!(creation_matches(&creation(&r, id).unwrap(), &r, id).unwrap());
+        assert!(creation_matches(&creation(&r, &author).unwrap(), &r, &author).unwrap());
         let c = Command {
             operation_id: id.into(),
             dependencies: vec![],
@@ -684,7 +695,9 @@ mod tests {
             },
         };
         // Body tag 6, Some("P"), Base::Absent.
-        assert!(hex(&command(&c, id, id).unwrap()).ends_with("000000000601010000005000"));
+        assert!(
+            hex(&command(&c, &note_id, &author).unwrap()).ends_with("000000000601010000005000")
+        );
         let none = Command {
             body: CommandBody::SetNotebook {
                 notebook: None,
@@ -693,7 +706,7 @@ mod tests {
             ..c
         };
         // Zero dependencies, body tag 6, None, Base::Absent.
-        assert!(hex(&command(&none, id, id).unwrap()).ends_with("00000000060000"));
+        assert!(hex(&command(&none, &note_id, &author).unwrap()).ends_with("00000000060000"));
         let archive = Command {
             body: CommandBody::SetArchived {
                 archived: true,
@@ -702,7 +715,7 @@ mod tests {
             ..none.clone()
         };
         // Zero dependencies, body tag 7, archived=1, Base::Absent.
-        assert!(hex(&command(&archive, id, id).unwrap()).ends_with("00000000070100"));
+        assert!(hex(&command(&archive, &note_id, &author).unwrap()).ends_with("00000000070100"));
         let unarchive = Command {
             body: CommandBody::SetArchived {
                 archived: false,
@@ -714,13 +727,15 @@ mod tests {
         };
         // Body tag 7, archived=0, Base::Operation(id).
         assert!(
-            hex(&command(&unarchive, id, id).unwrap())
+            hex(&command(&unarchive, &note_id, &author).unwrap())
                 .ends_with(&format!("0700011a000000{}", hex(id.as_bytes())))
         );
     }
     #[test]
     fn canvas_creation_tag_4_and_page_commands_golden() {
         let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let author: AuthorId = id.into();
+        let note_id: NoteId = id.into();
         let ids = format!("1a000000{}", hex(id.as_bytes())).repeat(4);
         let r = CreateNoteRequest {
             operation_id: id.into(),
@@ -732,20 +747,20 @@ mod tests {
         };
         // Tag 4: tag 3's body, then the kind byte (Canvas 1).
         let canvas = format!("53594e4f010004{ids}0100000054010100000050{}", "01");
-        assert_eq!(hex(&creation(&r, id).unwrap()), canvas);
-        assert!(creation_matches(&unhex(&canvas), &r, id).unwrap());
+        assert_eq!(hex(&creation(&r, &author).unwrap()), canvas);
+        assert!(creation_matches(&unhex(&canvas), &r, &author).unwrap());
         // A Note is still tag 3 and never matches a canvas envelope, or the other way round.
         let note = CreateNoteRequest {
             kind: NoteKind::Note,
             ..r.clone()
         };
-        assert_eq!(creation(&note, id).unwrap()[6], 3);
-        assert!(!creation_matches(&unhex(&canvas), &note, id).unwrap());
-        assert!(!creation_matches(&creation(&note, id).unwrap(), &r, id).unwrap());
+        assert_eq!(creation(&note, &author).unwrap()[6], 3);
+        assert!(!creation_matches(&unhex(&canvas), &note, &author).unwrap());
+        assert!(!creation_matches(&creation(&note, &author).unwrap(), &r, &author).unwrap());
         // Tag 4 with kind byte 0 (a Note) matches a Note retry.
         let tag4_note = format!("53594e4f010004{ids}0100000054010100000050{}", "00");
-        assert!(creation_matches(&unhex(&tag4_note), &note, id).unwrap());
-        assert!(!creation_matches(&unhex(&tag4_note), &r, id).unwrap());
+        assert!(creation_matches(&unhex(&tag4_note), &note, &author).unwrap());
+        assert!(!creation_matches(&unhex(&tag4_note), &r, &author).unwrap());
         // Mutation tags 12..16, in a Marks command (body tag 0, one mutation).
         let marks = |m: MarkMutation| {
             hex(&command(
@@ -754,8 +769,8 @@ mod tests {
                     dependencies: vec![],
                     body: CommandBody::Marks { mutations: vec![m] },
                 },
-                id,
-                id,
+                &note_id,
+                &author,
             )
             .unwrap())
         };
@@ -828,8 +843,8 @@ mod tests {
                     dependencies: vec![],
                     body: b,
                 },
-                id,
-                id,
+                &note_id,
+                &author,
             )
             .unwrap())
         };
@@ -883,6 +898,8 @@ mod tests {
     #[test]
     fn numeric_bits_sample_bytes_and_mutation_order_are_identity() {
         let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let author: AuthorId = id.into();
+        let note_id: NoteId = id.into();
         let transform = Affine {
             a: 1.0,
             b: 0.0,
@@ -902,7 +919,7 @@ mod tests {
                 }],
             },
         };
-        let bytes = command(&c, id, id).unwrap();
+        let bytes = command(&c, &note_id, &author).unwrap();
         assert_eq!(
             &bytes[bytes.len() - 16..bytes.len() - 8],
             &(-0.0f64).to_bits().to_le_bytes()
@@ -912,7 +929,7 @@ mod tests {
         {
             transform.tx = 0.0;
         }
-        assert_ne!(command(&c, id, id).unwrap(), bytes);
+        assert_ne!(command(&c, &note_id, &author).unwrap(), bytes);
         let m = MarkMutation::AddStroke {
             mark_id: id.into(),
             sheet_id: id.into(),
@@ -930,10 +947,10 @@ mod tests {
         c.body = CommandBody::Marks {
             mutations: vec![m.clone(), n.clone()],
         };
-        let first = command(&c, id, id).unwrap();
+        let first = command(&c, &note_id, &author).unwrap();
         c.body = CommandBody::Marks {
             mutations: vec![n, m],
         };
-        assert_ne!(command(&c, id, id).unwrap(), first);
+        assert_ne!(command(&c, &note_id, &author).unwrap(), first);
     }
 }
