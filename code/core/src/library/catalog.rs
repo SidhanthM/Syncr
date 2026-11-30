@@ -1,7 +1,7 @@
 //! Discovering, creating and opening published notes. A scan looks at every published note file and
 //! opens the ones that may have changed since it last read them; the files are the only evidence. The
 //! SQLite `notes` table it refreshes is a cache that is never read.
-use super::{Note, SyncrLibrary, lock};
+use super::{Note, SyncrLibrary, lock, try_lock};
 use crate::{
     error::{collision, id_collision, internal, io, missing, storage},
     files,
@@ -24,10 +24,16 @@ use std::{
 /// it after a crash was never reported as saved and is removed on the next open.
 pub(super) const CREATE_TEMP_PREFIX: &str = ".syncr-create-";
 
-/// How long ago a file must have been written for what was read of it to be kept. A file system stamps writes by a
-/// clock that steps (up to 10 ms on Android's kernels), so a second write in the same step can leave size, time and
-/// inode as they were. A file this much older cannot be written again without its time moving.
-const SETTLED: Duration = Duration::from_millis(100);
+/// How long ago a file must have been written, and changed, for what was read of it to be kept. A file system stamps
+/// both by a clock that steps (up to 10 ms on Android's kernels), so a second write in the same step can leave the whole
+/// stamp as it was. A file this much older cannot be written again without its change time moving.
+pub(super) const SETTLED: Duration = Duration::from_millis(100);
+
+#[cfg(test)]
+thread_local! {
+    /// How many note files the scans of this thread have opened.
+    pub(super) static OPENED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
 
 /// One published note file as discovered by a scan.
 #[derive(Clone)]
@@ -57,12 +63,14 @@ impl Published {
     }
 }
 
-/// What tells that a file is the one read before: a write moves its time (or size), and a replacement is another inode.
+/// What tells that a file is the one read before: a write moves its times (or size), and a replacement is another inode.
+/// The modification time can be put back (`cp -p`, `touch -r`); the change time cannot.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Stamp {
     inode: u64,
     bytes: u64,
     modified: (i64, i64),
+    changed: (i64, i64),
 }
 
 impl Stamp {
@@ -71,15 +79,20 @@ impl Stamp {
             inode: file.ino(),
             bytes: file.len(),
             modified: (file.mtime(), file.mtime_nsec()),
+            changed: (file.ctime(), file.ctime_nsec()),
         }
     }
 }
 
 fn settled(file: &Metadata) -> bool {
-    file.modified()
-        .ok()
-        .and_then(|at| SystemTime::now().duration_since(at).ok())
-        .is_some_and(|age| age >= SETTLED)
+    let changed = u64::try_from(file.ctime()).ok().and_then(|seconds| {
+        let nanos = u32::try_from(file.ctime_nsec()).ok()?;
+        SystemTime::UNIX_EPOCH.checked_add(Duration::new(seconds, nanos))
+    });
+    [file.modified().ok(), changed].into_iter().all(|at| {
+        at.and_then(|at| SystemTime::now().duration_since(at).ok())
+            .is_some_and(|age| age >= SETTLED)
+    })
 }
 
 /// Whether the file at `path` may not hold all its note's data by itself: a hot rollback journal, or a WAL with
@@ -170,14 +183,22 @@ impl Catalog {
     }
 }
 
-/// What the open handle `note` says of its file; None once it is closed.
-fn live_reading(note: &Note, path: &Path) -> CoreResult<Option<Published>> {
-    let runtime = lock(&note.runtime)?;
-    runtime
-        .db
-        .as_ref()
-        .map(|db| Published::new(path.into(), db, &runtime.state))
-        .transpose()
+/// What a note's open handle can tell a scan without making it wait.
+enum Live {
+    Reading(Published),
+    /// Its writer holds it, through a commit and its fsync, say. The file answers, with what is committed so far.
+    Busy,
+    Closed,
+}
+
+fn live_reading(note: &Note, path: &Path) -> CoreResult<Live> {
+    let Some(runtime) = try_lock(&note.runtime)? else {
+        return Ok(Live::Busy);
+    };
+    Ok(match &runtime.db {
+        Some(db) => Live::Reading(Published::new(path.into(), db, &runtime.state)?),
+        None => Live::Closed,
+    })
 }
 
 impl SyncrLibrary {
@@ -201,8 +222,9 @@ impl SyncrLibrary {
     /// extensions uses the file ranked first by [files::rank] (legacy, note, canvas), leaves
     /// the other untouched and logs it.
     ///
-    /// A note open in this process is answered by its live handle. A closed file is opened only
-    /// when it may differ from what was last read of it: its size, modification time or inode
+    /// A note open in this process is answered by its live handle, or by its file while the handle
+    /// is busy: a scan never waits for a note's writer. A closed file is opened only when it may
+    /// differ from what was last read of it: its size, inode, modification time or change time
     /// moved, it was written too recently to tell ([SETTLED]), or a journal is pending beside it.
     pub(super) fn scan(&self, catalog: &mut Catalog) -> CoreResult<Vec<Published>> {
         self.scan_keeping(catalog, None, &mut None)
@@ -229,21 +251,28 @@ impl SyncrLibrary {
             let Some(file) = std::fs::metadata(path).ok().filter(Metadata::is_file) else {
                 continue;
             };
-            let published = match live.get(path) {
+            let handle = match live.get(path) {
                 Some((note, inode)) if *inode == file.ino() => live_reading(note, path)?,
-                _ => None,
+                _ => Live::Closed,
             };
-            let published = match published {
-                Some(published) => published,
-                None => {
+            let published = match handle {
+                Live::Reading(published) => published,
+                from_file @ (Live::Busy | Live::Closed) => {
                     let stamp = Stamp::of(&file);
                     let pending = journal_pending(path, &entries);
+                    // A writer is at work on a busy note's file: what is read of it holds for this scan only.
+                    let busy = matches!(from_file, Live::Busy);
+                    if busy {
+                        catalog.read.remove(path);
+                    }
                     match catalog.read.get(path) {
                         Some((at, kept)) if *at == stamp && !pending => kept.clone(),
                         _ => {
                             // The stamp and age are from before the read, so a write during it shows next time.
-                            let keep = !pending && settled(&file);
+                            let keep = !busy && !pending && settled(&file);
                             catalog.read.remove(path);
+                            #[cfg(test)]
+                            OPENED.set(OPENED.get() + 1);
                             let db = store::open(path, false)?;
                             let (state, lag) = store::load_counting(&db)?;
                             let published = Published::new(path.clone(), &db, &state)?;

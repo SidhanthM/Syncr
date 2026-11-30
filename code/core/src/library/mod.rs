@@ -38,7 +38,7 @@ use rusqlite::{Connection, OptionalExtension};
 use std::{
     fs::{File, OpenOptions},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError},
 };
 
 /// v1: installation + notes cache. v2: `notebooks` registry (names only; note
@@ -82,15 +82,29 @@ trait Recover {
 /// state is made consistent again (`Recover`), the poison is cleared and the call proceeds.
 /// Callers never see `Internal` from this function.
 fn lock<T: Recover>(value: &Mutex<T>) -> CoreResult<MutexGuard<'_, T>> {
-    match value.lock() {
-        Ok(guard) => Ok(guard),
-        Err(poisoned) => {
-            let mut guard = poisoned.into_inner();
-            guard.recover();
-            value.clear_poison();
-            Ok(guard)
-        }
-    }
+    Ok(match value.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => recovered(value, poisoned),
+    })
+}
+
+/// [lock] without waiting: None while another thread holds `value`.
+fn try_lock<T: Recover>(value: &Mutex<T>) -> CoreResult<Option<MutexGuard<'_, T>>> {
+    Ok(match value.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(poisoned)) => Some(recovered(value, poisoned)),
+        Err(TryLockError::WouldBlock) => None,
+    })
+}
+
+fn recovered<'a, T: Recover>(
+    value: &'a Mutex<T>,
+    poisoned: PoisonError<MutexGuard<'a, T>>,
+) -> MutexGuard<'a, T> {
+    let mut guard = poisoned.into_inner();
+    guard.recover();
+    value.clear_poison();
+    guard
 }
 
 /// Rejects paths the core cannot use directly, such as Android SAF `content:` URIs.
