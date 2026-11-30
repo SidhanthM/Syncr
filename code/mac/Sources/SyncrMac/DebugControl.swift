@@ -369,7 +369,7 @@ import SyncrCore
         case "pan-bench": detail.debugPanBench(seconds: words.count > 1 ? Double(words[1]) ?? 4 : 4) { [weak self] in self?.say($0) }
         case "latency-reset": live.engine.resetLatency(); say("ack latency-reset")
         case "latency-report":
-            // Phone frame built to Mac drawable presented, since the last latency-reset (needs the clock offset from pings).
+            // Phone pump (the frame's sent_ms) to Mac drawable presented, since the last latency-reset (needs the clock offset from pings).
             let s = live.engine.phoneLatency.summary()
             // Frames whose drawable never reported a presented time (display asleep, screen locked, window hidden): timed at the handler.
             let fallback = live.engine.stages["presented (handler time)"]?.summary().count ?? 0
@@ -383,7 +383,7 @@ import SyncrCore
                 return name.replacingOccurrences(of: " ", with: "-") + String(format: LiveInk.traceStages ? " %.3f/%.3f" : " %.2f/%.2f", t.p50, t.p95)
             }
             let offset = live.engine.clockOffset.map { String(format: "%.3f", $0) } ?? "none"
-            say(String(format: "latency-report phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback)
+            say(String(format: "latency-report phone-pump-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback)
                 + " | from-receive (p50/p95 ms) \(stages.joined(separator: ", ")) | clock-offset=\(offset) ms")
         case "pointer-arm":
             // Trackpad through the real Mac without moving it (deepen-link-v2 H.1): the connected phone's pointer session starts with no consent

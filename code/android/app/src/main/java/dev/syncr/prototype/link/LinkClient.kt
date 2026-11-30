@@ -529,7 +529,7 @@ class LinkClient(
                 parked = false
                 stream.failure?.let { throw it }
                 stream.drainWritten { w ->
-                    pump.onFrameWritten(w.body, w.queuedPreview, w.poppedNs, w.writtenNs)?.let { latency.penToWrite.add(it) }
+                    pump.onFrameWritten(w.body, w.queuedPreview, w.poppedNs, w.writtenNs)?.let { latency.penFrame(pump.lastEventToPumpUs, it) }
                     if (pump.strokesEnded != loggedStrokes && w.queuedPreview == 0L) {
                         loggedStrokes = pump.strokesEnded
                         latency.report("stroke $loggedStrokes")

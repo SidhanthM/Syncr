@@ -251,7 +251,9 @@ final class LiveInk: @unchecked Sendable {
 
     /// Phone socket write to Mac presented, when a clock offset is known (software and Wi-Fi side only).
     let phoneLatency = LatencyStats()
-    static let phoneScope = "phone socket write to Mac drawable presented, clock offset from the lowest-round-trip ping; excludes pen sampling, the phone's own queueing before the write, and display scan-out"
+    /// What `phoneLatency` measures (improve-v1 C2): it starts at the frame's `sent_ms`, which the phone stamps when its link thread takes
+    /// the pen's batch from the ring (the pump), not at the pen event; the phone logs pen event to pump beside it.
+    static let phoneScope = "phone pump (the frame's sent_ms) to Mac drawable presented, clock offset from the lowest-round-trip ping; includes the phone's send queue, stream writer, socket and whichever carrier came first; excludes pen event to pump (the phone logs it), the digitiser and display scan-out"
     /// A stroke's End arrived (ingest queue). For the debug latency log.
     var onStrokeEnded: (@Sendable () -> Void)?
     /// A stroke began with this brush (ingest queue): the pen the phone is writing with now. For the status bar's pen glyph.

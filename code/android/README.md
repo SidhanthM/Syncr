@@ -181,7 +181,9 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   `low-latency-effect=unobservable` is deliberate: the public API reports lock ownership, not whether firmware actually entered low-latency mode.
   Existing ACCESS_WIFI_STATE suffices for these non-location radio metrics where Android exposes them; no new permissions are requested. SSID,
   BSSID and scan/location fields are not read: those can require location permission. This gathers evidence for the next slow-network report,
-  not a claimed latency fix. The Mac reports phone-send to Mac-presented. Pen-to-write is approximate under preview merging/drops.
+  not a claimed latency fix. The same line has pen event to pump (the link thread taking the batch from the ring, where a frame's `sent_ms` starts). The Mac reports
+  `phone-pump-to-mac-presented`, from that pump time to its drawable presented: the two together are the pen's whole path, less the digitiser
+  and scan-out. Pen-to-write is approximate under preview merging/drops.
 - **Diagnostics.** Info-level `SyncrLink` lines name state changes, actual pad controls written, every target (IDs shortened to eight characters),
   and each Stream stroke's begin, end/sample count or cancel, and commit queued. Rejected pen-downs include the reason even when the link is off.
   Rejection reasons pass through a bounded ring to a worker; successful-stroke logging is on the link worker. No logcat call is on the pen path.

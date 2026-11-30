@@ -1137,7 +1137,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 fun num(s: String, k: String) = Regex("$k=([\\d.]+)").find(s)?.groupValues?.get(1)
                 fun strokes(label: String): Pair<Double, Double> {
                     run { val m = mark(); control("latency-reset"); awaitLog(m, "ack latency-reset", 10_000) }
-                    cur.client.latencyLog.penToWrite.clear()
+                    cur.client.latencyLog.penToWrite.clear(); cur.client.latencyLog.eventToPump.clear()
                     PenTrace.clear()
                     repeat(5) { n ->
                         val pen = StreamPen(cur.feed, cur.ids, { cur.target }, { brush(BrushFamily.PEN, InkColour.INK) })
@@ -1154,11 +1154,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     }
                     Thread.sleep(600) // presented handlers trail the last frame
                     val phone = cur.client.latencyLog.penToWrite.summary()
+                    val pumped = cur.client.latencyLog.eventToPump.summary()
                     val mac = run { val m = mark(); control("latency-report"); awaitLog(m, "^link: latency-report ", 10_000) }
-                    print("JOIN info L $label phone pen-event-to-socket-write $phone | mac ${mac.substringAfter("latency-report ")}")
+                    print("JOIN info L $label phone pen-event-to-pump $pumped pen-event-to-socket-write $phone | mac ${mac.substringAfter("latency-report ")}")
                     if (PenTrace.enabled) print("JOIN info L $label phone pen stages ${PenTrace.summary()}")
                     print("JOIN metric pad.$label.pen-to-write p50=${num(phone, "p50")} p95=${num(phone, "p95")} max=${num(phone, "max")} ms n=${num(phone, "n")}")
-                    print("JOIN metric pad.$label.send-to-presented p50=${num(mac, "p50")} p95=${num(mac, "p95")} max=${num(mac, "max")} ms n=${num(mac, "n")}")
+                    print("JOIN metric pad.$label.event-to-pump p50=${num(pumped, "p50")} p95=${num(pumped, "p95")} max=${num(pumped, "max")} ms n=${num(pumped, "n")}")
+                    print("JOIN metric pad.$label.pump-to-presented p50=${num(mac, "p50")} p95=${num(mac, "p95")} max=${num(mac, "max")} ms n=${num(mac, "n")}")
                     // The Mac's own stages from its receive time (no clock offset in them): the part of the figure above that is the Mac's.
                     val stages = mac.substringAfter("from-receive (p50/p95 ms) ", "").substringBefore(" | clock-offset")
                     for (st in Regex("""([a-z]+(?:-[a-z]+)*) ([\d.]+)/([\d.]+)""").findAll(stages)) {
@@ -1944,7 +1946,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             step("i latency lines print on both sides") {
                 val m = mark()
                 cur.stop()
-                awaitLog(0, """link: latency \[[a-z ]+\] phone-send-to-mac-presented p50=[\d.]+ p95=[\d.]+ max=[\d.]+ ms n=\d+ rtt-last=[\d.]+ ms rtt-best=[\d.]+ ms \(""")
+                awaitLog(0, """link: latency \[[a-z ]+\] phone-pump-to-mac-presented p50=[\d.]+ p95=[\d.]+ max=[\d.]+ ms n=\d+ rtt-last=[\d.]+ ms rtt-best=[\d.]+ ms \(""")
                 awaitLog(m, "link: disconnected phone=")
                 val phone = sessions.flatMap { it.logs }.filter { it.startsWith("latency ") }
                 check(phone.any { it.contains("round-trip") && it.contains("pen-event-to-socket-write") && it.contains("excludes:") }) { "no phone latency line; logs: ${sessions.flatMap { it.logs }.take(5)}" }

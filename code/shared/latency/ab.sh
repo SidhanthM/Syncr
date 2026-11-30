@@ -111,7 +111,7 @@ for side in 'AB':
             if v.get('p50_median') is None: continue
             series[side].setdefault(name, []).append((v['p50_median'], v['p95_median']))
 names = sorted(set(series['A']) | set(series['B']))
-head = f"power: {power}" + ("   on battery: presented times are not valid (the presented, gpu-done and send-to-presented rows are for the record only)" if on_battery else "")
+head = f"power: {power}" + ("   on battery: presented times are not valid (the presented, gpu-done and pump-to-presented rows are for the record only)" if on_battery else "")
 print('\n' + head)
 import os
 print(f"A = {a} {os.environ.get('A_ENV', '')}\nB = {b} {os.environ.get('B_ENV', '')}\n{passes} alternating passes each ({fails['A']} of A and {fails['B']} of B gave nothing); per pass the harness's own p50 and p95; median [min-max] over passes, ms\n")
@@ -128,7 +128,7 @@ for name in names:
     zero = name.endswith('-offset0')   # the phone's ts read against the Mac's clock with no offset: exact on loopback only
     free = '.receive-to-' in name or name.endswith('pen-to-write') or zero   # no ping offset in it
     f = lambda v: f"{v:+8.3f}" if v is not None else f"{'-':>8}"
-    print(f"{name:<46} {cell(pa50)} {cell(pb50)} {f(d50)} {cell(pa95)} {cell(pb95)} {f(d95)}" + ("  (loopback only: assumes offset 0)" if zero else "" if free else "  (uses the ping offset)" if 'send-to' in name else ""))
+    print(f"{name:<46} {cell(pa50)} {cell(pb50)} {f(d50)} {cell(pa95)} {cell(pb95)} {f(d95)}" + ("  (loopback only: assumes offset 0)" if zero else "" if free else "  (uses the ping offset)" if ('send-to' in name or 'pump-to' in name) else ""))
     rows.append(dict(metric=name, offset_free=free, A=dict(p50=pa50, p95=pa95), B=dict(p50=pb50, p95=pb95), d_p50=d50, d_p95=d95))
 json.dump(dict(harness='code/shared/latency/ab.sh', A=a, B=b, passes=passes, workloads=workloads.split(), power=power, on_battery=on_battery,
                display_figures_valid=not on_battery, failed_passes=fails, rows=rows), open(out, 'w'), indent=1)

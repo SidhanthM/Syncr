@@ -149,7 +149,7 @@ link: target note=<id|none> sheet=<id|none> writable=<bool> rev=<n>
 link: note-installed id=<id> seq=<n>
 link: note-refused id=<id> reason=<text>    link: file-error id=<id> reason=<text>
 link: stroke-saved note=<id> stroke=<id>
-link: latency [stroke end|session end|check] phone-send-to-mac-presented p50=… p95=… max=… ms n=… rtt-last=… ms rtt-best=… ms (<what it excludes>)
+link: latency [stroke end|session end|check] phone-pump-to-mac-presented p50=… p95=… max=… ms n=… rtt-last=… ms rtt-best=… ms (<what it excludes>)
 link: disconnected phone="…"
 link: listen-failed reason=<text>
 link: transfer-aborted id=<id> received=<n> of=<n> partial-file-removed=<bool>   (the connection died mid-file; the partial file is deleted)

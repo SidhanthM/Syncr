@@ -81,8 +81,28 @@ class FeedPump(
     private val placements = LinkedHashMap<Long, List<Double>>()
     private var lastDueMs = 0L
 
-    /** Event times (ns) of preview frames pushed and not yet written, for pen-to-write latency. */
-    private val pending = ArrayDeque<Long>()
+    /**
+     * Preview frames pushed and not yet written, oldest first, for the phone's two latency figures: each one's pen event time and the
+     * time this thread took its batch from the ring (ns). A fixed ring, so a frame costs no allocation; past [MAX_PENDING] the oldest goes.
+     */
+    private val pendingEvent = LongArray(MAX_PENDING)
+    private val pendingPump = LongArray(MAX_PENDING)
+    private var pendingHead = 0
+    private var pendingSize = 0
+
+    private fun pendingAdd(eventNs: Long, pumpNs: Long) {
+        if (pendingSize == MAX_PENDING) { pendingHead = (pendingHead + 1) % MAX_PENDING; pendingSize-- }
+        val i = (pendingHead + pendingSize) % MAX_PENDING
+        pendingEvent[i] = eventNs; pendingPump[i] = pumpNs
+        pendingSize++
+    }
+
+    /**
+     * Pen event to the moment this thread took the batch from the ring, in µs, of the frame [onFrameWritten] last timed: the part of
+     * the pen's path before the frame's `sent_ms` (the Mac's `phone-pump-to-mac-presented` starts there).
+     */
+    var lastEventToPumpUs = 0L
+        private set
 
     /** Strokes this pump has finished, for tests and the probe. */
     var strokesEnded = 0
@@ -114,7 +134,7 @@ class FeedPump(
     fun reset() {
         online = false
         hoverSequence = 0
-        pending.clear()
+        pendingSize = 0
         retryCommits.clear()
         // An old connection's unsent commit must not land after reconnect (a kept stroke is sent again at the next welcome).
         out.reset()
@@ -186,8 +206,11 @@ class FeedPump(
      */
     fun onFrameWritten(body: Int, queuedPreview: Long, poppedNs: Long = 0L, writtenNs: Long = 0L): Long? {
         if (body != BODY_SAMPLES) return null
-        val event = pending.removeFirstOrNull() ?: return null
-        if (queuedPreview == 0L) pending.clear() // frames may have merged or dropped: don't drift
+        if (pendingSize == 0) return null
+        val event = pendingEvent[pendingHead]
+        lastEventToPumpUs = (pendingPump[pendingHead] - event) / 1000
+        pendingHead = (pendingHead + 1) % MAX_PENDING; pendingSize--
+        if (queuedPreview == 0L) pendingSize = 0 // frames may have merged or dropped: don't drift
         val now = if (writtenNs != 0L) writtenNs else clock.nowNs()
         if (PenTrace.enabled) {
             traces.removeFirstOrNull()?.let { PenTrace.record(it, poppedNs, now) }
@@ -235,11 +258,12 @@ class FeedPump(
         val drainedNs = if (PenTrace.enabled) clock.nowNs() else 0L
         val batch = packer.pack(slot.firstIndex, n, slot.x, slot.y, slot.pressure, slot.elapsedMs,
             if (s.hasTilt) slot.tilt else null, if (s.hasOrientation) slot.orientation else null)
-        val queued = out.samples(s.ink, batch, s.sequence, clock.nowMs(), preview, collect)
+        // One clock read: the frame's `sent_ms` (whole ms, as before) and the pump time the phone's event-to-pump figure ends at.
+        val pumpNs = clock.nowNs()
+        val queued = out.samples(s.ink, batch, s.sequence, pumpNs / 1_000_000, preview, collect)
         if (!preview) return
         if (offered(s, queued)) {
-            pending.addLast(slot.eventNs)
-            if (pending.size > MAX_PENDING) pending.removeFirst()
+            pendingAdd(slot.eventNs, pumpNs)
             if (PenTrace.enabled) {
                 traces.addLast(longArrayOf(slot.eventNs, PenTrace.flushNs, drainedNs, clock.nowNs(), PenTrace.wokeNs))
                 if (traces.size > MAX_PENDING) traces.removeFirst()

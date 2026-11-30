@@ -10,7 +10,8 @@
 #   text     typed text both ways (joined-test scenario t): keystroke to visible on the other side. Phone side "visible" is the
 #            phone's library holding the text (the joined test's phone is a host JVM); Mac side is the open editor's text.
 #   pad      pad ink in Stream mode (joined-test scenario L), idle and while the Mac sends a large note: phone pen event to
-#            socket write (microseconds), and phone frame to Mac drawable presented (clock offset from pings).
+#            socket write and pen event to pump (microseconds), and phone pump to Mac drawable presented (`pump-to-presented`, from
+#            the frame's sent_ms, clock offset from pings; it was `send-to-presented` before improve-v1 C2, same figure).
 #   pointer  the trackpad through the real Mac (joined-test scenario P): 120 packets a second for 2 s through LinkClient.pointerInput,
 #            idle and while the Mac sends a large note. The Mac stamps each packet (read, decoded, at the injector, events built) and
 #            builds every event exactly as in production, but never posts one (debug sink, `pointer-arm`). Metrics

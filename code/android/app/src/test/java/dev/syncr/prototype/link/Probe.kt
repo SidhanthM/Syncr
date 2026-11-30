@@ -358,7 +358,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             // 5. Latency: wait for a couple of pings so the round trip has samples.
             Thread.sleep(4_500)
             line("latency pen-to-socket-write ${c.latencyLog.penToWrite.summary()} | round-trip ${c.latencyLog.roundTrip.summary()} " +
-                "| excludes digitiser, display scan-out, and the Mac side (the Mac logs phone-send to Mac-presented)")
+                "| excludes digitiser, display scan-out, and the Mac side (the Mac logs phone-pump-to-mac-presented)")
             line("done ok")
             return true
         } catch (e: Exception) {

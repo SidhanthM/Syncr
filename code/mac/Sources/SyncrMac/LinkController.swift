@@ -881,13 +881,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    /// p50/p95/max of phone socket write to Mac presented, with the round trip and what the figure leaves out.
+    /// p50/p95/max of phone pump (a frame's `sent_ms`) to Mac presented, with the round trip and what the figure leaves out.
     func logLatency(_ when: String) {
         let s = live.engine.phoneLatency.summary()
         guard s.count > 0 else { return }
         let rtt = latestClock.latestRttMs.map { String(format: "%.1f", $0) } ?? "n/a"
         let best = latestClock.bestRttMs.map { String(format: "%.1f", $0) } ?? "n/a"
-        log(String(format: "link: latency [%@] phone-send-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d rtt-last=%@ ms rtt-best=%@ ms (%@)",
+        log(String(format: "link: latency [%@] phone-pump-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d rtt-last=%@ ms rtt-best=%@ ms (%@)",
                    when, s.p50, s.p95, s.max, s.count, rtt, best, LiveInk.phoneScope))
     }
 
