@@ -1,3 +1,4 @@
+#if SYNCR_DEBUG_CONTROL
 import Foundation
 import os
 import SyncrCore
@@ -127,3 +128,4 @@ import SyncrCore
         }
     }
 }
+#endif

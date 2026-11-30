@@ -73,7 +73,7 @@ trap cleanup EXIT
 if [[ "${NOBUILD:-0}" != 1 ]]; then
   for ck in "$A" "$B"; do
     echo "== refresh $ck"
-    (cd "$ck/code/mac" && swift build -c release --product SyncrMac 2>&1 | grep -E "error:|Build complete" | tail -2) || { echo "FAIL release build in $ck"; exit 1; }
+    (cd "$ck/code/mac" && swift build -c release --product SyncrMac -Xswiftc -DSYNCR_DEBUG_CONTROL 2>&1 | grep -E "error:|Build complete" | tail -2) || { echo "FAIL release build in $ck"; exit 1; }
     (cd "$ck/code/android" && ./gradlew -q --console=plain :app:compileDebugUnitTestKotlin :app:bundleDebugClassesToRuntimeJar -PsyncrNativeHost=true >"$T/refresh.log" 2>&1) \
       || { tail -20 "$T/refresh.log"; echo "FAIL phone classes in $ck"; exit 1; }
   done

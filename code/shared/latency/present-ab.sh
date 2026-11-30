@@ -29,7 +29,7 @@ trap cleanup EXIT
 if [[ "${NOBUILD:-0}" != 1 ]]; then
   echo "== release build"
   df -h /System/Volumes/Data | tail -1
-  (cd "$MAC" && swift build -c release --product SyncrMac 2>&1 | grep -E "error:|Compiling|Build complete" | tail -3) || { echo "FAIL build"; exit 1; }
+  (cd "$MAC" && swift build -c release --product SyncrMac -Xswiftc -DSYNCR_DEBUG_CONTROL 2>&1 | grep -E "error:|Compiling|Build complete" | tail -3) || { echo "FAIL build"; exit 1; }
 fi
 BIN="$MAC/.build/release/SyncrMac"
 [[ -x "$BIN" ]] || { echo "FAIL no release binary at $BIN"; exit 1; }

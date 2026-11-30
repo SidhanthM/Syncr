@@ -24,7 +24,9 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
         NSApplication.shared.mainMenu = MainMenu.build(target: controller)
         if AppPreferences.shared.values.restoreSession { workspace.restoreSession() }
         controller.show()
+        #if SYNCR_DEBUG_CONTROL
         controller.debugAutoReplay()
+        #endif
         if !waitingFiles.isEmpty { controller.importAndOpen(waitingFiles); waitingFiles = [] }
         // Explicit local-file import, using exactly the same copy-only path as File > Import.
         let arguments = CommandLine.arguments

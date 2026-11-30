@@ -19,6 +19,7 @@ import SyncrCore
         get { mover.viewport }
         set { mover.viewport = newValue }
     }
+    #if SYNCR_DEBUG_CONTROL
     /// The debug control's and the latency harness's way into this view, made the first time either asks.
     private var debugDriver: NoteViewDebug?
     var debug: NoteViewDebug {
@@ -27,6 +28,7 @@ import SyncrCore
         debugDriver = made
         return made
     }
+    #endif
     // The sticky title (look-and-ink v1 §4.2): shows once the page's own title has scrolled off, steps aside for typing
     // and pad ink, and returns on mouse movement or a quiet moment.
     private let stickyTitle = StickyTitleView()
@@ -761,7 +763,9 @@ import SyncrCore
         }
         let cacheBuilds = renderer.dryCacheBuilds
         #endif
+        #if SYNCR_DEBUG_CONTROL
         debugDriver?.frameStage(&stage)
+        #endif
         do {
             try renderer.render(model.drawing, wet: wet, viewport: frameViewport, dark: dark, target: drawable.texture,
                                 presenting: drawable, completion: failed, stage: stage,
@@ -771,7 +775,9 @@ import SyncrCore
             #endif
             displayedViewport = frameViewport
             positionText()
+            #if SYNCR_DEBUG_CONTROL
             debugDriver?.framePresented(ink: frameViewport, transaction: transaction)
+            #endif
         } catch { done?(); onError?(error) }
     }
 
@@ -871,6 +877,7 @@ import SyncrCore
     }
 }
 
+#if SYNCR_DEBUG_CONTROL
 extension NoteDetailView: NoteViewDebugHost {
     var shownDrawing: Drawing? { model.drawing }
     var wetFrame: WetFrame? { live?.engine.currentFrame }
@@ -882,6 +889,7 @@ extension NoteDetailView: NoteViewDebugHost {
     func scrollGestureEnded() { scrollEnded() }
     func openInkStylePanel() { inkOverlay.debugOpenStyle() }
 }
+#endif
 
 extension NoteDetailView: NoteViewportHost {
     var viewSize: CGSize { canvas.bounds.size }

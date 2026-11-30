@@ -420,7 +420,9 @@ import UniformTypeIdentifiers
         refresh()
         link?.start()
         linkChanged()
+        #if SYNCR_DEBUG_CONTROL
         startDebugControl()
+        #endif
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
         if let id = workspace.active { model.openAsync(id: id) }
@@ -575,6 +577,7 @@ import UniformTypeIdentifiers
         }
     }
 
+    #if SYNCR_DEBUG_CONTROL
     /// Debug only (`SYNCR_MAC_DEBUG_AUTOREPLAY=1` with the replay flag): makes a note and runs three
     /// replays unattended, for launching without a driver for the GUI. Pair with a disposable library.
     func debugAutoReplay() {
@@ -600,6 +603,7 @@ import UniformTypeIdentifiers
             }
         }
     }
+    #endif
 
     func openCommandPalette() {
         palette.present(over: window, placeholder: "Type a command", items: { [weak self] query in
@@ -620,6 +624,7 @@ import UniformTypeIdentifiers
         }
     }
 
+    #if SYNCR_DEBUG_CONTROL
     /// Debug control only: forgets every paired phone, as Forget Phone does for one.
     func debugForgetAllPhones() {
         guard let link else { return }
@@ -644,6 +649,7 @@ import UniformTypeIdentifiers
                                         }
                                     }, forgetPhones: { [weak self] in self?.debugForgetAllPhones() })
     }
+    #endif
 
     // MARK: Pages
 
@@ -715,6 +721,7 @@ import UniformTypeIdentifiers
         return orientation.selectedSegment == 1 ? (size.height, size.width) : (size.width, size.height)
     }
 
+    #if SYNCR_DEBUG_CONTROL
     /// Debug control only: drives the page features without a pointer. Indices count pages from 1.
     private func debugPages(_ action: String, _ argument: String) {
         let words = argument.split(separator: " ").map(String.init)
@@ -754,6 +761,7 @@ import UniformTypeIdentifiers
             say("ack pageop \(op)")
         }
     }
+    #endif
 
     private var pairWindow: PairingWindowController?
 

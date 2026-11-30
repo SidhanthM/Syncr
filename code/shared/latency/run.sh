@@ -79,8 +79,8 @@ free="$(df -g /System/Volumes/Data | awk 'NR == 2 { print $4 }')"
 # SYNCR_MAC_BIN: run that Mac executable (a copy with its library beside it) and build nothing here (ab.sh's A_ENV/B_ENV use it).
 BIN="${SYNCR_MAC_BIN:-$MAC/.build/release/SyncrMac}"
 if [[ "${NOBUILD:-0}" != 1 && -z "${SYNCR_MAC_BIN:-}" ]]; then
-  echo "== release build (SyncrMac)"
-  (cd "$MAC" && swift build -c release --product SyncrMac 2>&1 | grep -E "error:|Build complete" | tail -3) || { echo "FAIL release build"; exit 1; }
+  echo "== release build (SyncrMac, with the debug control the workloads drive it by)"
+  (cd "$MAC" && swift build -c release --product SyncrMac -Xswiftc -DSYNCR_DEBUG_CONTROL 2>&1 | grep -E "error:|Build complete" | tail -3) || { echo "FAIL release build"; exit 1; }
 fi
 [[ -x "$BIN" ]] || { echo "FAIL no release binary at $BIN"; exit 1; }
 
@@ -243,7 +243,7 @@ for name, per in series.items():
 summary = dict(
     harness='code/shared/latency/run.sh', timestamp=datetime.datetime.now().isoformat(timespec='seconds'),
     commit=git('rev-parse', '--short', 'HEAD'), dirty=bool(git('status', '--porcelain', '--', 'code')),
-    mac_build='release (swift build -c release --product SyncrMac)', phone='host JVM link client and host Rust core (joined test), not a device',
+    mac_build='release (swift build -c release --product SyncrMac -Xswiftc -DSYNCR_DEBUG_CONTROL)', phone='host JVM link client and host Rust core (joined test), not a device',
     host=dict(cpu=subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], capture_output=True, text=True).stdout.strip(), macos=platform.mac_ver()[0]),
     fixtures=dict(text='joined-test default text note (SYNCR_JOIN_TEXT_NOTE=heavy: the ~200-stroke note); 8 bursts of 15 keys 100 ms apart each way',
                   pad='5 Stream strokes of 240 samples at 240 Hz; bulk: the Mac sends a note grown by 200 strokes of 8,000 samples',

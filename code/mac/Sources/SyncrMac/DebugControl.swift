@@ -1,3 +1,4 @@
+#if SYNCR_DEBUG_CONTROL
 import AppKit
 import Foundation
 import SyncrCore
@@ -444,3 +445,4 @@ import SyncrCore
         }
     }
 }
+#endif

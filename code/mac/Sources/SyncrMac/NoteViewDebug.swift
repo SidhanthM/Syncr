@@ -1,3 +1,4 @@
+#if SYNCR_DEBUG_CONTROL
 import AppKit
 import Metal
 import SyncrCore
@@ -232,3 +233,4 @@ import SyncrCore
                       gaps.filter { $0 > 16.7 }.count, b.fallback)
     }
 }
+#endif
