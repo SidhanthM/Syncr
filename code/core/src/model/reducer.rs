@@ -7,7 +7,7 @@ use crate::{
     *,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Page format of a note written before the canvas amendment (note schema v1/v2). Only
 /// read from stored state and creation payloads to place old sheets; never produced.
@@ -318,14 +318,20 @@ impl State {
             .into_iter()
             .collect()
     }
+    /// The strokes that differ from `previous`, in this state's order, each with its state before (None for a new stroke) and after.
+    /// The previous strokes are indexed by ID once, so the cost is linear in the note, not quadratic (the first match wins, as a search would).
     pub fn mark_effects_since(&self, previous: &Self) -> Vec<MarkEffect> {
+        let mut before: HashMap<&str, &StrokeView> = HashMap::with_capacity(previous.strokes.len());
+        for stroke in &previous.strokes {
+            before.entry(stroke.id.as_str()).or_insert(stroke);
+        }
         self.strokes
             .iter()
             .filter_map(|after| {
-                let before = previous.strokes.iter().find(|s| s.id == after.id);
-                (before != Some(after)).then(|| MarkEffect {
+                let was = before.get(after.id.as_str()).copied();
+                (was != Some(after)).then(|| MarkEffect {
                     mark_id: after.id.clone(),
-                    before: before.cloned(),
+                    before: was.cloned(),
                     after: after.clone(),
                 })
             })

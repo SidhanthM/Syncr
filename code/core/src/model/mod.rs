@@ -3,6 +3,8 @@ pub(crate) mod canonical;
 #[cfg(test)]
 mod dependency_tests;
 #[cfg(test)]
+mod effects_tests;
+#[cfg(test)]
 mod history_error_tests;
 #[cfg(test)]
 mod pinned_tests;
