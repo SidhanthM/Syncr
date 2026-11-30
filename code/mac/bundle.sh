@@ -15,11 +15,21 @@ build=$(sh ../../scripts/version.sh build)
 # The debug control file drives the app from outside, so a release bundle never carries it, nor the hitch recorder. The latency
 # harness builds a release executable with the debug control (`-Xswiftc -DSYNCR_DEBUG_CONTROL`) and leaves it where this script looks.
 if [ "$config" = release ]; then sh check-release-symbols.sh .build/release/SyncrMac; fi
+# The companion's resources (the picture patterns). Without them where its generated accessor (`Bundle.module`) looks, the app dies the
+# first time it loads them. Swift Build's accessor (the default from Swift 6.4) looks in Contents/Resources. The older native build
+# system's looks only in the .app's root, where codesign allows nothing, and in the build folder: such a build is not wrapped.
+resources=".build/$config/SyncrCompanion_SyncrCompanion.bundle"
+[ -d "$resources" ] || { echo "Missing $resources, the companion's resources; build first" >&2; exit 1; }
+if grep -aq 'could not load resource bundle: from' ".build/$config/SyncrMac"; then
+  echo "SyncrMac was built by SwiftPM's native build system, which looks for resource bundles only in the app's root, where codesign rejects them. Build with Swift Build (Swift 6.4's default, or --build-system swiftbuild)." >&2
+  exit 1
+fi
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Frameworks" "$out/Contents/Resources"
 cp Info.plist "$out/Contents/Info.plist"
 # Stamp the one version before signing: editing the plist afterwards would break the seal.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $build" "$out/Contents/Info.plist"
 cp Resources/Syncr.icns "$out/Contents/Resources/"
+cp -R "$resources" "$out/Contents/Resources/"
 cp ".build/$config/SyncrMac" "$out/Contents/MacOS/"
 cp Native/libsyncr_core.dylib "$out/Contents/Frameworks/"
 # SwiftPM leaves rpaths into this checkout (`Native/`, the build folder) and the toolchain. Ahead of Frameworks, one makes the app load
