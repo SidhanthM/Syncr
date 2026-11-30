@@ -58,7 +58,8 @@ What to look for in the Perfetto UI:
   is most of it.
 - `syncr.dry.draw` should not appear while only the pen moves with ink; it appears at pen-down, pen-up,
   finger pan/zoom, eraser, lasso and selection. If it shows during plain writing, a dry invalidate
-  regressed.
+  regressed. The screen's chrome (the title band, the folding tool bar) must not add any either:
+  `NoteCanvasView.update` does nothing for a state, theme and masthead it has already drawn (`CanvasInputs`).
 - Around pen-up, `syncr.wet.handoff` followed by one frame that draws the stroke: no gap frame and no
   second copy.
 - Frame timelines (`gfx`, `view`): long `Choreographer#doFrame` slices while writing mean the dry layer
@@ -108,6 +109,7 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
 | `notes/NoteCanvasView.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`. |
+| `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
 | `notes/NoteRenderer.kt` | Draws a note's paper, pages, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
 | `notes/NoteLayout.kt` | Where a note's sheets and text sit once its pages are placed (placements, text offset, paper colour, light/dark ink), shared by the notes screen and the pad. |
 | `notes/NoteCopy.kt` | The phone's read-only copy of a note as the pad draws it (`NotesRepository.peek`); never the editor's state. |
