@@ -2,23 +2,27 @@ import AppKit
 import SyncrCore
 
 /// Canvas units throughout; no view or core handle is required.
-struct DocumentPage: Equatable {
+package struct DocumentPage: Equatable {
     var title: String
-    var text: String
+    package var text: String
     var x: CGFloat = 100
     var y: CGFloat = 260
     var width: CGFloat = 1400
-    var drawingHeights: [String: CGFloat] = [:]
+    package var drawingHeights: [String: CGFloat] = [:]
     /// Space left after the paragraph holding each UTF-16 offset, for stored images placed under it.
     var imageGaps: [Int: CGFloat] = [:]
+    package init(title: String, text: String, x: CGFloat = 100, y: CGFloat = 260, width: CGFloat = 1400, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:]) {
+        self.title = title; self.text = text; self.x = x; self.y = y; self.width = width
+        self.drawingHeights = drawingHeights; self.imageGaps = imageGaps
+    }
 }
-struct DocumentLayoutLine: Equatable {
-    var range: NSRange
+package struct DocumentLayoutLine: Equatable {
+    package var range: NSRange
     var text: String
-    var rect: CGRect
+    package var rect: CGRect
 }
 
-@MainActor enum DocumentLayout {
+@MainActor package enum DocumentLayout {
     static var bodySize: CGFloat { 48 * AppPreferences.shared.textScale }
     /// Headings are only a little larger than the body, medium weight and tightly tracked (rework-v1 §T).
     static func headingFont(_ level: Int) -> NSFont {
@@ -34,7 +38,7 @@ struct DocumentLayoutLine: Equatable {
                             y: CGFloat(sheet?.originY ?? 0) + CGFloat(block.originY) + CGFloat(block.transform.ty) + 260,
                             width: max(1, width - 200))
     }
-    static func image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage? {
+    package static func image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage? {
         guard let page = page(note: note, width: width) else { return nil }
         return image(note: page, width: page.width, scale: scale)
     }
@@ -59,7 +63,7 @@ struct DocumentLayoutLine: Equatable {
         if let from = openAt, (from..<lines.count).contains(where: { active.contains($0) }) { (from..<lines.count).forEach { active.insert($0) } }
         return active
     }
-    static func attributed(_ text: String, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
+    package static func attributed(_ text: String, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: bodySize), .foregroundColor: Theme.ink])
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = bodySize * AppPreferences.shared.values.lineSpacing.multiplier
@@ -209,7 +213,7 @@ struct DocumentLayoutLine: Equatable {
         return (storage, manager, container)
     }
     /// note + wrap width -> visual lines, UTF-16 source ranges and top-left canvas rectangles.
-    static func lines(note: DocumentPage, width: CGFloat) -> [DocumentLayoutLine] {
+    package static func lines(note: DocumentPage, width: CGFloat) -> [DocumentLayoutLine] {
         let (storage, manager, _) = engine(note, width: width)
         var lines: [DocumentLayoutLine] = []
         manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { _, used, _, glyphs, _ in
@@ -219,7 +223,7 @@ struct DocumentLayoutLine: Equatable {
         return lines
     }
     /// Same TextKit engine as the editor; document only, not ink or the reserved margin.
-    static func image(note: DocumentPage, width: CGFloat, scale: CGFloat = 0.5, region: CGRect? = nil) -> NSImage {
+    package static func image(note: DocumentPage, width: CGFloat, scale: CGFloat = 0.5, region: CGRect? = nil) -> NSImage {
         let (storage, manager, container) = engine(note, width: width)
         defer { withExtendedLifetime(storage) {} }
         let height = max(400, manager.usedRect(for: container).maxY + note.y + 100)

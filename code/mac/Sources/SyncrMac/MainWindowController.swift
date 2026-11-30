@@ -3,10 +3,10 @@ import SyncrCore
 import UniformTypeIdentifiers
 
 /// Owns the window and turns commands into `Workspace` calls. No note state lives here.
-@MainActor final class MainWindowController: NSObject, SidebarDelegate, NSMenuItemValidation, NSWindowDelegate {
+@MainActor package final class MainWindowController: NSObject, SidebarDelegate, NSMenuItemValidation, NSWindowDelegate {
     let model: LibraryModel
     let workspace: Workspace
-    let hotkeys = HotkeyStore()
+    package let hotkeys = HotkeyStore()
     private lazy var settingsWindow = SettingsWindow(store: hotkeys)
     private var hotkeyMonitor: Any?
     /// ⌘V on ink: taken only when the pad's selection or clipboard has ink and no text is being edited (or a selection is up).
@@ -28,7 +28,11 @@ import UniformTypeIdentifiers
     private lazy var leftSidebarToggle = SidebarToggle { [weak self] in self?.run(.toggleSidebar) }
     private var sidebarObservation: NSKeyValueObservation?
 
-    init(model: LibraryModel, workspace: Workspace) {
+    /// The main menu is the executable's (`MainMenu`): it is built again whenever the hotkeys change.
+    private let makeMenu: @MainActor (MainWindowController) -> NSMenu
+
+    package init(model: LibraryModel, workspace: Workspace, menu: @escaping @MainActor (MainWindowController) -> NSMenu) {
+        makeMenu = menu
         self.model = model
         self.workspace = workspace
         notebook = NotebookController(model: model, workspace: workspace)
@@ -367,7 +371,7 @@ import UniformTypeIdentifiers
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.height + 4 : -4), in: view)
     }
 
-    func quit() {
+    package func quit() {
         link?.stop()
         if let hotkeyMonitor { NSEvent.removeMonitor(hotkeyMonitor); self.hotkeyMonitor = nil }
         if let inkPasteMonitor { NSEvent.removeMonitor(inkPasteMonitor); self.inkPasteMonitor = nil }
@@ -390,7 +394,7 @@ import UniformTypeIdentifiers
 
     private func hotkeysChanged() {
         // Menus and hints reflect the same effective registry used by keyboard dispatch.
-        NSApplication.shared.mainMenu = MainMenu.build(target: self)
+        NSApplication.shared.mainMenu = makeMenu(self)
         leftSidebarToggle.shortcut = hotkeys.binding(for: .toggleSidebar)?.compact ?? ""
         leftSidebarToggle.show(collapsed: sidebarItem.isCollapsed)
         ribbon.updateHotkeys(hotkeys)
@@ -398,7 +402,7 @@ import UniformTypeIdentifiers
         detail.updateHotkeys(hotkeys)
         settingsWindow.reload()
     }
-    func flushBeforeQuit(_ done: @escaping @MainActor (Bool) -> Void) {
+    package func flushBeforeQuit(_ done: @escaping @MainActor (Bool) -> Void) {
         detail.flushText()
         notebook.flushAll { [weak self] ok in
             if !ok { self?.showSaveState("Not saved: edits retained; fix the write error before closing") }
@@ -410,13 +414,13 @@ import UniformTypeIdentifiers
         (window.firstResponder as? MarkdownTextView)?.superview as? DocumentEditor ?? detail.documentEditor
     }
     private var closingReady = false
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
+    package func windowShouldClose(_ sender: NSWindow) -> Bool {
         if closingReady { return true }
         flushBeforeQuit { [weak self] ok in if ok { self?.closingReady = true; self?.window.performClose(nil) } }
         return false
     }
 
-    func show() {
+    package func show() {
         refresh()
         link?.start()
         linkChanged()
@@ -458,7 +462,7 @@ import UniformTypeIdentifiers
 
     // MARK: Commands
 
-    @objc func runMenu(_ sender: NSMenuItem) {
+    @objc package func runMenu(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let command = AppCommand(rawValue: raw) {
             if command == .closeTab, let keyWindow = NSApplication.shared.keyWindow, keyWindow !== window {
                 keyWindow.performClose(nil)
@@ -466,7 +470,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    package func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let raw = item.representedObject as? String, let command = AppCommand(rawValue: raw) else { return true }
         if command == .closeTab, let keyWindow = NSApplication.shared.keyWindow, keyWindow !== window { return keyWindow.styleMask.contains(.closable) }
         if [.undo, .redo].contains(command), let field = NSApplication.shared.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor {
@@ -580,7 +584,7 @@ import UniformTypeIdentifiers
     #if SYNCR_DEBUG_CONTROL
     /// Debug only (`SYNCR_MAC_DEBUG_AUTOREPLAY=1` with the replay flag): makes a note and runs three
     /// replays unattended, for launching without a driver for the GUI. Pair with a disposable library.
-    func debugAutoReplay() {
+    package func debugAutoReplay() {
         guard let live, live.debug, ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_AUTOREPLAY"] == "1" else { return }
         attempt { _ = try workspace.newNote() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -927,7 +931,7 @@ import UniformTypeIdentifiers
     }
 
     /// Imports each file, opening the last one. Finder's Open, a drop and the Import panel all come here.
-    func importAndOpen(_ urls: [URL]) {
+    package func importAndOpen(_ urls: [URL]) {
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -961,7 +965,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    func importAndOpen(_ url: URL) {
+    package func importAndOpen(_ url: URL) {
         attempt {
             let added = try model.importCopy(from: url)
             workspace.libraryChanged()

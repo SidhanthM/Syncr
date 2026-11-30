@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// The pen heads' strand table is well formed and decodes to what the generator wrote, the heads are centred, and the status-bar
 /// glyph really paints them filled.

@@ -1,8 +1,8 @@
 import Foundation
 
-enum SettingsCategory: String, CaseIterable, Identifiable {
+package enum SettingsCategory: String, CaseIterable, Identifiable {
     case general, appearance, editor, hotkeys, companion, library
-    var id: String { rawValue }
+    package var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
         switch self {
@@ -16,10 +16,10 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     }
 }
 
-struct SettingItem: Identifiable {
-    enum ID: String { case pairPhone, restoreSession, appearance, reduceMotion, textSize, lineSpacing, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
-    let id: ID
-    let category: SettingsCategory
+package struct SettingItem: Identifiable {
+    package enum ID: String { case pairPhone, restoreSession, appearance, reduceMotion, textSize, lineSpacing, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
+    package let id: ID
+    package let category: SettingsCategory
     let title: String
     let detail: String
     let keywords: String
@@ -28,8 +28,8 @@ struct SettingItem: Identifiable {
     }
 }
 
-enum SettingsCatalog {
-    static let items: [SettingItem] = [
+package enum SettingsCatalog {
+    package static let items: [SettingItem] = [
         .init(id: .pairPhone, category: .general, title: "Pair a phone", detail: "Show a code to scan with your phone's camera and link it to this Mac over Wi-Fi.", keywords: "phone link qr code scan connect android wifi"),
         .init(id: .restoreSession, category: .general, title: "Restore session", detail: "Restore your open tabs and active note when Syncr starts.", keywords: "startup launch session reopen remember"),
         .init(id: .appearance, category: .appearance, title: "Colour mode", detail: "Follow your Mac, or make Syncr always light or dark.", keywords: "theme appearance system light dark color"),
@@ -49,10 +49,10 @@ enum SettingsCatalog {
         .init(id: .importNote, category: .library, title: "Import a note or canvas file", detail: "Bring a .snote, .scanvas or older .syncr file into this library using a validated copy.", keywords: "import backup saved snapshot phone"),
         .init(id: .importMarkdown, category: .library, title: "Import Markdown", detail: "Bring in a Markdown file or a vault of linked notes.", keywords: "import md obsidian files vault"),
     ]
-    static func matches(_ query: String, in text: String) -> Bool {
+    package static func matches(_ query: String, in text: String) -> Bool {
         let normalized = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         return query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .split(whereSeparator: { $0.isWhitespace }).allSatisfy { normalized.contains($0) }
     }
-    static func results(_ query: String) -> [SettingItem] { items.filter { $0.matches(query) } }
+    package static func results(_ query: String) -> [SettingItem] { items.filter { $0.matches(query) } }
 }

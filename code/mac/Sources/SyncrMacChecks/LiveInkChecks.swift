@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 // Live-ink checks. Everything runs against disposable libraries in temp folders, through the same
 // engine, coordinator, renderer and core calls as the app, with the in-process replay as the source.

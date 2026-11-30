@@ -3,17 +3,18 @@ import AppKit
 @preconcurrency import ApplicationServices
 
 /// One frame of a trackpad-style scroll: whole pixels, with the phase apps use to tell a gesture's start and end.
-struct ScrollFrame: Equatable {
-    enum Phase: Int64 { case began = 1, changed = 2, ended = 4 }  // kCGScrollPhase*
-    var phase: Phase
-    var dx: Int32
-    var dy: Int32
+package struct ScrollFrame: Equatable {
+    package enum Phase: Int64 { case began = 1, changed = 2, ended = 4 }  // kCGScrollPhase*
+    package var phase: Phase
+    package var dx: Int32
+    package var dy: Int32
+    package init(phase: Phase, dx: Int32, dy: Int32) { self.phase = phase; self.dx = dx; self.dy = dy }
 }
 
 /// Turns the phone's per-frame scroll deltas into began, changed, ended frames. Sub-pixel remainders carry between
 /// frames inside one gesture and are dropped at its end. A gesture that goes quiet is ended by `tick`, so a lost end
 /// packet cannot leave an app waiting in mid-scroll. `natural` is asked once per gesture.
-final class ScrollEmitter {
+package final class ScrollEmitter {
     static let idle = 0.15
     private let emit: (ScrollFrame) -> Void
     private let natural: () -> Bool
@@ -21,15 +22,15 @@ final class ScrollEmitter {
     private var sign: CGFloat = 1
     private var lastInput = 0.0
     /// A began frame has gone out and no ended frame has.
-    private(set) var active = false
+    package private(set) var active = false
     private var pending = false
 
-    init(natural: @escaping () -> Bool, emit: @escaping (ScrollFrame) -> Void) { self.natural = natural; self.emit = emit }
+    package init(natural: @escaping () -> Bool, emit: @escaping (ScrollFrame) -> Void) { self.natural = natural; self.emit = emit }
 
     /// Finger down the pad (positive dy) moves the page down, as on a Mac trackpad with natural scrolling.
     static func systemNatural() -> Bool { UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true }
 
-    func add(sx: Double, sy: Double, now: Double) {
+    package func add(sx: Double, sy: Double, now: Double) {
         if !pending && !active { pending = true; remainder = .zero; sign = natural() ? 1 : -1 }
         lastInput = now
         remainder.x += CGFloat(sx) * sign; remainder.y += CGFloat(sy) * sign
@@ -40,26 +41,27 @@ final class ScrollEmitter {
         active = true
     }
 
-    func end() {
+    package func end() {
         if active { emit(ScrollFrame(phase: .ended, dx: 0, dy: 0)) }
         active = false; pending = false; remainder = .zero
     }
 
-    func tick(now: Double) { if (active || pending) && now - lastInput > Self.idle { end() } }
+    package func tick(now: Double) { if (active || pending) && now - lastInput > Self.idle { end() } }
 }
 
 /// Which phones may take Trackpad control up again without the consent sheet: only one whose approved session ended because the
 /// link dropped (not because the phone or the owner turned it off), only for `window` seconds after that, and once. Pure, so it is
 /// checked without a screen. The Mac still requires Accessibility, and every button is released when the session ends.
-struct PointerResume {
-    static let window: Double = 30
+package struct PointerResume {
+    package static let window: Double = 30
     private var until: [String: Double] = [:]
+    package init() {}
 
-    mutating func dropped(phone: String, at now: Double) { until[phone] = now + Self.window }
-    mutating func forget(phone: String) { until[phone] = nil }
-    mutating func forgetAll() { until = [:] }
+    package mutating func dropped(phone: String, at now: Double) { until[phone] = now + Self.window }
+    package mutating func forget(phone: String) { until[phone] = nil }
+    package mutating func forgetAll() { until = [:] }
     /// True once for a phone that dropped less than `window` seconds ago.
-    mutating func take(phone: String, at now: Double) -> Bool {
+    package mutating func take(phone: String, at now: Double) -> Bool {
         guard let limit = until.removeValue(forKey: phone) else { return false }
         return now <= limit
     }
@@ -68,7 +70,7 @@ struct PointerResume {
 /// Only the explicitly approved paired connection may inject pointer events. No keyboard input. This is the main-thread half: consent,
 /// the Accessibility check, the resume window and the lease timer. Packets go from the connection's queue straight to `injector`, which
 /// owns the armed session and everything a packet touches (deepen-link-v2 T.2).
-@MainActor final class RemotePointer {
+@MainActor package final class RemotePointer {
     private var resume = PointerResume()
     /// Thread-safe; the session factory hands it to every connection.
     nonisolated let injector = PointerInjector()
@@ -177,7 +179,7 @@ struct PointerResume {
     }
 
     /// A continuous (pixel) scroll event at the cursor, phased like a real trackpad's so apps scroll smoothly and settle.
-    nonisolated static func scrollEvent(_ frame: ScrollFrame, at point: CGPoint, source: CGEventSource?) -> CGEvent? {
+    package nonisolated static func scrollEvent(_ frame: ScrollFrame, at point: CGPoint, source: CGEventSource?) -> CGEvent? {
         guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
                                   wheel1: frame.dy, wheel2: frame.dx, wheel3: 0) else { return nil }
         event.location = point

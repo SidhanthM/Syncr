@@ -4,25 +4,27 @@ import SyncrCore
 
 /// In-process stand-in for the phone: generates realistic pen strokes, encodes them with the core's
 /// frame codec and feeds the engine the bytes as a socket reader would. No network code.
-enum ReplayKind: String, CaseIterable, Sendable {
+package enum ReplayKind: String, CaseIterable, Sendable {
     case pen, highlighter, cancelled, viewRelative
 }
 
-struct ReplayStep: @unchecked Sendable {
-    let atMs: Double
-    let preview: PreviewFrame?
-    let commit: StrokeCommit?
+package struct ReplayStep: @unchecked Sendable {
+    package let atMs: Double
+    package let preview: PreviewFrame?
+    package let commit: StrokeCommit?
+    package init(atMs: Double, preview: PreviewFrame?, commit: StrokeCommit?) { self.atMs = atMs; self.preview = preview; self.commit = commit }
 }
 
-struct ReplayPlan: @unchecked Sendable {
-    let kind: ReplayKind
-    let strokeId: String
-    let steps: [ReplayStep]
+package struct ReplayPlan: @unchecked Sendable {
+    package let kind: ReplayKind
+    package let strokeId: String
+    package let steps: [ReplayStep]
     /// What the phone sent, in the stroke's own coordinate space.
-    let channels: SampleChannels
+    package let channels: SampleChannels
+    package init(kind: ReplayKind, strokeId: String, steps: [ReplayStep], channels: SampleChannels) { self.kind = kind; self.strokeId = strokeId; self.steps = steps; self.channels = channels }
 }
 
-enum ReplayGenerator {
+package enum ReplayGenerator {
     static let hz = 240.0
     static let batch = 4  // samples per frame: a 60 Hz input batch of a 240 Hz pen
     /// Hover has one counter for the whole session, as on the phone, so replays can follow each other.
@@ -31,7 +33,7 @@ enum ReplayGenerator {
     /// A handwriting-like path: a rightward run with loops, pressure rising and falling with a
     /// slow wobble. `scale` shrinks canvas strokes so they fit a zoomed viewport. The highlighter
     /// doubles back across itself so self-overlap is exercised.
-    static func channels(kind: ReplayKind, origin: (Float, Float), scale: Float, samples: Int? = nil) throws -> SampleChannels {
+    package static func channels(kind: ReplayKind, origin: (Float, Float), scale: Float, samples: Int? = nil) throws -> SampleChannels {
         let n = samples ?? (kind == .highlighter ? 480 : 432)
         var c = SampleChannels(x: [], y: [], pressure: [], elapsedMs: [], tilt: nil, orientation: nil)
         for i in 0..<n {
@@ -54,7 +56,7 @@ enum ReplayGenerator {
 
     /// Hover frames, Begin, sample batches at pen pace, then End and the durable commit (or Cancel).
     /// View-relative strokes are in units of the 4800 x 3000 reference window; others in canvas units.
-    static func plan(kind: ReplayKind, noteId: String, sheetId: String, epoch: UInt32, view: Viewport,
+    package static func plan(kind: ReplayKind, noteId: String, sheetId: String, epoch: UInt32, view: Viewport,
                      strokeId: String = newId(), samples: Int? = nil,
                      custom: (brush: Brush, channels: SampleChannels)? = nil) throws -> ReplayPlan {
         let relative = kind == .viewRelative
@@ -100,13 +102,13 @@ enum ReplayGenerator {
 
 /// Encodes a plan's steps with the core and feeds the engine the bytes, as the phone's queue would hand them over when the
 /// link keeps up (one frame each, in order).
-final class ReplayDriver: @unchecked Sendable {
+package final class ReplayDriver: @unchecked Sendable {
     private let engine: LiveInk
     private let runner = DispatchQueue(label: "dev.syncr.mac.replay", qos: .userInteractive)
-    init(engine: LiveInk) { self.engine = engine }
+    package init(engine: LiveInk) { self.engine = engine }
 
     /// Encodes one step and delivers its frames, stamped with `ns`.
-    func feed(_ step: ReplayStep, at ns: UInt64) throws {
+    package func feed(_ step: ReplayStep, at ns: UInt64) throws {
         if var frame = step.preview {
             frame.sentMs = ns / 1_000_000
             engine.receive(try encodePreviewFrame(frame: frame), at: ns)
@@ -115,7 +117,7 @@ final class ReplayDriver: @unchecked Sendable {
     }
 
     /// Plays at the plan's own pace on a background queue. `done` runs there with an error text, if any.
-    func play(_ plan: ReplayPlan, done: @escaping @Sendable (String?) -> Void) {
+    package func play(_ plan: ReplayPlan, done: @escaping @Sendable (String?) -> Void) {
         runner.async { [self] in
             let start = monotonicNs()
             do {

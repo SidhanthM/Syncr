@@ -1,1 +1,0 @@
-../SyncrMac/QRCode.swift

@@ -4,7 +4,7 @@ import SyncrCore
 /// Everything a canvas view does that is not drawing: the camera and what moves it (scroll, pinch, Cmd +/-, Fit all,
 /// waypoints, the minimap), the last view kept on this device, and the little panels. The note view owns one while a
 /// canvas is open and turns `camera` into its viewport; nothing here touches Metal or the note.
-@MainActor final class CanvasSession {
+@MainActor package final class CanvasSession {
     let controls = CanvasControlsView()
     let minimap = CanvasMinimapView()
     /// The view's size in points. Set by the host on layout.
@@ -35,7 +35,7 @@ import SyncrCore
     private let defaults: UserDefaults
     private static let minimapKey = "canvasMinimap"
 
-    init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         showsMinimap = defaults.object(forKey: Self.minimapKey) as? Bool ?? true
         controls.onZoomIn = { [weak self] in self?.step(1) }

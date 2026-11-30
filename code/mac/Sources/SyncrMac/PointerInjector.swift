@@ -12,9 +12,9 @@ import AppKit
 ///
 /// Kept between packets: the event source (made when a session is armed), the display list (dropped by a display reconfiguration
 /// callback and listed again on the next packet) and the Accessibility answer (asked by the lease timer, not per packet).
-final class PointerInjector: @unchecked Sendable {
+package final class PointerInjector: @unchecked Sendable {
     /// What the lease timer found.
-    enum Lease: Equatable { case idle, ok, timedOut, permissionLost }
+    package enum Lease: Equatable { case idle, ok, timedOut, permissionLost }
 
     /// A held drag with no packet for this long is released and the session ends (the phone sends a heartbeat every 150 ms).
     static let dragTimeout = 1.2
@@ -36,16 +36,17 @@ final class PointerInjector: @unchecked Sendable {
     }
 
     /// Checks only, set before a session is armed: every event goes here instead of to the system.
-    var sink: ((CGEvent) -> Void)?
+    package var sink: ((CGEvent) -> Void)?
     /// Where the cursor is now. Checks replace it so nothing depends on the real mouse.
-    var cursor: () -> CGPoint = { CGEvent(source: nil)?.location ?? .zero }
+    package var cursor: () -> CGPoint = { CGEvent(source: nil)?.location ?? .zero }
     /// The active displays' bounds, listed again after a reconfiguration. Checks replace it.
-    var listDisplays: () -> [CGRect] = PointerInjector.activeDisplays
+    package var listDisplays: () -> [CGRect] = PointerInjector.activeDisplays
     /// The clock packets are judged by (`monotonicNs`). Checks replace it.
-    var nowNs: () -> UInt64 = monotonicNs
+    package var nowNs: () -> UInt64 = monotonicNs
     /// The lease clock, seconds. Checks replace it.
-    var nowSeconds: () -> Double = CACurrentMediaTime
+    package var nowSeconds: () -> Double = CACurrentMediaTime
 
+    package init() {}
     deinit {
         if watchingDisplays { CGDisplayRemoveReconfigurationCallback(Self.displaysChanged, Unmanaged.passUnretained(self).toOpaque()) }
     }
@@ -53,12 +54,12 @@ final class PointerInjector: @unchecked Sendable {
     // MARK: Main thread: arming
 
     /// The session whose packets are injected, if any.
-    var armedSession: LinkSession? { lock.withLock { armed } }
+    package var armedSession: LinkSession? { lock.withLock { armed } }
     /// A drag is held right now (checks).
-    var buttonHeld: Bool { lock.withLock { leftDown } }
+    package var buttonHeld: Bool { lock.withLock { leftDown } }
 
     /// Main: [session] may inject from now on. `recording` (debug only) counts events instead of posting them.
-    func arm(_ session: LinkSession, recording: Bool = false) {
+    package func arm(_ session: LinkSession, recording: Bool = false) {
         lock.withLock {
             if !watchingDisplays {
                 watchingDisplays = true
@@ -73,7 +74,7 @@ final class PointerInjector: @unchecked Sendable {
     }
 
     /// Main: ends [session]'s control and releases every button and scroll. False when it was not the armed one.
-    @discardableResult func disarm(_ session: LinkSession) -> Bool {
+    @discardableResult package func disarm(_ session: LinkSession) -> Bool {
         lock.withLock {
             guard armed === session else { return false }
             releaseLocked()
@@ -86,7 +87,7 @@ final class PointerInjector: @unchecked Sendable {
     func releaseAll() { lock.withLock { releaseLocked() } }
 
     /// Main, on the lease timer: re-checks the Accessibility answer, ends a quiet scroll and judges a held drag.
-    func lease(trusted isTrusted: Bool) -> Lease {
+    package func lease(trusted isTrusted: Bool) -> Lease {
         lock.withLock {
             guard armed != nil else { releaseLocked(); return .idle }
             trusted = isTrusted
@@ -103,7 +104,7 @@ final class PointerInjector: @unchecked Sendable {
     /// The connection's queue: one packet from [session]. Refused (no events) when [session] is not the armed one, the packet is out of
     /// order, or Accessibility was found removed. A late packet is neutered (`PointerPacket.late`), never refused: a release and the
     /// end of a scroll still go through, and the session carries on.
-    func receive(_ incoming: PointerPacket, from session: LinkSession) {
+    package func receive(_ incoming: PointerPacket, from session: LinkSession) {
         let now = nowNs()
         lock.lock(); defer { lock.unlock() }
         guard armed === session, incoming.seq > sequence, trusted || recording else {
@@ -177,7 +178,7 @@ final class PointerInjector: @unchecked Sendable {
     }
 
     /// A display was added, removed, moved or resized: list them again on the next packet.
-    func displaysDidChange() { lock.withLock { displays = nil } }
+    package func displaysDidChange() { lock.withLock { displays = nil } }
 
     static func activeDisplays() -> [CGRect] {
         var ids = [CGDirectDisplayID](repeating: 0, count: 32); var count: UInt32 = 0

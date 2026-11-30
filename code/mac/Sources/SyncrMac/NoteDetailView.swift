@@ -4,12 +4,12 @@ import SyncrCore
 
 /// The note workspace: tab bar, the companion's two rows, and the full-width Metal canvas.
 /// Pan and zoom are gestures; Fit and zoom are commands.
-@MainActor final class NoteDetailView: NSView, MTKViewDelegate, CAMetalDisplayLinkDelegate {
+@MainActor package final class NoteDetailView: NSView, MTKViewDelegate, CAMetalDisplayLinkDelegate {
     let tabBar = TabBarView()
     private let model: LibraryModel
     private let canvas: CanvasView
-    let renderer: MeshRenderer?
-    let device: MTLDevice?
+    package let renderer: MeshRenderer?
+    package let device: MTLDevice?
     // Input may advance while a Metal frame is in flight. AppKit must stay at the
     // viewport of the presented frame, not run ahead of the ink on each event.
     private var displayedViewport = Viewport()
@@ -22,7 +22,7 @@ import SyncrCore
     #if SYNCR_DEBUG_CONTROL
     /// The debug control's and the latency harness's way into this view, made the first time either asks.
     private var debugDriver: NoteViewDebug?
-    var debug: NoteViewDebug {
+    package var debug: NoteViewDebug {
         if let debugDriver { return debugDriver }
         let made = NoteViewDebug(host: self, mover: mover, canvasSession: canvasSession, cards: cards, editor: documentEditor)
         debugDriver = made
@@ -36,7 +36,7 @@ import SyncrCore
     private var stickyTimer: Timer?
     private var stickyTracking: NSTrackingArea?
     /// Where the paper is: the pages of a Note, or nothing for a Canvas.
-    var geometry: NoteGeometry { model.drawing?.geometry ?? .legacy }
+    package var geometry: NoteGeometry { model.drawing?.geometry ?? .legacy }
     /// The thumbnail sidebar and the renderer that draws its pictures (apart from the window's, so neither rebuilds the other's targets).
     private let strip = PageStrip()
     /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on (tablet-tools-v1 B).
@@ -46,14 +46,14 @@ import SyncrCore
     private var thumbRenderer: MeshRenderer?
     private var stripTimer: Timer?
     /// Add a page after the last one (the pull past the end), and the thumbnail sidebar's actions.
-    var onAddPageAtEnd: (() -> Void)? {
+    package var onAddPageAtEnd: (() -> Void)? {
         get { mover.onAddPageAtEnd }
         set { mover.onAddPageAtEnd = newValue }
     }
     var onPageAction: ((PageStripAction, [String]) -> Void)?
     var onMovePages: (([String], String?) -> Void)?
     /// The page most in view, as the strip and the page commands see it.
-    var currentSheet: String? { mover.currentSheet }
+    package var currentSheet: String? { mover.currentSheet }
     /// A Canvas's camera and panels; idle while a Note is open. The camera is in note units and double precision, and
     /// `viewport` is made from it, so everything that already speaks `Viewport` (ink, text, the pad) follows it.
     private let canvasSession = CanvasSession()
@@ -67,7 +67,7 @@ import SyncrCore
     /// The companion's cards beside and between the text (`CompanionCardLayer`).
     private let cards: CompanionCardLayer
     /// The ask thread whose answer is being written: its stored card waits until the pass ends.
-    var streamingAsk: String? {
+    package var streamingAsk: String? {
         get { cards.streamingAsk }
         set { cards.streamingAsk = newValue }
     }
@@ -77,7 +77,7 @@ import SyncrCore
     }
     var onCompanionActivity: ((Bool) -> Void)?
     /// The text lines or the cards may have moved: the link sends the pad a new `layout` (native pad v1 N.3), coalesced there.
-    var onTextLayoutChanged: (() -> Void)?
+    package var onTextLayoutChanged: (() -> Void)?
     private let textLayer = CanvasTextLayer()
     /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
     let inkEdit: InkEditSession
@@ -106,7 +106,7 @@ import SyncrCore
     private let pairingDigits = NSTextField(labelWithString: "")
     var onError: ((Error) -> Void)?
 
-    init(model: LibraryModel) {
+    package init(model: LibraryModel) {
         self.model = model
         let device = MTLCreateSystemDefaultDevice()
         self.device = device
@@ -228,9 +228,9 @@ import SyncrCore
         wireInkEdit()
         show(title: nil, readOnly: false)
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = Theme.page.cgColor }
+    package required init?(coder: NSCoder) { fatalError("not used") }
+    package override var wantsUpdateLayer: Bool { true }
+    package override func updateLayer() { layer?.backgroundColor = Theme.page.cgColor }
 
     /// nil title = nothing open (empty state, canvas hidden).
     func show(title: String?, readOnly: Bool) {
@@ -250,7 +250,7 @@ import SyncrCore
         pairingCaption.stringValue = "“\(info.phone)” wants to pair.\nType this code on the phone within 2 minutes."
     }
 
-    func noteChanged() {
+    package func noteChanged() {
         inkEdit.drawingChanged()
         syncCanvas()
         updateLegacyHeight()
@@ -317,7 +317,7 @@ import SyncrCore
         documentEditor.reading = on
         freeEditors.forEach { $0.editor.reading = on }
     }
-    func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, opening: Bool = false) {
+    package func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, opening: Bool = false) {
         documentVisible = document != nil
         documentEditor.isHidden = document == nil
         if document == nil {
@@ -366,7 +366,7 @@ import SyncrCore
             if block.editor.textView.string.isEmpty { block.editor.onEndEditing?() }
         }
     }
-    func documentView() { mover.documentView() }
+    package func documentView() { mover.documentView() }
     private func ensureTextVisible(_ offset: Int) {
         let view = documentEditor.textView
         guard offset < view.string.utf16.count, let manager = view.layoutManager else { return }
@@ -374,7 +374,7 @@ import SyncrCore
         let rect = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 100, dy: 260)
         mover.keepVisible(rect, visibleHeight: CGFloat(viewport.visibleSize(textLayer.bounds.size).y))
     }
-    func revealText(_ offset: Int) {
+    package func revealText(_ offset: Int) {
         documentEditor.reveal(offset)
         let page = DocumentPage(title: "", text: documentEditor.textView.string)
         if let line = DocumentLayout.lines(note: page, width: documentEditor.textWidth).first(where: { NSLocationInRange(offset, $0.range) || $0.range.location == offset }) {
@@ -402,22 +402,22 @@ import SyncrCore
         }
         RunLoop.main.add(timer, forMode: .common); stickyTimer = timer
     }
-    override func viewDidMoveToWindow() {
+    package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow(); window?.acceptsMouseMovedEvents = true
         if !emptyPlayed, !empty.isHidden { emptyPlayed = true; emptyArt.play() }
     }
-    override func updateTrackingAreas() {
+    package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let area = stickyTracking { removeTrackingArea(area) }
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
         addTrackingArea(area); stickyTracking = area
     }
-    override func mouseMoved(with event: NSEvent) {
+    package override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         guard sticky.hidden else { return }
         sticky.mouseMoved(at: CACurrentMediaTime()); scheduleStickyReturn()
     }
-    override func layout() { super.layout(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
+    package override func layout() { super.layout(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
     private func positionText() {
         let positioning = PenProbe.begin()
         defer { PenProbe.end("text positioning", positioning) }
@@ -519,13 +519,13 @@ import SyncrCore
     // MARK: The phone's pad (rework-v1 §V)
 
     /// What the view shows, in canvas units.
-    var visibleCanvasRect: CGRect { mover.visibleCanvasRect }
+    package var visibleCanvasRect: CGRect { mover.visibleCanvasRect }
 
     /// The pad's pen frame reached the edge of the view: the view follows it, by canvas units.
-    func padScroll(dx: CGFloat, dy: CGFloat) { mover.padScroll(dx: dx, dy: dy) }
+    package func padScroll(dx: CGFloat, dy: CGFloat) { mover.padScroll(dx: dx, dy: dy) }
 
     /// Read on the pad: the phone pinched; the view's zoom is multiplied about its middle.
-    func padZoom(_ factor: CGFloat) { mover.padZoom(factor) }
+    package func padZoom(_ factor: CGFloat) { mover.padZoom(factor) }
 
     private func positionPadFrame() {
         let viewport = displayedViewport
@@ -538,25 +538,25 @@ import SyncrCore
 
     // MARK: The companion's cards (`CompanionCardLayer`)
 
-    func showCompanion(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
+    package func showCompanion(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
         cards.show(items: items, colour: colour, controller: controller, drawings: drawings, images: images, warnings: warnings)
     }
     /// The answer being written, under the passage it answers, with the named step. `passageEnd` is a UTF-16 offset in
     /// the text; nil clears it.
-    func showStreamAnswer(passageEnd: Int?, text: String, step: String?, thread: String? = nil, keep: Bool = false) {
+    package func showStreamAnswer(passageEnd: Int?, text: String, step: String?, thread: String? = nil, keep: Bool = false) {
         cards.showStreamAnswer(passageEnd: passageEnd, text: text, step: step, thread: thread, keep: keep)
     }
-    func showStreamText(_ text: String?) { cards.showStreamText(text) }
-    func showStreamPlaceholder(_ on: Bool) { cards.showStreamPlaceholder(on) }
+    package func showStreamText(_ text: String?) { cards.showStreamText(text) }
+    package func showStreamPlaceholder(_ on: Bool) { cards.showStreamPlaceholder(on) }
     func showStreamPicture(_ picture: MacPicture?, step: Int? = nil, animate: Bool = true) { cards.showStreamPicture(picture, step: step, animate: animate) }
     /// `keepAnswer`: the pass ended with an answer to store, so its words stay up until the stored reply arrives.
-    func clearStream(keepAnswer: Bool = false) { cards.clearStream(keepAnswer: keepAnswer) }
+    package func clearStream(keepAnswer: Bool = false) { cards.clearStream(keepAnswer: keepAnswer) }
 
     /// What the pad needs to place the phone's text where this view has it (native pad v1 N.3): per text block (the document's, then each free
     /// one shown) the UTF-16 start and the fragment top of every visual line, where the first glyph sits and the column's width, with a stamp
     /// of the text laid out; and every companion card's rectangle by item ID. Lines beyond `lines` in all, and cards beyond `cards`, are left
     /// out (the phone lays those out itself). Nil with no note text on screen.
-    func padLayout(lines budget: Int, cards cardBudget: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])? {
+    package func padLayout(lines budget: Int, cards cardBudget: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])? {
         guard let drawing = model.drawing else { return nil }
         var blocks: [LayoutBlock] = []
         var left = budget
@@ -583,13 +583,13 @@ import SyncrCore
     }
 
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
-    func resetViewport(opening: Bool = false) { mover.reset(opening: opening) }
+    package func resetViewport(opening: Bool = false) { mover.reset(opening: opening) }
     /// With live ink wired, every draw goes through the display link: a layer driven by a
     /// CAMetalDisplayLink must not have `nextDrawable` called by anyone else (MTKView would trap). The
     /// link is unpaused for a redraw and pauses itself again when nothing is live, so an idle view
     /// does not redraw. Without it (no GPU or no live layer) MTKView draws on demand as before.
     private var linkDriven: Bool { live != nil && renderer != nil && canvas.layer is CAMetalLayer }
-    func requestRedraw() {
+    package func requestRedraw() {
         guard linkDriven else { canvas.setNeedsDisplay(canvas.bounds); return }
         linkDirty = true
         wake()
@@ -682,7 +682,7 @@ import SyncrCore
         }
     }
 
-    nonisolated func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+    package nonisolated func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
         nonisolated(unsafe) let drawable = update.drawable  // delivered on the main run loop
         MainActor.assumeIsolated { linkFired(drawable) }
     }
@@ -757,12 +757,12 @@ import SyncrCore
     private func scroll(x: Float, y: Float) { mover.scroll(x: x, y: y) }
     fileprivate func scrollEnded() { mover.scrollEnded() }
     /// Fit whole page, fit page width or fit page height, on the current page.
-    func fitPage(_ fit: NoteGeometry.Fit) { mover.fitPage(fit) }
+    package func fitPage(_ fit: NoteGeometry.Fit) { mover.fitPage(fit) }
     /// Brings a page into view at the current zoom (scrolling down to it, or flipping to its row).
-    func goToPage(_ sheet: String) { mover.goToPage(sheet) }
-    func stepPage(_ delta: Int) { mover.stepPage(delta) }
+    package func goToPage(_ sheet: String) { mover.goToPage(sheet) }
+    package func stepPage(_ delta: Int) { mover.stepPage(delta) }
     /// The layout (single, double, cover) and the flip are per note, per device. The view stays on the current page.
-    func setPageView(_ view: NoteGeometry.View) { mover.setPageView(view) }
+    package func setPageView(_ view: NoteGeometry.View) { mover.setPageView(view) }
     var pageView: NoteGeometry.View { geometry.view }
     /// The page a new text box goes on: the one most in view.
     var currentPageForText: NoteGeometry.Page? { mover.activePage }
@@ -777,15 +777,15 @@ import SyncrCore
         default: if isCanvas { mover.pinchEnded() }
         }
     }
-    @objc func zoomIn() { mover.zoomIn() }
-    @objc func zoomOut() { mover.zoomOut() }
+    @objc package func zoomIn() { mover.zoomIn() }
+    @objc package func zoomOut() { mover.zoomOut() }
     /// Fit to window: the whole page of a Note (the old page keeps its zoom 1 view); a Canvas fits all its content.
-    @objc func fit() { mover.fit() }
+    @objc package func fit() { mover.fit() }
 
     // MARK: Thumbnail sidebar
 
     var thumbnailsShown: Bool { stripShown }
-    func setThumbnails(_ on: Bool) {
+    package func setThumbnails(_ on: Bool) {
         guard on != stripShown else { return }
         stripShown = on
         strip.isHidden = !on
@@ -836,11 +836,11 @@ import SyncrCore
         return ctx.makeImage()
     }
 
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+    package func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         if canvasSession.active { canvasSession.viewSize = canvas.bounds.size; mover.apply(canvasSession.camera) }
         requestRedraw()
     }
-    func draw(in view: MTKView) {
+    package func draw(in view: MTKView) {
         guard !linkDriven else { requestRedraw(); return }  // the link owns the drawables
         guard let drawable = view.currentDrawable else { return }
         let taken = live?.engine.take()
@@ -850,35 +850,35 @@ import SyncrCore
 
 #if SYNCR_DEBUG_CONTROL
 extension NoteDetailView: NoteViewDebugHost {
-    var shownDrawing: Drawing? { model.drawing }
-    var wetFrame: WetFrame? { live?.engine.currentFrame }
-    var textLayerSize: CGSize { textLayer.bounds.size }
-    var documentShown: Bool { documentVisible }
-    var freeTextEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] { freeEditors }
-    var presentationName: String { mode.rawValue }
-    func scrollGesture(x: Float, y: Float) { canvas.scrollIsMomentum = false; scroll(x: x, y: y) }
-    func scrollGestureEnded() { scrollEnded() }
-    func openInkStylePanel() { inkOverlay.debugOpenStyle() }
+    package var shownDrawing: Drawing? { model.drawing }
+    package var wetFrame: WetFrame? { live?.engine.currentFrame }
+    package var textLayerSize: CGSize { textLayer.bounds.size }
+    package var documentShown: Bool { documentVisible }
+    package var freeTextEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] { freeEditors }
+    package var presentationName: String { mode.rawValue }
+    package func scrollGesture(x: Float, y: Float) { canvas.scrollIsMomentum = false; scroll(x: x, y: y) }
+    package func scrollGestureEnded() { scrollEnded() }
+    package func openInkStylePanel() { inkOverlay.debugOpenStyle() }
 }
 #endif
 
 extension NoteDetailView: NoteViewportHost {
-    var viewSize: CGSize { canvas.bounds.size }
-    var drawableSize: CGSize { canvas.drawableSize }
-    var documentColumn: NoteDocumentColumn? {
+    package var viewSize: CGSize { canvas.bounds.size }
+    package var drawableSize: CGSize { canvas.drawableSize }
+    package var documentColumn: NoteDocumentColumn? {
         documentVisible ? NoteDocumentColumn(left: documentEditor.columnLeft, right: documentEditor.columnRight, textBottom: documentEditor.textView.frame.maxY) : nil
     }
-    var lowestInk: Float { model.drawing?.lowestInk ?? 0 }
-    var hasWindow: Bool { window != nil }
-    var scrollIsMomentum: Bool { canvas.scrollIsMomentum }
-    var shownNote: String? { model.shownNote }
-    func keepPageView(_ view: NoteGeometry.View, for note: String) { model.setPageView(view, for: note) }
-    func viewportChanged() {
+    package var lowestInk: Float { model.drawing?.lowestInk ?? 0 }
+    package var hasWindow: Bool { window != nil }
+    package var scrollIsMomentum: Bool { canvas.scrollIsMomentum }
+    package var shownNote: String? { model.shownNote }
+    package func keepPageView(_ view: NoteGeometry.View, for note: String) { model.setPageView(view, for: note) }
+    package func viewportChanged() {
         live?.viewChanged(viewport)
         if renderer == nil { displayedViewport = viewport; positionText() }
         stickyScrolled()
     }
-    func currentSheetChanged() { strip.reload(items: strip.items, current: currentSheet) }
+    package func currentSheetChanged() { strip.reload(items: strip.items, current: currentSheet) }
 }
 
 /// Gives a view a frame and bounds, touching only what differs.

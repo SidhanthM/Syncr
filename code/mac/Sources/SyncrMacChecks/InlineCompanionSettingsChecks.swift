@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCompanion
+import SyncrMacKit
 
 @MainActor private final class SettingsCompanionSource: CompanionSettingsSource {
     var preferences = CompanionPreferences()

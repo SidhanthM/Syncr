@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 // What the link and live ink checks share. First the codec.
 

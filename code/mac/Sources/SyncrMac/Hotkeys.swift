@@ -2,18 +2,18 @@ import AppKit
 
 /// Layout-aware character plus explicit modifiers. Caps Lock, Fn and numeric-pad flags are not part
 /// of a binding. Events use the layout's unmodified character, keeping Shift explicit.
-struct KeyBinding: Codable, Hashable, Sendable {
-    let key: String
+package struct KeyBinding: Codable, Hashable, Sendable {
+    package let key: String
     let modifiers: UInt
     static let allowedModifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
-    var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifiers) }
+    package var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifiers) }
 
-    init(_ key: String, _ flags: NSEvent.ModifierFlags = .command) {
+    package init(_ key: String, _ flags: NSEvent.ModifierFlags = .command) {
         self.key = key.lowercased()
         modifiers = flags.intersection(Self.allowedModifiers).rawValue
     }
 
-    init?(event: NSEvent) {
+    package init?(event: NSEvent) {
         guard event.type == .keyDown,
               let key = event.charactersIgnoringModifiers, !key.isEmpty else { return nil }
         // Applying no modifiers handles Option-generated characters and Control control codes.
@@ -21,13 +21,13 @@ struct KeyBinding: Codable, Hashable, Sendable {
         self.init(base, event.modifierFlags)
     }
 
-    static func function(_ number: Int) -> String { String(UnicodeScalar(NSF1FunctionKey + number - 1)!) }
+    package static func function(_ number: Int) -> String { String(UnicodeScalar(NSF1FunctionKey + number - 1)!) }
     var functionNumber: Int? {
         guard let value = key.unicodeScalars.first?.value, key.unicodeScalars.count == 1,
               value >= NSF1FunctionKey, value <= NSF35FunctionKey else { return nil }
         return Int(value) - NSF1FunctionKey + 1
     }
-    var keycap: String {
+    package var keycap: String {
         if let number = functionNumber { return "F\(number)" }
         switch key {
         case "\r", "\n": return "Return"
@@ -48,7 +48,7 @@ struct KeyBinding: Codable, Hashable, Sendable {
         default: return key.uppercased()
         }
     }
-    var keycaps: [String] {
+    package var keycaps: [String] {
         var result: [String] = []
         if flags.contains(.control) { result.append("Ctrl") }
         if flags.contains(.option) { result.append("Opt") }
@@ -56,17 +56,17 @@ struct KeyBinding: Codable, Hashable, Sendable {
         if flags.contains(.command) { result.append("⌘") }
         return result + [keycap]
     }
-    var display: String { keycaps.joined(separator: " + ") }
-    var compact: String {
+    package var display: String { keycaps.joined(separator: " + ") }
+    package var compact: String {
         (flags.contains(.control) ? "⌃" : "") + (flags.contains(.option) ? "⌥" : "") +
         (flags.contains(.shift) ? "⇧" : "") + (flags.contains(.command) ? "⌘" : "") + keycap
     }
 
-    var validationError: String? { validationError(for: nil) }
+    package var validationError: String? { validationError(for: nil) }
 
     /// Permit modifier chords and bare F-keys, not letters or navigation keys that steal typing. The pad's tool commands may also
     /// take a bare letter or digit: they act only while the tool bar is showing and no text is being edited.
-    func validationError(for command: AppCommand?) -> String? {
+    package func validationError(for command: AppCommand?) -> String? {
         guard key.count == 1, key == key.lowercased(), modifiers & ~Self.allowedModifiers.rawValue == 0 else { return "Use a single key with modifiers." }
         if key == "\u{1b}" { return "Escape is reserved for cancelling." }
         if command?.padTool != nil, modifiers == 0, key.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) }) { return nil }
@@ -83,7 +83,7 @@ struct KeyBinding: Codable, Hashable, Sendable {
         return nil
     }
 
-    static func defaultBinding(for command: AppCommand) -> KeyBinding? {
+    package static func defaultBinding(for command: AppCommand) -> KeyBinding? {
         switch command {
         case .settings: KeyBinding(",")
         case .commandPalette: KeyBinding("p")
@@ -128,15 +128,18 @@ struct KeyBinding: Codable, Hashable, Sendable {
     }
 }
 
-@MainActor final class HotkeyStore {
-    struct File: Codable { var version = 1; var overrides: [String: [KeyBinding]] }
+@MainActor package final class HotkeyStore {
+    package struct File: Codable {
+        var version = 1; var overrides: [String: [KeyBinding]]
+        package init(version: Int = 1, overrides: [String: [KeyBinding]]) { self.version = version; self.overrides = overrides }
+    }
     private let url: URL
     private var overrides: [String: [KeyBinding]] = [:]
-    private(set) var loadWarning: String?
-    var onChange: (() -> Void)?
-    static var commands: [AppCommand] { AppCommand.allCases.filter { !$0.isDebug } }
+    package private(set) var loadWarning: String?
+    package var onChange: (() -> Void)?
+    package static var commands: [AppCommand] { AppCommand.allCases.filter { !$0.isDebug } }
 
-    init(url: URL? = nil) {
+    package init(url: URL? = nil) {
         let folder = ProcessInfo.processInfo.environment["SYNCR_MAC_SETTINGS_FOLDER"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Syncr")
         self.url = url ?? folder.appendingPathComponent("hotkeys.json")
@@ -167,19 +170,19 @@ struct KeyBinding: Codable, Hashable, Sendable {
         case message(String)
         var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
     }
-    func binding(for command: AppCommand) -> KeyBinding? {
+    package func binding(for command: AppCommand) -> KeyBinding? {
         if let values = overrides[command.rawValue] { return values.first }
         return KeyBinding.defaultBinding(for: command)
     }
-    func isCustomized(_ command: AppCommand) -> Bool { overrides[command.rawValue] != nil }
-    func conflict(for binding: KeyBinding, excluding command: AppCommand) -> AppCommand? {
+    package func isCustomized(_ command: AppCommand) -> Bool { overrides[command.rawValue] != nil }
+    package func conflict(for binding: KeyBinding, excluding command: AppCommand) -> AppCommand? {
         Self.commands.first { $0 != command && self.binding(for: $0) == binding }
     }
-    func command(for event: NSEvent) -> AppCommand? {
+    package func command(for event: NSEvent) -> AppCommand? {
         guard let binding = KeyBinding(event: event) else { return nil }
         return Self.commands.first { self.binding(for: $0) == binding }
     }
-    func set(_ binding: KeyBinding?, for command: AppCommand) throws {
+    package func set(_ binding: KeyBinding?, for command: AppCommand) throws {
         if let binding {
             if let error = binding.validationError(for: command) { throw BindingError.message(error) }
             if let other = conflict(for: binding, excluding: command) {
@@ -190,7 +193,7 @@ struct KeyBinding: Codable, Hashable, Sendable {
         next[command.rawValue] = binding.map { [$0] } ?? []
         try save(next)
     }
-    func reset(_ command: AppCommand) throws {
+    package func reset(_ command: AppCommand) throws {
         if let binding = KeyBinding.defaultBinding(for: command), let other = conflict(for: binding, excluding: command) {
             throw BindingError.message("The default is now assigned to “\(other.title)”. Clear or rebind it first.")
         }
@@ -198,7 +201,7 @@ struct KeyBinding: Codable, Hashable, Sendable {
         next.removeValue(forKey: command.rawValue)
         try save(next)
     }
-    func resetAll() throws { try save([:]) }
+    package func resetAll() throws { try save([:]) }
     private func save(_ next: [String: [KeyBinding]]) throws {
         let data = try JSONEncoder().encode(File(overrides: next))
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -2,11 +2,11 @@
 import CoreGraphics
 
 /// One stroke of an empty-state drawing: cubic path data (M and C only) on a 120 x 90 sheet.
-struct ArtStroke { let d: String; let width: CGFloat; let faint: Bool }
+package struct ArtStroke { package let d: String; package let width: CGFloat; package let faint: Bool }
 
-enum EmptyArtData {
+package enum EmptyArtData {
     static let size = CGSize(width: 120, height: 90)
-    static let library: [ArtStroke] = [
+    package static let library: [ArtStroke] = [
         ArtStroke(d: "M 59.9 18.1 C 60.0 27.1 60.6 63.0 60.7 71.9", width: 2.2, faint: false),
         ArtStroke(d: "M 60.7 18.8 C 60.6 27.7 60.2 63.6 60.1 72.6", width: 1.1, faint: true),
         ArtStroke(d: "M 60.2 20.5 C 57.4 19.7 49.2 16.0 43.4 15.7 C 37.5 15.4 28.2 9.9 25.3 18.5 C 22.5 27.1 23.1 59.2 26.3 67.3 C 29.5 75.3 39.1 65.9 44.8 66.7 C 50.4 67.6 57.7 71.3 60.2 72.2", width: 2.2, faint: false),
@@ -29,7 +29,7 @@ enum EmptyArtData {
         ArtStroke(d: "M 70.1 81.5 C 70.2 81.3 70.7 80.6 71.0 80.6 C 71.3 80.6 71.9 81.2 71.9 81.5 C 71.9 81.8 71.2 82.4 71.0 82.4 C 70.8 82.4 70.5 81.8 70.4 81.7", width: 1.6, faint: false),
         ArtStroke(d: "M 81.1 79.0 C 81.2 78.8 81.7 78.1 82.0 78.1 C 82.3 78.1 82.9 78.7 82.9 79.0 C 82.9 79.3 82.2 79.9 82.0 79.9 C 81.8 79.9 81.5 79.3 81.4 79.2", width: 1.6, faint: false),
     ]
-    static let search: [ArtStroke] = [
+    package static let search: [ArtStroke] = [
         ArtStroke(d: "M 72.1 27.8 C 72.3 30.0 74.0 37.1 73.2 41.4 C 72.4 45.7 70.5 50.6 67.5 53.6 C 64.5 56.6 59.6 58.7 55.4 59.3 C 51.1 59.9 45.9 59.2 42.1 57.3 C 38.2 55.3 34.3 51.5 32.5 47.7 C 30.6 43.9 30.1 38.7 30.8 34.5 C 31.5 30.3 33.6 25.5 36.5 22.4 C 39.5 19.4 44.3 17.2 48.5 16.5 C 52.7 15.7 57.6 16.0 61.7 18.1 C 65.8 20.1 71.2 26.9 73.1 28.7", width: 2.2, faint: false),
         ArtStroke(d: "M 73.5 35.0 C 73.2 37.1 73.5 44.2 71.7 47.9 C 69.8 51.5 66.3 55.2 62.6 57.2 C 59.0 59.1 53.9 60.0 49.8 59.4 C 45.8 58.8 41.1 56.5 38.2 53.7 C 35.2 50.8 32.8 46.2 32.1 42.2 C 31.4 38.1 32.1 33.0 33.9 29.3 C 35.8 25.7 39.3 22.0 43.0 20.0 C 46.6 18.1 51.7 17.2 55.8 17.8 C 59.8 18.4 65.5 22.6 67.4 23.5", width: 1.1, faint: true),
         ArtStroke(d: "M 68.1 54.6 C 71.8 58.2 86.2 72.7 89.8 76.3", width: 3.0, faint: false),
@@ -40,7 +40,7 @@ enum EmptyArtData {
         ArtStroke(d: "M 101.0 30.0 C 101.2 29.8 101.7 29.0 102.0 29.0 C 102.3 29.0 103.0 29.7 103.0 30.0 C 103.0 30.3 102.3 31.0 102.0 31.0 C 101.7 31.0 101.4 30.3 101.3 30.2", width: 1.6, faint: false),
         ArtStroke(d: "M 91.0 32.0 C 91.2 31.8 91.7 31.0 92.0 31.0 C 92.3 31.0 93.0 31.7 93.0 32.0 C 93.0 32.3 92.3 33.0 92.0 33.0 C 91.7 33.0 91.4 32.3 91.3 32.2", width: 1.6, faint: false),
     ]
-    static let notebook: [ArtStroke] = [
+    package static let notebook: [ArtStroke] = [
         ArtStroke(d: "M 34.3 11.3 C 42.9 11.5 77.1 1.8 86.2 12.5 C 95.2 23.3 96.9 65.2 88.5 76.0 C 80.2 86.9 45.1 88.5 36.2 77.8 C 27.4 67.1 35.6 23.0 35.4 12.1", width: 2.2, faint: false),
         ArtStroke(d: "M 35.1 12.8 C 43.6 12.7 77.2 1.7 86.3 12.4 C 95.3 23.0 97.3 65.3 89.2 76.5 C 81.1 87.7 46.2 79.0 37.6 79.5", width: 1.1, faint: true),
         ArtStroke(d: "M 44.3 12.6 C 44.4 23.3 44.5 66.1 44.6 76.8", width: 1.6, faint: false),

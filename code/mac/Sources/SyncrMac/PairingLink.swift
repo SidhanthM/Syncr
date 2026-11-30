@@ -5,26 +5,26 @@ import SyncrCore
 /// What the Mac's QR code holds (remaining-v1 P.1): `syncr://pair?h=<address>&p=<port>&m=<mac_id>&n=<name>&e=<unix seconds>`.
 /// Where this Mac listens and who it is, never a secret: the four digits shown once a phone has connected are what pairs.
 /// `e` is when the Mac stops offering the code; the phone refuses a link past it. Pure, so the checks decode what the screen shows.
-struct PairingLink: Equatable, Sendable {
-    var host: String
-    var port: UInt16
-    var macId: String
+package struct PairingLink: Equatable, Sendable {
+    package var host: String
+    package var port: UInt16
+    package var macId: String
     var name: String
-    var expires: UInt64?
+    package var expires: UInt64?
 
     /// How long a code is offered.
     static let lifetime: TimeInterval = 120
 
-    var url: String { pairLinkUrl(code: PairingCode(host: host, port: port, macId: macId, name: name, expiresAt: expires)) }
+    package var url: String { pairLinkUrl(code: PairingCode(host: host, port: port, macId: macId, name: name, expiresAt: expires)) }
 
     /// Reads a link back, by the one rule both apps use (the core's `parse_pair_link`); nil unless it is a pairing link to an address
     /// on this network. The phone is who reads links; here the checks do.
-    static func parse(_ text: String) -> PairingLink? {
+    package static func parse(_ text: String) -> PairingLink? {
         parsePairLink(text: text).map { PairingLink(host: $0.host, port: $0.port, macId: $0.macId, name: $0.name, expires: $0.expiresAt) }
     }
 
     /// This Mac's address on the local network: the first private IPv4 of an up Ethernet or Wi-Fi interface (`en*`), Wi-Fi first.
-    static func localAddress() -> String? {
+    package static func localAddress() -> String? {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0, let first = list else { return nil }
         defer { freeifaddrs(list) }
@@ -44,5 +44,6 @@ struct PairingLink: Equatable, Sendable {
     }
 
     /// Whether an IPv4 address is one a pairing link may name: the core's rule (which also allows `.local` names).
-    static func isPrivate(_ address: String) -> Bool { pairHostAllowed(host: address) }
+    package static func isPrivate(_ address: String) -> Bool { pairHostAllowed(host: address) }
+    package init(host: String, port: UInt16, macId: String, name: String, expires: UInt64? = nil) { self.host = host; self.port = port; self.macId = macId; self.name = name; self.expires = expires }
 }

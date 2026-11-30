@@ -3,13 +3,16 @@ import Metal
 import MetalKit
 import SyncrCore
 
-struct Viewport: Equatable, Sendable {
-    var left: Float = 0
-    var top: Float = 0
-    var zoom: Float = 1
+package struct Viewport: Equatable, Sendable {
+    package var left: Float = 0
+    package var top: Float = 0
+    package var zoom: Float = 1
     /// A canvas view: it has no edge, so live ink in view-relative units may land left of zero too.
-    var unbounded = false
-    func visibleSize(_ pixels: CGSize) -> SIMD2<Float> {
+    package var unbounded = false
+    package init(left: Float = 0, top: Float = 0, zoom: Float = 1, unbounded: Bool = false) {
+        self.left = left; self.top = top; self.zoom = zoom; self.unbounded = unbounded
+    }
+    package func visibleSize(_ pixels: CGSize) -> SIMD2<Float> {
         let canvas = canvasSize()
         let fit = min(Float(pixels.width) / canvas.width, Float(pixels.height) / canvas.viewHeight)
         return SIMD2(Float(pixels.width), Float(pixels.height)) / max(0.001, fit * zoom)
@@ -17,13 +20,13 @@ struct Viewport: Equatable, Sendable {
     /// Convert preference-normalized NSEvent deltas (logical points) into canvas units.
     /// Pass NSView.bounds.size, never MTKView.drawableSize: backing scale must not
     /// change the distance content travels under a scroll gesture.
-    func scrollOffset(x: Float, y: Float, viewSize: CGSize) -> SIMD2<Float> {
+    package func scrollOffset(x: Float, y: Float, viewSize: CGSize) -> SIMD2<Float> {
         let canvas = canvasSize()
         let fit = min(Float(viewSize.width) / canvas.width, Float(viewSize.height) / canvas.viewHeight)
         return SIMD2(x, y) / max(0.001, fit * zoom)
     }
     /// Keep the canvas point under a pinch stationary as the visible area changes.
-    func zoomed(to newZoom: Float, around fraction: SIMD2<Float>, pixels: CGSize, limits: ClosedRange<Float> = 1...8) -> Viewport {
+    package func zoomed(to newZoom: Float, around fraction: SIMD2<Float>, pixels: CGSize, limits: ClosedRange<Float> = 1...8) -> Viewport {
         let before = visibleSize(pixels)
         var result = self
         result.zoom = min(limits.upperBound, max(limits.lowerBound, newZoom))
@@ -73,8 +76,8 @@ fragment float4 dry_fragment(VertexOut v [[stage_in]], texture2d<float, access::
 
 /// Owned by the UI thread. Buffers are immutable after upload and command buffers retain
 /// their resources until GPU completion. Only the offscreen checks ever synchronously wait.
-final class MeshRenderer {
-    let device: MTLDevice
+package final class MeshRenderer {
+    package let device: MTLDevice
     private let queue: MTLCommandQueue
     private let ordinary: MTLRenderPipelineState
     private let translucent: MTLRenderPipelineState
@@ -94,26 +97,26 @@ final class MeshRenderer {
     /// view instead of testing each one every frame (`gridCulling`; measured in the canvas checks).
     private var index = CanvasIndex()
     private var uploadExtent = CGRect.null
-    var gridCulling = ProcessInfo.processInfo.environment["SYNCR_MAC_CULL_GRID"] != "0"
+    package var gridCulling = ProcessInfo.processInfo.environment["SYNCR_MAC_CULL_GRID"] != "0"
     /// Canvas viewports only (`unbounded`), and only once there are enough strokes for the grid to beat a straight pass.
     static let gridThreshold = 256
-    private(set) var bufferBuildCount = 0
-    private(set) var attachmentBuildCount = 0
-    private(set) var lastPassCount = 0
-    private(set) var lastStencilResetCount = 0
+    package private(set) var bufferBuildCount = 0
+    package private(set) var attachmentBuildCount = 0
+    package private(set) var lastPassCount = 0
+    package private(set) var lastStencilResetCount = 0
 
     /// The committed ink, rendered once and resolved, so a wet frame only has to copy it and draw the live strokes
     /// (`render(... cacheDry:)`). `SYNCR_MAC_DRY_CACHE=0` turns it off and every frame draws as it always did.
     private struct DryKey: Equatable { var drawing: UUID?; var strokes: Int; var width: Int; var height: Int; var viewport: Viewport; var dark: Bool; var geometry: NoteGeometry; var paper: Bool; var overlay: Int }
-    let dryCacheEnabled: Bool
+    package let dryCacheEnabled: Bool
     private var dryTexture: MTLTexture?
     private var dryKey: DryKey?
-    private(set) var dryCacheBuilds = 0
-    private(set) var dryCacheHits = 0
+    package private(set) var dryCacheBuilds = 0
+    package private(set) var dryCacheHits = 0
     /// Per frame, off the main thread at GPU completion: CPU encode time, GPU time (both ms), whether the frame rebuilt the cache.
-    var frameTimes: (@Sendable (Double, Double, Bool) -> Void)?
+    package var frameTimes: (@Sendable (Double, Double, Bool) -> Void)?
 
-    init(device: MTLDevice, dryCache: Bool? = nil) throws {
+    package init(device: MTLDevice, dryCache: Bool? = nil) throws {
         self.device = device
         dryCacheEnabled = dryCache ?? (ProcessInfo.processInfo.environment["SYNCR_MAC_DRY_CACHE"] != "0")
         guard device.supportsTextureSampleCount(4), let queue = device.makeCommandQueue() else {
@@ -237,7 +240,7 @@ final class MeshRenderer {
     /// offscreen, GPU completion).  `afterScheduled`: present only once the GPU work is scheduled, for
     /// layers with `presentsWithTransaction`. `cacheDry`: the view is still, so the committed ink may come from the
     /// dry cache (two passes in one command buffer: rebuild if stale, then cache + wet); leave it false while the view moves.
-    func render(_ drawing: Drawing?, wet: WetFrame? = nil, viewport: Viewport, dark: Bool, target: MTLTexture,
+    package func render(_ drawing: Drawing?, wet: WetFrame? = nil, viewport: Viewport, dark: Bool, target: MTLTexture,
                 presenting drawable: MTLDrawable? = nil,
                 completion: (@Sendable (String?) -> Void)? = nil,
                 stage: (@Sendable (String, UInt64) -> Void)? = nil,
@@ -477,7 +480,7 @@ enum RendererError: Error { case unavailable }
 extension MeshRenderer {
     /// Pen colours on the Mac's page. Plain ink is the window's Ink token so handwriting matches typed text
     /// at full strength; the other pen colours are the shared ones.
-    static func colour(_ colour: InkColour, custom: Oklch? = nil, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
+    package static func colour(_ colour: InkColour, custom: Oklch? = nil, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
         if let custom {
             // The writer's own ink, gamut-mapped by the core and drawn as chosen in both themes; near-black and
             // near-white greys take the window's ink so writing stays readable.

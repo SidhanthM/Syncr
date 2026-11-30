@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 // improve-v1 S3: what the live-ink drain does again between two screen frames, on a long replayed stroke. A published frame is one
 // `frame.version`; its pieces are what `publish` copies (`WetEntry.stroke` joins the frozen pieces and the tail into a new array); a

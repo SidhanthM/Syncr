@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// File types: new notes are `.snote`, new canvases `.scanvas`, every older `.syncr` stays where it is under its name.
 /// Only temporary folders are used; the owner's `~/Documents/Syncr` is never touched.

@@ -1,26 +1,26 @@
 import AppKit
 
 /// One label of a picture as real text: select a word, or drag across it, and copy. Only one label holds a selection.
-@MainActor final class PictureLabelView: NSTextView {
-    var onFocus: (() -> Void)?
-    override var acceptsFirstResponder: Bool { true }
-    override func mouseDown(with event: NSEvent) { onFocus?(); super.mouseDown(with: event) }
-    override func becomeFirstResponder() -> Bool { onFocus?(); return super.becomeFirstResponder() }
-    override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
-    override func resetCursorRects() { addCursorRect(visibleRect, cursor: .iBeam) }
+@MainActor package final class PictureLabelView: NSTextView {
+    package var onFocus: (() -> Void)?
+    package override var acceptsFirstResponder: Bool { true }
+    package override func mouseDown(with event: NSEvent) { onFocus?(); super.mouseDown(with: event) }
+    package override func becomeFirstResponder() -> Bool { onFocus?(); return super.becomeFirstResponder() }
+    package override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+    package override func resetCursorRects() { addCursorRect(visibleRect, cursor: .iBeam) }
 }
 
-@MainActor final class PictureCanvas: NSView {
-    var picture = MacPicture.fixture { didSet { needsDisplay = true; syncLabels() } }
-    var step = 1 { didSet { needsDisplay = true; syncLabels() } }
-    var progress = 1.0 { didSet { needsDisplay = true; syncLabels() } }
+@MainActor package final class PictureCanvas: NSView {
+    package var picture = MacPicture.fixture { didSet { needsDisplay = true; syncLabels() } }
+    package var step = 1 { didSet { needsDisplay = true; syncLabels() } }
+    package var progress = 1.0 { didSet { needsDisplay = true; syncLabels() } }
     private var labels: [String: PictureLabelView] = [:]
     private var placed: [String: String] = [:]
-    var labelViews: [PictureLabelView] { Array(labels.values) }
-    override var isFlipped: Bool { true }
-    override func draw(_ dirtyRect: NSRect) { PictureRenderer.draw(picture, in: bounds, through: step, progress: progress, overlay: true) }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true; syncLabels(force: true) }
-    override func layout() { super.layout(); syncLabels() }
+    package var labelViews: [PictureLabelView] { Array(labels.values) }
+    package override var isFlipped: Bool { true }
+    package override func draw(_ dirtyRect: NSRect) { PictureRenderer.draw(picture, in: bounds, through: step, progress: progress, overlay: true) }
+    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true; syncLabels(force: true) }
+    package override func layout() { super.layout(); syncLabels() }
 
     /// Real text over the drawn shapes, at the position, font, colour and fade the renderer would have painted.
     private func syncLabels(force: Bool = false) {

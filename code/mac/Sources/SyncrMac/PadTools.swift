@@ -5,7 +5,7 @@ import SyncrCore
 // the ink-editing parts read it. It is updated from `tool` messages and from the bar, and tells its owner about local changes only
 // (`onLocalChange`), so a received message is never echoed. No UI and no sockets.
 
-enum PadTool: String, CaseIterable, Sendable {
+package enum PadTool: String, CaseIterable, Sendable {
     case pen, highlighter, eraser, lasso, typing
     var title: String {
         switch self {
@@ -18,7 +18,7 @@ enum PadTool: String, CaseIterable, Sendable {
     }
 }
 
-enum PadPen: String, CaseIterable, Sendable {
+package enum PadPen: String, CaseIterable, Sendable {
     case fountain, ballpoint, fineliner
     var title: String { rawValue.capitalized }
 }
@@ -83,7 +83,7 @@ extension InkTool {
 }
 
 /// The four tools that draw, each with its own ink and size (as the phone's `InkTool`); also the Style panel's four pen types.
-enum InkTool: String, CaseIterable, Sendable {
+package enum InkTool: String, CaseIterable, Sendable {
     case fountain, ballpoint, fineliner, highlighter
     /// The look a brush stores for it: none for the fountain pen (the default look) and the highlighter.
     var look: PenLook? { switch self { case .ballpoint: .ballpoint; case .fineliner: .fineliner; case .fountain, .highlighter: nil } }
@@ -91,7 +91,7 @@ enum InkTool: String, CaseIterable, Sendable {
 
 /// An ink: one of the five named colours, or an OKLCH colour exactly as it was chosen. The pad's tools and the selection's Style
 /// panel both speak it.
-enum InkChoice: Equatable, Sendable {
+package enum InkChoice: Equatable, Sendable {
     case named(InkColour)
     case custom(Oklch)
 
@@ -129,23 +129,23 @@ extension InkColour {
     static let allNamed: [InkColour] = [.ink, .red, .green, .blue, .orange]
 }
 
-struct PadToolState: Equatable, Sendable {
-    var tool: PadTool = .pen
-    var pen: PadPen = .fountain
+package struct PadToolState: Equatable, Sendable {
+    package var tool: PadTool = .pen
+    package var pen: PadPen = .fountain
     var sizes: [InkTool: BrushSize] = [:]
     var inks: [InkTool: InkChoice] = [:]
     /// Lasso by dragging a box (true) or by drawing a path around things (false).
-    var lassoBox = false
+    package var lassoBox = false
 
     var inkTool: InkTool {
         if tool == .highlighter { return .highlighter }
         switch pen { case .fountain: return .fountain; case .ballpoint: return .ballpoint; case .fineliner: return .fineliner }
     }
-    func size(_ t: InkTool) -> BrushSize { sizes[t] ?? .medium }
-    func ink(_ t: InkTool) -> InkChoice { inks[t] ?? .named(t == .highlighter ? .orange : .ink) }
+    package func size(_ t: InkTool) -> BrushSize { sizes[t] ?? .medium }
+    package func ink(_ t: InkTool) -> InkChoice { inks[t] ?? .named(t == .highlighter ? .orange : .ink) }
     /// What the pen writes with now (the highlighter's while it is the tool; the pen's otherwise, even under another tool).
-    var brush: Brush { brush(for: inkTool) }
-    func brush(for t: InkTool) -> Brush {
+    package var brush: Brush { brush(for: inkTool) }
+    package func brush(for t: InkTool) -> Brush {
         let family: BrushFamily = t == .highlighter ? .highlighter : .pen
         switch ink(t) {
         case .named(let c): return Brush(family: family, size: size(t), colour: c, look: t.look, customInk: nil, feel: nil)
@@ -154,27 +154,28 @@ struct PadToolState: Equatable, Sendable {
     }
 }
 
-@MainActor final class PadTools {
-    private(set) var state = PadToolState()
+@MainActor package final class PadTools {
+    package private(set) var state = PadToolState()
     /// Custom inks chosen on this Mac, newest first (the phone does not send its recents).
-    private(set) var recentInks: [Oklch] = []
+    package private(set) var recentInks: [Oklch] = []
     static let maxRecentInks = 8
     /// Rises by one per local change; sent as `n`. Both counts start again when a phone connects.
     private var sent: Int64 = 0
     /// The newest `n` taken from the peer; a message not above it is dropped.
     private var taken: Int64 = 0
     /// Something changed, from either side: redraw.
-    var onChange: (() -> Void)?
+    package var onChange: (() -> Void)?
     /// The user changed it here: send this message.
-    var onLocalChange: ((PadToolMessage) -> Void)?
+    package var onLocalChange: ((PadToolMessage) -> Void)?
+    package init() {}
 
-    var tool: PadTool { state.tool }
+    package var tool: PadTool { state.tool }
 
-    func newPeer() { taken = 0; sent = 0 }
+    package func newPeer() { taken = 0; sent = 0 }
 
     /// A `tool` message from the phone. False when it was stale, or crossed a change made here: the phone made it before it had seen
     /// the Mac's latest (`ack` below `sent`), and the phone adopts the Mac's when it arrives, so both end on the Mac's.
-    @discardableResult func adopt(_ m: PadToolMessage) -> Bool {
+    @discardableResult package func adopt(_ m: PadToolMessage) -> Bool {
         guard m.n > taken else { return false }
         taken = m.n
         if let ack = m.ack, ack < sent { return false }
@@ -200,14 +201,14 @@ struct PadToolState: Equatable, Sendable {
 
     // MARK: Local changes (each sends once)
 
-    func choose(_ tool: PadTool) { change { $0.tool = tool } }
-    func choose(pen: PadPen) { change { $0.pen = pen; $0.tool = .pen } }
-    func set(size: BrushSize) { change { $0.sizes[$0.inkTool] = size } }
-    func set(ink: InkChoice) {
+    package func choose(_ tool: PadTool) { change { $0.tool = tool } }
+    package func choose(pen: PadPen) { change { $0.pen = pen; $0.tool = .pen } }
+    package func set(size: BrushSize) { change { $0.sizes[$0.inkTool] = size } }
+    package func set(ink: InkChoice) {
         change { $0.inks[$0.inkTool] = ink }
         if case .custom(let o) = ink { recentInks = Array(([o] + recentInks.filter { $0 != o }).prefix(Self.maxRecentInks)) }
     }
-    func set(lassoBox: Bool) { change { $0.lassoBox = lassoBox; $0.tool = .lasso } }
+    package func set(lassoBox: Bool) { change { $0.lassoBox = lassoBox; $0.tool = .lasso } }
 
     private func change(_ edit: (inout PadToolState) -> Void) {
         var next = state

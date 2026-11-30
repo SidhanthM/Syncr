@@ -1,4 +1,5 @@
 import AppKit
+import SyncrMacKit
 
 @MainActor enum MainMenu {
     static func build(target: MainWindowController) -> NSMenu {

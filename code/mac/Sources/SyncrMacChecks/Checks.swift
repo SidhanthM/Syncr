@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 struct CheckFailure: Error, CustomStringConvertible {
     let description: String

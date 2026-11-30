@@ -1,4 +1,5 @@
 import AppKit
+import SyncrMacKit
 
 @MainActor func hotkeyChecks() throws {
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-hotkeys-" + UUID().uuidString)

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrMacKit
 
 @MainActor private final class SettingsTestDocument: TextDocument {
     var text = "# A heading\nA quiet paragraph."

@@ -1,4 +1,5 @@
 import AppKit
+import SyncrMacKit
 
 @main
 @MainActor
@@ -20,8 +21,7 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
         #if SYNCR_HITCH
         HitchHunt.start()
         #endif
-        controller = MainWindowController(model: model, workspace: workspace)
-        NSApplication.shared.mainMenu = MainMenu.build(target: controller)
+        controller = MainWindowController(model: model, workspace: workspace, menu: MainMenu.build)
         if AppPreferences.shared.values.restoreSession { workspace.restoreSession() }
         controller.show()
         #if SYNCR_DEBUG_CONTROL

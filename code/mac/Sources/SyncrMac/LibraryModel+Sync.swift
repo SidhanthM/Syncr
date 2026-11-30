@@ -8,27 +8,27 @@ import SyncrCore
 // the model's serial `worker` queue, like every other note edit, so a merge never races an ink commit.
 
 /// What a merge or an install left behind, for the `have` reply and the log.
-struct SyncResult: Sendable, Equatable {
+package struct SyncResult: Sendable, Equatable {
     var installed: Bool
-    var applied: Int
+    package var applied: Int
     var duplicates: Int
-    var rejected: Int
+    package var rejected: Int
     var seq: UInt64
-    var digest: String
+    package var digest: String
     var ops: UInt64
     /// A delta that left the note holding fewer operations from some author than the phone has: ask for the whole note.
-    var short: Bool = false
+    package var short: Bool = false
 }
 
 /// A copy of a note staged for sending to the phone.
-struct SyncExport: Sendable {
-    var file: URL
-    var size: UInt64
+package struct SyncExport: Sendable {
+    package var file: URL
+    package var size: UInt64
     var sha256: String
     var seq: UInt64
-    var digest: String
+    package var digest: String
     /// `file` holds only operations (a delta), not a whole note.
-    var delta: Bool = false
+    package var delta: Bool = false
     /// The newest operation per author the Mac held when it exported.
     var heads: [String: String] = [:]
 }
@@ -66,7 +66,7 @@ extension LibraryModel {
     }
 
     /// The newest operation ID per author the Mac holds for a note, read on the worker queue. Empty when it has none.
-    func syncHeads(_ id: String, completion: @escaping @MainActor ([String: String]) -> Void) {
+    package func syncHeads(_ id: String, completion: @escaping @MainActor ([String: String]) -> Void) {
         guard let library else { completion([:]); return }
         worker.async {
             let heads = (try? library.noteSyncHeads(noteId: id)) ?? []
@@ -119,7 +119,7 @@ extension LibraryModel {
 
     /// A verified delta from the phone is staged at `file`: merge it into the note. The note must exist and be live; a delta
     /// never installs. `short` in the result means ask the phone for the whole note.
-    func syncIncomingDelta(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
+    package func syncIncomingDelta(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
         if deleted.contains(where: { $0.id == noteId }) { completion(.failure(SyncError.deletedNote)); return }
         guard liveIds.contains(noteId) else { completion(.failure(SyncError.unavailable)); return }
@@ -199,7 +199,7 @@ extension LibraryModel {
     /// A staged copy of a note for the phone: exported on the worker queue, hashed on the import queue.
     /// With `base` (the newest operation the phone holds per author) only the operations newer than it are exported, when the
     /// core finds that smaller than the note; otherwise, and without `base`, the whole note.
-    func syncExport(noteId: String, base: [String: String]? = nil, completion: @escaping @MainActor (Result<SyncExport, Error>) -> Void) {
+    package func syncExport(noteId: String, base: [String: String]? = nil, completion: @escaping @MainActor (Result<SyncExport, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
         let outgoing = outgoingFolder
         worker.async { [importQueue] in

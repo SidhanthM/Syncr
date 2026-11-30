@@ -7,17 +7,17 @@ import SyncrCore
 // its input as hostile.
 
 /// The control messages ARE the core's `LinkMessage`; this name is kept for the many places that handle one.
-typealias LinkControl = LinkMessage
+package typealias LinkControl = LinkMessage
 /// One note in a manifest (`digest` and `ops` are link v1).
-typealias NoteAnnounce = NoteEntry
+package typealias NoteAnnounce = NoteEntry
 
-enum LinkLimits {
+package enum LinkLimits {
     /// The link version the Mac speaks. It accepts a phone at version 0 or 1 (sync-v1.md; the core's `negotiate`).
     static let version = 1
     /// Sizes and counts the two ends agree on come from the core's `wire_limits()`, read once each (timings below are policy).
-    static let maxMessage = Int(wireLimits().maxMessage)
+    package static let maxMessage = Int(wireLimits().maxMessage)
     static let maxFileChunk = Int(wireLimits().fileChunkData)
-    static let maxFileBytes = UInt64(wireLimits().maxFileBytes)
+    package static let maxFileBytes = UInt64(wireLimits().maxFileBytes)
     /// The Stream reference: view-relative units across, which is also the canvas width.
     static let referenceWidth = CGFloat(wireLimits().referenceWidth)
     /// What one `layout` message holds (native pad v1 N.3): lines over all its text blocks, and cards.
@@ -29,16 +29,16 @@ enum LinkLimits {
     /// core's `link_timings()`: read once, never typed in here (deepen-link P.1).
     static let timings = linkTimings()
     /// A trackpad packet older than this, by the Mac's clock from the socket read or by the phone's `ts`, is neutered (the core's `link_timings()`).
-    static let pointerMaxAgeMs = Double(timings.pointerMaxAgeMs)
+    package static let pointerMaxAgeMs = Double(timings.pointerMaxAgeMs)
 }
 
-enum LinkProtocolError: Error, Equatable, CustomStringConvertible {
+package enum LinkProtocolError: Error, Equatable, CustomStringConvertible {
     case badLength(Int)
     case unknownKind(UInt8)
     /// The core's codec refused a control message; the text is its fixed reason, never the message.
     case malformedControl(String)
     case badFileChunk
-    var description: String {
+    package var description: String {
         switch self {
         case .badLength(let n): "message length \(n) outside 1...\(LinkLimits.maxMessage)"
         case .unknownKind(let b): "unknown message kind 0x" + String(b, radix: 16)
@@ -65,7 +65,7 @@ enum LinkCodec {
     }()
 }
 
-extension LinkMessage {
+package extension LinkMessage {
     /// The message with its 4-byte length prefix and kind byte, ready for the socket (the core writes it in one buffer).
     func framed() -> Data {
         (try? encodeLinkMessageFramed(message: self)).map { Data($0) } ?? LinkCodec.fallback
@@ -87,11 +87,11 @@ extension LinkMessage {
 }
 
 extension WireRect {
-    init(_ r: CGRect) { self.init(x: r.minX, y: r.minY, w: r.width, h: r.height) }
+    package init(_ r: CGRect) { self.init(x: r.minX, y: r.minY, w: r.width, h: r.height) }
 }
 
 extension CGRect {
-    init(_ r: WireRect) { self.init(x: r.x, y: r.y, width: r.w, height: r.h) }
+    package init(_ r: WireRect) { self.init(x: r.x, y: r.y, width: r.w, height: r.h) }
 }
 
 extension TargetInfo {
@@ -99,49 +99,56 @@ extension TargetInfo {
     init(note: String, sheet: String, writable: Bool, rev: UInt32, frameRect: CGRect?, viewRect: CGRect?, pageHeight: Double?) {
         self.init(note: note, sheet: sheet, writable: writable, rev: Int64(rev), frame: frameRect.map(WireRect.init), view: viewRect.map(WireRect.init), pageHeight: pageHeight, vp: nil)
     }
-    var frameRect: CGRect? { frame.map(CGRect.init) }
-    var viewRect: CGRect? { view.map(CGRect.init) }
+    package var frameRect: CGRect? { frame.map(CGRect.init) }
+    package var viewRect: CGRect? { view.map(CGRect.init) }
 }
 
 extension PadPath {
     /// A path with no revision (canvas points).
-    init(kind: PadPathKind, id: String, note: String, sheet: String, space: PadPathSpace, pts: [Double], phase: PadPathPhase) {
+    package init(kind: PadPathKind, id: String, note: String, sheet: String, space: PadPathSpace, pts: [Double], phase: PadPathPhase) {
         self.init(kind: kind, id: id, note: note, sheet: sheet, space: space, rev: nil, pts: pts, phase: phase)
     }
 }
 
 extension PointerPacket {
     /// The packet a decoded `pointer` message describes (lateness is marked by the session, not the wire).
-    init(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool, ts: Int64?) {
+    package init(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool, ts: Int64?) {
         self.init(seq: UInt64(seq), dx: dx, dy: dy, sx: sx, sy: sy, buttons: Int(buttons), click: Int(click), scrollEnd: scrollEnd, sentMs: ts.map { UInt64($0) })
     }
 }
 
-struct PointerPacket: Equatable, Sendable {
-    let seq: UInt64
-    let dx: Double
-    let dy: Double
-    let sx: Double
-    let sy: Double
-    let buttons: Int
+package struct PointerPacket: Equatable, Sendable {
+    package let seq: UInt64
+    package let dx: Double
+    package let dy: Double
+    package let sx: Double
+    package let sy: Double
+    package let buttons: Int
     /// 0: none, 1: left, 2: right, 3: double-left.
-    let click: Int
+    package let click: Int
     /// Closes a two-finger scroll (the "ended" phase). Optional `se` on the wire; older phones never send it.
-    var scrollEnd = false
+    package var scrollEnd = false
     /// The phone's clock when it sent the packet (`ts` on the wire, only with a negotiated `ptime`); nil from an older phone.
-    var sentMs: UInt64? = nil
+    package var sentMs: UInt64? = nil
     /// Set by the session, not the wire: when the socket delivered the packet's bytes (`monotonicNs`; 0 when unknown).
-    var readNs: UInt64 = 0
+    package var readNs: UInt64 = 0
     /// Set by the session, not the wire: the phone's `ts` on the Mac's clock (ms), only with `ptime` and a clock offset.
-    var sentOnMacMs: Double? = nil
+    package var sentOnMacMs: Double? = nil
     /// Set by the injector, not the wire: the packet was late when it got there (`late(atNs:)`).
-    var stale = false
+    package var stale = false
     /// Debug only (`PointerTrace`): when the Mac read and decoded the packet. Nil in a normal run.
-    var trace: PointerTrace.Stamps? = nil
+    package var trace: PointerTrace.Stamps? = nil
+
+    package init(seq: UInt64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int, click: Int, scrollEnd: Bool = false, sentMs: UInt64? = nil,
+                 readNs: UInt64 = 0, sentOnMacMs: Double? = nil, stale: Bool = false, trace: PointerTrace.Stamps? = nil) {
+        self.seq = seq; self.dx = dx; self.dy = dy; self.sx = sx; self.sy = sy
+        self.buttons = buttons; self.click = click; self.scrollEnd = scrollEnd; self.sentMs = sentMs
+        self.readNs = readNs; self.sentOnMacMs = sentOnMacMs; self.stale = stale; self.trace = trace
+    }
 
     /// The one lateness rule on the Mac (deepen-link-v2 T.1.5): older than `LinkLimits.pointerMaxAgeMs` at [now] by the Mac's own clock
     /// since the socket read, or by the phone's `ts` when it can be placed on the Mac's clock. Without either, never late.
-    func late(atNs now: UInt64) -> Bool {
+    package func late(atNs now: UInt64) -> Bool {
         if readNs != 0, now > readNs, Double(now - readNs) / 1e6 > LinkLimits.pointerMaxAgeMs { return true }
         if let sent = sentOnMacMs, Double(now) / 1e6 - sent > LinkLimits.pointerMaxAgeMs { return true }
         return false
@@ -150,26 +157,26 @@ struct PointerPacket: Equatable, Sendable {
     /// What a late packet may still do: nothing that moves, scrolls, presses or clicks, since those would land after the finger
     /// moved on. A release and the end of a scroll always go through (fail-closed: a button is never left down). A late packet
     /// that still holds the button keeps it as it is.
-    func droppingLateMotion(buttonDown: Bool) -> PointerPacket {
+    package func droppingLateMotion(buttonDown: Bool) -> PointerPacket {
         guard stale else { return self }
         return PointerPacket(seq: seq, dx: 0, dy: 0, sx: 0, sy: 0, buttons: buttons == 0 ? 0 : (buttonDown ? 1 : 0), click: 0,
                              scrollEnd: scrollEnd, sentMs: sentMs, readNs: readNs, sentOnMacMs: sentOnMacMs, stale: true, trace: trace)
     }
 }
 
-enum LinkIds {
+package enum LinkIds {
     /// Core IDs are 26-character ULIDs; the link accepts any short token of ID characters.
     static func valid(_ id: String) -> Bool {
         guard (1...64).contains(id.utf8.count) else { return false }
         return id.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A) || $0 == 0x2D || $0 == 0x5F }
     }
-    static func validHex(_ s: String, count: Int) -> Bool {
+    package static func validHex(_ s: String, count: Int) -> Bool {
         s.utf8.count == count && s.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) || ($0 >= 0x41 && $0 <= 0x46) }
     }
 }
 
 extension Data {
-    init?(hex: String) {
+    package init?(hex: String) {
         guard hex.utf8.count % 2 == 0 else { return nil }
         var bytes = [UInt8](); bytes.reserveCapacity(hex.utf8.count / 2)
         var high: UInt8?
@@ -185,11 +192,11 @@ extension Data {
         }
         self.init(bytes)
     }
-    var hex: String { map { String(format: "%02x", $0) }.joined() }
+    package var hex: String { map { String(format: "%02x", $0) }.joined() }
 }
 
 /// One decoded message from the stream.
-enum LinkFrame: Equatable {
+package enum LinkFrame: Equatable {
     /// The whole message including the kind byte, as the core wants it.
     case preview(Data)
     case strokeCommit(Data)
@@ -203,22 +210,23 @@ enum LinkFrame: Equatable {
 /// it returns nil. A throw is fatal for the connection (bad length, unknown kind, malformed control).
 /// Each message is copied out once: what arrives is kept as it is and read from an offset, and only the
 /// unread part of a message cut across two arrivals is moved before more is added.
-struct LinkFrameDecoder {
+package struct LinkFrameDecoder {
     private var buffer = Data()
     /// Where the next message starts, counted from `buffer.startIndex`; what is before it has been read.
     private var head = 0
-    var buffered: Int { buffer.count - head }
+    package var buffered: Int { buffer.count - head }
     /// List entries the codec dropped as malformed since the last [takeSkipped]; the connection logs them in one line.
     private var skipped: UInt32 = 0
     mutating func takeSkipped() -> UInt32 { defer { skipped = 0 }; return skipped }
+    package init() {}
 
-    mutating func append(_ bytes: Data) {
+    package mutating func append(_ bytes: Data) {
         if head >= buffer.count { buffer = bytes; head = 0; return }
         if head > 0 { buffer.removeSubrange(buffer.startIndex..<(buffer.startIndex + head)); head = 0 }
         buffer.append(bytes)
     }
 
-    mutating func next() throws -> LinkFrame? {
+    package mutating func next() throws -> LinkFrame? {
         guard buffered >= 4 else { return nil }
         let s = buffer.startIndex + head
         let n = Int(buffer[s]) << 24 | Int(buffer[s + 1]) << 16 | Int(buffer[s + 2]) << 8 | Int(buffer[s + 3])
@@ -247,7 +255,7 @@ struct LinkFrameDecoder {
     }
 
     /// Frames a file chunk (each end sends them).
-    static func fileChunk(xfer: UInt32, index: UInt32, data: Data) -> Data {
+    package static func fileChunk(xfer: UInt32, index: UInt32, data: Data) -> Data {
         var out = Data()
         let n = UInt32(9 + data.count)
         out.append(contentsOf: [UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255), 0x46])
@@ -257,7 +265,7 @@ struct LinkFrameDecoder {
     }
 
     /// Frames a core preview or stroke-commit message (the bytes already start with their kind byte).
-    static func frame(core bytes: Data) -> Data {
+    package static func frame(core bytes: Data) -> Data {
         var out = Data()
         let n = UInt32(bytes.count)
         out.append(contentsOf: [UInt8(n >> 24 & 255), UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255)])

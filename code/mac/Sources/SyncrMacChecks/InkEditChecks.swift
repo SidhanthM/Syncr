@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 // Tablet tools v1, part E: the phone's selection tests (SelectionTest, SelectionBoxTest, ThicknessTest, SelectionClipTest,
 // SheetGeometryTest, CanvasSceneTest's eraser, CanvasSelectionTest, TapRouterTest) re-expressed with the same numbers, then the same

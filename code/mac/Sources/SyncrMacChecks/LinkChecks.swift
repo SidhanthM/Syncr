@@ -5,6 +5,7 @@ import Foundation
 import Metal
 import Network
 import SyncrCore
+import SyncrMacKit
 
 // Wi-Fi link v0, Mac side (tasks/archive/contracts/wifi-link-v0.md section 6, item 1). Framing and hostile
 // input, every shared vector, pairing, clock maths, the sync state machine, mirror mode, the Stream

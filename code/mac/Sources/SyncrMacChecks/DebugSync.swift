@@ -1,1 +1,0 @@
-../SyncrMac/DebugSync.swift

@@ -3,7 +3,7 @@ import SyncrCore
 
 /// Core adapter and derived notebook data. TextKit buffers are main-confined; only LibraryModel's
 /// serial worker opens notes. Neither this adapter nor the editor runs on live ink's ingest queue.
-@MainActor final class NotebookController {
+@MainActor package final class NotebookController {
     let model: LibraryModel
     let workspace: Workspace
     private var sessions: [String: TextSession] = [:]
@@ -26,12 +26,12 @@ import SyncrCore
     })
     var onChange: (() -> Void)?
     var onState: ((String) -> Void)?
-    var onHistory: (() -> Void)?
+    package var onHistory: (() -> Void)?
     var onError: ((Error) -> Void)?
     /// The library's own commands from `.mac/slash.json`; the built-ins live in `SlashCatalog`.
     private(set) var slashCommands: [SlashCommand] = []
 
-    init(model: LibraryModel, workspace: Workspace) {
+    package init(model: LibraryModel, workspace: Workspace) {
         self.model = model; self.workspace = workspace
         loadSlashCommands()
     }
@@ -45,7 +45,7 @@ import SyncrCore
         if let data = model.readState("slash.json"), let value = try? JSONDecoder().decode([SlashCommand].self, from: data) { slashCommands = SlashCatalog.userCommands(fromFile: value) }
     }
     private func key(_ note: String, _ block: TextBlockView?) -> String { note + ":" + (block?.role == .free ? block!.id : "document") }
-    func document(note: String, block: TextBlockView? = nil) -> TextSession {
+    package func document(note: String, block: TextBlockView? = nil) -> TextSession {
         let key = key(note, block)
         if let block { blockIDs[key] = block.id }
         if let existing = sessions[key] {
@@ -98,8 +98,8 @@ import SyncrCore
     }
     /// Written on the worker queue, read after it finished.
     private final class Flag: @unchecked Sendable { var value = false; var ids: [String] = [] }
-    nonisolated static func base(_ head: EntityHead) -> Base { head.confirmedRevision.map { .confirmed(revision: $0) } ?? .operation(operationId: head.operationId) }
-    nonisolated static func command(_ head: EntityHead, _ mutation: MarkMutation) -> Command {
+    package nonisolated static func base(_ head: EntityHead) -> Base { head.confirmedRevision.map { .confirmed(revision: $0) } ?? .operation(operationId: head.operationId) }
+    package nonisolated static func command(_ head: EntityHead, _ mutation: MarkMutation) -> Command {
         Command(operationId: newId(), dependencies: [head.operationId], body: .marks(mutations: [mutation]))
     }
     func status(note: String) -> String {
@@ -115,7 +115,7 @@ import SyncrCore
     /// Operations submitted together as one gesture (a paste of moved ink is two commands), each mapped to the whole set.
     private var gestures: [String: Set<String>] = [:]
     /// Makes `operations` one undo (and redo) step.
-    func groupHistory(_ operations: [String]) {
+    package func groupHistory(_ operations: [String]) {
         let set = Set(operations)
         guard set.count > 1 else { return }
         for id in set { gestures[id] = set }
@@ -123,7 +123,7 @@ import SyncrCore
 
     /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one; a target
     /// that went in as part of a gesture (`groupHistory`) takes the rest of that gesture with it.
-    func history(note: String, redo: Bool, group: Set<String> = [], done: (@MainActor (Bool) -> Void)? = nil) {
+    package func history(note: String, redo: Bool, group: Set<String> = [], done: (@MainActor (Bool) -> Void)? = nil) {
         let matched = Flag()
         let gestures = gestures
         model.editNote(id: note, work: { handle in
@@ -151,7 +151,7 @@ import SyncrCore
             }
         })
     }
-    func setWidth(note: String, width: CGFloat) {
+    package func setWidth(note: String, width: CGFloat) {
         flushAll { [weak self] ok in
             guard let self, ok else { return }
             self.model.editNote(id: note, work: { handle in
@@ -167,7 +167,7 @@ import SyncrCore
             })
         }
     }
-    func addFree(note: String, x: CGFloat, y: CGFloat, text: String = "", sheet sheetId: String? = nil) {
+    package func addFree(note: String, x: CGFloat, y: CGFloat, text: String = "", sheet sheetId: String? = nil) {
         model.editNote(id: note, work: { handle in
             let sheets = try handle.snapshot().sheets
             guard let sheet = sheetId.flatMap({ id in sheets.first { $0.id == id } }) ?? sheets.first else { throw ViewerError.unknownSheet }
@@ -178,14 +178,14 @@ import SyncrCore
             switch result { case .success(let snapshot): self?.model.publishText(snapshot); case .failure(let error): self?.onError?(error) }
         })
     }
-    func deleteEmptyFree(note: String, block: TextBlockView) {
+    package func deleteEmptyFree(note: String, block: TextBlockView) {
         guard (sessions[key(note, block)]?.text ?? block.text).isEmpty else { return }
         model.editNote(id: note, work: { handle in
             guard let mark = try handle.snapshot().textBlocks.first(where: { $0.id == block.id && !$0.tombstone }), mark.text.isEmpty else { return }
             _ = try handle.submit(command: Self.command(mark.head, .deleteText(markId: mark.id, base: Self.base(mark.head))))
         }, completion: { [weak self] result in if case .success(let snapshot) = result { self?.model.publishText(snapshot) } })
     }
-    func moveFree(note: String, block: TextBlockView, x: CGFloat, y: CGFloat) {
+    package func moveFree(note: String, block: TextBlockView, x: CGFloat, y: CGFloat) {
         model.editNote(id: note, work: { handle in
             guard let mark = try handle.snapshot().textBlocks.first(where: { $0.id == block.id }) else { return }
             _ = try handle.submit(command: Self.command(mark.head, .transformText(markId: mark.id, base: Self.base(mark.head), transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: Double(x) - Double(mark.originX), ty: Double(y) - Double(mark.originY)))))
@@ -193,22 +193,22 @@ import SyncrCore
             switch result { case .success(let snapshot): self?.model.publishText(snapshot); case .failure(let error): self?.onError?(error) }
         })
     }
-    func refreshIndex(force: Bool = false) {
+    package func refreshIndex(force: Bool = false) {
         indexUpdater.refresh(force: force)
     }
-    func openLink(_ title: String, newTab: Bool) throws {
+    package func openLink(_ title: String, newTab: Bool) throws {
         if let found = model.notebookIndex.resolve(title) { workspace.open(found.id, newTab: newTab) }
         else if let found = model.notes.sorted(by: { $0.id < $1.id }).first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) { workspace.open(found.id, newTab: newTab) }
         else { workspace.open(try model.createNote(title: title, notebook: workspace.selectedNotebook), newTab: newTab) }
     }
-    func daily() throws {
+    package func daily() throws {
         let title = NotebookIndex.dailyTitle()
         if let note = model.notes.first(where: { $0.title == title && $0.notebook == "Daily" }) { workspace.open(note.id); return }
         if !model.notebooks.contains(where: { $0.name == "Daily" }) { try model.createNotebook(name: "Daily") }
         workspace.open(try model.createNote(title: title, notebook: "Daily"))
     }
     /// Metadata rename remains the workspace's operation. Every rewritten document is a normal core edit.
-    func rename(_ id: String, to title: String, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    package func rename(_ id: String, to title: String, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         let old = workspace.title(of: id)
         flushAll { [weak self] ok in
             guard let self, ok else { done(false); return }
@@ -236,7 +236,7 @@ import SyncrCore
             next(0)
         }
     }
-    func importMarkdown(_ source: URL, done: @escaping @MainActor (Result<MarkdownImport, Error>) -> Void) {
+    package func importMarkdown(_ source: URL, done: @escaping @MainActor (Result<MarkdownImport, Error>) -> Void) {
         // Reading a vault is independent of live ingest. Parsing happens off main; publishing notes
         // then uses the same serialized writer as normal typing and keeps the source untouched.
         DispatchQueue.global(qos: .utility).async {
@@ -268,7 +268,7 @@ import SyncrCore
             _ = try handle.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [.addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: "", style: TextStyle(size: .medium, colour: .ink))])))
         }, completion: done)
     }
-    func exportMarkdown(note: String, to file: URL, done: @escaping @MainActor (Result<Void, Error>) -> Void) {
+    package func exportMarkdown(note: String, to file: URL, done: @escaping @MainActor (Result<Void, Error>) -> Void) {
         flushAll { [weak self] ok in
             guard let self, ok else { done(.failure(ViewerError.unavailable)); return }
             self.model.readSnapshot(id: note) { result in

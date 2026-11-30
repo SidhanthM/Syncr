@@ -122,6 +122,7 @@ import SyncrCore
 }
 
 import Metal
+import SyncrMacKit
 
 /// Plain paper through the real renderer, the dry cache on a canvas viewport, and 5,000 strokes timed.
 @MainActor func canvasRenderChecks() throws {

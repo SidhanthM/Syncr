@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrMacKit
 
 /// Scroll frames from the phone, as the Mac turns them into trackpad-style events. Nothing here posts an event.
 @MainActor func pointerScrollChecks() throws {

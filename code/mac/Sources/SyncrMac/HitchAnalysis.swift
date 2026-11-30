@@ -4,7 +4,7 @@ import Foundation
 // Development builds only (hitch-hunt-v1 H.1, H.3): finding the pauses in one stroke's live ink and naming where each began.
 // Pure: every time comes in as a number (ms), nothing here reads a clock, so the checks drive it with made-up timelines.
 
-enum HitchCause: String, CaseIterable, Sendable {
+package enum HitchCause: String, CaseIterable, Sendable {
     case phone, link, macIngest = "mac-ingest", macMain = "mac-main", display
     var title: String {
         switch self {
@@ -19,7 +19,7 @@ enum HitchCause: String, CaseIterable, Sendable {
 
 /// One live samples frame of a stroke, with every stage time known for it. Mac times are ms on the Mac's monotonic clock, phone
 /// times ms on the phone's; the two are never compared directly.
-struct HitchFrame: Sendable {
+package struct HitchFrame: Sendable {
     var number: UInt32
     /// The second path brought it first.
     var datagram: Bool
@@ -41,43 +41,58 @@ struct HitchFrame: Sendable {
     var phoneBluetoothMs: Double? = nil
     var read: Double
     var ingest: Double
-    var published: Double?
-    var take: Int?
+    package var published: Double?
+    package var take: Int?
     /// Frozen pieces of the live stroke when this frame was published.
     var pieces: Int = 0
+    package init(number: UInt32, datagram: Bool, bluetooth: Bool = false, bluetoothRead: Double? = nil, first: Int, count: Int, queued: Double, writeStart: Double? = nil,
+                 writeEnd: Double? = nil, phoneDatagram: Bool? = nil, phoneBluetooth: Int? = nil, phoneBluetoothMs: Double? = nil, read: Double, ingest: Double, published: Double? = nil, take: Int? = nil, pieces: Int = 0) {
+        self.number = number; self.datagram = datagram; self.bluetooth = bluetooth; self.bluetoothRead = bluetoothRead; self.first = first
+        self.count = count; self.queued = queued; self.writeStart = writeStart; self.writeEnd = writeEnd; self.phoneDatagram = phoneDatagram
+        self.phoneBluetooth = phoneBluetooth; self.phoneBluetoothMs = phoneBluetoothMs; self.read = read; self.ingest = ingest
+        self.published = published; self.take = take; self.pieces = pieces
+    }
 }
 
 /// One drawn frame of the Mac's view: when the main thread took the wet frame, got a drawable, encoded, the GPU finished, and the
 /// frame was presented (`real`: a true presented time, else the handler's time). `transaction`: it was presented with the window's
 /// Core Animation transaction (the adaptive mode's choice for a moving view); `rebuilt`: it redrew the committed ink into the cache.
-struct HitchTake: Sendable {
+package struct HitchTake: Sendable {
     var id: Int
     var draw: Double
     var drawable: Double?
     var encoded: Double?
     var gpu: Double?
-    var presented: Double?
+    package var presented: Double?
     var real = true
     var transaction = false
     var rebuilt = false
+    package init(id: Int, draw: Double, drawable: Double? = nil, encoded: Double? = nil,
+                 gpu: Double? = nil, presented: Double? = nil, real: Bool = true, transaction: Bool = false, rebuilt: Bool = false) {
+        self.id = id; self.draw = draw; self.drawable = drawable; self.encoded = encoded; self.gpu = gpu; self.presented = presented; self.real = real
+        self.transaction = transaction; self.rebuilt = rebuilt
+    }
 }
 
 /// A pass of the Mac's main run loop longer than 8 ms, with the labelled work that ran in it.
-struct HitchBusy: Sendable { var start: Double; var end: Double; var labels: [String] }
+package struct HitchBusy: Sendable {
+    var start: Double; var end: Double; var labels: [String]
+    package init(start: Double, end: Double, labels: [String]) { self.start = start; self.end = end; self.labels = labels }
+}
 /// Labelled main-thread work (text positioning, a stroke commit, ...).
-struct HitchSpan: Sendable { var label: String; var start: Double; var end: Double }
-struct HitchPing: Sendable { var at: Double; var rtt: Double }
+package struct HitchSpan: Sendable { var label: String; var start: Double; var end: Double }
+package struct HitchPing: Sendable { var at: Double; var rtt: Double }
 /// The phone's link thread stopped for this long (phone ms).
-struct HitchPause: Sendable { var at: Double; var length: Double }
+package struct HitchPause: Sendable { var at: Double; var length: Double }
 /// The phone's Wi-Fi once a second (phone ms): signal dBm, link speed Mbit/s, frequency MHz.
-struct HitchRadio: Sendable { var at: Double; var rssi: Int; var mbps: Int; var mhz: Int }
+package struct HitchRadio: Sendable { var at: Double; var rssi: Int; var mbps: Int; var mhz: Int }
 
-struct HitchInput: Sendable {
+package struct HitchInput: Sendable {
     var stroke: String
     /// Pen time of every sample (ms since the stroke began, on the phone's clock).
     var elapsed: [Double]
     var frames: [HitchFrame]
-    var takes: [Int: HitchTake]
+    package var takes: [Int: HitchTake]
     var busy: [HitchBusy] = []
     var spans: [HitchSpan] = []
     var pings: [HitchPing] = []
@@ -89,22 +104,27 @@ struct HitchInput: Sendable {
     var gapMs: Double
     /// One refresh of the Mac's panel: a gap the pen's own pause explains to within this is no hitch.
     var frameMs: Double = 1000.0 / 60
+    package init(stroke: String, elapsed: [Double], frames: [HitchFrame], takes: [Int: HitchTake], busy: [HitchBusy] = [], spans: [HitchSpan] = [],
+                 pings: [HitchPing] = [], pauses: [HitchPause] = [], radio: [HitchRadio] = [], phoneRing: Bool = false, gapMs: Double, frameMs: Double = 1000.0 / 60) {
+        self.stroke = stroke; self.elapsed = elapsed; self.frames = frames; self.takes = takes; self.busy = busy; self.spans = spans
+        self.pings = pings; self.pauses = pauses; self.radio = radio; self.phoneRing = phoneRing; self.gapMs = gapMs; self.frameMs = frameMs
+    }
 }
 
 /// One stage-to-stage step of a frame's way, and how much later the first frame after the gap took it than the last one before.
-struct HitchHop: Sendable { var name: String; var cause: HitchCause; var detail: String; var growth: Double }
+package struct HitchHop: Sendable { package var name: String; var cause: HitchCause; var detail: String; package var growth: Double }
 
-struct Hitch: Sendable {
-    var cause: HitchCause
+package struct Hitch: Sendable {
+    package var cause: HitchCause
     /// The step it began at (`long write`, `injected stall`, ...).
-    var detail: String
+    package var detail: String
     /// No new ink presented for this long: what the owner saw.
-    var gapMs: Double
+    package var gapMs: Double
     /// How much later the first frame after the gap took the step that caused it, against the last frame before: the stall itself,
     /// to within one frame's spacing.
-    var stallMs: Double
+    package var stallMs: Double
     /// Mac main thread: the longest run-loop pass inside the gap.
-    var heldMs: Double?
+    package var heldMs: Double?
     /// The last present before the gap (Mac ms).
     var from: Double
     var to: Double
@@ -113,11 +133,11 @@ struct Hitch: Sendable {
     /// The samples whose ink waited: drawn red after pen-up.
     var marks: Range<Int>
     /// The pen time those samples cover, ms.
-    var marksPenMs: Double
-    var hops: [HitchHop]
+    package var marksPenMs: Double
+    package var hops: [HitchHop]
     /// Frames the stream, the datagrams and Bluetooth brought first, among those the gap held.
-    var stream: Int
-    var datagrams: Int
+    package var stream: Int
+    package var datagrams: Int
     var bluetooth: Int = 0
     /// Of those, frames the phone sent no datagram for (too large for one, or no second path).
     var noDatagram: Int
@@ -132,24 +152,24 @@ struct Hitch: Sendable {
     var presentedReal: Bool
 }
 
-struct HitchStroke: Sendable {
-    var stroke: String
-    var samples: Int
+package struct HitchStroke: Sendable {
+    package var stroke: String
+    package var samples: Int
     /// Pen time from the first sample to the last, ms.
     var durationMs: Double
-    var hitches: [Hitch]
+    package var hitches: [Hitch]
     var phoneRing: Bool
     /// Frames of the stroke each path brought first: stream, datagram, Bluetooth (Bluetooth ink v1).
-    var paths: [Int] = [0, 0, 0]
+    package var paths: [Int] = [0, 0, 0]
     /// For each frame Bluetooth also brought: how long after the first arrival its Bluetooth copy came, ms (0 when it was first).
     var bluetoothBehind: [Double] = []
     /// Frames Bluetooth never brought.
     var bluetoothMissing = 0
 }
 
-enum HitchAnalysis {
+package enum HitchAnalysis {
     /// H.5's gap histogram: 33 to 50, 50 to 100, 100 to 250, over 250 ms.
-    static func histogram(_ gaps: [Double]) -> [Int] {
+    package static func histogram(_ gaps: [Double]) -> [Int] {
         [gaps.filter { $0 <= 50 }.count, gaps.filter { $0 > 50 && $0 <= 100 }.count, gaps.filter { $0 > 100 && $0 <= 250 }.count, gaps.filter { $0 > 250 }.count]
     }
 
@@ -175,7 +195,7 @@ enum HitchAnalysis {
         }
     }
 
-    static func analyse(_ input: HitchInput) -> HitchStroke {
+    package static func analyse(_ input: HitchInput) -> HitchStroke {
         let elapsed = input.elapsed
         let duration = (elapsed.last ?? 0) - (elapsed.first ?? 0)
         func pen(_ i: Int) -> Double { elapsed.isEmpty ? 0 : elapsed[min(max(0, i), elapsed.count - 1)] }
@@ -291,7 +311,7 @@ enum HitchAnalysis {
 
     /// H.3's record: the cause, the gap, the context, and the stage times of every frame from one second before the gap to one
     /// second after (Mac stages from the last present before it, phone stages from the frame before it).
-    static func record(_ h: Hitch, _ input: HitchInput, date: Date = Date()) -> [String: Any] {
+    package static func record(_ h: Hitch, _ input: HitchInput, date: Date = Date()) -> [String: Any] {
         func r(_ v: Double?) -> Any { v.map { ($0 * 100).rounded() / 100 } ?? NSNull() }
         let base = h.from
         let phoneBase = input.frames.first { $0.number == h.before }?.queued ?? 0

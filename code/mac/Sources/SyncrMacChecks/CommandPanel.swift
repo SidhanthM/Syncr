@@ -1,1 +1,0 @@
-../SyncrMac/CommandPanel.swift

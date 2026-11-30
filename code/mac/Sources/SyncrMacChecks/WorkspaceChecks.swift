@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 private func temp() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
 

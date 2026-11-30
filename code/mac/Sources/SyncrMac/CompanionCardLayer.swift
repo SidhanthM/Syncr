@@ -2,7 +2,7 @@ import AppKit
 import SyncrCore
 
 /// What a card may ask of the companion.
-@MainActor protocol CompanionCardActions: AnyObject {
+@MainActor package protocol CompanionCardActions: AnyObject {
     func setState(_ id: String, _ state: MarginState)
     func openThread(_ id: String)
     func addToNote(_ text: String)
@@ -13,20 +13,20 @@ import SyncrCore
 
 /// The companion's cards on the note: the margin notes, answers, pictures and drawings of its stored items, the space the document
 /// leaves under paragraphs for them, and the answer being written. Cards are placed in canvas units; `position` puts them in the view.
-@MainActor final class CompanionCardLayer {
+@MainActor package final class CompanionCardLayer {
     private let documentEditor: DocumentEditor
     /// The two layers the cards are drawn in, in canvas coordinates: stored items below, what is being written above.
-    let overlay = CompanionOverlay()
-    let streamOverlay = CompanionOverlay()
+    package let overlay = CompanionOverlay()
+    package let streamOverlay = CompanionOverlay()
     private var companionOverlay: CompanionOverlay { overlay }
     var geometry: () -> NoteGeometry = { .legacy }
     /// Whether the view is in a window: with none, nothing glides.
     var inWindow: () -> Bool = { false }
     /// Cards moved, or the text under them: the view places everything again.
-    var onReposition: () -> Void = {}
+    package var onReposition: () -> Void = {}
     /// The stored items on screen changed.
-    var onItemsChanged: () -> Void = {}
-    init(editor: DocumentEditor) { documentEditor = editor }
+    package var onItemsChanged: () -> Void = {}
+    package init(editor: DocumentEditor) { documentEditor = editor }
     private var isCanvas: Bool { geometry().isCanvas }
 
     private var streamPicture: PictureCard?
@@ -34,8 +34,8 @@ import SyncrCore
     private var streamPlaceholder: DitherLines?
     private var streamAnswer: AnswerCard?
     /// The ask thread whose answer is being written: its stored card waits until the pass ends.
-    var streamingAsk: String? { didSet { if streamingAsk != oldValue { onStreamingAskChanged?() } } }
-    var onStreamingAskChanged: (() -> Void)?
+    package var streamingAsk: String? { didSet { if streamingAsk != oldValue { onStreamingAskChanged?() } } }
+    package var onStreamingAskChanged: (() -> Void)?
     private var companionGaps: [Int: CGFloat] = [:]
     private var streamGap: (offset: Int, height: CGFloat)?
     /// What the answer being written last showed, so an unchanged refresh leaves the card and its stipple alone.
@@ -64,9 +64,9 @@ import SyncrCore
     private var leaving: [NSView] = []
 
     /// The cards' rectangles, in canvas units.
-    var rects: [CGRect] { companionCards.map { CGRect(x: $0.1, y: $0.2, width: $0.3, height: $0.4) } }
+    package var rects: [CGRect] { companionCards.map { CGRect(x: $0.1, y: $0.2, width: $0.3, height: $0.4) } }
     /// Every placed card with its stored item's ID, when it has one.
-    var identified: [(String?, NSView, CGFloat, CGFloat, CGFloat, CGFloat)] {
+    package var identified: [(String?, NSView, CGFloat, CGFloat, CGFloat, CGFloat)] {
         let ids = Dictionary(cardIDs.map { (ObjectIdentifier($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
@@ -75,7 +75,7 @@ import SyncrCore
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
     /// points, `scale` points to a unit.
-    func position(viewport: Viewport, visible: SIMD2<Float>, viewSize: CGSize, scale: CGFloat, geometry: NoteGeometry) {
+    package func position(viewport: Viewport, visible: SIMD2<Float>, viewSize: CGSize, scale: CGFloat, geometry: NoteGeometry) {
         let overlayHeight = max(8000, documentEditor.textView.frame.maxY + 3000)
         // Include negative canvas coordinates so left-margin cards both draw and receive clicks.
         let overlayLeft = min(0, documentEditor.columnLeft - 140 - MarginCard.width)
@@ -103,7 +103,7 @@ import SyncrCore
     }
 
     /// Whether any card moved or was resized since this was last asked.
-    func takeMoved() -> Bool {
+    package func takeMoved() -> Bool {
         // A pan calls this too; only cards that moved or were resized are news for the pad.
         let now = rects
         guard now != shownCards else { return false }
@@ -117,7 +117,7 @@ import SyncrCore
         else { (companionOverlay.subviews.first { $0 is DrawingCard } as? DrawingCard)?.debug(action) }
     }
 
-    func show(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
+    package func show(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
         let previousCards = companionCards, previousIDs = cardIDs
         companionOverlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
@@ -357,7 +357,7 @@ import SyncrCore
     }
     /// The answer being written, under the passage it answers, with the named step. `passageEnd` is a UTF-16 offset in
     /// the text; nil clears it.
-    func showStreamAnswer(passageEnd: Int?, text: String, step: String?, thread: String? = nil, keep: Bool = false) {
+    package func showStreamAnswer(passageEnd: Int?, text: String, step: String?, thread: String? = nil, keep: Bool = false) {
         guard let end = passageEnd else {
             if keep, let asked = streamingAsk, let shown = streamShown, !shown.text.isEmpty {
                 finishedAnswer = (asked, shown.text, CACurrentMediaTime())
@@ -446,5 +446,5 @@ import SyncrCore
         onReposition()
     }
     /// `keepAnswer`: the pass ended with an answer to store, so its words stay up until the stored reply arrives.
-    func clearStream(keepAnswer: Bool = false) { showStreamText(nil); showStreamPicture(nil); showStreamAnswer(passageEnd: nil, text: "", step: nil, keep: keepAnswer) }
+    package func clearStream(keepAnswer: Bool = false) { showStreamText(nil); showStreamPicture(nil); showStreamAnswer(passageEnd: nil, text: "", step: nil, keep: keepAnswer) }
 }

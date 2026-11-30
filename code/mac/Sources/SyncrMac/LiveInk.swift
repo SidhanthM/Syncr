@@ -4,7 +4,7 @@ import SyncrCore
 
 /// Monotonic nanoseconds (the clock `drawable.presentedTime` is on). Used for every receive and
 /// present timestamp, so differences are meaningful; the absolute value is not.
-func monotonicNs() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+package func monotonicNs() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 
 extension Viewport {
     /// View-relative units are the 4800 x 3000 reference window at this zoom, anchored at the
@@ -12,7 +12,7 @@ extension Viewport {
     /// view shows space left of the canvas (`left` below zero); that space is not paper, so a point
     /// there lands on the canvas's left edge and ink never leaves the 0...4800 the phone can show.
     /// A canvas has no left edge to land on: `unbounded` lets the point go below zero.
-    func canvasPoint(_ x: Float, _ y: Float) -> (Float, Float) { (unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom) }
+    package func canvasPoint(_ x: Float, _ y: Float) -> (Float, Float) { (unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom) }
 }
 
 /// What a live-ink frame is allowed to draw into: the note open in the active tab, if writable. A frame for
@@ -25,7 +25,7 @@ struct LiveTarget: Equatable, Sendable {
     var mirror = false
 }
 
-enum PresentMode: String {
+package enum PresentMode: String {
     /// CAMetalDisplayLink, one callback per refresh.
     case link
     /// Draw when a wet frame is published; no vsync wait on the layer.
@@ -35,7 +35,7 @@ enum PresentMode: String {
     case arrivalTransaction = "arrival-transaction"
     /// `arrival` while the view's transform is stable, transaction presentation only while it moves (`PresentPolicy`).
     case arrivalAdaptive = "arrival-adaptive"
-    static var current: PresentMode {
+    package static var current: PresentMode {
         // The editor combines AppKit text with Metal ink. Transaction presentation keeps both on the same viewport
         // during rapid pan/zoom direction changes; it costs about 20 ms, so the default pays it only while moving.
         // `SYNCR_MAC_PRESENT_MODE=arrival-transaction` restores transaction presentation for every frame.
@@ -53,11 +53,12 @@ enum PresentMode: String {
 /// transaction costs the pen one or two refreshes, and the owner's strokes each began with a few such frames (2026-11-27;
 /// with every frame presented on arrival, 2026-11-28, no stroke did). The view's motion is still followed, so the frames
 /// around the ink are judged as before.
-struct PresentPolicy {
+package struct PresentPolicy {
     private var last: Viewport?
     private var lastSize = CGSize.zero
     private var settling = false
-    mutating func transaction(viewport: Viewport, size: CGSize, animating: Bool, ink: Bool = false) -> Bool {
+    package init() {}
+    package mutating func transaction(viewport: Viewport, size: CGSize, animating: Bool, ink: Bool = false) -> Bool {
         let moving = animating || (last.map { $0 != viewport } ?? false) || (lastSize != .zero && lastSize != size)
         defer { last = viewport; lastSize = size; settling = moving }
         return (moving || settling) && !ink
@@ -66,21 +67,21 @@ struct PresentPolicy {
 
 enum LiveRefusal: String, Equatable, Sendable { case noNote, readOnly, wrongNote }
 
-struct LiveStats: Equatable, Sendable {
-    var framesReceived = 0
-    var malformed = 0
-    var refusedNoNote = 0, refusedReadOnly = 0, refusedWrongNote = 0
-    var droppedCancelled = 0, droppedExpired = 0
-    var commitsReassembled = 0, commitsSaved = 0, commitsRefused = 0, commitsFailed = 0, duplicateCommits = 0
-    var resets = 0
+package struct LiveStats: Equatable, Sendable {
+    package var framesReceived = 0
+    package var malformed = 0
+    package var refusedNoNote = 0, refusedReadOnly = 0, refusedWrongNote = 0
+    package var droppedCancelled = 0, droppedExpired = 0
+    package var commitsReassembled = 0, commitsSaved = 0, commitsRefused = 0, commitsFailed = 0, duplicateCommits = 0
+    package var resets = 0
     var lastRefusal: LiveRefusal?
     var lastRefusalNs: UInt64 = 0
     var lastError: String?
 }
 
 /// Rolling window of frame-received to presented times. Software side only.
-final class LatencyStats: @unchecked Sendable {
-    struct Summary: Equatable, Sendable { var count = 0, p50 = 0.0, p95 = 0.0, max = 0.0 }
+package final class LatencyStats: @unchecked Sendable {
+    package struct Summary: Equatable, Sendable { package var count = 0, p50 = 0.0, p95 = 0.0, max = 0.0 }
     static let scope = "software side only: frame received to drawable presented; excludes pen, Wi-Fi and display scan-out"
     private let lock = NSLock()
     private var ring: [Double] = []
@@ -92,13 +93,13 @@ final class LatencyStats: @unchecked Sendable {
         if ring.count < capacity { ring.append(ms) } else { ring[next] = ms; next = (next + 1) % capacity }
     }
     func reset() { lock.lock(); ring = []; next = 0; lock.unlock() }
-    func summary() -> Summary {
+    package func summary() -> Summary {
         lock.lock(); let values = ring.sorted(); lock.unlock()
         guard !values.isEmpty else { return Summary() }
         func percentile(_ p: Double) -> Double { values[min(values.count - 1, Int((Double(values.count - 1) * p).rounded()))] }
         return Summary(count: values.count, p50: percentile(0.5), p95: percentile(0.95), max: values[values.count - 1])
     }
-    func describe() -> String {
+    package func describe() -> String {
         let s = summary()
         guard s.count > 0 else { return "no frames measured" }
         return String(format: "p50 %.1f / p95 %.1f / max %.1f ms over %d frames (%@)", s.p50, s.p95, s.max, s.count, Self.scope)
@@ -106,11 +107,11 @@ final class LatencyStats: @unchecked Sendable {
 }
 
 /// One immutable chunk of a live stroke, already in GPU buffers (built off the main thread).
-final class WetPiece: @unchecked Sendable {
+package final class WetPiece: @unchecked Sendable {
     let vertices: MTLBuffer, indices: MTLBuffer
-    let indexCount: Int
-    let minX: Float, minY: Float, maxX: Float, maxY: Float
-    init?(mesh: StrokeMesh, device: MTLDevice) {
+    package let indexCount: Int
+    package let minX: Float, minY: Float, maxX: Float, maxY: Float
+    package init?(mesh: StrokeMesh, device: MTLDevice) {
         guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else { return nil }
         let v = mesh.vertices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
         let i = mesh.indices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
@@ -120,22 +121,22 @@ final class WetPiece: @unchecked Sendable {
     }
 }
 
-struct WetStroke: @unchecked Sendable {
-    let id: String
+package struct WetStroke: @unchecked Sendable {
+    package let id: String
     let colour: InkColour
-    let highlighter: Bool
-    let pieces: [WetPiece]
+    package let highlighter: Bool
+    package let pieces: [WetPiece]
     var custom: Oklch? = nil
 }
 
-struct HoverDot: Equatable, Sendable { var x: Float, y: Float }
+package struct HoverDot: Equatable, Sendable { package var x: Float, y: Float }
 
 /// What the renderer draws over the committed strokes. Replaced as a whole; newest wins.
-struct WetFrame: @unchecked Sendable {
-    var strokes: [WetStroke] = []
-    var hover: HoverDot?
-    var version: UInt64 = 0
-    var isEmpty: Bool { strokes.isEmpty && hover == nil }
+package struct WetFrame: @unchecked Sendable {
+    package var strokes: [WetStroke] = []
+    package var hover: HoverDot?
+    package var version: UInt64 = 0
+    package var isEmpty: Bool { strokes.isEmpty && hover == nil }
 }
 
 /// One live stroke as drawn: the pieces the core built for it (`InkIn.wetTake`), in GPU buffers made on the ingest queue.
@@ -171,16 +172,17 @@ extension WetView {
 
 /// The strokes whose previews were taken down, so that a late frame cannot bring one back: the last `limit` of them. The set is kept
 /// beside the list because every publish asks it; building one from the list at each publish was most of what a publish cost.
-struct RemovedStrokes {
+package struct RemovedStrokes {
     static let limit = 256
     private var order: [String] = []
     private var ids: Set<String> = []
-    func contains(_ id: String) -> Bool { ids.contains(id) }
-    mutating func add(_ new: some Sequence<String>) {
+    package init() {}
+    package func contains(_ id: String) -> Bool { ids.contains(id) }
+    package mutating func add(_ new: some Sequence<String>) {
         for id in new where ids.insert(id).inserted { order.append(id) }
         while order.count > Self.limit { ids.remove(order.removeFirst()) }
     }
-    mutating func removeAll() { order.removeAll(); ids.removeAll() }
+    package mutating func removeAll() { order.removeAll(); ids.removeAll() }
 }
 
 /// The live-ink engine: encoded frame bytes in (from the connection and from the second path's
@@ -190,11 +192,11 @@ struct RemovedStrokes {
 /// in arrival order, so neither the main thread nor the display callback ever waits on it. The display side takes the latest frame
 /// with `take()`: frames that arrive faster than the display refreshes are merged, because the
 /// queue drains everything pending and tessellates once per stroke.
-final class LiveInk: @unchecked Sendable {
+package final class LiveInk: @unchecked Sendable {
     static let hoverIdleNs: UInt64 = 1_000_000_000
     static let tickNs: Double = 0.1
     let device: MTLDevice
-    let latency = LatencyStats()
+    package let latency = LatencyStats()
     /// Per-stage times, each measured from the frame's receive time. Names in `stageOrder`.
     static let stageOrder = ["ingest start", "accepted", "meshed", "buffered", "published", "draw start", "encoded", "scheduled", "gpu done",
                              "presented", "presented (handler time)", "first frame after idle: presented"]
@@ -264,7 +266,7 @@ final class LiveInk: @unchecked Sendable {
     private var pendingSent: [UInt64] = []
 
     /// Phone socket write to Mac presented, when a clock offset is known (software and Wi-Fi side only).
-    let phoneLatency = LatencyStats()
+    package let phoneLatency = LatencyStats()
     /// What `phoneLatency` measures (improve-v1 C2): it starts at the frame's `sent_ms`, which the phone stamps when its link thread takes
     /// the pen's batch from the ring (the pump), not at the pen event; the phone logs pen event to pump beside it.
     static let phoneScope = "phone pump (the frame's sent_ms) to Mac drawable presented, clock offset from the lowest-round-trip ping; includes the phone's send queue, stream writer, socket and whichever carrier came first; excludes pen event to pump (the phone logs it), the digitiser and display scan-out"
@@ -273,17 +275,17 @@ final class LiveInk: @unchecked Sendable {
     /// A stroke began with this brush (ingest queue): the pen the phone is writing with now. For the status bar's pen glyph.
     var onPenSeen: (@Sendable (Brush) -> Void)?
 
-    init(device: MTLDevice) { self.device = device }
+    package init(device: MTLDevice) { self.device = device }
 
     // MARK: Thread-safe inputs and outputs
 
-    var stats: LiveStats { lock.lock(); defer { lock.unlock() }; return statsValue }
-    var epoch: UInt32 { lock.lock(); defer { lock.unlock() }; return epochValue }
-    var currentFrame: WetFrame { lock.lock(); defer { lock.unlock() }; return frame }
+    package var stats: LiveStats { lock.lock(); defer { lock.unlock() }; return statsValue }
+    package var epoch: UInt32 { lock.lock(); defer { lock.unlock() }; return epochValue }
+    package var currentFrame: WetFrame { lock.lock(); defer { lock.unlock() }; return frame }
     /// Tessellation work (samples) of the last update and the largest update so far.
-    var work: (last: Int, max: Int) { lock.lock(); defer { lock.unlock() }; return workValue }
+    package var work: (last: Int, max: Int) { lock.lock(); defer { lock.unlock() }; return workValue }
 
-    func setTarget(noteId: String?, writable: Bool, mirror: Bool = false) {
+    package func setTarget(noteId: String?, writable: Bool, mirror: Bool = false) {
         let new = LiveTarget(noteId: noteId, writable: writable, mirror: mirror && !writable)
         lock.lock(); let old = target; target = new; lock.unlock()
         guard old.noteId != new.noteId else { return }
@@ -304,7 +306,7 @@ final class LiveInk: @unchecked Sendable {
 
     /// Remembers the viewport the phone was told about as `rev` (Tablet Stream), so a Begin that names it
     /// is placed with that viewport even if the view has scrolled on since. A bounded history.
-    func recordView(_ v: Viewport, rev: UInt32) {
+    package func recordView(_ v: Viewport, rev: UInt32) {
         lock.lock()
         if viewsByRev.updateValue(v, forKey: rev) == nil { viewRevOrder.append(rev) }
         while viewRevOrder.count > 128 { viewsByRev[viewRevOrder.removeFirst()] = nil }
@@ -314,12 +316,12 @@ final class LiveInk: @unchecked Sendable {
     /// The viewport the phone was told about as `rev` (a `path` taken view-relative is placed with it), nil when it is no longer known.
     func recordedView(rev: UInt32) -> Viewport? { lock.lock(); defer { lock.unlock() }; return viewsByRev[rev] }
 
-    func clearRecordedViews() { lock.lock(); viewsByRev = [:]; viewRevOrder = []; resends = [:]; resendOrder = []; lock.unlock() }
+    package func clearRecordedViews() { lock.lock(); viewsByRev = [:]; viewRevOrder = []; resends = [:]; resendOrder = []; lock.unlock() }
 
     /// `stroke_rev`: the stroke `strokeId` is sent again and was begun at target revision `rev`. Callable from the connection's queue; the
     /// commit that follows is placed with the view the phone echoed back (`vp`: left, top, zoom, unbounded) or else the one remembered for
     /// that revision, and is refused as unplaceable when a view-relative stroke has neither.
-    func expectResend(strokeId: String, rev: UInt32, vp: [Double]? = nil) {
+    package func expectResend(strokeId: String, rev: UInt32, vp: [Double]? = nil) {
         lock.lock()
         let echoed = vp.flatMap(Self.viewport(echo:))
         if resends.updateValue(echoed ?? viewsByRev[rev], forKey: strokeId) == nil { resendOrder.append(strokeId) }
@@ -328,7 +330,7 @@ final class LiveInk: @unchecked Sendable {
     }
 
     /// The viewport a placement echo describes; nil for values no viewport has.
-    static func viewport(echo vp: [Double]) -> Viewport? {
+    package static func viewport(echo vp: [Double]) -> Viewport? {
         guard vp.count == 4, vp.allSatisfy(\.isFinite), vp[2] > 0, vp.allSatisfy({ abs($0) < 1e9 }) else { return nil }
         return Viewport(left: Float(vp[0]), top: Float(vp[1]), zoom: Float(vp[2]), unbounded: vp[3] != 0)
     }
@@ -342,7 +344,7 @@ final class LiveInk: @unchecked Sendable {
 
     /// Offset of the phone's monotonic clock from ours (phone minus Mac, ms), nil when unknown.
     func setClockOffset(_ ms: Double?) { lock.lock(); clockOffsetMs = ms; lock.unlock() }
-    var clockOffset: Double? { lock.lock(); defer { lock.unlock() }; return clockOffsetMs }
+    package var clockOffset: Double? { lock.lock(); defer { lock.unlock() }; return clockOffsetMs }
 
     private func resolvedView(rev: UInt32, fallback: Viewport) -> Viewport {
         lock.lock(); defer { lock.unlock() }
@@ -350,16 +352,16 @@ final class LiveInk: @unchecked Sendable {
     }
 
     /// One encoded frame read from the connection and when it arrived (`monotonicNs()` clock).
-    func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, path: .stream) }
+    package func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, path: .stream) }
 
     /// One datagram of the second path, key included, from the datagram queue: no hop on the way.
-    func receive(datagram: Data, at ns: UInt64) {
+    package func receive(datagram: Data, at ns: UInt64) {
         if PenProbe.dropsDatagrams { return }
         enqueue(datagram, ns, path: .datagram)
     }
 
     /// One Bluetooth LE payload of the third path (Bluetooth ink v1), key included, from the Bluetooth queue: no hop on the way.
-    func receive(bluetooth payload: Data, at ns: UInt64) {
+    package func receive(bluetooth payload: Data, at ns: UInt64) {
         if PenProbe.bluetooth(payload, key: connectionKey, ns: ns) { return }
         enqueue(payload, ns, path: .bluetooth)
     }
@@ -375,10 +377,10 @@ final class LiveInk: @unchecked Sendable {
     }
 
     /// Frames Bluetooth brought first in the current connection (Bluetooth ink v1).
-    func bluetoothFrames() -> Int { Int(ink.bluetoothFrames()) }
+    package func bluetoothFrames() -> Int { Int(ink.bluetoothFrames()) }
 
     /// Frames the second path brought before the connection did, in the connection of `epoch` (for its disconnect line).
-    func datagramFrames(epoch: UInt32) -> Int {
+    package func datagramFrames(epoch: UInt32) -> Int {
         lock.lock(); let current = epochValue, saved = datagramCounts[epoch]; lock.unlock()
         return current == epoch ? Int(ink.datagramFrames()) : saved ?? 0
     }
@@ -390,7 +392,7 @@ final class LiveInk: @unchecked Sendable {
     /// not clear what a newer connection (already welcomed, in a newer epoch) is drawing: the close and the new welcome race when
     /// the phone reconnects at once.
     /// `key`: the new connection's datagram key (0: it takes no datagrams).
-    func reset(epoch: UInt32? = nil, key: UInt64 = 0, wait: Bool = false, onlyIfEpoch: UInt32? = nil) {
+    package func reset(epoch: UInt32? = nil, key: UInt64 = 0, wait: Bool = false, onlyIfEpoch: UInt32? = nil) {
         let work: @Sendable () -> Void = { [self] in
             let leaving = ink.datagramFrames()
             lock.lock()
@@ -410,13 +412,13 @@ final class LiveInk: @unchecked Sendable {
     }
 
     /// Expiry and hover idle at an explicit time. A timer calls this with the real clock while anything is live.
-    func tick(atNs ns: UInt64) { ingest.async { [self] in runTick(ns) } }
+    package func tick(atNs ns: UInt64) { ingest.async { [self] in runTick(ns) } }
 
     /// Blocks until everything received so far has been processed. For checks and replay teardown only.
-    func waitIdle() { ingest.sync {} }
+    package func waitIdle() { ingest.sync {} }
 
     /// The newest frame and the receive times of every frame it merges. Never blocks on tessellation.
-    func take() -> (frame: WetFrame, times: [UInt64], sent: [UInt64]) {
+    package func take() -> (frame: WetFrame, times: [UInt64], sent: [UInt64]) {
         lock.lock(); defer { lock.unlock() }
         let t = times; times = []
         let sent = sentTimes; sentTimes = []
@@ -437,7 +439,7 @@ final class LiveInk: @unchecked Sendable {
 
     /// A renderer stage callback for one drawn frame: records every stage, and the presented ones as the
     /// headline latency. `cold`: the frame had to wake an idle display link.
-    func stageSink(_ receiveTimes: [UInt64], cold: Bool = false, sent: [UInt64] = []) -> @Sendable (String, UInt64) -> Void {
+    package func stageSink(_ receiveTimes: [UInt64], cold: Bool = false, sent: [UInt64] = []) -> @Sendable (String, UInt64) -> Void {
         { [self] name, ns in
             recordStage(name, receiveTimes, at: ns)
             if name.hasPrefix("presented") {
@@ -448,13 +450,13 @@ final class LiveInk: @unchecked Sendable {
         }
     }
 
-    func resetLatency() { latency.reset(); phoneLatency.reset(); stages.values.forEach { $0.reset() } }
+    package func resetLatency() { latency.reset(); phoneLatency.reset(); stages.values.forEach { $0.reset() } }
 
     /// Drops previews whose strokes are now part of the shown note, because its newer copy was just swapped
     /// in. Call in the same main-thread block that swaps the drawing, so no draw sees a stroke twice or
     /// in neither place. `ids` includes strokes the copy holds as deleted, so an erased stroke's preview goes
     /// too. Strokes not in `ids` (still being written, or saved after that copy) stay.
-    func finishMirror(strokeIds ids: Set<String>) {
+    package func finishMirror(strokeIds ids: Set<String>) {
         lock.lock()
         let published = frame.strokes.map(\.id).filter(ids.contains)
         removed.add(published)
@@ -471,20 +473,20 @@ final class LiveInk: @unchecked Sendable {
         }
     }
 
-    func describeStages() -> String {
+    package func describeStages() -> String {
         Self.stageOrder.compactMap { name -> String? in
             let s = stages[name]!.summary()
             return s.count == 0 ? nil : String(format: "  %-34@ p50 %6.1f  p95 %6.1f  max %6.1f ms  (n=%d)", name as NSString, s.p50, s.p95, s.max, s.count)
         }.joined(separator: "\n")
     }
 
-    enum CommitOutcome: Equatable, Sendable { case saved, failed(String), refused }
+    package enum CommitOutcome: Equatable, Sendable { case saved, failed(String), refused }
 
     /// The Mac wrote, failed to write or refused a committed stroke. Removes its preview from the
     /// published frame immediately, under the same lock `take()` uses, so the caller can add the
     /// committed stroke to the drawing and call this in one main-thread block: the next draw has the
     /// one and not the other. A failed or refused stroke leaves no ghost ink either.
-    func finishCommit(strokeId: String, _ outcome: CommitOutcome) {
+    package func finishCommit(strokeId: String, _ outcome: CommitOutcome) {
         lock.lock()
         removed.add(CollectionOfOne(strokeId))
         if frame.strokes.contains(where: { $0.id == strokeId }) {

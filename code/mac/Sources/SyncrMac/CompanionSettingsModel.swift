@@ -1,24 +1,24 @@
 import Foundation
 import SyncrCompanion
 
-struct CompanionPreferences: Codable {
-    var provider = "codex"
+package struct CompanionPreferences: Codable {
+    package var provider = "codex"
     /// The gate model (reading along) and the answer model (asking, replying, pictures).
-    var readingModel = ""
-    var askingModel = ""
+    package var readingModel = ""
+    package var askingModel = ""
     /// Pictures: on by default (owner, 2026-11-16, after the second sketch trial). Stored as `pictures`, so a `drawings`
     /// false saved while they were an off-by-default experiment does not keep them off.
-    var drawings = true
-    var tokenLimit = 100000
-    var requestLimit = 100
+    package var drawings = true
+    package var tokenLimit = 100000
+    package var requestLimit = 100
     /// Hand-drawn pen style for pictures (Excalidraw-like wobble); clean strokes when off.
     var handDrawn = true
     enum CodingKeys: String, CodingKey {
         case provider, readingModel, askingModel, tokenLimit, requestLimit, handDrawn
         case drawings = "pictures"
     }
-    init() {}
-    init(from decoder: Decoder) throws {
+    package init() {}
+    package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? provider
         readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
@@ -31,7 +31,7 @@ struct CompanionPreferences: Codable {
 }
 
 /// The form owns presentation and drafts; the controller keeps library/engine persistence.
-@MainActor protocol CompanionSettingsSource: AnyObject {
+@MainActor package protocol CompanionSettingsSource: AnyObject {
     var preferences: CompanionPreferences { get }
     var readers: [Reader] { get }
     var voicePreferences: VoicePreferences { get }

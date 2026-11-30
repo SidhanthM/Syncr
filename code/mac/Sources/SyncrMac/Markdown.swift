@@ -1,10 +1,10 @@
 import Foundation
 
-struct TextSplice: Equatable {
-    var offset: UInt64
-    var delete: UInt64
-    var insert: String
-    static func between(_ old: String, _ new: String) -> TextSplice? {
+package struct TextSplice: Equatable {
+    package var offset: UInt64
+    package var delete: UInt64
+    package var insert: String
+    package static func between(_ old: String, _ new: String) -> TextSplice? {
         guard !old.utf8.elementsEqual(new.utf8) else { return nil }
         let a = Array(old), b = Array(new)
         var p = 0, s = 0
@@ -15,26 +15,26 @@ struct TextSplice: Equatable {
     }
 }
 
-struct MarkdownSpan: Equatable {
-    enum Kind: Equatable { case bold, italic, strike, highlight, code, link(String), wiki(String), tag(String) }
-    var kind: Kind
-    var range: NSRange
-    var syntax: [NSRange]
+package struct MarkdownSpan: Equatable {
+    package enum Kind: Equatable { case bold, italic, strike, highlight, code, link(String), wiki(String), tag(String) }
+    package var kind: Kind
+    package var range: NSRange
+    package var syntax: [NSRange]
 }
-struct MarkdownLine: Equatable {
-    enum Kind: Equatable { case plain, heading(Int), bullet, numbered(Int), task(Bool), quote, fence(String), code(String), rule(String) }
-    var kind: Kind
-    var range: NSRange
-    var prefix: NSRange
+package struct MarkdownLine: Equatable {
+    package enum Kind: Equatable { case plain, heading(Int), bullet, numbered(Int), task(Bool), quote, fence(String), code(String), rule(String) }
+    package var kind: Kind
+    package var range: NSRange
+    package var prefix: NSRange
     var text: String
-    var spans: [MarkdownSpan]
+    package var spans: [MarkdownSpan]
 }
 
-enum Markdown {
+package enum Markdown {
     static func matches(_ pattern: String, _ text: String) -> [NSTextCheckingResult] {
         (try? NSRegularExpression(pattern: pattern).matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))) ?? []
     }
-    static func lines(_ text: String) -> [MarkdownLine] {
+    package static func lines(_ text: String) -> [MarkdownLine] {
         var result: [MarkdownLine] = [], offset = 0, fence: String?
         let sourceLines = text.components(separatedBy: "\n")
         let frontMatterEnd = sourceLines.first == "---" ? sourceLines.dropFirst().firstIndex(of: "---") : nil
@@ -67,7 +67,7 @@ enum Markdown {
         }
         return result
     }
-    static func inline(_ text: String, offset: Int = 0) -> [MarkdownSpan] {
+    package static func inline(_ text: String, offset: Int = 0) -> [MarkdownSpan] {
         let ns = text as NSString
         var out: [MarkdownSpan] = [], occupied: [NSRange] = []
         func add(_ pattern: String, kind: (NSTextCheckingResult) -> MarkdownSpan.Kind, syntax: (NSTextCheckingResult) -> [NSRange]) {
@@ -93,7 +93,7 @@ enum Markdown {
         add("(?<![\\w/#])#[\\p{L}\\p{N}_-]+(?:/[\\p{L}\\p{N}_-]+)*", kind: { .tag(String(ns.substring(with: $0.range).dropFirst())) }, syntax: { _ in [] })
         return out.sorted { $0.range.location < $1.range.location }
     }
-    static func rewriteLinks(_ text: String, from old: String, to new: String) -> String {
+    package static func rewriteLinks(_ text: String, from old: String, to new: String) -> String {
         let result = NSMutableString(string: text)
         for span in lines(text).flatMap(\.spans).reversed() {
             guard case .wiki(let title) = span.kind, title.caseInsensitiveCompare(old) == .orderedSame else { continue }
@@ -105,11 +105,14 @@ enum Markdown {
     }
 }
 
-struct EditorEdit: Equatable { var text: String; var selection: NSRange }
+package struct EditorEdit: Equatable {
+    package var text: String; package var selection: NSRange
+    package init(text: String, selection: NSRange) { self.text = text; self.selection = selection }
+}
 
 /// Pure editing rules: (text, selection) in, (text, selection) out. The editor applies them; nothing here touches a view.
-enum MarkdownEditing {
-    static func replace(_ text: String, _ range: NSRange, _ insert: String, selection: NSRange? = nil) -> EditorEdit {
+package enum MarkdownEditing {
+    package static func replace(_ text: String, _ range: NSRange, _ insert: String, selection: NSRange? = nil) -> EditorEdit {
         EditorEdit(text: (text as NSString).replacingCharacters(in: range, with: insert), selection: selection ?? NSRange(location: range.location + (insert as NSString).length, length: 0))
     }
     static func lineRange(_ text: String, _ selection: NSRange) -> NSRange {
@@ -127,7 +130,7 @@ enum MarkdownEditing {
 
     // MARK: Enter, Tab, Backspace
 
-    static func enter(_ text: String, selection: NSRange) -> EditorEdit {
+    package static func enter(_ text: String, selection: NSRange) -> EditorEdit {
         let ns = text as NSString
         let (start, end) = lineBounds(text, selection.location)
         let raw = ns.substring(with: NSRange(location: start, length: end - start))
@@ -168,7 +171,7 @@ enum MarkdownEditing {
     }
 
     /// Tab or Shift-Tab over the lines the selection touches; the caret or selection keeps its place in the words.
-    static func indent(_ text: String, selection: NSRange, outdent: Bool) -> EditorEdit {
+    package static func indent(_ text: String, selection: NSRange, outdent: Bool) -> EditorEdit {
         let ns = text as NSString
         let first = lineBounds(text, selection.location).start
         let lastLine = lineBounds(text, max(selection.location, selection.location + selection.length - (selection.length > 0 && sub(ns, selection.location + selection.length - 1, 1) == "\n" ? 1 : 0))).end
@@ -201,7 +204,7 @@ enum MarkdownEditing {
     }
 
     /// Backspace right after a list or quote marker removes the marker; between an empty pair it removes both halves.
-    static func backspace(_ text: String, selection: NSRange) -> EditorEdit? {
+    package static func backspace(_ text: String, selection: NSRange) -> EditorEdit? {
         guard selection.length == 0, selection.location > 0 else { return nil }
         let ns = text as NSString
         let (start, _) = lineBounds(text, selection.location)
@@ -223,7 +226,7 @@ enum MarkdownEditing {
         !Markdown.matches("^\\s*([-*] |[0-9]+\\. |> )", raw).isEmpty
     }
     /// Renumbers the numbered list that holds the caret's line, and no other text.
-    static func renumberAround(_ edit: EditorEdit) -> EditorEdit {
+    package static func renumberAround(_ edit: EditorEdit) -> EditorEdit {
         let ns = edit.text as NSString
         guard ns.length > 0 else { return edit }
         // Cheap test first (this runs on every keystroke): is a numbered item on the caret's line or next to it?
@@ -256,7 +259,7 @@ enum MarkdownEditing {
         return EditorEdit(text: text, selection: NSRange(location: from, length: to - from))
     }
     /// Within one list a number is the one before it plus one; the first number stands.
-    static func renumber(_ text: String) -> String {
+    package static func renumber(_ text: String) -> String {
         var counts: [Int: Int] = [:]
         return text.components(separatedBy: "\n").map { raw in
             guard let m = Markdown.matches("^(\\s*)([0-9]+)\\. ", raw).first else {
@@ -275,7 +278,7 @@ enum MarkdownEditing {
 
     static let pairs = ["(": ")", "[": "]", "{": "}", "\"": "\"", "'": "'", "*": "*", "`": "`", "~": "~", "=": "="]
     /// What typing one character does, or nil where the text system should insert it as it would.
-    static func type(_ text: String, selection: NSRange, character: String) -> EditorEdit? {
+    package static func type(_ text: String, selection: NSRange, character: String) -> EditorEdit? {
         guard character.utf16.count == 1 else { return nil }
         let ns = text as NSString, at = selection.location
         if ["*", "~", "="].contains(character), selection.length == 0, at > 0, at < ns.length,
@@ -295,7 +298,7 @@ enum MarkdownEditing {
         if selection.length == 0, character == "\"", at > 0, sub(ns, at - 1, 1).rangeOfCharacter(from: .alphanumerics) != nil { return nil }
         return wrap(text, selection: selection, left: character, right: right)
     }
-    static func wrap(_ text: String, selection: NSRange, left: String, right: String) -> EditorEdit {
+    package static func wrap(_ text: String, selection: NSRange, left: String, right: String) -> EditorEdit {
         let raw = (text as NSString).substring(with: selection)
         return replace(text, selection, left + raw + right, selection: NSRange(location: selection.location + left.utf16.count, length: selection.length))
     }
@@ -316,7 +319,7 @@ enum MarkdownEditing {
     }
     /// Bold, italic, strike, highlight and inline code: wraps the selection (or the word at the caret), and takes the
     /// markers off again when they are already there. The caret keeps its place in the word.
-    static func toggle(_ text: String, selection: NSRange, open: String, close: String) -> EditorEdit {
+    package static func toggle(_ text: String, selection: NSRange, open: String, close: String) -> EditorEdit {
         let ns = text as NSString, o = open.utf16.count, c = close.utf16.count
         let caret = selection.length == 0 ? selection.location : nil
         if let p = caret, sub(ns, p - o, o) == open, sub(ns, p, c) == close, o > 0, p >= o {
@@ -348,7 +351,7 @@ enum MarkdownEditing {
     }
     /// Link: `[word](url)` with the address selected; again, back to the words. Nothing selected and no word:
     /// `[text](url)` with the placeholder selected.
-    static func link(_ text: String, selection: NSRange) -> EditorEdit {
+    package static func link(_ text: String, selection: NSRange) -> EditorEdit {
         let ns = text as NSString
         let (start, _) = lineBounds(text, selection.location)
         if let line = Markdown.lines(text).first(where: { $0.range.location == start }) {
@@ -368,7 +371,7 @@ enum MarkdownEditing {
         return replace(text, sel, "[\(words)](url)", selection: NSRange(location: sel.location + words.utf16.count + 3, length: 3))
     }
     /// A pasted address over selected words.
-    static func pasteLink(_ text: String, selection: NSRange, pasted: String) -> EditorEdit? {
+    package static func pasteLink(_ text: String, selection: NSRange, pasted: String) -> EditorEdit? {
         let url = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
         guard selection.length > 0, !url.contains(where: \.isWhitespace), let parsed = URL(string: url), ["http", "https", "mailto"].contains(parsed.scheme ?? "") else { return nil }
         let words = (text as NSString).substring(with: selection)
@@ -380,7 +383,7 @@ enum MarkdownEditing {
     // MARK: Tasks
 
     /// Toggle task: a plain line or bullet becomes `- [ ] `, then ticked, then unticked. The caret keeps its place.
-    static func task(_ text: String, selection: NSRange) -> EditorEdit {
+    package static func task(_ text: String, selection: NSRange) -> EditorEdit {
         let (start, end) = lineBounds(text, selection.location)
         let ns = text as NSString
         let raw = ns.substring(with: NSRange(location: start, length: end - start))
@@ -403,7 +406,7 @@ enum MarkdownEditing {
         }
     }
     /// A click on a rendered box: flips it in place. Same length, so no caret moves.
-    static func flipBox(_ text: String, lineStart: Int) -> String? {
+    package static func flipBox(_ text: String, lineStart: Int) -> String? {
         let (start, end) = lineBounds(text, lineStart)
         let ns = text as NSString
         let raw = ns.substring(with: NSRange(location: start, length: end - start))
@@ -413,13 +416,14 @@ enum MarkdownEditing {
 }
 
 /// A user command from `<library>/.mac/slash.json`: an inline insertion.
-struct SlashCommand: Codable, Equatable {
+package struct SlashCommand: Codable, Equatable {
     var name: String
     var insertion: String
     /// What the file held before 2026-11-16, when it was written out with the built-ins: that is "no commands of mine".
-    static let legacyDefaults: [SlashCommand] = [
+    package static let legacyDefaults: [SlashCommand] = [
         ("h1", "# "), ("h2", "## "), ("h3", "### "), ("todo", "- [ ] "), ("bullet", "- "),
         ("number", "1. "), ("quote", "> "), ("code", "```\n\n```"), ("divider", "---\n"), ("line", "---\n"),
         ("dashedline", "- - -\n"), ("dots", "...\n"), ("date", "{date}"), ("time", "{time}"), ("link", "[text](url)")
     ].map { SlashCommand(name: $0.0, insertion: $0.1) }
+    package init(name: String, insertion: String) { self.name = name; self.insertion = insertion }
 }

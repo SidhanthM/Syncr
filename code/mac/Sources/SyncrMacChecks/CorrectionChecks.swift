@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 @MainActor func newerCopiesAndCancelledLoads() throws {
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

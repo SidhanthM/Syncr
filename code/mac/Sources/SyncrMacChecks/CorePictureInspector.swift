@@ -1,1 +1,0 @@
-../SyncrMac/CorePictureInspector.swift

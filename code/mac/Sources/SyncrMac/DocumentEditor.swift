@@ -1,28 +1,28 @@
 import AppKit
 
-@MainActor protocol TextDocument: AnyObject {
+@MainActor package protocol TextDocument: AnyObject {
     var text: String { get }
     var writable: Bool { get }
     func replace(with text: String)
     func flush()
     func history(redo: Bool)
 }
-@MainActor final class MemoryTextDocument: TextDocument {
-    var text: String
-    var writable = true
-    init(_ text: String = "") { self.text = text }
-    func replace(with text: String) { if writable { self.text = text } }
-    func flush() {}
-    func history(redo: Bool) {}
+@MainActor package final class MemoryTextDocument: TextDocument {
+    package var text: String
+    package var writable = true
+    package init(_ text: String = "") { self.text = text }
+    package func replace(with text: String) { if writable { self.text = text } }
+    package func flush() {}
+    package func history(redo: Bool) {}
 }
 
 /// A normal TextKit editor in canvas coordinates. Its parent supplies the viewport transform.
-@MainActor final class DocumentEditor: NSView, NSTextViewDelegate, NSTextFieldDelegate {
-    let textView = MarkdownTextView()
-    let title = DragTextField()
+@MainActor package final class DocumentEditor: NSView, NSTextViewDelegate, NSTextFieldDelegate {
+    package let textView = MarkdownTextView()
+    package let title = DragTextField()
     var isFree = false
     /// Reading view: everything rendered, no caret, nothing the owner does changes the text. Task boxes still flip.
-    var reading = false {
+    package var reading = false {
         didSet {
             guard reading != oldValue else { return }
             if reading { flush() }
@@ -39,10 +39,10 @@ import AppKit
     var drawingHeights: [String: CGFloat] = [:] {
         didSet { if drawingHeights != oldValue { refreshPreview() } }
     }
-    var imageGaps: [Int: CGFloat] = [:] {
+    package var imageGaps: [Int: CGFloat] = [:] {
         didSet { if imageGaps != oldValue { refreshPreview() } }
     }
-    var onMove: ((CGFloat, CGFloat) -> Void)?
+    package var onMove: ((CGFloat, CGFloat) -> Void)?
     var onEndEditing: (() -> Void)?
     private let panel = CommandPanel(frame: .zero)
     private var menuToken: SlashToken?
@@ -59,7 +59,7 @@ import AppKit
     var onReveal: ((Int) -> Void)?
     var onFind: (() -> Void)?
     /// The owner released a border: the new left and right edge in canvas units, nil where reset to the default.
-    var onColumn: ((CGFloat?, CGFloat?) -> Void)?
+    package var onColumn: ((CGFloat?, CGFloat?) -> Void)?
     var onWidthPreview: (() -> Void)?
     /// The text was laid out again (typing, a new width, a text setting, room for an answer): the pad's `layout` may have changed.
     var onLayout: (() -> Void)?
@@ -77,12 +77,12 @@ import AppKit
     /// The text column in canvas units. Defaults are today's layout (100 and the block width less 100); the
     /// owner's dragged edges are Mac preferences and never part of a note.
     static let defaultLeft: CGFloat = 100
-    private(set) var columnLeft: CGFloat = 100
-    private(set) var columnRight: CGFloat = 1500
+    package private(set) var columnLeft: CGFloat = 100
+    package private(set) var columnRight: CGFloat = 1500
     private var blockWidth: CGFloat = 1600
-    var pageWidth: CGFloat = 1600
+    package var pageWidth: CGFloat = 1600
     var textLeft: CGFloat { isFree ? 0 : columnLeft }
-    var textWidth: CGFloat { isFree ? max(200, pageWidth) : max(200, columnRight - columnLeft) }
+    package var textWidth: CGFloat { isFree ? max(200, pageWidth) : max(200, columnRight - columnLeft) }
     private func loadColumn() {
         guard !isFree else { pageWidth = blockWidth; return }
         let values = AppPreferences.shared.values
@@ -90,9 +90,9 @@ import AppKit
         let left = min(max(Self.defaultLeft, values.columnLeft.map { CGFloat($0) } ?? Self.defaultLeft), right - 600)
         columnLeft = left; columnRight = right; pageWidth = right + 100
     }
-    override var isFlipped: Bool { true }
+    package override var isFlipped: Bool { true }
 
-    override init(frame: NSRect) {
+    package override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         // A separate sibling layer; never rasterize the Metal layer or an ancestor of it.
@@ -138,7 +138,7 @@ import AppKit
         if !resizing { loadColumn() }
         style(); onWidthPreview?()
     }
-    override func viewDidChangeEffectiveAppearance() {
+    package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         textView.insertionPointColor = Theme.ink
         style()
@@ -148,7 +148,7 @@ import AppKit
     /// Debug control only: told (with the new UTF-16 length) whenever the shown text is replaced from outside the field.
     nonisolated(unsafe) static var onTextReplaced: ((Int) -> Void)?
 
-    func show(document: any TextDocument, title name: String, width: CGFloat) {
+    package func show(document: any TextDocument, title name: String, width: CGFloat) {
         let changedDocument = self.document !== document
         if changedDocument { flush() }
         self.document = document; if !resizing { blockWidth = width; loadColumn() }
@@ -167,7 +167,7 @@ import AppKit
         resizeText()
     }
     /// Drags a border to canvas x `edge` the way the mouse would.
-    func debugDragWidth(_ edge: CGFloat, left: Bool = false) {
+    package func debugDragWidth(_ edge: CGFloat, left: Bool = false) {
         guard let window else { return }
         func event(_ type: NSEvent.EventType, x: CGFloat) -> NSEvent? {
             NSEvent.mouseEvent(with: type, location: convert(CGPoint(x: x, y: 400), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
@@ -188,7 +188,7 @@ import AppKit
     }
     /// Where a selection goes when the text under it is replaced from outside (undo, sync): left alone before the
     /// change, shifted after it, at the end of the new words when it was inside them.
-    static func carry(_ old: String, _ new: String, _ selection: NSRange) -> NSRange {
+    package static func carry(_ old: String, _ new: String, _ selection: NSRange) -> NSRange {
         let a = old as NSString, b = new as NSString
         var p = 0
         while p < min(a.length, b.length), a.character(at: p) == b.character(at: p) { p += 1 }
@@ -200,9 +200,9 @@ import AppKit
     }
     func refreshPreview() { style() }
     func represents(_ document: any TextDocument) -> Bool { self.document === document }
-    func flush() { pending?.cancel(); pending = nil; if dirtySince != 0 { dirtySince = 0; lastCommit = Self.uptime() }; document?.replace(with: textView.string); document?.flush() }
+    package func flush() { pending?.cancel(); pending = nil; if dirtySince != 0 { dirtySince = 0; lastCommit = Self.uptime() }; document?.replace(with: textView.string); document?.flush() }
     private static func uptime() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
-    func debugSetText(_ text: String) {
+    package func debugSetText(_ text: String) {
         guard canEdit else { return }
         textView.string = text; textView.setSelectedRange(NSRange(location: text.utf16.count, length: 0)); changed()
     }
@@ -211,7 +211,7 @@ import AppKit
         textView.setSelectedRange(range); window?.makeFirstResponder(textView); style()
     }
     func find() { onFind?() }
-    override func layout() { super.layout(); resizeText() }
+    package override func layout() { super.layout(); resizeText() }
     private func resizeText() {
         let width = textWidth
         title.frame = isFree ? CGRect(x: 0, y: 0, width: 60, height: 42) : CGRect(x: columnLeft, y: 70, width: width, height: 110 * AppPreferences.shared.textScale)
@@ -232,8 +232,8 @@ import AppKit
         styling = false
         resizeText()
     }
-    func textDidEndEditing(_ notification: Notification) { closeMenu(); flush(); onEndEditing?() }
-    func textDidChange(_ notification: Notification) {
+    package func textDidEndEditing(_ notification: Notification) { closeMenu(); flush(); onEndEditing?() }
+    package func textDidChange(_ notification: Notification) {
         guard !quiet else { return }
         // A numbered list counts on from its first number after any edit in it.
         if canEdit, !textView.hasMarkedText() {
@@ -256,9 +256,9 @@ import AppKit
         }
         style(); updateMenu(typing: true)
     }
-    func textViewDidChangeSelection(_ notification: Notification) { if !styling && !quiet { style(); updateMenu(typing: false) } }
-    func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
-    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+    package func textViewDidChangeSelection(_ notification: Notification) { if !styling && !quiet { style(); updateMenu(typing: false) } }
+    package func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
+    package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         followLink(link, newTab: NSEvent.modifierFlags.contains(.command))
     }
     private func followLink(_ link: Any, newTab: Bool) -> Bool {
@@ -280,8 +280,8 @@ import AppKit
         quiet = true; textView.string = flipped; textView.setSelectedRange(selection); quiet = false; changed()
     }
     /// The palette's "Insert slash command": the command runs at the caret, with no token to remove.
-    func insertSlash(_ command: EditorCommand) { run(command, token: SlashToken(range: NSRange(location: textView.selectedRange().location, length: 0), query: "")) }
-    func shortcut(_ name: String) {
+    package func insertSlash(_ command: EditorCommand) { run(command, token: SlashToken(range: NSRange(location: textView.selectedRange().location, length: 0), query: "")) }
+    package func shortcut(_ name: String) {
         let t = textView.string, s = textView.selectedRange()
         switch name {
         case "bold": apply(MarkdownEditing.toggle(t, selection: s, open: "**", close: "**"))
@@ -295,7 +295,7 @@ import AppKit
         default: break
         }
     }
-    func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+    package func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         guard canEdit else { return false }
         let s = textView.selectedRange(), t = textView.string
         switch commandSelector {
@@ -316,7 +316,7 @@ import AppKit
         }
         return true
     }
-    func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+    package func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard !quiet, let replacementString else { return true }
         let normalized = replacementString.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         if !normalized.utf8.elementsEqual(replacementString.utf8) {
@@ -418,9 +418,9 @@ import AppKit
         }
     }
     /// Debug and checks: what the panel lists right now.
-    func debugMenu() -> [String] { menuOpen ? panel.debugRowTitles() : [] }
-    var debugPanel: CommandPanel { panel }
-    override func draw(_ dirtyRect: NSRect) {
+    package func debugMenu() -> [String] { menuOpen ? panel.debugRowTitles() : [] }
+    package var debugPanel: CommandPanel { panel }
+    package override func draw(_ dirtyRect: NSRect) {
         guard !isFree else { return }
         NSColor.separatorColor.setStroke()
         let path = NSBezierPath()
@@ -435,12 +435,12 @@ import AppKit
         if p.x > columnRight + 50 { return false }
         return nil
     }
-    override func resetCursorRects() {
+    package override func resetCursorRects() {
         guard !isFree else { return }
         addCursorRect(CGRect(x: 0, y: 0, width: max(0, columnLeft - 50), height: bounds.height), cursor: .resizeLeftRight)
         addCursorRect(CGRect(x: columnRight + 50, y: 0, width: 50, height: bounds.height), cursor: .resizeLeftRight)
     }
-    override func mouseDown(with event: NSEvent) {
+    package override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if let left = border(at: p) {
             if event.clickCount == 2 { resetBorder(left: left) }
@@ -451,7 +451,7 @@ import AppKit
         // Back to the default edge, saved as "no preference" for that edge only.
         try? AppPreferences.shared.update { if left { $0.columnLeft = nil } else { $0.columnRight = nil } }
     }
-    override func mouseDragged(with event: NSEvent) {
+    package override func mouseDragged(with event: NSEvent) {
         guard resizing else { return }
         let x = convert(event.locationInWindow, from: nil).x, moved = resizeStartEdge + (x - resizeStartX)
         if resizingLeft { columnLeft = min(max(Self.defaultLeft, moved), columnRight - 600) }
@@ -459,23 +459,23 @@ import AppKit
         pageWidth = columnRight + 100
         resizeText(); needsDisplay = true; window?.invalidateCursorRects(for: self); onWidthPreview?()
     }
-    override func mouseUp(with event: NSEvent) {
+    package override func mouseUp(with event: NSEvent) {
         guard resizing else { return }
         resizing = false; needsDisplay = true
         onColumn?(resizingLeft ? columnLeft : nil, resizingLeft ? nil : columnRight)
     }
-    override func scrollWheel(with event: NSEvent) {
+    package override func scrollWheel(with event: NSEvent) {
         let (x, y) = AppPreferences.shared.canvasScroll(event)
         onScroll?(x, y)
     }
 }
 
-@MainActor final class MarkdownTextView: NSTextView {
+@MainActor package final class MarkdownTextView: NSTextView {
     var onImage: ((Data, Int) -> Void)?
     var onPasteLink: ((String) -> Bool)?
     /// Where Paste reads from (the checks use a private one).
-    var pasteboard = NSPasteboard.general
-    override func paste(_ sender: Any?) {
+    package var pasteboard = NSPasteboard.general
+    package override func paste(_ sender: Any?) {
         if isEditable, let data = NoteImages.pasted(pasteboard), let onImage { onImage(data, selectedRange().location); return }
         if isEditable, let string = pasteboard.string(forType: .string), onPasteLink?(string) == true { return }
         // NSTextView's own paste always reads the general pasteboard; honour the seam so a private one is read too.
@@ -484,11 +484,11 @@ import AppKit
     }
     /// Note and canvas files dropped on the editor: handed to the window, which imports them.
     var onDocuments: (([URL]) -> Void)?
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+    package override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         if onDocuments != nil, !DocumentFiles.urls(in: sender.draggingPasteboard).isEmpty { return .copy }
         return isEditable && onImage != nil && sender.draggingPasteboard.canReadItem(withDataConformingToTypes: ["public.image", "public.file-url"]) ? .copy : []
     }
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+    package override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         let documents = DocumentFiles.urls(in: sender.draggingPasteboard)
         if let onDocuments, !documents.isEmpty { onDocuments(documents); return true }
         guard isEditable, let onImage, let data = NoteImages.pasted(sender.draggingPasteboard) else { return false }
@@ -497,10 +497,10 @@ import AppKit
         onImage(data, offset); return true
     }
     /// Passages a margin note answers: drawn with a thin muted underline, the only link to the margin.
-    var passages: [NSRange] = [] { didSet { if passages != oldValue { needsDisplay = true } } }
+    package var passages: [NSRange] = [] { didSet { if passages != oldValue { needsDisplay = true } } }
     var onScroll: ((Float, Float) -> Void)?
-    var onHistory: ((Bool) -> Void)?
-    var onTask: ((Int) -> Void)?
+    package var onHistory: ((Bool) -> Void)?
+    package var onTask: ((Int) -> Void)?
     var onLinkClick: ((Any, Bool) -> Bool)?
     func debugClick(_ offset: Int, newTab: Bool) {
         guard offset < string.utf16.count, let manager = layoutManager, let container = textContainer, let window else { return }
@@ -509,8 +509,8 @@ import AppKit
         if let event = NSEvent.mouseEvent(with: .leftMouseDown, location: convert(CGPoint(x: rect.midX, y: rect.midY), to: nil), modifierFlags: newTab ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) { mouseDown(with: event) }
     }
     var onReveal: ((Int) -> Void)?
-    override func scrollRangeToVisible(_ range: NSRange) { onReveal?(range.location) }
-    override func scrollWheel(with event: NSEvent) {
+    package override func scrollRangeToVisible(_ range: NSRange) { onReveal?(range.location) }
+    package override func scrollWheel(with event: NSEvent) {
         let (x, y) = AppPreferences.shared.canvasScroll(event)
         onScroll?(x, y)
     }
@@ -518,12 +518,12 @@ import AppKit
     // Do not duplicate defaults here: doing so would keep old shortcuts alive after rebinding.
     @objc func undo(_ sender: Any?) { onHistory?(false) }
     @objc func redo(_ sender: Any?) { onHistory?(true) }
-    override func drawBackground(in rect: NSRect) {
+    package override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let manager = layoutManager else { return }
         DocumentLayout.backgrounds(text: string, manager: manager, width: bounds.width)
     }
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let manager = layoutManager else { return }
         DocumentLayout.decorations(text: string, manager: manager, width: bounds.width, selection: isEditable ? selectedRange() : nil)
@@ -537,7 +537,7 @@ import AppKit
             }
         }
     }
-    override func mouseDown(with event: NSEvent) {
+    package override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if let manager = layoutManager, let container = textContainer {
             let glyph = manager.glyphIndex(for: p, in: container)
@@ -554,19 +554,19 @@ import AppKit
         super.mouseDown(with: event)
     }
 }
-@MainActor final class DragTextField: NSTextField {
-    var onDrag: ((CGFloat, CGFloat) -> Void)?
+@MainActor package final class DragTextField: NSTextField {
+    package var onDrag: ((CGFloat, CGFloat) -> Void)?
     private var start: CGPoint?
-    override func mouseDown(with event: NSEvent) {
+    package override func mouseDown(with event: NSEvent) {
         if !isEditable { start = superview?.convert(event.locationInWindow, from: nil) }
         else { super.mouseDown(with: event) }
     }
-    override func mouseDragged(with event: NSEvent) {
+    package override func mouseDragged(with event: NSEvent) {
         guard let start, let now = superview?.convert(event.locationInWindow, from: nil) else { return }
         // Only commit the movement on release; the editor stays responsive without disk work per pixel.
         toolTip = "Move \(Int(now.x - start.x)), \(Int(now.y - start.y))"
     }
-    override func mouseUp(with event: NSEvent) {
+    package override func mouseUp(with event: NSEvent) {
         if let start, let now = superview?.convert(event.locationInWindow, from: nil) { onDrag?(now.x - start.x, now.y - start.y) }
         start = nil
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SyncrMacKit
 
 /// The sticky title's visibility rule (look-and-ink v1 §4.2), with the clock passed in.
 func stickyTitleChecks() throws {

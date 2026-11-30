@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// editor-v2 §3.6 (S1...S20) and §4 (T1...T18), one check per number, over (text, selection) in the contract's
 /// notation: `|` the caret, `«…»` a selection. `swift run SyncrMacChecks --editor` runs only these.

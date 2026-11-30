@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 @MainActor func notebookLogicChecks() throws {
     let text = "# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six\n**bold** *italic* ~~strike~~ ==highlight== `code`\n- item\n* item\n1. item\n    - nested\n- [ ] task\n- [x] done\n> quote\n```swift\nlet answer = 42\n```\n---\n- - -\n...\n[text](https://example.com) https://example.com [[Note]] [[Note|alias]] #tag #nested/tag"

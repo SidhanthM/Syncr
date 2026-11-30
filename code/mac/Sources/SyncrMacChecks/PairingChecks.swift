@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrMacKit
 
 /// The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`) through the Mac's own door to the core's reader and
 /// writer. The phone's tests run the same file.

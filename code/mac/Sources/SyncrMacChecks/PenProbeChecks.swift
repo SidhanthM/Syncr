@@ -1,6 +1,7 @@
 #if SYNCR_HITCH
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// What the live-ink engine tells the hitch recorder as a stroke goes through it: every samples frame, the publishes, the takes, the
 /// stroke's end with what it holds, and the stall the joined test injects.

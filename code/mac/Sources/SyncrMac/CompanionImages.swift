@@ -3,16 +3,16 @@ import SyncrCore
 import SyncrCompanion
 
 /// Locked box for results produced on the note worker queue.
-final class WorkerBox<Value: Sendable>: @unchecked Sendable {
+package final class WorkerBox<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock(); private var value: Value
-    init(_ value: Value) { self.value = value }
-    func set(_ new: Value) { lock.lock(); value = new; lock.unlock() }
-    func get() -> Value { lock.lock(); defer { lock.unlock() }; return value }
+    package init(_ value: Value) { self.value = value }
+    package func set(_ new: Value) { lock.lock(); value = new; lock.unlock() }
+    package func get() -> Value { lock.lock(); defer { lock.unlock() }; return value }
 }
 
 /// Images stored in notes: placing a pasted or dropped image under the caret line through the core, reading the
 /// immutable stored bytes on the note worker (never the main thread), and handing decoded images to the view.
-@MainActor final class NoteImageStore {
+@MainActor package final class NoteImageStore {
     /// Canvas units an image is drawn at: at most this wide, in proportion.
     nonisolated static let displayWidth: CGFloat = 720
     private var cache: [String: NSImage] = [:]
@@ -58,7 +58,7 @@ final class WorkerBox<Value: Sendable>: @unchecked Sendable {
 
     /// Stores `data` (already prepared by NoteImages) under the paragraph holding byte offset `at`. The text anchor is
     /// created first with the ordinary companion API, then the image is added with a text placement on that anchor.
-    nonisolated static func place(_ image: PreparedNoteImage, atUTF8 at: Int, in note: Note) throws {
+    package nonisolated static func place(_ image: PreparedNoteImage, atUTF8 at: Int, in note: Note) throws {
         let snapshot = try note.snapshot()
         guard let block = snapshot.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { throw NoteImages.ImageError.invalid }
         let bytes = Array(block.text.utf8), caret = max(0, min(at, bytes.count))
@@ -77,7 +77,7 @@ final class WorkerBox<Value: Sendable>: @unchecked Sendable {
     }
 
     /// Agent route: the companion has looked at these images. Monotone, never touches placement or the user's undo.
-    nonisolated static func markSeen(_ ids: [String], in note: Note) throws {
+    package nonisolated static func markSeen(_ ids: [String], in note: Note) throws {
         let snapshot = try note.snapshot()
         let marks = snapshot.images.filter { ids.contains($0.id) && !$0.tombstone && !$0.seenByCompanion }
         guard !marks.isEmpty else { return }

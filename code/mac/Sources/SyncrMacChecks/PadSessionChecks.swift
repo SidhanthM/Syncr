@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
 
 // The Mac's side of the phone's pad, through the link controller with a welcomed session and no socket: what each of the phone's pad
 // messages does to the view, to the pen frame and to what the phone is told.

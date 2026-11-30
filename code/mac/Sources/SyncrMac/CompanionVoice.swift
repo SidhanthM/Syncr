@@ -2,9 +2,10 @@ import AppKit
 import AVFoundation
 import Speech
 
-struct VoicePreferences: Codable {
-    var identifier = ""
-    var rate: Float = AVSpeechUtteranceDefaultSpeechRate
+package struct VoicePreferences: Codable {
+    package var identifier = ""
+    package var rate: Float = AVSpeechUtteranceDefaultSpeechRate
+    package init(identifier: String = "", rate: Float = AVSpeechUtteranceDefaultSpeechRate) { self.identifier = identifier; self.rate = rate }
 }
 
 /// Speech is local UI work; it never gets a core handle or a provider credential.

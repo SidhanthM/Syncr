@@ -1,1 +1,0 @@
-../SyncrMac/CanvasCamera.swift

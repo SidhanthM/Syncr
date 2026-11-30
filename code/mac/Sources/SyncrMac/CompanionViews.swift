@@ -3,9 +3,9 @@ import SyncrCore
 import SyncrCompanion
 
 /// Canvas-space layer for margin notes and drawings. Clicks that miss them fall through to the canvas.
-@MainActor final class CompanionOverlay: NSView {
-    override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? {
+@MainActor package final class CompanionOverlay: NSView {
+    package override var isFlipped: Bool { true }
+    package override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
     }
@@ -275,12 +275,12 @@ import SyncrCompanion
 
 /// A margin note beside its passage, in canvas units: one small dot, then the companion's words in large
 /// serif. No card and no border. Its actions appear in quiet sans beneath on hover.
-@MainActor final class MarginCard: NSView {
-    static let width: CGFloat = 1000
+@MainActor package final class MarginCard: NSView {
+    package static let width: CGFloat = 1000
     var hover: ((Bool) -> Void)?
     private(set) var fittedHeight: CGFloat = 0
     private let actions: NSStackView
-    override var isFlipped: Bool { true }
+    package override var isFlipped: Bool { true }
 
     init(text: String, caption: String, sources: [CompanionSource], colour: NSColor, pin: @escaping () -> Void,
          pinned: Bool, dismiss: @escaping () -> Void, add: @escaping () -> Void, read: @escaping () -> Void, discuss: @escaping () -> Void, footnote: String? = nil) {
@@ -343,16 +343,16 @@ import SyncrCompanion
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override func updateTrackingAreas() {
+    package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) {
+    package override func mouseEntered(with event: NSEvent) {
         if AppPreferences.shared.reducedMotion { actions.alphaValue = 1 } else { NSAnimationContext.runAnimationGroup { $0.duration = Motion.hover; $0.timingFunction = Motion.easeOut; actions.animator().alphaValue = 1 } }
         hover?(true)
     }
-    override func mouseExited(with event: NSEvent) {
+    package override func mouseExited(with event: NSEvent) {
         if AppPreferences.shared.reducedMotion { actions.alphaValue = 0 } else { NSAnimationContext.runAnimationGroup { $0.duration = Motion.hover; $0.timingFunction = Motion.easeOut; actions.animator().alphaValue = 0 } }
         hover?(false)
     }

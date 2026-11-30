@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// The adapter's own mapping from NSRange lines to the core's offsets. The shared margin vectors are run by the core.
 @MainActor func marginLayoutChecks() throws {

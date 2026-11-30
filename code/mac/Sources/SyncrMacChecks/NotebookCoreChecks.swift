@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 @MainActor private func pump(_ name: String, until condition: () -> Bool) throws {
     try spinMainLoop("notebook: " + name, timeout: 15, until: condition)

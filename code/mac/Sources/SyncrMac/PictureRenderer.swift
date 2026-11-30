@@ -1,27 +1,30 @@
 import AppKit
 
 /// Immutable, browser-free rendering input. The adapter is the only place that sees core types.
-struct MacPicture: Sendable {
-    struct Point: Sendable { var x: Double; var y: Double }
-    struct Rect: Sendable {
+package struct MacPicture: Sendable {
+    package struct Point: Sendable {
+        var x: Double; var y: Double
+        package init(x: Double, y: Double) { self.x = x; self.y = y }
+    }
+    package struct Rect: Sendable {
         var minX: Double; var minY: Double; var maxX: Double; var maxY: Double
         var cg: CGRect { CGRect(x: minX, y: minY, width: max(0, maxX-minX), height: max(0, maxY-minY)) }
     }
-    struct Transform: Sendable {
+    package struct Transform: Sendable {
         var a: Double = 1; var b: Double = 0; var c: Double = 0; var d: Double = 1
         var cg: CGAffineTransform { CGAffineTransform(a: a,b: b,c: c,d: d,tx: 0,ty: 0) }
     }
-    enum Item: Sendable {
+    package enum Item: Sendable {
         case path(points: [Point], closed: Bool, stroke: String, width: Double, fill: String, bounds: Rect? = nil)
         case text(text: String, x: Double, y: Double, anchor: String, font: String, size: Double, fill: String, transform: Transform = Transform(), baseline: String = "alphabetic", bounds: Rect? = nil)
     }
-    struct Step: Sendable { var caption: String; var hide: [Int] = []; var dim: [Int] = []; var items: [Item] }
+    package struct Step: Sendable { var caption: String; var hide: [Int] = []; var dim: [Int] = []; package var items: [Item] }
     var width: Double = 320
     var height: Double
-    var always: [Item] = []
-    var steps: [Step]
+    package var always: [Item] = []
+    package var steps: [Step]
 
-    static let fixture = MacPicture(height: 190, always: [
+    package static let fixture = MacPicture(height: 190, always: [
         .text(text: "A decision, then an undo", x: 18, y: 24, anchor: "start", font: "font-voice", size: 16, fill: "ink")
     ], steps: [
         Step(caption: "Place the first queen.", items: [
@@ -55,16 +58,16 @@ struct SeededGenerator {
 }
 
 /// One path's pen strokes: the main pass, and for straight lines and box edges a faint second pass.
-struct PenStrokes {
-    var main: [[CGPoint]]
-    var faint: [[CGPoint]] = []
+package struct PenStrokes {
+    package var main: [[CGPoint]]
+    package var faint: [[CGPoint]] = []
     var length: Double { PenStrokes.length(main) }
     static func length(_ strokes: [[CGPoint]]) -> Double {
         strokes.reduce(0) { total, stroke in total + zip(stroke, stroke.dropFirst()).reduce(0) { $0 + hypot($1.1.x-$1.0.x, $1.1.y-$1.0.y) } }
     }
 }
 
-@MainActor enum PictureRenderer {
+@MainActor package enum PictureRenderer {
     /// The "Hand-drawn lines" setting. The companion controller sets it from app state; the trial sets it per sheet.
     static var handDrawn = true
 
@@ -80,12 +83,12 @@ struct PenStrokes {
         default: Theme.ink
         }
     }
-    static func layout(_ text: String, token: String, size: Double, anchor: String, baseline: String) -> PictureTextLayout {
+    package static func layout(_ text: String, token: String, size: Double, anchor: String, baseline: String) -> PictureTextLayout {
         PictureFonts.measure(text, token: token, size: size, anchor: anchor, baseline: baseline)
     }
 
     /// Fit rectangle: the core's conservative item bounds unioned with measured text and stroke extents.
-    static func bounds(_ picture: MacPicture) -> CGRect {
+    package static func bounds(_ picture: MacPicture) -> CGRect {
         var bounds = CGRect.null
         for item in picture.always + picture.steps.flatMap(\.items) {
             switch item {
@@ -116,11 +119,11 @@ struct PenStrokes {
     }
 
     /// Labels showing at `step`, as `draw` would paint them, for the card to lay real text over the picture.
-    struct Label {
+    package struct Label {
         var key: String; var text: String; var token: String; var size: Double; var fill: String
         var x: Double; var y: Double; var anchor: String; var baseline: String; var transform: MacPicture.Transform; var alpha: Double
     }
-    static func labels(_ picture: MacPicture, through step: Int, progress: Double = 1) -> [Label] {
+    package static func labels(_ picture: MacPicture, through step: Int, progress: Double = 1) -> [Label] {
         var out: [Label] = []
         func add(_ items: [MacPicture.Item], group: String, alpha: Double) {
             for (index, item) in items.enumerated() {
@@ -237,7 +240,7 @@ struct PenStrokes {
 
     // MARK: Pen strokes
 
-    static func strokes(_ points: [MacPicture.Point], closed: Bool, width: Double, salt: Int, hand: Bool) -> PenStrokes {
+    package static func strokes(_ points: [MacPicture.Point], closed: Bool, width: Double, salt: Int, hand: Bool) -> PenStrokes {
         let plain = points.map { CGPoint(x: $0.x, y: $0.y) }
         guard hand, plain.count >= 2 else {
             return PenStrokes(main: [closed && plain.count > 1 ? plain + [plain[0]] : plain])
@@ -325,7 +328,7 @@ struct PenStrokes {
         return out
     }
 
-    static func image(_ picture: MacPicture, through step: Int, width: CGFloat = 640, dark: Bool = true, handDrawn: Bool? = nil) -> NSBitmapImageRep? {
+    package static func image(_ picture: MacPicture, through step: Int, width: CGFloat = 640, dark: Bool = true, handDrawn: Bool? = nil) -> NSBitmapImageRep? {
         let fit = bounds(picture), height = max(60, ceil(width*fit.height/max(1,fit.width)))
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
               let graphics = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
@@ -342,8 +345,8 @@ struct PenStrokes {
 
 /// A label's placement from the font's own metrics. `shift` is the distance from the item's y to the alphabetic
 /// baseline for each SVG baseline keyword; the glyph box runs from `top` to `bottom` around it.
-struct PictureTextLayout {
-    var font: NSFont; var width: CGFloat; var offset: CGFloat; var shift: CGFloat
+package struct PictureTextLayout {
+    var font: NSFont; var width: CGFloat; var offset: CGFloat; package var shift: CGFloat
     var top: CGFloat { shift - font.ascender }
     var bottom: CGFloat { shift - font.descender }
     var box: CGRect { CGRect(x: -offset, y: top, width: width, height: bottom - top) }

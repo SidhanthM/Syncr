@@ -2,31 +2,32 @@ import Foundation
 import SyncrCore
 
 /// The slash menu's commands and what running one does (editor-v2 §3). Pure: text and selection in, text and selection out.
-struct EditorCommand: Equatable {
-    enum Line: Equatable { case text, heading(Int), bullet, number, todo, quote }
-    enum Effect: Equatable {
+package struct EditorCommand: Equatable {
+    package enum Line: Equatable { case text, heading(Int), bullet, number, todo, quote }
+    package enum Effect: Equatable {
         case line(Line), code, rule(String), inline(open: String, close: String), link, note, date, time, ask, draw, user(String)
     }
-    var name: String
-    var aliases: [String] = []
-    var title: String
-    var group: String
+    package var name: String
+    package var aliases: [String] = []
+    package var title: String
+    package var group: String
     var icon: String
     var effect: Effect
 }
 
-enum EditorAction: Equatable { case ask, draw, completeNote }
+package enum EditorAction: Equatable { case ask, draw, completeNote }
 
-struct SlashToken: Equatable {
+package struct SlashToken: Equatable {
     /// The `/` and what follows it, up to the caret.
     var range: NSRange
-    var query: String
+    package var query: String
+    package init(range: NSRange, query: String) { self.range = range; self.query = query }
 }
-struct SlashOutcome: Equatable { var edit: EditorEdit; var action: EditorAction? }
+package struct SlashOutcome: Equatable { package var edit: EditorEdit; package var action: EditorAction? }
 
-enum SlashCatalog {
+package enum SlashCatalog {
     /// What each command does here and the symbol its row draws: the Mac's half of the table. The names, titles, groups and aliases come from the core.
-    static let actions: [String: (icon: String, effect: EditorCommand.Effect)] = [
+    package static let actions: [String: (icon: String, effect: EditorCommand.Effect)] = [
         "text": ("text.alignleft", .line(.text)), "h1": ("textformat.size.larger", .line(.heading(1))),
         "h2": ("textformat.size", .line(.heading(2))), "h3": ("textformat.size.smaller", .line(.heading(3))),
         "bullet": ("list.bullet", .line(.bullet)), "number": ("list.number", .line(.number)),
@@ -40,27 +41,27 @@ enum SlashCatalog {
         "ask": ("sparkles", .ask), "draw": ("scribble", .draw)
     ]
     /// The core's table of editor-v2 §3.5 in menu order, read once. A command with no action here is a bug a check catches.
-    static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in
+    package static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in
         guard let action = actions[row.name] else { fatalError("/\(row.name) has no action on the Mac") }
         return EditorCommand(name: row.name, aliases: row.aliases, title: row.title, group: row.group, icon: action.icon, effect: action.effect)
     }
     /// Built-ins, then the library's own in a last group. A user entry named like a built-in is ignored.
-    static func all(user: [SlashCommand] = []) -> [EditorCommand] {
+    package static func all(user: [SlashCommand] = []) -> [EditorCommand] {
         let taken = Set(builtIn.flatMap { [$0.name] + $0.aliases })
         let mine = user.filter { !taken.contains($0.name.lowercased()) && !$0.name.isEmpty }
             .map { EditorCommand(name: $0.name, title: $0.name, group: "Yours", icon: "text.cursor", effect: .user($0.insertion)) }
         return builtIn + mine
     }
     /// What `slash.json` holds, without the old copy of the built-ins.
-    static func userCommands(fromFile list: [SlashCommand]) -> [SlashCommand] { list == SlashCommand.legacyDefaults ? [] : list }
+    package static func userCommands(fromFile list: [SlashCommand]) -> [SlashCommand] { list == SlashCommand.legacyDefaults ? [] : list }
 }
 
-enum SlashEngine {
+package enum SlashEngine {
     private static func allowed(_ u: unichar) -> Bool {
         (u >= 48 && u <= 57) || (u >= 65 && u <= 90) || (u >= 97 && u <= 122) || u == 45
     }
     /// The token the caret ends, if the menu may be open for it (§3.1).
-    static func token(_ text: String, selection: NSRange) -> SlashToken? {
+    package static func token(_ text: String, selection: NSRange) -> SlashToken? {
         guard selection.length == 0 else { return nil }
         let ns = text as NSString
         let caret = min(selection.location, ns.length)
@@ -91,7 +92,7 @@ enum SlashEngine {
 
     /// §3.3: name or alias starts with the token, then a title word does, then the letters of the token appear in
     /// the name in order; each rank keeps the catalog's order.
-    static func match(_ query: String, in commands: [EditorCommand]) -> [EditorCommand] {
+    package static func match(_ query: String, in commands: [EditorCommand]) -> [EditorCommand] {
         let q = query.lowercased()
         guard !q.isEmpty else { return commands }
         func rank(_ cmd: EditorCommand) -> Int? {
@@ -104,13 +105,13 @@ enum SlashEngine {
         return commands.enumerated().compactMap { i, cmd in rank(cmd).map { ($0, i, cmd) } }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
     }
 
-    static func stamp(_ format: String, _ now: Date) -> String {
+    package static func stamp(_ format: String, _ now: Date) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format
         return f.string(from: now)
     }
 
     /// Runs `command` in place of `token` (an empty range at the caret when there is none). One edit.
-    static func run(_ command: EditorCommand, text: String, token: SlashToken, now: Date = Date()) -> SlashOutcome {
+    package static func run(_ command: EditorCommand, text: String, token: SlashToken, now: Date = Date()) -> SlashOutcome {
         let ns = text as NSString
         let (start, end) = MarkdownEditing.lineBounds(text, token.range.location)
         func inline(_ insert: String, caret: NSRange? = nil, action: EditorAction? = nil) -> SlashOutcome {

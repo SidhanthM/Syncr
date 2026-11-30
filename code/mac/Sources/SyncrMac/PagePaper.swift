@@ -3,9 +3,9 @@ import SyncrCore
 
 /// Page paper as triangles in page-local note units: the sheet itself, then its ruling. The renderer draws them under the
 /// ink with the page's origin as the shader offset, so one mesh serves every page of the same size and style.
-enum PagePaper {
-    struct Mesh {
-        var positions: [SIMD2<Float>] = []
+package enum PagePaper {
+    package struct Mesh {
+        package var positions: [SIMD2<Float>] = []
         var indices: [UInt32] = []
         mutating func quad(_ x0: Float, _ y0: Float, _ x1: Float, _ y1: Float) {
             let base = UInt32(positions.count)
@@ -21,7 +21,7 @@ enum PagePaper {
     }
 
     /// The core's ruling width and dot radius, in note units (the phone draws with the same two).
-    static let ruling: Float = PageNumbers.rules.rulingWidth
+    package static let ruling: Float = PageNumbers.rules.rulingWidth
     static let dotRadius: Float = PageNumbers.rules.dotRadius
 
     /// The page rectangle: six indices.
@@ -30,7 +30,7 @@ enum PagePaper {
     }
 
     /// Lines, dots or grid inside a `width` by `height` page, spaced `spacing` units from the top left. Nil for no ruling.
-    static func ruling(pattern: UInt8, width: Float, height: Float, spacing: Float) -> Mesh? {
+    package static func ruling(pattern: UInt8, width: Float, height: Float, spacing: Float) -> Mesh? {
         guard pattern != 0, spacing >= 1, width > 0, height > 0 else { return nil }
         var mesh = Mesh()
         let half = ruling / 2

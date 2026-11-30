@@ -3,9 +3,10 @@ import SyncrCore
 import SyncrCompanion
 
 /// Core owns every SVG parse/filter. Apps consume only immutable display lists.
-struct CorePictureInspector: PictureInspector {
-    func filter(svg: String) throws -> String { try filterPicture(svg: svg) }
-    func displayList(svg: String) throws -> SyncrCompanion.PictureDisplayList {
+package struct CorePictureInspector: PictureInspector {
+    package init() {}
+    package func filter(svg: String) throws -> String { try filterPicture(svg: svg) }
+    package func displayList(svg: String) throws -> SyncrCompanion.PictureDisplayList {
         let list = try pictureDisplayList(svg: svg)
         func box(_ b: SyncrCore.PictureBounds) -> SyncrCompanion.PictureBounds {
             SyncrCompanion.PictureBounds(minX: Double(b.minX), minY: Double(b.minY), maxX: Double(b.maxX), maxY: Double(b.maxY))
@@ -32,7 +33,7 @@ struct CorePictureInspector: PictureInspector {
             SyncrCompanion.PictureStep(number: Int($0.number),caption: $0.caption,items: items($0.items,prefix: "step-\($0.number)"),hide: $0.hide.map(Int.init),dim: $0.dim.map(Int.init))
         })
     }
-    static func mac(svg: String) throws -> MacPicture {
+    package static func mac(svg: String) throws -> MacPicture {
         let list = try pictureDisplayList(svg: svg)
         func rect(_ b: SyncrCore.PictureBounds) -> MacPicture.Rect { .init(minX: Double(b.minX),minY: Double(b.minY),maxX: Double(b.maxX),maxY: Double(b.maxY)) }
         func items(_ values: [SyncrCore.PictureItem]) -> [MacPicture.Item] {

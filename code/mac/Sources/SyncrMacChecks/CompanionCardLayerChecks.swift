@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
 
 /// The card layer on its own: a document editor, stored items, and no note view, window or event.
 @MainActor func companionCardLayerChecks() throws {
@@ -17,7 +18,7 @@ import SyncrCore
     let claim = text.range(of: "a claim")!, start = text[..<claim.lowerBound].utf8.count
     let items = [item("a1", .anchor(target: .text(blockId: "b", start: UInt32(start), end: UInt32(start + 7), detached: false))),
                  item("m1", .marginNote(anchorId: "a1", kind: .flag, text: "Needs a source.", reader: "Editor", state: .open, sources: []))]
-    let actions = CompanionController()
+    let actions = RecordingCompanionActions()
     layer.show(items: items, colour: .systemRed, controller: actions)
     try check(layer.rects.count == 1 && layer.identified.map(\.0) == ["m1"] && layer.identified[0].1 is MarginCard, "cards: one margin card, known by its item")
     try check(repositions > 0 && contents == 1, "cards: the view is asked to place them and to take the new contents")

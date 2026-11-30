@@ -2,15 +2,15 @@ import Foundation
 import SyncrCore
 
 /// The core's page numbers (gaps, margins, zoom limits, the legacy page, the pull rules), read once like `wireLimits()`.
-enum PageNumbers { static let rules = pageRules() }
+package enum PageNumbers { package static let rules = pageRules() }
 
 /// Where the paper is, in note units. A Note has pages (laid out by the core's `layout_pages`); a Canvas has none and is
 /// unbounded. Everything that used to assume a 4800 wide sheet asks this instead: `Viewport.clamp`, the zoom limits and
 /// the extent of the overlays. A note written before pages reports one auto-height page 4800 wide (K4), so its view
 /// behaves as it always did.
-struct NoteGeometry: Equatable, Sendable {
+package struct NoteGeometry: Equatable, Sendable {
     /// How a page is ruled. Mirrors the core's resolved style (page, then note, then default), in plain values.
-    struct Style: Equatable, Sendable {
+    package struct Style: Equatable, Sendable {
         /// 0 none, 1 lines, 2 dots, 3 grid.
         var pattern: UInt8 = 0
         /// RGBA; nil is the theme's paper.
@@ -19,53 +19,57 @@ struct NoteGeometry: Equatable, Sendable {
         var spacing: Float = 82.6
     }
 
-    struct Page: Equatable, Sendable {
-        var sheetId: String
+    package struct Page: Equatable, Sendable {
+        package var sheetId: String
         /// Note units. The row it sits in is `row`.
-        var rect: CGRect
-        var row: Int
+        package var rect: CGRect
+        package var row: Int
         /// The one page of a note written before pages: its height follows the content.
         var autoHeight: Bool
         var style = Style()
+        package init(sheetId: String, rect: CGRect, row: Int, autoHeight: Bool, style: Style = Style()) {
+            self.sheetId = sheetId; self.rect = rect; self.row = row; self.autoHeight = autoHeight; self.style = style
+        }
     }
 
     /// Single, Double (pairs 1-2, 3-4) or Cover (page 1 alone, then 2-3, 4-5): the core's `layout_pages` modes.
-    enum LayoutMode: String, CaseIterable, Sendable {
+    package enum LayoutMode: String, CaseIterable, Sendable {
         case single, double, cover
         var core: PageMode { switch self { case .single: .single; case .double: .double; case .cover: .cover } }
         var title: String { switch self { case .single: "Single"; case .double: "Double"; case .cover: "Cover" } }
     }
     /// A note's view of its pages. Kept on this Mac, not in the note (as xnotes keeps it app-side).
-    struct View: Equatable, Sendable {
+    package struct View: Equatable, Sendable {
         var mode = LayoutMode.single
         /// Paginated: one row at a time, flipped sideways, instead of one long vertical scroll.
         var flip = false
+        package init(mode: LayoutMode = .single, flip: Bool = false) { self.mode = mode; self.flip = flip }
     }
 
-    var isCanvas: Bool
+    package var isCanvas: Bool
     /// Live pages in reading order. Empty for a Canvas.
-    var pages: [Page]
+    package var pages: [Page]
     /// The union of the pages; `.zero` for a Canvas.
-    var bounds: CGRect
-    var view = View()
+    package var bounds: CGRect
+    package var view = View()
     /// Sheets whose content is not drawn: the pages that were deleted.
     var hidden: Set<String> = []
 
-    init(isCanvas: Bool = false, pages: [Page] = [], view: View = View(), hidden: Set<String> = []) {
+    package init(isCanvas: Bool = false, pages: [Page] = [], view: View = View(), hidden: Set<String> = []) {
         self.isCanvas = isCanvas; self.pages = pages; self.view = view; self.hidden = hidden
         bounds = pages.dropFirst().reduce(pages.first?.rect ?? .zero) { $0.union($1.rect) }
     }
 
     /// One auto-height page 4800 wide, like a note that was never given pages.
-    static let legacy = NoteGeometry(pages: [Page(sheetId: "", rect: CGRect(x: 0, y: 0, width: CGFloat(PageNumbers.rules.legacyWidth), height: CGFloat(PageNumbers.rules.legacyViewHeight)), row: 0, autoHeight: true)])
-    static let canvas = NoteGeometry(isCanvas: true)
+    package static let legacy = NoteGeometry(pages: [Page(sheetId: "", rect: CGRect(x: 0, y: 0, width: CGFloat(PageNumbers.rules.legacyWidth), height: CGFloat(PageNumbers.rules.legacyViewHeight)), row: 0, autoHeight: true)])
+    package static let canvas = NoteGeometry(isCanvas: true)
 
     /// The geometry of a snapshot: the core's pages laid out in `view`, or none for a Canvas.
-    init(snapshot: NoteSnapshot, view: View = View()) {
+    package init(snapshot: NoteSnapshot, view: View = View()) {
         self.init(kind: snapshot.kind, pages: snapshot.pages, view: view)
     }
 
-    init(kind: NoteKind, pages all: [PageView], view: View = View()) {
+    package init(kind: NoteKind, pages all: [PageView], view: View = View()) {
         if kind == .canvas { self.init(isCanvas: true); return }
         let live = all.filter { !$0.tombstone }
         guard !live.isEmpty else { self = .legacy; self.view = view; return }
@@ -101,16 +105,16 @@ struct NoteGeometry: Equatable, Sendable {
     var drawsPaper: Bool { !isCanvas && pages.first.map { !$0.sheetId.isEmpty } == true }
 
     /// The first page is the note's old single page: the document column lives on it.
-    var hasLegacyPage: Bool { pages.first?.autoHeight == true }
+    package var hasLegacyPage: Bool { pages.first?.autoHeight == true }
 
-    func page(forSheet id: String) -> Page? { pages.first { $0.sheetId == id } }
+    package func page(forSheet id: String) -> Page? { pages.first { $0.sheetId == id } }
 
     /// Where a sheet's own coordinates start in the note. A sheet that is not a page (the further sheets of an old note)
     /// is drawn inside the first page.
-    func origin(ofSheet id: String) -> CGPoint { (page(forSheet: id) ?? pages.first)?.rect.origin ?? .zero }
+    package func origin(ofSheet id: String) -> CGPoint { (page(forSheet: id) ?? pages.first)?.rect.origin ?? .zero }
 
     /// The page a point falls on, or the nearest one.
-    func page(at point: CGPoint) -> Page? {
+    package func page(at point: CGPoint) -> Page? {
         pages.first { $0.rect.contains(point) } ?? pages.min {
             Self.distance(from: point, to: $0.rect) < Self.distance(from: point, to: $1.rect)
         }
@@ -129,16 +133,16 @@ struct NoteGeometry: Equatable, Sendable {
     }
     /// xnotes' zoom percent (100% is one xnotes px, 1/1.2902 note units, per point) of a viewport zoom, and back.
     static var unitsPerXnotesPixel: Float { PageNumbers.rules.unitsPerXnotesPx }
-    static func percent(zoom: Float, view: CGSize) -> Float { zoom * fit(view) * unitsPerXnotesPixel * 100 }
-    static func zoom(percent: Float, view: CGSize) -> Float { percent / 100 / max(0.0001, fit(view) * unitsPerXnotesPixel) }
+    package static func percent(zoom: Float, view: CGSize) -> Float { zoom * fit(view) * unitsPerXnotesPixel * 100 }
+    package static func zoom(percent: Float, view: CGSize) -> Float { percent / 100 / max(0.0001, fit(view) * unitsPerXnotesPixel) }
 
     /// The viewport zoom the view must have to show `units` of the note across its width (or height), and the view's size in
     /// units at a zoom. Used by the fit commands and the fit-width snap.
-    static func zoom(visibleWidth units: Float, view: CGSize) -> Float { Float(view.width) / max(0.0001, fit(view) * units) }
-    static func zoom(visibleHeight units: Float, view: CGSize) -> Float { Float(view.height) / max(0.0001, fit(view) * units) }
+    package static func zoom(visibleWidth units: Float, view: CGSize) -> Float { Float(view.width) / max(0.0001, fit(view) * units) }
+    package static func zoom(visibleHeight units: Float, view: CGSize) -> Float { Float(view.height) / max(0.0001, fit(view) * units) }
 
     /// The viewport zoom limits for a view of this size: a Note is 12% to 1600% (P2), a Canvas 2% to 6400% (P3).
-    func zoomRange(view: CGSize) -> ClosedRange<Float> {
+    package func zoomRange(view: CGSize) -> ClosedRange<Float> {
         guard view.width > 0, view.height > 0 else { return 1...8 }
         let rules = PageNumbers.rules
         return isCanvas ? Self.zoom(percent: rules.canvasMinZoom * 100, view: view)...Self.zoom(percent: rules.canvasMaxZoom * 100, view: view)
@@ -150,8 +154,8 @@ struct NoteGeometry: Equatable, Sendable {
 extension NoteGeometry {
     /// The space left and above and right and below the pages that the view may show: 20.6 units (16 xnotes px) at the sides
     /// and 62 units (48 px) above and below, as xnotes.
-    static var sideMargin: CGFloat { CGFloat(PageNumbers.rules.sideMargin) }
-    static var verticalMargin: CGFloat { CGFloat(PageNumbers.rules.verticalMargin) }
+    package static var sideMargin: CGFloat { CGFloat(PageNumbers.rules.sideMargin) }
+    package static var verticalMargin: CGFloat { CGFloat(PageNumbers.rules.verticalMargin) }
 
     /// What the view's `left` and `top` may be for a view `size` units across. `scrollBottom` is the old page's bottom (the
     /// lowest ink or text); `region` limits a flipped note to the row it shows. Nil for a Canvas: no limits.
@@ -177,7 +181,7 @@ extension Viewport {
     /// bottom is `scrollBottom` (the lowest ink or text, as it always was), and `minLeft` below zero lets the view show
     /// space left of the page (the centred document view). Pages other than the old one are centred when narrower than the
     /// view. `stretch` lets the view go that many units past the bottom, and `stretchX` past the side (the pulls that add a page or flip).
-    mutating func clamp(pixels: CGSize, geometry: NoteGeometry, scrollBottom: Float, minLeft: Float = 0, region: CGRect? = nil, stretch: Float = 0, stretchX: Float = 0) {
+    package mutating func clamp(pixels: CGSize, geometry: NoteGeometry, scrollBottom: Float, minLeft: Float = 0, region: CGRect? = nil, stretch: Float = 0, stretchX: Float = 0) {
         guard let range = geometry.scrollRange(size: visibleSize(pixels), scrollBottom: scrollBottom, minLeft: minLeft, region: region) else { return }
         left = min(max(range.left.lowerBound - max(0, -stretchX), left), range.left.upperBound + max(0, stretchX))
         top = min(max(range.top.lowerBound, top), range.top.upperBound + max(0, stretch))
@@ -186,7 +190,7 @@ extension Viewport {
 
 extension NoteGeometry {
     /// The page most of `visible` shows (the earlier on a tie); nil for a Canvas.
-    func currentPage(in visible: CGRect) -> Page? {
+    package func currentPage(in visible: CGRect) -> Page? {
         var best: (Page, CGFloat)?
         for page in pages {
             let overlap = page.rect.intersection(visible)
@@ -198,8 +202,8 @@ extension NoteGeometry {
     func index(ofSheet id: String) -> Int? { pages.firstIndex { $0.sheetId == id } }
 
     /// The fit commands' view of `page`: whole page, its width, or its height, in a view of `size` points.
-    enum Fit { case whole, width, height }
-    func fitting(_ page: Page, _ fit: Fit, view: CGSize) -> Viewport {
+    package enum Fit { case whole, width, height }
+    package func fitting(_ page: Page, _ fit: Fit, view: CGSize) -> Viewport {
         let w = Float(page.rect.width + 2 * Self.sideMargin), h = Float(page.rect.height + 2 * Self.verticalMargin)
         let zoom: Float = switch fit {
         case .width: Self.zoom(visibleWidth: w, view: view)

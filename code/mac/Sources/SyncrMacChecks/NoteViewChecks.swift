@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
 
 // The note view as it behaves with no window and no events: where each way of moving it leaves the viewport, and where it puts the
 // companion's cards. The expected lines were recorded from the view before it was taken apart.
@@ -116,7 +117,7 @@ import SyncrCore
                  item("t0", .threadMessage(marginId: "q1", order: 0, who: .you, text: "Why?", sources: [])),
                  item("t1", .threadMessage(marginId: "q1", order: 1, who: .companion, text: "Because the paragraph says so, at some length, over more than one line of the column.", sources: [])),
                  anchor("a3", "Third paragraph"), item("m2", .marginNote(anchorId: "a3", kind: .explanation, text: "A second note, further down the page.", reader: "Editor", state: .pinned, sources: []))]
-    let controller = CompanionController()
+    let controller = RecordingCompanionActions()
     var layoutNews = 0
     view.onTextLayoutChanged = { layoutNews += 1 }
     func show(_ step: String) {

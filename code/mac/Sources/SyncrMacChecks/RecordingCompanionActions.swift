@@ -1,9 +1,10 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
 
-/// The checks build the note view without the companion engine: this stands where the app's controller stands, with only what the view's
-/// cards call, and records the calls.
-@MainActor final class CompanionController: CompanionCardActions {
+/// What the note view's cards are given to ask the companion through (`CompanionCardActions`) in the checks, which run no companion
+/// engine: it records the calls.
+@MainActor final class RecordingCompanionActions: CompanionCardActions {
     private(set) var calls: [String] = []
     func setState(_ id: String, _ state: MarginState) { calls.append("state \(id) \(state)") }
     func openThread(_ id: String) { calls.append("thread \(id)") }

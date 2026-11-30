@@ -2,10 +2,10 @@
 import SyncrCore
 
 /// Syntax colours for fenced code (ARGB), the same hex values as the phone.
-enum CodeColours {
-    static func keyword(_ dark: Bool) -> UInt32 { dark ? 0xffd39999 : 0xff964040 }
-    static func string(_ dark: Bool) -> UInt32 { dark ? 0xffa8b878 : 0xff4f641a }
-    static func comment(_ dark: Bool) -> UInt32 { dark ? 0xffa09d96 : 0xff5f5c55 }
+package enum CodeColours {
+    package static func keyword(_ dark: Bool) -> UInt32 { dark ? 0xffd39999 : 0xff964040 }
+    package static func string(_ dark: Bool) -> UInt32 { dark ? 0xffa8b878 : 0xff4f641a }
+    package static func comment(_ dark: Bool) -> UInt32 { dark ? 0xffa09d96 : 0xff5f5c55 }
     static func number(_ dark: Bool) -> UInt32 { dark ? 0xffd9a65a : 0xff835000 }
     static func function(_ dark: Bool) -> UInt32 { dark ? 0xff8fb4dc : 0xff2a5c8c }
     static func type(_ dark: Bool) -> UInt32 { dark ? 0xff7fc0b4 : 0xff1b6259 }

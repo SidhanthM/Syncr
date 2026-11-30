@@ -1,22 +1,31 @@
 import Foundation
 
-struct IndexedNote: Equatable, Sendable {
-    var id: String
-    var title: String
-    var text: String
-    var writable: Bool
+package struct IndexedNote: Equatable, Sendable {
+    package var id: String
+    package var title: String
+    package var text: String
+    package var writable: Bool
+    package init(id: String, title: String, text: String, writable: Bool) {
+        self.id = id; self.title = title; self.text = text; self.writable = writable
+    }
 }
 /// Disposable per-note snapshot cache. Ownership and publication are main-confined; the supplied
 /// reader keeps note handles on LibraryModel's worker. At most one read is queued per pass.
-@MainActor final class NotebookIndexUpdater {
-    struct Revision: Equatable {
+@MainActor package final class NotebookIndexUpdater {
+    package struct Revision: Equatable {
         var id: String
-        var sequence: UInt64
-        var title: String
-        var writable: Bool
+        package var sequence: UInt64
+        package var title: String
+        package var writable: Bool
+        package init(id: String, sequence: UInt64, title: String, writable: Bool) {
+            self.id = id; self.sequence = sequence; self.title = title; self.writable = writable
+        }
     }
-    struct Source: Equatable { var folder: URL; var notes: [Revision] }
-    typealias Reader = (String, @escaping @MainActor (Result<IndexedNote, Error>) -> Void) -> Void
+    package struct Source: Equatable {
+        package var folder: URL; package var notes: [Revision]
+        package init(folder: URL, notes: [Revision]) { self.folder = folder; self.notes = notes }
+    }
+    package typealias Reader = (String, @escaping @MainActor (Result<IndexedNote, Error>) -> Void) -> Void
     private let source: () -> Source
     private let read: Reader
     private let publish: ([IndexedNote]) -> Void
@@ -26,14 +35,14 @@ struct IndexedNote: Equatable, Sendable {
     private var pass: UUID?
     private var recover = false
 
-    init(source: @escaping () -> Source, read: @escaping Reader, publish: @escaping ([IndexedNote]) -> Void) {
+    package init(source: @escaping () -> Source, read: @escaping Reader, publish: @escaping ([IndexedNote]) -> Void) {
         self.source = source; self.read = read; self.publish = publish
     }
-    func reset() {
+    package func reset() {
         // Invalidate even an A -> B -> A folder switch while an old read is returning.
         pass = nil; published = nil; cacheFolder = nil; cache = [:]; recover = false
     }
-    func refresh(force: Bool = false) {
+    package func refresh(force: Bool = false) {
         if pass != nil { recover = recover || force; return }
         let wanted = source()
         guard force || wanted != published else { return }
@@ -79,38 +88,42 @@ struct IndexedNote: Equatable, Sendable {
     }
 }
 
-struct NotebookMatch: Equatable {
-    var id: String
+package struct NotebookMatch: Equatable {
+    package var id: String
     var title: String
-    var line: String
+    package var line: String
     var offset: Int
 }
-struct OutlineHeading: Equatable { var title: String; var level: Int; var offset: Int }
-struct NotebookIndex {
-    var notes: [IndexedNote] = []
-    func resolve(_ title: String) -> IndexedNote? {
+package struct OutlineHeading: Equatable {
+    var title: String; var level: Int; var offset: Int
+    package init(title: String, level: Int, offset: Int) { self.title = title; self.level = level; self.offset = offset }
+}
+package struct NotebookIndex {
+    package var notes: [IndexedNote] = []
+    package init(notes: [IndexedNote] = []) { self.notes = notes }
+    package func resolve(_ title: String) -> IndexedNote? {
         // Duplicate titles resolve deterministically, never by index enumeration order.
         notes.sorted { $0.id < $1.id }.first { $0.title.caseInsensitiveCompare(title) == .orderedSame }
     }
-    func completions(_ prefix: String) -> [IndexedNote] {
+    package func completions(_ prefix: String) -> [IndexedNote] {
         notes.filter { $0.title.lowercased().hasPrefix(prefix.lowercased()) }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
-    func backlinks(to title: String) -> [NotebookMatch] {
+    package func backlinks(to title: String) -> [NotebookMatch] {
         notes.flatMap { note in Markdown.lines(note.text).compactMap { line in
             line.spans.contains { if case .wiki(let t) = $0.kind { return t.caseInsensitiveCompare(title) == .orderedSame }; return false }
                 ? NotebookMatch(id: note.id, title: note.title, line: line.text, offset: line.range.location) : nil
         } }
     }
-    var tags: [(String, Int)] {
+    package var tags: [(String, Int)] {
         var counts: [String: Int] = [:]
         for note in notes { for tag in Set(tags(in: note.text)) { counts[tag, default: 0] += 1 } }
         return counts.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
-    func tags(in text: String) -> [String] {
+    package func tags(in text: String) -> [String] {
         Markdown.lines(text).flatMap(\.spans).compactMap { if case .tag(let t) = $0.kind { return t }; return nil }
     }
-    func tagged(_ tag: String) -> [IndexedNote] { notes.filter { tags(in: $0.text).contains(tag) } }
-    func search(_ query: String) -> [NotebookMatch] {
+    package func tagged(_ tag: String) -> [IndexedNote] { notes.filter { tags(in: $0.text).contains(tag) } }
+    package func search(_ query: String) -> [NotebookMatch] {
         guard !query.isEmpty else { return [] }
         return notes.flatMap { note -> [NotebookMatch] in
             let lines = Markdown.lines(note.writable ? note.text : "").filter { $0.text.localizedCaseInsensitiveContains(query) }
@@ -118,23 +131,23 @@ struct NotebookIndex {
             return lines.map { NotebookMatch(id: note.id, title: note.title, line: $0.text, offset: $0.range.location) }
         }
     }
-    static func outline(_ text: String) -> [OutlineHeading] {
+    package static func outline(_ text: String) -> [OutlineHeading] {
         Markdown.lines(text).compactMap { line in
             guard case .heading(let level) = line.kind else { return nil }
             return OutlineHeading(title: String(line.text.dropFirst(line.prefix.length)), level: level, offset: line.range.location)
         }
     }
-    static func dailyTitle(_ date: Date = Date(), timeZone: TimeZone = .current) -> String {
+    package static func dailyTitle(_ date: Date = Date(), timeZone: TimeZone = .current) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = timeZone; f.dateFormat = "yyyy-MM-dd"
         return f.string(from: date)
     }
 }
 
-struct MarkdownImport {
-    struct Entry: Equatable { var file: URL; var title: String; var notebook: String?; var text: String }
-    var entries: [Entry] = []
-    var skipped: [String] = []
-    static func map(_ source: URL) throws -> MarkdownImport {
+package struct MarkdownImport {
+    package struct Entry: Equatable { var file: URL; package var title: String; package var notebook: String?; package var text: String }
+    package var entries: [Entry] = []
+    package var skipped: [String] = []
+    package static func map(_ source: URL) throws -> MarkdownImport {
         let fm = FileManager.default
         let values = try source.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard values.isSymbolicLink != true else { throw CocoaError(.fileReadNoPermission) }
@@ -166,5 +179,5 @@ struct MarkdownImport {
         }
         return result
     }
-    static func export(_ text: String, to file: URL) throws { try Data(text.utf8).write(to: file, options: .atomic) }
+    package static func export(_ text: String, to file: URL) throws { try Data(text.utf8).write(to: file, options: .atomic) }
 }

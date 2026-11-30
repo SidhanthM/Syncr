@@ -1,7 +1,7 @@
 import AppKit
 
 /// Reads the cubic path data of `EmptyArtData` (M and C only) into a path on the sheet, y turned upward for AppKit.
-func emptyArtPath(_ d: String) -> CGPath {
+package func emptyArtPath(_ d: String) -> CGPath {
     let path = CGMutablePath()
     let tokens = d.split(separator: " ")
     var numbers: [CGFloat] = []
@@ -23,7 +23,7 @@ func emptyArtPath(_ d: String) -> CGPath {
 }
 
 /// A rough length of a stroke: the control polygon's, which is close enough to order the strokes of a drawing.
-func emptyArtLength(_ path: CGPath) -> CGFloat {
+package func emptyArtLength(_ path: CGPath) -> CGFloat {
     var length: CGFloat = 0, last = CGPoint.zero
     path.applyWithBlock { element in
         let e = element.pointee
@@ -38,7 +38,7 @@ func emptyArtLength(_ path: CGPath) -> CGFloat {
 }
 
 /// What portion of the whole draw-on each stroke covers, in order: `(start, share)` pairs of 0...1.
-func emptyArtSchedule(_ lengths: [CGFloat]) -> [(start: Double, share: Double)] {
+package func emptyArtSchedule(_ lengths: [CGFloat]) -> [(start: Double, share: Double)] {
     let total = Double(lengths.reduce(0, +))
     var at = 0.0
     return lengths.map { len in
