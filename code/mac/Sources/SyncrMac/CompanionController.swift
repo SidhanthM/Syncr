@@ -42,6 +42,7 @@ import SyncrCompanion
     /// Checks only: what exists now, and how many snapshots `observe` has asked for.
     package var engineCount: Int { engines.count }
     package var readingAlong: Bool { timer != nil }
+    package var passInFlight: Bool { pass != nil }
     package private(set) var snapshotReads = 0
     private weak var settingsView: CompanionSettingsView?
     var onShowSettings: (() -> Void)?
@@ -65,7 +66,7 @@ import SyncrCompanion
     private var streamRefresh: DispatchWorkItem?
     private(set) var status = "Ready"; private var lastWireWindow: NSWindow?
     private(set) var lastTiming = "none"
-    var debugProvider: (any CompanionProvider)?
+    package var debugProvider: (any CompanionProvider)?
     private var stateFolder: URL { model.folder.appendingPathComponent(".mac", isDirectory: true) }
     private var decisions: LocalDecisionLog { LocalDecisionLog(stateFolder: stateFolder) }
 
@@ -121,14 +122,16 @@ import SyncrCompanion
         if !on { timer?.invalidate(); timer = nil }
         else if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readAlong() } } }
     }
-    /// The shown note's mode, taken up by what runs for it. Off: no engine and no timer (what an engine had spent is saved before it
-    /// goes). On: both, configured for the mode.
+    /// The shown note's mode, taken up by what runs for it. Off: the pass in flight is dropped, and there is no engine and no timer.
+    /// The engine is turned off before it goes, so that a pass still holding it cannot send, and what it had spent is saved. On: both,
+    /// configured for the mode.
     private func run(_ mode: SyncrCompanion.CompanionMode, unpinned: Int, for id: String) {
         setReadingAlong(mode != .off)
         guard mode != .off else {
+            discardPass()
             Task { await inkSession.configure(mode: mode, notes: unpinned) }
             if let engine = engines.removeValue(forKey: id) {
-                Task { keep(await engine.meter()); await engine.shutdown() }
+                Task { await engine.configure(mode: mode, unpinnedNotes: unpinned); keep(await engine.meter()); await engine.shutdown() }
             }
             shownMeter.rollover(day: BudgetMeter.dayKey())
             settingsView?.updateUsage()
@@ -182,12 +185,15 @@ import SyncrCompanion
         snapshotReads += 1
         model.readSnapshot(id:id) { [weak self] result in
             guard let self, self.noteID == id else { return }
-            if case .success(let s) = result, s.localSequence >= (self.snapshot?.localSequence ?? 0) {
-                if let old = self.snapshot, old.strokes != s.strokes { self.activity() }
-                if self.snapshot == nil { self.spoken.formUnion(s.companionItems.map(\.id)) }
-                self.snapshot = s; self.updateUI()
-            }
+            if case .success(let s) = result { self.adopt(s) }
         }
+    }
+    /// A read of the shown note arrived (after a change made here, or a phone's merge), unless a newer one already has.
+    package func adopt(_ s: NoteSnapshot) {
+        guard s.noteId == noteID, s.localSequence >= (snapshot?.localSequence ?? 0) else { return }
+        if let old = snapshot, old.strokes != s.strokes { activity() }
+        if snapshot == nil { spoken.formUnion(s.companionItems.map(\.id)) }
+        snapshot = s; updateUI()
     }
     /// Reflow margin anchors after local typography changes without configuring the
     /// engine, issuing a provider request, or submitting a note command.
@@ -225,7 +231,6 @@ import SyncrCompanion
         guard let s = snapshot, let id = noteID else { return }
         let settings = detail.companionStrip.settings(readers: readers)
         requestGeneration += 1
-        if settings.mode == .off { discardPass() }
         run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
         edit(id) { try CompanionStore.saveSettings(settings,note:$0) }
     }

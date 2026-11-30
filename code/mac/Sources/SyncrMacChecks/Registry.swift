@@ -11,6 +11,7 @@ import SyncrCheckKit
     [
         Check("companion.core") { try companionCoreChecks() },
         Check("companion.off", "companion-off") { try companionOffChecks() },
+        Check("companion.off-in-flight", "companion-off") { try companionOffInFlightChecks() },
         Check("companion.drawing") { try companionDrawingChecks() },
         Check("companion.pictures") { try pictureSurfaceChecks() },
         Check("companion.v2", "companion-v2") { try companionV2Checks() },

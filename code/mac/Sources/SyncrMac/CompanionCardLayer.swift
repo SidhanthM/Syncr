@@ -136,6 +136,7 @@ import SyncrCore
         guard !items.isEmpty || !images.isEmpty else {
             documentEditor.drawingHeights = [:]; companionGaps = [:]; applyGaps()
             documentEditor.textView.passages = []
+            onReposition()
             return
         }
         let text = documentEditor.textView.string
