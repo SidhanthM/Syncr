@@ -745,6 +745,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_link_timings(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_link_offer(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_negotiate(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_pair_host_allowed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_pair_link_url(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_parse_pair_link(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_decode_link_message(
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_link_message(
@@ -754,8 +764,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_layout_text_stamp(
     ): Int
     external fun uniffi_syncr_core_checksum_func_wire_limits(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_default_page_gap(
     ): Int
     external fun uniffi_syncr_core_checksum_func_match_size(
     ): Int
@@ -873,6 +881,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_snapshot(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_note_stroke_target(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_note_submit(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_submit_agent(
@@ -983,11 +993,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_held_back(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_ended(
+    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_chunk(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_end(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_failed(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_verified(
+    external fun uniffi_syncr_core_checksum_method_syncplan_incoming_hashed(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_is_fruitless(
     ): Int
@@ -1179,6 +1191,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_note_stroke_target(`ptr`: Long,`markId`: RustBuffer.ByValue,`withPages`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_submit(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_submit_agent(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1321,11 +1335,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_held_back(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_syncr_core_fn_method_syncplan_incoming_ended(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncplan_incoming_chunk(`ptr`: Long,`xfer`: Long,`index`: Int,`len`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_incoming_end(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_incoming_failed(`ptr`: Long,`xfer`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_incoming_verified(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_incoming_hashed(`ptr`: Long,`xfer`: Long,`sha256`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_is_fruitless(`ptr`: Long,`id`: RustBuffer.ByValue,`digest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -1425,6 +1441,16 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_func_link_timings(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_link_offer(`version`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_negotiate(`mine`: RustBuffer.ByValue,`theirs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_pair_host_allowed(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_syncr_core_fn_func_pair_link_url(`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_parse_pair_link(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_decode_link_message(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_link_message(`message`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1435,8 +1461,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wire_limits(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_default_page_gap(uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
     external fun uniffi_syncr_core_fn_func_match_size(`width`: Float,`height`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_page_sizes(uniffi_out_err: UniffiRustCallStatus, 
@@ -1675,6 +1699,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_link_timings() and 0xFFFF) != 19222) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_link_offer() and 0xFFFF) != 15021) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_negotiate() and 0xFFFF) != 13091) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_pair_host_allowed() and 0xFFFF) != 50317) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_pair_link_url() and 0xFFFF) != 31240) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_parse_pair_link() and 0xFFFF) != 6457) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_decode_link_message() and 0xFFFF) != 58771) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1688,9 +1727,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 10863) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_default_page_gap() and 0xFFFF) != 55517) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_match_size() and 0xFFFF) != 60889) {
@@ -1867,6 +1903,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_snapshot() and 0xFFFF) != 39615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_note_stroke_target() and 0xFFFF) != 50121) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_note_submit() and 0xFFFF) != 50436) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2032,13 +2071,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_held_back() and 0xFFFF) != 27600) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_ended() and 0xFFFF) != 63954) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_chunk() and 0xFFFF) != 21284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_failed() and 0xFFFF) != 14182) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_end() and 0xFFFF) != 58927) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_verified() and 0xFFFF) != 5930) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_failed() and 0xFFFF) != 55638) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() and 0xFFFF) != 6020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 7060) {
@@ -2291,6 +2333,33 @@ public object FfiConverterUByte: FfiConverter<UByte, Byte> {
 
     override fun write(value: UByte, buf: ByteBuffer) {
         buf.put(value.toByte())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
     }
 }
 
@@ -4830,6 +4899,15 @@ public interface NoteInterface {
     
     fun `snapshot`(): NoteSnapshot
     
+    /**
+     * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
+     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
+     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
+     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
+     * sheets and no pages.
+     */
+    fun `strokeTarget`(`markId`: MarkId, `withPages`: kotlin.Boolean): StrokeTarget
+    
     fun `submit`(`command`: Command): Receipt
     
     /**
@@ -5142,6 +5220,29 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     UniffiLib.uniffi_syncr_core_fn_method_note_snapshot(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
+     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
+     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
+     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
+     * sheets and no pages.
+     */
+    @Throws(CoreException::class)override fun `strokeTarget`(`markId`: MarkId, `withPages`: kotlin.Boolean): StrokeTarget {
+            return FfiConverterTypeStrokeTarget.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_note_stroke_target(
+        it,
+        
+        FfiConverterTypeMarkId.lower(`markId`),
+        FfiConverterBoolean.lower(`withPages`),_status)
 }
     }
     )
@@ -6127,19 +6228,28 @@ public interface SyncPlanInterface {
     fun `heldBack`(): kotlin.UInt
     
     /**
-     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
+     * otherwise the file is refused ("chunk").
      */
-    fun `incomingEnded`(`xfer`: kotlin.Long)
+    fun `incomingChunk`(`xfer`: kotlin.Long, `index`: kotlin.UInt, `len`: kotlin.UInt): IncomingStep
     
     /**
-     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     * `file_end` of incoming file `xfer` arrived. Taken when every chunk and byte of the offer did ("size" if not); the file
+     * then waits for its hash.
+     */
+    fun `incomingEnd`(`xfer`: kotlin.Long): IncomingStep
+    
+    /**
+     * The platform's side of the incoming file failed before it could be merged: `staging` or `write`, or `chunk` for a chunk
+     * message it could not read. The peer is told at once.
      */
     fun `incomingFailed`(`xfer`: kotlin.Long, `reason`: kotlin.String): List<SyncAction>
     
     /**
-     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
+     * file (`Apply`). Refused ("hash") when it is not.
      */
-    fun `incomingVerified`(`xfer`: kotlin.Long): List<SyncAction>
+    fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep
     
     /**
      * The peer's operation set for `id` is one whose copy merged nothing new.
@@ -6518,23 +6628,46 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
-     */override fun `incomingEnded`(`xfer`: kotlin.Long)
-        = 
+     * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
+     * otherwise the file is refused ("chunk").
+     */override fun `incomingChunk`(`xfer`: kotlin.Long, `index`: kotlin.UInt, `len`: kotlin.UInt): IncomingStep {
+            return FfiConverterTypeIncomingStep.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_ended(
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_chunk(
+        it,
+        
+        FfiConverterLong.lower(`xfer`),
+        FfiConverterUInt.lower(`index`),
+        FfiConverterUInt.lower(`len`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * `file_end` of incoming file `xfer` arrived. Taken when every chunk and byte of the offer did ("size" if not); the file
+     * then waits for its hash.
+     */override fun `incomingEnd`(`xfer`: kotlin.Long): IncomingStep {
+            return FfiConverterTypeIncomingStep.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_end(
         it,
         
         FfiConverterLong.lower(`xfer`),_status)
 }
     }
-    
+    )
+    }
     
 
     
     /**
-     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     * The platform's side of the incoming file failed before it could be merged: `staging` or `write`, or `chunk` for a chunk
+     * message it could not read. The peer is told at once.
      */override fun `incomingFailed`(`xfer`: kotlin.Long, `reason`: kotlin.String): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
@@ -6552,15 +6685,18 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
-     */override fun `incomingVerified`(`xfer`: kotlin.Long): List<SyncAction> {
-            return FfiConverterSequenceTypeSyncAction.lift(
+     * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
+     * file (`Apply`). Refused ("hash") when it is not.
+     */
+    @Throws(SyncOrderException::class)override fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep {
+            return FfiConverterTypeIncomingStep.lift(
     callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_verified(
+    uniffiRustCallWithError(SyncOrderException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_hashed(
         it,
         
-        FfiConverterLong.lower(`xfer`),_status)
+        FfiConverterLong.lower(`xfer`),
+        FfiConverterString.lower(`sha256`),_status)
 }
     }
     )
@@ -9315,6 +9451,156 @@ public object FfiConverterTypeLayoutCard: FfiConverterRustBuffer<LayoutCard> {
 
 
 /**
+ * What a connection carries. Everything past `version` is on only when both sides offered it at link v1.
+ */
+data class LinkFeatures (
+    /**
+     * The version both sides speak.
+     */
+    var `version`: kotlin.Int
+    , 
+    /**
+     * Note transfers may be only the operations the other side lacks.
+     */
+    var `delta`: kotlin.Boolean
+    , 
+    /**
+     * Such a transfer may be sent unasked. Never without `delta`.
+     */
+    var `push`: kotlin.Boolean
+    , 
+    /**
+     * The phone keeps pad strokes until the Mac confirms each by ID.
+     */
+    var `keep`: kotlin.Boolean
+    , 
+    /**
+     * The phone stamps pointer packets with its clock.
+     */
+    var `ptime`: kotlin.Boolean
+    , 
+    /**
+     * The tool bar's messages are carried.
+     */
+    var `tools`: kotlin.Boolean
+    , 
+    /**
+     * What the side answering with these features writes in its `welcome`. It is not these features: `delta` and `push`
+     * there say what the answering side can do (whatever the other offered); `keep`, `ptime` and `tools` say what was
+     * agreed. A reader that asks [`negotiate`] again with its own offer gets the same features either way.
+     */
+    var `answer`: LinkOffer
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkFeatures: FfiConverterRustBuffer<LinkFeatures> {
+    override fun read(buf: ByteBuffer): LinkFeatures {
+        return LinkFeatures(
+            FfiConverterInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeLinkOffer.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LinkFeatures) = (
+            FfiConverterInt.allocationSize(value.`version`) +
+            FfiConverterBoolean.allocationSize(value.`delta`) +
+            FfiConverterBoolean.allocationSize(value.`push`) +
+            FfiConverterBoolean.allocationSize(value.`keep`) +
+            FfiConverterBoolean.allocationSize(value.`ptime`) +
+            FfiConverterBoolean.allocationSize(value.`tools`) +
+            FfiConverterTypeLinkOffer.allocationSize(value.`answer`)
+    )
+
+    override fun write(value: LinkFeatures, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`version`, buf)
+            FfiConverterBoolean.write(value.`delta`, buf)
+            FfiConverterBoolean.write(value.`push`, buf)
+            FfiConverterBoolean.write(value.`keep`, buf)
+            FfiConverterBoolean.write(value.`ptime`, buf)
+            FfiConverterBoolean.write(value.`tools`, buf)
+            FfiConverterTypeLinkOffer.write(value.`answer`, buf)
+    }
+}
+
+
+
+/**
+ * The link version one side speaks and what it can do: the fields of `hello`, and of `welcome`.
+ */
+data class LinkOffer (
+    var `v`: kotlin.Int
+    , 
+    var `delta`: kotlin.Boolean
+    , 
+    var `push`: kotlin.Boolean
+    , 
+    var `keep`: kotlin.Boolean
+    , 
+    var `ptime`: kotlin.Boolean
+    , 
+    var `tools`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkOffer: FfiConverterRustBuffer<LinkOffer> {
+    override fun read(buf: ByteBuffer): LinkOffer {
+        return LinkOffer(
+            FfiConverterInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LinkOffer) = (
+            FfiConverterInt.allocationSize(value.`v`) +
+            FfiConverterBoolean.allocationSize(value.`delta`) +
+            FfiConverterBoolean.allocationSize(value.`push`) +
+            FfiConverterBoolean.allocationSize(value.`keep`) +
+            FfiConverterBoolean.allocationSize(value.`ptime`) +
+            FfiConverterBoolean.allocationSize(value.`tools`)
+    )
+
+    override fun write(value: LinkOffer, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`v`, buf)
+            FfiConverterBoolean.write(value.`delta`, buf)
+            FfiConverterBoolean.write(value.`push`, buf)
+            FfiConverterBoolean.write(value.`keep`, buf)
+            FfiConverterBoolean.write(value.`ptime`, buf)
+            FfiConverterBoolean.write(value.`tools`, buf)
+    }
+}
+
+
+
+/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 data class LinkTimings (
@@ -10750,6 +11036,20 @@ data class PageRules (
     var `fitSnap`: kotlin.Float
     , 
     /**
+     * A Canvas's zoom limits, as a factor of 100%.
+     */
+    var `canvasMinZoom`: kotlin.Float
+    , 
+    var `canvasMaxZoom`: kotlin.Float
+    , 
+    /**
+     * Page paper: how thick a ruled line is, and a dot's radius, in note units.
+     */
+    var `rulingWidth`: kotlin.Float
+    , 
+    var `dotRadius`: kotlin.Float
+    , 
+    /**
      * A note written before pages: one column this wide, this tall to start with, the phone showing
      * `legacy_phone_column` of it.
      */
@@ -10844,6 +11144,10 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterFloat.read(buf),
         )
@@ -10859,6 +11163,10 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterFloat.allocationSize(value.`maxZoom`) +
             FfiConverterFloat.allocationSize(value.`zoomStep`) +
             FfiConverterFloat.allocationSize(value.`fitSnap`) +
+            FfiConverterFloat.allocationSize(value.`canvasMinZoom`) +
+            FfiConverterFloat.allocationSize(value.`canvasMaxZoom`) +
+            FfiConverterFloat.allocationSize(value.`rulingWidth`) +
+            FfiConverterFloat.allocationSize(value.`dotRadius`) +
             FfiConverterFloat.allocationSize(value.`legacyWidth`) +
             FfiConverterFloat.allocationSize(value.`legacyViewHeight`) +
             FfiConverterFloat.allocationSize(value.`legacyPhoneColumn`) +
@@ -10889,6 +11197,10 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterFloat.write(value.`maxZoom`, buf)
             FfiConverterFloat.write(value.`zoomStep`, buf)
             FfiConverterFloat.write(value.`fitSnap`, buf)
+            FfiConverterFloat.write(value.`canvasMinZoom`, buf)
+            FfiConverterFloat.write(value.`canvasMaxZoom`, buf)
+            FfiConverterFloat.write(value.`rulingWidth`, buf)
+            FfiConverterFloat.write(value.`dotRadius`, buf)
             FfiConverterFloat.write(value.`legacyWidth`, buf)
             FfiConverterFloat.write(value.`legacyViewHeight`, buf)
             FfiConverterFloat.write(value.`legacyPhoneColumn`, buf)
@@ -11161,6 +11473,71 @@ public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
             FfiConverterOptionalTypePageStyle.write(value.`style`, buf)
             FfiConverterTypeEntityHead.write(value.`styleHead`, buf)
             FfiConverterTypeResolvedPageStyle.write(value.`resolvedStyle`, buf)
+    }
+}
+
+
+
+/**
+ * What a pairing link holds.
+ */
+data class PairingCode (
+    var `host`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    , 
+    /**
+     * 32 hex characters, lower case when read.
+     */
+    var `macId`: kotlin.String
+    , 
+    /**
+     * The Mac's name as shown: printable and short; empty when the link names none.
+     */
+    var `name`: kotlin.String
+    , 
+    /**
+     * Unix seconds after which the Mac no longer offers the code.
+     */
+    var `expiresAt`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairingCode: FfiConverterRustBuffer<PairingCode> {
+    override fun read(buf: ByteBuffer): PairingCode {
+        return PairingCode(
+            FfiConverterString.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PairingCode) = (
+            FfiConverterString.allocationSize(value.`host`) +
+            FfiConverterUShort.allocationSize(value.`port`) +
+            FfiConverterString.allocationSize(value.`macId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalULong.allocationSize(value.`expiresAt`)
+    )
+
+    override fun write(value: PairingCode, buf: ByteBuffer) {
+            FfiConverterString.write(value.`host`, buf)
+            FfiConverterUShort.write(value.`port`, buf)
+            FfiConverterString.write(value.`macId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalULong.write(value.`expiresAt`, buf)
     }
 }
 
@@ -12391,6 +12768,63 @@ public object FfiConverterTypeStrokeStyle: FfiConverterRustBuffer<StrokeStyle> {
             FfiConverterFloat.write(value.`cornerRounding`, buf)
             FfiConverterFloat.write(value.`tipRotationDegrees`, buf)
             FfiConverterBoolean.write(value.`discardSelfOverlap`, buf)
+    }
+}
+
+
+
+/**
+ * What saving one stroke needs to know about a note (`Note::stroke_target`).
+ */
+data class StrokeTarget (
+    /**
+     * The stroke is in the note already, deleted or not.
+     */
+    var `known`: kotlin.Boolean
+    , 
+    var `sheets`: List<SheetView>
+    , 
+    var `kind`: NoteKind
+    , 
+    /**
+     * As in the snapshot; empty unless asked for.
+     */
+    var `pages`: List<PageView>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokeTarget: FfiConverterRustBuffer<StrokeTarget> {
+    override fun read(buf: ByteBuffer): StrokeTarget {
+        return StrokeTarget(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeSheetView.read(buf),
+            FfiConverterTypeNoteKind.read(buf),
+            FfiConverterSequenceTypePageView.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StrokeTarget) = (
+            FfiConverterBoolean.allocationSize(value.`known`) +
+            FfiConverterSequenceTypeSheetView.allocationSize(value.`sheets`) +
+            FfiConverterTypeNoteKind.allocationSize(value.`kind`) +
+            FfiConverterSequenceTypePageView.allocationSize(value.`pages`)
+    )
+
+    override fun write(value: StrokeTarget, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`known`, buf)
+            FfiConverterSequenceTypeSheetView.write(value.`sheets`, buf)
+            FfiConverterTypeNoteKind.write(value.`kind`, buf)
+            FfiConverterSequenceTypePageView.write(value.`pages`, buf)
     }
 }
 
@@ -15836,6 +16270,116 @@ public object FfiConverterTypeImagePlacement : FfiConverterRustBuffer<ImagePlace
                 FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterDouble.write(value.`width`, buf)
                 FfiConverterDouble.write(value.`height`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What a chunk, the end or the hash of an incoming file came to.
+ */
+sealed class IncomingStep {
+    
+    /**
+     * Not about the file being received (a late chunk of an abandoned transfer, or an answer given twice): do nothing.
+     */
+    object Ignore : IncomingStep()
+    
+    
+    /**
+     * A chunk: write it. The end: every chunk is in, so hash what was written. The hash: it matches, and `actions` merge the
+     * file. `actions` is empty but for the hash.
+     */
+    data class Take(
+        val `actions`: List<dev.syncr.core.SyncAction>) : IncomingStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The file is refused: delete what was staged of it, then carry out `actions` (the peer is told).
+     */
+    data class Refused(
+        val `actions`: List<dev.syncr.core.SyncAction>) : IncomingStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeIncomingStep : FfiConverterRustBuffer<IncomingStep>{
+    override fun read(buf: ByteBuffer): IncomingStep {
+        return when(buf.getInt()) {
+            1 -> IncomingStep.Ignore
+            2 -> IncomingStep.Take(
+                FfiConverterSequenceTypeSyncAction.read(buf),
+                )
+            3 -> IncomingStep.Refused(
+                FfiConverterSequenceTypeSyncAction.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: IncomingStep): ULong = when(value) {
+        is IncomingStep.Ignore -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is IncomingStep.Take -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeSyncAction.allocationSize(value.`actions`)
+            )
+        }
+        is IncomingStep.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeSyncAction.allocationSize(value.`actions`)
+            )
+        }
+    }
+
+    override fun write(value: IncomingStep, buf: ByteBuffer) {
+        when(value) {
+            is IncomingStep.Ignore -> {
+                buf.putInt(1)
+                Unit
+            }
+            is IncomingStep.Take -> {
+                buf.putInt(2)
+                FfiConverterSequenceTypeSyncAction.write(value.`actions`, buf)
+                Unit
+            }
+            is IncomingStep.Refused -> {
+                buf.putInt(3)
+                FfiConverterSequenceTypeSyncAction.write(value.`actions`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -19598,7 +20142,7 @@ sealed class SyncAction {
     }
     
     /**
-     * Stage the incoming file `offer`; chunks follow. Failing to, call `incoming_failed`.
+     * Stage the incoming file `offer`; chunks follow, each judged by `incoming_chunk`. Failing to, call `incoming_failed`.
      */
     data class AcceptFile(
         val `offer`: dev.syncr.core.FileOffer) : SyncAction()
@@ -19908,6 +20452,68 @@ public object FfiConverterTypeSyncAction : FfiConverterRustBuffer<SyncAction>{
 }
 
 
+
+
+
+
+
+/**
+ * A call made out of its order. Stale and repeated calls are not errors: they are expected, and answered with nothing.
+ */
+sealed class SyncOrderException: kotlin.Exception() {
+    
+    /**
+     * `incoming_hashed` for the file being received, before `incoming_end` found it whole.
+     */
+    class IncomingNotEnded(
+        ) : SyncOrderException() {
+        override val message
+            get() = ""
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<SyncOrderException> {
+        override fun lift(error_buf: RustBuffer.ByValue): SyncOrderException = FfiConverterTypeSyncOrderError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncOrderError : FfiConverterRustBuffer<SyncOrderException> {
+    override fun read(buf: ByteBuffer): SyncOrderException {
+        
+
+        return when(buf.getInt()) {
+            1 -> SyncOrderException.IncomingNotEnded()
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SyncOrderException): ULong {
+        return when(value) {
+            is SyncOrderException.IncomingNotEnded -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: SyncOrderException, buf: ByteBuffer) {
+        when(value) {
+            is SyncOrderException.IncomingNotEnded -> {
+                buf.putInt(1)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
 
 
 
@@ -20478,6 +21084,38 @@ public object FfiConverterOptionalTypeInkSend: FfiConverterRustBuffer<InkSend?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeLinkFeatures: FfiConverterRustBuffer<LinkFeatures?> {
+    override fun read(buf: ByteBuffer): LinkFeatures? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLinkFeatures.read(buf)
+    }
+
+    override fun allocationSize(value: LinkFeatures?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLinkFeatures.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LinkFeatures?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLinkFeatures.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeOklch: FfiConverterRustBuffer<Oklch?> {
     override fun read(buf: ByteBuffer): Oklch? {
         if (buf.get().toInt() == 0) {
@@ -20628,6 +21266,38 @@ public object FfiConverterOptionalTypePageStyleView: FfiConverterRustBuffer<Page
         } else {
             buf.put(1)
             FfiConverterTypePageStyleView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePairingCode: FfiConverterRustBuffer<PairingCode?> {
+    override fun read(buf: ByteBuffer): PairingCode? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePairingCode.read(buf)
+    }
+
+    override fun allocationSize(value: PairingCode?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePairingCode.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PairingCode?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePairingCode.write(value, buf)
         }
     }
 }
@@ -23360,6 +24030,81 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
+         * What a side speaking link `version` offers. Link v0 has no capabilities, but a phone's `hello` has always carried
+         * `delta` and `push` at every version, so they stay.
+         */ fun `linkOffer`(`version`: kotlin.Int): LinkOffer {
+            return FfiConverterTypeLinkOffer.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_link_offer(
+    
+        
+        FfiConverterInt.lower(`version`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The features of a connection between `mine` and the other side's `theirs` (its `hello`, or its `welcome`). None: its
+         * version is one this side does not speak, newer than its own or below 0, and the connection is refused.
+         */ fun `negotiate`(`mine`: LinkOffer, `theirs`: LinkOffer): LinkFeatures? {
+            return FfiConverterOptionalTypeLinkFeatures.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_negotiate(
+    
+        
+        FfiConverterTypeLinkOffer.lower(`mine`),
+        FfiConverterTypeLinkOffer.lower(`theirs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a pairing link may point a phone at `host`: only an address on the local network, a private or link-local IPv4
+         * literal or a `.local` name. A link that points anywhere else is refused, so a code stuck on a lamp post cannot send a
+         * phone's link to a stranger's server.
+         */ fun `pairHostAllowed`(`host`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_pair_host_allowed(
+    
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The link for `code`. Every byte of the name that is not an ASCII letter, digit or `-._~` is percent-encoded.
+         */ fun `pairLinkUrl`(`code`: PairingCode): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_pair_link_url(
+    
+        
+        FfiConverterTypePairingCode.lower(`code`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * None unless `text` is a well-formed pairing link to an address on this network.
+         */ fun `parsePairLink`(`text`: kotlin.String): PairingCode? {
+            return FfiConverterOptionalTypePairingCode.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_parse_pair_link(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
          */
     @Throws(CoreException::class) fun `decodeLinkMessage`(`bytes`: kotlin.ByteArray): DecodedMessage {
@@ -23422,16 +24167,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
             return FfiConverterTypeWireLimits.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_wire_limits(
-    
-        _status)
-}
-    )
-    }
-    
- fun `defaultPageGap`(): kotlin.Float {
-            return FfiConverterFloat.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_default_page_gap(
     
         _status)
 }

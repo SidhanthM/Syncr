@@ -554,6 +554,11 @@ RustBuffer uniffi_syncr_core_fn_method_note_merge_delta(uint64_t ptr, RustBuffer
 RustBuffer uniffi_syncr_core_fn_method_note_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_STROKE_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_STROKE_TARGET
+RustBuffer uniffi_syncr_core_fn_method_note_stroke_target(uint64_t ptr, RustBuffer mark_id, int8_t with_pages, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_SUBMIT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_SUBMIT
 RustBuffer uniffi_syncr_core_fn_method_note_submit(uint64_t ptr, RustBuffer command, RustCallStatus *_Nonnull out_status
@@ -910,9 +915,14 @@ RustBuffer uniffi_syncr_core_fn_method_syncplan_heads_read(uint64_t ptr, uint64_
 uint32_t uniffi_syncr_core_fn_method_syncplan_held_back(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_ENDED
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_ENDED
-void uniffi_syncr_core_fn_method_syncplan_incoming_ended(uint64_t ptr, int64_t xfer, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_CHUNK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_CHUNK
+RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_chunk(uint64_t ptr, int64_t xfer, uint32_t index, uint32_t len, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_END
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_END
+RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_end(uint64_t ptr, int64_t xfer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_FAILED
@@ -920,9 +930,9 @@ void uniffi_syncr_core_fn_method_syncplan_incoming_ended(uint64_t ptr, int64_t x
 RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_failed(uint64_t ptr, int64_t xfer, RustBuffer reason, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_VERIFIED
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_VERIFIED
-RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_verified(uint64_t ptr, int64_t xfer, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_HASHED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_HASHED
+RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_hashed(uint64_t ptr, int64_t xfer, RustBuffer sha256, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_IS_FRUITLESS
@@ -1179,6 +1189,31 @@ RustBuffer uniffi_syncr_core_fn_func_link_timings(RustCallStatus *_Nonnull out_s
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_OFFER
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_OFFER
+RustBuffer uniffi_syncr_core_fn_func_link_offer(int32_t version, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEGOTIATE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEGOTIATE
+RustBuffer uniffi_syncr_core_fn_func_negotiate(RustBuffer mine, RustBuffer theirs, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAIR_HOST_ALLOWED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAIR_HOST_ALLOWED
+int8_t uniffi_syncr_core_fn_func_pair_host_allowed(RustBuffer host, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAIR_LINK_URL
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAIR_LINK_URL
+RustBuffer uniffi_syncr_core_fn_func_pair_link_url(RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PARSE_PAIR_LINK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PARSE_PAIR_LINK
+RustBuffer uniffi_syncr_core_fn_func_parse_pair_link(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_LINK_MESSAGE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_LINK_MESSAGE
 RustBuffer uniffi_syncr_core_fn_func_decode_link_message(RustBuffer bytes, RustCallStatus *_Nonnull out_status
@@ -1202,12 +1237,6 @@ RustBuffer uniffi_syncr_core_fn_func_layout_text_stamp(RustBuffer text, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
 RustBuffer uniffi_syncr_core_fn_func_wire_limits(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
-float uniffi_syncr_core_fn_func_default_page_gap(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -1717,6 +1746,36 @@ uint16_t uniffi_syncr_core_checksum_func_link_timings(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_OFFER
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_OFFER
+uint16_t uniffi_syncr_core_checksum_func_link_offer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_NEGOTIATE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_NEGOTIATE
+uint16_t uniffi_syncr_core_checksum_func_negotiate(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAIR_HOST_ALLOWED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAIR_HOST_ALLOWED
+uint16_t uniffi_syncr_core_checksum_func_pair_host_allowed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAIR_LINK_URL
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAIR_LINK_URL
+uint16_t uniffi_syncr_core_checksum_func_pair_link_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PARSE_PAIR_LINK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PARSE_PAIR_LINK
+uint16_t uniffi_syncr_core_checksum_func_parse_pair_link(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_LINK_MESSAGE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_LINK_MESSAGE
 uint16_t uniffi_syncr_core_checksum_func_decode_link_message(void
@@ -1744,12 +1803,6 @@ uint16_t uniffi_syncr_core_checksum_func_layout_text_stamp(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 uint16_t uniffi_syncr_core_checksum_func_wire_limits(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_PAGE_GAP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_PAGE_GAP
-uint16_t uniffi_syncr_core_checksum_func_default_page_gap(void
     
 );
 #endif
@@ -2101,6 +2154,12 @@ uint16_t uniffi_syncr_core_checksum_method_note_snapshot(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_STROKE_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_STROKE_TARGET
+uint16_t uniffi_syncr_core_checksum_method_note_stroke_target(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_SUBMIT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_SUBMIT
 uint16_t uniffi_syncr_core_checksum_method_note_submit(void
@@ -2431,9 +2490,15 @@ uint16_t uniffi_syncr_core_checksum_method_syncplan_held_back(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_ENDED
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_ENDED
-uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_ended(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_CHUNK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_CHUNK
+uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_chunk(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_END
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_END
+uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_end(void
     
 );
 #endif
@@ -2443,9 +2508,9 @@ uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_failed(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_VERIFIED
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_VERIFIED
-uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_verified(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_HASHED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_HASHED
+uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_hashed(void
     
 );
 #endif

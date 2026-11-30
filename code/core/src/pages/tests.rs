@@ -888,7 +888,7 @@ fn named_sizes_and_matching() {
     assert_eq!(match_size(1600.0 + 3.7, 2262.9).unwrap().name, "A4");
     assert!(match_size(1600.0 + 4.0, 2262.9).is_none());
     assert!(match_size(1000.0, 1000.0).is_none());
-    assert_eq!(default_page_gap(), 20.6);
+    assert_eq!(DEFAULT_PAGE_GAP, 20.6);
 }
 
 // ---- K6: sync ----------------------------------------------------------------------------

@@ -15,6 +15,8 @@ mod delta;
 pub(crate) mod failure_tests;
 mod note;
 mod notebooks;
+#[cfg(test)]
+mod stroke_target_tests;
 pub(crate) mod sync;
 #[cfg(test)]
 mod sync_tests;
@@ -284,6 +286,14 @@ impl Note {
     }
     pub fn get_samples(&self, mark_id: MarkId) -> CoreResult<Vec<u8>> {
         note::get_samples(self, mark_id)
+    }
+    /// What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
+    /// already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
+    /// placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
+    /// height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
+    /// sheets and no pages.
+    pub fn stroke_target(&self, mark_id: MarkId, with_pages: bool) -> CoreResult<StrokeTarget> {
+        note::stroke_target(self, mark_id, with_pages)
     }
     /// Original immutable PNG/JPEG container, also available for tombstoned marks.
     pub fn get_image_bytes(&self, image_id: MarkId) -> CoreResult<Vec<u8>> {

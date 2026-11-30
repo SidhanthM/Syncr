@@ -260,10 +260,15 @@ fn uses_pages(body: &CommandBody) -> bool {
 }
 
 impl Runtime {
-    /// The snapshot for `author`, with the auto-height page's content bottom (K4) computed
-    /// from stroke sample bounds read once per stroke and kept.
+    /// The snapshot for `author`.
     pub(super) fn snapshot_for(&mut self, author: &AuthorId) -> CoreResult<NoteSnapshot> {
         let cursor = self.cursor();
+        let bottom = self.content_bottom()?;
+        Ok(self.state.snapshot(author, cursor, bottom))
+    }
+    /// The auto-height page's content bottom (K4), from stroke sample bounds read once per stroke and kept; 0 for a note
+    /// with no such page.
+    fn content_bottom(&mut self) -> CoreResult<f32> {
         let Runtime {
             db,
             state,
@@ -271,7 +276,7 @@ impl Runtime {
             ..
         } = self;
         let db = db.as_ref().ok_or_else(closed)?;
-        let bottom = if state.has_auto_page() {
+        Ok(if state.has_auto_page() {
             state.content_bottom(&mut |id| {
                 if let Some(b) = ink_bounds.get(id) {
                     return Some(*b);
@@ -297,8 +302,7 @@ impl Runtime {
             })
         } else {
             0.0
-        };
-        Ok(state.snapshot(author, cursor, bottom))
+        })
     }
 }
 
@@ -306,6 +310,36 @@ pub(super) fn snapshot(note: &Note) -> CoreResult<NoteSnapshot> {
     let mut r = lock(&note.runtime)?;
     r.db()?;
     r.snapshot_for(&note.library.author)
+}
+
+pub(super) fn stroke_target(
+    note: &Note,
+    mark_id: MarkId,
+    with_pages: bool,
+) -> CoreResult<StrokeTarget> {
+    let mut r = lock(&note.runtime)?;
+    r.db()?;
+    let kind = r.state.kind;
+    if r.state.strokes.iter().any(|s| s.id == mark_id) {
+        return Ok(StrokeTarget {
+            known: true,
+            sheets: Vec::new(),
+            kind,
+            pages: Vec::new(),
+        });
+    }
+    let pages = if with_pages {
+        let bottom = r.content_bottom()?;
+        r.state.page_views(bottom)
+    } else {
+        Vec::new()
+    };
+    Ok(StrokeTarget {
+        known: false,
+        sheets: r.state.sheet_views(),
+        kind,
+        pages,
+    })
 }
 
 pub(super) fn get_samples(note: &Note, mark_id: MarkId) -> CoreResult<Vec<u8>> {

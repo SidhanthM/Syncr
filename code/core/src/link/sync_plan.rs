@@ -8,6 +8,10 @@
 //! result comes back as an event with that ticket. A ticket from before the last `connected` or `closed` is not known any more, so a
 //! late result is dropped. Time is `now_ms`, supplied by the caller.
 //!
+//! An incoming file is the one thing the platform drives in steps of its own: each chunk, the end, then the hash of what it wrote.
+//! The plan judges each ([`IncomingStep`]), so it never takes the platform's word that a file is whole; a hash given before the end
+//! was accepted is the one call refused by name ([`SyncOrderError`]).
+//!
 //! The platform keeps sockets, files, hashing, chunk streaming, the disk backlog, the editor, and every executor hop. Transfers are one
 //! at a time in each direction. Pushing, delta, the bounce guard and the answer timeout are decided here, once, for both roles.
 //! Link v0 peers have no digests: a note is then announced by sequence, and only the phone serves one.
@@ -18,6 +22,7 @@
 )]
 use crate::{
     LinkMessage, LinkRole, LinkTimings, NoteEntry,
+    link::incoming::IncomingFile,
     link::link_policy::link_timings,
     link::wire::{
         FileOffer, MAX_FILE_BYTES, MAX_FILE_CHUNK_DATA, MAX_NOTE_TITLE, MAX_TRASH_SENT,
@@ -111,6 +116,26 @@ pub enum ApplyResult {
     },
 }
 
+/// What a chunk, the end or the hash of an incoming file came to.
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum IncomingStep {
+    /// Not about the file being received (a late chunk of an abandoned transfer, or an answer given twice): do nothing.
+    Ignore,
+    /// A chunk: write it. The end: every chunk is in, so hash what was written. The hash: it matches, and `actions` merge the
+    /// file. `actions` is empty but for the hash.
+    Take { actions: Vec<SyncAction> },
+    /// The file is refused: delete what was staged of it, then carry out `actions` (the peer is told).
+    Refused { actions: Vec<SyncAction> },
+}
+
+/// A call made out of its order. Stale and repeated calls are not errors: they are expected, and answered with nothing.
+#[derive(Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum SyncOrderError {
+    /// `incoming_hashed` for the file being received, before `incoming_end` found it whole.
+    #[error("The incoming file has not ended")]
+    IncomingNotEnded,
+}
+
 /// What the platform is to do next.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum SyncAction {
@@ -150,7 +175,7 @@ pub enum SyncAction {
     Discard { ticket: u64 },
     /// The outgoing transfer `xfer` is over (confirmed, refused or timed out): stop streaming and delete its file.
     EndTransfer { xfer: i64 },
-    /// Stage the incoming file `offer`; chunks follow. Failing to, call `incoming_failed`.
+    /// Stage the incoming file `offer`; chunks follow, each judged by `incoming_chunk`. Failing to, call `incoming_failed`.
     AcceptFile { offer: FileOffer },
     /// Merge the verified incoming file for `offer`, then `applied`.
     Apply { ticket: u64, offer: FileOffer },
@@ -229,7 +254,7 @@ struct PlanState {
     pending_heads: HashMap<u64, String>,
 
     // An incoming file.
-    inbound: Option<FileOffer>,
+    inbound: Option<IncomingFile>,
     verifying: Option<Verifying>,
 
     // Sending.
@@ -771,44 +796,82 @@ impl SyncPlan {
         }
         let mut offer = offer;
         offer.sha256 = offer.sha256.to_ascii_lowercase();
-        s.inbound = Some(offer.clone());
+        s.inbound = Some(IncomingFile::new(offer.clone()));
         vec![SyncAction::AcceptFile { offer }]
     }
 
-    /// Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
-    pub fn incoming_ended(&self, xfer: i64) {
+    /// Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
+    /// otherwise the file is refused ("chunk").
+    pub fn incoming_chunk(&self, xfer: i64, index: u32, len: u32) -> IncomingStep {
         let mut s = lock(&self.state);
-        if let Some(offer) = s.inbound.take_if(|o| o.xfer == xfer) {
-            s.verifying = Some(Verifying {
-                offer,
-                applying: None,
-            });
+        let Some(file) = s.inbound.as_mut().filter(|f| f.offer.xfer == xfer) else {
+            return IncomingStep::Ignore;
+        };
+        if file.chunk(index, len) {
+            return IncomingStep::Take {
+                actions: Vec::new(),
+            };
+        }
+        self.refuse_inbound(&mut s, "chunk")
+    }
+
+    /// `file_end` of incoming file `xfer` arrived. Taken when every chunk and byte of the offer did ("size" if not); the file
+    /// then waits for its hash.
+    pub fn incoming_end(&self, xfer: i64) -> IncomingStep {
+        let mut s = lock(&self.state);
+        let Some(file) = s.inbound.take_if(|f| f.offer.xfer == xfer) else {
+            return IncomingStep::Ignore;
+        };
+        if !file.complete() {
+            s.inbound = Some(file);
+            return self.refuse_inbound(&mut s, "size");
+        }
+        s.verifying = Some(Verifying {
+            offer: file.offer,
+            applying: None,
+        });
+        IncomingStep::Take {
+            actions: Vec::new(),
         }
     }
 
-    /// The file's bytes are written, its size and hash check out: merge it (`Apply`).
-    pub fn incoming_verified(&self, xfer: i64) -> Vec<SyncAction> {
+    /// The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
+    /// file (`Apply`). Refused ("hash") when it is not.
+    pub fn incoming_hashed(
+        &self,
+        xfer: i64,
+        sha256: String,
+    ) -> Result<IncomingStep, SyncOrderError> {
         let mut s = lock(&self.state);
+        if s.inbound.as_ref().is_some_and(|f| f.offer.xfer == xfer) {
+            return Err(SyncOrderError::IncomingNotEnded);
+        }
         let ticket = Self::ticket(&mut s);
-        let Some(v) = s
+        let Some(mut v) = s
             .verifying
-            .as_mut()
-            .filter(|v| v.offer.xfer == xfer && v.applying.is_none())
+            .take_if(|v| v.offer.xfer == xfer && v.applying.is_none())
         else {
-            return Vec::new();
+            return Ok(IncomingStep::Ignore);
         };
+        // The offer's hash was lower-cased when it was accepted.
+        if !v.offer.sha256.eq_ignore_ascii_case(&sha256) {
+            let actions = self.refuse(&mut s, v.offer.xfer, v.offer.id, "hash");
+            return Ok(IncomingStep::Refused { actions });
+        }
         v.applying = Some(ticket);
-        vec![SyncAction::Apply {
-            ticket,
-            offer: v.offer.clone(),
-        }]
+        let offer = v.offer.clone();
+        s.verifying = Some(v);
+        Ok(IncomingStep::Take {
+            actions: vec![SyncAction::Apply { ticket, offer }],
+        })
     }
 
-    /// The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+    /// The platform's side of the incoming file failed before it could be merged: `staging` or `write`, or `chunk` for a chunk
+    /// message it could not read. The peer is told at once.
     pub fn incoming_failed(&self, xfer: i64, reason: String) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
         let offer = match (
-            s.inbound.take_if(|o| o.xfer == xfer),
+            s.inbound.take_if(|f| f.offer.xfer == xfer).map(|f| f.offer),
             s.verifying
                 .take_if(|v| v.offer.xfer == xfer && v.applying.is_none()),
         ) {
@@ -1162,6 +1225,16 @@ impl SyncPlan {
         let ticket = Self::ticket(s);
         s.pending_heads.insert(ticket, id.clone());
         out.push(SyncAction::ReadHeads { ticket, id });
+    }
+
+    /// Gives up on the file whose chunks are arriving.
+    fn refuse_inbound(&self, s: &mut PlanState, reason: &str) -> IncomingStep {
+        let Some(file) = s.inbound.take() else {
+            return IncomingStep::Ignore;
+        };
+        IncomingStep::Refused {
+            actions: self.refuse(s, file.offer.xfer, file.offer.id, reason),
+        }
     }
 
     fn refuse(&self, s: &mut PlanState, xfer: i64, id: String, reason: &str) -> Vec<SyncAction> {

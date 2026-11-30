@@ -1,6 +1,7 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
+import dev.syncr.core.SyncMemory
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -163,12 +164,35 @@ class SyncReceiverFilesTest {
         assertTrue(sent().none { it is LinkMessage.FileError })
     }
 
-    @Test fun anEmptyChunkTakesAnIndex() {
+    /** No sender writes an empty chunk, and the Mac's framing never took one: since the core judges chunks, neither side does. */
+    @Test fun anEmptyChunkRefusesTheFile() {
         receiver.onWelcome(v1 = true)
         receiver.onFile(testOffer(5, "n1", 2, 3000, sha256Hex(data), 3, false))
         listOf(data.copyOfRange(0, 1000), ByteArray(0), data.copyOfRange(1000, 3000)).forEachIndexed { i, part -> receiver.onChunk(Wire.fileChunk(5, i.toLong(), part)) }
         receiver.onFileEnd(5)
+        assertRefused("chunk")
+    }
+
+    /**
+     * The core refuses by name a hash given before the end (N4). The adapter cannot get there on its own, so the plan is made to
+     * disagree with it: with the hash still to come, the same transfer starts again behind the adapter's back. The error must be
+     * caught here, since the link thread catches only IO and runtime errors.
+     */
+    @Test fun aHashGivenOutOfOrderIsCaughtAndRefusesTheFile() {
+        val logs = ArrayList<String>()
+        val engine = SyncEngine(notes, scheduler, loop, clock, temp, { logs += it }, { _, _ -> }, {}, BulkDisk.REAL, { files += it }, null, SyncMemory())
+        val r = SyncReceiver(engine)
+        r.onWelcome(v1 = true)
+        val offer = testOffer(5, "n1", 2, 3000, sha256Hex(data), 3, false)
+        r.onFile(offer)
+        (0 until 3).forEach { r.onChunk(Wire.fileChunk(5, it.toLong(), data.copyOfRange(it * 1000, (it + 1) * 1000))) }
+        r.onFileEnd(5)
+        engine.plan.closed(); engine.plan.connected(1, false, false); engine.plan.peerFile(offer, 0u)
         drainDisk()
-        assertEquals(listOf("n1"), notes.copiesApplied)
+        assertEquals(listOf(LinkMessage.FileError(5, "n1", "order")), sent().filterIsInstance<LinkMessage.FileError>())
+        assertTrue(logs.toString(), logs.any { it.startsWith("incoming-order id=n1 ") })
+        assertTrue(notes.copiesApplied.isEmpty())
+        assertEquals(0, temp.listFiles()!!.size)
+        assertTrue(!r.busy)
     }
 }

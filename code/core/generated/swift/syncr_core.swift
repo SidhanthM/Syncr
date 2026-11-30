@@ -481,6 +481,22 @@ fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
+    typealias FfiType = UInt16
+    typealias SwiftType = UInt16
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -2121,6 +2137,15 @@ public protocol NoteProtocol: AnyObject, Sendable {
     
     func snapshot() throws  -> NoteSnapshot
     
+    /**
+     * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
+     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
+     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
+     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
+     * sheets and no pages.
+     */
+    func strokeTarget(markId: MarkId, withPages: Bool) throws  -> StrokeTarget
+    
     func submit(command: Command) throws  -> Receipt
     
     /**
@@ -2326,6 +2351,24 @@ open func snapshot()throws  -> NoteSnapshot  {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_note_snapshot(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
+     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
+     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
+     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
+     * sheets and no pages.
+     */
+open func strokeTarget(markId: MarkId, withPages: Bool)throws  -> StrokeTarget  {
+    return try  FfiConverterTypeStrokeTarget_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_note_stroke_target(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeMarkId_lower(markId),
+        FfiConverterBool.lower(withPages),uniffiCallStatus
     )
 })
 }
@@ -2894,19 +2937,28 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func heldBack()  -> UInt32
     
     /**
-     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
+     * otherwise the file is refused ("chunk").
      */
-    func incomingEnded(xfer: Int64) 
+    func incomingChunk(xfer: Int64, index: UInt32, len: UInt32)  -> IncomingStep
     
     /**
-     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     * `file_end` of incoming file `xfer` arrived. Taken when every chunk and byte of the offer did ("size" if not); the file
+     * then waits for its hash.
+     */
+    func incomingEnd(xfer: Int64)  -> IncomingStep
+    
+    /**
+     * The platform's side of the incoming file failed before it could be merged: `staging` or `write`, or `chunk` for a chunk
+     * message it could not read. The peer is told at once.
      */
     func incomingFailed(xfer: Int64, reason: String)  -> [SyncAction]
     
     /**
-     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
+     * file (`Apply`). Refused ("hash") when it is not.
      */
-    func incomingVerified(xfer: Int64)  -> [SyncAction]
+    func incomingHashed(xfer: Int64, sha256: String) throws  -> IncomingStep
     
     /**
      * The peer's operation set for `id` is one whose copy merged nothing new.
@@ -3205,19 +3257,38 @@ open func heldBack() -> UInt32  {
 }
     
     /**
-     * Every chunk of incoming file `xfer` and its `file_end` arrived in order and in size. It is still being verified.
+     * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
+     * otherwise the file is refused ("chunk").
      */
-open func incomingEnded(xfer: Int64)  {try! rustCall() {
+open func incomingChunk(xfer: Int64, index: UInt32, len: UInt32) -> IncomingStep  {
+    return try!  FfiConverterTypeIncomingStep_lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncplan_incoming_ended(
+    uniffi_syncr_core_fn_method_syncplan_incoming_chunk(
             self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(xfer),uniffiCallStatus
+        FfiConverterInt64.lower(xfer),
+        FfiConverterUInt32.lower(index),
+        FfiConverterUInt32.lower(len),uniffiCallStatus
     )
-}
+})
 }
     
     /**
-     * The incoming file failed before it could be merged: `staging`, `chunk`, `size`, `write` or `hash`. The peer is told at once.
+     * `file_end` of incoming file `xfer` arrived. Taken when every chunk and byte of the offer did ("size" if not); the file
+     * then waits for its hash.
+     */
+open func incomingEnd(xfer: Int64) -> IncomingStep  {
+    return try!  FfiConverterTypeIncomingStep_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_incoming_end(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(xfer),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The platform's side of the incoming file failed before it could be merged: `staging` or `write`, or `chunk` for a chunk
+     * message it could not read. The peer is told at once.
      */
 open func incomingFailed(xfer: Int64, reason: String) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
@@ -3231,14 +3302,16 @@ open func incomingFailed(xfer: Int64, reason: String) -> [SyncAction]  {
 }
     
     /**
-     * The file's bytes are written, its size and hash check out: merge it (`Apply`).
+     * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
+     * file (`Apply`). Refused ("hash") when it is not.
      */
-open func incomingVerified(xfer: Int64) -> [SyncAction]  {
-    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+open func incomingHashed(xfer: Int64, sha256: String)throws  -> IncomingStep  {
+    return try  FfiConverterTypeIncomingStep_lift(try rustCallWithError(FfiConverterTypeSyncOrderError_lift) {
         uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncplan_incoming_verified(
+    uniffi_syncr_core_fn_method_syncplan_incoming_hashed(
             self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(xfer),uniffiCallStatus
+        FfiConverterInt64.lower(xfer),
+        FfiConverterString.lower(sha256),uniffiCallStatus
     )
 })
 }
@@ -6229,6 +6302,202 @@ public func FfiConverterTypeLayoutCard_lower(_ value: LayoutCard) -> RustBuffer 
 
 
 /**
+ * What a connection carries. Everything past `version` is on only when both sides offered it at link v1.
+ */
+public struct LinkFeatures: Equatable, Hashable {
+    /**
+     * The version both sides speak.
+     */
+    public var version: Int32
+    /**
+     * Note transfers may be only the operations the other side lacks.
+     */
+    public var delta: Bool
+    /**
+     * Such a transfer may be sent unasked. Never without `delta`.
+     */
+    public var push: Bool
+    /**
+     * The phone keeps pad strokes until the Mac confirms each by ID.
+     */
+    public var keep: Bool
+    /**
+     * The phone stamps pointer packets with its clock.
+     */
+    public var ptime: Bool
+    /**
+     * The tool bar's messages are carried.
+     */
+    public var tools: Bool
+    /**
+     * What the side answering with these features writes in its `welcome`. It is not these features: `delta` and `push`
+     * there say what the answering side can do (whatever the other offered); `keep`, `ptime` and `tools` say what was
+     * agreed. A reader that asks [`negotiate`] again with its own offer gets the same features either way.
+     */
+    public var answer: LinkOffer
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The version both sides speak.
+         */version: Int32, 
+        /**
+         * Note transfers may be only the operations the other side lacks.
+         */delta: Bool, 
+        /**
+         * Such a transfer may be sent unasked. Never without `delta`.
+         */push: Bool, 
+        /**
+         * The phone keeps pad strokes until the Mac confirms each by ID.
+         */keep: Bool, 
+        /**
+         * The phone stamps pointer packets with its clock.
+         */ptime: Bool, 
+        /**
+         * The tool bar's messages are carried.
+         */tools: Bool, 
+        /**
+         * What the side answering with these features writes in its `welcome`. It is not these features: `delta` and `push`
+         * there say what the answering side can do (whatever the other offered); `keep`, `ptime` and `tools` say what was
+         * agreed. A reader that asks [`negotiate`] again with its own offer gets the same features either way.
+         */answer: LinkOffer) {
+        self.version = version
+        self.delta = delta
+        self.push = push
+        self.keep = keep
+        self.ptime = ptime
+        self.tools = tools
+        self.answer = answer
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LinkFeatures: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkFeatures: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkFeatures {
+        return
+            try LinkFeatures(
+                version: FfiConverterInt32.read(from: &buf), 
+                delta: FfiConverterBool.read(from: &buf), 
+                push: FfiConverterBool.read(from: &buf), 
+                keep: FfiConverterBool.read(from: &buf), 
+                ptime: FfiConverterBool.read(from: &buf), 
+                tools: FfiConverterBool.read(from: &buf), 
+                answer: FfiConverterTypeLinkOffer.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LinkFeatures, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.version, into: &buf)
+        FfiConverterBool.write(value.delta, into: &buf)
+        FfiConverterBool.write(value.push, into: &buf)
+        FfiConverterBool.write(value.keep, into: &buf)
+        FfiConverterBool.write(value.ptime, into: &buf)
+        FfiConverterBool.write(value.tools, into: &buf)
+        FfiConverterTypeLinkOffer.write(value.answer, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkFeatures_lift(_ buf: RustBuffer) throws -> LinkFeatures {
+    return try FfiConverterTypeLinkFeatures.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkFeatures_lower(_ value: LinkFeatures) -> RustBuffer {
+    return FfiConverterTypeLinkFeatures.lower(value)
+}
+
+
+/**
+ * The link version one side speaks and what it can do: the fields of `hello`, and of `welcome`.
+ */
+public struct LinkOffer: Equatable, Hashable {
+    public var v: Int32
+    public var delta: Bool
+    public var push: Bool
+    public var keep: Bool
+    public var ptime: Bool
+    public var tools: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(v: Int32, delta: Bool, push: Bool, keep: Bool, ptime: Bool, tools: Bool) {
+        self.v = v
+        self.delta = delta
+        self.push = push
+        self.keep = keep
+        self.ptime = ptime
+        self.tools = tools
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LinkOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkOffer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkOffer {
+        return
+            try LinkOffer(
+                v: FfiConverterInt32.read(from: &buf), 
+                delta: FfiConverterBool.read(from: &buf), 
+                push: FfiConverterBool.read(from: &buf), 
+                keep: FfiConverterBool.read(from: &buf), 
+                ptime: FfiConverterBool.read(from: &buf), 
+                tools: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LinkOffer, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.v, into: &buf)
+        FfiConverterBool.write(value.delta, into: &buf)
+        FfiConverterBool.write(value.push, into: &buf)
+        FfiConverterBool.write(value.keep, into: &buf)
+        FfiConverterBool.write(value.ptime, into: &buf)
+        FfiConverterBool.write(value.tools, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkOffer_lift(_ buf: RustBuffer) throws -> LinkOffer {
+    return try FfiConverterTypeLinkOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkOffer_lower(_ value: LinkOffer) -> RustBuffer {
+    return FfiConverterTypeLinkOffer.lower(value)
+}
+
+
+/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 public struct LinkTimings: Equatable, Hashable {
@@ -8020,6 +8289,16 @@ public struct PageRules: Equatable, Hashable {
     public var zoomStep: Float
     public var fitSnap: Float
     /**
+     * A Canvas's zoom limits, as a factor of 100%.
+     */
+    public var canvasMinZoom: Float
+    public var canvasMaxZoom: Float
+    /**
+     * Page paper: how thick a ruled line is, and a dot's radius, in note units.
+     */
+    public var rulingWidth: Float
+    public var dotRadius: Float
+    /**
      * A note written before pages: one column this wide, this tall to start with, the phone showing
      * `legacy_phone_column` of it.
      */
@@ -8076,6 +8355,12 @@ public struct PageRules: Equatable, Hashable {
          * Zoom limits and the button step, as a factor of 100%; the fit-width snap is a share.
          */minZoom: Float, maxZoom: Float, zoomStep: Float, fitSnap: Float, 
         /**
+         * A Canvas's zoom limits, as a factor of 100%.
+         */canvasMinZoom: Float, canvasMaxZoom: Float, 
+        /**
+         * Page paper: how thick a ruled line is, and a dot's radius, in note units.
+         */rulingWidth: Float, dotRadius: Float, 
+        /**
          * A note written before pages: one column this wide, this tall to start with, the phone showing
          * `legacy_phone_column` of it.
          */legacyWidth: Float, legacyViewHeight: Float, legacyPhoneColumn: Float, 
@@ -8103,6 +8388,10 @@ public struct PageRules: Equatable, Hashable {
         self.maxZoom = maxZoom
         self.zoomStep = zoomStep
         self.fitSnap = fitSnap
+        self.canvasMinZoom = canvasMinZoom
+        self.canvasMaxZoom = canvasMaxZoom
+        self.rulingWidth = rulingWidth
+        self.dotRadius = dotRadius
         self.legacyWidth = legacyWidth
         self.legacyViewHeight = legacyViewHeight
         self.legacyPhoneColumn = legacyPhoneColumn
@@ -8148,6 +8437,10 @@ public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
                 maxZoom: FfiConverterFloat.read(from: &buf), 
                 zoomStep: FfiConverterFloat.read(from: &buf), 
                 fitSnap: FfiConverterFloat.read(from: &buf), 
+                canvasMinZoom: FfiConverterFloat.read(from: &buf), 
+                canvasMaxZoom: FfiConverterFloat.read(from: &buf), 
+                rulingWidth: FfiConverterFloat.read(from: &buf), 
+                dotRadius: FfiConverterFloat.read(from: &buf), 
                 legacyWidth: FfiConverterFloat.read(from: &buf), 
                 legacyViewHeight: FfiConverterFloat.read(from: &buf), 
                 legacyPhoneColumn: FfiConverterFloat.read(from: &buf), 
@@ -8179,6 +8472,10 @@ public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.maxZoom, into: &buf)
         FfiConverterFloat.write(value.zoomStep, into: &buf)
         FfiConverterFloat.write(value.fitSnap, into: &buf)
+        FfiConverterFloat.write(value.canvasMinZoom, into: &buf)
+        FfiConverterFloat.write(value.canvasMaxZoom, into: &buf)
+        FfiConverterFloat.write(value.rulingWidth, into: &buf)
+        FfiConverterFloat.write(value.dotRadius, into: &buf)
         FfiConverterFloat.write(value.legacyWidth, into: &buf)
         FfiConverterFloat.write(value.legacyViewHeight, into: &buf)
         FfiConverterFloat.write(value.legacyPhoneColumn, into: &buf)
@@ -8543,6 +8840,93 @@ public func FfiConverterTypePageView_lift(_ buf: RustBuffer) throws -> PageView 
 #endif
 public func FfiConverterTypePageView_lower(_ value: PageView) -> RustBuffer {
     return FfiConverterTypePageView.lower(value)
+}
+
+
+/**
+ * What a pairing link holds.
+ */
+public struct PairingCode: Equatable, Hashable {
+    public var host: String
+    public var port: UInt16
+    /**
+     * 32 hex characters, lower case when read.
+     */
+    public var macId: String
+    /**
+     * The Mac's name as shown: printable and short; empty when the link names none.
+     */
+    public var name: String
+    /**
+     * Unix seconds after which the Mac no longer offers the code.
+     */
+    public var expiresAt: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, port: UInt16, 
+        /**
+         * 32 hex characters, lower case when read.
+         */macId: String, 
+        /**
+         * The Mac's name as shown: printable and short; empty when the link names none.
+         */name: String, 
+        /**
+         * Unix seconds after which the Mac no longer offers the code.
+         */expiresAt: UInt64?) {
+        self.host = host
+        self.port = port
+        self.macId = macId
+        self.name = name
+        self.expiresAt = expiresAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairingCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingCode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingCode {
+        return
+            try PairingCode(
+                host: FfiConverterString.read(from: &buf), 
+                port: FfiConverterUInt16.read(from: &buf), 
+                macId: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                expiresAt: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairingCode, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterUInt16.write(value.port, into: &buf)
+        FfiConverterString.write(value.macId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionUInt64.write(value.expiresAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingCode_lift(_ buf: RustBuffer) throws -> PairingCode {
+    return try FfiConverterTypePairingCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingCode_lower(_ value: PairingCode) -> RustBuffer {
+    return FfiConverterTypePairingCode.lower(value)
 }
 
 
@@ -10082,6 +10466,83 @@ public func FfiConverterTypeStrokeStyle_lift(_ buf: RustBuffer) throws -> Stroke
 #endif
 public func FfiConverterTypeStrokeStyle_lower(_ value: StrokeStyle) -> RustBuffer {
     return FfiConverterTypeStrokeStyle.lower(value)
+}
+
+
+/**
+ * What saving one stroke needs to know about a note (`Note::stroke_target`).
+ */
+public struct StrokeTarget: Equatable, Hashable {
+    /**
+     * The stroke is in the note already, deleted or not.
+     */
+    public var known: Bool
+    public var sheets: [SheetView]
+    public var kind: NoteKind
+    /**
+     * As in the snapshot; empty unless asked for.
+     */
+    public var pages: [PageView]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The stroke is in the note already, deleted or not.
+         */known: Bool, sheets: [SheetView], kind: NoteKind, 
+        /**
+         * As in the snapshot; empty unless asked for.
+         */pages: [PageView]) {
+        self.known = known
+        self.sheets = sheets
+        self.kind = kind
+        self.pages = pages
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StrokeTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokeTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeTarget {
+        return
+            try StrokeTarget(
+                known: FfiConverterBool.read(from: &buf), 
+                sheets: FfiConverterSequenceTypeSheetView.read(from: &buf), 
+                kind: FfiConverterTypeNoteKind.read(from: &buf), 
+                pages: FfiConverterSequenceTypePageView.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StrokeTarget, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.known, into: &buf)
+        FfiConverterSequenceTypeSheetView.write(value.sheets, into: &buf)
+        FfiConverterTypeNoteKind.write(value.kind, into: &buf)
+        FfiConverterSequenceTypePageView.write(value.pages, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeTarget_lift(_ buf: RustBuffer) throws -> StrokeTarget {
+    return try FfiConverterTypeStrokeTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeTarget_lower(_ value: StrokeTarget) -> RustBuffer {
+    return FfiConverterTypeStrokeTarget.lower(value)
 }
 
 
@@ -13129,6 +13590,98 @@ public func FfiConverterTypeImagePlacement_lift(_ buf: RustBuffer) throws -> Ima
 #endif
 public func FfiConverterTypeImagePlacement_lower(_ value: ImagePlacement) -> RustBuffer {
     return FfiConverterTypeImagePlacement.lower(value)
+}
+
+
+
+/**
+ * What a chunk, the end or the hash of an incoming file came to.
+ */
+
+public enum IncomingStep: Equatable, Hashable {
+    
+    /**
+     * Not about the file being received (a late chunk of an abandoned transfer, or an answer given twice): do nothing.
+     */
+    case ignore
+    /**
+     * A chunk: write it. The end: every chunk is in, so hash what was written. The hash: it matches, and `actions` merge the
+     * file. `actions` is empty but for the hash.
+     */
+    case take(actions: [SyncAction]
+    )
+    /**
+     * The file is refused: delete what was staged of it, then carry out `actions` (the peer is told).
+     */
+    case refused(actions: [SyncAction]
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension IncomingStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeIncomingStep: FfiConverterRustBuffer {
+    typealias SwiftType = IncomingStep
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> IncomingStep {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ignore
+        
+        case 2: return .take(actions: try FfiConverterSequenceTypeSyncAction.read(from: &buf)
+        )
+        
+        case 3: return .refused(actions: try FfiConverterSequenceTypeSyncAction.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: IncomingStep, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ignore:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .take(actions):
+            writeInt(&buf, Int32(2))
+            FfiConverterSequenceTypeSyncAction.write(actions, into: &buf)
+            
+        
+        case let .refused(actions):
+            writeInt(&buf, Int32(3))
+            FfiConverterSequenceTypeSyncAction.write(actions, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIncomingStep_lift(_ buf: RustBuffer) throws -> IncomingStep {
+    return try FfiConverterTypeIncomingStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeIncomingStep_lower(_ value: IncomingStep) -> RustBuffer {
+    return FfiConverterTypeIncomingStep.lower(value)
 }
 
 
@@ -16434,7 +16987,7 @@ public enum SyncAction: Equatable, Hashable {
     case endTransfer(xfer: Int64
     )
     /**
-     * Stage the incoming file `offer`; chunks follow. Failing to, call `incoming_failed`.
+     * Stage the incoming file `offer`; chunks follow, each judged by `incoming_chunk`. Failing to, call `incoming_failed`.
      */
     case acceptFile(offer: FileOffer
     )
@@ -16616,6 +17169,83 @@ public func FfiConverterTypeSyncAction_lower(_ value: SyncAction) -> RustBuffer 
     return FfiConverterTypeSyncAction.lower(value)
 }
 
+
+
+/**
+ * A call made out of its order. Stale and repeated calls are not errors: they are expected, and answered with nothing.
+ */
+public 
+enum SyncOrderError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * `incoming_hashed` for the file being received, before `incoming_end` found it whole.
+     */
+    case IncomingNotEnded
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension SyncOrderError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncOrderError: FfiConverterRustBuffer {
+    typealias SwiftType = SyncOrderError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncOrderError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .IncomingNotEnded
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SyncOrderError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .IncomingNotEnded:
+            writeInt(&buf, Int32(1))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncOrderError_lift(_ buf: RustBuffer) throws -> SyncOrderError {
+    return try FfiConverterTypeSyncOrderError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncOrderError_lower(_ value: SyncOrderError) -> RustBuffer {
+    return FfiConverterTypeSyncOrderError.lower(value)
+}
 
 
 
@@ -17145,6 +17775,30 @@ fileprivate struct FfiConverterOptionTypeInkSend: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLinkFeatures: FfiConverterRustBuffer {
+    typealias SwiftType = LinkFeatures?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLinkFeatures.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLinkFeatures.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeOklch: FfiConverterRustBuffer {
     typealias SwiftType = Oklch?
 
@@ -17257,6 +17911,30 @@ fileprivate struct FfiConverterOptionTypePageStyleView: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePageStyleView.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePairingCode: FfiConverterRustBuffer {
+    typealias SwiftType = PairingCode?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePairingCode.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePairingCode.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -19731,6 +20409,66 @@ public func linkTimings() -> LinkTimings  {
 })
 }
 /**
+ * What a side speaking link `version` offers. Link v0 has no capabilities, but a phone's `hello` has always carried
+ * `delta` and `push` at every version, so they stay.
+ */
+public func linkOffer(version: Int32) -> LinkOffer  {
+    return try!  FfiConverterTypeLinkOffer_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_link_offer(
+        FfiConverterInt32.lower(version),uniffiCallStatus
+    )
+})
+}
+/**
+ * The features of a connection between `mine` and the other side's `theirs` (its `hello`, or its `welcome`). None: its
+ * version is one this side does not speak, newer than its own or below 0, and the connection is refused.
+ */
+public func negotiate(mine: LinkOffer, theirs: LinkOffer) -> LinkFeatures?  {
+    return try!  FfiConverterOptionTypeLinkFeatures.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_negotiate(
+        FfiConverterTypeLinkOffer_lower(mine),
+        FfiConverterTypeLinkOffer_lower(theirs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a pairing link may point a phone at `host`: only an address on the local network, a private or link-local IPv4
+ * literal or a `.local` name. A link that points anywhere else is refused, so a code stuck on a lamp post cannot send a
+ * phone's link to a stranger's server.
+ */
+public func pairHostAllowed(host: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_pair_host_allowed(
+        FfiConverterString.lower(host),uniffiCallStatus
+    )
+})
+}
+/**
+ * The link for `code`. Every byte of the name that is not an ASCII letter, digit or `-._~` is percent-encoded.
+ */
+public func pairLinkUrl(code: PairingCode) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_pair_link_url(
+        FfiConverterTypePairingCode_lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * None unless `text` is a well-formed pairing link to an address on this network.
+ */
+public func parsePairLink(text: String) -> PairingCode?  {
+    return try!  FfiConverterOptionTypePairingCode.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_parse_pair_link(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
  * Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
  */
 public func decodeLinkMessage(bytes: Data)throws  -> DecodedMessage  {
@@ -19779,13 +20517,6 @@ public func wireLimits() -> WireLimits  {
     return try!  FfiConverterTypeWireLimits_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_wire_limits(uniffiCallStatus
-    )
-})
-}
-public func defaultPageGap() -> Float  {
-    return try!  FfiConverterFloat.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_default_page_gap(uniffiCallStatus
     )
 })
 }
@@ -20001,6 +20732,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_link_timings() != 19222) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_link_offer() != 15021) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_negotiate() != 13091) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_pair_host_allowed() != 50317) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_pair_link_url() != 31240) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_parse_pair_link() != 6457) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_decode_link_message() != 58771) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20014,9 +20760,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wire_limits() != 10863) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_default_page_gap() != 55517) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_match_size() != 60889) {
@@ -20193,6 +20936,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_snapshot() != 39615) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_note_stroke_target() != 50121) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_note_submit() != 50436) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20358,13 +21104,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_held_back() != 27600) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_ended() != 63954) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_chunk() != 21284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 14182) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_end() != 58927) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_verified() != 5930) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 55638) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 6020) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 7060) {

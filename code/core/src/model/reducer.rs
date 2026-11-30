@@ -240,16 +240,7 @@ impl State {
             notebook: self.notebook.clone(),
             metadata_head: self.metadata_head.clone(),
             structure_head: self.structure_head.clone(),
-            sheets: self
-                .sheets
-                .iter()
-                .map(|s| SheetView {
-                    id: s.id.clone(),
-                    creation_operation_id: s.creation.clone(),
-                    origin_x: s.origin_x,
-                    origin_y: s.origin_y,
-                })
-                .collect(),
+            sheets: self.sheet_views(),
             strokes: self.strokes.clone(),
             local_sequence: self.sequence,
             cursor,
@@ -268,6 +259,17 @@ impl State {
             canvas_background: self.canvas_background_view(),
             waypoints: self.waypoints_view(),
         }
+    }
+    pub(crate) fn sheet_views(&self) -> Vec<SheetView> {
+        self.sheets
+            .iter()
+            .map(|s| SheetView {
+                id: s.id.clone(),
+                creation_operation_id: s.creation.clone(),
+                origin_x: s.origin_x,
+                origin_y: s.origin_y,
+            })
+            .collect()
     }
     fn action_dependencies(&self, action: Option<&Action>) -> Vec<OperationId> {
         let Some(action) = action else {

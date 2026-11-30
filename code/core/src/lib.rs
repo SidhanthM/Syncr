@@ -56,11 +56,14 @@ pub use library::{Note, SyncrLibrary, open_library};
 pub use link::link_policy::{
     LinkRole, LinkTimings, LinkWatch, WatchAction, WatchClose, WatchPass, link_timings,
 };
+pub use link::negotiate::{LinkFeatures, LinkOffer, link_offer, negotiate};
 pub use link::outbox::{
     KeptStroke, OutboxCounts, OutboxReport, PersistReport, StrokeOutbox, StrokeVerdict,
 };
+pub use link::pair_link::{PairingCode, pair_host_allowed, pair_link_url, parse_pair_link};
 pub use link::sync_plan::{
-    ApplyResult, ExportResult, OwnDigest, PushOutcome, SyncAction, SyncMemory, SyncPlan,
+    ApplyResult, ExportResult, IncomingStep, OwnDigest, PushOutcome, SyncAction, SyncMemory,
+    SyncOrderError, SyncPlan,
 };
 pub use link::types::*;
 pub use link::wire::{
@@ -75,7 +78,7 @@ pub use pages::{
     LEGACY_PAGE_WIDTH, MAX_PAGES, MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS,
     MIN_PATTERN_SPACING, NoteKind, PAGE_MAX_SIDE, PAGE_MIN_SIDE, PagePattern, PageSize, PageStyle,
     PageStyleView, PageView, ResolvedPageStyle, Rgba, UNITS_PER_MM, Waypoint, WaypointsView,
-    default_page_gap, match_size, page_sizes, resolve_page_style,
+    match_size, page_sizes, resolve_page_style,
 };
 pub use picture::{
     PictureBounds, PictureDisplayList, PictureError, PictureItem, PicturePoint, PictureStep,

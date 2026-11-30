@@ -238,6 +238,16 @@ pub struct NoteSnapshot {
     #[serde(default)]
     pub kind: crate::NoteKind,
 }
+/// What saving one stroke needs to know about a note (`Note::stroke_target`).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct StrokeTarget {
+    /// The stroke is in the note already, deleted or not.
+    pub known: bool,
+    pub sheets: Vec<SheetView>,
+    pub kind: crate::NoteKind,
+    /// As in the snapshot; empty unless asked for.
+    pub pages: Vec<crate::PageView>,
+}
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SampleChannels {
     pub x: Vec<f32>,

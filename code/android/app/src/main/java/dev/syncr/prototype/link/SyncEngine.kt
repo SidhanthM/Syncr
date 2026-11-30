@@ -3,11 +3,13 @@ package dev.syncr.prototype.link
 import dev.syncr.core.ApplyResult
 import dev.syncr.core.ExportResult
 import dev.syncr.core.FileOffer
+import dev.syncr.core.IncomingStep
 import dev.syncr.core.LinkMessage
 import dev.syncr.core.LinkRole
 import dev.syncr.core.OwnDigest
 import dev.syncr.core.SyncAction
 import dev.syncr.core.SyncMemory
+import dev.syncr.core.SyncOrderException
 import dev.syncr.core.SyncPlan
 import java.io.File
 import java.io.FileOutputStream
@@ -47,10 +49,8 @@ internal class SyncEngine(
         /** The files thread's. */
         val hash: MessageDigest = MessageDigest.getInstance("SHA-256")
         @Volatile var failed = false
-        /** The plan has been told this file failed. */
+        /** This file has been given up: the plan knows, and what was staged is going. */
         var reported = false
-        var received = 0L
-        var next = 0L
     }
 
     /** Bytes of chunks handed to [files] and not yet written. */
@@ -146,11 +146,13 @@ internal class SyncEngine(
     fun onChunk(message: ByteArray) {
         val t = inbound ?: return
         val chunk = try { Wire.parseFileChunk(message) } catch (e: LinkProtocolException) { return fail(t, "chunk") }
-        if (chunk.transfer != t.offer.xfer) return // a late chunk of an abandoned transfer
-        if (chunk.index != t.next || chunk.index >= t.offer.chunks || t.received + chunk.data.size > t.offer.size) return fail(t, "chunk")
+        // The plan judges its order and size; a late chunk of an abandoned transfer is ignored.
+        when (val step = plan.incomingChunk(chunk.transfer, chunk.index.toUInt(), chunk.data.size.toUInt())) {
+            IncomingStep.Ignore -> return
+            is IncomingStep.Refused -> return refused(t, step.actions)
+            is IncomingStep.Take -> {}
+        }
         if (t.failed) return fail(t, "write")
-        t.received += chunk.data.size
-        t.next++
         val data = chunk.data
         val mine = generation
         backlog.addAndGet(data.size.toLong())
@@ -170,10 +172,14 @@ internal class SyncEngine(
 
     fun onFileEnd(xfer: Long) {
         val t = inbound?.takeIf { it.offer.xfer == xfer } ?: return
+        when (val step = plan.incomingEnd(xfer)) {
+            // The plan holds no such file: nothing will come of what was staged.
+            IncomingStep.Ignore -> return refused(t, emptyList())
+            is IncomingStep.Refused -> return refused(t, step.actions)
+            is IncomingStep.Take -> {}
+        }
         inbound = null
-        if (t.next != t.offer.chunks || t.received != t.offer.size) return fail(t, "size")
         staged = t
-        plan.incomingEnded(xfer)
         val mine = generation
         // After every chunk of it is written: the files thread runs in order.
         onFiles {
@@ -181,12 +187,25 @@ internal class SyncEngine(
             val sha = if (t.failed) null else t.hash.digest().joinToString("") { "%02x".format(it) }
             loop.post {
                 if (mine != generation) { t.file.delete(); return@post }
-                when {
-                    sha == null -> writeFailed(t)
-                    sha != t.offer.sha256 -> fail(t, "hash")
-                    else -> run(plan.incomingVerified(xfer))
-                }
+                if (sha == null) writeFailed(t) else hashed(t, sha)
             }
+        }
+    }
+
+    /** Every byte is written and hashed: the plan says whether the file is the one offered. */
+    private fun hashed(t: Inbound, sha: String) {
+        if (t.reported) return
+        val step = try {
+            plan.incomingHashed(t.offer.xfer, sha)
+        } catch (e: SyncOrderException) {
+            // Out of order: a fault of this adapter's. It must not reach the link thread, which catches only IO and runtime errors.
+            log("incoming-order id=${t.offer.id} error=${e.javaClass.simpleName}")
+            return fail(t, "order")
+        }
+        when (step) {
+            IncomingStep.Ignore -> refused(t, emptyList())
+            is IncomingStep.Refused -> refused(t, step.actions)
+            is IncomingStep.Take -> run(step.actions)
         }
     }
 
@@ -373,14 +392,25 @@ internal class SyncEngine(
 
     // ---- incoming file failures ----
 
-    /** A chunk or the file failed for [reason]: the file goes, and the plan has the Mac told at once. */
+    /** This side could not take the file, for [reason]: it goes, and the plan has the Mac told at once. */
     private fun fail(t: Inbound, reason: String) {
+        if (drop(t)) run(plan.incomingFailed(t.offer.xfer, reason))
+    }
+
+    /** The plan refused the file: it goes, and [actions] tell the Mac. */
+    private fun refused(t: Inbound, actions: List<SyncAction>) {
+        drop(t)
+        run(actions)
+    }
+
+    /** Forgets and deletes what was staged of [t]. False when that was done already. */
+    private fun drop(t: Inbound): Boolean {
         if (inbound === t) inbound = null
         if (staged === t) staged = null
-        if (t.reported) return
+        if (t.reported) return false
         t.reported = true
         discard(t)
-        run(plan.incomingFailed(t.offer.xfer, reason))
+        return true
     }
 
     private fun writeFailed(t: Inbound) = fail(t, "write")

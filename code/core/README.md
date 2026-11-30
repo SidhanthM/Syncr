@@ -49,7 +49,10 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `link/wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`) |
 | `link/wire_corpus_tests.rs`, `link/corpus/` | What the codec does today, field by field: the bytes of every message and what the reader makes of malformed and hostile input. A table changes only with an intended change of behaviour (`SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read its diff) |
 | `link/link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
-| `link/sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides |
+| `link/negotiate.rs` | `link_offer` and `negotiate`: what a connection carries, from both sides' versions and flags (table: `code/shared/link-v1/negotiate-v1.json`, run by the core and both apps) |
+| `link/sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides, and each step of an incoming file |
+| `link/incoming.rs` | What an incoming file's chunks and end must add up to (table: `code/shared/link-v1/incoming-v1.json`) |
+| `link/pair_link.rs` | The pairing link of the Mac's QR code: `parse_pair_link`, `pair_link_url`, `pair_host_allowed` (vectors: `code/shared/link-v1/pair-link-v1.json`) |
 | `link/outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |
 | `highlight.rs` | Code-block colouring with tree-sitter; vendored queries in `highlight/queries/` |
 | `editor_rules.rs` | The slash command table and the typing throttle |
@@ -75,11 +78,13 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Library and documents | `new_id`, `open_library`, `canvas_size`, `document_extension`, `document_file_name` |
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
-| Pages and layout | `page_sizes`, `match_size`, `resolve_page_style`, `default_page_gap`, `page_rules`, `pull_thresholds`, `flip_decision`, `plan_add_page`, `plan_rotate_pages`, `layout_pages`, `layout_note_pages`, `layout_strip`, `layout_canvas_cards`, `layout_margins` |
+| Pages and layout | `page_sizes`, `match_size`, `resolve_page_style`, `page_rules`, `pull_thresholds`, `flip_decision`, `plan_add_page`, `plan_rotate_pages`, `layout_pages`, `layout_note_pages`, `layout_strip`, `layout_canvas_cards`, `layout_margins` |
 | Pictures, code, editor | `filter_picture`, `picture_display_list`, `highlight_code`, `highlight_languages`, `slash_commands`, `typing_throttle` |
-| Link | `wire_limits`, `link_timings`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
+| Link | `wire_limits`, `link_timings`, `link_offer`, `negotiate`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
 **Link objects:** `InkStroke` and `InkOut` (the phone's live ink), `InkIn` (the Mac's), `StrokeOutbox`, `LinkWatch`, `SyncPlan` with its `SyncMemory`.
+
+**An incoming file.** After `AcceptFile` the platform stages the file and gives `SyncPlan` each step: `incoming_chunk(xfer, index, len)` before writing a chunk, `incoming_end(xfer)` at `file_end`, then `incoming_hashed(xfer, sha256)` with the hash of what it wrote. Each returns an `IncomingStep`: `Ignore` (stale), `Take` (write, hash, or run its actions, the `Apply`) or `Refused` (delete the staged file, then run its actions). `incoming_failed` is for the platform's own failures (`staging`, `write`, a chunk message it cannot read). A hash for a file whose end was not taken is a `SyncOrderError`, which is not a `CoreError`: an adapter must catch it. Everywhere else a call the plan does not expect is stale or repeated, and returns nothing.
 
 **`SyncrLibrary`** (one writer per root; calls are serialized)
 
@@ -90,7 +95,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Notebooks | `list_notebooks`, `create_notebook`, `delete_notebook`, `rename_notebook` |
 | Sync | `install_copy`, `rebase_onto_copy`, `note_sync_digest`, `note_sync_heads` |
 
-**`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `get_samples`, `get_image_bytes`, `submit`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
+**`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `stroke_target` (whether a stroke is in the note, its sheets and, when asked, its pages, without lifting the snapshot's strokes across the binding), `get_samples`, `get_image_bytes`, `submit`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
 
 **Commands** (`CommandBody`):
 - `Marks`: 1–1024 unique stroke, text or page mutations, applied atomically. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. Exact text API and canonical tags: `tasks/archive/contracts/text-v1.md` §3.

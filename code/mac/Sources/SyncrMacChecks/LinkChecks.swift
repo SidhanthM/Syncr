@@ -1982,6 +1982,21 @@ private func padChecks() throws {
     while !held.blocks.isEmpty { held.blocks.removeFirst()() }
     try check(slow.controls == [.fileError(xfer: 4, id: "A1", reason: "write")] && !slow.session.transferInProgress && slow.stagingFiles.isEmpty,
               "a write failing behind file_end refuses the file once, as a write (\(slow.controls))")
+
+    // The core refuses by name a hash given before the end (N4). The session cannot get there on its own, so the plan is made to
+    // disagree with it: with the hash still to come, the same transfer starts again behind the session's back.
+    let later = Held()
+    let odd = SessionRig(files: { later.blocks.append($0) })
+    try odd.welcome(v: 1); odd.clearSent()
+    odd.feed(.file(offer))
+    for (i, part) in parts.enumerated() { odd.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
+    odd.feed(.fileEnd(xfer: 4))
+    odd.session.plan.closed(); odd.session.plan.connected(version: 1, delta: false, push: false)
+    _ = odd.session.plan.peerFile(offer: offer, nowMs: 0)
+    while !later.blocks.isEmpty { later.blocks.removeFirst()() }
+    try check(odd.controls == [.fileError(xfer: 4, id: "A1", reason: "order")] && odd.installed.isEmpty && odd.stagingFiles.isEmpty && !odd.session.transferInProgress,
+              "a hash out of order is caught and refuses the file (\(odd.controls))")
+    try check(odd.logs.contains { $0.hasPrefix("link: incoming-order id=A1 ") }, "and says so in the log (\(odd.logs))")
 }
 
 // MARK: - One stream of events (deepen-link-v2 R)

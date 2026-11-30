@@ -130,17 +130,17 @@ final class LinkSession: @unchecked Sendable {
         let handle: FileHandle
     }
 
-    /// An incoming file. The executor keeps the count; `hasher`, `handle` writes and `failed` belong to `IO.files`.
+    /// An incoming file. The plan judges its chunks and end; `hasher`, `handle` writes and `failed` belong to `IO.files`.
     private final class Transfer: @unchecked Sendable {
         let offer: FileOffer
         let file: URL
         let handle: FileHandle
         var hasher = SHA256()
         var failed = false
-        /// The plan has been told this file failed (executor only).
+        /// This file has been given up: the plan knows, and what was staged is going (executor only).
         var reported = false
+        /// Bytes taken, for the line an aborted transfer leaves in the log (executor only).
         var received: Int64 = 0
-        var nextIndex: Int64 = 0
         init(offer: FileOffer, file: URL, handle: FileHandle) { self.offer = offer; self.file = file; self.handle = handle }
     }
 
@@ -174,8 +174,8 @@ final class LinkSession: @unchecked Sendable {
     /// The core's dead-link watch for this connection (pings, silence limits, the clock window): made again at `start`.
     private var watch = LinkWatch(role: .mac, nowMs: 0)
     /// The core's plan for note sync: which note to ask for, announce and send, and when to give up. This session carries out what
-    /// it says (see "Note sync" below).
-    private let plan: SyncPlan
+    /// it says (see "Note sync" below). Not private for one check, which has to make the plan and the session disagree.
+    let plan: SyncPlan
     /// The incoming file whose chunks are arriving, and the one whose chunks are all in (being hashed, then merged).
     private var transfer: Transfer?
     private var verifying: Transfer?
@@ -649,11 +649,14 @@ final class LinkSession: @unchecked Sendable {
     }
 
     private func receiveChunk(xfer: UInt32, index: UInt32, data: Data) {
-        guard let t = transfer, t.offer.xfer == Int64(xfer) else { return }  // late chunk of an abandoned transfer
-        guard Int64(index) == t.nextIndex, Int64(index) < t.offer.chunks, t.received + Int64(data.count) <= t.offer.size else {
-            fail(t, "chunk"); return
+        guard let t = transfer else { return }
+        // The plan judges its order and size; a late chunk of an abandoned transfer is ignored.
+        switch plan.incomingChunk(xfer: Int64(xfer), index: index, len: UInt32(clamping: data.count)) {
+        case .ignore: return
+        case .refused(let actions): refused(t, actions); return
+        case .take: break
         }
-        t.received += Int64(data.count); t.nextIndex += 1
+        t.received += Int64(data.count)
         let size = UInt64(data.count), write = io.diskWrite, backlog = backlog
         backlog.withLock { $0 += size }
         onFiles { [weak self] in
@@ -670,10 +673,14 @@ final class LinkSession: @unchecked Sendable {
 
     private func receiveFileEnd(xfer: Int64) {
         guard let t = transfer, t.offer.xfer == xfer else { return }
+        switch plan.incomingEnd(xfer: xfer) {
+        // The plan holds no such file: nothing will come of what was staged.
+        case .ignore: refused(t, []); return
+        case .refused(let actions): refused(t, actions); return
+        case .take: break
+        }
         transfer = nil
-        guard t.nextIndex == t.offer.chunks, t.received == t.offer.size else { fail(t, "size"); return }
         verifying = t
-        plan.incomingEnded(xfer: xfer)
         // Once every chunk of it is written: the files queue runs in order.
         onFiles { [self] in
             try? t.handle.close()
@@ -681,20 +688,46 @@ final class LinkSession: @unchecked Sendable {
             io.run { [self] in
                 guard phase == .ready else { try? FileManager.default.removeItem(at: t.file); return }
                 guard let sha else { fail(t, "write"); return }
-                guard sha == t.offer.sha256.lowercased() else { fail(t, "hash"); return }
-                run(plan.incomingVerified(xfer: xfer))
+                hashed(t, sha)
             }
         }
     }
 
-    /// The file or a chunk of it failed: it goes, and the plan has the phone told at once.
+    /// Every byte is written and hashed: the plan says whether the file is the one offered.
+    private func hashed(_ t: Transfer, _ sha: String) {
+        guard !t.reported else { return }
+        do {
+            switch try plan.incomingHashed(xfer: t.offer.xfer, sha256: sha) {
+            case .ignore: refused(t, [])
+            case .refused(let actions): refused(t, actions)
+            case .take(let actions): run(actions)
+            }
+        } catch {
+            // Out of order: a fault of this session's. The file is given up and the phone told, so it can send it again.
+            log("incoming-order id=\(t.offer.id) error=\(error)")
+            fail(t, "order")
+        }
+    }
+
+    /// This side could not take the file, for `reason`: it goes, and the plan has the phone told at once.
     private func fail(_ t: Transfer, _ reason: String) {
+        if drop(t) { run(plan.incomingFailed(xfer: t.offer.xfer, reason: reason)) }
+    }
+
+    /// The plan refused the file: it goes, and `actions` tell the phone.
+    private func refused(_ t: Transfer, _ actions: [SyncAction]) {
+        drop(t)
+        run(actions)
+    }
+
+    /// Forgets and deletes what was staged of `t`. False when that was done already.
+    @discardableResult private func drop(_ t: Transfer) -> Bool {
         if transfer === t { transfer = nil }
         if verifying === t { verifying = nil }
-        guard !t.reported else { return }
+        guard !t.reported else { return false }
         t.reported = true
         discard(t)
-        run(plan.incomingFailed(xfer: t.offer.xfer, reason: reason))
+        return true
     }
 
     /// Closes and deletes an incoming file once any write of it still queued is done.

@@ -1,8 +1,8 @@
 //! SyncPlan (deepen-link P.3, P.4). Table-driven where a rule is the same on both sides: each runs once per role. A supplied clock,
 //! no sleeps, and the platform's work (reading digests, exporting, merging) is played by the test.
 use crate::{
-    ApplyResult, ExportResult, LinkMessage, LinkRole, NoteEntry, OwnDigest, SyncAction, SyncMemory,
-    SyncPlan, encode_link_message,
+    ApplyResult, ExportResult, IncomingStep, LinkMessage, LinkRole, NoteEntry, OwnDigest,
+    SyncAction, SyncMemory, SyncPlan, encode_link_message,
     link::wire::{FileOffer, MAX_NOTE_TITLE},
     link_timings,
 };
@@ -178,6 +178,21 @@ fn ask_via_have(p: &SyncPlan, id: &str, digest: &str, now: u64) -> Vec<SyncActio
     }
 }
 
+/// Every chunk and the end of the file `offer` describes (one chunk of 1,000 bytes, [`incoming`]).
+fn arrive(p: &SyncPlan, xfer: i64) {
+    p.incoming_chunk(xfer, 0, 1_000);
+    p.incoming_end(xfer);
+}
+
+/// The hash of incoming file `xfer` is the offered one: what the plan then asks for.
+fn verify(p: &SyncPlan, xfer: i64) -> Vec<SyncAction> {
+    match p.incoming_hashed(xfer, SHA.into()) {
+        Ok(IncomingStep::Take { actions }) => actions,
+        Ok(IncomingStep::Ignore) => Vec::new(),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// An incoming file offered, written, verified and merged with `result`; the actions that the result gave.
 fn receive(p: &SyncPlan, offer: FileOffer, result: ApplyResult, now: u64) -> Vec<SyncAction> {
     let xfer = offer.xfer;
@@ -186,8 +201,8 @@ fn receive(p: &SyncPlan, offer: FileOffer, result: ApplyResult, now: u64) -> Vec
         matches!(accepted.as_slice(), [SyncAction::AcceptFile { .. }]),
         "accepted: {accepted:?}"
     );
-    p.incoming_ended(xfer);
-    let apply = p.incoming_verified(xfer);
+    arrive(p, xfer);
+    let apply = verify(p, xfer);
     let Some(SyncAction::Apply { ticket, .. }) = apply.first().cloned() else {
         panic!("verified file is merged: {apply:?}")
     };
@@ -717,12 +732,12 @@ fn a_file_offered_while_one_is_being_merged_is_refused_busy() {
             vec![(2, "b".to_string(), "busy".to_string())]
         );
         // While it is verified and while it is merged.
-        p.incoming_ended(1);
+        arrive(&p, 1);
         assert_eq!(
             file_errors(&p.peer_file(incoming("b", 3, false, None), 2))[0].2,
             "busy"
         );
-        let apply = p.incoming_verified(1);
+        let apply = verify(&p, 1);
         let Some(SyncAction::Apply { ticket, .. }) = apply.first().cloned() else {
             panic!("{apply:?}")
         };
@@ -759,11 +774,11 @@ fn a_chunk_that_fails_to_write_fails_the_transfer_at_once() {
         assert!(p.incoming_failed(7, "write".into()).is_empty());
         // A file that fails its hash after the chunks.
         p.peer_file(incoming("a", 8, false, None), 1);
-        p.incoming_ended(8);
-        assert_eq!(
-            file_errors(&p.incoming_failed(8, "hash".into()))[0].2,
-            "hash"
-        );
+        arrive(&p, 8);
+        let Ok(IncomingStep::Refused { actions }) = p.incoming_hashed(8, "0".repeat(64)) else {
+            panic!("another hash is refused")
+        };
+        assert_eq!(file_errors(&actions)[0].2, "hash");
         // A bad offer.
         let mut bad = incoming("a", 9, false, None);
         bad.chunks = 0;
@@ -1229,8 +1244,8 @@ fn an_answer_from_an_earlier_connection_or_given_twice_says_nothing() {
         // An export and a merge in flight when the connection ends.
         let export = export_ticket(&p.peer_want(vec!["b".into()], None, 3)).expect("export");
         p.peer_file(incoming("c", 1, false, None), 4);
-        p.incoming_ended(1);
-        let merging = p.incoming_verified(1);
+        arrive(&p, 1);
+        let merging = verify(&p, 1);
         let Some(SyncAction::Apply { ticket, .. }) = merging.first().cloned() else {
             panic!("{merging:?}")
         };
@@ -1263,9 +1278,9 @@ fn what_arrives_for_a_transfer_that_is_already_over_says_nothing() {
         assert!(p.tick(120_000).is_empty());
         // A file being merged can no longer fail.
         p.peer_file(incoming("b", 7, false, None), 5);
-        p.incoming_ended(7);
-        assert!(!p.incoming_verified(7).is_empty());
-        assert!(p.incoming_verified(7).is_empty(), "verified once");
+        arrive(&p, 7);
+        assert!(!verify(&p, 7).is_empty());
+        assert!(verify(&p, 7).is_empty(), "verified once");
         assert!(p.incoming_failed(7, "write".into()).is_empty());
         assert!(p.receiving());
     }

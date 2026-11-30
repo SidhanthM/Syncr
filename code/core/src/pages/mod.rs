@@ -760,11 +760,6 @@ pub fn match_size(width: f32, height: f32) -> Option<PageSize> {
     })
 }
 
-#[uniffi::export]
-pub fn default_page_gap() -> f32 {
-    DEFAULT_PAGE_GAP
-}
-
 fn clamp_spacing(spacing: Option<f32>) -> f32 {
     spacing
         .filter(|s| s.is_finite())

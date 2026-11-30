@@ -14,6 +14,11 @@ const VERTICAL_MARGIN: f32 = 62.0;
 const UNITS_PER_XNOTES_PX: f32 = 1600.0 / 1240.157;
 const MIN_ZOOM: f32 = 0.12;
 const MAX_ZOOM: f32 = 16.0;
+const CANVAS_MIN_ZOOM: f32 = 0.02;
+const CANVAS_MAX_ZOOM: f32 = 64.0;
+/// A ruling is 1.5 xnotes px thick, and a dot of dotted paper 2 px in radius.
+const RULING_WIDTH: f32 = 1.5 * UNITS_PER_XNOTES_PX;
+const DOT_RADIUS: f32 = 2.0 * UNITS_PER_XNOTES_PX;
 const ZOOM_STEP: f32 = 1.25;
 const FIT_SNAP: f32 = 0.05;
 
@@ -52,6 +57,12 @@ pub struct PageRules {
     pub max_zoom: f32,
     pub zoom_step: f32,
     pub fit_snap: f32,
+    /// A Canvas's zoom limits, as a factor of 100%.
+    pub canvas_min_zoom: f32,
+    pub canvas_max_zoom: f32,
+    /// Page paper: how thick a ruled line is, and a dot's radius, in note units.
+    pub ruling_width: f32,
+    pub dot_radius: f32,
     /// A note written before pages: one column this wide, this tall to start with, the phone showing
     /// `legacy_phone_column` of it.
     pub legacy_width: f32,
@@ -97,6 +108,10 @@ pub fn page_rules() -> PageRules {
         max_zoom: MAX_ZOOM,
         zoom_step: ZOOM_STEP,
         fit_snap: FIT_SNAP,
+        canvas_min_zoom: CANVAS_MIN_ZOOM,
+        canvas_max_zoom: CANVAS_MAX_ZOOM,
+        ruling_width: RULING_WIDTH,
+        dot_radius: DOT_RADIUS,
         legacy_width: CANVAS_WIDTH,
         legacy_view_height: CANVAS_VIEW_HEIGHT,
         legacy_phone_column: CANVAS_PHONE_COLUMN,

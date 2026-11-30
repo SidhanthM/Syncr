@@ -23,7 +23,7 @@ fn expected() -> Value {
 fn notes() -> Vec<Value> {
     expected()["notes"].as_array().unwrap().clone()
 }
-fn copy_root() -> tempfile::TempDir {
+pub(super) fn copy_root() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
     for note in notes() {
         let file = note["file"].as_str().unwrap();
