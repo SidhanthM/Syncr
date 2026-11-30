@@ -56,6 +56,8 @@ import SyncrCheckKit
     ],
     pairingSuite,
     pointerSuite,
+    commandRouterSuite,
+    companionRequestSuite,
     [
         Check("art.pen-glyphs") { try penGlyphChecks() },
         Check("art.sticky-title") { try stickyTitleChecks() },
