@@ -103,10 +103,8 @@ enum StrokeAnswer: Equatable, Sendable {
         let generation = model.generation
         model.appendLiveStroke(commit, view: frozen ?? viewport()) { [weak self] result in
             guard let self else { return }
-            #if SYNCR_HITCH
-            let hitchStart = monotonicNs()
-            defer { HitchRecorder.shared.endSpan("commit", hitchStart) }
-            #endif
+            let committing = PenProbe.begin()
+            defer { PenProbe.end("commit", committing) }
             switch result {
             case .success(let write):
                 // The note holds the stroke: it is answered saved at once. Whether it is drawn is a separate matter, settled here.

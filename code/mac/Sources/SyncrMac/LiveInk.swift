@@ -354,23 +354,13 @@ final class LiveInk: @unchecked Sendable {
 
     /// One datagram of the second path, key included, from the datagram queue: no hop on the way.
     func receive(datagram: Data, at ns: UInt64) {
-        #if SYNCR_HITCH
-        if HitchSwitches.noDatagrams { return }
-        #endif
+        if PenProbe.dropsDatagrams { return }
         enqueue(datagram, ns, path: .datagram)
     }
 
     /// One Bluetooth LE payload of the third path (Bluetooth ink v1), key included, from the Bluetooth queue: no hop on the way.
     func receive(bluetooth payload: Data, at ns: UInt64) {
-        #if SYNCR_HITCH
-        HitchRecorder.shared.bluetoothPayload()
-        // Each frame's Bluetooth arrival, first or not: the payload's first number and how many frames the core reads in it.
-        lock.lock(); let key = keyValue; lock.unlock()
-        if let read = decodeBluetoothInk(payload: payload), read.key == key {
-            HitchRecorder.shared.bluetoothArrived(first: read.first, count: read.frames.count, ns: ns)
-        }
-        if HitchSwitches.noBluetooth { return }
-        #endif
+        if PenProbe.bluetooth(payload, key: connectionKey, ns: ns) { return }
         enqueue(payload, ns, path: .bluetooth)
     }
 
@@ -410,9 +400,7 @@ final class LiveInk: @unchecked Sendable {
             epochValue = epoch ?? epochValue &+ 1; let next = epochValue; removed.removeAll(); statsValue.resets += 1; lock.unlock()
             lock.lock(); keyValue = key; lock.unlock()
             _ = ink.reset(epoch: next, key: key)
-            #if SYNCR_HITCH
-            HitchRecorder.shared.connectionReset()
-            #endif
+            PenProbe.connectionReset()
             wet.removeAll(); order.removeAll(); hover = nil
             begunViews.removeAll(); begunOrder.removeAll()
             publish(times: [])
@@ -434,9 +422,7 @@ final class LiveInk: @unchecked Sendable {
         let sent = sentTimes; sentTimes = []
         let now = monotonicNs()
         for r in t where now >= r { stages["draw start"]!.record(ms: Double(now - r) / 1e6) }
-        #if SYNCR_HITCH
-        HitchRecorder.shared.drawStart(atNs: now)
-        #endif
+        PenProbe.drawStart(ns: now)
         return (frame, t, sent)
     }
 
@@ -525,6 +511,14 @@ final class LiveInk: @unchecked Sendable {
         lock.lock(); openStrokes = open; lock.unlock()
     }
 
+    /// The two things only the probe reads, each worked out only when it asks.
+    private var connectionKey: UInt64 { lock.lock(); defer { lock.unlock() }; return keyValue }
+    private func endedStroke(_ id: String) -> (samples: SampleChannels?, brush: Brush, note: String?)? {
+        guard let entry = wet[id] else { return nil }
+        lock.lock(); let note = target.noteId; lock.unlock()
+        return (ink.wetSamples(strokeId: id), entry.brush, note)
+    }
+
     private func bump(_ change: (inout LiveStats) -> Void) { lock.lock(); change(&statsValue); lock.unlock() }
     private func notifyStatus() { onStatus?() }
 
@@ -550,24 +544,18 @@ final class LiveInk: @unchecked Sendable {
         notifyStatus()
     }
 
-    #if SYNCR_HITCH
-    /// When the drain that is processing the current item began (ingest queue).
-    private var hitchIngestNs: UInt64 = 0
-    #endif
+    /// The hitch recorder's view of this engine (ingest queue); empty without `SYNCR_HITCH`.
+    private var probe = PenProbe()
 
     private func drain() {
         while true {
-            #if SYNCR_HITCH
-            if let ms = HitchStall.due("ingest") { usleep(UInt32(ms) * 1000) }
-            #endif
+            PenProbe.stall("ingest")
             lock.lock()
             let items = inbox; inbox = []
             if items.isEmpty { draining = false; lock.unlock(); return }
             lock.unlock()
             let started = monotonicNs()
-            #if SYNCR_HITCH
-            hitchIngestNs = started
-            #endif
+            probe.drainBegan(ns: started)
             var dirty: [String] = [], changed = false, visible: [UInt64] = []
             for item in items { process(item, dirty: &dirty, changed: &changed, visible: &visible) }
             let accepted = Self.traceStages ? monotonicNs() : 0
@@ -598,10 +586,7 @@ final class LiveInk: @unchecked Sendable {
                 publish(times: visible)
                 let now = monotonicNs()
                 for t in visible where now >= t { stages["published"]!.record(ms: Double(now - t) / 1e6) }
-                #if SYNCR_HITCH
-                HitchRecorder.shared.published(atNs: now, pieces: wet.mapValues(\.pieceCount))
-                HitchStall.dispatchMain()
-                #endif
+                PenProbe.published(ns: now, wet: wet)
             } else { syncOpen() }
             scheduleTick()
         }
@@ -643,30 +628,17 @@ final class LiveInk: @unchecked Sendable {
                 ink.wetBegin(strokeId: id, view: space == .viewRelative ? WetView(view) : nil)
                 order.append(id)
                 onPenSeen?(brush)
-                #if SYNCR_HITCH
-                HitchRecorder.shared.strokeStarted(id)
-                HitchStall.strokeStarted(at: item.ns)
-                #endif
+                PenProbe.strokeStarted(id, readNs: item.ns)
             case .samplesAppended(let id, _, _, let sentMs, _, _):
                 guard wet[id] != nil else { continue }
                 dirty.append(id); visible.append(item.ns)
                 lock.lock(); let offset = clockOffsetMs; lock.unlock()
                 if let offset, sentMs > 0 { pendingSent.append(UInt64(max(0, (Double(sentMs) - offset) * 1e6))) }
-                #if SYNCR_HITCH
-                if case .samplesAppended(_, let first, let count, _, let number?, let path) = event {
-                    HitchRecorder.shared.frameRead(stroke: id, number: number, path: path, readNs: item.ns, ingestNs: hitchIngestNs,
-                                                   queuedMs: sentMs, first: first, count: count)
-                }
-                #endif
+                probe.samples(event, stroke: id, readNs: item.ns)
             case .strokeEnded(let id, _):
                 wet[id]?.ended = true
                 if wet[id] != nil { onStrokeEnded?() }
-                #if SYNCR_HITCH
-                if let entry = wet[id] {
-                    lock.lock(); let note = target.noteId; lock.unlock()
-                    HitchRecorder.shared.strokeEnded(id, samples: ink.wetSamples(strokeId: id), brush: entry.brush, note: note)
-                }
-                #endif
+                PenProbe.strokeEnded(id, endedStroke(id))
             case .dropped(let id, let reason):
                 bump {
                     switch reason {
@@ -676,9 +648,7 @@ final class LiveInk: @unchecked Sendable {
                     }
                 }
                 if wet.removeValue(forKey: id) != nil { order.removeAll { $0 == id }; changed = true }
-                #if SYNCR_HITCH
-                HitchRecorder.shared.strokeDropped(id)
-                #endif
+                PenProbe.strokeDropped(id)
             case .hoverMoved(let noteId, _, let x, let y, _):
                 if wet.values.contains(where: { !$0.ended }) { continue }
                 if let why = refusal(for: noteId) { refuse(why); continue }

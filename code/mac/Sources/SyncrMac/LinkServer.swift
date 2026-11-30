@@ -48,9 +48,7 @@ final class LinkConnection: @unchecked Sendable {
         nw.receive(minimumIncompleteLength: 1, maximumLength: LinkLimits.maxMessage + 4) { [weak self] data, _, complete, error in
             guard let self, !self.closing else { return }
             if let data, !data.isEmpty {
-                #if SYNCR_HITCH
-                if let ms = HitchStall.due("read") { usleep(UInt32(ms) * 1000) }
-                #endif
+                PenProbe.stall("read")
                 // Any byte is life, even a piece of a message still arriving. A trackpad packet's age starts at this read.
                 let readNs = monotonicNs()
                 self.session.pointerReadNs = readNs

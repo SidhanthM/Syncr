@@ -162,7 +162,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--pad-bar") { try padToolBarChecks(); return }
             if CommandLine.arguments.contains("--file-types") { try fileTypeChecks(); print("File type checks: OK"); return }
             #if SYNCR_HITCH
-            if CommandLine.arguments.contains("--hitch") { try hitchChecks(); return }
+            if CommandLine.arguments.contains("--hitch") { try hitchChecks(); try penPathRecordingChecks(); return }
             #endif
             try notebookLogicChecks()
             try markdownMappingChecks()
@@ -196,6 +196,7 @@ func viewportAndOffscreenMeshPixels() throws {
             try wetCostReport(samples: 2_400)
             #if SYNCR_HITCH
             try hitchChecks()
+            try penPathRecordingChecks()
             #endif
             try linkChecks()
             try padThroughControllerChecks()

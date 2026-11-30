@@ -419,10 +419,8 @@ import SyncrCore
     }
     override func layout() { super.layout(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
     private func positionText() {
-        #if SYNCR_HITCH
-        let hitchStart = monotonicNs()
-        defer { HitchRecorder.shared.endSpan("text positioning", hitchStart) }
-        #endif
+        let positioning = PenProbe.begin()
+        defer { PenProbe.end("text positioning", positioning) }
         let viewport = displayedViewport
         guard textLayer.bounds.width > 0 else { return }
         // Panning is a direct manipulation, not an animated layout change. Keep
@@ -601,24 +599,17 @@ import SyncrCore
         self.live = live
         live.viewport = { [weak self] in self?.viewport ?? Viewport() }
         live.onWake = { [weak self] in
-            #if SYNCR_HITCH
-            // Name the work at each wake, so a long main-thread pass at pen-down is not just "other".
-            var t = monotonicNs()
-            self?.onCompanionActivity?(true); HitchRecorder.shared.endSpan("companion activity", t); t = monotonicNs()
-            self?.stickyActivity(); HitchRecorder.shared.endSpan("sticky title", t); t = monotonicNs()
-            self?.wake(); HitchRecorder.shared.endSpan("draw", t)
-            #else
-            self?.onCompanionActivity?(true); self?.stickyActivity(); self?.wake()
-            #endif
+            // The work at each wake is named, so a long main-thread pass at pen-down is not just "other".
+            PenProbe.span("companion activity") { self?.onCompanionActivity?(true) }
+            PenProbe.span("sticky title") { self?.stickyActivity() }
+            PenProbe.span("draw") { self?.wake() }
         }
         live.onStatus = { [weak self] text in self?.onLiveStatus?(text) }
         live.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
         live.scrollBy = { [weak self] dx, dy in self?.padScroll(dx: dx, dy: dy) }
         live.zoomBy = { [weak self] factor in self?.padZoom(factor) }
         live.showPadFrame = { [weak self] rect in self?.padFrame = rect }
-        #if SYNCR_HITCH
-        HitchMarks.shared.redraw = { [weak self] in self?.requestRedraw() }
-        #endif
+        PenProbe.redraws { [weak self] in self?.requestRedraw() }
         live.pageBottom = { [weak self] in
             guard let self else { return 0 }
             return CGFloat(max(self.model.drawing?.lowestInk ?? 0, self.documentVisible ? Float(self.documentEditor.textView.frame.maxY) : 0))
@@ -676,13 +667,9 @@ import SyncrCore
         if inFlight { again = true; return }
         let taken = live.engine.take()
         guard taken.frame.version != lastVersion || linkDirty || !taken.times.isEmpty else { return }
-        #if SYNCR_HITCH
-        let waitStart = monotonicNs()
-        #endif
+        let waiting = PenProbe.begin()
         guard let drawable = layer.nextDrawable() else { linkDirty = true; return }
-        #if SYNCR_HITCH
-        HitchRecorder.shared.endSpan("waiting for a drawable", waitStart)
-        #endif
+        PenProbe.end("waiting for a drawable", waiting)
         lastVersion = taken.frame.version; linkDirty = false; inFlight = true
         let wasIdle = lastDrawnEmpty
         lastDrawnEmpty = taken.frame.isEmpty
@@ -719,16 +706,12 @@ import SyncrCore
         if !configured, let layer = canvas.layer as? CAMetalLayer { configure(layer); configured = true }
         let frameViewport = viewport
         var transaction = mode == .arrivalTransaction
-        #if SYNCR_HITCH
-        // Hitch hunt switch: plain arrival, never the window's transaction.
-        let arrivalOnly = HitchSwitches.arrivalOnly
+        // The hitch hunt's switch (false in the shipped app): plain arrival, never the window's transaction.
+        let arrivalOnly = PenProbe.arrivalOnly
         if arrivalOnly, let layer = canvas.layer as? CAMetalLayer, layer.presentsWithTransaction {
             layer.presentsWithTransaction = false; layer.displaySyncEnabled = false; transaction = false
         }
-        let wet = HitchMarks.shared.overlay(wet, note: model.shownNote, device: device)
-        #else
-        let arrivalOnly = false
-        #endif
+        let wet = PenProbe.overlay(wet, note: model.shownNote, device: device)
         if mode == .arrivalAdaptive, !arrivalOnly, let layer = canvas.layer as? CAMetalLayer {
             transaction = presentPolicy.transaction(viewport: frameViewport, size: canvas.bounds.size,
                                                     animating: mover.animating || canvas.inLiveResize, ink: !times.isEmpty)
@@ -752,17 +735,7 @@ import SyncrCore
         }
         var stage: (@Sendable (String, UInt64) -> Void)?
         if !times.isEmpty, let engine { stage = engine.stageSink(times, cold: cold, sent: sent) }
-        #if SYNCR_HITCH
-        var hitchSink: (@Sendable (String, UInt64) -> Void)?
-        if let sink = HitchRecorder.shared.takeSink() {
-            sink("drawable", monotonicNs())
-            if transaction { sink("transaction", monotonicNs()) }
-            let inner = stage
-            stage = { name, ns in inner?(name, ns); sink(name, ns) }
-            hitchSink = sink
-        }
-        let cacheBuilds = renderer.dryCacheBuilds
-        #endif
+        let recorded = PenProbe.frame(transaction: transaction, cacheBuilds: renderer.dryCacheBuilds, stage: &stage)
         #if SYNCR_DEBUG_CONTROL
         debugDriver?.frameStage(&stage)
         #endif
@@ -770,9 +743,7 @@ import SyncrCore
             try renderer.render(model.drawing, wet: wet, viewport: frameViewport, dark: dark, target: drawable.texture,
                                 presenting: drawable, completion: failed, stage: stage,
                                 afterScheduled: transaction, cacheDry: !moving)
-            #if SYNCR_HITCH
-            if renderer.dryCacheBuilds != cacheBuilds { hitchSink?("cache rebuilt", monotonicNs()) }
-            #endif
+            recorded.rendered(cacheBuilds: renderer.dryCacheBuilds)
             displayedViewport = frameViewport
             positionText()
             #if SYNCR_DEBUG_CONTROL
