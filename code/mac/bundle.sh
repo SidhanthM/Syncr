@@ -22,7 +22,15 @@ cp Info.plist "$out/Contents/Info.plist"
 cp Resources/Syncr.icns "$out/Contents/Resources/"
 cp ".build/$config/SyncrMac" "$out/Contents/MacOS/"
 cp Native/libsyncr_core.dylib "$out/Contents/Frameworks/"
-install_name_tool -add_rpath @executable_path/../Frameworks "$out/Contents/MacOS/SyncrMac"
+# SwiftPM leaves rpaths into this checkout (`Native/`, the build folder) and the toolchain. Ahead of Frameworks, one makes the app load
+# that copy of the core instead of its own, and each carries a local path into a release. The app loads only the core through @rpath,
+# so they all go.
+exe="$out/Contents/MacOS/SyncrMac"
+rpaths() { otool -l "$1" | awk '$1 == "cmd" { rpath = $2 == "LC_RPATH" } rpath && $1 == "path" { sub(/^ *path /, ""); sub(/ \(offset [0-9]+\)$/, ""); print }'; }
+rpaths "$exe" | while IFS= read -r path; do install_name_tool -delete_rpath "$path" "$exe"; done
+install_name_tool -add_rpath @executable_path/../Frameworks "$exe"
+left=$(rpaths "$exe")
+[ "$left" = "@executable_path/../Frameworks" ] || { printf 'The bundled app must have only the Frameworks rpath; it has:\n%s\n' "$left" >&2; exit 1; }
 codesign --force --sign "$identity" "$out/Contents/Frameworks/libsyncr_core.dylib"
 codesign --force --sign "$identity" "$out"
 printf '%s\n' "$out"

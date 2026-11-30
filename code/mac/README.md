@@ -54,7 +54,7 @@ swift run SyncrMac
 swift run SyncrMac --import /path/to/note.syncr
 ```
 
-`prepare.sh` copies the generated Swift bindings and header plus a core dylib (an optimised build by default, see "Optimised core" below) and rewrites the dylib install name only on the copy. Run again after core generation. `.build/`, generated copies and native library are ignored. Launch via SwiftPM or `.build/debug/SyncrMac`. `bundle.sh <path>.app` wraps a built executable in an ad-hoc signed `.app`; there is no notarised installer.
+`prepare.sh` copies the generated Swift bindings and header plus a core dylib (an optimised build by default, see "Optimised core" below) and rewrites the dylib install name only on the copy. Run again after core generation. `.build/`, generated copies and native library are ignored. Launch via SwiftPM or `.build/debug/SyncrMac`. `bundle.sh <path>.app` wraps a built executable in an ad-hoc signed `.app`; there is no notarised installer. It replaces every rpath SwiftPM left (this checkout, the toolchain) with `@executable_path/../Frameworks`, so the app loads its own copy of the core, and it fails if any other rpath is left.
 
 ## Storage and safety
 
