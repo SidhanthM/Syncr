@@ -4,8 +4,6 @@ The Rust core behind the Syncr apps. It stores handwritten notes offline in SQLi
 
 Every write is one SQLite transaction. Every operation carries a canonical binary identity, so retries are idempotent. Nothing here invents sequencer-confirmed state: confirmed heads are always `null`.
 
-Format history: [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
-
 ## Module map
 
 Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, records and reducer) beside its helpers and tests.
@@ -143,7 +141,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 
 Any file with one of the three extensions directly in the root is scanned.
 
-A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is created at `user_version = 3` and a Canvas at 9. A commit that needs a newer format raises it in the same transaction, and it never goes down: 4 text, 5 companion, 6 picture, 7 image, 8 pen look, custom ink or feel, 9 pages, page styles, canvas background or waypoints. From v5 a marker table per version records the format (history in [`IMPLEMENTATION.md`](IMPLEMENTATION.md)). The main tables:
+A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is created at `user_version = 3` and a Canvas at 9. A commit that needs a newer format raises it in the same transaction, and it never goes down: 4 text, 5 companion, 6 picture, 7 image, 8 pen look, custom ink or feel, 9 pages, page styles, canvas background or waypoints. From v5 a marker table per version records the format (`store.rs`). The main tables:
 - `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due or the payloads logged after it are heavy**: at least an eighth of the projection's size and at least 64 KiB (typed text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON, in a payload an earlier core wrote). A closed note is left up to 63 light commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it. The heavy rule bounds what that catch-up costs, which every `open_note` pays, as do the first scan after the file changes and the first of a process.
 - `operations`: the immutable log. It stores the canonical bytes, the JSON payload (the command without its stroke samples and picture bytes, which have tables of their own; a stroke payload written before 2026-11-30 still holds its samples, and reads as it is), the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
 - `samples`: exact SYNS bytes per mark.
