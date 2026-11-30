@@ -8,7 +8,7 @@ let package = Package(
     name: "SyncrMac",
     platforms: [.macOS(.v14)],
     products: [.executable(name: "SyncrMac", targets: ["SyncrMac"])],
-    dependencies: [.package(path: "../companion")],
+    dependencies: [.package(path: "../companion"), .package(path: "../shared/SyncrCheckKit")],
     targets: [
         .target(name: "syncr_coreFFI", path: "Native", sources: ["shim.c"], publicHeadersPath: "include"),
         .target(name: "SyncrCore", dependencies: ["syncr_coreFFI"], path: "Sources/SyncrCore",
@@ -25,7 +25,7 @@ let package = Package(
         .executableTarget(name: "SyncrMac", dependencies: ["SyncrMacKit"], path: "Sources/SyncrMacApp", swiftSettings: debugFlags),
         // CLT does not ship XCTest or TestingMacros, so the checks are an executable.
         .executableTarget(name: "SyncrMacChecks", dependencies: ["SyncrMacKit", "SyncrCore", .product(name: "SyncrCompanion", package: "companion"),
-                                                               .product(name: "SyncrCheckKit", package: "companion")],
+                                                               .product(name: "SyncrCheckKit", package: "SyncrCheckKit")],
                           path: "Sources/SyncrMacChecks", swiftSettings: debugFlags)
     ]
 )
