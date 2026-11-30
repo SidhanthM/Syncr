@@ -1,0 +1,1 @@
+../SyncrMac/NoteViewDebug.swift

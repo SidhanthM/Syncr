@@ -143,7 +143,7 @@ import SyncrCore
         case "layout-dump":
             // `layout-dump <path>`: the shown note's text layout and cards as this Mac draws them, JSON (native pad N.0)
             if words.count == 2 {
-                do { try detail.debugLayoutJSON().write(toFile: words[1], atomically: true, encoding: .utf8); say("ack layout-dump") } catch { say("layout-dump failed=\(error.localizedDescription)") }
+                do { try detail.debug.layoutJSON().write(toFile: words[1], atomically: true, encoding: .utf8); say("ack layout-dump") } catch { say("layout-dump failed=\(error.localizedDescription)") }
             }
         case "type-burst": if words.count == 3, let n = Int(words[1]), let ms = Int(words[2]) { typeBurst(count: n, intervalMs: ms) }
         case "typing-latency":
@@ -176,7 +176,7 @@ import SyncrCore
         case "ai-reader": if words.count == 2, let index = Int(words[1]) { companion.debugStrip(reader:index); say("ack ai-reader") }
         case "ai-reply": if words.count >= 3 { companion.reply(words[1],text:words.dropFirst(2).joined(separator:" ")); say("ack ai-reply") }
         case "ai-request-file": if words.count == 2 { Task { await companion.debugRecord(at:URL(fileURLWithPath:words[1])); self.say("ack ai-request-file") } }
-        case "ai-drawing": if words.count == 2 { detail.debugDrawing(words[1]); say("ack ai-drawing") }
+        case "ai-drawing": if words.count == 2 { detail.debug.companionDrawing(words[1]); say("ack ai-drawing") }
         case "ai-report": Task { self.say("ai-report " + (await companion.debugReport())) }
         case "ai-pin", "ai-dismiss": if words.count == 2 { companion.setState(words[1], words[0] == "ai-pin" ? .pinned : .dismissed); say("ack \(words[0])") }
         case "ai-undo": companion.undoAgent(); say("ack ai-undo")
@@ -251,7 +251,7 @@ import SyncrCore
             case "thin": session.style(.scale(0.5))
             case "highlighter": session.style(.pen(.highlighter))
             case "fountain": session.style(.pen(.fountain))
-            case "style": detail.debugOpenStylePanel()
+            case "style": detail.debug.openStylePanel()
             case "preview": session.previewThickness(words.count > 2 ? Float(words[2]) : nil)
             default: break
             }
@@ -317,7 +317,7 @@ import SyncrCore
             notebookAction(words[0], words.dropFirst().joined(separator: " "))
         case "save": detail.flushText(); notebook.flushAll { ok in self.say("saved ok=\(ok)") }
         case "drag-width": if words.count >= 2, let width = Double(words[1]) { detail.documentEditor.debugDragWidth(width, left: words.count > 2 && words[2] == "left"); say("ack drag-width") }
-        case "drag-free": if words.count == 4, let index = Int(words[1]), let dx = Double(words[2]), let dy = Double(words[3]) { detail.debugDragFree(index, dx: dx, dy: dy); say("ack drag-free") }
+        case "drag-free": if words.count == 4, let index = Int(words[1]), let dx = Double(words[2]), let dy = Double(words[3]) { detail.debug.dragFree(index, dx: dx, dy: dy); say("ack drag-free") }
         case "native-export":
             if let id = workspace.active, words.count == 2 {
                 detail.flushText()
@@ -332,7 +332,7 @@ import SyncrCore
                 notebook.addFree(note: id, x: x, y: y, text: text); say("ack free")
             }
         case "free-edit":
-            if words.count == 3, let index = Int(words[1]), let text = try? String(contentsOfFile: words[2], encoding: .utf8) { detail.debugEditFree(index, text: text); say("ack free-edit") }
+            if words.count == 3, let index = Int(words[1]), let text = try? String(contentsOfFile: words[2], encoding: .utf8) { detail.debug.editFree(index, text: text); say("ack free-edit") }
         case "free-move":
             if words.count == 4, let index = Int(words[1]), let x = Double(words[2]), let y = Double(words[3]) { detail.onFreeMove?(index, x, y); say("ack free-move") }
         case "page-image":
@@ -366,7 +366,7 @@ import SyncrCore
         } }
         case "document": detail.documentView(); say("ack document")
         case "replay": live.replay(.pen); say("ack replay")
-        case "pan-bench": detail.debugPanBench(seconds: words.count > 1 ? Double(words[1]) ?? 4 : 4) { [weak self] in self?.say($0) }
+        case "pan-bench": detail.debug.panBench(seconds: words.count > 1 ? Double(words[1]) ?? 4 : 4) { [weak self] in self?.say($0) }
         case "latency-reset": live.engine.resetLatency(); say("ack latency-reset")
         case "latency-report":
             // Phone pump (the frame's sent_ms) to Mac drawable presented, since the last latency-reset (needs the clock offset from pings).
@@ -398,7 +398,7 @@ import SyncrCore
         case "reading": if words.count == 2, let id = workspace.active { say("ack reading \(workspace.setReading(id, words[1] == "on"))") }
         case "view":
             if words.count == 4, let l = Float(words[1]), let t = Float(words[2]), let z = Float(words[3]) {
-                detail.debugViewport = Viewport(left: l, top: t, zoom: z); say("ack view \(l),\(t),\(z)")
+                detail.debug.viewport = Viewport(left: l, top: t, zoom: z); say("ack view \(l),\(t),\(z)")
             }
         case "import":
             do { let added = try model.importCopy(from: URL(fileURLWithPath: String(line.dropFirst(7)))); workspace.libraryChanged(); say("ack import \(added.id)") }
@@ -407,9 +407,9 @@ import SyncrCore
         case "newcanvas": do { let id = try workspace.newCanvas(title: words.count > 1 ? String(line.dropFirst(10)) : "Canvas"); say("ack newcanvas \(id)") } catch { say("newcanvas-failed \(error.localizedDescription)") }
         case "camera":
             // `camera [left top zoom]`: the canvas camera (note units, xnotes zoom); with numbers it sets it.
-            if words.count == 4, let l = Double(words[1]), let t = Double(words[2]), let z = Double(words[3]) { detail.debugSetCamera(CanvasCamera(left: l, top: t, zoom: z)) }
-            if let c = detail.debugCamera { say("camera \(c.left),\(c.top),\(c.zoom)") } else { say("camera none") }
-        case "panel": if words.count == 2 { detail.debugCanvasPanels(words[1]); say("ack panel \(words[1])") }
+            if words.count == 4, let l = Double(words[1]), let t = Double(words[2]), let z = Double(words[3]) { detail.debug.setCamera(CanvasCamera(left: l, top: t, zoom: z)) }
+            if let c = detail.debug.camera { say("camera \(c.left),\(c.top),\(c.zoom)") } else { say("camera none") }
+        case "panel": if words.count == 2 { detail.debug.canvasPanels(words[1]); say("ack panel \(words[1])") }
         case "forget-phones": forgetPhones(); say("ack forget-phones")
         case "pair-url":
             // The link the "Pair a phone" window would show as its QR code, for an emulator that opens it with an intent.
@@ -428,12 +428,12 @@ import SyncrCore
         let shown = model.shownNote
         let drawing = shown != nil ? model.drawing : nil
         let seq = shown.flatMap { id in model.notes.first { $0.id == id }?.localSequence }
-        let v = detail.debugViewport
+        let v = detail.debug.viewport
         var last = "none"
         if let s = drawing?.strokes.last {
             last = String(format: "%.1f,%.1f,%.1f,%.1f", s.originX + s.mesh.minX, s.originY + s.mesh.minY, s.originX + s.mesh.maxX, s.originY + s.mesh.maxY)
         }
-        let pixels = detail.debugInkPixels().map(String.init) ?? "-"
+        let pixels = detail.debug.inkPixels().map(String.init) ?? "-"
         let notes = model.notes.map { "\($0.id)@\($0.localSequence)" + (model.owned.contains($0.id) ? ":mac" : "") }.joined(separator: ",")
         say("report shown=\(shown ?? "none") seq=\(seq.map(String.init) ?? "-") loading=\(model.loading) strokes=\(drawing?.strokes.count ?? 0) "
             + "wet=\(live.engine.currentFrame.strokes.count) ink-pixels=\(pixels) view=\(v.left),\(v.top),\(v.zoom) last-stroke=\(last) "

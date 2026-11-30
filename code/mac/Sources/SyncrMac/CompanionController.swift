@@ -846,3 +846,7 @@ import SyncrCompanion
         return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) pictures=[\(pictures)] images=[\(imageMarks)] drawings=\(preferences.drawings) hand=\(preferences.handDrawn) margins=\(margins) anchors=\(anchors) timing=(\(lastTiming)) status=\(status)"
     }
 }
+
+extension CompanionController: CompanionCardActions {
+    func openThread(_ id: String) { openThread(id, provisional: nil) }
+}

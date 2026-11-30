@@ -592,11 +592,11 @@ import UniformTypeIdentifiers
         }
         // The same pen replay again while the view pans: text and ink must change viewport together.
         DispatchQueue.main.asyncAfter(deadline: .now() + 10.0) { [weak self] in
-            MainActor.assumeIsolated { self?.detail.debugPanStart(seconds: 2.5); live.replay(.pen) }
+            MainActor.assumeIsolated { self?.detail.debug.panStart(seconds: 2.5); live.replay(.pen) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 13.5) { [weak self] in
             MainActor.assumeIsolated {
-                if let report = self?.detail.debugPanReport() { FileHandle.standardError.write(Data((report + "\n").utf8)) }
+                if let report = self?.detail.debug.panReport() { FileHandle.standardError.write(Data((report + "\n").utf8)) }
             }
         }
     }
@@ -733,8 +733,8 @@ import UniformTypeIdentifiers
             switch words.first { case "double": v.mode = .double; case "cover": v.mode = .cover; case "single": v.mode = .single; case "flip": v.flip = true; case "scroll": v.flip = false; default: break }
             detail.setPageView(v); say("ack layout")
         case "go": if let id = words.first.flatMap(sheet) { detail.goToPage(id); say("ack go") }
-        case "scrollby": if words.count == 2, let x = Float(words[0]), let y = Float(words[1]) { detail.debugScroll(x: x, y: y); say("ack scrollby") }
-        case "scrollend": detail.debugScrollEnd(); say("ack scrollend")
+        case "scrollby": if words.count == 2, let x = Float(words[0]), let y = Float(words[1]) { detail.debug.scroll(x: x, y: y); say("ack scrollby") }
+        case "scrollend": detail.debug.scrollEnd(); say("ack scrollend")
         default:  // pageop
             guard let op = words.first else { return }
             let rest = Array(words.dropFirst())

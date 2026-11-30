@@ -1,0 +1,1 @@
+../SyncrMac/CompanionViews.swift

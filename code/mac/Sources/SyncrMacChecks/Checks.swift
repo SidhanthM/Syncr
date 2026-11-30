@@ -154,6 +154,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
             if CommandLine.arguments.contains("--render-reload") { try renderReloadPixelChecks(); try renderReloadUploadChecks(); try renderReloadCost(); print("Render reload checks: OK"); return }
             if CommandLine.arguments.contains("--wet-cost") { try wetCostReport(); return }
+            if CommandLine.arguments.contains("--note-view") { try noteViewChecks(); print("Note view checks: OK"); return }
             if CommandLine.arguments.contains("--live-ink") { try liveInkChecks(); print("Live ink checks: OK"); return }
             if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
             if CommandLine.arguments.contains("--ink-edit") { try inkEditChecks(); return }
@@ -189,6 +190,7 @@ func viewportAndOffscreenMeshPixels() throws {
             try canvasChecks(); try canvasWorkspaceChecks(); try canvasRenderChecks()
             try switcherAndCommandChecks()
             try readOnlyAndSessionChecks()
+            try noteViewChecks()
             try liveInkChecks()
             try wetCostReport(samples: 2_400)
             #if SYNCR_HITCH

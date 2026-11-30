@@ -571,3 +571,30 @@ import AppKit
         start = nil
     }
 }
+
+extension DocumentEditor {
+    /// One visual line of an editor as its layout manager has it, in canvas units: the characters it holds (UTF-16), where its first
+    /// glyph sits (`x`, and `baseline` on the line), its fragment rectangle (`top` is its minY) and the used rectangle.
+    struct VisualLine {
+        var chars: NSRange, glyphs: NSRange
+        var x: CGFloat, baseline: CGFloat
+        var rect: CGRect, used: CGRect
+    }
+    /// The editor's lines in order, at most `limit` of them. The text is already laid out (`resizeText` ensures it after every change), so
+    /// this reads what the layout manager holds; it lays nothing out itself.
+    func visualLines(origin: CGPoint, limit: Int = .max) -> [VisualLine] {
+        let view = textView
+        guard let manager = view.layoutManager, view.textContainer != nil else { return [] }
+        let at = view.convert(CGPoint.zero, to: self)
+        var out: [VisualLine] = []
+        manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { rect, used, _, glyphs, stop in
+            let chars = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            let place = manager.location(forGlyphAt: glyphs.location)
+            let dx = at.x + origin.x, dy = at.y + origin.y
+            out.append(VisualLine(chars: chars, glyphs: glyphs, x: rect.minX + place.x + dx, baseline: rect.minY + place.y + dy,
+                                  rect: rect.offsetBy(dx: dx, dy: dy), used: used.offsetBy(dx: dx, dy: dy)))
+            if out.count >= limit { stop.pointee = true }
+        }
+        return out
+    }
+}
