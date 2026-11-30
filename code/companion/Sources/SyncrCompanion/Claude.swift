@@ -49,7 +49,6 @@ public struct URLSessionTransport: HTTPTransport {
     }
 }
 public struct ClaudeProvider: CompanionProvider {
-    public static let readingDefault = "claude-sonnet-5-5"
     public static let askingDefault = "claude-fable-5-1"
     private let transport: HTTPTransport
     private let key: @Sendable () throws -> String?

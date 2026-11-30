@@ -81,8 +81,7 @@ actor PausedProvider: CompanionProvider {
         check(positions[0].top == 260 && positions[1].top == 378 && positions[2].detached, "margin passage and collision layout")
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-companion-checks-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: tmp) }
-        try SketchRenderer.contactSheet(drawing, at: tmp)
-        check(FileManager.default.fileExists(atPath: tmp.appendingPathComponent("contact-sheet.png").path), "renderer")
+        check(SketchRenderer.image(drawing, through: drawing.steps.count) != nil, "renderer")
         let readers = try Reader.load(at: tmp.appendingPathComponent("readers.json"))
         check(readers.count == 4 && Reader.tellPresets.count == 4, "starters and presets")
         let reloaded = try Reader.load(at: tmp.appendingPathComponent("readers.json"))
@@ -158,7 +157,6 @@ actor PausedProvider: CompanionProvider {
         check(late == nil, "turning Off drops in-flight response")
         check((await flight.meter()).tokens == 150, "discarded in-flight response still meters reported cost")
         check(!(await flight.isInFlight()), "flight completes after discard")
-        check(SketchTrial.prompts.count == 12, "fixed sketch set")
         try await runV2Checks(tmp: tmp)
         try await runSpeedChecks(tmp: tmp)
         print("PASS companion: recorded tools, hostile output, clamping, anchors, readers, renderer, triggers, budgets, Claude capture; Off 600s: 0 transport attempts; On: 1")

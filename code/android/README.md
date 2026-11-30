@@ -131,7 +131,6 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `companion/` | The phone's companion: what it asks, how it reads the answer, and the ChatGPT-plan sign-in and requests. |
 | `files/` | Sharing, saving a copy of, and importing or opening document files. |
 | `stipple/` | The ordered-dither stipple, page-change effects and feathered lines. |
-| `app/src/probe/` | The throwaway Bluetooth LE probe, in its own `probe` build type (`code/shared/ble-probe/`). |
 | `PointerActivity.kt`, `tablet/` | Portrait/landscape Pen and finger Trackpad modes; see [POINTER.md](POINTER.md). |
 | `link/` | The Mac link, plain JVM (no Android imports): wire framing and control messages, session state machine, sync sender, send scheduler, pen ring and frame pump, reconnect. |
 | `link/android/` | The Android shell of the link: `LinkController` (lifecycle, Wi-Fi lock, notes bridge), `NsdFinder`, `PrefsPairingStore`. UI: `ui/MacLink.kt`. |

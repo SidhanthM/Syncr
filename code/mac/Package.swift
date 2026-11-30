@@ -18,7 +18,6 @@ let package = Package(
         // CLT does not ship XCTest or TestingMacros. Compile the viewer model and renderer
         // alongside standalone checks instead; these source symlinks have a single owner.
         .executableTarget(name: "SyncrMacChecks", dependencies: ["SyncrCore", .product(name: "SyncrCompanion", package: "companion")], path: "Sources/SyncrMacChecks",
-                          swiftSettings: [.define("SYNCR_HITCH", .when(configuration: .debug))]),
-        .executableTarget(name: "SyncrPictureTrial", dependencies: ["SyncrCore", .product(name: "SyncrCompanion", package: "companion")], path: "Sources/SyncrPictureTrial")
+                          swiftSettings: [.define("SYNCR_HITCH", .when(configuration: .debug))])
     ]
 )

@@ -111,10 +111,6 @@ private sealed interface LibraryDialog {
  * position and what was typed while an editor is open over the page; [onOpenFrom] says where an opening grows from.
  */
 @Composable
-fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Boolean, actions: LibraryActions,
-    banner: @Composable () -> Unit) = LibraryScreen(state, filter, ready, actions, banner, rememberHomeState(), remember { TileCentres() }, { _, _ -> })
-
-@Composable
 internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Boolean, actions: LibraryActions,
     banner: @Composable () -> Unit, home: HomeState, centres: TileCentres, onOpenFrom: (id: String?, from: Offset) -> Unit) {
     val c = Syncr.colors

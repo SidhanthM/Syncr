@@ -30,3 +30,8 @@ Streaming pictures are not enabled for storage without a production inspector. A
 - `swift run SyncrCompanionReplay`: the replay harness (README, "Speed").
 - `SYNCR_CODEX_THINKING=off|minimal|low|medium|high` (default `low`): pi's reasoning level for every pass, to try whether less reasoning gets the first words out sooner. Not exposed in settings.
 - pi's `new_session` was measured to put its thinking level back to `medium`, so the provider re-sends its settings after every reset; a pass on a fresh, already-configured child sends nothing before the prompt.
+
+## Sketch trial removed (cleanup-files, 2026-11-29)
+
+- Removed public API: `SketchRenderer.savePNG(_:to:)`, `SketchRenderer.contactSheet(_:at:)`, `SketchTrial.prompts` and `ClaudeProvider.readingDefault`. Only the removed `SyncrSketchTrial` executable (and one companion check) used them; the Mac app does not. `SketchRenderer.image(_:through:scale:style:)` stays.
+- The `SyncrSketchTrial` product and target are gone from `Package.swift`.

@@ -9,30 +9,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
 
 /**
  * The app's one icon set: 24×24 outlines, 1.5 stroke, round caps and joins (design `<defs>`).
- * Pen, Highlighter, Eraser, Lasso and Bin are the design's glyphs verbatim; the rest are drawn in the same
+ * Pen and Bin are the design's glyphs verbatim; the rest are drawn in the same
  * vocabulary. Icons are black and tinted where used.
  */
 object SyncrIcons {
-    // The design's tool glyphs.
+    // The design's glyphs.
     val Pen = icon("Pen", "M4 20l1.2-4.4L15.8 5a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.4 18.8z", "M14 7l3 3")
-    val Highlighter = icon("Highlighter", "M9 15l7.5-7.5 3 3L12 18z", "M9 15l-2 2 1.5 1.5h3.5", "M4 21h9")
-    val Eraser = icon("Eraser",
-        "M8.5 19L4.7 15.2a1.5 1.5 0 0 1 0-2.1l8.4-8.4a1.5 1.5 0 0 1 2.1 0l4.1 4.1a1.5 1.5 0 0 1 0 2.1L11.5 19z",
-        "M8 10l6 6", "M8.5 19H20")
-    /** The design's lasso: a dashed loop (`stroke-dasharray="2.6 2.2"`) and its tail. Vectors have no dash, so the dashes are real segments. */
-    val Lasso = icon("Lasso", "M7.5 13.5c-1.2 1.5-.8 3.3 1 3.6 1.6.3 1.9 1.9.6 3.4", extra = listOf(dashedEllipse(12f, 9.5f, 8f, 5f, 2.6f, 2.2f)))
     val Bin = icon("Bin", "M5 7h14", "M10 7V5h4v2", "M7 7l1 12h8l1-12")
 
     // Bar and app actions, in the same vocabulary.
@@ -41,8 +30,6 @@ object SyncrIcons {
     val Fit = icon("Fit", "M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9", "M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9",
         "M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15", "M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15")
     val More = icon("More", filled = listOf(dot(6f, 12f, 1.6f), dot(12f, 12f, 1.6f), dot(18f, 12f, 1.6f)))
-    val Grip = icon("Grip", filled = listOf(dot(9f, 7f, 1.3f), dot(15f, 7f, 1.3f), dot(9f, 12f, 1.3f),
-        dot(15f, 12f, 1.3f), dot(9f, 17f, 1.3f), dot(15f, 17f, 1.3f)))
     val Settings = icon("Settings", "M4 7h9", "M17 7h3", "M17 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0z",
         "M4 17h3", "M11 17h9", "M11 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0z")
     /** A landscape phone with a short trail: Tablet mode. */
@@ -108,26 +95,3 @@ private fun icon(name: String, vararg strokes: String, filled: List<String> = em
 }
 
 private fun dot(cx: Float, cy: Float, r: Float) = "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
-
-/** Dash segments along an ellipse, starting at its top and running clockwise, as the SVG dash pattern does. */
-private fun dashedEllipse(cx: Float, cy: Float, rx: Float, ry: Float, on: Float, off: Float): List<PathNode> {
-    val steps = 720
-    val points = List(steps + 1) { i ->
-        val t = -PI / 2 + 2 * PI * i / steps
-        (cx + rx * cos(t)).toFloat() to (cy + ry * sin(t)).toFloat()
-    }
-    val path = PathBuilder()
-    var travelled = 0f
-    var drawing = false
-    for (i in 1..steps) {
-        val (x0, y0) = points[i - 1]
-        val (x1, y1) = points[i]
-        val phase = travelled % (on + off)
-        val inDash = phase < on
-        if (inDash && !drawing) path.moveTo(x0, y0)
-        if (inDash) path.lineTo(x1, y1)
-        drawing = inDash
-        travelled += hypot(x1 - x0, y1 - y0)
-    }
-    return path.nodes
-}

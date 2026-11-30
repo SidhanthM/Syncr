@@ -1,10 +1,8 @@
 import AppKit
 import CoreGraphics
-import ImageIO
-import UniformTypeIdentifiers
 
 public enum SketchRenderer {
-    /// How a drawing is set. The default is the trial's paper look; the Mac sets drawings on its own page.
+    /// How a drawing is set. The default is a paper look; the Mac sets drawings on its own page.
     public struct Style: @unchecked Sendable {
         public var background: CGColor?
         public var ink: CGColor
@@ -71,42 +69,4 @@ public enum SketchRenderer {
         let primary = size >= style.serifLabelSize
         return [.font: primary ? style.labelFont(size) : NSFont.systemFont(ofSize: size), .foregroundColor: NSColor(cgColor: primary ? style.ink : style.secondary) ?? .black]
     }
-    public static func savePNG(_ image: CGImage, to url: URL) throws {
-        guard let output = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw CompanionError.invalid("image destination") }
-        CGImageDestinationAddImage(output, image, nil)
-        guard CGImageDestinationFinalize(output) else { throw CompanionError.invalid("image write") }
-    }
-    public static func contactSheet(_ drawing: Drawing, at folder: URL) throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let tileW = 400, tileH = 420, columns = 3, rows = (drawing.steps.count + columns - 1) / columns
-        guard let ctx = CGContext(data: nil, width: tileW * columns, height: tileH * rows, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw CompanionError.invalid("contact sheet") }
-        ctx.setFillColor(CGColor(gray: 1, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: tileW * columns, height: tileH * rows))
-        for n in 1...drawing.steps.count {
-            guard let image = image(drawing, through: n) else { continue }
-            try savePNG(image, to: folder.appendingPathComponent("step-\(n).png"))
-            let x = (n - 1) % columns * tileW, y = (rows - 1 - (n - 1) / columns) * tileH
-            let ratio = min(380 / drawing.width, 280 / drawing.height)
-            ctx.draw(image, in: CGRect(x: Double(x + 10), y: Double(y + 130), width: drawing.width * ratio, height: drawing.height * ratio))
-            NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-            "\(n)/\(drawing.steps.count)  \(drawing.steps[n-1].caption)".draw(in: CGRect(x: x + 10, y: y + 5, width: 380, height: 120), withAttributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.black])
-            NSGraphicsContext.restoreGraphicsState()
-        }
-        guard let sheet = ctx.makeImage() else { throw CompanionError.invalid("contact sheet") }
-        try savePNG(sheet, to: folder.appendingPathComponent("contact-sheet.png"))
-    }
-}
-public enum SketchTrial {
-    public static let prompts = [
-        "Show N-Queens backtracking on a 4 by 4 board, including a failed branch and a backtrack.",
-        "Explain a password hashing flow: random salt, slow password hash, stored record, verification; never encryption.",
-        "Draw the Fibonacci call tree for fib(4), showing repeated subproblems.",
-        "Explain a cache invalidation race between a writer, a database and a reader.",
-        "Draw the water cycle with evaporation, condensation and precipitation.",
-        "Explain binary search for 7 in [1,3,5,7,9,11,13].",
-        "Draw a two-phase commit with coordinator, two participants, prepare and commit.",
-        "Explain a feedback loop with a thermostat, heater and room temperature.",
-        "Draw a causal diagram distinguishing correlation from a common cause.",
-        "Explain gradient descent on a simple bowl with three successive steps.",
-        "Draw a linked-list insertion between two nodes without losing the tail.",
-        "Show a decision tree for whether to build or buy a small software service."]
 }
