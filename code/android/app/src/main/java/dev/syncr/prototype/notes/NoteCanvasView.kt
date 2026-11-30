@@ -1,6 +1,5 @@
 package dev.syncr.prototype.notes
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -31,7 +30,6 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
 import dev.syncr.core.SampleChannels
 import dev.syncr.prototype.link.InkMirror
-import dev.syncr.prototype.link.android.penTimeNanos
 import dev.syncr.prototype.ui.theme.DustyRose
 import dev.syncr.prototype.ui.theme.PaperPalette
 import kotlin.math.hypot
@@ -310,6 +308,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private var pairVelocity: Triple<Float, Float, Long>? = null
     private var zoomAnimator: android.animation.ValueAnimator? = null
     private val pen = PenCapture(scene, lassoStepPx = density)
+    /** Reads the pen's samples out of each event; both hold per-gesture state in fields, so the pen's path allocates nothing. */
+    private val penInput = MotionPenInput()
+    private val sampler = PenSampler()
     private val selection = CanvasSelection(
         scene,
         density,
@@ -1023,7 +1024,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             fingerMode = FingerMode.NONE
             palmBlocked = !reading && isRestingPalm(isPenTool(event.getToolType(0)), event.eventTime, lastPenUp, palmMs)
         }
-        if (isCancelled(event)) {
+        if (PenSampler.cancels(action, event.flags)) {
             cancelGesture()
             palmBlocked = action != MotionEvent.ACTION_CANCEL
             return true
@@ -1060,8 +1061,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             }
             val penLifted = up && event.getPointerId(actionIndex) == activePointer
             if (action == MotionEvent.ACTION_MOVE || penLifted) {
-                for (h in 0 until event.historySize) sample(event, index, h)
-                sample(event, index, CURRENT)
+                penInput.event = event
+                for (h in 0 until event.historySize) sample(index, h)
+                sample(index, PenSampler.CURRENT)
                 if (action == MotionEvent.ACTION_MOVE) wet.add(event)
                 if (mirroring) mirror?.flush() // one frame per input batch, after the local ink has drawn
                 if (pen.mode == PenMode.ERASE && action == MotionEvent.ACTION_MOVE) commitErase(event.eventTime, force = false)
@@ -1113,7 +1115,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             return
         }
         if (!lasso) selection.clear()
-        val device = event.device
+        penInput.event = event
+        sampler.begin(penInput) // the device's channels, once for the gesture
         // Ink is recorded in the local space of the page under the pen: the frozen mapping is shifted to that page, so the
         // wet layers, the mirror and the samples all work in sheet units, and the paper clip is that page's rect.
         val page = if (mode == PenMode.INK) pageAt(x, y) else null
@@ -1122,14 +1125,14 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         pen.start(
             mode,
             if (mode == PenMode.INK) viewport.mapping!!.shifted(inkShift) else viewport.mapping!!,
-            hasTilt = device?.getMotionRange(MotionEvent.AXIS_TILT) != null,
-            hasOrientation = device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null,
+            hasTilt = sampler.hasTilt,
+            hasOrientation = sampler.hasOrientation,
         )
         if (mode == PenMode.ERASE) {
             eraseGesture = java.util.UUID.randomUUID().toString()
             lastEraseCommit = event.eventTime
         }
-        sample(event, index, CURRENT)
+        sample(index, PenSampler.CURRENT)
         if (mode == PenMode.INK && !pen.rejected) {
             val inkBrush = InkBrushes.brush(pen.brush, contentDark)
             val solid = pen.brush.family != BrushFamily.HIGHLIGHTER && (inkBrush.colorIntArgb ushr 24) == 0xff
@@ -1139,41 +1142,33 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             val (penX, penY) = viewport.mapping!!.toSheet(x, y)
             val clip = viewport.geometry.inkClip(penX, penY)?.let { CanvasRect(it.left - inkShift.first, it.top - inkShift.second, it.right - inkShift.first, it.bottom - inkShift.second) }
             wet.start(event, event.getPointerId(index), pen.frozen, width, height, clip, inkBrush, contentDark, prefs)
-            startMirror(event, index)
+            startMirror(index)
         }
     }
 
     /** After the local wet ink has started: opens the mirrored stroke and sends the pen-down sample. */
-    private fun startMirror(event: MotionEvent, index: Int) {
+    private fun startMirror(index: Int) {
         val target = mirror ?: return
         val note = scene.noteId ?: return
         val sheet = scene.firstSheet ?: return
         if (inkSheet != sheet) return // the Mac does not know later pages yet: ink on them is not mirrored
-        val device = event.device
         val id = target.begin(
             note, sheet, pen.brush, pen.frozen.scale, pen.frozen.tx, pen.frozen.ty,
-            hasTilt = device?.getMotionRange(MotionEvent.AXIS_TILT) != null,
-            hasOrientation = device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null,
+            hasTilt = sampler.hasTilt,
+            hasOrientation = sampler.hasOrientation,
         )
         mirroredStrokeId = id
         mirroring = id != null
         if (!mirroring || pen.rejected) return
-        mirrorSample(event, index, CURRENT)
+        sampler.read(penInput, index, PenSampler.CURRENT) // the pen-down sample again: the wet layer started in between
+        mirrorSample(target)
         target.flush()
     }
 
-    private fun mirrorSample(event: MotionEvent, index: Int, history: Int) {
-        val m = mirror ?: return // with no link up nothing below is read
-        val historical = history != CURRENT
-        val timeNs = event.penTimeNanos(if (historical) history else -1) // one read: the millisecond stamp is derived from it
-        m.sample(
-            if (historical) event.getHistoricalX(index, history) else event.getX(index),
-            if (historical) event.getHistoricalY(index, history) else event.getY(index),
-            if (historical) event.getHistoricalPressure(index, history) else event.getPressure(index),
-            axisValue(event, MotionEvent.AXIS_TILT, index, history),
-            axisValue(event, MotionEvent.AXIS_ORIENTATION, index, history),
-            timeNs / 1_000_000L, timeNs,
-        )
+    /** Hands the mirror the sample [sampler] last read, with the same values the local gesture took. */
+    private fun mirrorSample(m: InkMirror) {
+        val s = sampler
+        m.sample(s.x, s.y, s.pressure, s.tilt, s.orientation, s.timeMs, s.timeNs)
     }
 
     private fun cancelWet() {
@@ -1235,30 +1230,26 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** Feeds one pen sample, historical ([history] ≥ 0) or [CURRENT], oldest first. */
-    private fun sample(event: MotionEvent, index: Int, history: Int) {
+    /**
+     * Feeds one pen sample of the event in [penInput], historical ([history] ≥ 0) or [PenSampler.CURRENT], oldest first. Ink reads
+     * every axis once, for the local gesture and then the mirror; the other tools read only the position.
+     */
+    private fun sample(index: Int, history: Int) {
         if (pen.rejected) return
-        val historical = history != CURRENT
-        val x = if (historical) event.getHistoricalX(index, history) else event.getX(index)
-        val y = if (historical) event.getHistoricalY(index, history) else event.getY(index)
         val rejection = when (pen.mode) {
-            PenMode.ERASE -> pen.addErasePoint(x, y)
+            PenMode.ERASE -> pen.addErasePoint(penInput.x(index, history), penInput.y(index, history))
             PenMode.INK -> {
-                pen.addInkSample(
-                    x,
-                    y,
-                    pressure = if (historical) event.getHistoricalPressure(index, history) else event.getPressure(index),
-                    time = if (historical) event.getHistoricalEventTime(history) else event.eventTime,
-                    tilt = axisValue(event, MotionEvent.AXIS_TILT, index, history),
-                    orientation = axisValue(event, MotionEvent.AXIS_ORIENTATION, index, history),
-                ).also { if (it == null && mirroring) mirrorSample(event, index, history) }
+                val s = sampler
+                s.read(penInput, index, history)
+                pen.addInkSample(s.x, s.y, pressure = s.pressure, time = s.timeMs, tilt = s.tilt, orientation = s.orientation)
+                    .also { if (it == null && mirroring) { val m = mirror; if (m != null) mirrorSample(m) } }
             }
             PenMode.LASSO -> {
-                pen.addLassoPoint(x, y)
+                pen.addLassoPoint(penInput.x(index, history), penInput.y(index, history))
                 null
             }
             PenMode.SELECTION -> {
-                selection.updateGesture(x, y)
+                selection.updateGesture(penInput.x(index, history), penInput.y(index, history))
                 null
             }
             PenMode.NONE, PenMode.IGNORED -> null
@@ -1270,10 +1261,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             onError(rejection)
         }
     }
-
-    /** A named function, not a local closure, so the pen path allocates nothing per sample. */
-    private fun axisValue(event: MotionEvent, axis: Int, index: Int, history: Int) =
-        if (history != CURRENT) event.getHistoricalAxisValue(axis, index, history) else event.getAxisValue(axis, index)
 
     private fun finger(event: MotionEvent) {
         when (event.actionMasked) {
@@ -1498,15 +1485,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    /** Cancel, outside, or an up the system flags as cancelled (e.g. an accidental palm touch). */
-    // FLAG_CANCELED is API 33; the constant is inlined and older platforms never set the bit.
-    @SuppressLint("InlinedApi")
-    private fun isCancelled(event: MotionEvent): Boolean {
-        val action = event.actionMasked
-        return action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_OUTSIDE ||
-            (event.flags and MotionEvent.FLAG_CANCELED) != 0
-    }
-
     private fun isOnCanvas(x: Float, y: Float) = scene.firstSheet != null && viewport.contains(x, y)
 
     /** The page under a screen point, or null (a legacy column, a canvas, or the desk). */
@@ -1540,9 +1518,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         private const val FREE_MAX_WIDTH = 1200f
         private const val LEGIBLE_SP = 15f
         private const val GUTTER_DP = 16f
-
-        /** [sample]'s history index for the event's current position. */
-        private const val CURRENT = -1
 
         /** How often a moving eraser commits what it has swept. */
         private const val ERASE_COMMIT_MS = 40L

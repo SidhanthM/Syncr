@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -22,11 +21,13 @@ import dev.syncr.prototype.link.FrameMapping
 import dev.syncr.prototype.link.StreamMapping
 import dev.syncr.prototype.link.StreamPen
 import dev.syncr.prototype.link.StreamTarget
-import dev.syncr.prototype.link.android.penTimeNanos
 import dev.syncr.prototype.notes.InkBrushes
 import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.MeasuredGesture
+import dev.syncr.prototype.notes.MotionPenInput
+import dev.syncr.prototype.notes.PenSampler
+import dev.syncr.prototype.notes.isPenTool
 import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.SheetMapping
@@ -83,6 +84,10 @@ class TabletPadView(
 
     private var mapper: TabletMapper? = null
     val activeArea: PadRect? get() = mapper?.activeArea
+
+    /** Reads the pen's samples out of each event, with the note's own sampler; per-gesture state lives in its fields. */
+    private val penInput = MotionPenInput()
+    private val sampler = PenSampler()
 
     /** Pen strokes go to the Mac as view-relative preview and a stroke-commit; null until the link is bound. */
     private var stream: StreamPen? = null
@@ -320,10 +325,7 @@ class TabletPadView(
 
     // ---- input ----
 
-    private fun isPen(e: MotionEvent, i: Int): Boolean {
-        val t = e.getToolType(i)
-        return t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER
-    }
+    private fun isPen(e: MotionEvent, i: Int) = isPenTool(e.getToolType(i))
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -409,7 +411,8 @@ class TabletPadView(
         onScroll(-dx * k, -dy * k, zoom)
     }
 
-    private fun isCanceled(e: MotionEvent) = Build.VERSION.SDK_INT >= 33 && (e.flags and MotionEvent.FLAG_CANCELED) != 0
+    /** Read at the pen's up; `ACTION_CANCEL` releases on its own branch. */
+    private fun isCanceled(e: MotionEvent) = PenSampler.cancels(e.actionMasked, e.flags)
 
     private fun penDown(id: Int, x: Float, y: Float, e: MotionEvent, index: Int) {
         penId = id; lastX = x; lastY = y
@@ -530,18 +533,18 @@ class TabletPadView(
 
     private fun streamDown(pen: StreamPen, e: MotionEvent, i: Int) {
         val m = mapper ?: return
-        val device = e.device
+        penInput.event = e
+        val s = sampler
+        s.begin(penInput) // the device's channels, once for the gesture: the stream and the kept wet samples share them
         val f = frame
         strokeFrame = f
-        val x = streamX(m, f, e.getX(i)); val y = streamY(m, f, e.getY(i))
-        val timeNs = e.penTimeNanos() // one read: the millisecond stamp is derived from it
+        s.read(penInput, i, PenSampler.CURRENT)
         val sent = pen.down(
-            x, y, e.getPressure(i),
-            e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), timeNs / 1_000_000L,
-            hasTilt = device?.getMotionRange(MotionEvent.AXIS_TILT) != null,
-            hasOrientation = device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null,
+            streamX(m, f, s.x), streamY(m, f, s.y), s.pressure, s.tilt, s.orientation, s.timeMs,
+            hasTilt = s.hasTilt,
+            hasOrientation = s.hasOrientation,
             space = if (f != null) CoordinateSpace.CANVAS else CoordinateSpace.VIEW_RELATIVE,
-            timeNs = timeNs,
+            timeNs = s.timeNs,
         )
         pen.flush()
         // The pen ring has the sample; only now the pad's own ink.
@@ -568,9 +571,7 @@ class TabletPadView(
         val clip = SheetRect((f.x - ox).toFloat(), (f.y - oy).toFloat(), (f.right - ox).toFloat(), (f.bottom - oy).toFloat())
         val brush = brushOf()
         val dark = noteLayer.contentDark
-        val device = e.device
-        val samples = MeasuredGesture(frozen, hasTilt = device?.getMotionRange(MotionEvent.AXIS_TILT) != null,
-            hasOrientation = device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null)
+        val samples = MeasuredGesture(frozen, hasTilt = sampler.hasTilt, hasOrientation = sampler.hasOrientation)
         wet.start(e, e.getPointerId(i), frozen, width, height, clip, InkBrushes.brush(brush, dark), dark, InkPreferencesStore.state(context).value)
         if (!wet.isDrawing) return
         handover.down(id, noteId)
@@ -585,30 +586,29 @@ class TabletPadView(
         recordWet(e, i)
     }
 
+    /** Reads the batch again, after the pen ring has it, rather than holding the stream's reads back from the ring. */
     private fun recordWet(e: MotionEvent, i: Int) {
         val g = wetStroke?.samples ?: return
-        for (h in 0 until e.historySize) g.add(e.getHistoricalX(i, h), e.getHistoricalY(i, h), e.getHistoricalPressure(i, h), e.getHistoricalEventTime(h),
-            e.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h), e.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h))
-        g.add(e.getX(i), e.getY(i), e.getPressure(i), e.eventTime, e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i))
+        val s = sampler
+        for (h in 0 until e.historySize) { s.read(penInput, i, h); g.add(s.x, s.y, s.pressure, s.timeMs, s.tilt, s.orientation) }
+        s.read(penInput, i, PenSampler.CURRENT)
+        g.add(s.x, s.y, s.pressure, s.timeMs, s.tilt, s.orientation)
     }
 
     /** Every historical sample, oldest first, then the current one: one batch, one frame. */
     private fun streamMove(pen: StreamPen, e: MotionEvent, i: Int) {
         val m = mapper ?: return
         val f = strokeFrame
+        penInput.event = e
+        val s = sampler
         for (h in 0 until e.historySize) {
-            lastX = e.getHistoricalX(i, h); lastY = e.getHistoricalY(i, h)
-            val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
-            val historyNs = e.penTimeNanos(h)
-            pen.move(x, y, e.getHistoricalPressure(i, h),
-                e.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h), e.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h),
-                historyNs / 1_000_000L, historyNs)
+            s.read(penInput, i, h)
+            lastX = s.x; lastY = s.y
+            pen.move(streamX(m, f, s.x), streamY(m, f, s.y), s.pressure, s.tilt, s.orientation, s.timeMs, s.timeNs)
         }
-        lastX = e.getX(i); lastY = e.getY(i)
-        val x = streamX(m, f, lastX); val y = streamY(m, f, lastY)
-        val nowNs = e.penTimeNanos()
-        pen.move(x, y, e.getPressure(i),
-            e.getAxisValue(MotionEvent.AXIS_TILT, i), e.getAxisValue(MotionEvent.AXIS_ORIENTATION, i), nowNs / 1_000_000L, nowNs)
+        s.read(penInput, i, PenSampler.CURRENT)
+        lastX = s.x; lastY = s.y
+        pen.move(streamX(m, f, s.x), streamY(m, f, s.y), s.pressure, s.tilt, s.orientation, s.timeMs, s.timeNs)
         pen.flush()
         wetMove(e, i)
     }

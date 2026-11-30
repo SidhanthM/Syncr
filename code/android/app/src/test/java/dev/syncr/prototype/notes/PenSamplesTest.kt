@@ -20,8 +20,8 @@ class PenSamplesTest {
         val orientationRange: Boolean = true,
         val actionMasked: Int = MotionEvent.ACTION_MOVE,
         val flags: Int = 0,
-    ) {
-        val historySize get() = pointers[0].size - 1
+    ) : PenInput {
+        override val historySize get() = pointers[0].size - 1
         private fun now(i: Int) = pointers[i].last()
         private fun at(i: Int, h: Int) = pointers[i][h]
         fun getX(i: Int) = now(i).x
@@ -41,6 +41,15 @@ class PenSamplesTest {
             MotionEvent.AXIS_ORIENTATION -> if (orientationRange) Unit else null
             else -> null
         }
+        // PenInput, by the same getters.
+        override fun x(index: Int, history: Int) = if (history >= 0) getHistoricalX(index, history) else getX(index)
+        override fun y(index: Int, history: Int) = if (history >= 0) getHistoricalY(index, history) else getY(index)
+        override fun pressure(index: Int, history: Int) = if (history >= 0) getHistoricalPressure(index, history) else getPressure(index)
+        override fun axis(axis: Int, index: Int, history: Int) =
+            if (history >= 0) getHistoricalAxisValue(axis, index, history) else getAxisValue(axis, index)
+        override fun timeNanos(history: Int) = penTimeNanos(history)
+        override fun hasAxis(axis: Int) = getMotionRange(axis) != null
+
         private fun axis(s: Sample, axis: Int) = when (axis) {
             MotionEvent.AXIS_TILT -> s.tilt
             MotionEvent.AXIS_ORIENTATION -> s.orientation
@@ -146,6 +155,43 @@ class PenSamplesTest {
         fun move(tilt: Boolean = true, orientation: Boolean = true) = RecordedPen(listOf(finger, pen), tilt, orientation)
         fun down() = RecordedPen(listOf(finger.takeLast(1), pen.takeLast(1)), actionMasked = MotionEvent.ACTION_DOWN)
         fun noNanos(s: Sample) = s.copy(timeNs = -1)
+    }
+
+    /** What the shared sampler reads, as a view loops it: history oldest first then current, or current only. */
+    private fun sampled(event: RecordedPen, index: Int, currentOnly: Boolean): List<Sample> {
+        val s = PenSampler(); val out = mutableListOf<Sample>()
+        s.begin(event)
+        fun take() { out += Sample(s.x, s.y, s.pressure, s.tilt, s.orientation, s.timeMs, s.timeNs) }
+        if (!currentOnly) for (h in 0 until event.historySize) { s.read(event, index, h); take() }
+        s.read(event, index, PenSampler.CURRENT); take()
+        return out
+    }
+
+    @Test fun theSharedSamplerReadsWhatEachViewReadForBothOfItsConsumers() {
+        for (down in listOf(false, true)) {
+            val event = if (down) down() else move()
+            val shared = sampled(event, 1, currentOnly = down)
+            val (local, mirror) = ViewsAt9140124.note(event, 1, down)
+            assertEquals(mirror, shared)
+            assertEquals(local, shared.map(::noNanos)) // the local gesture never took nanoseconds; its milliseconds are the same
+            assertEquals(ViewsAt9140124.padWet(event, 1), sampled(event, 1, currentOnly = false).map(::noNanos))
+        }
+        assertEquals(ViewsAt9140124.padStreamMove(move(), 1), sampled(move(), 1, currentOnly = false))
+        assertEquals(listOf(ViewsAt9140124.padStreamDown(down(), 1)), sampled(down(), 1, currentOnly = true))
+        for (t in listOf(true, false)) for (o in listOf(true, false)) {
+            val s = PenSampler(); s.begin(move(t, o))
+            assertEquals(ViewsAt9140124.noteChannels(move(t, o)), s.hasTilt to s.hasOrientation)
+            assertEquals(ViewsAt9140124.padChannels(move(t, o)), s.hasTilt to s.hasOrientation)
+        }
+    }
+
+    @Test fun theSharedCancelRuleIsTheNotesAndAgreesWithThePadAtEveryUp() {
+        val actions = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP,
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE)
+        for (a in actions) for (f in listOf(0, MotionEvent.FLAG_CANCELED, MotionEvent.FLAG_CANCELED or 1)) {
+            assertEquals(ViewsAt9140124.noteCancels(a, f), PenSampler.cancels(a, f))
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) assertEquals(ViewsAt9140124.padCancelsAtUp(f), PenSampler.cancels(a, f))
+        }
     }
 
     @Test fun theNoteFeedsItsGestureAndItsMirrorTheSameSamplesOldestFirst() {
