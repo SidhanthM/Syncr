@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCompanion
+import SyncrReferenceInspector
 
 /// Real provider, real engine, the same trace. Each ask is one live model call: at most 20 per run, each appended to the ledger
 /// before it is made. Prints per-ask first text and first picture step plus the engine's own stage times (from the trace),

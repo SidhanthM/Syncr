@@ -2,8 +2,9 @@ import Foundation
 import SyncrCompanion
 
 // Fixture-only XML subset. Production must use the Rust filter/display list, never this parser.
-struct ReferencePictureInspector: PictureInspector {
-    func filter(svg: String) throws -> String {
+package struct ReferencePictureInspector: PictureInspector {
+    package init() {}
+    package func filter(svg: String) throws -> String {
         guard svg.count <= 24000, !svg.contains("<!"), !svg.contains("script"), !svg.contains("http"), !svg.contains("style="), !svg.contains("onload"), svg.hasPrefix("<svg"), svg.hasSuffix("</svg>") else { throw CompanionError.invalid("reference filter") }
         let root = try tree(svg)
         guard root.tag == "svg", root.attrs["viewBox"]?.hasPrefix("0 0 320 ") == true else { throw CompanionError.invalid("reference root") }
@@ -11,7 +12,7 @@ struct ReferencePictureInspector: PictureInspector {
         guard !list.steps.isEmpty, list.always.count + list.steps.reduce(0, { $0 + $1.items.count }) >= 2 else { throw CompanionError.invalid("reference drawn count") }
         return svg
     }
-    func displayList(svg: String) throws -> PictureDisplayList {
+    package func displayList(svg: String) throws -> PictureDisplayList {
         let root = try tree(svg); let dimensions = numbers(root.attrs["viewBox"] ?? "")
         guard dimensions.count == 4 else { throw CompanionError.invalid("fixture dimensions") }
         var defs: [String: XMLNode] = [:]

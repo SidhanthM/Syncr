@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCompanion
+import SyncrReferenceInspector
 import SyncrCheckKit
 
 struct StreamHTTPFixture: HTTPTransport {

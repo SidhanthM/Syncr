@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCompanion
+import SyncrReferenceInspector
 import SyncrCheckKit
 
 /// A sink that keeps the lines the engine's trace writes.
