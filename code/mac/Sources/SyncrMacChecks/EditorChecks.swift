@@ -157,7 +157,33 @@ private struct StepStop: Error {}
     }
 }
 
+/// The drift guard between the two Markdown parsers (`code/shared/typing/markdown-v1.json`; the phone's `MarkdownVectorsTest` runs the
+/// same file against `TextMarkdown.kt`): line kinds, line and prefix ends and inline spans with their hidden delimiters, in UTF-16 units.
+@MainActor private func markdownVectorChecks() throws {
+    func kind(_ k: MarkdownLine.Kind) -> String {
+        switch k {
+        case .plain: "plain"; case .heading(let n): "heading:\(n)"; case .bullet: "bullet"; case .numbered(let n): "numbered:\(n)"
+        case .task(let checked): "task:\(checked)"; case .quote: "quote"; case .fence(let l): "fence:\(l)"; case .code(let l): "code:\(l)"; case .rule(let m): "rule:\(m)"
+        }
+    }
+    func kind(_ k: MarkdownSpan.Kind) -> String {
+        switch k { case .bold: "bold"; case .italic: "italic"; case .strike: "strike"; case .highlight: "highlight"; case .code: "code"; case .link: "link"; case .wiki: "wiki"; case .tag: "tag" }
+    }
+    let rows = try sharedJSON("typing/markdown-v1.json")["rows"] as! [[String: Any]]
+    try check(rows.count >= 290, "the markdown rows are present (\(rows.count))")
+    var wrong: [String] = []
+    for row in rows {
+        let got: [[Any]] = Markdown.lines(row["text"] as! String).map { line in
+            [kind(line.kind), line.range.location, NSMaxRange(line.range), NSMaxRange(line.prefix),
+             line.spans.map { span -> [Any] in [kind(span.kind), span.range.location, NSMaxRange(span.range), span.syntax.map { [$0.location, NSMaxRange($0)] }] }]
+        }
+        if !(got as NSArray).isEqual(row["mac"] as! NSArray) { wrong.append("\(row["name"]!): \(got)") }
+    }
+    try check(wrong.isEmpty, "the Mac reads every markdown row as written: \(wrong.prefix(5))")
+}
+
 @MainActor func editorRuleChecks() throws {
+    try markdownVectorChecks()
     let everything = SlashCatalog.all()
     try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 23, "S1: the groups and 23 commands of §3.5")
     // Every row of editor-v2 §3.6 (S) and §4 (T), and each place the editors differed, from code/shared/typing/examples-v1.json.

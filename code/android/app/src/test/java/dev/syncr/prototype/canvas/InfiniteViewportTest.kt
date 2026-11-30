@@ -1,6 +1,9 @@
 package dev.syncr.prototype.canvas
 
 import dev.syncr.core.Waypoint
+import dev.syncr.prototype.notes.CanvasGeometry
+import dev.syncr.prototype.notes.CanvasViewport
+import dev.syncr.prototype.notes.Xn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,6 +22,16 @@ class InfiniteViewportTest {
         val v = view()
         v.zoomAround(0f, 0f, 1e-6); assertEquals(0.02, v.zoom, 1e-12)
         v.zoomAround(0f, 0f, 1e6); assertEquals(64.0, v.zoom, 1e-12)
+    }
+
+    /** The canvas limits as the view's own mapping applies them (a pinch or a jump goes through it). */
+    @Test fun theViewsCanvasLimitsAreTheLiteralsBeside() {
+        assertEquals(0.0155f, CanvasGeometry.scaleRange(1f).start, 0f)
+        assertEquals(49.6f, CanvasGeometry.scaleRange(1f).endInclusive, 0f)
+        val view = CanvasViewport().apply { setGeometry(CanvasGeometry); resize(1080, 2340, 0) }
+        view.zoomTo(Xn.scaleOf(InfiniteViewport.MAX_ZOOM.toFloat()), 0f, 0f)
+        // 64 / 1.290159 is 49.606, so the literal stops short and the label reads 6399% at the top.
+        assertEquals(6399, Math.round(Xn.zoomOf(view.mapping!!.scale) * 100f))
     }
 
     @Test fun zoomKeepsTheFocusPointStill() {

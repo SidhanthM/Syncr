@@ -177,6 +177,8 @@ class NotesFixture : NoteSource {
 class SessionHarness(
     val store: MemoryStore = MemoryStore(),
     endpoint: Endpoint = Endpoint("127.0.0.1", 1, "Test Mac", MAC_ID),
+    /** The link version this phone speaks. */
+    version: Int = Messages.VERSION,
 ) {
     val clock = FakeClock()
     val out = FakeOut()
@@ -194,7 +196,9 @@ class SessionHarness(
     var toolsOn: Boolean? = null
     val toolsReceived = ArrayList<PadToolMessage>()
     val logs = ArrayList<String>()
-    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event)
+    val pointerStatuses = ArrayList<PointerStatus>()
+    val datagramOffers = ArrayList<LinkEvent.Datagrams>()
+    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event, version)
 
     /** One watchdog pass at the fake clock's time, with a byte just in (the link is alive) and nothing open. */
     fun watchPass() = session.watchPass(dev.syncr.core.WatchPass(clock.now.toULong(), clock.now.toULong(), 0UL, false, false, false, false, false))
@@ -208,7 +212,9 @@ class SessionHarness(
             is LinkEvent.Tools -> toolsOn = event.on
             is LinkEvent.Tool -> toolsReceived += event.tool
             is LinkEvent.Log -> logs += event.line
-            is LinkEvent.Pointer, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout -> Unit
+            is LinkEvent.Pointer -> pointerStatuses += event.status
+            is LinkEvent.Datagrams -> datagramOffers += event
+            is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout -> Unit
         }
     }
 

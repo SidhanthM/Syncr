@@ -87,4 +87,88 @@ class SyncReceiverFilesTest {
         assertEquals(0, temp.listFiles()!!.size)
         assertTrue(!receiver.busy)
     }
+
+    // ---- what refuses a file as it arrives (improve-v1 A3) ----
+
+    /** Offers 3,000 bytes as three chunks of 1,000 under transfer 5. */
+    private val data = ByteArray(3000) { (it % 11).toByte() }
+
+    private fun offered(sha: String = sha256Hex(data), size: Long = 3000): List<ByteArray> {
+        receiver.onWelcome(v1 = true)
+        receiver.onFile(testOffer(5, "n1", 2, size, sha, 3, false))
+        return (0 until 3).map { Wire.fileChunk(5, it.toLong(), data.copyOfRange(it * 1000, (it + 1) * 1000)) }
+    }
+
+    private fun drainDisk() {
+        repeat(2) { while (files.isNotEmpty()) files.removeFirst().run(); loop.runPosted() }
+    }
+
+    /** Exactly one `file_error` for [reason], no note applied, nothing left staged, and the receiver is free. */
+    private fun assertRefused(reason: String) {
+        drainDisk()
+        assertEquals(listOf(LinkMessage.FileError(5, "n1", reason)), sent().filterIsInstance<LinkMessage.FileError>())
+        assertTrue(notes.copiesApplied.isEmpty())
+        assertEquals(0, temp.listFiles()!!.size)
+        assertTrue(!receiver.busy)
+        assertEquals(0L, receiver.backlog.get())
+    }
+
+    @Test fun aChunkOutOfOrderRefusesTheFile() {
+        val chunks = offered()
+        receiver.onChunk(chunks[0]); receiver.onChunk(chunks[2]); receiver.onChunk(chunks[1]); receiver.onFileEnd(5)
+        assertRefused("chunk")
+    }
+
+    @Test fun moreBytesThanTheOfferRefusesTheFile() {
+        val chunks = offered(size = 2999)
+        chunks.forEach(receiver::onChunk)
+        assertRefused("chunk")
+    }
+
+    @Test fun aChunkPastTheOfferedCountRefusesTheFile() {
+        val chunks = offered(size = 3001)
+        chunks.forEach(receiver::onChunk)
+        receiver.onChunk(Wire.fileChunk(5, 3, ByteArray(1)))
+        assertRefused("chunk")
+    }
+
+    @Test fun anEndWithAChunkMissingRefusesTheFile() {
+        offered().take(2).forEach(receiver::onChunk)
+        receiver.onFileEnd(5)
+        assertRefused("size")
+    }
+
+    @Test fun bytesThatDoNotHashToTheOfferRefuseTheFile() {
+        offered(sha = "0".repeat(64)).forEach(receiver::onChunk)
+        receiver.onFileEnd(5)
+        assertRefused("hash")
+    }
+
+    @Test fun anOverLongChunkRefusesTheFile() {
+        offered()
+        val long = ByteArray(Wire.FILE_HEADER + Wire.FILE_CHUNK_DATA + 1)
+        Wire.fileChunk(5, 0, ByteArray(1)).copyInto(long)
+        receiver.onChunk(long)
+        assertRefused("chunk")
+    }
+
+    @Test fun anotherTransfersChunkAndEndAreIgnored() {
+        val chunks = offered()
+        receiver.onChunk(Wire.fileChunk(4, 0, ByteArray(10))); receiver.onFileEnd(4)
+        chunks.forEach(receiver::onChunk)
+        receiver.onChunk(Wire.fileChunk(4, 1, ByteArray(10)))
+        receiver.onFileEnd(5)
+        drainDisk()
+        assertEquals(listOf("n1"), notes.copiesApplied)
+        assertTrue(sent().none { it is LinkMessage.FileError })
+    }
+
+    @Test fun anEmptyChunkTakesAnIndex() {
+        receiver.onWelcome(v1 = true)
+        receiver.onFile(testOffer(5, "n1", 2, 3000, sha256Hex(data), 3, false))
+        listOf(data.copyOfRange(0, 1000), ByteArray(0), data.copyOfRange(1000, 3000)).forEachIndexed { i, part -> receiver.onChunk(Wire.fileChunk(5, i.toLong(), part)) }
+        receiver.onFileEnd(5)
+        drainDisk()
+        assertEquals(listOf("n1"), notes.copiesApplied)
+    }
 }

@@ -469,6 +469,43 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(ax.x == bx.x && ax.y == bx.y, "with the same page-relative samples")
     try note.closeNote()
 
+    // A note written before pages, with ink far down it and a page added after: the old page's height comes from its ink, and
+    // decides where the second page sits, shown or not.
+    let old = try rig.workspace.newNote()
+    try rig.model.open(id: old); rig.live.syncTarget(); rig.engine.waitIdle()
+    let deep = try rig.commit(old, rig.sheetId, line(x: 600, y: 4200))
+    try rig.send(deep)
+    try check(try rig.answer(deep.strokeId, "ink far down the old page") == .saved, "the old page's ink is saved")
+    var grown = false
+    rig.model.editNote(id: old, work: { note in
+        guard let page = try note.snapshot().pages.first(where: { !$0.tombstone }) else { throw ViewerError.unknownSheet }
+        try PageActions.add(note, after: page.sheetId, size: (1600, 2263))
+    }, completion: { _ in grown = true })
+    try pump("page added to the old note") { grown }
+    let grownSnapshot = try rig.snapshot(old)
+    let grownGeometry = NoteGeometry(snapshot: grownSnapshot, view: rig.model.pageView(for: old))
+    try check(grownSnapshot.pages.first?.autoHeight == true && grownGeometry.pages.count == 2 && grownGeometry.pages[0].rect.height > 4200,
+              "an old page grown to its ink, and a page after it (\(grownGeometry.pages.map(\.rect)))")
+    let second = grownGeometry.pages[1]
+    let below = line(x: Float(second.rect.minX) + 200, y: Float(second.rect.minY) + 300)
+    try rig.model.open(id: old); rig.live.syncTarget(); rig.engine.waitIdle()
+    let oldShown = try rig.commit(old, grownGeometry.pages[0].sheetId, below)
+    try rig.send(oldShown)
+    try check(try rig.answer(oldShown.strokeId, "stroke on page 2 of the old note, shown") == .saved, "saved shown")
+    try rig.model.open(id: elsewhere); rig.live.syncTarget(); rig.engine.waitIdle()
+    let oldHidden = try rig.commit(old, grownGeometry.pages[0].sheetId, below)
+    try rig.send(oldHidden)
+    try check(try rig.answer(oldHidden.strokeId, "stroke on page 2 of the old note, not shown") == .saved, "saved not shown")
+    let placedOld = try rig.snapshot(old).strokes
+    try check(placedOld.first { $0.id == oldShown.strokeId }?.sheetId == second.sheetId && placedOld.first { $0.id == oldHidden.strokeId }?.sheetId == second.sheetId,
+              "both land on the second page of the old note")
+    do {
+        let handle = try rig.model.library!.openNote(noteId: old)
+        defer { try? handle.closeNote() }
+        let sx = try decodeSamples(blob: handle.getSamples(markId: oldShown.strokeId)), hx = try decodeSamples(blob: handle.getSamples(markId: oldHidden.strokeId))
+        try check(sx.x == hx.x && sx.y == hx.y, "with the same page-relative samples")
+    }
+
     // View-relative: the echoed placement places a resend after the Mac forgot every view.
     try rig.model.open(id: rig.noteId); rig.live.syncTarget(); rig.engine.waitIdle()
     let sheet = rig.sheetId

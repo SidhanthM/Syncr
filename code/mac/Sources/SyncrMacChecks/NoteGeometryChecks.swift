@@ -21,6 +21,17 @@ import SyncrCore
     try check(abs(NoteGeometry.percent(zoom: range.lowerBound, view: view) - 2) < 0.01 && abs(NoteGeometry.percent(zoom: range.upperBound, view: view) - 6400) < 0.5, "canvas zoom is 2% to 6400%")
     let notes = legacy.zoomRange(view: view)
     try check(abs(NoteGeometry.percent(zoom: notes.lowerBound, view: view) - 12) < 0.01 && abs(NoteGeometry.percent(zoom: notes.upperBound, view: view) - 1600) < 1, "a note is 12% to 1600%")
+    try check(CanvasCamera.clamp(1e9) == 64.0 && CanvasCamera.clamp(1e-9) == 0.02, "the canvas camera stops at exactly 64 and 0.02")
+    // A ruling is 1.5 xnotes px thick and a dot 2.0 px in radius, at 1600 / 1240.157 note units to the px; lines sit at whole spacings.
+    let lines = PagePaper.ruling(pattern: 1, width: 200, height: 100, spacing: 40)!
+    try check(lines.positions.count == 8, "two rulings inside a page 100 high, spaced 40")
+    try check(abs(lines.positions[0].y - (40 - 0.96765)) < 0.001 && abs(lines.positions[2].y - (40 + 0.96765)) < 0.001 && abs(lines.positions[4].y - (80 - 0.96765)) < 0.001,
+              "a ruling is 1.9353 units thick (\(lines.positions[0].y), \(lines.positions[2].y))")
+    let dots = PagePaper.ruling(pattern: 2, width: 100, height: 60, spacing: 40)!
+    try check(dots.positions.count == 2 * 9 && abs(dots.positions[1].x - (40 + 2.5804)) < 0.001 && dots.positions[0] == SIMD2<Float>(40, 40),
+              "a dot's radius is 2.5804 units (\(dots.positions.count), \(dots.positions[1].x))")
+    let exact = PagePaper.ruling(pattern: 1, width: 200, height: 80, spacing: 40)!
+    try check(exact.positions.count == 4, "a ruling that would sit on the bottom edge is not drawn")
     let fitted = two.fitting(two.pages[0], .width, view: view)
     try check(abs(fitted.visibleSize(view).x - Float(1600 + 2 * NoteGeometry.sideMargin)) < 0.1, "fit width shows the page and its side margins")
     try check(two.currentPage(in: CGRect(x: 1700, y: 0, width: 800, height: 600))?.sheetId == "p2", "the current page is the one most in view")

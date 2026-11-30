@@ -1,8 +1,32 @@
 import AppKit
 import Foundation
 
+/// The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`): what the Mac writes and reads. The phone's tests run
+/// the same file.
+@MainActor private func pairLinkVectorChecks() throws {
+    let table = try sharedJSON("link-v1/pair-link-v1.json")
+    func link(_ any: Any?) -> PairingLink? {
+        guard let d = any as? [String: Any] else { return nil }
+        return PairingLink(host: d["host"] as! String, port: UInt16(d["port"] as! Int), macId: d["mac_id"] as! String, name: d["name"] as! String,
+                           expires: (d["expires"] as? NSNumber)?.uint64Value)
+    }
+    var wrong: [String] = []
+    for row in table["parse"] as! [[String: Any]] {
+        let want = link(row["mac_before"] ?? row["expect"])
+        let got = PairingLink.parse(row["text"] as! String)
+        if got != want { wrong.append("\(row["name"]!): \(String(describing: got))") }
+    }
+    try check(wrong.isEmpty, "every link reads as the Mac read it before the core had the rule: \(wrong)")
+    for row in table["build"] as! [[String: Any]] {
+        let code = link(row["code"])!
+        let want = row["url"] as! String
+        try check(code.url == want, "\(row["name"]!): the Mac writes \(want) (\(code.url))")
+    }
+}
+
 /// Remaining-v1 P.1: the QR code, the window's steps, and what the screens show. Nothing here opens a window.
 @MainActor func pairingWindowChecks() throws {
+    try pairLinkVectorChecks()
     let macId = "0123456789abcdef0123456789abcdef"
 
     // The link: written as the contract says, read back as it was, whatever the name holds.

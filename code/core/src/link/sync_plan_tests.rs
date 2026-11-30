@@ -1212,3 +1212,61 @@ fn the_timings_come_from_the_core() {
         (3, 60_000, 60_000)
     );
 }
+
+/// A ticket exists only once the plan has asked for work, so an answer the plan does not know is old (an earlier connection) or
+/// given twice. Both are expected, and say nothing.
+#[test]
+fn an_answer_from_an_earlier_connection_or_given_twice_says_nothing() {
+    for role in ROLES {
+        let p = plan(role, true, false);
+        let compare = compare_ticket(&p.peer_notes(vec![note("a", 4, Some("D1"))], None, 0))
+            .expect("compared");
+        let heads_read = heads_ticket(&p.compared(compare, vec!["a".into()], 1)).expect("heads");
+        assert!(p.compared(compare, vec!["a".into()], 2).is_empty());
+        assert_eq!(wants(&p.heads_read(heads_read, None)), vec!["a"]);
+        assert!(p.heads_read(heads_read, None).is_empty());
+
+        // An export and a merge in flight when the connection ends.
+        let export = export_ticket(&p.peer_want(vec!["b".into()], None, 3)).expect("export");
+        p.peer_file(incoming("c", 1, false, None), 4);
+        p.incoming_ended(1);
+        let merging = p.incoming_verified(1);
+        let Some(SyncAction::Apply { ticket, .. }) = merging.first().cloned() else {
+            panic!("{merging:?}")
+        };
+        p.closed();
+        p.connected(1, true, false);
+        assert!(p.applied(ticket, applied(4, "D"), 5).is_empty(), "{role:?}");
+        assert!(p.export_done(export.0, ExportResult::Nothing, 5).is_empty());
+        // A staged file nobody will send is dropped, however late.
+        assert_eq!(
+            p.export_done(export.0, ready(2, None, false, None), 6),
+            vec![SyncAction::Discard { ticket: export.0 }]
+        );
+        assert!(!p.receiving());
+    }
+}
+
+/// The platform's last write and the peer's `have` race: whichever comes second finds the transfer gone.
+#[test]
+fn what_arrives_for_a_transfer_that_is_already_over_says_nothing() {
+    for role in ROLES {
+        let p = plan(role, false, false);
+        let offer = send_note(&p, "a", 2, "D", 0);
+        p.peer_have("a".into(), 2, None, 1);
+        p.transfer_sent(offer.xfer, 2);
+        assert!(p.outgoing_failed(offer.xfer, 3).is_empty(), "{role:?}");
+        assert!(
+            p.peer_file_error(offer.xfer, "a".into(), "hash".into(), 4)
+                .is_empty()
+        );
+        assert!(p.tick(120_000).is_empty());
+        // A file being merged can no longer fail.
+        p.peer_file(incoming("b", 7, false, None), 5);
+        p.incoming_ended(7);
+        assert!(!p.incoming_verified(7).is_empty());
+        assert!(p.incoming_verified(7).is_empty(), "verified once");
+        assert!(p.incoming_failed(7, "write".into()).is_empty());
+        assert!(p.receiving());
+    }
+}

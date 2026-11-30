@@ -1908,6 +1908,8 @@ private func padChecks() throws {
     try strokeKeepChecks()
     try latePointerChecks()
     try pairingChecks()
+    try negotiationChecks()
+    try incomingOrderChecks()
     try syncChecks()
     try deltaChecks()
     try pushChecks()
@@ -1920,6 +1922,66 @@ private func padChecks() throws {
     try toolsChecks()
     try relayChecks()
     try loopbackEndToEnd()
+}
+
+// MARK: - What a connection carries, and an incoming file's order (improve-v1 A3, A4)
+
+/// Every hello of `code/shared/link-v1/negotiate-v1.json`: what the Mac refuses, says in welcome and then acts on. The phone's
+/// tests run the other half of the same table.
+@MainActor private func negotiationChecks() throws {
+    let rows = try sharedJSON("link-v1/negotiate-v1.json")["mac"] as! [[String: Any]]
+    try check(rows.count == 128, "128 hellos (\(rows.count))")
+    func side(_ any: Any?) -> (v: Int, on: Set<String>) { let d = any as! [String: Any]; return (d["v"] as! Int, Set(d["on"] as! [String])) }
+    func named(_ flags: [(String, Bool)]) -> Set<String> { Set(flags.filter(\.1).map(\.0)) }
+    for row in rows {
+        let hello = side(row["hello"])
+        let rig = SessionRig()
+        let token = PairedPhoneStore.newToken()
+        rig.store.add(PairedPhone(phoneId: rig.phoneId, name: "Galaxy S23 Ultra", token: token))
+        rig.hello(token: token, v: hello.v, delta: hello.on.contains("delta"), push: hello.on.contains("push"), keep: hello.on.contains("keep"),
+                  ptime: hello.on.contains("ptime"), tools: hello.on.contains("tools"))
+        let welcome = rig.controls.compactMap { control -> (v: Int, on: Set<String>)? in
+            guard case .welcome(let v, _, _, _, let delta, let push, let keep, let ptime, let tools) = control else { return nil }
+            return (Int(v), named([("delta", delta), ("push", push), ("keep", keep), ("ptime", ptime), ("tools", tools)]))
+        }.first
+        if row["refused"] != nil {
+            try check(welcome == nil && rig.controls == [.bye(reason: "version")] && rig.closed, "hello v\(hello.v) \(hello.on) is refused for its version (\(rig.controls))")
+            continue
+        }
+        let says = side(row["welcome"]), features = side(row["features"])
+        try check(welcome?.v == says.v && welcome?.on == says.on, "hello v\(hello.v) \(hello.on.sorted()): welcome says v\(says.v) \(says.on.sorted()) (\(String(describing: welcome)))")
+        let s: LinkSession = rig.session
+        let acted = named([("delta", s.peerDelta), ("push", s.peerPush), ("keep", s.peerKeep), ("ptime", s.peerPointerTime), ("tools", s.peerTools)])
+        try check(s.peerVersion == features.v && acted == features.on, "hello v\(hello.v) \(hello.on.sorted()): the Mac acts on v\(features.v) \(features.on.sorted()) (v\(s.peerVersion) \(acted.sorted()))")
+    }
+}
+
+/// A file refused part way says so once, whatever of it arrives afterwards, and a write that fails behind `file_end` says so once.
+@MainActor private func incomingOrderChecks() throws {
+    let data = Data((0..<300).map { UInt8($0 % 251) })
+    let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    let offer = FileOffer(xfer: 4, id: "A1", seq: 1, size: Int64(data.count), sha256: sha, chunks: 3)
+    let parts = (0..<3).map { data.subdata(in: ($0 * 100)..<(($0 + 1) * 100)) }
+
+    let rig = SessionRig()
+    try rig.welcome(v: 1); rig.clearSent()
+    rig.feed(.file(offer)); rig.feed(.fileChunk(xfer: 4, index: 1, data: parts[1]))
+    for (i, part) in parts.enumerated() { rig.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
+    rig.feed(.fileEnd(xfer: 4))
+    try check(rig.controls == [.fileError(xfer: 4, id: "A1", reason: "chunk")] && rig.installed.isEmpty && rig.stagingFiles.isEmpty,
+              "after a refusal the rest of the file is ignored (\(rig.controls))")
+
+    final class Held: @unchecked Sendable { var blocks: [@Sendable () -> Void] = [] }
+    let held = Held()
+    let slow = SessionRig(files: { held.blocks.append($0) }, diskWrite: { _, _ in throw CocoaError(.fileWriteUnknown) })
+    try slow.welcome(v: 1); slow.clearSent()
+    slow.feed(.file(offer))
+    for (i, part) in parts.enumerated() { slow.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
+    slow.feed(.fileEnd(xfer: 4))
+    try check(slow.controls.isEmpty && slow.session.transferInProgress, "nothing is said before the disk has been asked")
+    while !held.blocks.isEmpty { held.blocks.removeFirst()() }
+    try check(slow.controls == [.fileError(xfer: 4, id: "A1", reason: "write")] && !slow.session.transferInProgress && slow.stagingFiles.isEmpty,
+              "a write failing behind file_end refuses the file once, as a write (\(slow.controls))")
 }
 
 // MARK: - One stream of events (deepen-link-v2 R)
