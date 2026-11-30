@@ -55,7 +55,19 @@ On first load after the R7 update, files in a legacy `Imported Copies/` child ar
 
 Fit uses the 4800 × 3000 reference window, preserving aspect ratio. Vertical/horizontal trackpad scroll, arrow controls (400 units), zoom to 8× and Fit are available. Legacy sheet origins apply after stored affine transforms. System light/dark uses the same named ink/paper palette as Android, generated from `code/shared/colours.json` (including highlighter alpha 0x66).
 
-Screen and offscreen use the same **single 4x MSAA pass**. Immutable vertex/index buffers are uploaded once per loaded stroke; multisample colour/stencil attachments are reused until resize. Highlighter stencil references prevent self-darkening; after 255 references a colour-masked fullscreen triangle resets stencil inside the same pass. Onscreen presentation is asynchronous; only pixel checks wait for completion. Serial background tessellation progressively delivers strokes to the main thread; cancelling/switching notes or folders discards stale results.
+Screen and offscreen use the same **single 4x MSAA pass**. Immutable vertex/index buffers are uploaded once per mesh and kept across a reload: a drawing that replaces another takes over the buffers of the meshes it shares with it (`MeshIdentity`; the CPU mesh is already reused while a stroke's ID and head match, and a stroke added live carries the head it was stored at); multisample colour/stencil attachments are reused until resize. Highlighter stencil references prevent self-darkening; after 255 references a colour-masked fullscreen triangle resets stencil inside the same pass. Onscreen presentation is asynchronous; only pixel checks wait for completion. Serial background tessellation progressively delivers strokes to the main thread; cancelling/switching notes or folders discards stale results.
+
+## Where the note view's parts live
+
+`NoteDetailView` keeps the views, the typed text's placement, the frame loop and the live-ink presentation policy. Beside it, each behind a small protocol and each checked without a window or an event:
+
+- `NoteViewportController`: where the view is and how it moves (scroll, pull, zoom, pinch, fits, page navigation, flip, glides, the centred document view). A canvas's camera is still `CanvasSession`'s.
+- `CompanionCardLayer`: the companion's cards, the space they hold under paragraphs and the answer being written. A card asks the companion through `CompanionCardActions`.
+- `NoteViewDebug`: the pan tests, offscreen ink count and layout dump (builds with `SYNCR_DEBUG_CONTROL` only).
+- `MacPadSession` (out of `LinkController`): whether the phone's pad is on, its mode and pen frame, and what its messages do.
+- `PenProbe`: the pen path's one way to the hitch recorder; empty and inlined away without `SYNCR_HITCH`.
+
+The checks build the real `NoteDetailView` too (with a stand-in `CompanionController`); `NoteViewExpected.swift` records where each way of moving it leaves the view and where it puts the cards. Focused runs: `swift run SyncrMacChecks --note-view` (`SYNCR_CHECKS_PRINT_TRANSCRIPTS=1` prints the recording), `--pad-session`, `--render-reload` (buffer uploads across a reload, and their cost) and `--wet-cost` (publishes against takes and what a publish costs on a long stroke).
 
 ## Verification and remaining acceptance
 
