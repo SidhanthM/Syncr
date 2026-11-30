@@ -344,3 +344,65 @@ fn a_scan_recovers_a_poisoned_open_note_and_answers_from_it() {
     assert_eq!(opening(|| titles(&lib)), (vec!["Open".to_string()], 0));
     assert!(!note.runtime.is_poisoned());
 }
+
+#[test]
+fn a_digest_or_reopen_of_a_busy_note_does_not_hold_the_catalog_lock() {
+    let (_root, lib, id, _) = library_of_one("Busy");
+    let note = lib.open_note(id.clone()).unwrap();
+    rename(&note, "Committed");
+    // Hold the note's writer lock as a pen commit does across fsync.
+    let writer = note.runtime.lock().unwrap();
+    let (digest_done, rx) = std::sync::mpsc::channel();
+    let digest_lib = lib.clone();
+    let digest_id = id.clone();
+    std::thread::spawn(move || {
+        digest_done
+            .send(digest_lib.note_sync_digest(digest_id))
+            .unwrap();
+    });
+    // Give the digest thread time to pass through open_handle and park on note.runtime.
+    std::thread::sleep(Duration::from_millis(30));
+    // Catalog calls must not wait behind the busy note's writer or the parked digest.
+    assert_eq!(scan_elsewhere(&lib), (vec!["Committed".to_string()], 1));
+    let same = lib.open_note(id.clone()).unwrap();
+    assert!(Arc::ptr_eq(&note, &same));
+    assert!(matches!(
+        lib.delete_note(id.clone()),
+        Err(CoreError::NoteLocked { .. })
+    ));
+    drop(writer);
+    let digest = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("digest finished once writer released")
+        .unwrap();
+    assert_eq!(digest.operation_count, 3);
+}
+
+#[test]
+fn a_failed_close_keeps_the_note_open_and_a_succeeded_close_reopens_fresh() {
+    let (_root, lib, id, file) = library_of_one("CloseMe");
+    let note = lib.open_note(id.clone()).unwrap();
+    rename(&note, "DirtyWal");
+    // Pin the WAL with a read transaction on a separate connection so close_note's checkpoint fails.
+    let reader = store::open(&file, false).unwrap();
+    reader.execute_batch("BEGIN DEFERRED").unwrap();
+    let _: i64 = reader
+        .query_row("SELECT COUNT(*) FROM operations", [], |r| r.get(0))
+        .unwrap();
+    assert!(matches!(
+        note.close_note(),
+        Err(CoreError::NoteLocked { .. })
+    ));
+    assert!(note.is_open().unwrap());
+    let shared = lib.open_note(id.clone()).unwrap();
+    assert!(Arc::ptr_eq(&note, &shared));
+    drop(shared);
+    // Release the WAL pin: close now succeeds, and open_note creates a fresh handle.
+    reader.execute_batch("ROLLBACK").unwrap();
+    drop(reader);
+    note.close_note().unwrap();
+    assert!(!note.is_open().unwrap());
+    let reopened = lib.open_note(id).unwrap();
+    assert!(!Arc::ptr_eq(&note, &reopened));
+    assert_eq!(reopened.snapshot().unwrap().title, "DirtyWal");
+}

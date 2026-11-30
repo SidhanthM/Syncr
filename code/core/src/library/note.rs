@@ -13,8 +13,32 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
+    },
 };
+
+const NOTE_OPEN: u8 = 0;
+const NOTE_CLOSING: u8 = 1;
+const NOTE_CLOSED: u8 = 2;
+
+/// Restores `status` to `NOTE_OPEN` if `close_note` errors or unwinds, and marks `NOTE_CLOSED`
+/// only after the SQLite connection has closed. Declared after the runtime guard so it drops
+/// while the runtime mutex is still held.
+struct CloseGuard<'a> {
+    status: &'a AtomicU8,
+    closed: bool,
+}
+
+impl Drop for CloseGuard<'_> {
+    fn drop(&mut self) {
+        self.status.store(
+            if self.closed { NOTE_CLOSED } else { NOTE_OPEN },
+            Ordering::Release,
+        );
+    }
+}
 
 /// Change events kept per open handle; an older cursor gets `ResyncRequired`.
 const EVENT_RING: usize = 256;
@@ -128,6 +152,7 @@ impl Note {
         Arc::new(Note {
             library,
             path,
+            status: AtomicU8::new(NOTE_OPEN),
             runtime: Mutex::new(Runtime {
                 db: Some(db),
                 state,
@@ -145,7 +170,13 @@ impl Note {
         })
     }
     pub(super) fn is_open(&self) -> CoreResult<bool> {
-        Ok(lock(&self.runtime)?.db.is_some())
+        match self.status.load(Ordering::Acquire) {
+            NOTE_OPEN => Ok(true),
+            NOTE_CLOSED => Ok(false),
+            // Mid-close: wait on the runtime lock so a caller neither gets a closing handle nor
+            // opens a second writer while the WAL is still folding.
+            _ => Ok(lock(&self.runtime)?.db.is_some()),
+        }
     }
 }
 
@@ -576,8 +607,14 @@ pub(super) fn export_copy(note: &Note, destination_path: String) -> CoreResult<E
 pub(super) fn close_note(note: &Note) -> CoreResult<()> {
     let mut r = lock(&note.runtime)?;
     if r.db.is_none() {
+        note.status.store(NOTE_CLOSED, Ordering::Release);
         return Ok(());
     }
+    note.status.store(NOTE_CLOSING, Ordering::Release);
+    let mut guard = CloseGuard {
+        status: &note.status,
+        closed: false,
+    };
     // The file keeps the log whole whatever happens here, and every reader catches up from it, so a close stores the projection
     // only when it is due, by count, time or the weight of what a reader would replay (exports store it always: copies leave the library).
     if r.projection_due() {
@@ -592,5 +629,6 @@ pub(super) fn close_note(note: &Note) -> CoreResult<()> {
         r.db = Some(db);
         return Err(storage(error));
     }
+    guard.closed = true;
     Ok(())
 }

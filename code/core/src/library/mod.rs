@@ -38,7 +38,7 @@ use rusqlite::{Connection, OptionalExtension};
 use std::{
     fs::{File, OpenOptions},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError, atomic::AtomicU8},
 };
 
 /// v1: installation + notes cache. v2: `notebooks` registry (names only; note
@@ -76,6 +76,7 @@ impl Drop for SyncrLibrary {
 pub struct Note {
     library: Arc<SyncrLibrary>,
     path: PathBuf,
+    status: AtomicU8,
     runtime: Mutex<note::Runtime>,
 }
 
