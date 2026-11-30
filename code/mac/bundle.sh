@@ -12,11 +12,9 @@ case "$config" in debug|release) ;; *) echo 'SYNCR_BUILD_CONFIG must be debug or
 [ ! -e "$out" ] || { echo 'Refusing to replace an existing path' >&2; exit 1; }
 version=$(sh ../../scripts/version.sh version)
 build=$(sh ../../scripts/version.sh build)
-# The debug control file drives the app from outside, so a release bundle never carries it. The latency harness builds a release
-# executable that does (`-Xswiftc -DSYNCR_DEBUG_CONTROL`) and leaves it where this script looks.
-if [ "$config" = release ] && LC_ALL=C grep -a -q SYNCR_MAC_DEBUG_CONTROL .build/release/SyncrMac; then
-  echo 'The release executable has the debug control (a latency harness build). Run: swift build -c release --product SyncrMac' >&2; exit 1
-fi
+# The debug control file drives the app from outside, so a release bundle never carries it, nor the hitch recorder. The latency
+# harness builds a release executable with the debug control (`-Xswiftc -DSYNCR_DEBUG_CONTROL`) and leaves it where this script looks.
+if [ "$config" = release ]; then sh check-release-symbols.sh .build/release/SyncrMac; fi
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Frameworks" "$out/Contents/Resources"
 cp Info.plist "$out/Contents/Info.plist"
 # Stamp the one version before signing: editing the plist afterwards would break the seal.
