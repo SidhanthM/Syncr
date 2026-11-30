@@ -175,6 +175,13 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   keeps room to end a stroke; a stroke that will be committed keeps its samples in a `Spill`, the one path that allocates. Frames are
   encoded by the core's `InkOut` on the link thread, and stream messages are written to the socket by their own thread
   (`link/StreamWriter.kt`). A dead or slow Mac fills the ring and nothing else. A stroke only exists on the link when the link is up at pen-down.
+  The link thread never waits on that writer (improve-v1 P3): it asks for room in the message's lane before it takes the message from
+  where it waits (the control queue, the core's queue, the file), so a held or slow stream never stops the datagrams and Bluetooth getting
+  new frames, and a frame the core has numbered (the Mac matches the stream's count against the datagram and Bluetooth numbers) is
+  always written. Lanes: preview frames 1,200 / 512 KiB, stroke chunks 512 KiB, control messages 256 / 64 KiB, and a file chunk or
+  trackpad packet only with nothing ahead of it. **Worst case the writer holds about 1.1 MiB** (plus one message over its bound per
+  lane). With the preview lane full (about 2.5 s of a stream that does not move) the core's own queue merges and drops frames that have
+  no number yet, and the datagrams stop too: they cannot run further ahead of frames the stream must still carry.
 - **Latency.** Pen event time to socket write and ping round trip, as p50/p95/max under `SyncrLink` at stroke/session end, labelled with what
   they exclude (digitiser, display scan-out, Mac decode/present). The same line includes `wifi-lock-held`, requested lock mode, Wi-Fi link speed,
   frequency/band, RSSI and battery-saver state (a snapshot at report time, not per latency sample). Unreadable/redacted fields say `unavailable`.

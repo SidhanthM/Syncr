@@ -511,6 +511,9 @@ class LinkClient(
         val writer = try { Writer(s.getOutputStream()) } catch (e: IOException) { closeSocket(); return false }
         // The stream's own thread: a write the Wi-Fi holds up never stops this thread pumping pen frames to the other paths.
         val stream = StreamWriter({ item -> writeItem(writer, item) })
+        // The link thread asks for room before it takes a message, and the writer wakes it when room comes (improve-v1 P3).
+        stream.onRoom = wake
+        scheduler.room = stream::room
         currentStream = stream
         val id = ++connId
         connectedAt = cfg.clock.nowMs()
@@ -565,7 +568,8 @@ class LinkClient(
                     val took = carrier?.offer(message.bytes, message.streamLen + message.datagramLen, message.bluetoothLen) == true
                     if (tap != null) { bt = if (took) 1 else 2; bt1 = cfg.clock.nowNs() }
                 }
-                // Every array the scheduler hands out is new, so the queue keeps it as it is; only the holder is reused.
+                // Every array the scheduler hands out is new, so the queue keeps it as it is; only the holder is reused. The scheduler took it
+                // only with room in its lane, so this never waits.
                 stream.put(
                     StreamWriter.Item(
                         message.bytes, message.streamLen, message.framed, message.body, message.number, message.queuedPreview, poppedNs,

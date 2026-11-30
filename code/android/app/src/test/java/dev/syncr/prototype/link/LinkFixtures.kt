@@ -90,6 +90,9 @@ class FakeOut : PreviewOut {
     }
 
     override fun queuedPreviewBytes() = previews.size.toLong() * 3
+
+    /** One durable chunk queued, as a commit's would be. */
+    fun durableChunk() { durable += byteArrayOf(Wire.KIND_STROKE.toByte(), 1, 1) }
     override fun welcomed() { welcomes++ }
     override fun secondPath(key: Long) { this.key = key }
     override fun reset() { previews.clear(); durable.clear(); key = null }

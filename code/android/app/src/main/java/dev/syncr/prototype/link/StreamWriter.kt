@@ -11,10 +11,21 @@ import kotlin.concurrent.withLock
  * next pen frame, so a socket write the Wi-Fi holds up (263 ms in the 2026-11-28 trial) no longer stops the datagrams and the
  * Bluetooth carrier getting new frames. The stream still carries every message, in the order handed over.
  *
- * Bounds: at most [maxItems] messages or [maxBytes] bytes wait (about 2.5 s of pen frames); a full queue makes [put] wait, as the
- * blocking write did, so the core's own queue backs up and merges as before. A message that is [Item.alone] (a file chunk, a
- * trackpad packet: each judged by its own rules at the moment it goes) is handed over only once everything before it is written,
- * so it never waits behind a backlog and a note copy never queues far ahead of the next pen frame (remaining-v1 L.5).
+ * The link thread never waits here (improve-v1 P3). It asks [room] for a message's [Lane] before it takes the message from where it
+ * waits (the control queue, the core's live ink queue, the transfer's file), and hands it over with [put] only when there is room;
+ * with none, the message stays where it was and the link thread goes on (a preview frame is numbered when the core hands it out, so
+ * one must never be taken that cannot be written). Each lane has its own bound, so a stroke's commit cannot use up the room the pen's
+ * frames need:
+ *
+ * | Lane | Bound |
+ * |---|---|
+ * | [Lane.PREVIEW] live ink frames | [maxItems] frames and [maxBytes] bytes (about 2.5 s of pen frames) |
+ * | [Lane.DURABLE] stroke chunks | [maxBytes] bytes |
+ * | [Lane.CONTROL] control messages | [MAX_CONTROL] messages and [MAX_CONTROL_BYTES] bytes |
+ * | [Lane.ALONE] a file chunk or `file_end`, a trackpad packet | written only once nothing is queued or being written ahead of it |
+ *
+ * A lane takes a message while it is under its bound or empty, so one larger than the bound still goes. The most held at once is
+ * about 1.1 MiB, plus one message over the bound in each lane.
  *
  * The first write that fails ends the queue: [put] then throws, which ends the connection as the failed write did.
  */
@@ -26,6 +37,9 @@ internal class StreamWriter(
 ) {
     /** Writes one message to the socket (writer thread); throws when the connection is gone. */
     fun interface Sink { @Throws(IOException::class) fun write(item: Item) }
+
+    /** Where a message waits its turn, each with its own bound (see the class). */
+    enum class Lane { CONTROL, PREVIEW, DURABLE, ALONE }
 
     /** One stream message as the link thread handed it over. [writtenNs] is set by the sink when the write returned. */
     class Item(
@@ -48,18 +62,37 @@ internal class StreamWriter(
         val restamp: (() -> ByteArray)? = null,
     ) {
         @Volatile var writtenNs = 0L
+        val lane: Lane get() = when {
+            alone -> Lane.ALONE
+            body != 0 -> Lane.PREVIEW
+            framed -> Lane.DURABLE
+            else -> Lane.CONTROL
+        }
     }
 
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private val queue = ArrayDeque<Item>()
-    private var bytes = 0
-    private var writing = false
     private var stopped = false
     @Volatile var failure: IOException? = null
         private set
     /** Live ink frames written, for the link thread's pen-to-write record ([drainWritten]). */
     private val written = ConcurrentLinkedQueue<Item>()
+
+    // Each lane's count and bytes, written under [lock] and read by [room] without it: the writer only lowers them meanwhile, so
+    // a stale read can only say "no room" too early, and the wake after the next write corrects that.
+    @Volatile private var size = 0
+    @Volatile private var writing = false
+    @Volatile private var previewItems = 0
+    @Volatile private var previewBytes = 0
+    @Volatile private var durableBytes = 0
+    @Volatile private var controlItems = 0
+    @Volatile private var controlBytes = 0
+    /** The link thread found no room: the writer runs [onRoom] after its next write. */
+    @Volatile private var wanted = false
+
+    /** Run by the writer thread after a write when the link thread was refused room (the link thread's wake). */
+    @Volatile var onRoom: Runnable? = null
 
     /** The most messages that ever waited, and how many were still waiting at [stop], for the disconnect line. */
     @Volatile var deepest = 0
@@ -69,22 +102,47 @@ internal class StreamWriter(
 
     private val thread = Thread(::run, name).apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
 
-    /** Link thread. Queues [item]; waits only while the queue is full, or for an [Item.alone] until it is empty. */
+    /**
+     * Link thread. Whether a message of [lane] may be handed over now. Never waits and takes no lock. False also asks the writer to
+     * run [onRoom] after its next write.
+     */
+    fun room(lane: Lane): Boolean {
+        if (fits(lane)) return true
+        // Asked for, then looked at again: the writer lowers the counts before it reads [wanted], so a write that ends in between is
+        // seen here or wakes the link thread. Only the writer clears it.
+        wanted = true
+        return fits(lane)
+    }
+
+    private fun fits(lane: Lane): Boolean = when (lane) {
+        Lane.ALONE -> size == 0 && !writing
+        Lane.PREVIEW -> previewItems == 0 || (previewItems < maxItems && previewBytes < maxBytes)
+        Lane.DURABLE -> durableBytes == 0 || durableBytes < maxBytes
+        Lane.CONTROL -> controlItems == 0 || (controlItems < MAX_CONTROL && controlBytes < MAX_CONTROL_BYTES)
+    }
+
+    /** Link thread. Queues [item], whose lane [room] said had room. Never waits; throws once the queue has ended. */
     @Throws(IOException::class)
     fun put(item: Item) {
         lock.withLock {
-            while (true) {
-                failure?.let { throw IOException("stream write failed earlier", it) }
-                if (stopped) throw IOException("stream writer stopped")
-                val room = if (item.alone) queue.isEmpty() && !writing
-                else queue.isEmpty() || (queue.size < maxItems && bytes + item.streamLen <= maxBytes)
-                if (room) break
-                changed.await(WAIT_SLICE_MS, TimeUnit.MILLISECONDS)
-            }
+            failure?.let { throw IOException("stream write failed earlier", it) }
+            if (stopped) throw IOException("stream writer stopped")
             queue.addLast(item)
-            bytes += item.streamLen
+            count(item, +1)
+            size = queue.size
             if (queue.size > deepest) deepest = queue.size
             changed.signalAll()
+        }
+    }
+
+    /** Under [lock]: [item]'s lane counts [sign] times its bytes and one message. */
+    private fun count(item: Item, sign: Int) {
+        val n = sign * item.streamLen
+        when (item.lane) {
+            Lane.PREVIEW -> { previewItems += sign; previewBytes += n }
+            Lane.DURABLE -> durableBytes += n
+            Lane.CONTROL -> { controlItems += sign; controlBytes += n }
+            Lane.ALONE -> Unit
         }
     }
 
@@ -93,7 +151,7 @@ internal class StreamWriter(
         while (true) each(written.poll() ?: return)
     }
 
-    /** Waits up to [timeoutMs] for everything queued to be written; false when it was not (or the queue ended). */
+    /** Waits up to [timeoutMs] for everything queued to be written; false when it was not (or the queue ended). Only at a stop. */
     fun flush(timeoutMs: Long): Boolean {
         val until = System.nanoTime() + timeoutMs * 1_000_000L
         lock.withLock {
@@ -109,7 +167,12 @@ internal class StreamWriter(
 
     /** Ends the queue; what is still waiting is dropped. A write in flight ends when the socket is closed. */
     fun stop() {
-        lock.withLock { if (!stopped) dropped = queue.size; stopped = true; queue.clear(); bytes = 0; changed.signalAll() }
+        lock.withLock {
+            if (!stopped) dropped = queue.size
+            stopped = true; queue.clear(); size = 0
+            previewItems = 0; previewBytes = 0; durableBytes = 0; controlItems = 0; controlBytes = 0
+            changed.signalAll()
+        }
         thread.interrupt()
     }
 
@@ -134,11 +197,12 @@ internal class StreamWriter(
                 false
             }
             lock.withLock {
+                if (queue.isNotEmpty() && queue.first() === item) { queue.removeFirst(); count(item, -1); size = queue.size }
                 writing = false
-                if (queue.isNotEmpty() && queue.first() === item) { queue.removeFirst(); bytes -= item.streamLen }
                 if (!ok) stopped = true
                 changed.signalAll()
             }
+            if (wanted) { wanted = false; onRoom?.run() }
             if (!ok) return
             if (item.body != 0) written.add(item)
         }
@@ -147,8 +211,11 @@ internal class StreamWriter(
     companion object {
         /** About 2.5 s of pen frames at the S Pen's ~470 a second. */
         const val MAX_ITEMS = 1200
-        /** Durable stroke chunks and controls count by their bytes. */
+        /** The preview lane's bytes, and the durable lane's. */
         const val MAX_BYTES = 512 * 1024
+        /** Control messages waiting: far more than a link ever queues (pings, the pad's state, pointer packets go ALONE). */
+        const val MAX_CONTROL = 256
+        const val MAX_CONTROL_BYTES = 64 * 1024
         private const val WAIT_SLICE_MS = 20L
     }
 }

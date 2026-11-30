@@ -550,7 +550,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         when (it) {
             "latency" -> listOf("a1", "a2", "c1", "f1", "j0", "t", "L")
             "latency-pointer" -> listOf("a1", "a2", "c1", "f1", "j0", "P")
-            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H1b", "H2", "H2b", "H3", "H4", "H6")
+            "hitch" -> listOf("a1", "a2", "c1", "f1", "j0", "H1", "H1b", "H1c", "H2", "H2b", "H3", "H4", "H6")
             "ble" -> listOf("a1", "a2", "c1", "f1", "j0", "B1", "B2", "B3", "K1")
             else -> listOf(it)
         }
@@ -1458,11 +1458,12 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(tap != null) { "the phone's hitch recorder is not installed (debug classes missing, or SYNCR_HITCH_OFF=1)" }
                 run { val m = mark(); control("hitch-reset"); awaitLog(m, "ack hitch-reset", 10_000) }
             }
-            fun hitchStroke(seconds: Int, row: Int) {
+            fun hitchStroke(seconds: Int, row: Int, during: (Int) -> Unit = {}) {
                 val pen = StreamPen(cur.feed, cur.ids, { cur.target }, { brush(BrushFamily.PEN, InkColour.INK) })
                 var started = false
                 val n = seconds * 240
                 play(n, batch = 1) { k, t, last ->
+                    during(k)
                     val u = k / (n - 1f)
                     val x = 400f + 4000f * u; val y = 500f + 160f * (row % 12) + 60f * sin(u * 9 * PI).toFloat()
                     if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
@@ -1528,6 +1529,18 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 // The stall's own causes are the phone and the link; a Mac display hitch on a loaded host is another matter (H6 notes the same).
                 val stalled = hitches(line).filter { it.cause == "phone" || it.cause == "link" }
                 check(stalled.isEmpty()) { "a phone or link hitch although the link thread no longer waits on the stream: $line" }
+                check(paths(line)[1] > 600) { "the datagrams did not carry the stroke: $line" }
+            }
+            step("H1c stream writer: a phone note change of one chunk mid-stroke, with the phone's stream write stalled 60 ms, is no hitch (the link thread takes no chunk it cannot hand over, so the datagrams go on)") {
+                hitchSetup()
+                tap!!.javaClass.getMethod("armWriteStall", Int::class.java, Int::class.java).invoke(tap, 60, 1500)
+                var changed = false
+                // Frame 1500 is where the stall is armed: the phone's note changes a few frames before, so its one chunk is ready during it.
+                hitchStroke(3, 1) { k -> if (k == 1490 && !changed) { changed = true; lib.addStroke(note1, newId(), channels(List(20) { curve(it, 20) }), brush()); cur.client.notesChanged(lib.list()) } }
+                val line = hitchReport(1)
+                print("JOIN info H1c ${line.substringAfter("hitch-report ")}")
+                val stalled = hitches(line).filter { it.cause == "phone" || it.cause == "link" }
+                check(stalled.isEmpty()) { "a phone or link hitch with a note chunk waiting on the stalled stream: $line" }
                 check(paths(line)[1] > 600) { "the datagrams did not carry the stroke: $line" }
             }
             step("H2b hitch recorder: with the datagram path on, a 60 ms stall of the Mac's stream read is no hitch (the datagrams bring the ink)") {

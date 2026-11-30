@@ -23,7 +23,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 /**
@@ -151,7 +150,6 @@ class CarrierIndependenceTest {
     }
 
     /** (a) A long stroke's commit (about 640 KiB, ten chunks of 64 KiB) is queued just before the next stroke, and the stream is held 300 ms. */
-    @Ignore("P3: fails on the code before it (the link thread waits on the stream); un-ignored by the P3 commit")
     @Test fun aStrokeCommitAheadOfTheNextStrokeDoesNotStopItsDatagrams() {
         start()
         val commit = bigCommit(40_000)
@@ -171,7 +169,6 @@ class CarrierIndependenceTest {
     }
 
     /** (b) A note change of one chunk (typed words) goes out mid-stroke, its chunk ready while the stream is held 400 ms. */
-    @Ignore("P3: fails on the code before it (the link thread waits on the stream); un-ignored by the P3 commit")
     @Test fun aSmallNoteChangeMidStrokeDoesNotStopTheDatagrams() {
         start(SlowRead(100))
         var from = 0L

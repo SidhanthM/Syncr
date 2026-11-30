@@ -77,7 +77,7 @@ A packet goes from the touch event into one queue (the link's control queue, sta
 | Rule | Side | Where |
 |---|---|---|
 | Not sent unless connected, pointer mode wanted and the Mac said ready | Phone, link thread | `LinkSession.nextPointerSeq` |
-| Waited over 200 ms since `pointerInput`, or over 64 waiting: every waiting packet is dropped, `pointermode` off goes in their place, pointer mode stays off until the app asks again (Retry) | Phone, link thread | `SendScheduler.pointerPacket` |
+| Waited over 200 ms since `pointerInput`, or over 64 waiting: every waiting packet is dropped, `pointermode` off goes in their place, pointer mode stays off until the app asks again (Retry), across reconnects. Judged when the packet can go: with nothing ahead of it on the stream (improve-v1 P3), so a packet held behind a stalled write is judged after the wait, not before | Phone, link thread | `SendScheduler.pointerPacket`, `LinkWishes.pointerExpired` |
 | `pointermode` off drops the packets still waiting before it | Phone | `SendScheduler.sendControl` |
 | Motion that waited is merged: same buttons, no click, no scroll end, not motion with scroll, within ±2048; a click, a button change or a scroll end is never merged or moved | Phone, link thread | `SendScheduler.merge` |
 | `ts` is the time `pointerInput` was called (only when the Mac said `ptime`) | Phone | `SendScheduler.queuePointer` |

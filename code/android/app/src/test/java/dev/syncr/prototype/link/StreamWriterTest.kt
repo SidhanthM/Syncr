@@ -1,6 +1,7 @@
 package dev.syncr.prototype.link
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -33,17 +34,18 @@ class StreamWriterTest {
         } finally { w.stop() }
     }
 
-    @Test(timeout = 10_000) fun aFullQueueWaitsAsTheBlockingWriteDid() {
+    @Test(timeout = 10_000) fun aFullLaneSaysNoRoomInsteadOfWaiting() {
         val release = CountDownLatch(1)
         val w = StreamWriter({ release.await() }, maxItems = 4)
         try {
-            for (n in 0 until 4) w.put(item(n)) // one being written (it still counts), three waiting
-            val blocked = Thread { w.put(item(4)) }.apply { start() }
-            blocked.join(100)
-            assertTrue("a fifth frame went into a full queue", blocked.isAlive)
+            for (n in 0 until 4) { assertTrue(w.room(StreamWriter.Lane.PREVIEW)); w.put(item(n)) } // one being written (it still counts), three waiting
+            val t0 = System.nanoTime()
+            assertFalse("a fifth frame has room in a lane of four", w.room(StreamWriter.Lane.PREVIEW))
+            assertTrue("saying no took ${(System.nanoTime() - t0) / 1000} us", System.nanoTime() - t0 < 5_000_000)
             release.countDown()
-            blocked.join(1_000)
-            assertTrue(!blocked.isAlive)
+            val until = System.nanoTime() + 1_000_000_000L
+            while (!w.room(StreamWriter.Lane.PREVIEW) && System.nanoTime() < until) Thread.sleep(1)
+            assertTrue("room once the writer moved on", w.room(StreamWriter.Lane.PREVIEW))
         } finally { w.stop() }
     }
 
@@ -52,30 +54,28 @@ class StreamWriterTest {
         val w = StreamWriter({ release.await() }, maxBytes = 1_000)
         try {
             w.put(item(0, len = 100)) // being written: its bytes still count
-            w.put(item(1, len = 800))
-            val blocked = Thread { w.put(item(2, len = 600)) }.apply { start() }
-            blocked.join(100)
-            assertTrue("bytes over the bound went into the queue", blocked.isAlive)
+            w.put(item(1, len = 900))
+            assertFalse("bytes at the bound leave no room", w.room(StreamWriter.Lane.PREVIEW))
             release.countDown()
-            blocked.join(1_000)
-            assertTrue(!blocked.isAlive)
             assertTrue(w.flush(1_000))
-            w.put(item(3, len = 5_000)) // larger than the bound, into an empty queue
+            assertTrue(w.room(StreamWriter.Lane.PREVIEW))
+            w.put(item(3, len = 5_000)) // larger than the bound, into an empty lane
             assertTrue(w.flush(1_000))
         } finally { w.stop() }
     }
 
-    @Test(timeout = 10_000) fun anAloneMessageWaitsUntilEverythingAheadIsWritten() {
+    @Test(timeout = 10_000) fun anAloneMessageHasRoomOnlyOnceEverythingAheadIsWritten() {
         val release = CountDownLatch(1)
         val order = Collections.synchronizedList(mutableListOf<Int>())
         val w = StreamWriter({ if (it.number == 0) release.await(); order.add(it.number) })
         try {
             w.put(item(0)); w.put(item(1))
-            val chunk = Thread { w.put(item(2, alone = true, body = 0)) }.apply { start() }
-            chunk.join(100)
-            assertTrue("a file chunk queued behind a stalled write", chunk.isAlive)
+            assertFalse("a file chunk has room behind a stalled write", w.room(StreamWriter.Lane.ALONE))
             release.countDown()
-            chunk.join(1_000)
+            val until = System.nanoTime() + 1_000_000_000L
+            while (!w.room(StreamWriter.Lane.ALONE) && System.nanoTime() < until) Thread.sleep(1)
+            assertTrue(w.room(StreamWriter.Lane.ALONE))
+            w.put(item(2, alone = true, body = 0))
             assertTrue(w.flush(1_000))
             assertEquals(listOf(0, 1, 2), order.toList())
             var lives = 0

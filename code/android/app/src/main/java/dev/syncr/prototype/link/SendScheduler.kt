@@ -183,6 +183,12 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     /** One line when the queue rule stops pointer mode. */
     var log: (String) -> Unit = {}
 
+    /**
+     * Whether the stream writer has room in a lane (improve-v1 P3): asked before a message is taken from where it waits, so nothing is
+     * taken that cannot be handed over at once. The connection sets its writer's; alone (tests) every lane has room.
+     */
+    internal var room: (StreamWriter.Lane) -> Boolean = { true }
+
     /** When the last pointer packet was written (`System.nanoTime`); 0 for never. */
     @Volatile private var pointerAt = 0L
 
@@ -223,10 +229,19 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
 
     private val outgoing = Outgoing()
 
-    /** The next message, or null when there is nothing to send. The returned holder is reused by the next call. */
+    /**
+     * The next message, or null when there is nothing to send or the writer has no room for what is next. The returned holder is
+     * reused by the next call. A message is taken only when its lane has room ([room]), so the link thread never waits on the stream:
+     * a control message that has to wait holds back everything behind it, a trackpad packet is judged when nothing is ahead of it on
+     * the stream, a preview frame (numbered as the core hands it out) is taken only when it can be handed over, and a file chunk only
+     * when the writer is idle.
+     */
     fun poll(): Outgoing? {
         lastControl = null
         while (true) {
+            val peeked = control.peek() ?: break
+            // Nothing behind a message that waits overtakes it. The pen's ring is still drained into the core, where frames have no number yet.
+            if (!room(if (peeked.pointer == null) StreamWriter.Lane.CONTROL else StreamWriter.Lane.ALONE)) { pump.pump(); return null }
             val head = control.poll() ?: break
             val input = head.pointer
             if (input == null) {
@@ -240,9 +255,17 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
             if (lastControl != null) return outgoing.message(lastControl!!.encode()) // the queue rule's `pointermode` off
         }
         pump.pump()
-        out.pop()?.let { return outgoing.ink(it) }
+        val preview = room(StreamWriter.Lane.PREVIEW)
+        if (preview && room(StreamWriter.Lane.DURABLE)) out.pop()?.let { return outgoing.ink(it) }
+        else {
+            // The core hands preview out before durable chunks, so with preview queued the pop is a preview frame. Either way the writer
+            // holds something, so no file chunk could go alone now.
+            if (preview && out.queuedPreviewBytes() > 0) out.pop()?.let { return outgoing.ink(it) }
+            return null
+        }
         val f = file ?: return null
         if ((pump.penActive() || pointerActive()) && !f.small) return null
+        if (!room(StreamWriter.Lane.ALONE)) return null // the chunk stays unread: it is judged again when the writer is free
         val message = f.next()
         if (f.finished) file = null
         return message?.let { outgoing.message(it, alone = true) }
