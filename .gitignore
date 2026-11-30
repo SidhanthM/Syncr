@@ -50,10 +50,6 @@ CLAUDE.md
 !.env.example
 !.env.*.example
 
-# ./syncr check logs
-code/.check-logs/
-code/.latency/
-
 # Check and latency run output
 code/.check-logs/
 code/.latency/
