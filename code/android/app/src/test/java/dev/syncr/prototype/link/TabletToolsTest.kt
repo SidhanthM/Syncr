@@ -11,8 +11,6 @@ import dev.syncr.core.PadTool
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.PenLook
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -122,26 +120,5 @@ class TabletToolsTest {
         h.mac(LinkMessage.Tool(tool(PadTool.ERASER, n = 1)))
         assertEquals(PadTool.ERASER, h.toolsReceived.last().tool)
         h.cleanup()
-    }
-
-    @Test fun badToolFieldsAreIgnoredAndUnknownEntriesDropped() {
-        fun parse(json: String) = Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray())
-        assertNull(parse("""{"t":"nonsense"}"""))
-        val ok = (parse("""{"t":"tool","tool":"pen","pen":"fountain","sizes":{"fountain":"large","laser":"small","fineliner":"huge"},"inks":{"fountain":"named:RED","x":"named:RED","ballpoint":"rgb:1"},"lassoBox":true,"n":4}""") as LinkMessage.Tool).tool
-        assertEquals(mapOf(InkTool.FOUNTAIN to BrushSize.LARGE), ok.sizes)
-        assertEquals(mapOf(InkTool.FOUNTAIN to "named:RED"), ok.inks)
-        assertTrue(ok.lassoBox)
-        // An addition that does not read is ignored, never a reason to close the link (the Mac's rule, now the phone's too).
-        for (bad in listOf(
-            """{"t":"tool","tool":"brush","pen":"fountain","sizes":{},"inks":{},"n":1}""",
-            """{"t":"tool","tool":"pen","pen":"quill","sizes":{},"inks":{},"n":1}""",
-            """{"t":"tool","tool":"pen","pen":"fountain","sizes":{},"inks":{}}""",
-            """{"t":"path","kind":"erase","id":"a","note":"n","sheet":"s","space":"canvas","pts":[1],"phase":"begin"}""",
-            """{"t":"path","kind":"erase","id":"a","note":"n","sheet":"s","space":"canvas","pts":["a","b"],"phase":"begin"}""",
-            """{"t":"path","kind":"zoom","id":"a","note":"n","sheet":"s","space":"canvas","pts":[],"phase":"begin"}""",
-            """{"t":"path","kind":"erase","id":"a","note":"n","sheet":"s","space":"canvas","pts":[],"phase":"later"}""",
-            """{"t":"history"}""",
-        )) assertNull("accepted: $bad", parse(bad))
-        assertFalse(LinkMessage.Path(PadPath(PadPathKind.ERASE, "a", "n", "s", PadPathSpace.VIEW, 12, emptyList(), PadPathPhase.CANCEL)).json().containsKey("rev").not())
     }
 }

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "page layout (notes and canvases v1, part K5). Note units. Pages are the live pages only. Run by core cargo test, the Android PagesLayoutHostTest and the Mac check.",
+ "note": "page layout (notes and canvases v1, part K5). Note units. Pages are the live pages only. Run by core cargo test.",
  "vectors": [
   {
    "name": "single_stacks_top_to_bottom",

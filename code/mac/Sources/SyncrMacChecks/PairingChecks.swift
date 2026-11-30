@@ -29,14 +29,8 @@ import Foundation
     try pairLinkVectorChecks()
     let macId = "0123456789abcdef0123456789abcdef"
 
-    // The link: written as the contract says, read back as it was, whatever the name holds.
+    // What the vectors above do not say: more text that is no link, and which addresses are offered.
     let plain = PairingLink(host: "192.168.1.20", port: 51234, macId: macId, name: "MacBook Air", expires: 1_790_000_120)
-    try check(plain.url == "syncr://pair?h=192.168.1.20&p=51234&m=\(macId)&n=MacBook%20Air&e=1790000120", "the link reads h, p, m, n and the expiry (\(plain.url))")
-    for name in ["Sid's Mac — pro", "A&B=C+D #1", "日本語のMac", "", String(repeating: "x", count: 64)] {
-        let link = PairingLink(host: "10.0.0.2", port: 1, macId: macId, name: name, expires: nil)
-        try check(PairingLink.parse(link.url) == link, "a name with \(name.count) characters survives the link")
-        try check(!link.url.dropFirst(5).contains(" ") && !link.url.contains("&n=" + name) || name.allSatisfy { $0.isLetter || $0.isNumber } , "the name is escaped")
-    }
     for bad in ["https://pair?h=1&p=1&m=\(macId)", "syncr://pair?h=10.0.0.2&p=0&m=\(macId)", "syncr://pair?h=10.0.0.2&p=70000&m=\(macId)", "syncr://pair?h=10.0.0.2&p=5&m=short",
                 "syncr://pair?p=5&m=\(macId)", "syncr://pair?h=10.0.0.2&p=5&m=\(macId)&h=10.0.0.3", "syncr://pair"] {
         try check(PairingLink.parse(bad) == nil, "\(bad) is not a pairing link")

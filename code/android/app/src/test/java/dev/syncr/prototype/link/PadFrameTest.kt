@@ -6,20 +6,11 @@ import dev.syncr.prototype.tablet.tabletFrameGestureAllowed
 import org.junit.Assert.*
 import org.junit.Test
 
-/** The pad additions of rework-v1 §V: the pen frame's messages, maths and gesture rule, and Read. */
+/** The pad additions of rework-v1 §V: the pen frame's maths and gesture rule, and a Mac's target message. */
 class PadFrameTest {
     private val area = PadRect(100.0, 50.0, 2000.0, 1000.0)
     private val frame = CanvasRect(600.0, 200.0, 1000.0, 500.0)
     private val view = CanvasRect(0.0, 0.0, 3200.0, 2000.0)
-
-    @Test fun controlMessagesRoundTrip() {
-        val target = testTarget("N1", "S1", true, 7, frame, view, 5200.5)
-        assertEquals(target, Messages.parse(target.encode()))
-        assertEquals(testTarget("N1", "S1", true, 7), Messages.parse(testTarget("N1", "S1", true, 7).encode()))
-        for (c in listOf(LinkMessage.PadMode(true, 2.05), LinkMessage.Frame(frame.toWire()), LinkMessage.Udp(50123, "00ff10aabbccdd01"))) {
-            assertEquals(c, Messages.parse(c.encode()))
-        }
-    }
 
     @Test fun macStyleTargetWithWholeNumbersParses() {
         val json = """{"t":"target","note":"N1","sheet":"S1","writable":true,"rev":3,"frame":{"x":650.5,"y":0,"w":1300,"h":634.6},"view":{"x":-598.2,"y":0,"w":3200,"h":2283.5},"page":{"w":4800,"h":2283.5}}"""
@@ -27,19 +18,6 @@ class PadFrameTest {
         assertEquals(CanvasRect(650.5, 0.0, 1300.0, 634.6).toWire(), t.frame)
         assertEquals(-598.2, t.view!!.x, 1e-9)
         assertEquals(2283.5, t.pageHeight!!, 1e-9)
-    }
-
-    @Test fun aBrokenAdditionIsIgnoredNotFatal() {
-        val json = """{"t":"target","note":"N1","sheet":"S1","writable":true,"rev":3,"frame":{"x":"a","y":0,"w":-1,"h":0},"view":7}"""
-        val t = (Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()) as LinkMessage.Target).info!!
-        assertNull(t.frame); assertNull(t.view); assertNull(t.pageHeight)
-    }
-
-    @Test fun badFrameAndUdpAreRefused() {
-        for (json in listOf("""{"t":"frame","x":0,"y":0,"w":0,"h":10}""", """{"t":"frame","x":0,"y":0,"w":1e9,"h":10}""",
-            """{"t":"udp","port":0,"key":"00ff10aabbccdd01"}""", """{"t":"udp","port":5000,"key":"XYZ"}""")) {
-            try { Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + json.toByteArray()); fail(json) } catch (_: LinkProtocolException) { }
-        }
     }
 
     @Test fun penMapsThroughTheFrameAndClampsToIt() {
@@ -91,15 +69,5 @@ class PadFrameTest {
                 (c["ratio"] as Number).toDouble(), CanvasRect(vw[0], vw[1], vw[2], vw[3]), unbounded = c["unbounded"] as Boolean)
             assertEquals(c["name"] as String, CanvasRect(e[0], e[1], e[2], e[3]), got)
         }
-    }
-
-    @Test fun readOnThePadMessages() {
-        val read = LinkMessage.PadMode(false, 2.0, read = true)
-        assertEquals(read, Messages.parse(read.encode()))
-        assertEquals(false, (Messages.parse(LinkMessage.PadMode(true, 2.0).encode()) as LinkMessage.PadMode).read)
-        assertEquals(mapOf("t" to "scroll", "dx" to -12.5, "dy" to 400.0, "zoom" to 1.25), LinkMessage.Scroll(-12.5, 400.0, 1.25).json())
-        // A padmode from an older Mac or phone has no mode: Edit; its `pics` is read and ignored.
-        val old = Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) + """{"t":"padmode","local":true,"pics":true,"aspect":2}""".toByteArray()) as LinkMessage.PadMode
-        assertFalse(old.read)
     }
 }

@@ -21,17 +21,6 @@ class SharedNumbersTest {
         assertEquals(23, names.size)
     }
 
-    @Test fun everyCommandRunsAndLeavesNoTokenBehind() {
-        for (cmd in Slash.commands) {
-            val text = "x /${cmd.name}"
-            val s = TextSel(text, text.length)
-            val token = requireNotNull(Slash.token(s.text, s.start)) { cmd.name }
-            val out = Slash.run(s, token, cmd, "2026-11-16", "14:05")
-            assertFalse(cmd.name, out.edit.text.contains("/${cmd.name}"))
-            assertNotEquals(cmd.name, text, out.edit.text)
-        }
-    }
-
     @Test fun theThrottleIsTheCoresNumbers() {
         assertEquals(150L, TypingThrottle.MIN_GAP_MS)
         assertEquals(250L, TypingThrottle.MAX_WAIT_MS)

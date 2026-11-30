@@ -1,7 +1,7 @@
 package dev.syncr.prototype.link
 
 /**
- * A small JSON reader and writer for the host tests (they read the shared vectors and look at what the codec wrote), plain JVM,
+ * A small JSON reader for the host tests (they read the shared vectors and look at what the codec wrote), plain JVM,
  * so they need no Android `org.json`. The link itself uses the core's codec.
  * Values are `Map<String, Any?>`, `List<Any?>`, `String`, `Long`, `Double`, `Boolean` or null. Input is untrusted: depth and
  * size are bounded and every error is a [LinkProtocolException].
@@ -17,56 +17,6 @@ internal object Json {
             throw LinkProtocolException("control message is not UTF-8")
         }
         return Reader(text).readDocument()
-    }
-
-    fun write(value: Any?): ByteArray = StringBuilder().also { append(it, value) }.toString().toByteArray(Charsets.UTF_8)
-
-    private fun append(out: StringBuilder, value: Any?) {
-        when (value) {
-            null -> out.append("null")
-            is String -> string(out, value)
-            is Boolean -> out.append(value)
-            is Int, is Long -> out.append(value.toString())
-            is UInt, is ULong -> out.append(value.toString())
-            is Double -> {
-                require(value.isFinite()) { "JSON cannot carry a non-finite number" }
-                out.append(value.toString())
-            }
-            is Map<*, *> -> {
-                out.append('{')
-                var first = true
-                for ((k, v) in value) {
-                    if (!first) out.append(',')
-                    first = false
-                    string(out, k as String)
-                    out.append(':')
-                    append(out, v)
-                }
-                out.append('}')
-            }
-            is List<*> -> {
-                out.append('[')
-                value.forEachIndexed { i, v -> if (i > 0) out.append(','); append(out, v) }
-                out.append(']')
-            }
-            else -> throw IllegalArgumentException("unsupported JSON value ${value.javaClass}")
-        }
-    }
-
-    private fun string(out: StringBuilder, s: String) {
-        out.append('"')
-        for (ch in s) {
-            when {
-                ch == '"' -> out.append("\\\"")
-                ch == '\\' -> out.append("\\\\")
-                ch == '\n' -> out.append("\\n")
-                ch == '\r' -> out.append("\\r")
-                ch == '\t' -> out.append("\\t")
-                ch < ' ' -> out.append("\\u%04x".format(ch.code))
-                else -> out.append(ch)
-            }
-        }
-        out.append('"')
     }
 
     private class Reader(private val s: String) {

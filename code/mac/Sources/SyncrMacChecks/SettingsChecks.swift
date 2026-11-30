@@ -12,7 +12,6 @@ import Foundation
 
 @MainActor func settingsChecks() throws {
     try marginLayoutChecks()
-    try pagesLayoutChecks()
     try noteGeometryChecks()
     try pageDecisionChecks()
     for width: CGFloat in [1000, 3000, 5000] {

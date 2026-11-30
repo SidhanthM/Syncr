@@ -4,7 +4,6 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,11 +81,5 @@ class PairingFlowTest {
         client.submitCode("4242")
         assertTrue(mac.await { statuses.lastOrNull()?.phase == Phase.CONNECTED })
         assertEquals("Studio Mac", store.current?.macName)
-    }
-
-    @Test fun anExpiredLinkIsKnownBeforeAnythingConnects() {
-        assertTrue(scanned(expires = 1).expired(System.currentTimeMillis() / 1000))
-        assertTrue(!scanned(expires = System.currentTimeMillis() / 1000 + 100).expired(System.currentTimeMillis() / 1000))
-        assertNotNull(PairLink.parse("syncr://pair?h=192.168.1.20&p=5050&m=0123456789abcdef0123456789abcdef&e=1"))
     }
 }

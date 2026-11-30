@@ -1,33 +1,11 @@
 import Foundation
 import SyncrCore
 
-/// What a person does to pages: the shared flip and strip vectors (`code/shared/layout/flip-v1.json`, `strip-v1.json`), the Mac's own
-/// pull (resisted, no flick), the geometry the Mac builds from the core's placing, and add and rotate through `PageActions`. The Mac's
-/// first flip test.
+/// What a person does to pages: the Mac's own pull (resisted, no flick), the geometry the Mac builds from the core's placing (the
+/// note layouts of `code/shared/layout/strip-v1.json`), and add and rotate through `PageActions`. The Mac's first flip test. The
+/// core runs the flip and strip vectors and tests what a turn does to a page's content.
 @MainActor func pageDecisionChecks() throws {
     func close(_ a: Float, _ b: Float) -> Bool { abs(a - b) < 1e-3 }
-    func input(_ kind: String) -> PullInput { kind == "scroll" ? .scroll : .touch }
-
-    let flip = try sharedJSON("layout/flip-v1.json")
-    let numbers = flip["thresholds"] as! [[String: Any]]
-    try check(numbers.count >= 8, "threshold vectors present")
-    for v in numbers {
-        let i = v["input"] as! [String: Any], e = v["expected"] as! [String: Any]
-        let t = pullThresholds(viewWidth: jsonFloat(i["view_width"]), zoomPercent: jsonFloat(i["zoom_percent"]), input: input(i["kind"] as! String), density: jsonFloat(i["density"]))
-        try check(close(t.flip, jsonFloat(e["flip"])) && close(t.add, jsonFloat(e["add"])) && close(t.flickFlip, jsonFloat(e["flick_flip"])) && close(t.flickSpeed, jsonFloat(e["flick_speed"]))
-                  && close(t.vetoSpeed, jsonFloat(e["veto_speed"])) && close(t.verticalAdd, jsonFloat(e["vertical_add"])) && close(t.stretchCap, jsonFloat(e["stretch_cap"])),
-                  "thresholds: \(v["name"] as! String)")
-    }
-    let decisions = flip["decisions"] as! [[String: Any]]
-    try check(decisions.count >= 25, "decision vectors present")
-    for v in decisions {
-        let i = v["input"] as! [String: Any]
-        let t = pullThresholds(viewWidth: jsonFloat(i["view_width"]), zoomPercent: jsonFloat(i["zoom_percent"]), input: input(i["kind"] as! String), density: jsonFloat(i["density"]))
-        let got = flipDecision(t: t, axis: (i["axis"] as! String) == "vertical" ? .vertical : .horizontal, pull: jsonFloat(i["pull"]), velocity: jsonFloat(i["velocity"]),
-                               ageMs: (i["age_ms"] as! NSNumber).int64Value, last: i["last"] as! Bool)
-        let want: PageFlip = switch v["expected"] as! String { case "next": .next; case "previous": .previous; case "add": .add; default: .stay }
-        try check(got == want, "decision: \(v["name"] as! String) gave \(got)")
-    }
 
     // The Mac's own pull: the pull is held already resisted by half, capped at 0.4 of the width, with no flick and no veto.
     let pull = PagePull(width: 1000, zoomPercent: 100)
@@ -49,12 +27,6 @@ import SyncrCore
     }
     func same(_ a: [PageRect], _ b: [PageRect]) -> Bool {
         a.count == b.count && zip(a, b).allSatisfy { $0.sheetId == $1.sheetId && $0.row == $1.row && close($0.x, $1.x) && close($0.y, $1.y) && close($0.width, $1.width) && close($0.height, $1.height) }
-    }
-    let stripVectors = strips["strips"] as! [[String: Any]]
-    try check(stripVectors.count >= 6, "strip vectors present")
-    for v in stripVectors {
-        let i = v["input"] as! [String: Any]
-        try check(same(layoutStrip(rects: rects(i["rects"]), gap: jsonFloat(i["gap"])), rects(v["expected"])), "strip: \(v["name"] as! String)")
     }
     let style = ResolvedPageStyle(pattern: .none, paper: nil, patternColour: Rgba(r: 150, g: 150, b: 150, a: 128), spacing: 82.6)
     func view(_ p: [String: Any]) -> PageView {
@@ -89,25 +61,10 @@ import SyncrCore
     pages = try note.snapshot().pages.filter { !$0.tombstone }
     try check(pages.map(\.sheetId) == [first, second, wide, third] && pages[3].width == 2000 && pages[3].height == 900, "a page added after a sized page is its size")
 
-    func sheetCreation(_ sheet: String) throws -> String { try note.snapshot().sheets.first { $0.id == sheet }!.creationOperationId }
-    let stroke = newId(), text = newId()
-    let samples = try encodeSamples(channels: SampleChannels(x: [10, 20], y: [30, 31], pressure: [0.5, 0.6], elapsedMs: [0, 4], tilt: nil, orientation: nil))
-    _ = try note.submit(command: Command(operationId: newId(), dependencies: [try sheetCreation(second)], body: .marks(mutations: [
-        .addStroke(markId: stroke, sheetId: second, samples: samples, brush: Brush(family: .pen, size: .medium, colour: .ink)),
-        .addText(markId: text, sheetId: second, role: .free, originX: 100, originY: 50, width: 400, text: "hello", style: TextStyle(size: .medium, colour: .ink))])))
-    let head = try note.snapshot().textBlocks.first { $0.id == text }!.head.operationId
-    _ = try note.submit(command: Command(operationId: newId(), dependencies: [head], body: .marks(mutations: [
-        .transformText(markId: text, base: .operation(operationId: head), transform: Affine(a: 2, b: 0, c: 0, d: 2, tx: 10, ty: 20))])))
     try PageActions.rotate(note, sheet: second, quarters: 1)
     var snap = try note.snapshot()
     let turned = snap.pages.first { $0.sheetId == second }!
     try check(close(turned.width, PageNumbers.rules.newPageHeight) && close(turned.height, PageNumbers.rules.newPageWidth), "a quarter turn swaps the page's size")
-    let t = snap.strokes.first { $0.id == stroke }!.transform
-    try check(t.a == 0 && t.b == 1 && t.c == -1 && t.d == 0 && abs(t.tx - Double(PageNumbers.rules.newPageHeight)) < 1e-3 && t.ty == 0, "the ink turns clockwise with the page")
-    let block = snap.textBlocks.first { $0.id == text }!
-    try check(block.transform.a == 2 && block.transform.d == 2 && block.transform.b == 0 && block.transform.c == 0, "a text block keeps its scale through a turn")
-    try check(abs(Double(block.originX) + block.transform.tx - (Double(PageNumbers.rules.newPageHeight) - 70)) < 1e-3 && abs(Double(block.originY) + block.transform.ty - 110) < 1e-3,
-              "its corner follows the page")
     try PageActions.rotate(note, sheet: second, quarters: 0)
     let before = try note.snapshot().localSequence
     try PageActions.rotate(note, sheet: second, quarters: 4)

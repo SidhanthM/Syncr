@@ -6,9 +6,6 @@ import java.io.EOFException
 import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -77,45 +74,11 @@ class WireTest {
         try { Wire.parseFileChunk(ByteArray(Wire.FILE_HEADER + 65_001).also { it[0] = 0x46 }); fail() } catch (_: LinkProtocolException) { }
     }
 
-    @Test fun hostileControlMessagesAreRefusedNotCrashed() {
-        fun control(text: String) = byteArrayOf(0x4A) + text.toByteArray()
-        val bad = listOf(
-            "", "{", "[]", "null", "\"hello\"", "{\"t\":", "{\"t\":1}", "{\"t\":\"hello\"}", "{\"t\":\"ping\",\"id\":\"x\",\"at\":1}",
-            "{\"t\":\"welcome\",\"v\":0,\"mac\":\"m\",\"mac_id\":\"x\",\"epoch\":4294967296}",
-            "{\"t\":\"welcome\",\"v\":0,\"mac\":\"m\",\"mac_id\":\"x\",\"epoch\":-1}",
-            "{\"t\":\"want\",\"ids\":\"x\"}", "{\"t\":\"notes\",\"notes\":\"x\"}",
-            "{\"t\":\"target\",\"note\":\"n\",\"sheet\":\"s\",\"writable\":\"yes\",\"rev\":1}",
-            "{\"t\":\"ping\",\"id\":1,\"at\":99999999999999999999999}", "{\"t\":\"pad\",\"on\":null}",
-            "{\"t\":\"bye\",\"reason\":\"" + "x".repeat(2000) + "\"}", "{\"t\":\"ping\",\"id\":1,\"at\":2} trailing",
-            "[".repeat(5000), "{\"a\":".repeat(100) + "1" + "}".repeat(100), "{\"t\":\"ping\",\"id\":01,\"at\":2}",
-            "{\"t\":\"hello\",\"v\":0,\"device\":\"d\",\"phone_id\":\"p\",\"token\":5}",
-        )
-        for (text in bad) {
-            try {
-                Messages.parse(control(text))
-                fail("accepted: ${text.take(60)}")
-            } catch (_: LinkProtocolException) { }
+    /** The core's own reader refuses bad input and is tested there; this door must turn its refusal into the link's own error. */
+    @Test fun aMessageTheCoreRefusesIsAProtocolError() {
+        for (bytes in listOf(byteArrayOf(0x4A) + "{\"t\":".toByteArray(), byteArrayOf(0x50, 1))) {
+            try { Messages.parse(bytes); fail("accepted") } catch (_: LinkProtocolException) { }
         }
-        // Not UTF-8.
-        try { Messages.parse(byteArrayOf(0x4A, '{'.code.toByte(), 0xC3.toByte(), 0x28, '}'.code.toByte())); fail() } catch (_: LinkProtocolException) { }
-        // Not a control message at all.
-        try { Messages.parse(byteArrayOf(0x50, 1)); fail() } catch (_: LinkProtocolException) { }
-    }
-
-    @Test fun unknownControlTypeIsIgnored() {
-        assertNull(Messages.parse(byteArrayOf(0x4A) + "{\"t\":\"future\",\"x\":[1,2,{\"y\":null}]}".toByteArray()))
-        assertNull(Messages.parse(byteArrayOf(0x4A) + "{\"t\":\"\"}".toByteArray()))
-        assertEquals("future", Messages.decode(byteArrayOf(0x4A) + "{\"t\":\"future\"}".toByteArray()).ignored)
-    }
-
-    @Test fun oneMalformedListEntryIsSkippedAndCountedNotFatal() {
-        fun decode(text: String) = Messages.decode(byteArrayOf(0x4A) + text.toByteArray())
-        val notes = decode("""{"t":"notes","notes":[{"id":"a","seq":1,"title":"t"},1,{"id":"b","seq":1.5,"title":"t"}]}""")
-        assertEquals(2u, notes.skipped)
-        assertEquals(listOf("a"), (notes.message as LinkMessage.Notes).notes.map { it.id })
-        val want = decode("""{"t":"want","ids":["a",1,2,"b"]}""")
-        assertEquals(2u, want.skipped)
-        assertEquals(listOf("a", "b"), (want.message as LinkMessage.Want).ids)
     }
 
     @Test fun limitsComeFromTheCore() {
@@ -127,10 +90,8 @@ class WireTest {
         assertEquals(l.referenceWidth, StreamMapping.WIDTH, 0.0)
         assertEquals(l.referenceHeight, StreamMapping.HEIGHT, 0.0)
         assertEquals(l.pointerBound, POINTER_BOUND, 0.0)
-        // The numbers the contract fixes.
-        assertEquals(65_536, Wire.MAX_MESSAGE); assertEquals(65_000, Wire.FILE_CHUNK_DATA); assertEquals(9, Wire.FILE_HEADER)
+        // The contract's datagram size, which the core's tests only bound.
         assertEquals(1400, l.maxDatagram.toInt())
-        assertEquals(4800.0, StreamMapping.WIDTH, 0.0); assertEquals(3000.0, StreamMapping.HEIGHT, 0.0); assertEquals(2048.0, POINTER_BOUND, 0.0)
     }
 
     @Test fun randomBytesNeverCrashTheParser() {
@@ -145,15 +106,17 @@ class WireTest {
 
     // ---- the shared vectors ----
 
-    private val vectors: List<Map<*, *>> by lazy {
-        val file = File("../../shared/link-v0/vectors.json").canonicalFile
-        val root = Json.parse(file.readBytes()) as Map<*, *>
-        (root["vectors"] as List<*>).map { it as Map<*, *> }
-    }
+    private fun sharedVectors(name: String): List<Map<*, *>> =
+        ((Json.parse(File("../../shared/link-v0/$name").canonicalFile.readBytes()) as Map<*, *>)["vectors"] as List<*>).map { it as Map<*, *> }
 
-    @Test fun everySharedVectorParses() {
+    private val vectors by lazy { sharedVectors("vectors.json") }
+
+    /** That the generated binding reads and writes the shared bytes unchanged. What each field means is the core's tests' to check. */
+    @Test fun theSharedVectorsReadAndWriteBackByteForByte() {
+        val v1 = sharedVectors("vectors-v1.json")
         assertTrue(vectors.size >= 20)
-        for (v in vectors) {
+        assertTrue(v1.size >= 50)
+        for (v in vectors + v1) {
             val name = v["name"] as String
             val framed = hex(v["framed_hex"] as String)
             val message = Wire.read(ByteArrayInputStream(framed))
@@ -161,14 +124,8 @@ class WireTest {
             assertEquals(name, framed.size, message.size + 4)
             if (v.containsKey("json")) {
                 val parsed = Messages.parse(message) ?: throw AssertionError("$name did not parse")
-                // What the vector says, key for key (the vector's own JSON through the same reader).
-                val expected = v["json"] as Map<*, *>
-                val actual = Json.parse(parsed.encode(), 1) as Map<*, *>
-                assertEquals(name, expected, actual)
                 // Byte for byte what the phone's writer made.
                 assertArrayEquals(name, framed, Wire.frame(parsed.encode()))
-                // And parsing what we produce gives the same message back.
-                assertEquals(name, parsed, Messages.parse(parsed.encode()))
             } else {
                 val chunk = Wire.parseFileChunk(message)
                 assertEquals((v["transfer"] as Long), chunk.transfer)
@@ -177,34 +134,6 @@ class WireTest {
                 assertArrayEquals(message, Wire.fileChunk(chunk.transfer, chunk.index, chunk.data))
             }
         }
-    }
-
-    @Test fun linkV1VectorsParseAndRoundTrip() {
-        val root = Json.parse(File("../../shared/link-v0/vectors-v1.json").canonicalFile.readBytes()) as Map<*, *>
-        val list = (root["vectors"] as List<*>).map { it as Map<*, *> }
-        assertTrue(list.size >= 50)
-        for (v in list) {
-            val name = v["name"] as String
-            val framed = hex(v["framed_hex"] as String)
-            val message = Wire.read(ByteArrayInputStream(framed))
-            val parsed = Messages.parse(message) ?: throw AssertionError("$name did not parse")
-            assertEquals(name, v["json"], Json.parse(parsed.encode(), 1))
-            assertArrayEquals(name, framed, Wire.frame(parsed.encode()))
-            assertEquals(name, parsed, Messages.parse(parsed.encode()))
-        }
-        val notes = Messages.parse(Wire.read(ByteArrayInputStream(hex(list.first { it["name"] == "notes_v1_phone" }["framed_hex"] as String)))) as LinkMessage.Notes
-        assertEquals(12L, notes.notes.single().ops)
-        assertEquals(listOf("01JCN0TE000000000000000002"), notes.trash)
-    }
-
-    private fun v1Vectors(): List<Map<*, *>> =
-        ((Json.parse(File("../../shared/link-v0/vectors-v1.json").canonicalFile.readBytes()) as Map<*, *>)["vectors"] as List<*>).map { it as Map<*, *> }
-
-    @Test fun vectorsCoverEveryControlType() {
-        val seen = (vectors + v1Vectors()).mapNotNull { (it["json"] as? Map<*, *>)?.get("t") as? String }.toSet()
-        assertTrue(seen.containsAll(listOf("hello", "welcome", "pair", "code", "paired", "denied", "bye", "ping", "pong", "notes", "want",
-            "file", "file_end", "have", "file_error", "viewing", "pad", "target", "padmode", "scroll", "frame", "udp", "pointermode",
-            "pointerstate", "pointer", "stroke_ack", "stroke_rev", "tool", "path", "history")))
     }
 
     // ---- the phone's own writer for `pointer` (PointerWire) ----
@@ -237,7 +166,7 @@ class WireTest {
     }
 
     @Test fun pointerWriterMatchesTheSharedVectors() {
-        val pointers = (vectors + v1Vectors()).filter { (it["json"] as? Map<*, *>)?.get("t") == "pointer" }
+        val pointers = (vectors + sharedVectors("vectors-v1.json")).filter { (it["json"] as? Map<*, *>)?.get("t") == "pointer" }
         assertTrue(pointers.size >= 5)
         for (v in pointers) {
             val json = v["json"] as Map<*, *>
@@ -252,48 +181,6 @@ class WireTest {
     @Test fun pointerWriterRefusesANumberThatIsNotFinite() {
         try { PointerWire.encode(1, Double.NaN, 0.0, 0.0, 0.0, 0, 0, false, null); fail() } catch (_: IllegalArgumentException) { }
         try { PointerWire.encode(1, 0.0, Double.POSITIVE_INFINITY, 0.0, 0.0, 0, 0, false, null); fail() } catch (_: IllegalArgumentException) { }
-    }
-
-    // ---- bad input: one case per rule (vectors-bad.json) ----
-
-    private fun hasKey(value: Any?, key: String): Boolean = when (value) {
-        is Map<*, *> -> value.containsKey(key) || value.values.any { hasKey(it, key) }
-        is List<*> -> value.any { hasKey(it, key) }
-        else -> false
-    }
-
-    @Test fun badInputVectorsHaveTheStatedOutcome() {
-        val root = Json.parse(File("../../shared/link-v0/vectors-bad.json").canonicalFile.readBytes()) as Map<*, *>
-        val list = (root["vectors"] as List<*>).map { it as Map<*, *> }
-        assertTrue(list.size >= 60)
-        for (v in list) {
-            val name = v["name"] as String
-            val outcome = v["outcome"] as String
-            val bytes = when {
-                v["body_hex"] != null -> hex(v["body_hex"] as String)
-                v["body_repeat"] != null -> (v["body_repeat"] as Map<*, *>).let { r ->
-                    byteArrayOf(0x4A) + ((r["prefix"] as String) + (r["unit"] as String).repeat((r["count"] as Long).toInt()) + (r["suffix"] as String)).toByteArray()
-                }
-                else -> byteArrayOf(0x4A) + (v["body"] as String).toByteArray()
-            }
-            if (outcome == "error") {
-                try { Messages.decode(bytes); fail("$name: accepted") } catch (_: LinkProtocolException) { }
-                continue
-            }
-            val got = Messages.decode(bytes)
-            if (outcome == "ignored") {
-                assertNull("$name: not ignored", got.message)
-                assertNotNull(name, got.ignored)
-                continue
-            }
-            val written = (got.message ?: throw AssertionError("$name: ignored")).encode()
-            when {
-                outcome.startsWith("absent:") -> assertFalse("$name: kept ${outcome.substring(7)}", hasKey(Json.parse(written, 1), outcome.substring(7)))
-                outcome.startsWith("skipped:") -> assertEquals(name, outcome.substring(8).toUInt(), got.skipped)
-                outcome.startsWith("json:") -> assertEquals(name, outcome.substring(5), String(written, 1, written.size - 1, Charsets.UTF_8))
-                else -> fail("$name: unknown outcome $outcome")
-            }
-        }
     }
 
     // ---- the parts that stay native (vectors-binary.json) ----
@@ -317,29 +204,5 @@ class WireTest {
             val message = hex(v["message_hex"] as String) + ByteArray(((v["extra_data_bytes"] as? Long) ?: 0L).toInt())
             try { Wire.parseFileChunk(message); fail(v["name"] as String) } catch (_: LinkProtocolException) { }
         }
-    }
-
-    @Test fun everyMessageThePhoneSendsParsesBackToTheSameValues() {
-        val sent = listOf(
-            testHello("Galaxy S23 Ultra", "0123456789abcdef0123456789abcdef", null),
-            testHello("Galaxy", "0123456789abcdef0123456789abcdef", "ab".repeat(32)),
-            LinkMessage.Code("0427"), LinkMessage.Ping(3, 123456), LinkMessage.Pong(3, 123456, 987654),
-            LinkMessage.Notes(listOf(NoteMeta("01JCN0TE000000000000000001", 42, "Ünïcode “title” \"quoted\" \\ \n tab\t"), NoteMeta("b", 0, ""))),
-            testFile(1, "01JCN0TE000000000000000001", 42, 131072, "0".repeat(64), 3), LinkMessage.FileEnd(1),
-            LinkMessage.Viewing("01JCN0TE000000000000000001"), LinkMessage.Viewing(null), LinkMessage.Pad(true), LinkMessage.Pad(false),
-            LinkMessage.Want(listOf("a", "b")), LinkMessage.Have("a", 9), LinkMessage.FileError(1, "a", "hash"),
-            testTarget("n", "s", true, 12), testTarget(null, null, false, 0), LinkMessage.Bye("off"), LinkMessage.Denied(4),
-            LinkMessage.PairRequest, LinkMessage.Paired("cd".repeat(32)), LinkMessage.Welcome(0, "Mac", MAC_ID, 4_294_967_295L),
-        )
-        for (c in sent) assertEquals(c, Messages.parse(c.encode()))
-    }
-
-    @Test fun controlEncodingIsKindByteThenJson() {
-        val bytes = LinkMessage.Pad(true).encode()
-        assertEquals(0x4A, bytes[0].toInt())
-        assertEquals("{\"t\":\"pad\",\"on\":true}", String(bytes, 1, bytes.size - 1))
-        // Non-ASCII goes out as UTF-8, like the vector.
-        val notes = LinkMessage.Notes(listOf(NoteMeta("a", 1, "Ü"))).encode()
-        assertTrue(String(notes, 1, notes.size - 1, Charsets.UTF_8).contains("Ü"))
     }
 }

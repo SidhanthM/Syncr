@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "canvas companion card placement (notes and canvases v1, part K5). Note units. Cards are placed in the order given. Run by core cargo test, the Android PagesLayoutHostTest and the Mac check.",
+ "note": "canvas companion card placement (notes and canvases v1, part K5). Note units. Cards are placed in the order given. Run by core cargo test.",
  "vectors": [
   {
    "name": "a_card_sits_right_of_its_anchor_level_with_its_top",

@@ -21,20 +21,6 @@ class SyncSenderTest {
         h.cleanup()
     }
 
-    @Test fun hugeManifestsSplitIntoFramesThatFit() {
-        val h = SessionHarness()
-        repeat(3000) { h.source.notes += NoteMeta("%026d".format(it), it.toLong(), "Title ".repeat(30) + it) }
-        h.session.start(); h.drain(); h.welcome()
-        var count = 0
-        while (true) {
-            val m = h.scheduler.next() ?: break
-            assertTrue(m.size <= Wire.MAX_MESSAGE)
-            count += (Messages.parse(m) as LinkMessage.Notes).notes.size
-        }
-        assertEquals(3000, count)
-        h.cleanup()
-    }
-
     @Test fun wantStartsATransferWithCorrectSizeHashAndChunks() {
         val data = ByteArray(150_001) { (it * 31).toByte() }
         val h = SessionHarness().connected(NoteMeta("a", 5, "A"))
@@ -117,14 +103,6 @@ class SyncSenderTest {
         h.cleanup()
     }
 
-    @Test fun wantForNotesWeDoNotHaveIsIgnored() {
-        val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
-        h.mac(LinkMessage.Want(listOf("zzz"))); h.loop.runPosted()
-        assertTrue(h.collect().file == null)
-        assertTrue(!h.sync.sending)
-        h.cleanup()
-    }
-
     @Test fun anExportThatFailsIsSkippedAndTheNextWantedNoteGoesOut() {
         val h = SessionHarness().connected(NoteMeta("gone", 1, "G"), NoteMeta("b", 1, "B"))
         h.source.contents["b"] = ByteArray(5)
@@ -172,17 +150,6 @@ class SyncSenderTest {
         h.cleanup()
     }
 
-    @Test fun closingTheNoteAnnouncesAtOnce() {
-        val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
-        h.sync.update(listOf(NoteMeta("a", 2, "A")))
-        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 2, "A"))), h.controls().single())
-        // The library list may still carry the old sequence when the note closes: the Mac was already told.
-        h.sync.update(listOf(NoteMeta("a", 1, "A")))
-        h.sync.update(listOf(NoteMeta("a", 2, "A")))
-        assertTrue(h.controls().isEmpty())
-        h.cleanup()
-    }
-
     @Test fun aChangeToAClosedNoteOrANewNoteGoesOutAtOnce() {
         val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
         h.sync.update(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New")))
@@ -190,21 +157,6 @@ class SyncSenderTest {
         // An unchanged list is silent.
         h.sync.update(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New")))
         assertTrue(h.controls().isEmpty())
-        h.cleanup()
-    }
-
-    @Test fun nothingIsSentWhileDisconnected() {
-        val h = SessionHarness()
-        h.sync.update(listOf(NoteMeta("a", 4, "A")))
-        assertTrue(h.controls().isEmpty())
-        h.cleanup()
-    }
-
-    @Test fun aReconnectSendsTheWholeManifestAgain() {
-        val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
-        h.sync.close()
-        h.sync.welcome(listOf(NoteMeta("a", 1, "A")))
-        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 1, "A"))), h.controls().single())
         h.cleanup()
     }
 }

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "margin layout (latency-v1.md part L). Offsets are in one caller-chosen unit (the platforms pass UTF-16). Run by core cargo test, Android MarginLayoutTest and the Mac check.",
+ "note": "margin layout (latency-v1.md part L). Offsets are in one caller-chosen unit (the platforms pass UTF-16). Run by core cargo test.",
  "vectors": [
   {
    "name": "desktop_lanes_alternate_and_avoid_overlap",

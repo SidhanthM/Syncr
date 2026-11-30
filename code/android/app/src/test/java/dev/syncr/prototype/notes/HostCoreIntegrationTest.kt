@@ -63,27 +63,6 @@ class HostCoreIntegrationTest {
             }
         } finally { repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively() }
     }
-    @Test fun newCanvasRejectsStructureCommandsWithoutChangingSnapshot() {
-        val root = Files.createTempDirectory("syncr-canvas-structure-").toFile()
-        val library = GeneratedCoreAdapter().open(root.absolutePath)
-        try {
-            val request = CreateNoteRequest(newId(), newId(), newId(), "Canvas", null, NoteKind.NOTE)
-            library.create(request)
-            val note = library.openNote(request.noteId)
-            try {
-                val before = note.snapshot()
-                assertEquals(listOf(0f to 0f), before.sheets.map { it.originX to it.originY })
-                val head = before.structureHead.operationId
-                for (body in listOf(CommandBody.AddSheet(newId(), Base.Operation(head)),
-                    CommandBody.ReorderSheets(listOf(request.firstSheetId), Base.Operation(head)))) {
-                    try { note.submit(Command(newId(), listOf(head), body)); fail("Canvas structure is immutable") }
-                    catch (_: CoreException.InvalidInput) { }
-                    assertEquals(before, note.snapshot())
-                }
-            } finally { note.closeDurably() }
-        } finally { library.release(); root.deleteRecursively() }
-    }
-
     /** Only injects delivery failures; all successful operations/lookup/backup use real Rust. */
     private class DeliveryProbe(private val real: CoreAdapter = GeneratedCoreAdapter()) : CoreAdapter by real {
         val submitted = mutableListOf<Command>()

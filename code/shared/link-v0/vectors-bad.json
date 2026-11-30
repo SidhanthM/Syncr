@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "Deepen-link C.2: one case per rule of the bad-input table, run by the core (wire_tests.rs), the phone (WireTest.kt) and the Mac checks against the generated codec. `body` is the text after the 0x4A kind byte; `body_hex` is the whole message in hex (kind byte included); `body_repeat` is prefix + unit x count + suffix. `outcome`: `error` (the connection closes); `ignored` (decoded as nothing, the caller carries on); `absent:<field>` (decoded, and the message written back has no such key anywhere); `skipped:<n>` (decoded, and n list entries were dropped); `json:<text>` (decoded, and the message written back is exactly this text, so defaults and lowercasing show).",
+ "note": "Deepen-link C.2: one case per rule of the bad-input table, run by the core (wire_tests.rs) against the codec both apps are generated from. `body` is the text after the 0x4A kind byte; `body_hex` is the whole message in hex (kind byte included); `body_repeat` is prefix + unit x count + suffix. `outcome`: `error` (the connection closes); `ignored` (decoded as nothing, the caller carries on); `absent:<field>` (decoded, and the message written back has no such key anywhere); `skipped:<n>` (decoded, and n list entries were dropped); `json:<text>` (decoded, and the message written back is exactly this text, so defaults and lowercasing show).",
  "vectors": [
   {
    "name": "unknown_type",

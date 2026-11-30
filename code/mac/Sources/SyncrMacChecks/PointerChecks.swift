@@ -51,12 +51,6 @@ import Foundation
         try check(event.location == point, "event sits at the cursor")
     }
 
-    // Wire: `se` is optional, round-trips, and a packet without it is an ordinary one.
-    let end = PointerPacket(seq: 9, dx: 0, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, scrollEnd: true)
-    try check(try roundTripped(LinkControl.pointer(end)) == .pointer(end), "scroll end round-trips")
-    try check(writtenJSON(LinkControl.pointer(PointerPacket(seq: 1, dx: 1, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))["se"] == nil, "ordinary packets carry no se key")
-    guard case .pointer(_, _, _, _, let oldScrollY, _, _, let oldScrollEnd, _) = try parseControl(#"{"t":"pointer","v":1,"seq":2,"dx":0,"dy":0,"sx":3,"sy":4,"buttons":0,"click":0}"#) else { throw CheckFailure(description: "legacy pointer packet did not parse") }
-    try check(!oldScrollEnd && oldScrollY == 4, "a packet from a phone without se is still a plain scroll")
 }
 
 /// Link K.3: after a drop an approved Trackpad session may be taken up again, once, by the same phone, for a short while.

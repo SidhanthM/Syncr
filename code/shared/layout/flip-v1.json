@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "page flip decisions (deepen link v2, part G): the numbers a pull is judged by, and what letting go does. Pull and velocity in px (a touch pull is held raw, a scroll pull already resisted by half), age in ms. Run by core cargo test, the Android PageRulesHostTest and the Mac check.",
+ "note": "page flip decisions (deepen link v2, part G): the numbers a pull is judged by, and what letting go does. Pull and velocity in px (a touch pull is held raw, a scroll pull already resisted by half), age in ms. Run by core cargo test.",
  "thresholds": [
   {
    "name": "touch_phone_100",

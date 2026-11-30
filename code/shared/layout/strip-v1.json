@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "the side-by-side strip of a paginated note and a note's page placement (deepen link v2, part G). Note units. Rule: every row at a fixed pitch of the widest row plus the gap, each row keeping its own centring, rows starting at the top. An auto-height page is placed as the 1600 phone column in Single mode, keeps its real size, and a strip is spaced by real widths. Run by core cargo test, the Android PageRulesHostTest and the Mac check.",
+ "note": "the side-by-side strip of a paginated note and a note's page placement (deepen link v2, part G). Note units. Rule: every row at a fixed pitch of the widest row plus the gap, each row keeping its own centring, rows starting at the top. An auto-height page is placed as the 1600 phone column in Single mode, keeps its real size, and a strip is spaced by real widths. Run by core cargo test; the Mac check also runs its note layouts through NoteGeometry.",
  "strips": [
   {
    "name": "one_page_stays_at_the_origin",

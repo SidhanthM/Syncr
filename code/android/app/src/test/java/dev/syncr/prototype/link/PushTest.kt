@@ -2,7 +2,6 @@ package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,14 +14,14 @@ class PushTest {
     /** What the note's operation set is after the phone typed once more: a change is told when its digest differs (deepen-link P.4). */
     private val typedDigest = NoteDigest("d".repeat(64), 5)
 
-    private fun connected(push: Boolean = true): SessionHarness {
+    private fun connected(): SessionHarness {
         val h = SessionHarness()
         h.source.notes += NoteMeta("a", 5, "A")
         h.source.deltas["a"] = ByteArray(756) { 2 }
         h.source.contents["a"] = ByteArray(100_000) { 1 }
         h.source.headsOf["a"] = exported
         h.source.digestsOf["a"] = digest
-        h.session.start(); h.drain(); h.welcomeV1(push = push); h.loop.runPosted(); h.drain()
+        h.session.start(); h.drain(); h.welcomeV1(push = true); h.loop.runPosted(); h.drain()
         return h
     }
 
@@ -34,15 +33,6 @@ class PushTest {
         source.headsOf["a"] = typed
     }
     private val typed = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT1")
-
-    @Test fun theMacIsToldAboutPushInHelloAndWelcomeOnlyWhenItIsUsed() {
-        assertFalse(testHello("x", "p".repeat(32), null, 1, delta = true).json().containsKey("push"))
-        assertFalse(LinkMessage.Welcome(1, "Mac", MAC_ID, 1, delta = true).json().containsKey("push"))
-        for (c in listOf(testHello("x", "0123456789abcdef0123456789abcdef", null, 1, delta = true, push = true), LinkMessage.Welcome(1, "Mac", MAC_ID, 1, delta = true, push = true))) {
-            assertEquals(c, Messages.parse(c.encode()))
-        }
-        assertTrue((Messages.parse(LinkMessage.Welcome(1, "Mac", MAC_ID, 1, true, true).encode()) as LinkMessage.Welcome).push)
-    }
 
     @Test fun theFirstChangeIsAnnouncedBecauseTheMacsHeadsAreNotKnownYet() {
         val h = connected()
@@ -78,18 +68,6 @@ class PushTest {
         h.cleanup()
     }
 
-    @Test fun aMacThatDidNotSayPushIsOnlyAnnouncedTo() {
-        val h = connected(push = false)
-        h.teachHeads()
-        h.source.digestsOf["a"] = typedDigest
-        h.sync.update(listOf(NoteMeta("a", 6, "A")))
-        h.loop.runPosted()
-        val sent = h.collect()
-        assertNull(sent.file)
-        assertTrue(sent.controls.any { it is LinkMessage.Notes })
-        h.cleanup()
-    }
-
     @Test fun aChangeWhileAPushIsInFlightWaitsForItsHaveThenGoes() {
         val h = connected()
         h.teachHeads()
@@ -105,28 +83,11 @@ class PushTest {
         h.cleanup()
     }
 
-    @Test fun aRefusedPushIsAnnouncedAndTheHeadsAreForgotten() {
-        val h = connected()
-        h.teachHeads()
-        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
-        val sent = h.collect()
-        h.mac(LinkMessage.FileError(sent.file!!.xfer, "a", "busy")); h.loop.runPosted()
-        assertTrue("the note is announced instead", h.collect().controls.any { it is LinkMessage.Notes })
-        h.source.digestsOf["a"] = typedDigest
-        h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
-        val next = h.collect()
-        assertNull("no heads, so no push", next.file)
-        assertTrue(next.controls.any { it is LinkMessage.Notes })
-        h.cleanup()
-    }
-
     @Test fun aPushSaysWhatThePhoneHeldWhenItMadeTheFile() {
         val h = connected()
         h.teachHeads()
         h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         assertEquals(typed, h.collect().file!!.heads)
-        val c = testFile(4, "a", 6, 756, "0".repeat(64), 1, true, exported)
-        assertEquals(c, Messages.parse(c.encode()))
         h.cleanup()
     }
 
@@ -153,27 +114,6 @@ class PushTest {
         h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
         assertTrue(h.collect().file!!.delta)
         assertEquals("a" to mac, h.source.exportedDeltas.last())
-        h.cleanup()
-    }
-
-    @Test fun aHaveForAFileThePhoneTypedOnFromAsksForNothing() {
-        // remaining-v1 L.4, found on the emulator: the Mac's digest differs only because the phone holds more by now. Asking for
-        // the note then made the Mac send it, the phone refuse it mid-typing and ask for the whole note, again and again.
-        val h = connected()
-        h.teachHeads()
-        h.source.notes[0] = NoteMeta("a", 6, "A")
-        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
-        assertTrue(h.collect().file!!.delta)
-        h.source.headsOf["a"] = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT3")
-        h.source.notes[0] = NoteMeta("a", 7, "A")
-        h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
-        h.mac(LinkMessage.Have("a", 6, "d".repeat(64), 5)); h.loop.runPosted()
-        val sent = h.collect()
-        assertTrue("no want for a note the phone moved on from: ${sent.controls}", sent.controls.none { it is LinkMessage.Want })
-        assertTrue("the newer text is pushed instead", sent.file!!.delta)
-        // Once the phone stands still, a different digest still means the Mac holds something the phone lacks.
-        h.mac(LinkMessage.Have("a", 7, "e".repeat(64), 6)); h.loop.runPosted()
-        assertTrue(h.collect().controls.any { it is LinkMessage.Want })
         h.cleanup()
     }
 

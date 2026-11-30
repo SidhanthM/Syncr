@@ -1,5 +1,6 @@
 //! The numeric edges the codecs' narrow fields rest on (core-rust-v2 step D): each is the last value a field takes and
-//! the first it must not. `Run::takes` is private and has its own test beside it in `ink_out.rs`.
+//! the first it must not. `Run::takes` is private and has its own test beside it in `ink_out.rs`. The datagram's edge is
+//! tested on the private writer: `InkOut` never makes a frame that long.
 use crate::{
     ink::ink_compact,
     ink::ink_fixtures::*,
@@ -21,10 +22,15 @@ fn encoded(sequence: u32, first: u32, n: u32, sent_ms: u64) -> Vec<u8> {
 
 /// One compact write of two frames, checked to read back byte for byte; its length.
 fn two(a: &[u8], b: &[u8]) -> usize {
-    let payload = ink_compact::write(9, 3, &[a, b]).unwrap();
+    let frames = vec![a.to_vec(), b.to_vec()];
+    let payload = encode_bluetooth_ink(9, 3, frames.clone()).unwrap();
     assert_eq!(
-        ink_compact::read(&payload),
-        Some((9, 3, vec![a.to_vec(), b.to_vec()]))
+        decode_bluetooth_ink(payload.clone()),
+        Some(BluetoothInkFrames {
+            key: 9,
+            first: 3,
+            frames
+        })
     );
     payload.len()
 }
@@ -70,10 +76,17 @@ fn a_compact_body_longer_than_a_u16_is_not_written() {
         f
     };
     let most = frame(usize::from(u16::MAX));
-    let payload = ink_compact::write(9, 0, &[&most]).unwrap();
-    assert_eq!(ink_compact::read(&payload), Some((9, 0, vec![most])));
+    let payload = encode_bluetooth_ink(9, 0, vec![most.clone()]).unwrap();
     assert_eq!(
-        ink_compact::write(9, 0, &[&frame(usize::from(u16::MAX) + 1)]),
+        decode_bluetooth_ink(payload),
+        Some(BluetoothInkFrames {
+            key: 9,
+            first: 0,
+            frames: vec![most]
+        })
+    );
+    assert_eq!(
+        encode_bluetooth_ink(9, 0, vec![frame(usize::from(u16::MAX) + 1)]),
         None
     );
 }

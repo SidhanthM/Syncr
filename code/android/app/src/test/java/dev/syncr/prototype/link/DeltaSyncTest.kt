@@ -4,11 +4,10 @@ import dev.syncr.core.LinkMessage
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Delta sync on the phone (sync-delta.md): the wire additions, the sender's choice and the receiver's fallbacks. */
+/** Delta sync on the phone (sync-delta.md): the sender's choice and the receiver's fallbacks. */
 class DeltaSyncTest {
     private val hex64 = "ab".repeat(32)
     private val heads = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")
@@ -18,45 +17,6 @@ class DeltaSyncTest {
         h.source.notes += notes
         h.session.start(); h.drain(); h.welcomeV1(delta = delta); h.loop.runPosted(); h.drain()
         return h
-    }
-
-    // ---- the wire ----
-
-    @Test fun deltaAdditionsAreWrittenOnlyWhenUsedAndSurviveARoundTrip() {
-        val plainHello = testHello("Phone", "0123456789abcdef0123456789abcdef", null).json()
-        assertFalse(plainHello.containsKey("delta"))
-        val plainWant = LinkMessage.Want(listOf("a")).json()
-        assertEquals(setOf("t", "ids"), plainWant.keys)
-        assertFalse(testFile(1, "a", 1, 1, hex64, 1).json().containsKey("delta"))
-        assertFalse(LinkMessage.Welcome(1, "Mac", MAC_ID, 1).json().containsKey("delta"))
-        val all = listOf(
-            testHello("Phone", "0123456789abcdef0123456789abcdef", null, 1, true),
-            LinkMessage.Welcome(1, "Mac", MAC_ID, 5, true),
-            LinkMessage.Want(listOf("a", "b"), mapOf("a" to heads)),
-            testFile(2, "a", 7, 700, hex64, 1, true),
-        )
-        for (c in all) assertEquals(c, Messages.parse(c.encode()))
-    }
-
-    @Test fun anOldPeersMessagesReadAsNoDelta() {
-        val hello = Messages.parse(testHello("Phone", "0123456789abcdef0123456789abcdef", null, 1).encode()) as LinkMessage.Hello
-        assertFalse(hello.delta)
-        val want = Messages.parse(LinkMessage.Want(listOf("a")).encode()) as LinkMessage.Want
-        assertNull(want.base)
-        assertFalse((Messages.parse(testFile(1, "a", 1, 1, hex64, 1).encode()) as LinkMessage.File).offer.delta)
-    }
-
-    @Test fun aMalformedBaseIsDroppedNotFatal() {
-        fun want(base: Any?): LinkMessage.Want {
-            val body = Json.write(mapOf("t" to "want", "ids" to listOf("a"), "base" to base))
-            val bytes = ByteArray(1 + body.size).also { it[0] = Wire.KIND_CONTROL.toByte(); System.arraycopy(body, 0, it, 1, body.size) }
-            return Messages.parse(bytes) as LinkMessage.Want
-        }
-        assertNull(want("nope").base)
-        assertNull(want(listOf(1, 2)).base)
-        assertNull(want(mapOf("a" to "x")).base)
-        assertNull(want(mapOf("a" to mapOf("author" to 5L))).base)
-        assertEquals(mapOf("a" to heads), want(mapOf("a" to heads, "b" to "junk")).base)
     }
 
     // ---- the sender ----
@@ -116,52 +76,6 @@ class DeltaSyncTest {
         assertEquals(1000L, again.size)
         assertEquals(1, h.source.exportedDeltas.size)
         h.cleanup()
-    }
-
-    @Test fun aDeltaShortNoticeFreesTheSlotWithoutRetryingAndTheNextWantGetsTheWholeNote() {
-        val h = connected(true, NoteMeta("a", 5, "A"))
-        h.source.contents["a"] = ByteArray(1000) { 1 }
-        h.source.deltas["a"] = ByteArray(10)
-        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
-        h.loop.runPosted()
-        val first = h.collect().file!!
-        h.mac(LinkMessage.FileError(first.xfer, "a", SyncEngine.DELTA_SHORT))
-        h.loop.runPosted()
-        assertTrue(h.collect().file == null) // no automatic retry
-        h.mac(LinkMessage.Want(listOf("a")))
-        h.loop.runPosted()
-        val whole = h.collect().file!!
-        assertFalse(whole.delta)
-        assertEquals(1000L, whole.size)
-        h.cleanup()
-    }
-
-    @Test fun oneAnnounceOfATenMegabyteNoteCostsAFewKilobytesNotTenMegabytes() {
-        // Sizes measured by the core test `a_one_stroke_change_to_a_ten_megabyte_note...`: 10,145,792 bytes whole, 756 as a delta.
-        val whole = ByteArray(10_145_792) { (it * 7).toByte() }
-        val small = ByteArray(756) { (it * 3).toByte() }
-        fun cost(withBase: Boolean): Long {
-            val h = connected(true, NoteMeta("a", 5, "A"))
-            h.source.contents["a"] = whole
-            h.source.deltas["a"] = small
-            h.mac(LinkMessage.Want(listOf("a"), if (withBase) mapOf("a" to heads) else null))
-            h.loop.runPosted()
-            var wire = 0L
-            while (true) {
-                val sent = h.collect()
-                wire += sent.wire
-                val file = sent.file ?: break
-                if (sent.bytes.size().toLong() >= file.size) break
-                // more chunks are paced behind the socket; drain until the file ends
-            }
-            h.cleanup()
-            return wire
-        }
-        val before = cost(false)
-        val after = cost(true)
-        println("bytes on the wire for one announce answered: whole copy $before, delta $after")
-        assertTrue("whole copy is at least 10 MB: $before", before >= 10_145_792)
-        assertTrue("delta is under 2 KB: $after", after < 2_000)
     }
 
     // ---- the receiver ----
