@@ -12,9 +12,8 @@ typealias LinkControl = LinkMessage
 typealias NoteAnnounce = NoteEntry
 
 enum LinkLimits {
-    /// Sent in hello and welcome. A Mac accepts a phone at version 0 or 1 (sync-v1.md).
+    /// The link version the Mac speaks. It accepts a phone at version 0 or 1 (sync-v1.md; the core's `negotiate`).
     static let version = 1
-    static let oldestVersion = 0
     /// Sizes and counts the two ends agree on come from the core's `wire_limits()`, read once each (timings below are policy).
     static let maxMessage = Int(wireLimits().maxMessage)
     static let maxFileChunk = Int(wireLimits().fileChunkData)

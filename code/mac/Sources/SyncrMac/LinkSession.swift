@@ -179,17 +179,19 @@ final class LinkSession: @unchecked Sendable {
     /// The incoming file whose chunks are arriving, and the one whose chunks are all in (being hashed, then merged).
     private var transfer: Transfer?
     private var verifying: Transfer?
-    private(set) var peerVersion = 0
-    /// The phone said it can send and merge deltas (link v1 only).
-    private(set) var peerDelta = false
+    /// What this connection carries, as the core judged it from the phone's hello (`negotiate`); nil before one.
+    private(set) var features: LinkFeatures?
+    var peerVersion: Int { Int(features?.version ?? 0) }
+    /// The phone can send and merge deltas.
+    var peerDelta: Bool { features?.delta == true }
     /// The phone also takes a delta nobody asked for (latency-v1 T.3).
-    private(set) var peerPush = false
+    var peerPush: Bool { features?.push == true }
     /// The phone keeps pad strokes until confirmed (link K.4): the Mac confirms each one by ID.
-    private(set) var peerKeep = false
+    var peerKeep: Bool { features?.keep == true }
     /// The phone stamps pointer packets with its clock (`ptime`), so the Mac can tell how late one is (remaining-v1 P.2).
-    private(set) var peerPointerTime = false
+    var peerPointerTime: Bool { features?.ptime == true }
     /// Both sides speak `tools` (tablet-tools-v1): the phone sent it in hello, so the Mac says it in welcome.
-    private(set) var peerTools = false
+    var peerTools: Bool { features?.tools == true }
     /// Why the session ended, for the one line it leaves in the log.
     private var cause = "io"
     /// A pad or pointer session is open: a quiet link is then caught in seconds, not tens of seconds.
@@ -293,13 +295,9 @@ final class LinkSession: @unchecked Sendable {
     private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, delta: Bool, push: Bool, keep: Bool, ptime: Bool, tools: Bool = false, at ns: UInt64) {
         guard phase == .awaitingHello else { return }
         watch.helloDone()
-        guard (LinkLimits.oldestVersion...LinkLimits.version).contains(v) else { cause = "version"; shutdown(bye: "version"); return }
-        peerVersion = v
-        peerDelta = delta && v >= 1
-        peerPush = peerDelta && push
-        peerKeep = keep && v >= 1
-        peerPointerTime = ptime && v >= 1
-        peerTools = tools && v >= 1
+        let theirs = LinkOffer(v: Int32(clamping: v), delta: delta, push: push, keep: keep, ptime: ptime, tools: tools)
+        guard let agreed = negotiate(mine: linkOffer(version: Int32(LinkLimits.version)), theirs: theirs) else { cause = "version"; shutdown(bye: "version"); return }
+        features = agreed
         guard let id, LinkIds.validHex(id, count: 32) else { log("hello without a valid phone_id"); shutdown(bye: nil); return }
         phoneId = id.lowercased()
         phoneName = Self.cleanName(device)
@@ -340,9 +338,11 @@ final class LinkSession: @unchecked Sendable {
     }
 
     private func welcome(at ns: UInt64) {
+        guard let features else { return }
         phase = .ready
         io.liveReset(config.epoch, config.udpKey)
-        send(.welcome(v: Int32(min(peerVersion, LinkLimits.version)), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: peerVersion >= 1, push: peerVersion >= 1, keep: peerKeep, ptime: peerPointerTime, tools: peerTools))
+        let says = features.answer  // not the features: `delta` and `push` in welcome say what the Mac can do
+        send(.welcome(v: says.v, mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: says.delta, push: says.push, keep: says.keep, ptime: says.ptime, tools: says.tools))
         if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
         if peerVersion >= 1, config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() {
             bluetoothService = service

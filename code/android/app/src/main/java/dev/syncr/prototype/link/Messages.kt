@@ -24,7 +24,6 @@ typealias NoteMeta = NoteEntry
 object Messages {
     /** Sent in hello. A Mac that answers `welcome` with version 0 is an older app: the phone then syncs one way only. */
     const val VERSION = 1
-    const val OLDEST = 0
 
     /** Every limit both ends use, read once. */
     val limits: WireLimits = wireLimits()

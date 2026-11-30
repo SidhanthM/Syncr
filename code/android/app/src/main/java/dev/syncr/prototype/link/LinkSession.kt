@@ -1,12 +1,15 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
+import dev.syncr.core.LinkOffer
 import dev.syncr.core.LinkRole
 import dev.syncr.core.LinkWatch
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.WatchAction
 import dev.syncr.core.WatchPass
+import dev.syncr.core.linkOffer
+import dev.syncr.core.negotiate
 
 /**
  * Everything the link tells the app, as one stream (deepen-link-v2 R.4): the session emits the first group, [LinkClient] acts on the
@@ -102,8 +105,9 @@ class LinkSession(
         val stored = store.pairing()?.takeIf { target.macId == null || it.macId == target.macId }
         sentToken = stored?.token
         watch.helloSent(clock.nowMs().toULong())
-        scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, version, delta = true, push = true, keep = version >= 1, ptime = version >= 1,
-            tools = version >= 1))
+        val offer = linkOffer(version)
+        scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, offer.v,
+            delta = offer.delta, push = offer.push, keep = offer.keep, ptime = offer.ptime, tools = offer.tools))
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTING, stored?.macName ?: target.name)))
     }
 
@@ -189,14 +193,16 @@ class LinkSession(
     }
 
     private fun onWelcome(c: LinkMessage.Welcome) {
-        if (c.v !in Messages.OLDEST..version) {
+        // The core decides what the connection carries, from what hello offered and what this welcome says.
+        val features = negotiate(linkOffer(version), LinkOffer(c.v, c.delta, c.push, c.keep, c.ptime, c.tools))
+        if (features == null) {
             events(LinkEvent.Close("This Mac app speaks a different link version.", fatal = true))
             return
         }
         watch.helloDone()
-        peerVersion = c.v
-        stampsPointer = c.ptime && c.v >= 1 && version >= 1
-        toolsOn = c.tools && c.v >= 1 && version >= 1
+        peerVersion = features.version
+        stampsPointer = features.ptime
+        toolsOn = features.tools
         toolTaken = -1; toolSent = 0; toolPeer = null
         val token = pendingToken
         val existing = store.pairing()
@@ -208,12 +214,12 @@ class LinkSession(
         pump.epoch = c.epoch
         pump.control = scheduler::sendControl
         // Strokes the Mac has not confirmed go again; the pen is let in only after that, so a new stroke queues behind them.
-        pump.goOnline(keep = c.keep && c.v >= 1 && version >= 1)
+        pump.goOnline(keep = features.keep)
         feed.enabled = true
         watch.welcome(clock.nowMs().toULong())
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTED, c.mac)))
         events(LinkEvent.Tools(toolsOn))
-        sync.onWelcome(source.list(), minOf(c.v, version), c.delta, c.push)
+        sync.onWelcome(source.list(), features.version, features.delta, features.push)
         viewing?.let { scheduler.sendControl(LinkMessage.Viewing(it)) }
         if (padOn) {
             scheduler.sendControl(LinkMessage.Pad(true)); sendPadWish(); sendTool(force = true)
