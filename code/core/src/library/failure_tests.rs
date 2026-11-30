@@ -42,6 +42,61 @@ fn command() -> Command {
         },
     }
 }
+/// A newer core logs a stroke's payload without its samples (they stay in the `samples` table). This core reads such a
+/// file: its log replays from empty, and the reopened note has the stroke and its samples.
+#[test]
+fn a_stroke_payload_without_samples_parses_and_replays() {
+    let root = tempfile::tempdir().unwrap();
+    let lib = open_library(path(root.path())).unwrap();
+    lib.create_note(request()).unwrap();
+    let note = lib.open_note(NOTE.into()).unwrap();
+    note.submit(command()).unwrap();
+    let want = note.snapshot().unwrap();
+    note.close_note().unwrap();
+    drop((note, lib));
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
+    {
+        let db = store::open(&file, true).unwrap();
+        let payload: String = db
+            .query_row("SELECT payload FROM operations WHERE id=?1", [ADD], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        // The stroke's samples, wherever the payload nests them: the only field named so.
+        fn cut(value: &mut serde_json::Value) -> bool {
+            match value {
+                serde_json::Value::Object(map) => {
+                    map.remove("samples").is_some() || map.values_mut().any(cut)
+                }
+                serde_json::Value::Array(items) => items.iter_mut().any(cut),
+                _ => false,
+            }
+        }
+        let mut value: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert!(cut(&mut value), "{payload}");
+        db.execute(
+            "UPDATE operations SET payload=?1 WHERE id=?2",
+            rusqlite::params![value.to_string(), ADD],
+        )
+        .unwrap();
+        let replayed = store::replay(&db).unwrap();
+        assert_eq!(replayed.strokes.len(), 1);
+        assert_eq!(
+            store::json(&replayed).unwrap(),
+            store::json(&store::load(&db).unwrap()).unwrap()
+        );
+    }
+    let lib = open_library(path(root.path())).unwrap();
+    let note = lib.open_note(NOTE.into()).unwrap();
+    assert_eq!(note.snapshot().unwrap().strokes, want.strokes);
+    let MarkMutation::AddStroke { samples, .. } = (match command().body {
+        CommandBody::Marks { mut mutations } => mutations.remove(0),
+        _ => unreachable!(),
+    }) else {
+        unreachable!()
+    };
+    assert_eq!(note.get_samples(MARK.into()).unwrap(), samples);
+}
 /// Runs [crash_probe] in a child process and asserts that it died at `stage`.
 pub(crate) fn run_crash_probe(root: &Path, stage: &str, note: Option<&str>) {
     let mut child = ProcessCommand::new(std::env::current_exe().unwrap());
