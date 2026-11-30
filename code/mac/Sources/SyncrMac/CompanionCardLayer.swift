@@ -302,6 +302,8 @@ import SyncrCore
                 view.removeFromSuperview()
                 self.leaving.removeAll { $0 === view }
                 self.companionCards.removeAll { $0.0 === view }
+                // The view and the pad hear that the card's rectangle is gone.
+                self.onReposition()
             }
         }
     }

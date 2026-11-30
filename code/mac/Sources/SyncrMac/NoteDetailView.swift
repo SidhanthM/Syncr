@@ -13,6 +13,11 @@ import SyncrCore
     // Input may advance while a Metal frame is in flight. AppKit must stay at the
     // viewport of the presented frame, not run ahead of the ink on each event.
     private var displayedViewport = Viewport()
+    /// Something other than the viewport may have moved the text or the cards since they were last placed: every redraw but a
+    /// pen frame's, and an editor that laid its text out again. A frame at the same viewport places nothing unless this is set.
+    private var textPositionsDirty = true
+    /// Checks only: how many times the text was placed, and how many sticky-title timers were made.
+    package private(set) var textPositionings = 0, stickyTimersMade = 0
     /// Where the view is and how it moves (`NoteViewportController`).
     private let mover: NoteViewportController
     private var viewport: Viewport {
@@ -129,7 +134,7 @@ import SyncrCore
         addGestureRecognizer(pinch)
         documentEditor.onScroll = canvas.onScroll
         documentEditor.onWidthPreview = { [weak self] in self?.positionText() }
-        documentEditor.onLayout = { [weak self] in self?.onTextLayoutChanged?() }
+        documentEditor.onLayout = { [weak self] in self?.textLaidOut() }
         documentEditor.onReveal = { [weak self] in self?.ensureTextVisible($0) }
         canvas.onDoubleClick = { [weak self] point in
             guard let self else { return }
@@ -334,7 +339,7 @@ import SyncrCore
         freeEditors = blocks.enumerated().map { index, block in
             let editor = previous.first { $0.editor.represents(block.3) }?.editor ?? DocumentEditor()
             editor.isFree = true
-            editor.onLayout = { [weak self] in self?.onTextLayoutChanged?() }
+            editor.onLayout = { [weak self] in self?.textLaidOut() }
             editor.reading = reading
             editor.show(document: block.3, title: "⋮⋮", width: block.2)
             editor.title.isEditable = false
@@ -391,16 +396,18 @@ import SyncrCore
         sticky.activity(at: CACurrentMediaTime())
         scheduleStickyReturn()
     }
+    /// A waiting timer is left alone: activity only moves the return later, so it fires early at worst and waits again for what is
+    /// left. This runs at every pen frame.
     private func scheduleStickyReturn() {
-        stickyTimer?.invalidate(); stickyTimer = nil
-        guard let wait = sticky.wake(at: CACurrentMediaTime()) else { return }
+        guard stickyTimer == nil, let wait = sticky.wake(at: CACurrentMediaTime()) else { return }
         let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.stickyTimer = nil
                 self.sticky.tick(at: CACurrentMediaTime()); self.scheduleStickyReturn()
             }
         }
-        RunLoop.main.add(timer, forMode: .common); stickyTimer = timer
+        RunLoop.main.add(timer, forMode: .common); stickyTimer = timer; stickyTimersMade += 1
     }
     package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow(); window?.acceptsMouseMovedEvents = true
@@ -418,11 +425,17 @@ import SyncrCore
         sticky.mouseMoved(at: CACurrentMediaTime()); scheduleStickyReturn()
     }
     package override func layout() { super.layout(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
+    private func textLaidOut() {
+        textPositionsDirty = true
+        onTextLayoutChanged?()
+    }
     private func positionText() {
         let positioning = PenProbe.begin()
         defer { PenProbe.end("text positioning", positioning) }
         let viewport = displayedViewport
         guard textLayer.bounds.width > 0 else { return }
+        textPositionsDirty = false
+        textPositionings += 1
         // Panning is a direct manipulation, not an animated layout change. Keep
         // existing TextKit/layer contents and move their origins without resizing.
         CATransaction.begin()
@@ -590,19 +603,21 @@ import SyncrCore
     /// does not redraw. Without it (no GPU or no live layer) MTKView draws on demand as before.
     private var linkDriven: Bool { live != nil && renderer != nil && canvas.layer is CAMetalLayer }
     package func requestRedraw() {
+        textPositionsDirty = true
         guard linkDriven else { canvas.setNeedsDisplay(canvas.bounds); return }
         linkDirty = true
         wake()
     }
 
-    func attach(_ live: LiveInkCoordinator) {
+    package func attach(_ live: LiveInkCoordinator) {
         self.live = live
         live.viewport = { [weak self] in self?.viewport ?? Viewport() }
         live.onWake = { [weak self] in
             // The work at each wake is named, so a long main-thread pass at pen-down is not just "other".
+            // The frame first: the companion and the title can wait for it.
+            PenProbe.span("draw") { self?.wake() }
             PenProbe.span("companion activity") { self?.onCompanionActivity?(true) }
             PenProbe.span("sticky title") { self?.stickyActivity() }
-            PenProbe.span("draw") { self?.wake() }
         }
         live.onStatus = { [weak self] text in self?.onLiveStatus?(text) }
         live.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
@@ -744,8 +759,9 @@ import SyncrCore
                                 presenting: drawable, completion: failed, stage: stage,
                                 afterScheduled: transaction, cacheDry: !moving)
             recorded.rendered(cacheBuilds: renderer.dryCacheBuilds)
+            let moved = frameViewport != displayedViewport
             displayedViewport = frameViewport
-            positionText()
+            if moved || textPositionsDirty { positionText() }
             #if SYNCR_DEBUG_CONTROL
             debugDriver?.framePresented(ink: frameViewport, transaction: transaction)
             #endif
