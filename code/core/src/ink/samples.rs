@@ -21,7 +21,11 @@ const CORE_CHANNELS: u16 = 0x0f;
 const TILT: u16 = 0x10;
 const ORIENTATION: u16 = 0x20;
 
-fn encoded_length(count: usize, tilt: bool, orientation: bool) -> CoreResult<usize> {
+/// Why a blob is refused for its size.
+pub(crate) const TOO_LARGE: &str = "Sample blob exceeds 16 MiB";
+
+/// The byte length of `count` samples as stored, or the size refusal. The one place the limit is judged.
+pub(crate) fn encoded_length(count: usize, tilt: bool, orientation: bool) -> CoreResult<usize> {
     if count == 0 {
         return Err(invalid("Samples must not be empty"));
     }
@@ -31,7 +35,7 @@ fn encoded_length(count: usize, tilt: bool, orientation: bool) -> CoreResult<usi
         .and_then(|n| n.checked_add(HEADER))
         .ok_or_else(|| limit("Sample layout exceeds size limit"))?;
     if length > MAX_SAMPLE_BYTES {
-        return Err(limit("Sample blob exceeds 16 MiB"));
+        return Err(limit(TOO_LARGE));
     }
     Ok(length)
 }
@@ -118,7 +122,7 @@ pub fn decode_samples(blob: Vec<u8>) -> CoreResult<SampleChannels> {
 
 pub(crate) fn decode(blob: &[u8]) -> CoreResult<SampleChannels> {
     if blob.len() > MAX_SAMPLE_BYTES {
-        return Err(limit("Sample blob exceeds 16 MiB"));
+        return Err(limit(TOO_LARGE));
     }
     if blob.len() < HEADER || &blob[..4] != MAGIC {
         return Err(invalid("Invalid sample header"));

@@ -527,6 +527,137 @@ fn a_stroke_with_a_missing_batch_is_never_committed() {
     );
 }
 
+/// Samples that fit in one stored blob: a 12-byte header and 16 bytes a sample, 24 with tilt and orientation.
+const FITS_PLAIN: u32 = (16 * 1024 * 1024 - 12) / 16;
+const FITS_EXTRA: u32 = (16 * 1024 * 1024 - 12) / 24;
+
+/// Offers `total` samples to `s` in batches of 4,096, the way the pump hands them over; false when a batch was refused.
+fn offer_samples(s: &InkStroke, total: u32, extra: bool) -> bool {
+    let mut at = 0;
+    let mut ok = true;
+    while at < total {
+        let n = 4096.min(total - at);
+        ok &= s.collect(pack(at, &chans(at, n, extra)));
+        at += n;
+    }
+    ok
+}
+
+#[test]
+fn a_stroke_that_fills_the_store_exactly_is_committed_and_one_sample_more_is_refused_whole() {
+    for (extra, fits) in [(false, FITS_PLAIN), (true, FITS_EXTRA)] {
+        let s = ink(&stroke(5), extra);
+        assert!(offer_samples(&s, fits, extra));
+        assert_eq!(s.count(), fits);
+        let done = s.finish().unwrap();
+        assert_eq!((done.kept, done.total), (fits, fits));
+        let blob = done.commit.unwrap().samples;
+        assert!(blob.len() <= crate::ink::samples::MAX_SAMPLE_BYTES);
+        assert!(
+            blob.len() + 24 > crate::ink::samples::MAX_SAMPLE_BYTES,
+            "full to the byte"
+        );
+
+        let s = ink(&stroke(6), extra);
+        assert!(offer_samples(&s, fits + 1, extra));
+        assert_eq!(s.count(), fits + 1);
+        match s.finish() {
+            Err(CoreError::ResourceLimit { detail, retryable }) => {
+                assert_eq!(
+                    (detail.as_str(), retryable),
+                    ("Sample blob exceeds 16 MiB", false)
+                );
+            }
+            other => panic!("expected the size limit, got {other:?}"),
+        }
+        assert_eq!(s.finish().unwrap().total, 0, "handed over: nothing is left");
+    }
+}
+
+#[test]
+fn a_stroke_over_the_limit_is_refused_even_when_bad_values_would_shrink_it() {
+    let s = ink(&stroke(7), false);
+    assert!(s.collect(pack(0, &{
+        let mut c = chans(0, 3, false);
+        c.x = vec![f32::NAN, 1.0, 2.0];
+        c
+    })));
+    assert!(offer_samples_from(&s, 3, FITS_PLAIN + 1, false));
+    assert!(matches!(s.finish(), Err(CoreError::ResourceLimit { .. })));
+}
+
+/// As `offer_samples`, from sample `from`.
+fn offer_samples_from(s: &InkStroke, from: u32, total: u32, extra: bool) -> bool {
+    let mut at = from;
+    let mut ok = true;
+    while at < total {
+        let n = 4096.min(total - at);
+        ok &= s.collect(pack(at, &chans(at, n, extra)));
+        at += n;
+    }
+    ok
+}
+
+#[test]
+fn a_missing_batch_after_the_limit_is_still_a_stroke_that_does_not_follow_on() {
+    let s = ink(&stroke(8), false);
+    assert!(offer_samples(&s, FITS_PLAIN + 1000, false));
+    assert_eq!(s.count(), FITS_PLAIN + 1000);
+    assert!(!s.collect(pack(FITS_PLAIN + 5000, &chans(FITS_PLAIN + 5000, 8, false))));
+    assert!(matches!(s.finish(), Err(CoreError::InvalidInput { .. })));
+}
+
+#[test]
+fn nothing_is_kept_in_memory_for_a_stroke_the_store_will_refuse() {
+    let s = ink(&stroke(9), true);
+    assert!(offer_samples(&s, FITS_EXTRA, true));
+    assert_eq!(s.held(), FITS_EXTRA as usize);
+    assert!(offer_samples_from(
+        &s,
+        FITS_EXTRA,
+        FITS_EXTRA + 100_000,
+        true
+    ));
+    assert_eq!(s.count(), FITS_EXTRA + 100_000, "still counted");
+    assert_eq!(
+        s.held(),
+        0,
+        "past the limit what was collected is let go and nothing more is kept"
+    );
+}
+
+/// `cargo test --release --lib collect_cost -- --ignored --nocapture`: nanoseconds per 64-sample batch in `InkStroke::collect`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn collect_cost() {
+    for extra in [false, true] {
+        let batches: Vec<Vec<u8>> = (0..9_000u32)
+            .map(|i| pack(i * 64, &chans(i * 64, 64, extra)))
+            .collect();
+        let mut per_batch = vec![];
+        for round in 0..41 {
+            let s = ink(&stroke(10), extra);
+            let mine: Vec<Vec<u8>> = batches.clone();
+            let t = std::time::Instant::now();
+            for b in mine {
+                s.collect(b);
+            }
+            let ns = t.elapsed().as_nanos() as f64 / batches.len() as f64;
+            if round > 0 {
+                per_batch.push(ns);
+            }
+        }
+        per_batch.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!(
+            "collect, {} channels: median {:.0} ns per 64-sample batch (min {:.0}, max {:.0}, 40 rounds of 9,000 batches)",
+            if extra { 6 } else { 4 },
+            per_batch[per_batch.len() / 2],
+            per_batch[0],
+            per_batch[per_batch.len() - 1]
+        );
+    }
+}
+
 // ------------------------------------------------------------------ the second path
 
 fn vectors() -> serde_json::Value {

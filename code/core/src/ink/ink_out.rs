@@ -132,6 +132,11 @@ struct Collected {
     orientation: Vec<f32>,
     /// A batch did not follow on from the last one: the stroke is not whole and is never committed.
     broken: bool,
+    /// Samples offered so far, kept or not. Equal to `x.len()` until the stroke passes what the store can hold.
+    seen: usize,
+    /// The stroke has more samples than one stored blob can hold (`samples::encoded_length`): it will be refused whole at
+    /// `finish`, so what was collected is let go and nothing more is kept.
+    oversize: bool,
 }
 
 /// What pen-up gives: the commit, or none when no sample could be used; `kept` of `total` samples are in it (fewer when
@@ -212,7 +217,7 @@ impl InkStroke {
             clippy::cast_possible_truncation,
             reason = "at most u32::MAX: collect_batch takes only a batch that starts at the count, and batch_head refuses one ending past u32::MAX"
         )]
-        let count = lock(&self.collected).x.len() as u32;
+        let count = lock(&self.collected).seen as u32;
         count
     }
 
@@ -222,6 +227,9 @@ impl InkStroke {
         let c = std::mem::take(&mut *lock(&self.collected));
         if c.broken {
             return Err(invalid("Stroke samples do not follow on"));
+        }
+        if c.oversize {
+            return Err(limit(samples::TOO_LARGE));
         }
         // Within a u32 already (see `count`), so neither of these refuses.
         const TOO_MANY: &str = "Stroke has too many samples";
@@ -293,18 +301,39 @@ impl InkStroke {
 }
 
 impl InkStroke {
+    /// Samples held in memory right now (the checks of the collector's bound).
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> usize {
+        lock(&self.collected).x.len()
+    }
+
     fn collect_batch(&self, batch: &[u8]) -> bool {
         let mut c = lock(&self.collected);
         if c.broken {
             return false;
         }
         let h = match batch_head(batch, self.mask) {
-            Ok(h) if h.first as usize == c.x.len() => h,
+            Ok(h) if h.first as usize == c.seen => h,
             _ => {
                 c.broken = true;
                 return false;
             }
         };
+        c.seen += h.count;
+        if !c.oversize
+            && samples::encoded_length(c.seen, self.mask & 1 != 0, self.mask & 2 != 0).is_err()
+        {
+            // `finish` refuses such a stroke whole, repaired or not: keep nothing for it. A batch past the limit still counts as taken
+            // (true), so the pump's own bookkeeping is the same as before.
+            *c = Collected {
+                seen: c.seen,
+                oversize: true,
+                ..Collected::default()
+            };
+        }
+        if c.oversize {
+            return true;
+        }
         let n = h.count;
         let f = |ch| channel(batch, n, ch).map(f32::from_le_bytes);
         c.x.extend(f(0));
