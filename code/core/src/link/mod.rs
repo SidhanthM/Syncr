@@ -11,4 +11,6 @@ mod sync_plan_tests;
 pub(crate) mod types;
 pub(crate) mod wire;
 #[cfg(test)]
+mod wire_corpus_tests;
+#[cfg(test)]
 mod wire_tests;

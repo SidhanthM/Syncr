@@ -33,6 +33,8 @@ pub(crate) const MAX_LAYOUT_LINES: usize = 1_500;
 pub(crate) const MAX_LAYOUT_CARDS: usize = 200;
 /// A line starts within a block of at most this many UTF-16 units (a text block is at most 1 MiB), and tops are in tenths of a unit.
 const MAX_LAYOUT_UNITS: i64 = 1 << 21;
+/// A line's top moves by at most this many tenths either way: across the whole range of `RECT_BOUND`.
+const MAX_LAYOUT_TOP_STEP: i64 = (RECT_BOUND as i64) * 20;
 const MAX_AUTHORS: usize = 64;
 const MAX_PATH_NUMBERS: usize = 4_096;
 const MAX_DEPTH: usize = 8;
@@ -1812,7 +1814,8 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
             if ds < 0
                 || (i > 0 && (ds == 0 || dt < 0))
                 || ds > MAX_LAYOUT_UNITS
-                || dt.abs() > (RECT_BOUND as i64) * 20
+                // A range, not `abs()`: the first line's step may be any `i64`, and `i64::MIN` has no absolute value.
+                || !(-MAX_LAYOUT_TOP_STEP..=MAX_LAYOUT_TOP_STEP).contains(&dt)
             {
                 return None;
             }

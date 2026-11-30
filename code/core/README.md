@@ -46,6 +46,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `ink/ink_in.rs` | The Mac's live ink: `InkIn` (stream frames, datagrams and Bluetooth payloads in, the paths' ordering, receiver and reassembler, wet meshes and events out) |
 | `ink/ink_compact.rs` | The compact layout of the Bluetooth LE path |
 | `link/wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`) |
+| `link/wire_corpus_tests.rs`, `link/corpus/` | What the codec does today, field by field: the bytes of every message and what the reader makes of malformed and hostile input. A table changes only with an intended change of behaviour (`SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read its diff) |
 | `link/link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
 | `link/sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides |
 | `link/outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |

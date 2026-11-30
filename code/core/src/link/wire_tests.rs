@@ -986,6 +986,23 @@ fn a_layout_over_its_limits_or_out_of_order_is_not_written() {
     }
 }
 
+/// The first line's top step is the one number the reader bounds by size alone, so it can be any `i64`: `i64::MIN`
+/// has no absolute value, and taking one overflowed.
+#[test]
+fn a_layout_line_step_of_any_size_is_ignored_not_a_panic() {
+    for step in [i64::MIN, i64::MIN + 1, -200_000_001, 200_000_001, i64::MAX] {
+        let json = format!(
+            r#"{{"t":"layout","note":"N1","sheet":"S1","blocks":[{{"id":"B1","stamp":"0123456789abcdef","x":100.0,"w":1400.0,"l":[0,{step}]}}]}}"#
+        );
+        let d = decoded(&json);
+        assert_eq!(
+            (d.message, d.ignored.as_deref()),
+            (None, Some("layout")),
+            "{step}"
+        );
+    }
+}
+
 #[test]
 fn a_layout_without_a_scale_is_at_one_hundred_percent() {
     let d = decoded(r#"{"t":"layout","note":"N1","sheet":"S1","blocks":[]}"#);
