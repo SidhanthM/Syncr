@@ -14,6 +14,15 @@ name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
+# Timing printouts, not tests: `cargo bench --locked --bench <name>`.
+[[bench]]
+name = "ink_cost"
+harness = false
+
+[[bench]]
+name = "typed_sync_cost"
+harness = false
+
 [features]
 default = ["main-languages"]
 bindgen = ["uniffi/cli"]

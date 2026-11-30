@@ -5,9 +5,14 @@
 //! (thousands of samples each, as a pad writes them), and small ones, each changed by a few commits that a close may
 //! leave behind the stored projection. Every `open_note`, `list_notes` and closed-note digest or heads read scans the
 //! whole library, so what a scan pays for a note whose projection is behind is paid several times per keystroke.
-//! Run: `cargo test --release --lib typed_sync_cost -- --ignored --nocapture`.
-use crate::{test_support::*, *};
+//!
+//! Two measurements: the keystroke above (`typed`), and the Mac's stroke save (`save`). Both run unless one is named.
+//! Run: `cargo bench --locked --bench typed_sync_cost [-- typed|save]`.
+#[path = "../tests/common/mod.rs"]
+mod common;
+use common::{base, brush, marks, path};
 use std::{path::Path, sync::Arc, time::Instant};
+use syncr_core::*;
 
 const LARGE_STROKES: usize = 2_000;
 const LARGE_NOTES: usize = 3;
@@ -242,8 +247,6 @@ fn list_ms(lib: &Lib) -> f64 {
     pct(&v, 0.5)
 }
 
-#[test]
-#[ignore = "measurement; run with --release --ignored --nocapture"]
 fn typed_sync_cost() {
     let side = || {
         let root = tempfile::tempdir().unwrap();
@@ -308,8 +311,6 @@ fn typed_sync_cost() {
 /// The Mac's stroke save (open, one stroke, close) at 100, 1,000 and 5,000 strokes: time and bytes written per save,
 /// over 64 saves, so the one store in 64 that the count rule makes is included. Strokes of 30 samples (as slice 1
 /// measured) and of 300 (a longer pen stroke).
-#[test]
-#[ignore = "measurement; run with --release --ignored --nocapture"]
 fn stroke_save_cost() {
     for n in [30, 300] {
         let root = tempfile::tempdir().unwrap();
@@ -342,5 +343,24 @@ fn stroke_save_cost() {
                 (written() - before) as f64 / 64.0 / 1024.0
             );
         }
+    }
+}
+
+fn main() {
+    // Cargo adds `--bench`; a word that is not a flag names one measurement.
+    let named: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .collect();
+    let wanted = |name: &str| named.is_empty() || named.iter().any(|a| a == name);
+    assert!(
+        named.iter().all(|a| a == "typed" || a == "save"),
+        "the measurements are `typed` and `save`"
+    );
+    if wanted("typed") {
+        typed_sync_cost();
+    }
+    if wanted("save") {
+        stroke_save_cost();
     }
 }

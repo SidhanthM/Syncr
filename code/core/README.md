@@ -197,6 +197,15 @@ Outputs:
 
 Never edit generated code. The scripts download and install nothing. If the Gradle 9.2.1 Kotlin compiler is elsewhere, set `KOTLIN_COMPILER_LIB`; set `JNA_JAR` likewise for JNA.
 
+**Benchmarks** are timing printouts, not tests: `harness = false` targets in `benches/` that build optimised and print to the terminal. `./syncr check core` lints them and does not run them.
+
+```sh
+cargo bench --locked --bench ink_cost          # per frame of a long stroke: InkOut::samples + pop; InkIn::accept_stream + wet_take
+cargo bench --locked --bench typed_sync_cost   # one synced keystroke, and the Mac's stroke save (about 40 s; `-- typed` or `-- save` for one)
+```
+
+`ink_cost` gives each figure as the median over 30 passes, so two runs on a quiet machine agree to about 1%. It times the Rust calls only, not what UniFFI adds to each call from Kotlin or Swift.
+
 The crash tests re-run the test binary as a child process (`library::failure_tests::crash_probe`) with `SYNCR_CRASH_STAGE` set. The hooks compile only under `cfg(test)`.
 
 ## Version pins
