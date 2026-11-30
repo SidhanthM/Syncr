@@ -141,9 +141,8 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 
 ## Mac link
 
-Phone and Mac over the local network. It began as `../../tasks/archive/contracts/wifi-link-v0.md`; the phone now speaks version 1, with
-two-way note sync. The codec and limits are in the core (`wire.rs`), with shared vectors in `../shared/link-v0/` and `link-v1/`.
-**Plain TCP, no encryption** (owner decision, recorded in the v0 contract): the pairing token and the notes are readable by anyone who
+Phone and Mac over the local network. The phone speaks version 1 of the link, with two-way note sync. The codec and limits are in the core (`wire.rs`), with shared vectors in `../shared/link-v0/` and `link-v1/`.
+**Plain TCP, no encryption** (owner decision of 2026-11-14): the pairing token and the notes are readable by anyone who
 can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it on.
 
 - **Lifecycle.** Connected only while the link is on and an activity is started (the notes and the Tablet pad count together, so going

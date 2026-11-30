@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import SyncrCore
 
-// Two-way sync on the Mac (tasks/archive/contracts/sync-v1.md). The Mac library is the primary copy: a phone copy of a note the
+// Two-way sync on the Mac. The Mac library is the primary copy: a phone copy of a note the
 // Mac already has is merged into it by operations, never replaced, and an operation the reducer rejects is saved under
 // `<library>/.mac/sync-conflicts/<note>/<operation>.json`. Every note handle opened here is opened, used and closed on
 // the model's serial `worker` queue, like every other note edit, so a merge never races an ink commit.

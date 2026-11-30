@@ -318,7 +318,7 @@ impl Note {
         sync::digest(self)
     }
     /// Appends every operation of `copy_path` this note lacks, under its stored author.
-    /// Rejected operations are reported, not applied. See `tasks/contracts/sync-v1.md`.
+    /// Rejected operations are reported, not applied.
     pub fn merge_copy(&self, copy_path: String) -> CoreResult<MergeReport> {
         sync::merge_copy(self, copy_path)
     }

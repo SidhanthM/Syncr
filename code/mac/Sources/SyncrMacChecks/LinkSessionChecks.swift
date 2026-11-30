@@ -415,7 +415,7 @@ func pairingChecks() throws {
     try check(PairedPhoneStore.sameToken("ab", "ab") && !PairedPhoneStore.sameToken("ab", "ac") && !PairedPhoneStore.sameToken("ab", "abc"), "token comparison")
 }
 
-// MARK: - Delta sync (tasks/archive/contracts/sync-delta.md)
+// MARK: - Delta sync
 
 @MainActor func deltaChecks() throws {
     let heads = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"]

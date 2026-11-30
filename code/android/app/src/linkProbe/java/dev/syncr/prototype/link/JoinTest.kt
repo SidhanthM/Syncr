@@ -1064,7 +1064,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 awaitEqual(note1, 120_000)
             }
 
-            // ---- native pad v1 N.0: three facts before anything is built (tasks/contracts/native-pad-v1.md). Measurement only.
+            // ---- native pad v1 N.0: three facts before anything is built. Measurement only.
             // N1: with the pad in front of a Mac note, do Mac edits keep reaching the phone's copy (SYNCR_JOIN_N1_SECONDS, default 240)?
             // N2: how late is the copy, with the pen idle and with the pen writing? N3: how far apart are the two layouts?
             namedStep("N1 native pad: with the pad in front, edits made on the Mac keep reaching the phone's copy for the whole run") {

@@ -3,7 +3,7 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// Wi-Fi link v0, Mac side (tasks/archive/contracts/wifi-link-v0.md section 6, item 1). Framing and hostile
+// Wi-Fi link v0, Mac side. Framing and hostile
 // input, every shared vector, pairing, clock maths, the sync state machine, mirror mode, the Stream
 // target and finally a real loopback socket through the Network.framework layer with a Swift fake
 // phone. Everything runs on disposable libraries and binds to 127.0.0.1 only.

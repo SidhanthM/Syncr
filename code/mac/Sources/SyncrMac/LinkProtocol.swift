@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCore
 
-// Wi-Fi link v0 wire format (tasks/archive/contracts/wifi-link-v0.md, section 2 and 3). The control messages are the core's
+// Wi-Fi link wire format (see "Phone link" in code/mac/README.md). The control messages are the core's
 // `LinkMessage`: one definition, one writer and one reader for both ends (deepen-link C). What stays here is the stream
 // framing, the file chunk header and the pointer packet's lateness policy. No sockets, no clocks, no UI. Everything here treats
 // its input as hostile.

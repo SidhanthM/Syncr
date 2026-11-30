@@ -4,7 +4,7 @@ The Rust core behind the Syncr apps. It stores handwritten notes offline in SQLi
 
 Every write is one SQLite transaction. Every operation carries a canonical binary identity, so retries are idempotent. Nothing here invents sequencer-confirmed state: confirmed heads are always `null`.
 
-Contracts: `tasks/contracts/offline-api.md`, `canvas-amendment.md`, `mac-api.md`. Format history: [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
+Format history: [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
 
 ## Module map
 
@@ -101,7 +101,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 **`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `stroke_target` (whether a stroke is in the note, its sheets and, when asked, its pages, without lifting the snapshot's strokes across the binding), `get_samples`, `get_image_bytes`, `submit`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
 
 **Commands** (`CommandBody`):
-- `Marks`: 1–1024 unique stroke, text or page mutations, applied atomically. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. Exact text API and canonical tags: `tasks/archive/contracts/text-v1.md` §3.
+- `Marks`: 1–1024 unique stroke, text or page mutations, applied atomically. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. The exact text API is in the bindings under `generated/`; the canonical tags are under [SYNO v1 canonical bytes](#syno-v1-canonical-bytes).
 - Pages (Note only): `AddPage` / `ResizePage` / `MovePage` / `DeletePage` / `RestorePage`, inside `Marks`, so a page action plus its content transforms is one undo step. See "Notes and canvases" below.
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
@@ -118,7 +118,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 
 ## Notes and canvases (v1)
 
-A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at creation by `CreateNoteRequest.kind`. UniFFI cannot default an enum, so every constructor names `kind`. Contract: `tasks/contracts/notes-and-canvases-v1.md` part K.
+A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at creation by `CreateNoteRequest.kind`. UniFFI cannot default an enum, so every constructor names `kind`.
 
 - **Pages are sheets with a size.** Strokes, text and pictures stay sheet-local, so moving, resizing or deleting a page carries its content. `snapshot().pages` lists the pages in order, tombstoned ones included in place (`layout_pages` takes only live ones). Each side is 76..15238 units. `DeletePage` refuses the last live page with `InvalidInput` "A note must keep at least one page.". Undo and redo cover every page mutation.
 - **A note written before pages** has `kind = Note` and reads as **one auto-height page**: its first sheet, 4800 wide, `height = max(3000, content_bottom + 1000)`. Further pre-canvas sheets are drawn inside it at their origins and are not pages. Nothing is rewritten: the stored projection, the log and the file stay as they were until the first page command. That command writes the page list (page 1 keeps `auto_height`) and raises the note to v9. `ResizePage` on that page clears `auto_height` and applies the normal size limits. `content_bottom` is the lowest live stroke edge (sample bounds, transform and half the brush width), picture bottom (canvas placements) and text bottom on that page. **Text height is an estimate** (the core cannot measure type): font 36/48/72 units for Small/Medium/Large, 1.4 line height, 0.55 font per character, hard breaks counted. Sample bounds are read from the `samples` table once per stroke and cached per open note.
@@ -174,7 +174,7 @@ Integers are little-endian. Strings are a `u32` byte length plus UTF-8. Lists ar
 - **Mutation**: Add `0` + mark ID + sheet ID + `u32` length + SYNS bytes + brush; Delete `1` / Restore `2` + mark ID + base; Transform `3` + mark ID + base + six `f64` bit patterns `[a,b,c,d,tx,ty]`; Restyle `4` + mark ID + base + brush.
 - **Optional**: `0` for none, or `1` + string. **Base**: Absent `0`, Operation `1` + ID, Confirmed `2` + `u64`. **Brush** (`brush.rs`, also the preview Begin and stroke-commit wire): family byte (Pen/Fountain `0`, Highlighter `1`, Pen/Ballpoint `2`, Pen/Fineliner `3`; `|0x10` = a feel block follows), size (Small `0`, Medium `1`, Large `2`), colour (Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` = custom OKLCH ink followed by three f32 l, c, h), then the optional feel block (pressure u8, smoothing u8, taper u8). A plain brush is the original three bytes.
 - **Page mutation tags** (inside Marks): AddPage `12` + sheet ID + optional `after` + `f32` width, height bits; ResizePage `13` + sheet ID + base + width, height; MovePage `14` + sheet ID + base + optional `after`; DeletePage `15` / RestorePage `16` + sheet ID + base.
-- **Text mutation tags**: AddText `5`, SpliceText `6`, SetTextWidth `7`, DeleteText `8`, RestoreText `9`, TransformText `10`, RestyleText `11`. Full byte layouts and errors: `tasks/archive/contracts/text-v1.md` §3. Existing tags are unchanged.
+- **Text mutation tags**: AddText `5`, SpliceText `6`, SetTextWidth `7`, DeleteText `8`, RestoreText `9`, TransformText `10`, RestyleText `11`. `Encoder::mutation` in `src/model/canonical.rs` writes the full byte layouts. Existing tags are unchanged.
 - **Budgets**: 64 KiB for everything except sample/text payload bytes, 16 MiB of sample bytes and independently 16 MiB of text bytes per gesture. Each text block/result/insertion is at most 1 MiB; at most 10,000 blocks including tombstones. `-0.0` and `0.0` are different operations.
 
 The SYNS sample layout is documented at the top of `src/ink/samples.rs`.

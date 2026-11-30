@@ -1,4 +1,4 @@
-//! Two-way sync records (`tasks/contracts/sync-v1.md`).
+//! Two-way sync records: operation digests and heads, merge reports and delta receipts.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,

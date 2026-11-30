@@ -119,7 +119,7 @@ Authored cases and `recorded.json` are versioned. Generated results and raw RPC 
 ```sh
 # Offline functional run; no credentials or inference (use a fresh output filename each run):
 swift run SyncrJudge --output Judgment/Results/recorded-functional.json
-# Actual inference, opt-in, ledgered, maximum 60 engine J1 calls total:
+# Actual inference, opt-in, ledgered in Judgment/Results/live-calls.jsonl, maximum 60 engine J1 calls total:
 swift run SyncrJudge --route codex --live-manual --output Judgment/Results/local-baseline.json
 # Optional --gate-model ID --answer-model ID, or chosen claude/openai route with its key.
 # Replay a locally generated baseline without inference:

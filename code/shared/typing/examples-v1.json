@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "Typing examples both editors run (deepen-link v2 Y.1): one per rule S1-S20 and T1-T18 of tasks/contracts/editor-v2.md, plus one for each place the two editors differed. Marks: | the caret, «…» a selection. {date} and {time} are what the runner gave the slash command. A step checks its own after; an after without a mark compares the text only. Where editor-v2 is silent the Mac's behaviour is expected; an example with side carries the reason.",
+ "about": "Typing examples both editors run (deepen-link v2 Y.1): one per typing rule S1-S20 and T1-T18, plus one for each place the two editors differed. Marks: | the caret, «…» a selection. {date} and {time} are what the runner gave the slash command. A step checks its own after; an after without a mark compares the text only. Where the rules are silent the Mac's behaviour is expected; an example with side carries the reason.",
  "ops": [
   "slash",
   "menu-enter",

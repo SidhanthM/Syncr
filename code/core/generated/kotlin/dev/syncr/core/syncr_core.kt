@@ -1894,7 +1894,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_lookup_operation() and 0xFFFF) != 64783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_merge_copy() and 0xFFFF) != 63617) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_merge_copy() and 0xFFFF) != 13439) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_merge_delta() and 0xFFFF) != 48040) {
@@ -4886,7 +4886,7 @@ public interface NoteInterface {
     
     /**
      * Appends every operation of `copy_path` this note lacks, under its stored author.
-     * Rejected operations are reported, not applied. See `tasks/contracts/sync-v1.md`.
+     * Rejected operations are reported, not applied.
      */
     fun `mergeCopy`(`copyPath`: kotlin.String): MergeReport
     
@@ -5176,7 +5176,7 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
     /**
      * Appends every operation of `copy_path` this note lacks, under its stored author.
-     * Rejected operations are reported, not applied. See `tasks/contracts/sync-v1.md`.
+     * Rejected operations are reported, not applied.
      */
     @Throws(CoreException::class)override fun `mergeCopy`(`copyPath`: kotlin.String): MergeReport {
             return FfiConverterTypeMergeReport.lift(

@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The shared typing examples (`code/shared/typing/examples-v1.json`): every row of tasks/contracts/editor-v2.md §3.6 (S) and §4 (T), and
+ * The shared typing examples (`code/shared/typing/examples-v1.json`): one for each typing rule S1-S20 and T1-T18, and one for
  * each place the two editors differed (D). The Mac runs the same file in `swift run SyncrMacChecks --editor`. Marks: `|` the caret,
  * `«…»` a selection. Below them, what only the phone has: the keyboard's own edits read back through the rules.
  */
@@ -15,7 +15,7 @@ class EditorRulesTest {
     private val date = "2026-11-16"
     private val time = "14:05"
 
-    /** `|` is the caret, `«…»` a selection, as in the contract. */
+    /** `|` is the caret, `«…»` a selection, as in the examples file. */
     private fun sel(marked: String): TextSel {
         val a = marked.indexOf('«'); val b = marked.indexOf('»')
         if (a >= 0) {

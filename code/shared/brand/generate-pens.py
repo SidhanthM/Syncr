@@ -2,7 +2,7 @@
 """Syncr tool and action glyphs: feathered, sketch-like art from one source.
 
 Every edge of a glyph is a few thin, tapered, nearly straight strands that pinch at one end, fan at the other and flick
-past the corners, modelled on the owner's hand-drawn nib (design draft: tasks/design/feathered/feather.py, approved
+past the corners, modelled on the owner's hand-drawn nib (design approved
 2026-11-22). Twelve glyphs on a 24 x 24 sheet: seven tools heads (fountain, ballpoint, fineliner, highlighter, eraser, lasso,
 caret) leaning on 45 degrees, tip at lower left, each centred by its visible bounds, and five bar actions (undo, redo, fit,
 more, grip). Seeded per glyph, so the art is identical on every run. The order of the random draws is part of the art: do not
