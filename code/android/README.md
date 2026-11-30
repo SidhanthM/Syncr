@@ -115,14 +115,16 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `notes/CanvasScene.kt` | What to draw: snapshot + staged edits + local handoffs; hit-testing. |
 | `notes/CanvasViewport.kt` | Viewport state, pan/zoom/fit/fling; `PanZoomTracker`. |
 | `notes/PenCapture.kt` | Pen gesture capture, tool choice, palm rule. |
+| `notes/PenSampler.kt` | Reads the pen out of a touch event for both the note and the Tablet pad: each axis once per sample (history oldest first, then current), the device's tilt/orientation once per gesture, and the one cancel rule. View pixels only; each consumer maps them. Host-tested through `PenInput` (`PenSamplesTest`). |
 | `notes/CanvasSelection.kt` | Lasso/long-press selection and move/resize. |
 | `notes/DryInkLayer.kt` / `WetInkBridge.kt` | Dry-ink cache and renderer / front-buffer wet ink. |
 | `notes/StylusHoverIcon.kt` | Brush-sized system hover pointer for the stylus. |
-| `notes/PageLayout.kt`, `SheetGeometry.kt`, `Selection.kt` | Pure canvas geometry, measured samples, affine math. |
+| `notes/PageLayout.kt`, `SheetGeometry.kt`, `Selection.kt` | Pure canvas geometry, measured samples (`MeasuredGesture`: primitive arrays, one per view reused across strokes, boxed only when the stroke is handed out), affine math. |
+| `notes/PageNavigation.kt`, `PagePull.kt` | The note view's page navigation (layout, focused row and its glide, go-to-page, page report) and its pull past the end (add a page, flip a row), as plain classes; the view keeps the animators and scroller. |
 | `notes/NoteGeometry.kt` | `NoteGeometry`: where the paper is. `PagedGeometry` (a legacy column, or the note's pages), `CanvasGeometry` (no edges). The viewport, wet-ink clips, paper drawing and cards ask it; nothing else reads 4800 or the lowest ink. |
 | `notes/PageSpots.kt`, `PageNav.kt`, `PagePaper.kt` | Live pages placed by the core's `layout_note_pages` (Single, Double, Cover, or a paginated strip); `Xn` and `LegacyPage` read the core's `page_rules()`; current page, fits and sheet places; paper, template and hairline per page. |
 | `notes/PageCommands.kt` | Page commands from a snapshot (add and rotate are the core's `plan_add_page` and `plan_rotate_pages`; size, duplicate, delete, move, new-note layout are built here); `NotesRepository` stages them. |
-| `notes/NoteViewStore.kt` | Per-note reading settings kept on this device. The flip and pull-to-add decision is the core's `pull_thresholds` and `flip_decision`, called from `NoteCanvasView`. |
+| `notes/NoteViewStore.kt` | Per-note reading settings kept on this device. The flip and pull-to-add decision is the core's `pull_thresholds` and `flip_decision`, called from `PagePull`. |
 | `ui/NewNoteScreen.kt`, `ui/PageSidebar.kt` | The New note screen; the page thumbnails sidebar. |
 | `notes/InkBrushes.kt`, `InkPreferences.kt` | Brush styles and Ink families; local rendering prefs. |
 | `notes/Thumbnails.kt`, `RecoveryExport.kt`, `Notebooks.kt`, `FingerTaps.kt` | Cards, recovery JSON, notebook names/filters, tap classifier. |
@@ -168,7 +170,8 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   speed and acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. Older Macs without the extension
   retain pen/sync support and show an update message for Trackpad. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
 - **Where the pen touches the link** (and why it costs the local ink nothing). `NoteCanvasView` calls `InkMirror` (a `link.PenFeed` ring)
-  only after the wet ink has been given the sample: `begin` after `wet.start`, `sample` after `pen.addInkSample`, `flush` after
+  only after the wet ink has been given the sample: `begin` after `wet.start`, `sample` after `pen.addInkSample` (the same values, read once
+  by `PenSampler`), `flush` after
   `wet.add`, `end` after `wet.finish`. The ring is a fixed array of preallocated slots written by the UI thread and published with one
   volatile store plus an `unpark`; no lock, no allocation, no core, disk or socket call (stroke IDs come from a pool filled on the link
   thread; `newId` is a core call). A full ring drops preview batches (the receiver sees an index gap and drops that preview cleanly) and
