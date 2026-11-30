@@ -276,13 +276,19 @@ pub(crate) fn times(db: &Connection, state: &State) -> CoreResult<(i64, i64)> {
     Ok((created, modified.max(created)))
 }
 /// The note's projection: the stored one, caught up with every operation committed after it was
-/// written. A writer stores the projection only every few commits (see `note::SAVE_EVERY`): the
-/// log is the record, and this is how a reader, or a writer reopening after a kill, sees all of it.
+/// written. A writer stores the projection only when it is due (see `note::SAVE_EVERY`), and a close
+/// leaves it behind by fewer commits than that: the log is the record, and this is how a reader, or a
+/// writer reopening after a close or a kill, sees all of it.
 pub(crate) fn load(db: &Connection) -> CoreResult<State> {
     Ok(load_behind(db)?.0)
 }
 /// The caught-up projection, and whether the stored one was behind the log.
 pub(crate) fn load_behind(db: &Connection) -> CoreResult<(State, bool)> {
+    let (state, lag) = load_counting(db)?;
+    Ok((state, lag > 0))
+}
+/// The caught-up projection, and by how many operations the stored one was behind the log.
+pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, u64)> {
     let value: String = db
         .query_row("SELECT state FROM document WHERE singleton=1", [], |r| {
             r.get(0)
@@ -290,12 +296,12 @@ pub(crate) fn load_behind(db: &Connection) -> CoreResult<(State, bool)> {
         .map_err(storage)?;
     let mut state: State = parse(&value)?;
     validation::id(state.note_id.as_str())?;
-    let behind = catch_up(db, &mut state)?;
-    Ok((state, behind))
+    let lag = catch_up(db, &mut state)?;
+    Ok((state, lag))
 }
 /// Applies, in commit order, the logged operations newer than `state` (the local sequence is
 /// stored big-endian, so blob order is commit order), exactly as `replay` does from empty.
-fn catch_up(db: &Connection, state: &mut State) -> CoreResult<bool> {
+fn catch_up(db: &Connection, state: &mut State) -> CoreResult<u64> {
     let mut statement = db
         .prepare("SELECT author_id, payload FROM operations WHERE local_sequence > ?1 ORDER BY local_sequence")
         .map_err(storage)?;
@@ -311,7 +317,7 @@ fn catch_up(db: &Connection, state: &mut State) -> CoreResult<bool> {
         state.sequence = state.sequence.checked_add(1).ok_or_else(internal)?;
     }
     state.text_effects.clear();
-    Ok(!rows.is_empty())
+    Ok(rows.len() as u64)
 }
 pub(crate) fn save(db: &Connection, state: &State) -> CoreResult<()> {
     db.execute(

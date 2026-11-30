@@ -104,7 +104,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 **Rules every caller relies on**
 - **Idempotency.** Retrying an operation ID with identical canonical bytes returns the original receipt with `duplicate = true`. Different bytes give `IdCollision`. This holds after restarts and for deleted notes.
 - **Bases and dependencies.** A base must equal the entity's current head, and that head must be listed in `dependencies`; every dependency must already be committed. `AddStroke` depends on its sheet's `creation_operation_id`. Undo and redo use the snapshot's `undo_dependencies` / `redo_dependencies`. Stale input gives `StaleBase` or `MissingDependency` and changes nothing.
-- **`close_note()`** checkpoints and closes. It is fallible: on error the handle stays usable. Kotlin's `AutoCloseable.close()` only releases the FFI reference.
+- **`close_note()`** stores the projection if it is due (see Storage layout), checkpoints the WAL, syncs the directory and closes. It is fallible: on error the handle stays usable. Kotlin's `AutoCloseable.close()` only releases the FFI reference.
 - **Events.** Each open handle keeps the last 256 events. `changes_since` pages them, with a limit of 1–256. A foreign or expired cursor gives `ResyncRequired`, and so does any cursor after a reopen.
 - **Errors.** `detail` is a fixed safe string: no paths, SQL text or note content. Only `StorageFull`, `StorageIo` and `NoteLocked` are retryable.
 
@@ -136,7 +136,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 Any file with one of the three extensions directly in the root is scanned.
 
 A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is created at `user_version = 3` and a Canvas at 9. A commit that needs a newer format raises it in the same transaction, and it never goes down: 4 text, 5 companion, 6 picture, 7 image, 8 pen look, custom ink or feel, 9 pages, page styles, canvas background or waypoints. From v5 a marker table per version records the format (history in [`IMPLEMENTATION.md`](IMPLEMENTATION.md)). The main tables:
-- `document`: the projection as JSON, including the undo/redo stacks. It is stored every 64th commit, after 10 s, and on close and export; a reader catches up from the log.
+- `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due**: a closed note is left up to 63 commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it.
 - `operations`: the immutable log. It stores the canonical bytes, the JSON payload, the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
 - `samples`: exact SYNS bytes per mark.
 - `mark_effects`: exact before and after stroke states per operation.

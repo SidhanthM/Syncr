@@ -67,7 +67,7 @@ fn crash_probe() {
     let Ok(root) = std::env::var("SYNCR_CRASH_ROOT") else {
         return;
     };
-    let lib = open_library(root).unwrap();
+    let lib = open_library(root.clone()).unwrap();
     let stage = std::env::var("SYNCR_CRASH_STAGE").unwrap();
     if stage.starts_with("upgrade_") {
         let note = std::env::var("SYNCR_CRASH_NOTE").unwrap();
@@ -85,6 +85,20 @@ fn crash_probe() {
             note.submit(typed(i)).unwrap();
         }
         std::process::exit(91);
+    } else if let Some((exported, n)) = close_kill_stage(&stage) {
+        // A burst of commits, then a close (as the Mac does after each save), then the process dies.
+        let note = lib.open_note(NOTE.into()).unwrap();
+        for i in 0..n {
+            note.submit(typed(i)).unwrap();
+        }
+        if exported {
+            // The old way: the projection is current whatever close does.
+            let copies = Path::new(&root).join("copies");
+            std::fs::create_dir_all(&copies).unwrap();
+            note.export_copy(path(&copies.join("copy.syncr"))).unwrap();
+        }
+        note.close_note().unwrap();
+        std::process::exit(91);
     } else if stage.starts_with("command_") {
         lib.open_note(NOTE.into())
             .unwrap()
@@ -96,6 +110,14 @@ fn crash_probe() {
     panic!("Crash fault was not reached");
 }
 const TYPED: usize = 150;
+/// `close_kill_<n>` and `export_close_kill_<n>`: whether the probe exports before closing, and how many commits it makes.
+fn close_kill_stage(stage: &str) -> Option<(bool, usize)> {
+    let (exported, n) = match stage.strip_prefix("export_close_kill_") {
+        Some(n) => (true, n),
+        None => (false, stage.strip_prefix("close_kill_")?),
+    };
+    Some((exported, n.parse().ok()?))
+}
 /// The `i`th of [TYPED] strokes, each its own commit, as a stand-in for typed text commits.
 fn typed(i: usize) -> Command {
     let mut c = command();
@@ -108,10 +130,10 @@ fn typed(i: usize) -> Command {
     c
 }
 
-/// The projection is stored only every few commits; the log holds each one. A writer killed
-/// between stores loses nothing: a reader sees every commit before the note is reopened, the
-/// reopened projection equals a replay of the log from empty, and the file's own projection is
-/// brought up to date by the open (remaining-v1 L.3).
+/// The projection is stored only when it is due; the log holds each commit. A writer killed
+/// between stores loses nothing: a reader sees every commit before the note is reopened, and the
+/// reopened projection equals a replay of the log from empty (remaining-v1 L.3). Opening it
+/// changes nothing in the file.
 #[test]
 fn a_kill_between_projection_stores_loses_no_commit() {
     let root = tempfile::tempdir().unwrap();
@@ -149,51 +171,254 @@ fn a_kill_between_projection_stores_loses_no_commit() {
     {
         let db = store::open(&file, false).unwrap();
         assert!(
-            !store::load_behind(&db).unwrap().1,
-            "opening stored the caught-up projection"
+            store::load_behind(&db).unwrap().1,
+            "opening stores nothing: the caught-up projection is stored when it is due"
         );
     }
     note.close_note().unwrap();
+    assert_eq!(
+        stored_sequence(&file),
+        1 + 128,
+        "and a close that is not due leaves it where the last store put it (the 128th commit)"
+    );
 }
 
-/// Commits store the projection only every `SAVE_EVERY`; closing and exporting store it, so a
-/// closed or copied file never needs the log replayed.
+/// The sequence of the projection stored in `file`, as a reader that does not catch up would see it.
+fn stored_sequence(file: &Path) -> u64 {
+    let db = store::open(file, false).unwrap();
+    let value: String = db
+        .query_row("SELECT state FROM document", [], |r| r.get(0))
+        .unwrap();
+    store::parse::<crate::model::reducer::State>(&value)
+        .unwrap()
+        .sequence
+}
+
+/// Commits store the projection every `SAVE_EVERY`th time; a close stores it only when it is due by the same rule, so a closed
+/// note is left fewer than `SAVE_EVERY` commits behind its log. An export always stores it: a copy leaves the library.
 #[test]
-fn close_and_export_leave_a_current_projection() {
+fn a_close_stores_the_projection_when_due_and_an_export_always_does() {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();
     lib.create_note(request()).unwrap();
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
     let note = lib.open_note(NOTE.into()).unwrap();
     for i in 0..5 {
         note.submit(typed(i)).unwrap();
     }
-    let file = crate::files::doc_file(root.path(), &NOTE.into());
-    let stored = |f: &Path| {
-        let db = store::open(f, false).unwrap();
-        let value: String = db
-            .query_row("SELECT state FROM document", [], |r| r.get(0))
-            .unwrap();
-        store::parse::<crate::model::reducer::State>(&value)
-            .unwrap()
-            .sequence
-    };
-    assert!(
-        stored(&file) < 6,
-        "five commits did not each store the projection"
-    );
-    let copy = root.path().join("copy.syncr");
+    assert_eq!(stored_sequence(&file), 1, "five commits stored nothing");
+    // Not in the root: a second document with the note's ID there would be scanned too.
+    let copies = tempfile::tempdir().unwrap();
+    let copy = copies.path().join("copy.syncr");
     note.export_copy(path(&copy)).unwrap();
     assert_eq!(
-        stored(&copy),
+        stored_sequence(&copy),
         6,
         "an exported copy carries a current projection"
     );
     note.close_note().unwrap();
     assert_eq!(
-        stored(&file),
+        stored_sequence(&file),
         6,
-        "a closed note's file carries a current projection"
+        "the export stored it in the file too"
     );
+    // Reopened, more commits, closed: a close that is not due leaves the file as it was.
+    let note = lib.open_note(NOTE.into()).unwrap();
+    for i in 5..10 {
+        note.submit(typed(i)).unwrap();
+    }
+    note.close_note().unwrap();
+    assert_eq!(
+        stored_sequence(&file),
+        6,
+        "a close five commits behind stores nothing"
+    );
+    let (state, behind) = store::load_behind(&store::open(&file, false).unwrap()).unwrap();
+    assert!(behind && state.sequence == 11 && state.strokes.len() == 10);
+}
+
+/// The property a read of the closed file used to rely on: after a close that left the projection behind, the next open gives the
+/// snapshot and the sync digest the note had before the close, and an export of it carries a current projection.
+#[test]
+fn a_close_that_left_the_projection_behind_changes_neither_snapshot_nor_digest_and_export_is_current()
+ {
+    let root = tempfile::tempdir().unwrap();
+    let lib = open_library(path(root.path())).unwrap();
+    lib.create_note(request()).unwrap();
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
+    let note = lib.open_note(NOTE.into()).unwrap();
+    for i in 0..5 {
+        note.submit(typed(i)).unwrap();
+    }
+    let seen = |note: &Note| {
+        let mut snapshot = note.snapshot().unwrap();
+        // The event stream is per handle: a reopen starts a new one.
+        snapshot.cursor = EventCursor {
+            stream_id: "STREAM".into(),
+            sequence: 0,
+        };
+        (
+            serde_json::to_string(&snapshot).unwrap(),
+            note.sync_digest().unwrap(),
+        )
+    };
+    let before = seen(&note);
+    note.close_note().unwrap();
+    assert_eq!(
+        stored_sequence(&file),
+        1,
+        "the close left the projection behind"
+    );
+    let note = lib.open_note(NOTE.into()).unwrap();
+    assert_eq!(
+        seen(&note),
+        before,
+        "the next open reads the note as it was"
+    );
+    assert_eq!(stored_sequence(&file), 1, "and stored nothing");
+    let copies = tempfile::tempdir().unwrap();
+    let copy = copies.path().join("copy.syncr");
+    note.export_copy(path(&copy)).unwrap();
+    assert_eq!(
+        stored_sequence(&copy),
+        6,
+        "the export carries a current projection"
+    );
+    note.close_note().unwrap();
+}
+
+/// Where each burst of commits followed by a close leaves the file's projection: behind by the commits since the last store.
+#[test]
+fn a_close_leaves_the_projection_behind_by_fewer_than_save_every_commits() {
+    for (n, stored) in [
+        (1usize, 1u64),
+        (2, 1),
+        (63, 1),
+        (64, 65),
+        (65, 65),
+        (127, 65),
+        (128, 129),
+    ] {
+        let root = killed_after_close(&format!("close_kill_{n}"));
+        let file = crate::files::doc_file(root.path(), &NOTE.into());
+        assert_eq!(stored_sequence(&file), stored, "{n} commits, then a close");
+        let (json, _, listed) = seen_after_reopen(root.path());
+        assert_eq!(listed, 1 + n as u64);
+        let snapshot: NoteSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(snapshot.strokes.len(), n);
+        assert_eq!(
+            stored_sequence(&file),
+            stored,
+            "{n}: opening, reading and closing the note stored nothing"
+        );
+    }
+}
+
+/// A note reopened behind its log counts from the projection in the file: the commit that makes it `SAVE_EVERY` behind stores it.
+#[test]
+fn a_note_reopened_behind_its_log_stores_when_it_is_sixty_four_commits_behind() {
+    let root = killed_after_close("close_kill_63");
+    let file = crate::files::doc_file(root.path(), &NOTE.into());
+    assert_eq!(stored_sequence(&file), 1);
+    let lib = open_library(path(root.path())).unwrap();
+    let note = lib.open_note(NOTE.into()).unwrap();
+    note.submit(typed(63)).unwrap();
+    assert_eq!(
+        stored_sequence(&file),
+        65,
+        "the 64th commit since the last store stored it"
+    );
+    note.submit(typed(64)).unwrap();
+    assert_eq!(stored_sequence(&file), 65);
+    // An export from a note that is behind carries the current projection.
+    let copy = root.path().join("copies-never-scanned");
+    std::fs::create_dir_all(&copy).unwrap();
+    note.export_copy(path(&copy.join("c.syncr"))).unwrap();
+    assert_eq!(stored_sequence(&copy.join("c.syncr")), 66);
+    note.close_note().unwrap();
+}
+
+/// What a library that opens `root` afresh sees of the note: its snapshot (its author and cursor, which differ per root, blanked), its
+/// digest, and the sequence the library's own listing reports.
+fn seen_after_reopen(root: &Path) -> (String, String, u64) {
+    let lib = open_library(path(root)).unwrap();
+    let listed = lib.list_notes().unwrap()[0].local_sequence;
+    let note = lib.open_note(NOTE.into()).unwrap();
+    let mut snapshot = note.snapshot().unwrap();
+    snapshot.cursor.stream_id = "STREAM".into();
+    let json = serde_json::to_string(&snapshot)
+        .unwrap()
+        .replace(lib.author_id().as_str(), "AUTHOR");
+    let digest = format!("{:?}", note.sync_digest().unwrap());
+    note.close_note().unwrap();
+    (json, digest, listed)
+}
+
+fn killed_after_close(stage: &str) -> tempfile::TempDir {
+    let root = tempfile::tempdir().unwrap();
+    open_library(path(root.path()))
+        .unwrap()
+        .create_note(request())
+        .unwrap();
+    run_crash_probe(root.path(), stage, None);
+    root
+}
+
+/// A note closed after a few commits and then killed, reopened: every commit is there, and it reads exactly as the same note closed with a
+/// current projection (the old way) does: same snapshot, same digest, same listed sequence.
+#[test]
+fn a_note_closed_after_a_few_commits_comes_back_whole_whatever_close_stored() {
+    for n in [1usize, 2, 63, 64, 65] {
+        let plain = killed_after_close(&format!("close_kill_{n}"));
+        let old_way = killed_after_close(&format!("export_close_kill_{n}"));
+        let (json, digest, listed) = seen_after_reopen(plain.path());
+        let (want_json, want_digest, want_listed) = seen_after_reopen(old_way.path());
+        assert_eq!(listed, 1 + n as u64, "{n}: the listing sees every commit");
+        assert_eq!(json, want_json, "{n}: same snapshot");
+        assert_eq!(digest, want_digest, "{n}: same digest");
+        assert_eq!(listed, want_listed);
+        let snapshot: NoteSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            (snapshot.strokes.len(), snapshot.local_sequence),
+            (n, 1 + n as u64)
+        );
+        // And it equals a replay of the log from empty.
+        let file = crate::files::doc_file(plain.path(), &NOTE.into());
+        let db = store::open(&file, false).unwrap();
+        assert_eq!(
+            store::json(&store::load(&db).unwrap()).unwrap(),
+            store::json(&store::replay(&db).unwrap()).unwrap(),
+            "{n}: caught up equals replayed from empty"
+        );
+    }
+}
+
+/// A closed note is one file with no WAL beside it: copied (Finder, a backup, a peer's copy) it opens complete in another library.
+#[test]
+fn a_file_copied_while_closed_opens_complete() {
+    for n in [1usize, 63] {
+        let source = killed_after_close(&format!("close_kill_{n}"));
+        let file = crate::files::doc_file(source.path(), &NOTE.into());
+        let mut wal = file.clone().into_os_string();
+        wal.push("-wal");
+        assert!(
+            !Path::new(&wal).exists() || std::fs::metadata(&wal).unwrap().len() == 0,
+            "{n}: nothing is left in a WAL beside a closed note"
+        );
+        let (_, want_digest, _) = seen_after_reopen(source.path());
+        let other = tempfile::tempdir().unwrap();
+        std::fs::copy(&file, other.path().join(file.file_name().unwrap())).unwrap();
+        let lib = open_library(path(other.path())).unwrap();
+        assert_eq!(lib.list_notes().unwrap()[0].local_sequence, 1 + n as u64);
+        let note = lib.open_note(NOTE.into()).unwrap();
+        let s = note.snapshot().unwrap();
+        assert_eq!((s.strokes.len(), s.local_sequence), (n, 1 + n as u64));
+        assert_eq!(
+            format!("{:?}", note.sync_digest().unwrap()),
+            want_digest,
+            "{n}: same digest"
+        );
+    }
 }
 
 #[test]

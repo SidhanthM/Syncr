@@ -266,12 +266,10 @@ pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: NoteId) -> CoreRes
     // A note written before the canvas amendment becomes a canvas here, after a backup
     // copy; failure leaves it unchanged and unopened.
     store::upgrade(&db, &library.root.join(store::BACKUP_DIR))?;
-    // A projection behind the log (the writer was killed between stores) is stored now.
-    let (state, behind) = store::load_behind(&db)?;
-    if behind {
-        store::save(&db, &state)?;
-    }
-    let note = Note::new(library.clone(), path, db, state);
+    // A projection behind the log (a close that was not due, or a kill between stores) is caught up in memory. Opening stores nothing:
+    // it is stored when it is due, as after any commit.
+    let (state, lag) = store::load_counting(&db)?;
+    let note = Note::new(library.clone(), path, db, state, lag);
     catalog.notes.insert(note_id, Arc::downgrade(&note));
     Ok(note)
 }

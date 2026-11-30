@@ -19,9 +19,11 @@ use std::{
 /// Change events kept per open handle; an older cursor gets `ResyncRequired`.
 const EVENT_RING: usize = 256;
 /// The projection is stored with every `SAVE_EVERY`th commit, or the first commit `SAVE_AFTER` after
-/// the last store, and whenever the note is closed or exported; in between the log alone records
-/// each commit, and `store::load` catches up from it (remaining-v1 L.3). Rewriting the whole
-/// projection with every typed commit cost ~19 MiB/s of writes on a 2,000-stroke note.
+/// the last store, and whenever the note is exported. A close stores it only when it is due by the same
+/// two rules (`Runtime::projection_due`), and an open stores nothing: a note closed after a few commits
+/// is left up to `SAVE_EVERY - 1` commits behind its log, and `store::load` catches up from the log
+/// (remaining-v1 L.3). Rewriting the whole projection with every typed commit cost ~19 MiB/s of writes
+/// on a 2,000-stroke note, and with every close of a note the Mac saves one stroke at a time, the same.
 const SAVE_EVERY: u64 = 64;
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 /// Largest page `changes_since` returns.
@@ -60,6 +62,11 @@ impl Runtime {
         self.saved_at = std::time::Instant::now();
         Ok(())
     }
+    /// The stored projection is `SAVE_EVERY` commits behind, or has been since `SAVE_AFTER`: time to store it.
+    fn projection_due(&self) -> bool {
+        self.state.sequence.saturating_sub(self.saved) >= SAVE_EVERY
+            || self.saved_at.elapsed() >= SAVE_AFTER
+    }
     pub(super) fn cursor(&self) -> EventCursor {
         EventCursor {
             stream_id: self.stream.clone(),
@@ -96,6 +103,7 @@ impl Note {
         path: PathBuf,
         db: Connection,
         state: State,
+        lag: u64,
     ) -> Arc<Self> {
         let state_sequence = state.sequence;
         Arc::new(Note {
@@ -109,8 +117,8 @@ impl Note {
                 events: VecDeque::new(),
                 digest: None,
                 ink_bounds: HashMap::new(),
-                // Callers store a projection that was behind the log before handing it over.
-                saved: state_sequence,
+                // The sequence of the projection in the file: `state` is that projection caught up by `lag` operations.
+                saved: state_sequence.saturating_sub(lag),
                 saved_at: std::time::Instant::now(),
             }),
         })
@@ -512,8 +520,11 @@ pub(super) fn close_note(note: &Note) -> CoreResult<()> {
     if r.db.is_none() {
         return Ok(());
     }
-    // A closed note's file holds a current projection, for every reader and app version.
-    r.store_projection()?;
+    // The file keeps the log whole whatever happens here, and every reader catches up from it, so a close stores the projection
+    // only when it is due (exports store it always: copies leave the library).
+    if r.projection_due() {
+        r.store_projection()?;
+    }
     let db = r.db.as_ref().ok_or_else(closed)?;
     // Fold the WAL first: a failed checkpoint leaves the handle open and usable.
     store::checkpoint(db)?;

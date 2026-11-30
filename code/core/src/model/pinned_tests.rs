@@ -572,6 +572,15 @@ fn rows(out: &mut String, db: &Connection, name: &str, query: &str) {
     }
 }
 
+/// Closes `note` after an export, which stores the current projection in the file: a close alone leaves it up to 63 commits behind
+/// the log (`note::SAVE_EVERY`), and these pins are the bytes of the current projection.
+fn close_with_current_projection(note: &Note) {
+    let copies = tempfile::tempdir().unwrap();
+    note.export_copy(copies.path().join("current.syncr").to_str().unwrap().into())
+        .unwrap();
+    note.close_note().unwrap();
+}
+
 fn note_rows(out: &mut String, label: &str, path: &Path) {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     rows(
@@ -741,7 +750,7 @@ fn library_bytes(out: &mut String) {
         sha256_hex(&bytes)
     )
     .unwrap();
-    note.close_note().unwrap();
+    close_with_current_projection(&note);
     note_rows(
         out,
         "note",
@@ -780,7 +789,7 @@ fn library_bytes(out: &mut String) {
             },
         ))
         .unwrap();
-    canvas.close_note().unwrap();
+    close_with_current_projection(&canvas);
     note_rows(
         out,
         "canvas",

@@ -459,7 +459,7 @@ pub(super) fn rebase_onto_copy(
         if behind {
             store::save(&db, &state)?;
         }
-        let staging = Note::new(library.clone(), stage.clone(), db, state);
+        let staging = Note::new(library.clone(), stage.clone(), db, state, 0);
         let report = merge_from(&staging, &local)?;
         {
             let mut r = lock(&staging.runtime)?;
