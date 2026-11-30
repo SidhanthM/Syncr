@@ -12,8 +12,6 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -47,59 +45,7 @@ class InputBehindBulkTest {
         temp.deleteRecursively()
     }
 
-    // ---------------------------------------------------------------- the throttled socket and the slow disk
-
-    /**
-     * Writes go into a queue of at most [limit] unsent bytes (a full queue blocks the writer, as a full kernel send queue
-     * does); a pump moves them to the real socket at [rate] bytes a second, and not at all while [stalledUntil] is ahead.
-     */
-    private class ThrottledSocket(private val rate: Long, private val limit: Int, private val stalledUntil: AtomicLong) : Socket() {
-        private val lock = Object()
-        private val pending = java.util.ArrayDeque<ByteArray>()
-        private var queued = 0
-        @Volatile private var dead = false
-
-        override fun getOutputStream(): OutputStream {
-            val inner = super.getOutputStream()
-            Thread({ pump(inner) }, "throttle-pump").apply { isDaemon = true; start() }
-            return object : OutputStream() {
-                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
-                override fun write(b: ByteArray, off: Int, len: Int) {
-                    var at = off; var left = len
-                    while (left > 0) synchronized(lock) {
-                        while (queued >= limit && !dead) lock.wait()
-                        if (dead) throw IOException("closed")
-                        val n = minOf(left, limit - queued)
-                        pending.addLast(b.copyOfRange(at, at + n)); queued += n
-                        at += n; left -= n
-                        lock.notifyAll()
-                    }
-                }
-            }
-        }
-
-        private fun pump(out: OutputStream) {
-            var free = System.nanoTime()
-            try {
-                while (!dead) {
-                    val piece = synchronized(lock) {
-                        while (pending.isEmpty() && !dead) lock.wait()
-                        if (dead) return
-                        val head = pending.removeFirst()
-                        if (head.size > SLICE) { pending.addFirst(head.copyOfRange(SLICE, head.size)); head.copyOf(SLICE) } else head
-                    }
-                    while (stalledUntil.get() > System.nanoTime()) LockSupport.parkNanos(1_000_000)
-                    free = maxOf(free, System.nanoTime()) + piece.size * 1_000_000_000L / rate
-                    while (System.nanoTime() < free) LockSupport.parkNanos(free - System.nanoTime())
-                    out.write(piece); out.flush()
-                    synchronized(lock) { queued -= piece.size; lock.notifyAll() }
-                }
-            } catch (_: Exception) { }
-            finally { synchronized(lock) { dead = true; lock.notifyAll() } }
-        }
-
-        override fun close() { synchronized(lock) { dead = true; lock.notifyAll() }; super.close() }
-    }
+    // ---------------------------------------------------------------- the slow disk
 
     private class SlowDisk(private val ms: Long) : BulkDisk {
         override fun read(file: RandomAccessFile, buffer: ByteArray, offset: Int, length: Int): Int {
@@ -146,10 +92,11 @@ class InputBehindBulkTest {
     // ---------------------------------------------------------------- one rig: a phone and a Mac
 
     private inner class Rig(val unsentBytes: Int, diskMs: Long) {
-        val mac = FakeMac(version = 1, queuedWrites = true).also { macs += it }
+        private val link = FaultTransport.Throttle(RATE, unsentBytes)
+        val mac = FakeMac(version = 1, queuedWrites = true, path = FaultTransport(link)).also { macs += it }
         val notes = NotesFixture()
         val feed = PenFeed()
-        val stalledUntil = AtomicLong()
+        val stalledUntil get() = link.stalledUntil
         private val ids = AtomicInteger()
         val pool = IdPool({ "stroke-${ids.incrementAndGet()}" })
         val logs = CopyOnWriteArrayList<String>()
@@ -184,11 +131,8 @@ class InputBehindBulkTest {
                     for (k in from until from + n) pointerSent[k]?.let { pointerAges += now - it } ?: pointerRepeats.incrementAndGet()
                 }
             }
-            val transport = Transport { e, timeout ->
-                ThrottledSocket(RATE, unsentBytes, stalledUntil).apply { tcpNoDelay = true; connect(InetSocketAddress(e.host, e.port), timeout) }
-            }
             val config = ClientConfig("Test phone", MemoryStore(), notes, Clock.SYSTEM, File(temp, "out-${macs.size}"), TimedOut(), feed,
-                { logs += it }, transport = transport, ids = pool, datagrams = false, disk = SlowDisk(diskMs))
+                { logs += it }, transport = mac.path, ids = pool, datagrams = false, disk = SlowDisk(diskMs))
             client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
                 when (event) {
                     is LinkEvent.Status -> phase = event.status.phase
@@ -307,7 +251,6 @@ class InputBehindBulkTest {
         const val STROKES = 5
         const val GAP_MS = 600L
         const val POINTER_MS = 2_000L
-        const val SLICE = 1024
         val ENFORCE = System.getenv("SYNCR_BULK_REPORT_ONLY") != "1"
     }
 }

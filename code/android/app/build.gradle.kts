@@ -34,6 +34,10 @@ android {
     buildFeatures { compose = true }
     sourceSets["main"].java.srcDir("../../core/generated/kotlin")
     sourceSets["main"].jniLibs.srcDir("../../core/generated/jniLibs")
+    // The host runners behind `linkProbe` (the probe, the joined test, the fault table) and what they share with the link tests
+    // (the phone driver, the fault path): a source root of their own, so `src/test` holds only tests and their fakes. The unit
+    // test compilation builds it, because the tests run the probe and use the fault path.
+    sourceSets["test"].java.srcDir("src/linkProbe/java")
     packaging { jniLibs.useLegacyPackaging = false }
 }
 
@@ -79,7 +83,7 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-// The Mac-link probe: the phone side of the link as a plain JVM process (src/test/.../link/Probe.kt), for testing against the
+// The Mac-link probe: the phone side of the link as a plain JVM process (src/linkProbe/.../link/Probe.kt), for testing against the
 // real Mac app without a phone. Needs the host core library. Stdin reaches it, so the pairing code can be typed:
 //   ./gradlew -q --console=plain :app:linkProbe --args="127.0.0.1:5050 --code 1234"
 tasks.register<JavaExec>("linkProbe") {
@@ -87,7 +91,7 @@ tasks.register<JavaExec>("linkProbe") {
     description = "Runs the phone's Mac-link client as a host JVM process against host:port (see README)."
     val unitTests = tasks.named<Test>("testDebugUnitTest")
     classpath = files(unitTests.map { it.classpath })
-    // The classpath is the unit tests' (the app's classes packed as a jar, and the compiled tests). Callers skip the test task itself
+    // The classpath is the unit tests' (the app's classes packed as a jar, and the compiled tests with `src/linkProbe`). Callers skip the test task itself
     // (`-x :app:testDebugUnitTest`), which also skipped the tasks that build that classpath, so after a branch switch the probe ran
     // old classes (NoClassDefFoundError). Everything the test task needs first is needed here, without running the tests.
     dependsOn(unitTests.get().taskDependencies)

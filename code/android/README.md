@@ -208,7 +208,11 @@ targets 36 and does not request it.
 
 ### Host probe
 
-The phone side of the link as a host JVM process, for testing against the real Mac app with no phone (`src/test/.../link/Probe.kt`).
+The phone side of the link as a host JVM process, for testing against the real Mac app with no phone (`src/linkProbe/.../link/Probe.kt`).
+`src/linkProbe` holds the host runners (the probe, the joined test, the fault table) and what they share with the link tests:
+`PhoneDriver` (one real client and what its events said), `awaitLog`, `Report`, `playPen`, and `FaultTransport`, the phone's path
+that can be switched off, held, cut or throttled. The unit test compilation builds that folder too; `src/test` holds the tests and
+their fakes (`FakeMac` is the one Mac the link tests talk to, with that path as `mac.path`).
 It copies the fixture library to a temp folder, pairs, sends the manifest, serves `want`ed notes with the real `export_copy`, plays one
 mirrored stroke and one Stream stroke at 240 Hz in real time, then waits for pings. Needs the host core (`code/core/generated/host`).
 

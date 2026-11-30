@@ -44,8 +44,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         val timeoutMs: Long = 40_000,
     )
 
-    private class Fail(message: String) : Exception(message)
-
     private val endpoint = Endpoint(o.host, o.port)
     private val phoneId = "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c"
     private val work = Files.createTempDirectory("syncr-join-").toFile()
@@ -99,45 +97,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private fun mark() = macLines().size
     private fun macSince(from: Int) = macLines().drop(from)
 
-    private fun poll(ms: Long = o.timeoutMs, every: Long = 25, until: () -> Boolean): Boolean {
-        val end = System.nanoTime() + ms * 1_000_000
-        while (true) {
-            if (until()) return true
-            if (System.nanoTime() > end) return false
-            Thread.sleep(every)
-        }
-    }
+    private fun poll(ms: Long = o.timeoutMs, every: Long = 25, until: () -> Boolean) = dev.syncr.prototype.link.poll(ms, every, until)
 
     /** The first Mac log line after [from] that matches [re]; throws if none arrives in time. */
-    private fun awaitLog(from: Int, re: String, ms: Long = o.timeoutMs): String {
-        val rx = Regex(re)
-        var found: String? = null
-        if (!poll(ms) { found = macSince(from).firstOrNull { rx.containsMatchIn(it) }; found != null }) throw Fail("no Mac log line /$re/ within ${ms / 1000}s")
-        return found!!
-    }
+    private fun awaitLog(from: Int, re: String, ms: Long = o.timeoutMs): String = awaitLog(from, re, ms, text = { it }, lines = ::macLines)
 
     private fun macHas(from: Int, re: String) = macSince(from).any { Regex(re).containsMatchIn(it) }
 
     private fun control(command: String) { o.macControl.appendText(command + "\n") }
-
-    private class Report(val raw: String) {
-        private val f = Regex("""([a-z][a-z-]*)=(\S+)""").findAll(raw.removePrefix("link: report ")).associate { it.groupValues[1] to it.groupValues[2] }
-        fun str(k: String) = f[k] ?: ""
-        fun int(k: String) = f[k]?.toIntOrNull() ?: -1
-        val shown get() = str("shown")
-        val strokes get() = int("strokes")
-        val wet get() = int("wet")
-        val loading get() = str("loading") == "true"
-        val seq get() = str("seq").toLongOrNull() ?: -1
-        val pixels get() = int("ink-pixels")
-        val connected get() = int("connected")
-        val notes: Map<String, Pair<Long, Boolean>> get() =
-            if (str("notes") == "-") emptyMap() else str("notes").split(",").associate {
-                val (id, rest) = it.split("@"); id to (rest.substringBefore(":").toLong() to it.endsWith(":mac"))
-            }
-        fun lastStroke(): List<Float>? = str("last-stroke").takeIf { it != "none" }?.split(",")?.map { it.toFloat() }
-        override fun toString() = raw
-    }
 
     private fun report(): Report {
         val m = mark()
@@ -147,7 +114,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
     private fun awaitReport(why: String, ms: Long = o.timeoutMs, cond: (Report) -> Boolean): Report {
         var last: Report? = null
-        if (!poll(ms, every = 50) { last = report(); cond(last!!) }) throw Fail("$why; last Mac report: $last")
+        if (!poll(ms, every = 50) { last = report(); cond(last!!) }) throw RunFailure("$why; last Mac report: $last")
         return last!!
     }
 
@@ -178,100 +145,21 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
     // ------------------------------------------------------------------ the phone
 
-    /** A socket that can be cut on cue: now, or after so many more bytes written (to land in the middle of a file transfer). */
-    private class CuttingSocket : Socket() {
-        private val written = AtomicLong()
-        private val read = AtomicLong()
-        @Volatile private var cutAt = Long.MAX_VALUE
-        @Volatile private var readCutAt = Long.MAX_VALUE
-        fun armIn(bytes: Long) { cutAt = written.get() + bytes }
-        /** Cuts after this many more bytes have been read (to land in the middle of a file the Mac sends). */
-        fun armReadIn(bytes: Long) { readCutAt = read.get() + bytes }
-        fun cutNow() { try { close() } catch (_: IOException) { } }
-        override fun getInputStream(): java.io.InputStream {
-            val inner = super.getInputStream()
-            return object : java.io.InputStream() {
-                override fun read(): Int = inner.read().also { if (it >= 0) count(1) }
-                override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { if (it > 0) count(it) }
-                private fun count(n: Int) { if (read.addAndGet(n.toLong()) >= readCutAt) { cutNow(); throw IOException("cut on cue") } }
-            }
-        }
-        override fun getOutputStream(): OutputStream {
-            val inner = super.getOutputStream()
-            return object : OutputStream() {
-                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
-                override fun write(b: ByteArray, off: Int, len: Int) {
-                    if (written.get() >= cutAt) { cutNow(); throw IOException("cut on cue") }
-                    inner.write(b, off, len)
-                    written.addAndGet(len.toLong())
-                }
-                override fun flush() = inner.flush()
-            }
-        }
-    }
-
-    private class CuttingTransport : Transport {
-        @Volatile var current: CuttingSocket? = null
-        override fun connect(endpoint: Endpoint, timeoutMs: Int): Socket = CuttingSocket().also {
-            it.tcpNoDelay = true
-            it.connect(InetSocketAddress(endpoint.host, endpoint.port), timeoutMs)
-            current = it
-        }
-    }
-
-    /** One link client with everything the scenarios want to see of it. */
-    private inner class Session(val store: Probe.FileStore, val version: Int = 0) {
-        @Volatile var status = SessionStatus()
-        @Volatile var target = StreamTarget()
-        @Volatile var pointer = PointerStatus()
-        /** tablet-tools-v1: whether the connection carries `tools`, and every `tool` the Mac sent. */
-        @Volatile var toolsOn = false
-        val toolsReceived = CopyOnWriteArrayList<PadToolMessage>()
-        /** Every `layout` the Mac sent (native pad N.3), with the phone's clock in ms when it arrived. */
-        val layouts = CopyOnWriteArrayList<Pair<Long, dev.syncr.core.LinkMessage.Layout>>()
-        val phases = CopyOnWriteArrayList<Phase>()
-        val statuses = CopyOnWriteArrayList<SessionStatus>()
-        val wanted = CopyOnWriteArrayList<String>()
-        val delivered = CopyOnWriteArrayList<Pair<String, Long>>()
-        val logs = CopyOnWriteArrayList<String>()
-        val transport = CuttingTransport()
-        val outDir = File(work, "out-${sessions.size}")
-        val feed = PenFeed()
-        val ids = IdPool(::newId)
+    /** A phone of these scenarios, on a path that can be cut on cue. */
+    private inner class Session(store: Probe.FileStore, version: Int = 0, val path: FaultTransport = FaultTransport()) : PhoneDriver(
+        "Syncr join test", store, lib, File(work, "out-${sessions.size}"), { p -> endpoint.copy(name = p.macName, macId = p.macId) },
+        transport = path, linkVersion = version, bluetooth = air,
+    ) {
         @Volatile var cutOnWant: Long = -1
-        val client: LinkClient
 
-        init {
-            val config = ClientConfig("Syncr join test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
-                { logs += it }, transport = transport, ids = ids, linkVersion = version, bluetooth = air)
-            client = LinkClient(config, { p -> endpoint.copy(name = p.macName, macId = p.macId) }, { event ->
-                when (event) {
-                    is LinkEvent.Status -> {
-                        val status = event.status
-                        this@Session.status = status; statuses += status
-                        if (phases.lastOrNull() != status.phase) phases += status.phase
-                    }
-                    is LinkEvent.Target -> this@Session.target = event.target
-                    is LinkEvent.Pointer -> pointer = event.status
-                    is LinkEvent.Tools -> toolsOn = event.on
-                    is LinkEvent.Tool -> toolsReceived += event.tool
-                    is LinkEvent.Layout -> layouts += System.currentTimeMillis() to event.layout
-                    is LinkEvent.Wanted -> {
-                        wanted += event.ids
-                        if (cutOnWant >= 0) { transport.current?.armIn(cutOnWant); cutOnWant = -1 }
-                    }
-                    is LinkEvent.Delivered -> delivered += event.id to event.seq
-                    else -> Unit
-                }
-            })
-            sessions += this
+        init { sessions += this }
+
+        override fun heard(event: LinkEvent) {
+            if (event is LinkEvent.Wanted && cutOnWant >= 0) { path.current?.armIn(cutOnWant); cutOnWant = -1 }
         }
-
-        fun start() { client.notesChanged(lib.list()); client.start() }
-        fun stop() = client.stop(wait = true)
 
         fun awaitPhase(p: Phase, ms: Long = o.timeoutMs) {
-            if (!poll(ms) { status.phase == p }) throw Fail("phone stayed in ${status.phase} (${status.message}), wanted $p")
+            if (!poll(ms) { status.phase == p }) throw RunFailure("phone stayed in ${status.phase} (${status.message}), wanted $p")
         }
     }
 
@@ -292,7 +180,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val phone = lib.digest(id); val mac = macDigests()[id]
                 last = "phone ${phone.digest.take(12)}:${phone.operationCount} mac ${mac?.first}:${mac?.second}"
                 mac != null && mac.first == phone.digest.take(12) && mac.second == phone.operationCount.toLong()
-            }) throw Fail("the phone and the Mac never agreed on note $id ($last)")
+            }) throw RunFailure("the phone and the Mac never agreed on note $id ($last)")
     }
 
     private fun newStore() = Probe.FileStore(storeFile, phoneId)
@@ -302,17 +190,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     /** The nanosecond stamp of the sample [play] is handing out (its `timeMs` is this in ms): what a device gives as `eventTimeNanos`. */
     private var playNs = 0L
 
-    /** Plays [count] samples at 240 Hz in real time, [batch] to a batch (4: the S Pen's 60 batches a second). */
-    private fun play(count: Int, from: Int = 0, total: Int = count, batch: Int = 4, sample: (i: Int, timeMs: Long, endOfBatch: Boolean) -> Unit) {
-        val start = System.nanoTime()
-        var i = 0
-        while (i < count) {
-            val batchEnd = minOf(i + batch, count)
-            val due = start + (batchEnd - 1) * 1_000_000_000L / 240
-            while (System.nanoTime() < due) Thread.sleep(0, 200_000)
-            while (i < batchEnd) { playNs = start + i * 1_000_000_000L / 240; sample(from + i, playNs / 1_000_000, i == batchEnd - 1); i++ }
-        }
-    }
+    /** [playPen] with this run's sample numbering ([from] on) and its times in ms, the nanoseconds left in [playNs]. */
+    private fun play(count: Int, from: Int = 0, total: Int = count, batch: Int = 4, sample: (i: Int, timeMs: Long, endOfBatch: Boolean) -> Unit) =
+        playPen(count, batch) { i, ns, endOfBatch -> playNs = ns; sample(from + i, ns / 1_000_000, endOfBatch) }
 
     private fun channels(points: List<Triple<Float, Float, Float>>) = SampleChannels(
         points.map { it.first }, points.map { it.second }, points.map { it.third },
@@ -526,7 +406,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             var k = 0
             try { while (!stop.get()) { ups += padStroke(cur, 800f, 4000f + 40f * (k++ % 25)); Thread.sleep(100) } } catch (e: Throwable) { problem.set(e) }
         }.apply { isDaemon = true; start() }
-        try { return body() } finally { stop.set(true); writer.join(5_000); problem.get()?.let { throw Fail("the pad's writer failed: $it") } }
+        try { return body() } finally { stop.set(true); writer.join(5_000); problem.get()?.let { throw RunFailure("the pad's writer failed: $it") } }
     }
 
     private lateinit var current: Session
@@ -565,14 +445,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private fun step(name: String, body: () -> Unit) {
         if (only != null && name.substringBefore(' ') !in only) return
         try { body(); print("JOIN PASS $name") }
-        catch (f: Fail) { failed++; print("JOIN FAIL $name: ${f.message}") }
+        catch (f: RunFailure) { failed++; print("JOIN FAIL $name: ${f.message}") }
         catch (e: Exception) {
             failed++; print("JOIN FAIL $name: ${e.javaClass.simpleName}: ${e.message}")
             if (System.getenv("SYNCR_JOIN_TRACE") == "1") e.stackTrace.take(8).forEach { print("JOIN trace   at $it") }
         }
     }
 
-    private fun check(ok: Boolean, why: () -> String) { if (!ok) throw Fail(why()) }
+    private fun check(ok: Boolean, why: () -> String) { if (!ok) throw RunFailure(why()) }
 
     fun run(): Boolean {
         LinkTaps.tap = hitchTap
@@ -676,7 +556,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val n = base.strokes
                 val mirror = CanvasMirror(s.feed, s.ids)
                 val id = mirror.begin(note1, sheet1, brush(), 1f, 0f, 0f, hasTilt = false, hasOrientation = false)
-                    ?: throw Fail("the link refused to start a mirrored stroke (${s.status})")
+                    ?: throw RunFailure("the link refused to start a mirrored stroke (${s.status})")
                 val points = List(240) { curve(it) }
                 play(240) { i, t, last -> val p = points[i]; mirror.sample(p.first, p.second, p.third, 0f, 0f, t); if (last) mirror.flush() }
                 mirror.end()
@@ -834,9 +714,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 s.client.wishes.viewing(note1)
                 val m = mark()
                 val mirror = CanvasMirror(s.feed, s.ids)
-                mirror.begin(note1, sheet1, brush(), 1f, 0f, 0f, false, false) ?: throw Fail("no mirrored stroke")
+                mirror.begin(note1, sheet1, brush(), 1f, 0f, 0f, false, false) ?: throw RunFailure("no mirrored stroke")
                 val points = List(240) { curve(it) }
-                val socket = s.transport.current!!
+                val socket = s.path.current!!
                 play(240) { i, t, last ->
                     val p = points[i]; mirror.sample(p.first, p.second, p.third, 0f, 0f, t)
                     if (last) mirror.flush()
@@ -853,7 +733,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val r = report()
                 check(r.wet == 0 && r.strokes == after.strokes) { "after the reconnect the Mac shows wet=${r.wet} strokes=${r.strokes} (before: ${after.strokes})" }
                 // Recovery: a new mirrored stroke is drawn live again.
-                val id = mirror.begin(note1, sheet1, brush(colour = InkColour.INK), 1f, 0f, 0f, false, false) ?: throw Fail("no stroke after reconnect")
+                val id = mirror.begin(note1, sheet1, brush(colour = InkColour.INK), 1f, 0f, 0f, false, false) ?: throw RunFailure("no stroke after reconnect")
                 play(60) { i, t, last -> val p = curve(i); mirror.sample(p.first, p.second + 400, p.third, 0f, 0f, t); if (last) mirror.flush() }
                 mirror.end()
                 awaitReport("a mirrored stroke ($id) did not draw after the reconnect") { it.wet == 1 }
@@ -868,7 +748,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val target = s.target
                 val base = awaitReport("the Mac note") { it.shown == target.noteId && !it.loading }
                 val m = mark()
-                val socket = s.transport.current!!
+                val socket = s.path.current!!
                 val pen = StreamPen(s.feed, s.ids, { s.target }, { brush(colour = InkColour.INK) })
                 var started = false
                 play(160) { k, t, last ->
@@ -1000,7 +880,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             step("j5a a connection cut while the Mac sends a big note changes nothing on the phone; the transfer completes after reconnect") {
                 val before = lib.digest(note2)
                 val tmp = cur.outDir
-                cur.transport.current!!.armReadIn(150_000)
+                cur.path.current!!.armReadIn(150_000)
                 val m = mark()
                 control("sync-bulk $note2 6")
                 // The cut is seen on the Mac (the phone may already be reconnected by the time this thread looks at its own status).
@@ -1051,7 +931,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     if (roll == 0 || roll == 3) { lib.addStroke(note1, newId(), channels(List(20) { curve(it, 20) }), brush()); phoneAdds++; c.client.notesChanged(lib.list()) }
                     if (roll == 1 || roll == 3) { control("sync-stroke $note1 ${rnd.nextInt(3000)}"); macAdds++ }
                     Thread.sleep(rnd.nextInt(150).toLong())
-                    if (rnd.nextBoolean()) c.transport.current?.cutNow()
+                    if (rnd.nextBoolean()) c.path.current?.cutNow()
                     c.stop()
                 }
                 print("JOIN info j6 200 cycles in ${(System.nanoTime() - started) / 1_000_000_000}s: phone added $phoneAdds strokes, Mac $macAdds")
@@ -1882,7 +1762,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     sendPath(PadPathKind.SELECT, ring, "join-select-1")
                     var state = ""
                     check(poll(10_000, every = 200) { state = inkState(); state.contains("selection=1") }) { "the lasso selected nothing: $state" }
-                    val at = box(state) ?: throw Fail("no selection box in: $state")
+                    val at = box(state) ?: throw RunFailure("no selection box in: $state")
                     check(at[0] < b[0] + 1 && at[2] > b[2] - 1 && at[1] < b[1] + 1 && at[3] > b[3] - 1) { "the box $at does not hold the stroke ${b}" }
                     val cx = (at[0] + at[2]) / 2; val cy = (at[1] + at[3]) / 2
                     val dx = 300.0; val dy = 100.0

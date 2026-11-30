@@ -15,7 +15,7 @@ import java.util.concurrent.locks.LockSupport
 import org.junit.Assert.assertTrue
 
 /**
- * A Mac for tests: listens on 127.0.0.1, pairs with a four-digit code, asks for every note it lacks, checks each file's size
+ * The Mac of the link tests: listens on 127.0.0.1, pairs with a four-digit code, asks for every note it lacks, checks each file's size
  * and hash, and records everything else. It speaks the wire from `wifi-link-v0.md` using the same codec, and nothing of the
  * phone's session logic, so a mistake in one shows up as a disagreement with the other.
  */
@@ -29,6 +29,8 @@ class FakeMac(
     private val queuedWrites: Boolean = false,
     /** `welcome` says `tools` (tablet-tools-v1), when the phone offered it. */
     private val tools: Boolean = false,
+    /** The phone's path to this Mac, which a test can spoil: a client under test takes it as its `transport`. */
+    val path: FaultTransport = FaultTransport(),
 ) : AutoCloseable {
     private val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
     val port = server.localPort
@@ -207,14 +209,7 @@ class FakeMac(
     }
 
     /** Waits for [condition], polling; false on timeout. */
-    fun await(timeoutMs: Long = 5_000, condition: () -> Boolean): Boolean {
-        val until = System.nanoTime() + timeoutMs * 1_000_000
-        while (System.nanoTime() < until) {
-            if (condition()) return true
-            Thread.sleep(5)
-        }
-        return condition()
-    }
+    fun await(timeoutMs: Long = 5_000, condition: () -> Boolean) = poll(timeoutMs, every = 5, until = condition)
 
     override fun close() {
         try { server.close() } catch (_: IOException) { }

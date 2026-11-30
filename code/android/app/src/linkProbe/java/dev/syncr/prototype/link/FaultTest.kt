@@ -41,8 +41,6 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         val check: Boolean = true,
     )
 
-    private class Fail(message: String) : Exception(message)
-
     private val phoneId = "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5d"
     private val log = CopyOnWriteArrayList<Pair<Long, String>>()
     private val logFile = File(o.work, "mac.log")
@@ -111,40 +109,16 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     private fun since(from: Int) = log.drop(from)
     private fun control(command: String) { controlFile.appendText(command + "\n") }
 
-    private fun poll(ms: Long = o.timeoutMs, every: Long = 10, until: () -> Boolean): Boolean {
-        val end = now() + ms
-        while (true) {
-            if (until()) return true
-            if (now() > end) return false
-            Thread.sleep(every)
-        }
-    }
+    private fun poll(ms: Long = o.timeoutMs, every: Long = 10, until: () -> Boolean) = dev.syncr.prototype.link.poll(ms, every, until)
 
     /** The time the first line after [from] matching [re] arrived, or a failure. */
     private fun awaitLog(from: Int, re: String, ms: Long = o.timeoutMs): Long = awaitLogLine(from, re, ms).first
 
-    private fun awaitLogLine(from: Int, re: String, ms: Long = o.timeoutMs): Pair<Long, String> {
-        val rx = Regex(re)
-        var found: Pair<Long, String>? = null
-        if (!poll(ms) { found = log.drop(from).firstOrNull { rx.containsMatchIn(it.second) }; found != null }) throw Fail("no Mac log line /$re/ within ${ms / 1000}s")
-        return found!!
-    }
+    private fun awaitLogLine(from: Int, re: String, ms: Long = o.timeoutMs): Pair<Long, String> =
+        awaitLog(from, re, ms, every = 10, text = { it.second }, lines = { log })
 
     private fun firstAfter(from: Int, re: String): Long? { val rx = Regex(re); return log.drop(from).firstOrNull { rx.containsMatchIn(it.second) }?.first }
     private fun count(from: Int, re: String): Int { val rx = Regex(re); return log.drop(from).count { rx.containsMatchIn(it.second) } }
-
-    private class Report(val raw: String) {
-        private val f = Regex("""([a-z][a-z-]*)=(\S+)""").findAll(raw.removePrefix("link: report ")).associate { it.groupValues[1] to it.groupValues[2] }
-        fun str(k: String) = f[k] ?: ""
-        fun int(k: String) = f[k]?.toIntOrNull() ?: -1
-        val shown get() = str("shown")
-        val strokes get() = int("strokes")
-        val connected get() = int("connected")
-        val wet get() = int("wet")
-        val loading get() = str("loading") == "true"
-        val notes: List<String> get() = if (str("notes") == "-") emptyList() else str("notes").split(",").map { it.substringBefore("@") }
-        override fun toString() = raw
-    }
 
     private fun report(): Report {
         val m = mark()
@@ -173,44 +147,35 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     // ------------------------------------------------------------------ the phone
 
-    /** [outbox]: the folder this phone keeps its finished strokes in (a phone made again on the same folder is the app started again); none: a scratch one. */
-    private inner class Phone(val store: Probe.FileStore, val version: Int = 1, val outbox: File? = null) {
-        @Volatile var status = SessionStatus()
-        @Volatile var target = StreamTarget()
+    /** A phone of these scenarios, through the proxy, with the time each thing it saw arrived. [outbox]: see [PhoneDriver]. */
+    private inner class Phone(store: Probe.FileStore, version: Int = 1, outbox: File? = null) : PhoneDriver(
+        "Syncr fault test", store, lib, File(o.work, "out-${System.nanoTime()}"), { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) },
+        linkVersion = version, outbox = outbox,
+    ) {
         /** Every status with the time it arrived. */
-        val statuses = CopyOnWriteArrayList<Pair<Long, SessionStatus>>()
-        val logs = CopyOnWriteArrayList<Pair<Long, String>>()
+        val timedStatuses = CopyOnWriteArrayList<Pair<Long, SessionStatus>>()
+        private val disconnects = CopyOnWriteArrayList<Long>()
         /** When each connection reached `welcome`, as the client saw it (not as the status shown to the owner, which is calmed). */
         val connects = CopyOnWriteArrayList<Long>()
-        val feed = PenFeed()
-        val ids = IdPool(::newId)
-        val client: LinkClient
-        val outDir = File(o.work, "out-${System.nanoTime()}")
 
-        init {
-            val config = ClientConfig("Syncr fault test", store, lib, Clock.SYSTEM, outDir, CorePreviewOut(), feed,
-                { logs += now() to it }, ids = ids, linkVersion = version, transport = Transport.TCP,
-                delivery = if (outbox == null) StrokeDelivery.scratch() else StrokeDelivery({ StrokeOutbox.open(outbox.path) }) { logs += now() to it })
-            client = LinkClient(config, { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) }, { event ->
-                when (event) {
-                    is LinkEvent.Status -> { this@Phone.status = event.status; statuses += now() to event.status }
-                    is LinkEvent.Target -> this@Phone.target = event.target
-                    is LinkEvent.Connected -> connects += now()
-                    else -> Unit
-                }
-            })
+        override fun heard(event: LinkEvent) {
+            when (event) {
+                is LinkEvent.Status -> timedStatuses += now() to event.status
+                is LinkEvent.Connected -> connects += now()
+                else -> Unit
+            }
         }
 
-        fun start() { client.notesChanged(lib.list()); client.start() }
-        fun stop() = client.stop(wait = true)
+        override fun logged(line: String) { if (line.startsWith("disconnect cause=")) disconnects += now() }
+
         fun connected() = status.phase == Phase.CONNECTED
         /**
          * When the client first let go of a connection after [t]: its own `disconnect` line, or a status that is not CONNECTED (the
          * client before the calmed status had no such line). Null when it never did.
          */
         fun noticeAfter(t: Long): Long? = listOfNotNull(
-            logs.firstOrNull { it.first >= t && it.second.startsWith("disconnect cause=") }?.first,
-            statuses.firstOrNull { it.first >= t && it.second.phase != Phase.CONNECTED }?.first,
+            disconnects.firstOrNull { it >= t },
+            timedStatuses.firstOrNull { it.first >= t && it.second.phase != Phase.CONNECTED }?.first,
         ).minOrNull()
         fun connectAfter(t: Long): Long? = connects.firstOrNull { it > t }
     }
@@ -239,20 +204,12 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         val skipReasons = CopyOnWriteArrayList<String>()
 
         fun play(onStart: () -> Unit = {}) {
-            val start = System.nanoTime()
-            var i = 0
-            while (i < samples) {
-                val batchEnd = minOf(i + 4, samples)
-                val due = start + (batchEnd - 1) * 1_000_000_000L / 240
-                while (System.nanoTime() < due) Thread.sleep(0, 200_000)
-                while (i < batchEnd) {
-                    val u = i / (samples - 1f)
-                    val x = x0 + 1800f * u; val yy = y + 120f * sin(u * 2 * PI).toFloat(); val pr = 0.25f + 0.6f * sin(u * PI).toFloat()
-                    val t = (start + i * 1_000_000_000L / 240) / 1_000_000
-                    if (!started && i == 0) { started = pen.down(x, yy, pr, 0f, 0f, t, false, false, space); onStart() } else if (started) pen.move(x, yy, pr, 0f, 0f, t)
-                    i++
-                }
-                if (started) pen.flush()
+            playPen(samples) { i, ns, endOfBatch ->
+                val u = i / (samples - 1f)
+                val x = x0 + 1800f * u; val yy = y + 120f * sin(u * 2 * PI).toFloat(); val pr = 0.25f + 0.6f * sin(u * PI).toFloat()
+                val t = ns / 1_000_000
+                if (!started && i == 0) { started = pen.down(x, yy, pr, 0f, 0f, t, false, false, space); onStart() } else if (started) pen.move(x, yy, pr, 0f, 0f, t)
+                if (endOfBatch && started) pen.flush()
             }
             if (started) ended = pen.up()
             finished = true
@@ -286,13 +243,13 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         phone.client.submitCode(code)
         check(poll(20_000) { phone.connected() }) { "the phone never connected (${phone.status})" }
         // The Mac wants both fixture notes, then the phone is in step.
-        check(poll(40_000) { report().notes.containsAll(listOf(note1, note2)) }) { "the Mac never installed the fixture notes" }
+        check(poll(40_000) { report().notes.keys.containsAll(listOf(note1, note2)) }) { "the Mac never installed the fixture notes" }
         control("open $note1")
         check(poll(20_000) { report().let { it.shown == note1 && !it.loading } }) { "the Mac did not open $note1" }
         arm()
     }
 
-    private fun check(ok: Boolean, why: () -> String) { if (!ok) throw Fail(why()) }
+    private fun check(ok: Boolean, why: () -> String) { if (!ok) throw RunFailure(why()) }
 
     /** The pad is open in Local mode with a known frame; the Mac shows [note1]. */
     private fun arm(p: Phone = phone) {
@@ -418,7 +375,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             row.frame = frameKept(phone)
             row.whole = count(m, "link: file-in id=$note2 .*delta=false")
             if (o.check) expect(row)?.let { failed++; row.extra += (if (row.extra.isEmpty()) "" else "; ") + "CHECK FAILED: $it" }
-        } catch (f: Fail) {
+        } catch (f: RunFailure) {
             failed++; row.extra = "FAIL: ${f.message}"
         } catch (e: Exception) {
             failed++; row.extra = "FAIL: ${e.javaClass.simpleName}: ${e.message}"
@@ -496,7 +453,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             if (enabled("wet-ink")) wetInkAfterCuts(10)
             if (explicit("random-cuts")) randomCuts(o.cuts)
             if (explicit("soak")) soak(o.soakSeconds)
-        } catch (f: Fail) {
+        } catch (f: RunFailure) {
             failed++; print("FAULT FAIL setup: ${f.message}")
         } catch (e: Exception) {
             failed++; print("FAULT FAIL ${e.javaClass.simpleName}: ${e.message}")
@@ -547,7 +504,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             print("FAULT $name blackhole to noticed: ${dist(notices)}; noticed to welcomed again: ${dist(holes)} | load=${load()}")
             if (o.check && pct(notices, 0.95) > 6_000) { failed++; print("FAULT FAIL $name: blackhole noticed in ${pct(notices, 0.95)} ms, over 6000 ms") }
             if (o.check && pct(holes, 0.95) > 1_000) { failed++; print("FAULT FAIL $name: blackhole return p95 ${pct(holes, 0.95)} ms is over 1000 ms") }
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -575,7 +532,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
                 check(poll(30_000, 20) { keptStrokes(phone) <= 0 }) { "cut $i: the stroke was never confirmed" }
             }
             print("FAULT PASS $name: after $n cuts the live preview showed on the Mac every time (first wet frame after pen-down: ${dist(seen)}) | load=${load()}")
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -586,23 +543,23 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         try {
             check(settle()) { "not settled" }
             // A drop that is over within two seconds is invisible to the owner.
-            phone.statuses.clear()
+            phone.timedStatuses.clear()
             val at = now()
             proxy.cut()
             check(poll(10_000, 5) { phone.connectAfter(at) != null }) { "the phone never reconnected" }
             Thread.sleep(2_500)
-            val quick = phone.statuses.map { it.second.phase }
+            val quick = phone.timedStatuses.map { it.second.phase }
             print("FAULT $name a 0.5 s drop: statuses shown to the owner = $quick | load=${load()}")
             if (o.check && quick.any { it != Phase.CONNECTED }) { failed++; print("FAULT FAIL $name: a drop that healed at once changed what the owner sees ($quick)") }
             // A long one shows "Reconnecting" once, and never flaps faster than once a second.
             check(settle()) { "not settled" }
-            phone.statuses.clear()
+            phone.timedStatuses.clear()
             val longAt = now()
             proxy.blackhole(); proxy.accepting = FaultProxy.Accepting.REFUSE
             Thread.sleep(9_000)
             proxy.heal(); proxy.cut()
-            check(poll(30_000, 10) { phone.statuses.any { it.second.phase == Phase.CONNECTED && it.first > longAt + 8_000 } }) { "the phone never came back" }
-            val seen = phone.statuses.toList()
+            check(poll(30_000, 10) { phone.timedStatuses.any { it.second.phase == Phase.CONNECTED && it.first > longAt + 8_000 } }) { "the phone never came back" }
+            val seen = phone.timedStatuses.toList()
             val summary = seen.joinToString(" ") { "${it.first - longAt}:${it.second.phase}" }
             print("FAULT $name a 9 s outage: ms-after-start:status = $summary | load=${load()}")
             val gaps = seen.zipWithNext().map { it.second.first - it.first.first }
@@ -611,7 +568,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
                 if (gaps.any { it < 950 }) { failed++; print("FAULT FAIL $name: the status changed twice within a second ($summary)") }
                 if (seen.none { it.second.message?.contains("Reconnecting") == true }) { failed++; print("FAULT FAIL $name: no Reconnecting status in a 9 s outage ($summary)") }
             }
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -689,7 +646,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             Thread.sleep(800)
             check(macStrokes(note1).size == base + 1) { "a confirmed stroke was sent again and doubled" }
             print("FAULT PASS stroke after the confirmation: not sent again")
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -754,7 +711,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             check(dir.listFiles { f -> f.extension == "stroke" }?.isEmpty() == true) { "confirmed strokes are still in the outbox folder" }
             print("FAULT PASS $name: three finished strokes survived the phone app dying in an outage; each is in the Mac's note once")
             arm(second)
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -777,7 +734,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             exactlyOnce("a stroke finished while the Mac changed tab", listOf(row), offset, base)
             check(macStrokes(note2).size == base2) { "the stroke landed in the note the Mac was showing instead of its own" }
             print("FAULT PASS $name: a stroke finished during an outage was saved into its own note although the Mac showed another")
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         try { control("open $note1"); poll(20_000) { report().let { it.shown == note1 && !it.loading } }; settle(); arm() } catch (_: Exception) { }
     }
 
@@ -803,7 +760,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
                 exactlyOnce("view-relative strokes through $what", rows, offset, base)
                 print("FAULT PASS $name through $what: both strokes are in the Mac's note once, placed by the view they were drawn in")
             }
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         try { control("view 0 0 1"); settle(); arm() } catch (_: Exception) { }
     }
 
@@ -830,10 +787,10 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             wake?.run()
             confirmed("after the ring overflowed")
             exactlyOnce("a stroke that overflowed the pen ring", listOf(row), offset, base)
-            val spilled = phone.logs.drop(logsBefore).any { it.second.contains("spilled=") }
+            val spilled = phone.logs.drop(logsBefore).any { it.contains("spilled=") }
             check(spilled) { "the ring never overflowed: the link thread kept draining, so this run did not test the spill" }
             print("FAULT PASS $name: a 2000-batch stroke drawn faster than the link thread drained it is in the Mac's note once, whole")
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -885,7 +842,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             print("FAULT random-cuts: $n trials, ${expectedRows.size} strokes finished, $cancelled cancelled by the app; the Mac holds ${fresh.size} new, $doubled duplicate IDs, ${missing.size} missing, $extra extra | load=${load()}")
             if (doubled != 0 || missing.isNotEmpty() || extra != 0) { failed++; print("FAULT FAIL $name: strokes missing ${missing.take(8)}, extra $extra, duplicate IDs $doubled") }
             else print("FAULT PASS $name: every finished stroke is in the Mac's note exactly once, at the mapped place")
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -954,7 +911,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
                     else if (now() > healAt + 8_000) { kept++; break }
                     Thread.sleep(10)
                 }
-                if (n == null && cn == null && now() >= deadline) throw Fail("fault $faults ($kind): the link never came back")
+                if (n == null && cn == null && now() >= deadline) throw RunFailure("fault $faults ($kind): the link never came back")
             }
             stop.set(true); ink.join(30_000); typing.join(10_000)
             proxy.heal(); networkChanged(phone)
@@ -969,12 +926,12 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             // The two libraries agree.
             val agreed = poll(60_000, 250) { macDigest(note1) == lib.digest(note1).digest.take(12) && macDigest(note2) == lib.digest(note2).digest.take(12) }
             val macAlive = mac?.isAlive == true
-            val noPanic = since(0).none { it.second.contains("panic") || it.second.contains("Fatal error") } && phone.logs.none { it.second.contains("link session failed") }
+            val noPanic = since(0).none { it.second.contains("panic") || it.second.contains("Fatal error") } && phone.logs.none { it.contains("link session failed") }
             print("FAULT soak ${seconds}s: $faults faults ($kept kept the connection), ${rows.size} strokes drawn ($cancelled cancelled by the app), $typed phone edits; Mac holds ${fresh.size} new strokes, $doubled duplicate IDs, ${missing.size} missing, $extra extra; libraries ${if (agreed) "agree" else "DIFFER"}; Mac ${if (macAlive) "alive" else "DEAD"}, panics ${if (noPanic) "none" else "FOUND"}")
             print("FAULT soak notice (fault to phone noticed): ${dist(notice)}; return (the later of the path being back and the fault being noticed, to welcomed again; no network callback, so a long outage waits out the backoff): ${dist(back)} | load=${load()}")
             if (doubled != 0 || missing.isNotEmpty() || extra != 0 || !agreed || !macAlive || !noPanic) { failed++; print("FAULT FAIL $name: missing ${missing.take(8)}, extra $extra, duplicates $doubled, agreed $agreed, alive $macAlive, no panic $noPanic") }
             else print("FAULT PASS $name: both libraries converged, every stroke once, nothing panicked")
-        } catch (f: Fail) { failed++; print("FAULT FAIL $name: ${f.message}") }
+        } catch (f: RunFailure) { failed++; print("FAULT FAIL $name: ${f.message}") }
         settle()
     }
 
@@ -1005,7 +962,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             Thread.sleep(500) // the frame is asked for after the pad mode: give the Mac's answer a moment
             row.frame = frameKept(next)
             row.extra = "welcomed counted from the app's start; the pad and its frame are re-asked by the app's link controller"
-        } catch (f: Fail) { failed++; row.extra = "FAIL: ${f.message}" } catch (e: Exception) { failed++; row.extra = "FAIL: ${e.javaClass.simpleName}: ${e.message}" }
+        } catch (f: RunFailure) { failed++; row.extra = "FAIL: ${f.message}" } catch (e: Exception) { failed++; row.extra = "FAIL: ${e.javaClass.simpleName}: ${e.message}" }
         emit(row)
         try { arm() } catch (_: Exception) { }
     }
@@ -1036,7 +993,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             row.extra = "welcomed counted from the new session's start; Mac drops the old one ${fmt(row.macNoticeMs)} ms after it; old-session ${if (oldGone) "gone" else "STILL THERE"}; killed at -${startAt - killedAt} ms"
             phone = next
             row.pad = if (poll(10_000) { next.target.usable }) "kept" else "LOST"
-        } catch (f: Fail) { failed++; row.extra = "FAIL: ${f.message}" } catch (e: Exception) { failed++; row.extra = "FAIL: ${e.javaClass.simpleName}: ${e.message}" }
+        } catch (f: RunFailure) { failed++; row.extra = "FAIL: ${f.message}" } catch (e: Exception) { failed++; row.extra = "FAIL: ${e.javaClass.simpleName}: ${e.message}" }
         emit(row)
         proxy.heal(); proxy.cut()
         try { settle(); arm() } catch (_: Exception) { }

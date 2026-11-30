@@ -155,9 +155,8 @@ class WishReplayTest {
         temp.deleteRecursively()
     }
 
-    private fun client(mac: FakeMac, sockets: MutableList<HeldSocket>): LinkClient {
-        val transport = HeldSocket.transport(sockets)
-        val config = ClientConfig("Test phone", MemoryStore(), NotesFixture(), Clock.SYSTEM, temp, FakeOut(), PenFeed(), { }, transport = transport,
+    private fun client(mac: FakeMac): LinkClient {
+        val config = ClientConfig("Test phone", MemoryStore(), NotesFixture(), Clock.SYSTEM, temp, FakeOut(), PenFeed(), { }, transport = mac.path,
             staleActiveMs = 30_000, staleMs = 30_000)
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { if (it is LinkEvent.Status) statuses += it.status })
         clients += c
@@ -179,7 +178,7 @@ class WishReplayTest {
 
     @Test fun aReconnectTellsTheMacEverythingAgainInTheSameOrder() {
         val mac = FakeMac(version = 1, tools = true).also { macs += it }
-        val c = client(mac, ArrayList())
+        val c = client(mac)
         c.viewing("n1"); c.pad(true); c.padWish(PadWish(true, 1.6)); c.tool(tool(PadTool.ERASER))
         mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = rect))
         assertTrue("the first connection was told the pad and its tool", mac.await { mac.byConnection().last().any { it is LinkMessage.Tool } })
@@ -207,13 +206,12 @@ class WishReplayTest {
      */
     @Test fun aTrackpadThatFellBehindStaysOffAcrossAReconnectUntilTheAppAsksAgain() {
         val mac = FakeMac(version = 1).also { macs += it }
-        val sockets = ArrayList<HeldSocket>()
-        val c = client(mac, sockets)
+        val c = client(mac)
         c.pointer(true)
         mac.send(LinkMessage.PointerState(1, true, "ready"))
         assertTrue("pointer mode on", mac.await { mac.controls.contains(LinkMessage.PointerMode(1, true)) })
         // The stream is held while more packets wait than the queue rule allows: it fires, and pointer mode ends.
-        sockets.last().hold(300)
+        mac.path.current!!.hold(300)
         repeat(SendScheduler.POINTER_QUEUE_MAX + 10) { c.pointerInput(PointerInput(click = 1)) }
         assertTrue("the queue rule ended pointer mode", mac.await(3_000) { mac.controls.contains(LinkMessage.PointerMode(1, false)) })
         val n = mac.connections.get()

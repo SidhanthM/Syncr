@@ -27,7 +27,7 @@ import org.junit.Test
 
 /**
  * Improve v1 P3: the datagrams (and Bluetooth, fed by the same link thread) keep carrying a stroke while the phone's stream write is
- * held, whatever waits on the stream. A real [LinkClient] and the real core against [FakeMac], over a socket the test can hold, with
+ * held, whatever waits on the stream. A real [LinkClient] and the real core against [FakeMac], over a path the test can hold, with
  * the Mac's datagram port a socket of the test's own. Each case prints one `CARRIER` line: how many datagrams came during the hold,
  * the longest gap between them while the pen wrote, and how old each pen batch handed over during the hold was when its frame's
  * first datagram arrived.
@@ -41,7 +41,6 @@ class CarrierIndependenceTest {
     private val temp: File = Files.createTempDirectory("syncr-carrier-").toFile()
     private val statuses = CopyOnWriteArrayList<SessionStatus>()
     private val logs = CopyOnWriteArrayList<String>()
-    private val sockets = CopyOnWriteArrayList<HeldSocket>()
     private val brush = Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK)
     private val note = newId()
     private val sheet = newId()
@@ -77,7 +76,7 @@ class CarrierIndependenceTest {
 
     private fun start(disk: BulkDisk = BulkDisk.REAL) {
         val config = ClientConfig("Test phone", MemoryStore(), notes, Clock.SYSTEM, temp, CorePreviewOut(ink), feed, { logs += it }, ids = pool,
-            transport = HeldSocket.transport(sockets), staleMs = 30_000, staleActiveMs = 30_000, disk = disk)
+            transport = mac.path, staleMs = 30_000, staleActiveMs = 30_000, disk = disk)
         client = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { if (it is LinkEvent.Status) statuses += it.status })
         client.start()
         mac.pair(client, { statuses.lastOrNull()?.phase })
@@ -153,7 +152,7 @@ class CarrierIndependenceTest {
     @Test fun aStrokeCommitAheadOfTheNextStrokeDoesNotStopItsDatagrams() {
         start()
         val commit = bigCommit(40_000)
-        sockets.last().hold(300)
+        mac.path.current!!.hold(300)
         val from = System.nanoTime()
         ink.commit(commit)
         feed.wake?.run()
@@ -178,7 +177,7 @@ class CarrierIndependenceTest {
                 notes.contents["typed"] = ByteArray(2_000) { (it % 251).toByte() }
                 client.notesChanged(notes.notes)
             }
-            if (from == 0L && mac.controls.any { it is LinkMessage.File }) { sockets.last().hold(400); from = System.nanoTime() }
+            if (from == 0L && mac.controls.any { it is LinkMessage.File }) { mac.path.current!!.hold(400); from = System.nanoTime() }
         }
         assertTrue("the note was offered mid-stroke", from != 0L)
         val f = figures("b-small-file", from + 20_000_000, from + 400_000_000)
@@ -193,7 +192,7 @@ class CarrierIndependenceTest {
      */
     @Test fun aLongHoldDropsNoNumberedFrameFromTheStream() {
         start()
-        sockets.last().hold(3_000)
+        mac.path.current!!.hold(3_000)
         stroke(1_800, perBatch = 1, gapNs = 1_000_000_000L / 600)
         assertTrue("the stream caught up", mac.await(10_000) { mac.previews.size >= arrived.keys.maxOrNull()!! + 1 })
         Thread.sleep(300)

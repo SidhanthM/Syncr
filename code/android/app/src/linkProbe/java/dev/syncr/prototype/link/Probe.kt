@@ -234,12 +234,27 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
         fun close() = access.release()
     }
 
-    private val phase = java.util.concurrent.atomic.AtomicReference(Phase.IDLE)
-    @Volatile private var status = SessionStatus()
-    @Volatile private var target = StreamTarget()
-    private val wanted = CopyOnWriteArrayList<String>()
-    private val delivered = CopyOnWriteArrayList<String>()
-    @Volatile private var lastSyncEvent = System.nanoTime()
+    /** The probe's phone, printing what it is told. */
+    private inner class Phone(store: PairingStore, library: NoteSource, outDir: File) :
+        PhoneDriver("Syncr probe", store, library, outDir, { p -> o.endpoint.copy(name = p.macName, macId = p.macId) }) {
+        private var said: SessionStatus? = null
+
+        override fun heard(event: LinkEvent) {
+            when (event) {
+                is LinkEvent.Status -> {
+                    val now = event.status
+                    if (now != said) line("status phase=${now.phase} mac=${now.macName ?: "-"} tries=${now.triesLeft ?: "-"} message=${now.message ?: "-"}")
+                    said = now
+                }
+                is LinkEvent.Target -> event.target.let { line("target note=${it.noteId} sheet=${it.sheetId} writable=${it.writable} rev=${it.rev}") }
+                is LinkEvent.Wanted -> line("sync want ids=${event.ids.joinToString(",")}")
+                is LinkEvent.Delivered -> line("sync have id=${event.id} seq=${event.seq}")
+                else -> Unit
+            }
+        }
+
+        override fun logged(line: String) = line("log $line")
+    }
 
     private fun line(text: String) = print("PROBE $text")
 
@@ -247,7 +262,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
     fun run(): Boolean {
         val work = Files.createTempDirectory("syncr-probe-").toFile()
         var library: Library? = null
-        var client: LinkClient? = null
+        var phone: Phone? = null
         try {
             // A copy: opening a library migrates it, and fixtures are never touched.
             val root = File(work, "library").also { it.mkdirs() }
@@ -258,54 +273,33 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             if (notes.isEmpty()) return fail("library", "the fixture library has no notes")
 
             val store = FileStore(o.storeFile, "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c")
-            val out = CorePreviewOut()
-            val feed = PenFeed()
-            val ids = IdPool(::newId)
-            val config = ClientConfig("Syncr probe", store, lib, Clock.SYSTEM, File(work, "out"), out, feed,
-                { line("log $it") }, ids = ids)
-            val c = LinkClient(config, { p -> o.endpoint.copy(name = p.macName, macId = p.macId) }, { event ->
-                when (event) {
-                    is LinkEvent.Status -> {
-                        val status = event.status
-                        if (status != this@Probe.status) line("status phase=${status.phase} mac=${status.macName ?: "-"} tries=${status.triesLeft ?: "-"} message=${status.message ?: "-"}")
-                        this@Probe.status = status
-                        phase.set(status.phase)
-                    }
-                    is LinkEvent.Target -> {
-                        val target = event.target
-                        this@Probe.target = target
-                        line("target note=${target.noteId} sheet=${target.sheetId} writable=${target.writable} rev=${target.rev}")
-                    }
-                    is LinkEvent.Wanted -> { wanted += event.ids; lastSyncEvent = System.nanoTime(); line("sync want ids=${event.ids.joinToString(",")}") }
-                    is LinkEvent.Delivered -> { delivered += event.id; lastSyncEvent = System.nanoTime(); line("sync have id=${event.id} seq=${event.seq}") }
-                    else -> Unit
-                }
-            })
-            client = c
-            c.notesChanged(notes)
-            c.start()
+            val me = Phone(store, lib, File(work, "out")).also { phone = it }
+            val c = me.client
+            val feed = me.feed
+            val ids = me.ids
+            me.start()
             c.connect(o.endpoint)
             val deadline = System.nanoTime() + o.timeoutMs * 1_000_000
 
             // 1. Pair (or reuse the stored token).
             var submitted = false
-            while (phase.get() != Phase.CONNECTED) {
-                if (System.nanoTime() > deadline) return fail("pair", "timed out in phase ${phase.get()} (${status.message})")
-                if (phase.get() == Phase.NEEDS_CODE && !submitted) {
+            while (me.status.phase != Phase.CONNECTED) {
+                if (System.nanoTime() > deadline) return fail("pair", "timed out in phase ${me.status.phase} (${me.status.message})")
+                if (me.status.phase == Phase.NEEDS_CODE && !submitted) {
                     val code = o.code ?: run { line("need-code: type the four digits the Mac shows, then Enter"); o.readCode() }
                     if (code == null) return fail("pair", "no code given")
                     c.submitCode(code.trim()); submitted = true
                 }
-                if (phase.get() == Phase.NEEDS_CODE && status.triesLeft != null && submitted) submitted = false // a wrong code: ask again
+                if (me.status.phase == Phase.NEEDS_CODE && me.status.triesLeft != null && submitted) submitted = false // a wrong code: ask again
                 Thread.sleep(50)
             }
-            line("welcome mac=${status.macName} epoch=${c.epoch} paired=${store.pairing() != null}")
+            line("welcome mac=${me.status.macName} epoch=${c.epoch} paired=${store.pairing() != null}")
 
             // 2. Note sync: give the Mac a moment to ask, then wait for what it asked for.
             Thread.sleep(1_500)
-            while (delivered.size < wanted.size && System.nanoTime() < deadline) Thread.sleep(50)
-            if (delivered.size < wanted.size) return fail("sync", "delivered ${delivered.size} of ${wanted.size} wanted notes")
-            line("sync wanted=${wanted.size} delivered=${delivered.size}")
+            while (me.delivered.size < me.wanted.size && System.nanoTime() < deadline) Thread.sleep(50)
+            if (me.delivered.size < me.wanted.size) return fail("sync", "delivered ${me.delivered.size} of ${me.wanted.size} wanted notes")
+            line("sync wanted=${me.wanted.size} delivered=${me.delivered.size}")
 
             val noteId = notes.first().id
             val sheetId = lib.sheetOf(noteId)
@@ -319,7 +313,8 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                 val before = c.framesQueued
                 val id = mirror.begin(noteId, sheetId, brush, 1f, 0f, 0f, hasTilt = false, hasOrientation = false)
                     ?: return fail("mirror", "the link refused to start a stroke (not connected?)")
-                play(240, 4) { i, t, last ->
+                playPen(240) { i, ns, last ->
+                    val t = ns / 1_000_000
                     val u = i / 239f
                     mirror.sample(600f + 1800f * u, 1000f + 250f * sin(u * 2 * PI).toFloat(), 0.2f + 0.7f * sin(u * PI).toFloat(), 0f, 0f, t)
                     if (last) mirror.flush()
@@ -333,25 +328,26 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             // 4. Tablet Stream: the pad opens, the Mac names its note, a scripted pad stroke goes in view-relative units.
             if (o.stream) {
                 c.wishes.pad(true)
-                while (!target.usable && System.nanoTime() < deadline) Thread.sleep(50)
-                if (!target.usable) return fail("stream", "the Mac gave no writable target (${target})")
+                while (!me.target.usable && System.nanoTime() < deadline) Thread.sleep(50)
+                if (!me.target.usable) return fail("stream", "the Mac gave no writable target (${me.target})")
                 val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
-                val pen = StreamPen(feed, ids, { target }, { brush })
+                val pen = StreamPen(feed, ids, { me.target }, { brush })
                 val before = c.framesQueued
                 val t0 = System.nanoTime() / 1_000_000
                 var started = false
-                play(240, 4) { i, t, last ->
+                playPen(240) { i, ns, last ->
+                    val t = ns / 1_000_000
                     val u = i / 239f
                     val x = 600f + 3600f * u
                     val y = 1500f + 700f * sin(u * 3 * PI).toFloat()
                     val p = 0.25f + 0.6f * sin(u * PI).toFloat()
-                    if (!started) { started = pen.down(x, y, p, 0f, 0f, t, false, false); if (!started) return@play } else pen.move(x, y, p, 0f, 0f, t)
+                    if (!started) { started = pen.down(x, y, p, 0f, 0f, t, false, false); if (!started) return@playPen } else pen.move(x, y, p, 0f, 0f, t)
                     if (last) pen.flush()
                 }
                 if (!started) return fail("stream", "the pad could not start a stroke: ${pen.problem()}")
                 pen.up()
                 Thread.sleep(500)
-                line("stream note=${target.noteId} sheet=${target.sheetId} rev=${target.rev} samples=240 frames=${c.framesQueued - before} commit=queued space=view-relative took=${System.nanoTime() / 1_000_000 - t0}ms")
+                line("stream note=${me.target.noteId} sheet=${me.target.sheetId} rev=${me.target.rev} samples=240 frames=${c.framesQueued - before} commit=queued space=view-relative took=${System.nanoTime() / 1_000_000 - t0}ms")
                 c.wishes.pad(false)
             }
 
@@ -364,7 +360,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
         } catch (e: Exception) {
             return fail("exception", "${e.javaClass.simpleName}: ${e.message}")
         } finally {
-            client?.stop(wait = true)
+            phone?.stop()
             library?.close()
             work.deleteRecursively()
         }
@@ -373,25 +369,5 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
     private fun fail(step: String, why: String): Boolean {
         line("FAIL $step: $why")
         return false
-    }
-
-    /**
-     * Plays [count] samples at 240 Hz, [perBatch] per input batch (60 batches a second, as the S Pen delivers them), in real time.
-     * [sample] gets the sample index, its event time (monotonic ms) and whether it is the last of its batch.
-     */
-    private fun play(count: Int, perBatch: Int, sample: (index: Int, timeMs: Long, lastInBatch: Boolean) -> Unit) {
-        val start = System.nanoTime()
-        var i = 0
-        while (i < count) {
-            val batchEnd = minOf(i + perBatch, count)
-            // The batch is delivered when its last sample exists.
-            val due = start + (batchEnd - 1) * 1_000_000_000L / 240
-            while (System.nanoTime() < due) Thread.sleep(0, 200_000)
-            while (i < batchEnd) {
-                val t = (start + i * 1_000_000_000L / 240) / 1_000_000
-                sample(i, t, i == batchEnd - 1)
-                i++
-            }
-        }
     }
 }

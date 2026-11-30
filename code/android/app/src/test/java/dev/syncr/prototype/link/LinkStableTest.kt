@@ -7,11 +7,8 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import java.io.File
-import java.io.IOException
-import java.net.Socket
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,25 +37,12 @@ class LinkStableTest {
     private val clients = ArrayList<LinkClient>()
     private val brush = Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK)
 
-    /** A transport that can be made to fail, like a Wi-Fi that is off. */
-    private class SwitchTransport : Transport {
-        val down = AtomicBoolean(false)
-        val attempts = CopyOnWriteArrayList<Long>()
-        override fun connect(endpoint: Endpoint, timeoutMs: Int): Socket {
-            attempts += System.nanoTime() / 1_000_000
-            if (down.get()) throw IOException("network is unreachable")
-            return Transport.TCP.connect(endpoint, timeoutMs)
-        }
-    }
-
-    private val transport = SwitchTransport()
-
     private fun client(
         staleMs: Long = 12_000, staleActiveMs: Long = 5_000, backoff: Backoff = Backoff { 0.5 }, hold: Long = 2_000, gap: Long = 1_000,
         statusHook: (SessionStatus) -> Unit = {}, version: Int = 1,
     ): LinkClient {
         val config = ClientConfig(
-            "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { logs += it }, transport = transport, ids = pool,
+            "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { logs += it }, transport = mac.path, ids = pool,
             staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery, linkVersion = version,
         )
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
@@ -159,11 +143,11 @@ class LinkStableTest {
         val c = client(backoff = Backoff { 0.5 })
         pair(c)
         // The Wi-Fi goes: every attempt fails fast. After a few the wait is seconds long.
-        transport.down.set(true)
+        mac.path.down = true
         mac.drop()
-        assertTrue(mac.await(6_000) { transport.attempts.size >= 4 })
-        val seen = transport.attempts.size
-        transport.down.set(false)
+        assertTrue(mac.await(6_000) { mac.path.attempts.size >= 4 })
+        val seen = mac.path.attempts.size
+        mac.path.down = false
         val at = System.nanoTime() / 1_000_000
         c.networkChanged()
         assertTrue("connected within a moment of the network coming back", mac.await(1_500) { connects.size >= 2 })
@@ -221,10 +205,10 @@ class LinkStableTest {
         val c = client(hold = 600, gap = 400)
         pair(c)
         val shown = statuses.size
-        transport.down.set(true)
+        mac.path.down = true
         mac.drop()
         Thread.sleep(2_500)
-        transport.down.set(false)
+        mac.path.down = false
         c.networkChanged()
         assertTrue(mac.await(3_000) { phase() == Phase.CONNECTED && statuses.size > shown })
         val after = statuses.drop(shown)
@@ -258,7 +242,7 @@ class LinkStableTest {
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         assertTrue("the Mac is told strokes are kept", mac.hellos.last().keep)
         // The link goes; strokes drawn meanwhile are not refused.
-        transport.down.set(true)
+        mac.path.down = true
         mac.drop()
         assertTrue(mac.await(3_000) { logs.any { it.startsWith("disconnect cause=") } })
         val pen = StreamPen(feed, pool, { targets.last() }, { brush })
@@ -266,7 +250,7 @@ class LinkStableTest {
         pen.flush(); pen.move(200f, 200f, .6f, 0f, 0f, 1008); pen.flush(); pen.up()
         assertTrue("kept for later", mac.await { logs.any { it.startsWith("stream stroke kept id=") } })
         assertEquals(1, c.keptStrokes)
-        transport.down.set(false)
+        mac.path.down = false
         c.networkChanged()
         assertTrue("sent again with its revision after the link is back", mac.await(4_000) { mac.controls.any { it is LinkMessage.StrokeRev && (it as LinkMessage.StrokeRev).rev == 5L } })
         assertTrue(mac.await(4_000) { mac.strokeChunks.isNotEmpty() })
