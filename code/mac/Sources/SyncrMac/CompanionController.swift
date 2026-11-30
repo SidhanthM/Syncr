@@ -850,3 +850,5 @@ import SyncrCompanion
 extension CompanionController: CompanionCardActions {
     func openThread(_ id: String) { openThread(id, provisional: nil) }
 }
+
+extension CompanionController: CommandCompanion {}

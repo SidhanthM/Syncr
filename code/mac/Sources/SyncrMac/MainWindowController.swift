@@ -1,6 +1,5 @@
 import AppKit
 import SyncrCore
-import UniformTypeIdentifiers
 
 /// Owns the window and turns commands into `Workspace` calls. No note state lives here.
 @MainActor package final class MainWindowController: NSObject, SidebarDelegate, NSMenuItemValidation, NSWindowDelegate {
@@ -20,9 +19,12 @@ import UniformTypeIdentifiers
     private var freeRevision = ""
     private var pendingReveal: (String, Int)?
     private let sidebarItem: NSSplitViewItem
-    private let palette = PaletteController()
-    private var live: LiveInkCoordinator?
-    private var link: LinkController?
+    private lazy var palettes = CommandPalettes(model: model, workspace: workspace, notebook: notebook, detail: detail, window: window)
+    private lazy var router = CommandRouter(model: model, workspace: workspace, notebook: notebook, host: self)
+    private lazy var transfer = makeTransfer()
+    private let phone: PadLinkBinding
+    package var live: LiveInkCoordinator? { phone.live }
+    package var link: LinkController? { phone.link }
     private let ribbon = RibbonView()
     private let statusBar = StatusBarView()
     private lazy var leftSidebarToggle = SidebarToggle { [weak self] in self?.run(.toggleSidebar) }
@@ -66,6 +68,8 @@ import UniformTypeIdentifiers
             statusBar.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), statusBar.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
         ])
+        phone = PadLinkBinding(model: model, workspace: workspace, notebook: notebook, detail: detail,
+                               ribbon: ribbon, statusBar: statusBar, sidebar: sidebar, hotkeys: hotkeys)
         super.init()
         // Note and canvas files dropped on the window (sidebar, canvas) or the editor are imported and opened.
         dropView.onDrop = { [weak self] urls in self?.importAndOpen(urls) }
@@ -97,7 +101,7 @@ import UniformTypeIdentifiers
                 guard let self, event.window === self.window, self.window.isKeyWindow,
                       self.window.attachedSheet == nil,
                       let command = self.hotkeys.command(for: event) else { return false }
-                if command.padTool != nil { return self.padToolKey(command, event) }
+                if command.padTool != nil { return self.phone.toolKey(command, event, in: self.window) }
                 guard self.workspace.availableCommands().contains(command) else { return false }
                 if !event.isARepeat || [.zoomIn, .zoomOut].contains(command) { self.run(command) }
                 return true
@@ -115,29 +119,7 @@ import UniformTypeIdentifiers
         hotkeysChanged()
         NotificationCenter.default.addObserver(self, selector: #selector(presentationChanged), name: AppPreferences.didChange, object: AppPreferences.shared)
 
-        if let device = detail.device {
-            let live = LiveInkCoordinator(model: model, workspace: workspace, device: device)
-            self.live = live
-            Dither.attach(pen: live.engine)
-            detail.attach(live)
-            let link = LinkController(model: model, workspace: workspace, live: live)
-            self.link = link
-            link.onStatus = { [weak self] in self?.linkChanged() }
-            detail.padBar.attach(link.tools)
-            detail.padBar.bindings = { [weak self] in self?.hotkeys.binding(for: $0) }
-            detail.padBar.onUndo = { [weak self] in self?.padHistory(redo: false) }
-            detail.padBar.onRedo = { [weak self] in self?.padHistory(redo: true) }
-            detail.padBar.onMore = { [weak self] in self?.padMoreMenu(at: $0) }
-            link.tools.onChange = { [weak self] in self?.toolsChanged() }
-            link.onPadHistory = { [weak self] in self?.padHistory(redo: $0) }
-            link.onPadPath = { [weak self] in self?.detail.padPath($0) }
-            link.textLayout = { [weak self] lines, cards in self?.detail.padLayout(lines: lines, cards: cards) }
-            detail.onTextLayoutChanged = { [weak link] in link?.layoutChanged() }
-            detail.inkEdit.tool = { [weak link] in link?.tools.state.tool.rawValue ?? "pen" }
-            detail.inkEdit.lassoBox = { [weak link] in link?.tools.state.lassoBox ?? false }
-            link.onPairing = { [weak self] in self?.detail.showPairing($0); self?.pairWindow?.pairingChanged($0) }
-            link.onPaired = { [weak self] in self?.pairWindow?.phonePaired($0) }
-        }
+        phone.connect()
         ribbon.onFiles = { [weak self] in self?.run(.toggleSidebar) }
         ribbon.onSearch = { [weak self] in self?.run(.searchNotes) }
         ribbon.onDaily = { [weak self] in self?.run(.dailyNote) }
@@ -182,7 +164,7 @@ import UniformTypeIdentifiers
             self.showSaveState(self.notebook.status(note: id))
         }
         notebook.onError = { [weak self] in self?.fail($0) }
-        detail.documentEditor.onFind = { [weak self] in self?.findInNote() }
+        detail.documentEditor.onFind = { [weak self] in self?.findInEditor() }
         detail.documentEditor.onRename = { [weak self] title in
             guard let self, let id = self.workspace.active else { return }
             self.notebook.rename(id, to: title)
@@ -253,123 +235,8 @@ import UniformTypeIdentifiers
         statusBar.show(save: text, words: words)
     }
 
-    private func linkChanged() {
-        guard let link else {
-            statusBar.show(phone: "No phone link", state: .off)
-            return
-        }
-        workspace.hasPairedPhones = link.hasPairedPhones
-        let (text, state): (String, StatusBarView.Phone) = switch link.status {
-        case .off: ("Phone link off", .off)
-        case .starting: ("Phone link starting", .waiting)
-        case .waiting: (link.hasPairedPhones ? "Phone not connected" : "No phone paired", .waiting)
-        case .pairing(let phone): ("Pairing with \(phone)", .needsYou)
-        case .connected(let phone): (link.padOn ? "\(phone) · pen ready" : "\(phone) · connected", .connected)
-        case .failed: ("Phone link could not listen", .needsYou)
-        }
-        statusBar.show(phone: text, state: state)
-        showPadTool()
-        detail.padBar.setShown(link.toolsOn, reducedMotion: AppPreferences.shared.reducedMotion)
-        if link.toolsOn { refreshPadHistory() } else { detail.inkEdit.padEnded() }
-        let colour: NSColor = switch state { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
-        ribbon.showPhone(colour: colour, tip: link.statusText)
-        sidebar.update(workspace.sidebar, active: workspace.active, live: link.liveNote)
-    }
-
-    // MARK: Pad tool bar (tablet-tools-v1 B)
-
-    /// A key that is bound to a pad tool. A bare key acts only while the bar is showing and no text is being edited; a key the user
-    /// rebound to a modified chord works always. Returns whether the key was taken.
-    private func padToolKey(_ command: AppCommand, _ event: NSEvent) -> Bool {
-        guard let link, let tool = command.padTool else { return false }
-        let bare = hotkeys.binding(for: command)?.modifiers == 0
-        if bare && (!link.toolsOn || isEditingText) { return false }
-        if !event.isARepeat { link.tools.choose(tool) }
-        return true
-    }
-
-    /// A field editor or a text view that takes typing holds the first responder.
-    private var isEditingText: Bool { (window.firstResponder as? NSTextView)?.isEditable == true }
-
-    private func toolsChanged() {
-        detail.padBar.refresh()
-        showPadTool()
-    }
-
-    private func showPadTool() {
-        guard let link else { return }
-        if link.toolsOn {
-            let state = link.tools.state
-            statusBar.show(tool: PadToolBarView.art(for: state.tool, pen: state.pen), spoken: "Tool: \(state.tool.title)")
-        } else {
-            statusBar.show(brush: link.padOn ? link.penBrush : nil)
-        }
-    }
-
-    /// The pad's Undo or Redo, or the bar's: one step on the note the pad is writing into.
-    private func padHistory(redo: Bool) {
-        guard let id = workspace.active, workspace.activeIsWritable, !reading else { return }
-        detail.flushText(); notebook.document(note: id).history(redo: redo)
-        refreshPadHistory()
-    }
-
-    private var historyProbe: DispatchWorkItem?
-    /// Dims the bar's Undo and Redo when the note has nothing to take back or put back (read off the main thread, settled a moment).
-    private func refreshPadHistory() {
-        historyProbe?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.link?.toolsOn == true, let id = self.workspace.active else { return }
-                self.model.readNote(id: id, work: { note in
-                    let s = try note.snapshot()
-                    return (s.undoTarget != nil, s.redoTarget != nil)
-                }, completion: { [weak self] result in
-                    guard let self, case .success(let (undo, redo)) = result else { return }
-                    self.detail.padBar.canUndo = undo; self.detail.padBar.canRedo = redo
-                })
-            }
-        }
-        historyProbe = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
-    }
-
-    /// The pad's own switches, as the phone's pad bar has them. Only the phone can change these today, so they are shown, not
-    /// offered: Trackpad or Pen, Read or Edit, and whether the pad maps onto the pen frame or the whole view.
-    private func padMoreMenu(at view: NSView) {
-        guard let link else { return }
-        let menu = NSMenu()
-        func line(_ title: String) {
-            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        line("Pad: " + (link.trackpadOn ? "Trackpad" : "Pen"))
-        if let mode = link.padMode {
-            line("Mode: " + (mode.read ? "Read" : "Edit"))
-            line("View: " + (mode.local ? "Local (pen frame)" : "Whole view"))
-        }
-        menu.addItem(.separator())
-        line("Change these on the phone")
-        menu.popUp(positioning: nil, at: NSPoint(x: view.bounds.width + 6, y: 0), in: view)
-    }
-
     /// The phone's controls, from the ribbon or the status bar's pill.
-    private func phoneMenu(at view: NSView) {
-        let menu = NSMenu()
-        for command in [AppCommand.pairPhone, .phoneLink, .followPhone, .forgetPhone] {
-            let item = NSMenuItem(title: command.title, action: #selector(runMenu(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = command.rawValue
-            menu.addItem(item)
-        }
-        if let link {
-            menu.insertItem(.separator(), at: 0)
-            let state = NSMenuItem(title: link.statusText, action: nil, keyEquivalent: "")
-            state.isEnabled = false
-            menu.insertItem(state, at: 0)
-        }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.height + 4 : -4), in: view)
-    }
+    private func phoneMenu(at view: NSView) { phone.phoneMenu(at: view, target: self, action: #selector(runMenu(_:))) }
 
     package func quit() {
         link?.stop()
@@ -382,7 +249,7 @@ import UniformTypeIdentifiers
         companion.refreshPresentation()
     }
 
-    private func setSidebarCollapsed(_ collapsed: Bool) {
+    package func setSidebarCollapsed(_ collapsed: Bool) {
         if AppPreferences.shared.reducedMotion { sidebarItem.isCollapsed = collapsed }
         else {
             NSAnimationContext.runAnimationGroup { context in
@@ -423,7 +290,7 @@ import UniformTypeIdentifiers
     package func show() {
         refresh()
         link?.start()
-        linkChanged()
+        phone.linkChanged()
         #if SYNCR_DEBUG_CONTROL
         startDebugControl()
         #endif
@@ -454,7 +321,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    private func fail(_ error: Error) {
+    package func fail(_ error: Error) {
         if live?.debug == true { FileHandle.standardError.write(Data("link: error \(error.localizedDescription)\n".utf8)) }
         window.presentError(error)
     }
@@ -485,101 +352,7 @@ import UniformTypeIdentifiers
 
     private var reading: Bool { workspace.activeIsReading }
 
-    func run(_ command: AppCommand) {
-        if reading && AppCommand.changesNote.contains(command) { return }
-        switch command {
-        case .settings: settingsWindow.show()
-        case .hotkeys: settingsWindow.show(page: .hotkeys)
-        case .commandPalette: openCommandPalette()
-        case .showLeftSidebar: setSidebarCollapsed(false)
-        case .hideLeftSidebar: setSidebarCollapsed(true)
-        case .askSyncr: companion.ask()
-        case .drawSelection: companion.ask(draw: true)
-        case .askAllReaders: companion.ask(all: true)
-        case .companionSettings: companion.showSettings()
-        case .lastCompanionRequest: companion.lastRequest()
-        case .undoCompanion: companion.undoAgent()
-        case .redoCompanion: companion.undoAgent(redo: true)
-        case .undo, .redo:
-            if let field = NSApplication.shared.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor {
-                if command == .redo { field.undoManager?.redo() } else { field.undoManager?.undo() }
-            } else if let id = workspace.active {
-                detail.flushText(); notebook.document(note: id).history(redo: command == .redo)
-            }
-        case .browseTags:
-            palette.present(over: window, placeholder: "Choose a tag", items: { [weak self] query in
-                self?.model.notebookIndex.tags.filter { Matching.score(query, in: $0.0) != nil }.map { PaletteItem(id: $0.0, title: "#" + $0.0, detail: String($0.1) + " notes") } ?? []
-            }, choose: { [weak self] item, _ in self?.sidebarOpen(note: "tag:" + item.id, newTab: false) })
-        case .outline:
-            palette.present(over: window, placeholder: "Go to heading", items: { [weak self] query in
-                NotebookIndex.outline(self?.detail.documentEditor.textView.string ?? "").filter { Matching.score(query, in: $0.title) != nil }.map { PaletteItem(id: String($0.offset), title: $0.title, detail: "H" + String($0.level)) }
-            }, choose: { [weak self] item, _ in if let offset = Int(item.id) { self?.detail.revealText(offset) } })
-        case .toggleReading:
-            guard let id = workspace.active else { break }
-            detail.flushText()
-            if !workspace.setReading(id, !workspace.isReading(id)) { fail(NSError(domain: "Syncr", code: 1, userInfo: [NSLocalizedDescriptionKey: "The reading choice could not be saved."])) }
-        case .bold: activeEditor.shortcut("bold")
-        case .italic: activeEditor.shortcut("italic")
-        case .insertLink: activeEditor.shortcut("link")
-        case .toggleTask: activeEditor.shortcut("task")
-        case .findInNote: activeEditor.find()
-        case .searchNotes: searchNotes()
-        case .dailyNote: attempt { try notebook.daily() }
-        case .documentView: detail.documentView()
-        case .importMarkdown: importMarkdown()
-        case .exportMarkdown: exportMarkdown()
-        case .slashMenu: slashMenu()
-        case .freeText:
-            guard let id = workspace.active else { break }
-            if detail.showsCanvas {
-                let view = detail.visibleCanvasRect   // a canvas: at the left third of what you are looking at
-                notebook.addFree(note: id, x: view.minX + view.width / 3, y: view.midY - 40)
-            } else if let g = model.drawing?.geometry, g.drawsPaper, !g.hasLegacyPage || g.pages.count > 1, let page = detail.currentPageForText {
-                let at = detail.visibleCanvasRect
-                notebook.addFree(note: id, x: min(max(0, at.midX - page.rect.minX - 300), page.rect.width - 400), y: min(max(0, at.midY - page.rect.minY - 100), page.rect.height - 200), sheet: page.sheetId)
-            } else { notebook.addFree(note: id, x: 3400, y: 200); detail.fit() }
-        case .newNote: newNote()
-        case .newCanvas: newCanvas()
-        case .newNotebook: newNotebook()
-        case .quickSwitcher: openSwitcher()
-        case .renameNote: if let id = workspace.active { rename(note: id) }
-        case .moveNote: pickNotebook()
-        case .deleteNote: if let id = workspace.active { attempt { try workspace.delete(id) } }
-        case .restoreNote: pickDeleted()
-        case .closeTab: if let id = workspace.active { workspace.closeTab(id) }
-        case .nextTab: workspace.cycleTab(1)
-        case .previousTab: workspace.cycleTab(-1)
-        case .toggleSidebar: setSidebarCollapsed(!sidebarItem.isCollapsed)
-        case .zoomIn: detail.zoomIn()
-        case .zoomOut: detail.zoomOut()
-        case .fit: detail.fit()
-        case .fitPage: detail.fitPage(.whole)
-        case .fitPageWidth: detail.fitPage(.width)
-        case .fitPageHeight: detail.fitPage(.height)
-        case .toggleThumbnails: detail.setThumbnails(!detail.thumbnailsShown)
-        case .addPage: addPage(after: nil)
-        case .layoutSingle, .layoutDouble, .layoutCover:
-            var view = detail.pageView
-            view.mode = command == .layoutDouble ? .double : command == .layoutCover ? .cover : .single
-            detail.setPageView(view)
-        case .toggleFlip: var view = detail.pageView; view.flip.toggle(); detail.setPageView(view)
-        case .nextPage: detail.stepPage(1)
-        case .previousPage: detail.stepPage(-1)
-        case .pairPhone: showPairWindow()
-        case .phoneLink: link?.setEnabled(!(link?.enabled ?? true))
-        case .followPhone: link?.setFollow(!(link?.follow ?? true))
-        case .forgetPhone: pickPhone()
-        case .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: if let tool = command.padTool { link?.tools.choose(tool) }
-        case .importExport: importNote()
-        case .exportCopy: exportCopy()
-        case .chooseFolder: chooseFolder()
-        case .replayTestStroke: live?.replay(.pen)
-        case .replayHighlighter: live?.replay(.highlighter)
-        case .replayCancelled: live?.replay(.cancelled)
-        case .replayViewRelative: live?.replay(.viewRelative)
-        case .simulateDisconnect: live?.disconnect()
-        }
-    }
+    func run(_ command: AppCommand) { router.run(command) }
 
     #if SYNCR_DEBUG_CONTROL
     /// Debug only (`SYNCR_MAC_DEBUG_AUTOREPLAY=1` with the replay flag): makes a note and runs three
@@ -609,17 +382,7 @@ import UniformTypeIdentifiers
     }
     #endif
 
-    func openCommandPalette() {
-        palette.present(over: window, placeholder: "Type a command", items: { [weak self] query in
-            guard let self else { return [] }
-            return AppCommand.matching(query, available: self.workspace.availableCommands()).map {
-                PaletteItem(id: $0.rawValue, title: $0.title, detail: self.detail(of: $0))
-            }
-        }, choose: { [weak self] item, _ in
-            if let command = AppCommand(rawValue: item.id) { self?.run(command) }
-        })
-    }
-
+    /// What the command palette shows beside a command's name.
     private func detail(of command: AppCommand) -> String {
         switch command {
         case .phoneLink: link.map { $0.enabled ? "on" : "off" } ?? ""
@@ -633,7 +396,7 @@ import UniformTypeIdentifiers
     func debugForgetAllPhones() {
         guard let link else { return }
         for phone in link.store.all { link.forget(phoneId: phone.phoneId) }
-        linkChanged()
+        phone.linkChanged()
     }
 
     private var debugControl: DebugControl?
@@ -644,9 +407,9 @@ import UniformTypeIdentifiers
                                         guard let self else { return }
                                         switch action {
                                         case "command": if let command = AppCommand(rawValue: argument) { self.run(command) }
-                                        case "pair-shot": self.pairWindow?.writeSnapshot(to: argument)
-                                        case "palette": self.palette.debugQuery(argument)
-                                        case "accept": self.palette.debugAccept()
+                                        case "pair-shot": self.phone.pairWindow?.writeSnapshot(to: argument)
+                                        case "palette": self.palettes.palette.debugQuery(argument)
+                                        case "accept": self.palettes.palette.debugAccept()
                                         case "tag-open": self.sidebarOpen(note: "tag:" + argument, newTab: false)
                                         case "pageop", "pages", "strip", "fit", "layout", "go", "scrollby", "scrollend": self.debugPages(action, argument)
                                         default: break
@@ -767,59 +530,6 @@ import UniformTypeIdentifiers
     }
     #endif
 
-    private var pairWindow: PairingWindowController?
-
-    private func showPairWindow() {
-        guard let link else { return }
-        let controller = pairWindow ?? PairingWindowController(link: link)
-        pairWindow = controller
-        controller.show()
-    }
-
-    private func pickPhone() {
-        guard let link else { return }
-        palette.present(over: window, placeholder: "Forget phone", items: { query in
-            link.store.all.filter { Matching.score(query, in: $0.name) != nil }.map { PaletteItem(id: $0.phoneId, title: $0.name, detail: "paired") }
-        }, choose: { [weak self] item, _ in
-            link.forget(phoneId: item.id)
-            self?.linkChanged()
-        })
-    }
-
-    func openSwitcher() {
-        palette.present(over: window, placeholder: "Open note…  (⌘↩ opens in a new tab)", items: { [weak self] query in
-            guard let self else { return [] }
-            return self.workspace.switcherResults(query).map {
-                PaletteItem(id: $0.id, title: self.workspace.displayTitle($0.title), detail: $0.notebook ?? "Inbox")
-            }
-        }, choose: { [weak self] item, newTab in self?.workspace.open(item.id, newTab: newTab) })
-    }
-
-    private func pickNotebook() {
-        guard let id = workspace.active else { return }
-        palette.present(over: window, placeholder: "Move to notebook", items: { [weak self] query in
-            guard let self else { return [] }
-            let names: [(String?, String)] = [(nil, "Inbox")] + self.model.notebooks.map { ($0.name, $0.name) }
-            return names.filter { Matching.score(query, in: $0.1) != nil }.map { PaletteItem(id: $0.0 ?? "", title: $0.1, detail: "") }
-        }, choose: { [weak self] item, _ in
-            guard let self else { return }
-            self.attempt { try self.workspace.move(id, to: item.id.isEmpty ? nil : item.id) }
-        })
-    }
-
-    private func pickDeleted() {
-        palette.present(over: window, placeholder: "Restore deleted note", items: { [weak self] query in
-            guard let self else { return [] }
-            return self.model.deleted.compactMap { note in
-                Matching.score(query, in: self.workspace.displayTitle(note.title)) == nil ? nil
-                    : PaletteItem(id: note.id, title: self.workspace.displayTitle(note.title), detail: note.notebook ?? "Inbox")
-            }
-        }, choose: { [weak self] item, _ in
-            guard let self else { return }
-            self.attempt { try self.workspace.restore(item.id) }
-        })
-    }
-
     /// The New note sheet (sidebar button, Cmd-N, the palette). Creating opens the note in a new tab.
     private var newNoteSheet: NewNoteSheet?
     private func newNote() {
@@ -857,56 +567,6 @@ import UniformTypeIdentifiers
         notebook.rename(id, to: title)
     }
 
-    private func findInNote() {
-        let editor = activeEditor
-        palette.present(over: window, placeholder: "Find in this note", items: { query in
-            guard !query.isEmpty else { return [] }
-            return Markdown.lines(editor.textView.string).enumerated().filter { $0.element.text.localizedCaseInsensitiveContains(query) }.map {
-                PaletteItem(id: String($0.element.range.location), title: $0.element.text, detail: "Line \($0.offset + 1)")
-            }
-        }, choose: { [weak self] item, _ in
-            guard let self, let offset = Int(item.id) else { return }
-            if editor === self.detail.documentEditor { self.detail.revealText(offset) } else { editor.reveal(offset) }
-        })
-    }
-    private func searchNotes() {
-        palette.present(over: window, placeholder: "Search every note", items: { [weak self] query in
-            self?.model.notebookIndex.search(query).map { PaletteItem(id: $0.id + ":" + String($0.offset), title: $0.title, detail: $0.line) } ?? []
-        }, choose: { [weak self] item, _ in
-            let pieces = item.id.split(separator: ":")
-            if pieces.count == 2 { self?.openMatch(String(pieces[0]), offset: Int(pieces[1]) ?? 0) }
-        })
-    }
-    private func slashMenu() {
-        palette.present(over: window, placeholder: "Insert slash command", items: { [weak self] query in
-            SlashEngine.match(query.trimmingCharacters(in: CharacterSet(charactersIn: "/")), in: SlashCatalog.all(user: self?.notebook.slashCommands ?? [])).map { PaletteItem(id: $0.name, title: "/" + $0.name, detail: $0.title) }
-        }, choose: { [weak self] item, _ in
-            guard let self, let cmd = SlashCatalog.all(user: self.notebook.slashCommands).first(where: { $0.name == item.id }) else { return }
-            self.detail.documentEditor.insertSlash(cmd)
-        })
-    }
-    private func importMarkdown() {
-        let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        notebook.importMarkdown(url) { [weak self] result in
-            switch result {
-            case .failure(let error): self?.fail(error)
-            case .success(let mapped):
-                if let entry = mapped.entries.first, let note = self?.model.notes.first(where: { $0.title == entry.title && $0.notebook == entry.notebook }) { self?.workspace.open(note.id) }
-                let alert = NSAlert(); alert.messageText = "Imported \(mapped.entries.count) Markdown notes"
-                alert.informativeText = mapped.skipped.isEmpty ? "No files skipped." : "Skipped:\n" + mapped.skipped.joined(separator: "\n")
-                if let window = self?.window { alert.beginSheetModal(for: window) }
-            }
-        }
-    }
-    private func exportMarkdown() {
-        guard let id = workspace.active else { return }
-        let panel = NSSavePanel(); panel.allowedContentTypes = [UTType(filenameExtension: "md")!]
-        panel.nameFieldStringValue = workspace.title(of: id) + ".md"
-        guard panel.runModal() == .OK, let file = panel.url else { return }
-        notebook.exportMarkdown(note: id, to: file) { [weak self] result in if case .failure(let error) = result { self?.fail(error) } }
-    }
-
     private func prompt(_ message: String, initial: String, ok: String) -> String? {
         let alert = NSAlert()
         alert.messageText = message
@@ -921,88 +581,22 @@ import UniformTypeIdentifiers
 
     // MARK: Import and folder
 
-    private func importNote() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = DocumentFiles.contentTypes
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
-        importAndOpen(panel.urls)
+    private func makeTransfer() -> LibraryTransfer {
+        let transfer = LibraryTransfer(model: model, workspace: workspace, notebook: notebook, detail: detail, window: window,
+                                       flush: { [weak self] done in self?.flushBeforeQuit(done) },
+                                       fail: { [weak self] in self?.fail($0) })
+        transfer.onFolderChanged = { [weak self] in self?.link?.libraryFolderChanged() }
+        return transfer
     }
 
-    /// Imports each file, opening the last one. Finder's Open, a drop and the Import panel all come here.
-    package func importAndOpen(_ urls: [URL]) {
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            importAndOpen(url)
-        }
-    }
-
-    /// File > Export a Copy…: the open document as a standalone file (`<Title>.snote` or `.scanvas`), by the
-    /// core's own export. The library is not touched.
-    private func exportCopy() {
-        guard let id = workspace.active, let summary = workspace.note(id) else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = DocumentFiles.contentTypes.filter { $0.preferredFilenameExtension == documentExtension(kind: summary.kind) }
-        panel.nameFieldStringValue = documentFileName(title: summary.title, kind: summary.kind)
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        flushBeforeQuit { [weak self] ok in
-            guard let self, ok else { return }
-            // The panel already asked about replacing; the core never overwrites, so export beside it and swap.
-            let staged = destination.deletingLastPathComponent().appendingPathComponent(".syncr-export-\(UUID().uuidString)")
-            self.model.exportCopy(id: id, to: staged) { [weak self] result in
-                switch result {
-                case .failure(let error): try? FileManager.default.removeItem(at: staged); self?.fail(error)
-                case .success:
-                    do {
-                        if FileManager.default.fileExists(atPath: destination.path) { _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged) }
-                        else { try FileManager.default.moveItem(at: staged, to: destination) }
-                    } catch { try? FileManager.default.removeItem(at: staged); self?.fail(error) }
-                }
-            }
-        }
-    }
-
-    package func importAndOpen(_ url: URL) {
-        attempt {
-            let added = try model.importCopy(from: url)
-            workspace.libraryChanged()
-            if workspace.tabs.contains(added.id) { model.openAsync(id: added.id); detail.resetViewport(opening: true) }
-            else { workspace.open(added.id) }
-        }
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Use Folder"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        flushBeforeQuit { [weak self] ok in
-            guard let self, ok else { return }
-            self.workspace.saveSession()
-            self.model.setFolder(url)
-            self.notebook.resetForFolder()
-            self.detail.documentEditor.slashCommands = self.notebook.slashCommands
-            self.link?.libraryFolderChanged()
-            self.workspace.restoreSession()
-            if self.workspace.active == nil { self.model.clearDrawing() }
-            if let error = self.model.error { self.fail(NSError(domain: "Syncr", code: 1, userInfo: [NSLocalizedDescriptionKey: error])) }
-        }
-    }
+    /// Finder's Open, a drop and the Import panel.
+    package func importAndOpen(_ urls: [URL]) { transfer.importAndOpen(urls) }
+    package func importAndOpen(_ url: URL) { transfer.importAndOpen(url) }
 
     // MARK: SidebarDelegate
 
     func sidebarOpen(note id: String, newTab: Bool) {
-        if id.hasPrefix("tag:") {
-            let tag = String(id.dropFirst(4))
-            palette.present(over: window, placeholder: "#" + tag, items: { [weak self] query in
-                self?.model.notebookIndex.tagged(tag).filter { Matching.score(query, in: $0.title) != nil }.map { PaletteItem(id: $0.id, title: $0.title, detail: "#" + tag) } ?? []
-            }, choose: { [weak self] item, newTab in self?.workspace.open(item.id, newTab: newTab) })
-        } else { workspace.open(id, newTab: newTab) }
+        if id.hasPrefix("tag:") { palettes.tagged(String(id.dropFirst(4))) } else { workspace.open(id, newTab: newTab) }
     }
     func sidebarSelectNotebook(_ name: String?) { workspace.selectNotebook(name) }
     func sidebarFilterChanged(_ text: String) { workspace.filter = text; refresh() }
@@ -1038,4 +632,45 @@ import UniformTypeIdentifiers
         attempt { try workspace.purge(id) }
     }
     func sidebarNotebookNames() -> [String] { model.notebooks.map(\.name) }
+}
+
+// MARK: Command host
+
+extension MainWindowController: CommandHost {
+    package var companionCommands: any CommandCompanion { companion }
+    package var noteView: any CommandNoteView { detail }
+    package var sidebarCollapsed: Bool { sidebarItem.isCollapsed }
+    package var fieldEditor: NSTextView? {
+        guard let field = NSApplication.shared.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor else { return nil }
+        return field
+    }
+    package func editorShortcut(_ name: String) { activeEditor.shortcut(name) }
+    package func findInEditor() { palettes.find(in: activeEditor) }
+    package func addPage() { addPage(after: nil) }
+
+    package func open(_ screen: CommandScreen) {
+        switch screen {
+        case .settings: settingsWindow.show()
+        case .hotkeys: settingsWindow.show(page: .hotkeys)
+        case .pairPhone: phone.showPairWindow()
+        case .commandPalette: palettes.commands(hint: { [weak self] in self?.detail(of: $0) ?? "" }, run: { [weak self] in self?.run($0) })
+        case .tags: palettes.tags()
+        case .outline: palettes.outline()
+        case .quickSwitcher: palettes.switcher()
+        case .searchNotes: palettes.searchNotes(open: { [weak self] in self?.openMatch($0, offset: $1) })
+        case .slashMenu: palettes.slashCommands()
+        case .moveNote: palettes.moveToNotebook(fail: { [weak self] in self?.fail($0) })
+        case .restoreNote: palettes.restoreDeleted(fail: { [weak self] in self?.fail($0) })
+        case .forgetPhone: if let link { palettes.forgetPhone(link, forgotten: { [weak self] in self?.phone.linkChanged() }) }
+        case .newNote: newNote()
+        case .newCanvas: newCanvas()
+        case .newNotebook: newNotebook()
+        case .rename(let id): rename(note: id)
+        case .importMarkdown: transfer.importMarkdown()
+        case .exportMarkdown: transfer.exportMarkdown()
+        case .importCopy: transfer.importNote()
+        case .exportCopy: transfer.exportCopy()
+        case .chooseFolder: transfer.chooseFolder()
+        }
+    }
 }

@@ -58,7 +58,7 @@ import SyncrCore
     /// `viewport` is made from it, so everything that already speaks `Viewport` (ink, text, the pad) follows it.
     private let canvasSession = CanvasSession()
     private var isCanvas: Bool { geometry.isCanvas }
-    var showsCanvas: Bool { isCanvas }
+    package var showsCanvas: Bool { isCanvas }
     private var canvasHeads: String?
     /// A Canvas's saved views were changed in the panel: the window writes them to the note.
     var onCanvasWaypoints: (([Waypoint]) -> Void)?
@@ -359,7 +359,7 @@ import SyncrCore
         mover.recentre(animated: true)
         positionText()
     }
-    func flushText() {
+    package func flushText() {
         documentEditor.flush()
         freeEditors.forEach { block in
             block.editor.flush()
@@ -763,9 +763,9 @@ import SyncrCore
     package func stepPage(_ delta: Int) { mover.stepPage(delta) }
     /// The layout (single, double, cover) and the flip are per note, per device. The view stays on the current page.
     package func setPageView(_ view: NoteGeometry.View) { mover.setPageView(view) }
-    var pageView: NoteGeometry.View { geometry.view }
+    package var pageView: NoteGeometry.View { geometry.view }
     /// The page a new text box goes on: the one most in view.
-    var currentPageForText: NoteGeometry.Page? { mover.activePage }
+    package var currentPageForText: NoteGeometry.Page? { mover.activePage }
 
     @objc private func magnifyNote(_ gesture: NSMagnificationGestureRecognizer) {
         switch gesture.state {
@@ -784,7 +784,7 @@ import SyncrCore
 
     // MARK: Thumbnail sidebar
 
-    var thumbnailsShown: Bool { stripShown }
+    package var thumbnailsShown: Bool { stripShown }
     package func setThumbnails(_ on: Bool) {
         guard on != stripShown else { return }
         stripShown = on
@@ -933,3 +933,5 @@ private final class CanvasView: MTKView {
         setNeedsDisplay(bounds)
     }
 }
+
+extension NoteDetailView: CommandNoteView {}
