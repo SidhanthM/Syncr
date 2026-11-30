@@ -28,6 +28,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `model/validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
 | `model/canonical.rs` | SYNO v1 canonical operation bytes |
 | `model/text_tests.rs`, `model/dependency_tests.rs` | Text and dependency tests |
+| `model/pinned_tests.rs`, `model/effects_tests.rs` | Byte goldens. `pinned.txt`: canonical bytes of every command, a delta, the live-ink frames, commit chunks and a kept stroke's file. `effects_golden.txt`: the `mark_effects` rows a scripted run through `Note` writes. `history_error_tests.rs` beside them pins which error a refused undo gives |
 | `pages/mod.rs` | Notes and canvases v1: page and canvas types and styles, the page reducer, waypoints, read-time legacy page, `page_sizes`, `match_size` |
 | `pages/plan.rs` | What a person does to pages: `plan_add_page` and `plan_rotate_pages` (one `Marks` command from a snapshot) |
 | `layout/pages.rs` | `layout_pages` and `layout_canvas_cards` (vectors in `code/shared/layout/pages-v1.json` and `canvas-cards-v1.json`) |
@@ -58,6 +59,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `highlight.rs` | Code-block colouring with tree-sitter; vendored queries in `highlight/queries/` |
 | `editor_rules.rs` | The slash command table and the typing throttle |
 | `store.rs` | The note SQLite file: schema, versions and upgrade, log, projection, backup/export |
+| `store_tests.rs`, `fixtures/store-v9/` | The store's upgrade path: a note, a canvas and the library catalog written by an earlier core open and read the same, and today's core makes the same canonical bytes, payloads, receipts, effect rows and projection from their logs, with the same column types in new rows. A new storage format gets a new fixture beside this one |
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `panic_log.rs` | A panic hook that logs where, never note content |
