@@ -63,6 +63,15 @@ pub struct SyncrLibrary {
     _lock: File,
 }
 
+impl Drop for SyncrLibrary {
+    fn drop(&mut self) {
+        // Release the flock on the open file description explicitly before closing the FD: on Unix,
+        // a concurrent child process between fork() and exec() briefly inherits a duplicate FD and
+        // would keep an implicit close-on-drop flock alive until exec closes it.
+        let _ = self._lock.unlock();
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct Note {
     library: Arc<SyncrLibrary>,
