@@ -175,13 +175,17 @@ class LinkStableTest {
         val c = client(backoff = Backoff { 0.5 })
         pair(c)
         // Quick sessions in a row: each was welcomed, so the path works. Each retry waits half a second and the wait never climbs.
+        // Each drop waits for the phone to have taken the last session's welcome: a drop on the Mac's accept, before the hello is
+        // read, is a failed attempt, which rightly climbs the ladder.
         repeat(4) {
             val n = mac.connections.get()
+            val welcomed = connects.size
             val at = System.nanoTime() / 1_000_000
             mac.drop()
             assertTrue(mac.await(4_000) { mac.connections.get() > n })
             val waited = System.nanoTime() / 1_000_000 - at
             assertTrue("retry ${it + 1} waited $waited ms", waited in 0..1_200)
+            assertTrue("session ${it + 2} was welcomed", mac.await(1_000) { connects.size > welcomed })
         }
     }
 
