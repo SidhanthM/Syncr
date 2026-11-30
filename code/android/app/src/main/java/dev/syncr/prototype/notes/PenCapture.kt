@@ -68,6 +68,8 @@ internal class PenCapture(
     var requireLift = false
 
     private var ink: MeasuredGesture? = null
+    /** The one gesture every ink contact reuses ([MeasuredGesture.reset]), so its arrays are not made again at each pen-down. */
+    private val inkGesture = MeasuredGesture(frozen)
     private var eraseLast: Pt? = null
     private val erasedIds = linkedSetOf<String>()
     private val uncommittedIds = linkedSetOf<String>()
@@ -109,7 +111,7 @@ internal class PenCapture(
     fun start(mode: PenMode, frozen: SheetMapping, hasTilt: Boolean, hasOrientation: Boolean) {
         this.mode = mode
         this.frozen = frozen
-        ink = if (mode == PenMode.INK) MeasuredGesture(frozen, hasTilt = hasTilt, hasOrientation = hasOrientation) else null
+        ink = if (mode == PenMode.INK) inkGesture.also { it.reset(frozen, hasTilt = hasTilt, hasOrientation = hasOrientation) } else null
     }
 
     /** Refuses this gesture without the lift requirement (e.g. erasing over unsaved ink). */

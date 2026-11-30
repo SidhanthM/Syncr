@@ -61,6 +61,28 @@ class PenCaptureTest {
         assertEquals(InkColour.RED, capture.brush.colour)
     }
 
+    @Test fun eachStrokeStartsCleanAndAFinishedStrokesSamplesAreNotTouchedByTheNext() {
+        val capture = PenCapture(scene(state()), lassoStepPx = 2f)
+        capture.begin(pen)
+        capture.start(PenMode.INK, SheetMapping(1f, 0f, 0f), hasTilt = true, hasOrientation = true)
+        assertNull(capture.addInkSample(1f, 2f, .5f, 5_000, .1f, .2f))
+        assertNotNull(capture.addInkSample(1f, 2f, .5f, 4_000, .1f, .2f)) // rejected: time went backwards
+        capture.requireLift = false; capture.cancel()
+        capture.begin(pen)
+        capture.start(PenMode.INK, SheetMapping(2f, 0f, 0f), hasTilt = true, hasOrientation = false)
+        assertNull(capture.addInkSample(4f, 6f, .5f, 100, .3f, 9f))
+        val first = capture.inkChannels()!!
+        capture.finish()
+        capture.begin(pen)
+        capture.start(PenMode.INK, SheetMapping(1f, 0f, 0f), hasTilt = false, hasOrientation = true)
+        assertNull(capture.addInkSample(7f, 8f, .25f, 50, 0f, .4f)) // an earlier time than the last stroke's: a new origin
+        assertNull(capture.addInkSample(9f, 8f, .25f, 60, 0f, .5f))
+        assertEquals(listOf(2f), first.x); assertEquals(listOf(.3f), first.tilt); assertNull(first.orientation); assertEquals(listOf(0u), first.elapsedMs)
+        val second = capture.inkChannels()!!
+        assertEquals(listOf(7f, 9f), second.x); assertNull(second.tilt); assertEquals(listOf(.4f, .5f), second.orientation)
+        assertEquals(listOf(0u, 10u), second.elapsedMs)
+    }
+
     @Test fun anInvalidSampleRejectsTheWholeStrokeUntilEveryPointerLifts() {
         val capture = PenCapture(scene(state()), lassoStepPx = 2f)
         capture.begin(pen)

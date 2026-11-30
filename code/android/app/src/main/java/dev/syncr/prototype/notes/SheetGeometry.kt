@@ -21,10 +21,10 @@ data class SheetMapping(val scale: Float, val tx: Float, val ty: Float) {
  * the finished stroke is asked for.
  */
 class MeasuredGesture(
-    private val mapping: SheetMapping,
+    private var mapping: SheetMapping,
     private val limit: Int = 100_000,
-    private val hasTilt: Boolean = false,
-    private val hasOrientation: Boolean = false,
+    private var hasTilt: Boolean = false,
+    private var hasOrientation: Boolean = false,
 ) {
     private var x = FloatArray(minOf(limit, INITIAL_CAPACITY))
     private var y = FloatArray(x.size)
@@ -76,6 +76,7 @@ class MeasuredGesture(
     private fun grow() {
         val next = minOf(limit, maxOf(1, x.size * 2))
         x = x.copyOf(next); y = y.copyOf(next); pressure = pressure.copyOf(next); elapsed = elapsed.copyOf(next)
+        // A channel this gesture lacks keeps its array as it is; [reset] sizes it again if a later gesture has the channel.
         if (hasTilt) tilt = tilt.copyOf(next)
         if (hasOrientation) orientation = orientation.copyOf(next)
     }
@@ -83,6 +84,21 @@ class MeasuredGesture(
     fun cancel() {
         cancelled = true
         count = 0
+    }
+
+    /**
+     * Starts a new gesture in the same arrays, so a view keeps one gesture and a pen-down allocates nothing once they have grown.
+     * What [channels] handed out earlier is a copy and is not touched.
+     */
+    fun reset(mapping: SheetMapping, hasTilt: Boolean, hasOrientation: Boolean) {
+        this.mapping = mapping
+        this.hasTilt = hasTilt
+        this.hasOrientation = hasOrientation
+        if (hasTilt && tilt.size != x.size) tilt = FloatArray(x.size)
+        if (hasOrientation && orientation.size != x.size) orientation = FloatArray(x.size)
+        count = 0
+        lastMs = 0L
+        cancelled = false
     }
 
     fun channels(): SampleChannels? {

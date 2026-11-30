@@ -109,4 +109,21 @@ class MeasuredGestureTest {
         repeat(700) { assertTrue(capped.add(0f, 0f, 1f, it.toLong())) }
         assertEquals(700, capped.capacity); assertFalse(capped.add(0f, 0f, 1f, 701))
     }
+
+    @Test fun resetReusesTheArraysAndForgetsTheLastGesture() {
+        val g = MeasuredGesture(SheetMapping(1f, 0f, 0f))
+        repeat(2_000) { g.add(it.toFloat(), 0f, 1f, it.toLong()) } // no tilt: only the four channels grow
+        val grown = g.capacity
+        val handedOut = g.channels()!!
+        g.reset(SheetMapping(2f, 0f, 0f), hasTilt = true, hasOrientation = true)
+        assertEquals(grown, g.capacity); assertFalse(g.cancelled); assertNull(g.channels())
+        repeat(grown) { assertTrue(g.add(2f * it, 4f, .5f, 9_000L + it, .2f, .3f)) } // the tilt arrays were sized to the others
+        val c = g.channels()!!
+        assertEquals(grown, c.x.size); assertEquals(1f, c.x[1]); assertEquals(0u, c.elapsedMs[0]); assertEquals(List(grown) { .2f }, c.tilt)
+        assertEquals(2_000, handedOut.x.size); assertEquals(1f, handedOut.x[1]); assertNull(handedOut.tilt)
+        g.cancel()
+        g.reset(SheetMapping(1f, 0f, 0f), hasTilt = false, hasOrientation = false)
+        assertTrue(g.add(0f, 0f, 1f, 3)) // after a cancel, and with a time before the last gesture's
+        assertNull(g.channels()!!.tilt)
+    }
 }

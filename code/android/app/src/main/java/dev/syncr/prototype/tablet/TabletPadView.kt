@@ -131,6 +131,8 @@ class TabletPadView(
     /** The stroke on the wet layer now, with its samples in its sheet's units (for the kept stroke). */
     private class WetStroke(val id: String, val sheetId: String, val brush: Brush, val dark: Boolean, val samples: MeasuredGesture)
     private var wetStroke: WetStroke? = null
+    /** The kept wet samples every stroke reuses: [finishWet] takes the finished stroke's copy before the next pen-down resets them. */
+    private val wetSamples = MeasuredGesture(SheetMapping(1f, 0f, 0f))
     private val expire = Runnable { val now = SystemClock.uptimeMillis(); handover.tick(now); eraseHide.tick(now); syncKept(); invalidate() }
     private var copy: NoteCopy? = null
     private val noteBounds = RectF()
@@ -571,7 +573,7 @@ class TabletPadView(
         val clip = SheetRect((f.x - ox).toFloat(), (f.y - oy).toFloat(), (f.right - ox).toFloat(), (f.bottom - oy).toFloat())
         val brush = brushOf()
         val dark = noteLayer.contentDark
-        val samples = MeasuredGesture(frozen, hasTilt = sampler.hasTilt, hasOrientation = sampler.hasOrientation)
+        val samples = wetSamples.also { it.reset(frozen, hasTilt = sampler.hasTilt, hasOrientation = sampler.hasOrientation) }
         wet.start(e, e.getPointerId(i), frozen, width, height, clip, InkBrushes.brush(brush, dark), dark, InkPreferencesStore.state(context).value)
         if (!wet.isDrawing) return
         handover.down(id, noteId)
