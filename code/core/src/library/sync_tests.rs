@@ -1,4 +1,6 @@
-//! Two-way sync: merge, install and rebase between in-process libraries with different authors.
+//! Two-way sync at the library: what a merge, a delta, an install and a rebase do to notes, between in-process libraries
+//! with different authors. Which note a side asks for or sends is `link/sync_plan_tests.rs`; randomised exchanges are
+//! `tests/sync_soak.rs`.
 use crate::{
     library::sync::sha256_hex,
     test_support::{
@@ -740,42 +742,6 @@ fn r_fixed(lib: &SyncrLibrary) {
     .unwrap();
 }
 
-#[test]
-fn two_hundred_random_exchanges_converge_without_duplicates() {
-    let (a, b, r) = pair();
-    let mut seed = 0x2545F4914F6CDD1Du64;
-    let mut next = move || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed
-    };
-    for round in 0..200u32 {
-        for dev in [&a, &b] {
-            if next() % 2 == 0 {
-                stroke(dev, &r, round as f32);
-            }
-        }
-        match next() % 3 {
-            0 => {
-                merge(&a, &b);
-            }
-            1 => {
-                merge(&b, &a);
-            }
-            _ => {
-                merge(&a, &b);
-                merge(&b, &a);
-            }
-        }
-    }
-    converge(&a, &b);
-    let n = a.note.sync_digest().unwrap().operation_count;
-    assert_eq!(n, b.note.sync_digest().unwrap().operation_count);
-    let again = merge(&a, &b);
-    assert_eq!(again.applied, 0);
-}
-
 // ---- a panic inside the core must not end sync --------------------------------------------
 
 #[test]
@@ -788,8 +754,15 @@ fn poisoned_locks_recover_and_sync_continues() {
 
     // The catalog lock, then the open note's lock; the note's in-memory state is also left
     // damaged (a stroke missing, a stale digest, a stale sequence) as a mid-update panic could.
-    crate::library::tests::poison_catalog(&b.lib);
-    crate::library::tests::poison_note(&b.note);
+    poison(&b.lib.catalog, |_| {});
+    poison(&b.note.runtime, |r| {
+        r.state.strokes.clear();
+        r.state.sequence = 0;
+        r.digest = Some(SyncDigest {
+            operation_count: 0,
+            digest: "stale".into(),
+        });
+    });
 
     // Every sync call works again, and the state is what the file holds.
     let report = b.note.merge_copy(path(&copy)).unwrap();
@@ -806,7 +779,7 @@ fn poisoned_locks_recover_and_sync_continues() {
     assert_eq!(b.lib.list_notes().unwrap().len(), 1);
 
     // Poisoned again, and a copy still installs and rebases.
-    crate::library::tests::poison_catalog(&b.lib);
+    poison(&b.lib.catalog, |_| {});
     let c = tempfile::tempdir().unwrap();
     let other = open_library(path(c.path())).unwrap();
     let copy2 = tmp.path().join("b.syncr");

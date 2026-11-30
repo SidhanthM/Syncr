@@ -1,4 +1,5 @@
-//! Randomised delta sync against concurrent editor calls from several threads, as the phone does it (link part K.6).
+//! Randomised sync through the exported surface: random exchanges that must converge, and random delta sync against
+//! concurrent editor calls from several threads, as the phone does it (link part K.6).
 //!
 //! On 2026-11-16 a physical phone panicked under delta sync and poisoned the library lock; the panic was never seen again.
 //! This runs two libraries (the phone's and the Mac's) with the threads the phone has: two editors on the phone (a pen
@@ -367,6 +368,74 @@ fn soak(seconds: u64) {
             && !mac_root.path().join(".core-panic.log").exists(),
         "a panic was recorded"
     );
+}
+
+/// What two copies of a note share: not each device's cursor, sequence or undo stacks, nor the order marks arrived in.
+fn shared_snapshot(note: &Note) -> NoteSnapshot {
+    let mut s = note.snapshot().unwrap();
+    s.cursor = EventCursor {
+        stream_id: String::new().into(),
+        sequence: 0,
+    };
+    s.local_sequence = 0;
+    s.undo_target = None;
+    s.redo_target = None;
+    s.undo_dependencies.clear();
+    s.redo_dependencies.clear();
+    s.strokes.sort_by(|a, b| a.id.cmp(&b.id));
+    s
+}
+
+#[test]
+fn two_hundred_random_exchanges_converge_without_duplicates() {
+    let (_a_root, _a_lib, request, a) = new_note("Sync");
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("copy.syncr");
+    a.export_copy(path(&copy)).unwrap();
+    let b_root = tempfile::tempdir().unwrap();
+    let b_lib = open_library(path(b_root.path())).unwrap();
+    b_lib.install_copy(path(&copy)).unwrap();
+    let b = b_lib.open_note(request.note_id.clone()).unwrap();
+    let merge = |from: &Note, to: &Note| {
+        let _ = std::fs::remove_file(&copy);
+        from.export_copy(path(&copy)).unwrap();
+        to.merge_copy(path(&copy)).unwrap()
+    };
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    for _ in 0..200 {
+        for note in [&a, &b] {
+            if rng.below(2) == 0 {
+                note.submit(marks(
+                    vec![MarkMutation::AddStroke {
+                        mark_id: new_id().into(),
+                        sheet_id: request.first_sheet_id.clone(),
+                        samples: blob(),
+                        brush: brush(),
+                    }],
+                    vec![request.operation_id.clone()],
+                ))
+                .unwrap();
+            }
+        }
+        match rng.below(3) {
+            0 => {
+                merge(&a, &b);
+            }
+            1 => {
+                merge(&b, &a);
+            }
+            _ => {
+                merge(&a, &b);
+                merge(&b, &a);
+            }
+        }
+    }
+    for report in [merge(&a, &b), merge(&b, &a)] {
+        assert!(report.rejected.is_empty(), "{report:?}");
+    }
+    assert_eq!(a.sync_digest().unwrap(), b.sync_digest().unwrap());
+    assert_eq!(shared_snapshot(&a), shared_snapshot(&b));
+    assert_eq!(merge(&a, &b).applied, 0);
 }
 
 #[test]

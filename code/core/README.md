@@ -22,7 +22,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `library/trash.rs` | Recently deleted: delete, restore and purge, plus purge records |
 | `library/notebooks.rs` | The notebook registry and `rename_notebook` |
 | `library/sync.rs`, `library/delta.rs`, `link/types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files; the sync records are in `link/types.rs` |
-| `library/tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs`, `library/canvas_tests.rs` | Tests that drive `SyncrLibrary`: poisoned locks, sync, crash and failure injection, canvas upgrades |
+| `library/tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs`, `library/canvas_tests.rs` | Tests that drive `SyncrLibrary`: durability and the writer lock; what merge, delta, install and rebase do to notes, and recovery from a poisoned lock; crash and failure injection; canvas upgrades. Which note a side asks for or sends is `link/sync_plan_tests.rs`; the random convergence run and the threaded soak are `tests/sync_soak.rs` |
 | `model/reducer.rs` | In-memory projection (`State`): applies commands and holds the per-author undo/redo stacks |
 | `model/text.rs` | Text validation, mutations and compact splice inverses; a splice moves the block's anchors |
 | `model/validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
@@ -62,7 +62,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `panic_log.rs` | A panic hook that logs where, never note content |
 | `*_tests.rs`, `*/tests.rs` | Unit tests that need crate internals, next to and named for the module they test: `ink/` has `ink_out_tests.rs`, `ink_in_tests.rs`, `ink_compact_tests.rs`, `preview_tests.rs`, `commit_tests.rs` and `bound_tests.rs` (the last value each narrow codec field takes); also `link/*_tests.rs`, `pages/tests.rs`, `pages/plan_tests.rs`, `companion/tests.rs`, `companion/golden_tests.rs`, `image/tests.rs`, `picture/tests.rs`, `layout/*_tests.rs`, `highlight_tests.rs` |
-| `test_support/` | The fixtures those tests share: `ids.rs` (numbered IDs, hex), `notes.rs` (libraries, commands, copies), `ink.rs` (brushes, sample blobs, the live-ink frames and shared vectors). `tests/common/` is the same for `tests/` and `benches/`, which see the exported surface only |
+| `test_support/` | The fixtures those tests share: `ids.rs` (numbered IDs, hex), `notes.rs` (libraries, commands, copies), `ink.rs` (brushes, sample blobs, the live-ink frames and shared vectors), `sync.rs` (a `Dialogue`: one side's `SyncPlan` with its peer and platform scripted, and what it sent, stored and refused), and `poison` in `mod.rs`. `tests/common/` is the same for `tests/` and `benches/`, which see the exported surface only |
 
 UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::export]` item, or a `uniffi::Object` derive, to another module therefore reorders the generated bindings, and changes the checksums of every export that module (or a type it holds) touches, as the regroup into folders did. Move them only together with regenerated bindings.
 
