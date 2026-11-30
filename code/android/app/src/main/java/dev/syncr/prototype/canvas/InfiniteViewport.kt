@@ -2,6 +2,7 @@ package dev.syncr.prototype.canvas
 
 import dev.syncr.core.Waypoint
 import dev.syncr.prototype.notes.SheetMapping
+import dev.syncr.prototype.notes.pageRules
 import kotlin.math.max
 import kotlin.math.min
 
@@ -125,8 +126,9 @@ internal class InfiniteViewport {
     }
 
     companion object {
-        const val MIN_ZOOM = 0.02
-        const val MAX_ZOOM = 64.0
+        /** The core's canvas limits, 2% and 6400%, through their shortest decimals so 2% is 0.02 and not the float's nearest double. */
+        val MIN_ZOOM = pageRules.canvasMinZoom.toString().toDouble()
+        val MAX_ZOOM = pageRules.canvasMaxZoom.toString().toDouble()
         const val STEP = 1.25
         const val FIT_PAD_XN = 48.0
     }

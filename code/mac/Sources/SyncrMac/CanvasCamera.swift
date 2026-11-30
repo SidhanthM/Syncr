@@ -9,7 +9,8 @@ import SyncrCore
 struct CanvasCamera: Equatable, Sendable {
     /// One xnotes content px in note units (1600 / 1240.157).
     static let xn = 1600.0 / 1240.157
-    static let minZoom = 0.02, maxZoom = 64.0
+    /// The core's canvas limits, 2% and 6400%, through their shortest decimals so 2% is 0.02 and not the float's nearest double.
+    static let minZoom = Double(String(PageNumbers.rules.canvasMinZoom))!, maxZoom = Double(String(PageNumbers.rules.canvasMaxZoom))!
     /// Cmd + and Cmd -, the toolbar's buttons.
     static let step = 1.25
     /// "Fit all" leaves 48 xnotes px around the content.

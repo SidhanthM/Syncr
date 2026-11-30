@@ -1,4 +1,5 @@
 import Foundation
+import SyncrCore
 
 /// Page paper as triangles in page-local note units: the sheet itself, then its ruling. The renderer draws them under the
 /// ink with the page's origin as the shader offset, so one mesh serves every page of the same size and style.
@@ -19,9 +20,9 @@ enum PagePaper {
         }
     }
 
-    /// An xnotes ruling is 1.5 px thick and a dot 2.0 px in radius; a px is 1.2902 note units.
-    static let ruling: Float = 1.5 * 1.2902
-    static let dotRadius: Float = 2.0 * 1.2902
+    /// The core's ruling width and dot radius, in note units (the phone draws with the same two).
+    static let ruling: Float = PageNumbers.rules.rulingWidth
+    static let dotRadius: Float = PageNumbers.rules.dotRadius
 
     /// The page rectangle: six indices.
     static func sheet(width: Float, height: Float) -> Mesh {

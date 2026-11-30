@@ -141,7 +141,7 @@ struct NoteGeometry: Equatable, Sendable {
     func zoomRange(view: CGSize) -> ClosedRange<Float> {
         guard view.width > 0, view.height > 0 else { return 1...8 }
         let rules = PageNumbers.rules
-        return isCanvas ? Self.zoom(percent: 2, view: view)...Self.zoom(percent: 6400, view: view)
+        return isCanvas ? Self.zoom(percent: rules.canvasMinZoom * 100, view: view)...Self.zoom(percent: rules.canvasMaxZoom * 100, view: view)
                         : Self.zoom(percent: rules.minZoom * 100, view: view)...Self.zoom(percent: rules.maxZoom * 100, view: view)
     }
     static var zoomStep: Float { PageNumbers.rules.zoomStep }

@@ -131,7 +131,7 @@ data class PagedGeometry(val lowestInk: Float = 0f, val spots: List<PageSpot> = 
 /** No edges: pan anywhere, no paper to draw, ink clipped by nothing. The canvas editor fills in its own zoom range and fit. */
 object CanvasGeometry : NoteGeometry {
     override fun fitScale(viewWidth: Int, viewHeight: Int) = 1f
-    override fun scaleRange(fit: Float) = 0.0155f..49.6f // xnotes 2%..6400% in note units
+    override fun scaleRange(fit: Float) = Xn.scaleOf(pageRules.canvasMinZoom)..Xn.scaleOf(pageRules.canvasMaxZoom) // xnotes 2%..6400%
     override fun clamp(m: SheetMapping, viewWidth: Int, viewHeight: Int) = m
     override fun flingBounds(m: SheetMapping, viewWidth: Int, viewHeight: Int) =
         FlingBounds(m.tx.toInt(), m.ty.toInt(), Int.MIN_VALUE / 2, Int.MIN_VALUE / 2, Int.MAX_VALUE / 2, Int.MAX_VALUE / 2)

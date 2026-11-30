@@ -54,8 +54,8 @@ internal class PagePaper {
         if (r <= l || b <= t) return
         canvas.save()
         canvas.clipRect(l, t, r, b)
-        // Ruling 1.5 xnotes px and dots 2.0 px radius, in units, never thinner than a device pixel.
-        val width = max(1f, RULING_UNITS * m.scale)
+        // The core's ruling width and dot radius, in units, never thinner than a device pixel.
+        val width = max(1f, pageRules.rulingWidth * m.scale)
         // First line index visible below the page top (the first ruling sits one spacing down).
         val firstRow = max(1, ceil((t - screen.top) / period).toInt())
         val lastRow = floor((b - screen.top) / period).toInt()
@@ -86,7 +86,7 @@ internal class PagePaper {
                 }
                 ink.style = Paint.Style.STROKE
                 ink.strokeCap = Paint.Cap.ROUND
-                ink.strokeWidth = max(1.5f, 2 * DOT_UNITS * m.scale)
+                ink.strokeWidth = max(1.5f, 2 * pageRules.dotRadius * m.scale)
                 var n = 0
                 ensure(CHUNK)
                 for (row in firstRow..lastRow) {
@@ -110,7 +110,5 @@ internal class PagePaper {
         const val MIN_PERIOD_PX = 4f
         const val MIN_DOT_PERIOD_PX = 8f
         const val CHUNK = 8192
-        val RULING_UNITS get() = 1.5f * Xn.UNITS
-        val DOT_UNITS get() = 2.0f * Xn.UNITS
     }
 }
