@@ -1,0 +1,38 @@
+name: Checks
+
+# The parts of `./syncr check` that need no phone, Android SDK or app build: the project rules (which include the
+# generated colour tables), the core's format, lints and tests, and that the committed bindings are fresh.
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run in flight.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Rules, core and bindings
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # Pinned: `check core` denies every clippy warning, and a newer Rust adds new ones.
+      - uses: dtolnay/rust-toolchain@1.94.1
+        with:
+          components: clippy, rustfmt
+      - run: ./syncr check rules
+      - run: ./syncr check core
+      # `check bindings` expects JDK 21 at Homebrew's path, and its Kotlin smoke test borrows the compiler from the
+      # Gradle distribution, which the wrapper downloads on first use.
+      - run: brew install openjdk@21
+      - working-directory: code/android
+        run: JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home" ./gradlew --version
+      - run: ./syncr check bindings
+      # The summary shows only the end of a failed step's log.
+      - if: failure()
+        run: tail -n 200 code/.check-logs/*.log
