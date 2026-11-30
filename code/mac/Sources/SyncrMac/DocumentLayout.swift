@@ -63,7 +63,8 @@ package struct DocumentLayoutLine: Equatable {
         if let from = openAt, (from..<lines.count).contains(where: { active.contains($0) }) { (from..<lines.count).forEach { active.insert($0) } }
         return active
     }
-    package static func attributed(_ text: String, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
+    /// `lines` is `Markdown.lines(text)` where the caller already holds it.
+    package static func attributed(_ text: String, lines: [MarkdownLine]? = nil, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: bodySize), .foregroundColor: Theme.ink])
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = bodySize * AppPreferences.shared.values.lineSpacing.multiplier
@@ -75,7 +76,7 @@ package struct DocumentLayoutLine: Equatable {
             out.addAttribute(.paragraphStyle, value: spaced, range: range)
         }
         func hide(_ r: NSRange) { if r.length > 0 { out.addAttributes([.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear], range: r) } }
-        let parsed = Markdown.lines(text)
+        let parsed = lines ?? Markdown.lines(text)
         let activeSet = activeLines(parsed, selection: selection ?? caret.map { NSRange(location: $0, length: 0) })
         for (lineIndex, line) in parsed.enumerated() {
             let active = activeSet.contains(lineIndex)
@@ -151,8 +152,7 @@ package struct DocumentLayoutLine: Equatable {
         CodeHighlight.colourBlocks(parsed, text: text as NSString, into: out, onReady: onCodeReady)
         return out
     }
-    static func decorations(text: String, manager: NSLayoutManager, origin: CGPoint = .zero, width: CGFloat, caret: Int? = nil, selection: NSRange? = nil) {
-        let parsed = Markdown.lines(text)
+    static func decorations(lines parsed: [MarkdownLine], manager: NSLayoutManager, origin: CGPoint = .zero, width: CGFloat, caret: Int? = nil, selection: NSRange? = nil) {
         let activeSet = activeLines(parsed, selection: selection ?? caret.map { NSRange(location: $0, length: 0) })
         for (lineIndex, line) in parsed.enumerated() where line.range.length > 0 {
             let glyphs = manager.glyphRange(forCharacterRange: line.range, actualCharacterRange: nil)
@@ -183,7 +183,7 @@ package struct DocumentLayoutLine: Equatable {
         }
     }
     /// Code block fills, drawn behind the glyphs: one rounded block per fence, slightly wider than the text column.
-    static func backgrounds(text: String, manager: NSLayoutManager, origin: CGPoint = .zero, width: CGFloat) {
+    static func backgrounds(lines: [MarkdownLine], manager: NSLayoutManager, origin: CGPoint = .zero, width: CGFloat) {
         var block: CGRect?
         func flush() {
             guard let rect = block else { return }
@@ -191,7 +191,7 @@ package struct DocumentLayoutLine: Equatable {
             NSBezierPath(roundedRect: CGRect(x: origin.x - 24, y: rect.minY, width: width + 48, height: rect.height), xRadius: 14, yRadius: 14).fill()
             block = nil
         }
-        for line in Markdown.lines(text) {
+        for line in lines {
             switch line.kind {
             case .code, .fence:
                 let glyphs = manager.glyphRange(forCharacterRange: NSRange(location: line.range.location, length: max(1, line.range.length)), actualCharacterRange: nil)
@@ -205,8 +205,8 @@ package struct DocumentLayoutLine: Equatable {
         }
         flush()
     }
-    private static func engine(_ page: DocumentPage, width: CGFloat) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
-        let storage = NSTextStorage(attributedString: attributed(page.text, drawingHeights: page.drawingHeights, imageGaps: page.imageGaps))
+    private static func engine(_ page: DocumentPage, width: CGFloat, lines: [MarkdownLine]? = nil) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
+        let storage = NSTextStorage(attributedString: attributed(page.text, lines: lines, drawingHeights: page.drawingHeights, imageGaps: page.imageGaps))
         let manager = NSLayoutManager(), container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         manager.addTextContainer(container); storage.addLayoutManager(manager); manager.ensureLayout(for: container)
@@ -224,7 +224,8 @@ package struct DocumentLayoutLine: Equatable {
     }
     /// Same TextKit engine as the editor; document only, not ink or the reserved margin.
     package static func image(note: DocumentPage, width: CGFloat, scale: CGFloat = 0.5, region: CGRect? = nil) -> NSImage {
-        let (storage, manager, container) = engine(note, width: width)
+        let parsed = Markdown.lines(note.text)
+        let (storage, manager, container) = engine(note, width: width, lines: parsed)
         defer { withExtendedLifetime(storage) {} }
         let height = max(400, manager.usedRect(for: container).maxY + note.y + 100)
         let crop = region ?? CGRect(x:0,y:0,width:width + note.x * 2,height:height)
@@ -234,10 +235,10 @@ package struct DocumentLayoutLine: Equatable {
         let transform = NSAffineTransform(); transform.scale(by: scale); transform.translateX(by:-crop.minX,yBy:-crop.minY); transform.concat()
         (note.title as NSString).draw(at: CGPoint(x: note.x, y: 80), withAttributes: [.font: titleFont, .kern: -1.5, .foregroundColor: Theme.ink])
         let range = NSRange(location: 0, length: manager.numberOfGlyphs)
-        backgrounds(text: note.text, manager: manager, origin: CGPoint(x: note.x, y: note.y), width: width)
+        backgrounds(lines: parsed, manager: manager, origin: CGPoint(x: note.x, y: note.y), width: width)
         manager.drawBackground(forGlyphRange: range, at: CGPoint(x: note.x, y: note.y))
         manager.drawGlyphs(forGlyphRange: range, at: CGPoint(x: note.x, y: note.y))
-        decorations(text: note.text, manager: manager, origin: CGPoint(x: note.x, y: note.y), width: width)
+        decorations(lines: parsed, manager: manager, origin: CGPoint(x: note.x, y: note.y), width: width)
         image.unlockFocus()
         return image
     }

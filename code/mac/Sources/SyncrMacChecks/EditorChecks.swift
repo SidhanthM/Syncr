@@ -420,7 +420,45 @@ private func sharedNumberChecks() throws {
     key(#selector(NSResponder.cancelOperation(_:)))
 }
 
+/// Structure and latency C1: a pattern compiles once, whatever the note's length, and the shown text is parsed once per revision
+/// across styling and both drawing passes.
+@MainActor private func markdownCostChecks() throws {
+    let kinds = ["# Heading", "- a **bold** bullet with `code`", "1. a [[Link]] item #tag", "- [ ] task at https://a.b/c",
+                 "> a *quoted* ~~line~~", "```swift", "let x = 1", "```", "plain ==marked== [words](https://a.b)", "---"]
+    let text = (0..<200).map { kinds[$0 % kinds.count] }.joined(separator: "\n") + "\nlast"
+    let memory = MemoryTextDocument(text)
+    let editor = DocumentEditor()
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: true)
+    let host = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800)); window.contentView = host
+    editor.frame = host.bounds; host.addSubview(editor)
+    editor.show(document: memory, title: "T", width: 1600)
+    let view = editor.textView
+    window.makeFirstResponder(view)
+    func draw() throws {
+        let rect = CGRect(x: 0, y: 0, width: 800, height: 600)
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: rect) else { throw CheckFailure(description: "no bitmap to draw into") }
+        view.cacheDisplay(in: rect, to: bitmap)
+    }
+    view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
+    try draw()
+    let compiled = Markdown.compilations, parsed = view.parses
+    try check(compiled > 0 && compiled <= 20, "a 200-line note compiles at most one regex per pattern (\(compiled))")
+    view.insertText("a", replacementRange: view.selectedRange()); try draw()
+    let afterOne = Markdown.compilations
+    view.insertText("b", replacementRange: view.selectedRange()); try draw()
+    try check(view.string.hasSuffix("lastab"), "both keys typed")
+    try check(Markdown.compilations == afterOne && afterOne <= 20, "two keystrokes compile only what each pattern's first use needs (\(compiled), \(afterOne), \(Markdown.compilations))")
+    try check(view.parses == parsed + 2, "each keystroke parses the text once, for styling and drawing together (\(view.parses - parsed))")
+    view.setSelectedRange(NSRange(location: 0, length: 0)); try draw()
+    try check(view.parses == parsed + 2, "a caret move parses nothing")
+    // Canonically equal text with other UTF-16 offsets is another revision.
+    view.string = "\u{e9}"; _ = view.markdownLines
+    view.string = "e\u{301}"
+    try check(view.markdownLines.first?.range.length == 2, "the cache tells composed from decomposed text")
+}
+
 @MainActor let editorSuite: [Check] = [
+    Check("editor.markdown-cost", "editor") { try markdownCostChecks() },
     Check("editor.markdown-vectors", "editor") { try markdownVectorChecks() },
     Check("editor.slash-catalog", "editor") { try slashCatalogChecks() },
     Check("editor.typing-examples", "editor") { try typingExampleChecks() },

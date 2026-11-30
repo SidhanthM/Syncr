@@ -61,7 +61,7 @@ package enum SlashEngine {
         (u >= 48 && u <= 57) || (u >= 65 && u <= 90) || (u >= 97 && u <= 122) || u == 45
     }
     /// The token the caret ends, if the menu may be open for it (§3.1).
-    package static func token(_ text: String, selection: NSRange) -> SlashToken? {
+    package static func token(_ text: String, selection: NSRange, parsed: (() -> [MarkdownLine])? = nil) -> SlashToken? {
         guard selection.length == 0 else { return nil }
         let ns = text as NSString
         let caret = min(selection.location, ns.length)
@@ -74,7 +74,7 @@ package enum SlashEngine {
             guard before.rangeOfCharacter(from: .whitespacesAndNewlines) != nil else { return nil }
         }
         let (start, _) = MarkdownEditing.lineBounds(text, slash)
-        let lines = Markdown.lines(text)
+        let lines = parsed?() ?? Markdown.lines(text)
         guard let line = lines.first(where: { $0.range.location == start }) else { return nil }
         switch line.kind { case .code, .fence: return nil; default: break }
         for span in line.spans {

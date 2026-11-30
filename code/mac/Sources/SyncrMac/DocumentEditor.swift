@@ -226,7 +226,7 @@ import AppKit
         guard !styling, !textView.hasMarkedText() else { return }
         styling = true
         let selection = textView.selectedRange()
-        textView.textStorage?.setAttributedString(DocumentLayout.attributed(textView.string, selection: canEdit ? selection : nil, resolving: resolve, drawingHeights: drawingHeights, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
+        textView.textStorage?.setAttributedString(DocumentLayout.attributed(textView.string, lines: textView.markdownLines, selection: canEdit ? selection : nil, resolving: resolve, drawingHeights: drawingHeights, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
         textView.setSelectedRange(selection)
         textView.typingAttributes = [.font: NSFont.systemFont(ofSize: DocumentLayout.bodySize), .foregroundColor: Theme.ink]
         styling = false
@@ -301,7 +301,7 @@ import AppKit
         switch commandSelector {
         case #selector(NSResponder.insertNewline(_:)) where menuOpen: panel.runSelected()
         case #selector(NSResponder.insertTab(_:)) where menuOpen: panel.runSelected()
-        case #selector(NSResponder.insertNewline(_:)): apply(MarkdownEditing.enter(t, selection: s))
+        case #selector(NSResponder.insertNewline(_:)): apply(MarkdownEditing.enter(t, selection: s, parsed: self.textView.markdownLines))
         case #selector(NSResponder.insertTab(_:)): apply(MarkdownEditing.indent(t, selection: s, outdent: false))
         case #selector(NSResponder.insertBacktab(_:)): apply(MarkdownEditing.indent(t, selection: s, outdent: true))
         case #selector(NSResponder.moveDown(_:)) where menuOpen: panel.move(1)
@@ -310,7 +310,7 @@ import AppKit
             if let token = menuToken { dismissedSlash = token.range.location }
             closeMenu()
         case #selector(NSResponder.deleteBackward(_:)):
-            guard !textView.hasMarkedText(), let edit = MarkdownEditing.backspace(t, selection: s) else { return false }
+            guard !textView.hasMarkedText(), let edit = MarkdownEditing.backspace(t, selection: s, parsed: self.textView.markdownLines) else { return false }
             apply(edit)
         default: return false
         }
@@ -340,7 +340,7 @@ import AppKit
         guard canEdit, !textView.hasMarkedText(), !resizing else { closeMenu(); return }
         let t = textView.string, s = textView.selectedRange()
         if let d = dismissedSlash, (t as NSString).length <= d || (t as NSString).substring(with: NSRange(location: d, length: 1)) != "/" { dismissedSlash = nil }
-        if let token = SlashEngine.token(t, selection: s) {
+        if let token = SlashEngine.token(t, selection: s, parsed: { self.textView.markdownLines }) {
             if dismissedSlash == token.range.location || (!typing && !menuOpen) { closeMenu(); return }
             let found = SlashEngine.match(token.query, in: SlashCatalog.all(user: slashCommands))
             guard !found.isEmpty else { closeMenu(); return }
@@ -471,6 +471,19 @@ import AppKit
 }
 
 @MainActor package final class MarkdownTextView: NSTextView {
+    /// The shown text parsed, kept until the text changes: styling, both drawing passes, the slash menu, Enter, Backspace and a
+    /// click all ask for the same lines. The text is compared unit by unit (`==` on `String` calls canonically equal texts the same,
+    /// and their UTF-16 offsets differ).
+    package var markdownLines: [MarkdownLine] {
+        let text = string
+        if let parsed, (parsed.text as NSString).isEqual(to: text) { return parsed.lines }
+        let lines = Markdown.lines(text)
+        parsed = (text, lines); parses += 1
+        return lines
+    }
+    private var parsed: (text: String, lines: [MarkdownLine])?
+    /// Checks only: how many times the shown text has been parsed.
+    package private(set) var parses = 0
     var onImage: ((Data, Int) -> Void)?
     var onPasteLink: ((String) -> Bool)?
     /// Where Paste reads from (the checks use a private one).
@@ -521,12 +534,12 @@ import AppKit
     package override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let manager = layoutManager else { return }
-        DocumentLayout.backgrounds(text: string, manager: manager, width: bounds.width)
+        DocumentLayout.backgrounds(lines: markdownLines, manager: manager, width: bounds.width)
     }
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let manager = layoutManager else { return }
-        DocumentLayout.decorations(text: string, manager: manager, width: bounds.width, selection: isEditable ? selectedRange() : nil)
+        DocumentLayout.decorations(lines: markdownLines, manager: manager, width: bounds.width, selection: isEditable ? selectedRange() : nil)
         guard let container = textContainer else { return }
         Theme.muted.setFill()
         for passage in passages where NSMaxRange(passage) <= string.utf16.count {
@@ -545,7 +558,7 @@ import AppKit
                 let offset = manager.characterIndexForGlyph(at: glyph)
                 let rect = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
                 if rect.contains(p), let storage = textStorage, offset < storage.length, let link = storage.attribute(.link, at: offset, effectiveRange: nil), onLinkClick?(link, event.modifierFlags.contains(.command)) == true { return }
-                if let line = Markdown.lines(string).first(where: { NSLocationInRange(offset, $0.range) }), case .task = line.kind {
+                if let line = markdownLines.first(where: { NSLocationInRange(offset, $0.range) }), case .task = line.kind {
                     let indent = CGFloat(line.text.prefix(while: { $0 == " " || $0 == "\t" }).count) * 12
                     if p.x >= indent && p.x <= indent + 50 { onTask?(line.range.location); return }
                 }

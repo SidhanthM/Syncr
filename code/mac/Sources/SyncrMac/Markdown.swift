@@ -30,9 +30,30 @@ package struct MarkdownLine: Equatable {
     package var spans: [MarkdownSpan]
 }
 
+/// The parser's patterns, each compiled the first time it is asked for. An `NSRegularExpression` is immutable and safe to share
+/// between threads (the notebook index parses off the main thread); the lock guards the table.
+private final class MarkdownPatterns: @unchecked Sendable {
+    static let shared = MarkdownPatterns()
+    private let lock = NSLock()
+    private var table: [String: NSRegularExpression] = [:]
+    private var made = 0
+    var compilations: Int { lock.withLock { made } }
+    func regex(_ pattern: String) -> NSRegularExpression? {
+        lock.withLock {
+            if let known = table[pattern] { return known }
+            made += 1
+            let new = try? NSRegularExpression(pattern: pattern)
+            table[pattern] = new
+            return new
+        }
+    }
+}
+
 package enum Markdown {
+    /// Checks only: how many patterns have been compiled since launch.
+    package static var compilations: Int { MarkdownPatterns.shared.compilations }
     static func matches(_ pattern: String, _ text: String) -> [NSTextCheckingResult] {
-        (try? NSRegularExpression(pattern: pattern).matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))) ?? []
+        MarkdownPatterns.shared.regex(pattern)?.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) ?? []
     }
     package static func lines(_ text: String) -> [MarkdownLine] {
         var result: [MarkdownLine] = [], offset = 0, fence: String?
@@ -130,11 +151,11 @@ package enum MarkdownEditing {
 
     // MARK: Enter, Tab, Backspace
 
-    package static func enter(_ text: String, selection: NSRange) -> EditorEdit {
+    package static func enter(_ text: String, selection: NSRange, parsed: [MarkdownLine]? = nil) -> EditorEdit {
         let ns = text as NSString
         let (start, end) = lineBounds(text, selection.location)
         let raw = ns.substring(with: NSRange(location: start, length: end - start))
-        let all = Markdown.lines(text)
+        let all = parsed ?? Markdown.lines(text)
         guard let line = all.first(where: { $0.range.location == start }) else { return replace(text, selection, "\n") }
         let atEnd = selection.location >= end
         // A fence opened with ``` and Enter: the block closes itself and the caret waits inside.
@@ -204,11 +225,12 @@ package enum MarkdownEditing {
     }
 
     /// Backspace right after a list or quote marker removes the marker; between an empty pair it removes both halves.
-    package static func backspace(_ text: String, selection: NSRange) -> EditorEdit? {
+    /// `parsed`, here and in `enter`, is `Markdown.lines(text)` where the caller already holds it.
+    package static func backspace(_ text: String, selection: NSRange, parsed: [MarkdownLine]? = nil) -> EditorEdit? {
         guard selection.length == 0, selection.location > 0 else { return nil }
         let ns = text as NSString
         let (start, _) = lineBounds(text, selection.location)
-        if let line = Markdown.lines(text).first(where: { $0.range.location == start }), line.prefix.length > 0, selection.location == start + line.prefix.length {
+        if let line = (parsed ?? Markdown.lines(text)).first(where: { $0.range.location == start }), line.prefix.length > 0, selection.location == start + line.prefix.length {
             switch line.kind {
             case .bullet, .numbered, .task, .quote:
                 return renumberAround(replace(text, line.prefix, "", selection: NSRange(location: start, length: 0)))
