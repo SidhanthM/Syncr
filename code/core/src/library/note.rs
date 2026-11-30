@@ -1,6 +1,6 @@
 //! An open note: the single serialized writer for one note file, plus its in-memory
 //! projection and change-event ring.
-use super::{Note, SyncrLibrary, lock, path_input};
+use super::{Note, SyncrLibrary, lock, path_input, try_lock};
 use crate::{
     error::{closed, collision, dependency, internal, invalid, limit, missing, storage},
     fault, files,
@@ -171,8 +171,13 @@ impl Note {
     }
     pub(super) fn is_open(&self) -> CoreResult<bool> {
         match self.status.load(Ordering::Acquire) {
-            NOTE_OPEN => Ok(true),
             NOTE_CLOSED => Ok(false),
+            NOTE_OPEN => match try_lock(&self.runtime)? {
+                Some(r) => Ok(r.db.is_some()),
+                // Busy writer while not closing: the handle is live; do not wait behind a commit
+                // while holding the catalog lock.
+                None => Ok(true),
+            },
             // Mid-close: wait on the runtime lock so a caller neither gets a closing handle nor
             // opens a second writer while the WAL is still folding.
             _ => Ok(lock(&self.runtime)?.db.is_some()),
