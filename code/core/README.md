@@ -17,12 +17,12 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `ids.rs` | One type per kind of ID (`NoteId`, `SheetId`, `OperationId`, `AuthorId`, `MarkId`, `StreamId`) and the private `TargetKey` of the undo history's map |
 | `error.rs` | `CoreError` (16 variants, each with `detail` and `retryable`) and its constructors; SQLite and I/O mapping |
 | `library/mod.rs` | `SyncrLibrary`, `Note` and `open_library`: the whole exported surface. Each method delegates to one of the files below |
-| `library/catalog.rs` | Scanning published notes, plus create, open, list and creation lookup |
+| `library/catalog.rs` | Scanning published notes and what a scan keeps of unchanged files, plus create, open, list and creation lookup |
 | `library/note.rs` | An open note: the serialized writer, `submit`, the event ring, export and close |
 | `library/trash.rs` | Recently deleted: delete, restore and purge, plus purge records |
 | `library/notebooks.rs` | The notebook registry and `rename_notebook` |
 | `library/sync.rs`, `library/delta.rs`, `link/types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files; the sync records are in `link/types.rs` |
-| `library/tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs`, `library/canvas_tests.rs` | Tests that drive `SyncrLibrary`: durability and the writer lock; what merge, delta, install and rebase do to notes, and recovery from a poisoned lock; crash and failure injection; canvas upgrades. Which note a side asks for or sends is `link/sync_plan_tests.rs`; the random convergence run and the threaded soak are `tests/sync_soak.rs` |
+| `library/tests.rs`, `library/catalog_tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs`, `library/canvas_tests.rs` | Tests that drive `SyncrLibrary`: durability and the writer lock; which files a scan opens; what merge, delta, install and rebase do to notes, and recovery from a poisoned lock; crash and failure injection; canvas upgrades. Which note a side asks for or sends is `link/sync_plan_tests.rs`; the random convergence run and the threaded soak are `tests/sync_soak.rs` |
 | `model/reducer.rs` | In-memory projection (`State`): applies commands and holds the per-author undo/redo stacks |
 | `model/text.rs` | Text validation, mutations and compact splice inverses; a splice moves the block's anchors |
 | `model/validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
@@ -144,7 +144,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 Any file with one of the three extensions directly in the root is scanned.
 
 A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is created at `user_version = 3` and a Canvas at 9. A commit that needs a newer format raises it in the same transaction, and it never goes down: 4 text, 5 companion, 6 picture, 7 image, 8 pen look, custom ink or feel, 9 pages, page styles, canvas background or waypoints. From v5 a marker table per version records the format (history in [`IMPLEMENTATION.md`](IMPLEMENTATION.md)). The main tables:
-- `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due or the payloads logged after it are heavy**: at least an eighth of the projection's size and at least 64 KiB (typed text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON, in a payload an earlier core wrote). A closed note is left up to 63 light commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it. The heavy rule bounds what that catch-up costs, which matters because every `open_note`, `list_notes` and closed-note digest or heads read scans every note in the library.
+- `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due or the payloads logged after it are heavy**: at least an eighth of the projection's size and at least 64 KiB (typed text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON, in a payload an earlier core wrote). A closed note is left up to 63 light commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it. The heavy rule bounds what that catch-up costs, which every `open_note` pays, as do the first scan after the file changes and the first of a process.
 - `operations`: the immutable log. It stores the canonical bytes, the JSON payload (the command without its stroke samples and picture bytes, which have tables of their own; a stroke payload written before 2026-11-30 still holds its samples, and reads as it is), the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
 - `samples`: exact SYNS bytes per mark.
 - `mark_effects`: exact before and after stroke states per operation.
@@ -153,7 +153,9 @@ A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is
 
 A core from before the samples left the payload cannot read a stroke payload without them (`samples` was a required field there): in a merge or a delta it rejects the stroke as "unreadable payload", and a file left behind its log by such a stroke fails to load. An exported copy has a current projection, so it opens. Nothing in the link negotiation covers this, so the two apps update together.
 
-Published note files are authoritative. The `notes` table is a cache rebuilt on every scan.
+Published note files are authoritative. The `notes` table is a cache, rewritten when a scan finds it out of date, and never read.
+
+**Scans.** `list_notes`, `open_note`, `create_note`, closed-note digest and heads reads and the notebook and trash calls look at every document in the root. A scan keeps, per path, what it read of the file (id, title, sequence, notebook, kind, archived, creation, times) with the file's size, modification time (ns) and inode, in memory, for the life of the library. A note open in this process is answered by its live handle. A closed file is opened again only when its size, time or inode differ, when a `-journal` or a WAL with frames in it is beside it (an empty `-wal`, which a read-only open leaves, holds nothing), when it had been written less than 100 ms before it was read (a file system's clock steps, so such a time cannot vouch for the content), or when `open_note` needs the whole projection. Opening a note forgets what was kept of its file, so the first scan after its handle goes reads it. A rewrite that leaves all of size, time and inode as they were is not seen until one of them moves or the library is reopened.
 
 **Durability rules**
 - Notes run in WAL with `synchronous = FULL`. A receipt exists only after `COMMIT`.
@@ -205,6 +207,7 @@ Never edit generated code. The scripts download and install nothing. If the Grad
 **Benchmarks** are timing printouts, not tests: `harness = false` targets in `benches/` that build optimised and print to the terminal. `./syncr check core` lints them and does not run them.
 
 ```sh
+cargo bench --locked --bench library_cost      # the library calls with 200 notes on the shelf: list, open, closed digest and heads, create
 cargo bench --locked --bench ink_cost          # per frame of a long stroke: InkOut::samples + pop; InkIn::accept_stream + wet_take
 cargo bench --locked --bench typed_sync_cost   # one synced keystroke, and the Mac's stroke save (about 40 s; `-- typed` or `-- save` for one)
 ```
@@ -230,7 +233,7 @@ The crash tests re-run the test binary as a child process (`library::failure_tes
 
 ## Known limits
 
-- **Discovery scans every note file on each library call.** There is no performance benchmark, history pruning or log compaction. The log grows forever.
+- **Discovery looks at every note file on each library call,** and the first scan of a process opens each. There is no history pruning or log compaction. The log grows forever.
 - **One bad file in the root breaks the library.** An unreadable or too-new document there makes scans fail with a typed error instead of hiding the note. Two files with one note ID and the same extension, for example an export saved into the root, give `IdCollision`; under two extensions the first of `.syncr`, `.snote`, `.scanvas` is used.
 - **One bad file in `.trash/` breaks the listing.** It makes `list_deleted_notes` fail. Its ID stays reserved and it still expires by name.
 - **The writer lock is advisory.** Roots and export paths must be app-private filesystem paths. SAF `content:` URIs are rejected. There is no encryption, and purge is not secure erasure.

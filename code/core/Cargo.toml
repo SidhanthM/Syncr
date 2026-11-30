@@ -20,6 +20,10 @@ name = "ink_cost"
 harness = false
 
 [[bench]]
+name = "library_cost"
+harness = false
+
+[[bench]]
 name = "typed_sync_cost"
 harness = false
 

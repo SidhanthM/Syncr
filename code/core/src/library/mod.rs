@@ -10,6 +10,8 @@
 #[cfg(test)]
 mod canvas_tests;
 mod catalog;
+#[cfg(test)]
+mod catalog_tests;
 mod delta;
 #[cfg(test)]
 pub(crate) mod failure_tests;

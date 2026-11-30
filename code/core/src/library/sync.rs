@@ -386,7 +386,7 @@ pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreRes
     if library
         .scan(&mut cat)?
         .iter()
-        .any(|p| p.state.note_id == state.note_id)
+        .any(|p| p.note.id == state.note_id)
         || library.is_deleted_or_purged(&cat, &state.note_id)?
     {
         return Err(collision());
