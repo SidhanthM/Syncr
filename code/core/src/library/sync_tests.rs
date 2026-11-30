@@ -1007,7 +1007,7 @@ fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
         })
         .unwrap()
     };
-    for i in 0..6 {
+    for i in 0..16 {
         a.note
             .submit(marks(
                 vec![MarkMutation::AddStroke {

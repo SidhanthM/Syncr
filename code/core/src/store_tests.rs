@@ -4,19 +4,21 @@
 //!
 //! "The same" is in bytes. What today's core makes of each stored command is the canonical bytes, payload and receipt the
 //! old file holds, and what it works out from that log is the effect rows and the projection the file holds. So this pins
-//! what is written as well as what is read: old files and old apps read these bytes. The fixtures are never rewritten; a
-//! new storage format gets a new fixture beside them.
+//! what is written as well as what is read: old files and old apps read these bytes. One difference is intended: the old
+//! core also wrote a stroke's samples into the payload, and today's leaves them out, so today's payload is the old one with
+//! exactly those cut. The fixtures are never rewritten; a new storage format gets a new fixture beside them.
 use crate::{
+    library::sync::{fill_bytes, table_fetch},
     model::{canonical, reducer::State},
     test_support::{
         command,
         ink::{add_stroke, blob},
-        marks, path, png,
+        marks, path, png, shared_snapshot,
     },
     *,
 };
 use rusqlite::{Connection, OpenFlags, types::Value};
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
 
 const NOTE: &str = "00000000000000000000000002";
 const CANVAS: &str = "00000000000000000000000061";
@@ -140,6 +142,33 @@ fn stored_command(db: &Connection, payload: &str) -> Command {
     command
 }
 
+/// What today's core logs for the command in `payload`, a payload of the old core: the same text, each stroke's samples
+/// (which the old core wrote into it too, and the `samples` table holds) cut out.
+fn without_samples(db: &Connection, payload: &str, command: &Command) -> String {
+    let mut cut = payload.to_string();
+    if let CommandBody::Marks { mutations } = &command.body {
+        for mutation in mutations {
+            if let MarkMutation::AddStroke {
+                mark_id, samples, ..
+            } = mutation
+            {
+                let stored: Vec<u8> = db
+                    .query_row(
+                        "SELECT bytes FROM samples WHERE mark_id=?1",
+                        [mark_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(samples, &stored);
+                let field = format!("\"samples\":{},", store::json(samples).unwrap());
+                assert!(cut.contains(&field), "{payload}");
+                cut = cut.replacen(&field, "", 1);
+            }
+        }
+    }
+    cut
+}
+
 /// The effect rows of `table`, by operation.
 fn effect_rows(db: &Connection, table: &str) -> std::collections::HashMap<OperationId, String> {
     if !tables(db).iter().any(|t| t == table) {
@@ -190,7 +219,16 @@ fn an_old_log_makes_the_same_bytes_effects_and_projection_today() {
                 continue;
             }
             let command = stored_command(&db, &row.payload);
-            assert_eq!(store::json(&command).unwrap(), row.payload, "{what}");
+            let logged_today = store::json(&command).unwrap();
+            assert_eq!(
+                logged_today,
+                without_samples(&db, &row.payload, &command),
+                "{what}"
+            );
+            // Today's payload and the side tables give the whole command back.
+            let mut read: Command = store::parse(&logged_today).unwrap();
+            fill_bytes(&mut read, &mut table_fetch(&db)).unwrap();
+            assert_eq!(read, command, "{what}");
             assert_eq!(
                 canonical::command(&command, &request.note_id, &row.author).unwrap(),
                 row.canonical,
@@ -393,5 +431,132 @@ fn an_old_library_opens_reads_the_same_and_takes_new_rows_of_the_same_types() {
             old_types,
             "{file}"
         );
+    }
+}
+
+/// A library of the old fixtures' author holding only the fixture note's creation, so that the whole of the old log is new
+/// to it; then the same library under an author of its own, as another device has.
+fn only_the_creation() -> (tempfile::TempDir, Arc<SyncrLibrary>, Arc<Note>) {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::copy(
+        old_library().path().join(FILES[2]),
+        root.path().join(FILES[2]),
+    )
+    .unwrap();
+    // The fixtures' catalog reserves a purged note's IDs, not this note's.
+    let creation = &log(&read_only(&old_library().path().join(FILES[0])))[0];
+    let lib = open_library(path(root.path())).unwrap();
+    lib.create_note(store::parse(&creation.payload).unwrap())
+        .unwrap();
+    let note = lib.open_note(NOTE.into()).unwrap();
+    (root, lib, note)
+}
+fn under_a_new_author(
+    root: &Path,
+    lib: Arc<SyncrLibrary>,
+    note: Arc<Note>,
+) -> (Arc<SyncrLibrary>, Arc<Note>) {
+    note.close_note().unwrap();
+    drop((note, lib));
+    Connection::open(root.join(FILES[2]))
+        .unwrap()
+        .execute(
+            "UPDATE installation SET value=?1 WHERE key='author_id'",
+            [new_id()],
+        )
+        .unwrap();
+    let lib = open_library(path(root)).unwrap();
+    let note = lib.open_note(NOTE.into()).unwrap();
+    (lib, note)
+}
+/// Sends `to` the delta of what it lacks from `from`.
+fn send_delta(from: &Note, to: &Note) -> DeltaMerge {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("delta");
+    let receipt = from
+        .export_delta(to.sync_heads().unwrap(), path(&file))
+        .unwrap();
+    assert!(receipt.anchored);
+    to.merge_delta(path(&file)).unwrap()
+}
+fn assert_converged(a: &Note, b: &Note) {
+    assert_eq!(a.sync_digest().unwrap(), b.sync_digest().unwrap());
+    // Each side holds its own new stroke first, so the strokes are compared in ID order.
+    let sorted = |note| {
+        let mut s = shared_snapshot(note);
+        s.strokes.sort_by(|a, b| a.id.cmp(&b.id));
+        s
+    };
+    let (a_shared, b_shared) = (sorted(a), sorted(b));
+    assert_eq!(a_shared, b_shared);
+    for stroke in a_shared.strokes {
+        assert_eq!(
+            a.get_samples(stroke.id.clone()).unwrap(),
+            b.get_samples(stroke.id).unwrap()
+        );
+    }
+}
+/// The payloads in a note's file that spell out stroke samples.
+fn payloads_with_samples(root: &Path) -> usize {
+    log(&read_only(&root.join(FILES[0])))
+        .iter()
+        .filter(|row| row.payload.contains("\"samples\""))
+        .count()
+}
+
+#[test]
+fn an_old_format_note_exports_the_same_and_syncs_by_copy_and_by_delta_both_ways() {
+    let old_root = old_library();
+    let old_file = old_root.path().join(FILES[0]);
+    let old_rows = everything(&read_only(&old_file));
+    assert!(payloads_with_samples(old_root.path()) > 0);
+    let old_lib = open_library(path(old_root.path())).unwrap();
+    let old = old_lib.open_note(NOTE.into()).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("copy.snote");
+    old.export_copy(path(&copy)).unwrap();
+    assert_eq!(everything(&read_only(&copy)), old_rows, "the export");
+
+    // By copy: every old operation is accepted, and logged today's way.
+    let (by_copy_root, _by_copy_lib, by_copy) = only_the_creation();
+    let report = by_copy.merge_copy(path(&copy)).unwrap();
+    assert_eq!(report.rejected, []);
+    assert_eq!(by_copy.sync_digest().unwrap(), old.sync_digest().unwrap());
+    assert_eq!(payloads_with_samples(by_copy_root.path()), 0);
+
+    // By delta, from the old rows.
+    let (new_root, new_lib, new) = only_the_creation();
+    let merged = send_delta(&old, &new);
+    assert!(merged.complete);
+    assert_eq!(merged.report.rejected, []);
+    assert_converged(&old, &new);
+    assert_eq!(payloads_with_samples(new_root.path()), 0);
+    assert_converged(&by_copy, &new);
+
+    // Each side then draws: a delta each way between the file of old rows and the file of new ones.
+    let (_new_lib, new) = under_a_new_author(new_root.path(), new_lib, new);
+    let sheet = old.snapshot().unwrap().sheets[0].clone();
+    for (note, x) in [(&old, 1.0), (&new, 7.0)] {
+        let line = blob(&[(x, 2.0, 0.5, 0), (x + 2.0, 4.0, 0.5, 4)]);
+        note.submit(marks(
+            vec![add_stroke(new_id().into(), sheet.id.clone(), line)],
+            vec![sheet.creation_operation_id.clone()],
+        ))
+        .unwrap();
+    }
+    for (from, to) in [(&old, &new), (&new, &old)] {
+        let merged = send_delta(from, to);
+        assert_eq!(
+            (merged.report.applied, merged.report.rejected.len()),
+            (1, 0)
+        );
+    }
+    assert_converged(&old, &new);
+    assert_eq!(payloads_with_samples(new_root.path()), 0);
+    // The old file keeps its old rows as they were.
+    old.close_note().unwrap();
+    let rows = everything(&read_only(&old_file));
+    for row in old_rows.iter().filter(|(table, _)| table == "operations") {
+        assert!(rows.contains(row));
     }
 }

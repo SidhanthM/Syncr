@@ -292,7 +292,7 @@ pub(crate) fn load_behind(db: &Connection) -> CoreResult<(State, bool)> {
 pub(crate) struct Lag {
     /// Operations logged after the stored projection.
     pub(crate) operations: u64,
-    /// Bytes of their logged payloads: what every reader parses to catch up (a stroke's samples are in its payload).
+    /// Bytes of their logged payloads: what every reader parses to catch up.
     pub(crate) payload_bytes: u64,
     /// Bytes of the stored projection.
     pub(crate) projection_bytes: u64,

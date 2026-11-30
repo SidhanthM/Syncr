@@ -28,12 +28,11 @@ const EVENT_RING: usize = 256;
 const SAVE_EVERY: u64 = 64;
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 /// Heavy, for a close: the payloads logged after the stored projection come to at least an eighth of the
-/// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader parses those payloads to catch up, and
-/// every `open_note`, `list_notes` and closed-note digest or heads read scans the whole library, several
-/// times per synced keystroke; a pen stroke's samples are a few hundred KB of payload JSON, so a note left
-/// behind by pen strokes made each scan parse megabytes (fix-close). Past this a store costs less than
-/// the reads it saves; below it a reader's catch-up costs at most an eighth more than parsing the
-/// projection, or under a millisecond.
+/// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader of the file parses those payloads to catch
+/// up: a typed insertion's text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON,
+/// in a payload an earlier core wrote (a note left behind by such strokes made each library scan parse
+/// megabytes, fix-close). Past this a store costs less than the reads it saves; below it a reader's catch-up
+/// costs at most an eighth more than parsing the projection, or under a millisecond.
 const HEAVY_TAIL_SHARE: u64 = 8;
 const HEAVY_TAIL_FLOOR: u64 = 64 * 1024;
 /// Largest page `changes_since` returns.

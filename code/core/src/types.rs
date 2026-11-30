@@ -278,6 +278,10 @@ pub enum MarkMutation {
     AddStroke {
         mark_id: MarkId,
         sheet_id: SheetId,
+        // Left out of the payload JSON a commit logs: the bytes are in the `samples` table and in the canonical bytes, and
+        // whoever needs the command whole puts them back (`library/sync.rs` `fill_bytes`). A payload written by an earlier
+        // core still holds them and reads as it is.
+        #[serde(default, skip_serializing)]
         samples: Vec<u8>,
         brush: Brush,
     },
