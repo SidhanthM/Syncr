@@ -312,7 +312,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
 
             // 3. Live mirror: a scripted stroke over the first note, Canvas space.
             if (o.mirror) {
-                c.setViewing(noteId)
+                c.wishes.viewing(noteId)
                 Thread.sleep(500)
                 val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.BLUE)
                 val mirror = CanvasMirror(feed, ids)
@@ -327,12 +327,12 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                 mirror.end()
                 Thread.sleep(300)
                 line("mirror stroke=$id note=$noteId sheet=$sheetId samples=240 frames=${c.framesQueued - before} space=canvas")
-                c.setViewing(null)
+                c.wishes.viewing(null)
             }
 
             // 4. Tablet Stream: the pad opens, the Mac names its note, a scripted pad stroke goes in view-relative units.
             if (o.stream) {
-                c.setPad(true)
+                c.wishes.pad(true)
                 while (!target.usable && System.nanoTime() < deadline) Thread.sleep(50)
                 if (!target.usable) return fail("stream", "the Mac gave no writable target (${target})")
                 val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
@@ -352,7 +352,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                 pen.up()
                 Thread.sleep(500)
                 line("stream note=${target.noteId} sheet=${target.sheetId} rev=${target.rev} samples=240 frames=${c.framesQueued - before} commit=queued space=view-relative took=${System.nanoTime() / 1_000_000 - t0}ms")
-                c.setPad(false)
+                c.wishes.pad(false)
             }
 
             // 5. Latency: wait for a couple of pings so the round trip has samples.

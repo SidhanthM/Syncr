@@ -36,8 +36,6 @@ sealed interface LinkEvent {
     data class Bluetooth(val service: String, val key: Long) : LinkEvent
     /** One line for the link's log. */
     data class Log(val line: String) : LinkEvent
-    /** The trackpad queue fell behind and pointer mode ended: it stays off, past a reconnect, until the app asks again. */
-    data object PointerExpired : LinkEvent
 
     // Made by the client for the app.
     /** A session reached `welcome` on [endpoint]. */
@@ -48,15 +46,13 @@ sealed interface LinkEvent {
     data class Delivered(val id: String, val seq: Long) : LinkEvent
 }
 
-/** What the pad asks of the Mac with `padmode`. */
-data class PadWish(val local: Boolean, val aspect: Double, val read: Boolean = false)
-
 /**
  * The client side of one connection, as a state machine (wifi-link-v0 §3). Link thread only; it never touches a socket:
  * it queues control messages on the [SendScheduler] and reacts to what [onControl] is given.
  *
  * hello, then either `welcome` (token accepted) or `pair`, a four-digit [submitCode], `paired` and `welcome`. After
- * welcome: the manifest, ping every 2 s, `viewing` and `pad` as the app sets them.
+ * welcome: the manifest, ping every 2 s, and what the app wants ([wishes]: `viewing`, `pad`, `padmode`, `tool`, `frame`,
+ * `pointermode`), all of it at welcome and what changed after ([wishesChanged]).
  */
 class LinkSession internal constructor(
     private val device: String,
@@ -74,30 +70,29 @@ class LinkSession internal constructor(
     private val version: Int = Messages.VERSION,
     /** The core's dead-link watch for this connection (deepen-link P.2): when to ping and when to give up. The client's watchdog drives it. */
     val watch: LinkWatch = LinkWatch(LinkRole.PHONE, clock.nowMs().toULong()),
+    /** What the app wants from the link (improve-v1 A1): the app's one store, read here, never copied. */
+    private val wishes: LinkWishes = LinkWishes(),
 ) : PointerGate {
     init { scheduler.pointerGate = this }
 
     @Volatile var phase = Phase.CONNECTING
         private set
 
-    private var viewing: String? = null
-    private var padOn = false
+    /** What this connection's Mac was told of [wishes] (pointer mode aside); null until welcome. */
+    private var told: Wishes? = null
+    /** This connection's Mac was told `pointermode` on, and not off since. */
+    private var pointerTold = false
     private var peerVersion = 0
-    private var pointerWanted = false
     private var pointerStatus = PointerStatus()
     private var pointerSeq = 0L
     /** The Mac reads the phone-clock stamp on pointer packets (it said `ptime` in welcome). */
     private var stampsPointer = false
-    private var padWish: PadWish? = null
     /** Both sides said `tools` (tablet-tools-v1): the tool state and the pad's paths and history may be sent. */
     private var toolsOn = false
-    /** The newest tool state we hold (n and ack not used here) and the one the Mac last held (sent by us or received), so a state is never sent back. */
-    private var toolWish: PadToolMessage? = null
+    /** The tool state the Mac last held (sent by us or received), so a state is never sent back. */
     private var toolPeer: PadToolMessage? = null
     private var toolSent = 0L
     private var toolTaken = -1L
-    /** The pen frame the Mac last reported while the pad was open: asked for again after a reconnect, so the pad resumes where it was. */
-    private var padFrame: CanvasRect? = null
     private var sentToken: String? = null
     private var pendingToken: String? = null
     private var macName: String? = null
@@ -157,7 +152,8 @@ class LinkSession internal constructor(
                 if (t == null) events(LinkEvent.Target(StreamTarget()))
                 else {
                     val frame = t.frame?.toCanvas()
-                    if (padOn) frame?.let { padFrame = it }
+                    // Asked for again after a reconnect, so the pad resumes where it was.
+                    frame?.let { wishes.macFrame(it) }
                     t.vp?.let { pump.notePlacement(t.rev, it) }
                     events(LinkEvent.Target(StreamTarget(t.note, t.sheet, t.writable, t.rev, frame, t.view?.toCanvas(), t.pageHeight, t.vp)))
                 }
@@ -173,7 +169,7 @@ class LinkSession internal constructor(
                 val discovered = pointerStatus.version == 0
                 pointerStatus = PointerStatus(c.v, c.ready && c.v == 1, c.message)
                 events(LinkEvent.Pointer(pointerStatus))
-                if (discovered && pointerWanted && c.v == 1) scheduler.sendControl(LinkMessage.PointerMode(1, true))
+                if (discovered && wishes.now.pointer && c.v == 1) { scheduler.sendControl(LinkMessage.PointerMode(1, true)); pointerTold = true }
             }
             is LinkMessage.Tool -> if (phase == Phase.CONNECTED && toolsOn && c.tool.n > toolTaken) {
                 toolTaken = c.tool.n
@@ -222,18 +218,41 @@ class LinkSession internal constructor(
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTED, c.mac)))
         events(LinkEvent.Tools(toolsOn))
         sync.welcome(source.list(), features.version, features.delta, features.push)
-        viewing?.let { scheduler.sendControl(LinkMessage.Viewing(it)) }
-        if (padOn) {
-            scheduler.sendControl(LinkMessage.Pad(true)); sendPadWish(); sendTool(force = true)
+        // Everything the app wants, in the order the Mac reads it; pointer mode waits for the Mac's `pointerstate`.
+        val w = wishes.now
+        pointerTold = false
+        w.viewing?.let { scheduler.sendControl(LinkMessage.Viewing(it)) }
+        if (w.pad) {
+            scheduler.sendControl(LinkMessage.Pad(true)); sendPadWish(w); sendTool(w, force = true)
             // The same pen frame as before the drop (the Mac's own default would put it back at the start).
-            val frame = padFrame
-            if (frame != null && version >= 1 && padWish?.local == true) scheduler.sendControl(LinkMessage.Frame(frame.toWire()))
+            val frame = w.frame
+            if (frame != null && version >= 1 && w.padWish?.local == true) scheduler.sendControl(LinkMessage.Frame(frame.toWire()))
         }
+        told = w
     }
 
-    private fun sendPadWish() {
-        val w = padWish ?: return
-        if (version >= 1) scheduler.sendControl(LinkMessage.PadMode(w.local, w.aspect, w.read))
+    /**
+     * Link thread: the app's wishes changed. The Mac is told what differs from what it was told, in the order welcome tells it all:
+     * `viewing`, `pad` (opening also sends `padmode` and `tool`), `padmode`, `tool`, `pointermode`. The pen frame is only ever asked
+     * for again at welcome: it is the Mac's own report, never echoed.
+     */
+    fun wishesChanged() {
+        val t = told ?: return
+        if (phase != Phase.CONNECTED) return
+        val w = wishes.now
+        if (t.viewing != w.viewing) scheduler.sendControl(LinkMessage.Viewing(w.viewing))
+        if (t.pad != w.pad) {
+            scheduler.sendControl(LinkMessage.Pad(w.pad))
+            if (w.pad) { sendPadWish(w); sendTool(w, force = true) }
+        } else if (w.pad && t.padWish != w.padWish) sendPadWish(w)
+        if (t.tool != w.tool) sendTool(w, force = false)
+        if (pointerStatus.version == 1 && w.pointer != pointerTold) { scheduler.sendControl(LinkMessage.PointerMode(1, w.pointer)); pointerTold = w.pointer }
+        told = w
+    }
+
+    private fun sendPadWish(w: Wishes) {
+        val wish = w.padWish ?: return
+        if (version >= 1) scheduler.sendControl(LinkMessage.PadMode(wish.local, wish.aspect, wish.read))
     }
 
     private fun onBye(c: LinkMessage.Bye) {
@@ -272,30 +291,10 @@ class LinkSession internal constructor(
     /** The app's notes changed. */
     fun notesChanged(notes: List<NoteMeta>) = sync.update(notes)
 
-    fun setViewing(id: String?) {
-        if (viewing == id) return
-        viewing = id
-        if (phase == Phase.CONNECTED) scheduler.sendControl(LinkMessage.Viewing(id))
-    }
-
-    fun setPad(on: Boolean) {
-        if (padOn == on) return
-        padOn = on
-        if (!on) padFrame = null
-        if (phase == Phase.CONNECTED) { scheduler.sendControl(LinkMessage.Pad(on)); if (on) { sendPadWish(); sendTool(force = true) } }
-    }
-
-    /** The tool state this phone holds (the editor's bar, the pad's bar): sent when it differs from what the Mac holds, and first on connect. */
-    fun setTool(tool: PadToolMessage) {
-        val held = tool.copy(n = 0, ack = null)
-        if (toolWish == held) return
-        toolWish = held
-        sendTool(force = false)
-    }
-
-    private fun sendTool(force: Boolean) {
-        val wish = toolWish ?: return
-        if (phase != Phase.CONNECTED || !toolsOn || !padOn) return
+    /** The tool state the app holds: sent when it differs from what the Mac holds, and first when the pad opens. */
+    private fun sendTool(w: Wishes, force: Boolean) {
+        val wish = w.tool ?: return
+        if (phase != Phase.CONNECTED || !toolsOn || !w.pad) return
         if (!force && wish == toolPeer) return
         toolPeer = wish
         // `ack` lets the Mac see a change that crossed one of its own; the Mac's then stands, and this side takes it when it arrives.
@@ -304,57 +303,36 @@ class LinkSession internal constructor(
 
     /** A path of the pad's pen under Eraser, Lasso or Typing (W.2). Dropped unless the pad is open and both sides carry `tools`. */
     fun sendPath(path: PadPath) {
-        if (phase == Phase.CONNECTED && toolsOn && padOn) scheduler.sendControl(LinkMessage.Path(path))
+        if (phase == Phase.CONNECTED && toolsOn && told?.pad == true) scheduler.sendControl(LinkMessage.Path(path))
     }
 
     /** The pad's Undo or Redo (W.3). */
     fun sendHistory(redo: Boolean) {
-        if (phase == Phase.CONNECTED && toolsOn && padOn) scheduler.sendControl(LinkMessage.History(redo))
+        if (phase == Phase.CONNECTED && toolsOn && told?.pad == true) scheduler.sendControl(LinkMessage.History(redo))
     }
 
-    /** How the pad maps; sent while the pad is open, and again after a reconnect. */
-    fun setPadWish(wish: PadWish?) {
-        if (padWish == wish) return
-        padWish = wish
-        if (phase == Phase.CONNECTED && padOn) sendPadWish()
-    }
-
-    fun setPointer(on: Boolean) {
-        if (pointerWanted == on) return
-        pointerWanted = on
-        if (phase == Phase.CONNECTED && pointerStatus.version == 1) scheduler.sendControl(LinkMessage.PointerMode(1, on))
-    }
-
-    override fun nextPointerSeq(): Long = if (phase == Phase.CONNECTED && pointerWanted && pointerStatus.ready) ++pointerSeq else 0
+    override fun nextPointerSeq(): Long = if (phase == Phase.CONNECTED && pointerTold && pointerStatus.ready) ++pointerSeq else 0
 
     override val pointerStamped: Boolean get() = stampsPointer
 
     /** The trackpad queue fell behind: pointer mode ends as if the app had left it (a Retry asks again; nothing old is replayed). */
     override fun pointerExpired(): Boolean {
-        val was = pointerWanted && phase == Phase.CONNECTED && pointerStatus.version == 1
-        pointerWanted = false
-        events(LinkEvent.PointerExpired)
+        val was = pointerTold && phase == Phase.CONNECTED && pointerStatus.version == 1
+        pointerTold = false
+        // The app's wish goes too, so no later connection turns it back on (POINTER.md): only the app's own ask does.
+        wishes.pointerExpired()
         return was
     }
 
     /** Asks the Mac for this pen frame (a finger gesture on the pad). */
     fun requestFrame(rect: CanvasRect) {
-        if (phase == Phase.CONNECTED && padOn && version >= 1) scheduler.sendControl(LinkMessage.Frame(rect.toWire()))
+        if (phase == Phase.CONNECTED && told?.pad == true && version >= 1) scheduler.sendControl(LinkMessage.Frame(rect.toWire()))
     }
 
     /** Read on the pad: moves the Mac's view by canvas units and multiplies its zoom. */
     fun requestScroll(dx: Double, dy: Double, zoom: Double) {
-        if (phase == Phase.CONNECTED && padOn && version >= 1 && padWish?.read == true) scheduler.sendControl(LinkMessage.Scroll(dx, dy, zoom))
-    }
-
-    /** The app's wishes survive a reconnect: [viewing] and [pad] are re-sent after the next welcome. */
-    fun adopt(viewing: String?, pad: Boolean, wish: PadWish? = null, pointer: Boolean = false, frame: CanvasRect? = null, tool: PadToolMessage? = null) {
-        this.toolWish = tool?.copy(n = 0, ack = null)
-        this.padFrame = if (pad) frame else null
-        this.pointerWanted = pointer
-        this.viewing = viewing
-        this.padOn = pad
-        this.padWish = wish
+        val t = told
+        if (phase == Phase.CONNECTED && t != null && t.pad && version >= 1 && t.padWish?.read == true) scheduler.sendControl(LinkMessage.Scroll(dx, dy, zoom))
     }
 }
 

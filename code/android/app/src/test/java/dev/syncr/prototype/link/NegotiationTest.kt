@@ -103,7 +103,7 @@ class NegotiationTest {
     @Test fun padMessagesAndSecondPathsFollowThePhonesOwnVersion() {
         for (own in listOf(0, 1)) {
             val h = SessionHarness(version = own)
-            h.session.adopt(null, true, PadWish(true, 1.5), frame = CanvasRect(1.0, 2.0, 300.0, 200.0))
+            h.wishes.pad(true); h.wishes.padWish(PadWish(true, 1.5)); h.wishes.macFrame(CanvasRect(1.0, 2.0, 300.0, 200.0))
             h.session.start(); h.drain()
             h.welcome()
             val sent = h.controls()

@@ -161,15 +161,15 @@ class SessionTest {
     @Test fun welcomeSendsManifestViewingAndPadState() {
         val h = SessionHarness()
         h.source.notes += NoteMeta("n1", 3, "One")
-        h.session.adopt("n1", true)
+        h.wishes.viewing("n1"); h.wishes.pad(true)
         h.session.start(); h.drain()
         h.welcome()
         val sent = h.controls()
         assertEquals(LinkMessage.Notes(listOf(NoteMeta("n1", 3, "One"))), sent[0])
         assertEquals(LinkMessage.Viewing("n1"), sent[1])
         assertEquals(LinkMessage.Pad(true), sent[2])
-        h.session.setViewing(null)
-        h.session.setPad(false)
+        h.wishes.viewing(null)
+        h.wishes.pad(false)
         assertEquals(listOf(LinkMessage.Viewing(null), LinkMessage.Pad(false)), h.controls())
         h.cleanup()
     }

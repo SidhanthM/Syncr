@@ -95,7 +95,7 @@ class LinkStableTest {
         // Idle: 1.5 s of silence (the fake Mac pings no one) is not yet a dead link.
         Thread.sleep(1_500)
         assertEquals("an idle link silent for 1.5 s stays", before, mac.connections.get())
-        c.setPad(true)
+        c.wishes.pad(true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         // The phone's own pings are answered by the fake Mac, so silence needs the Mac to stop talking: it does not answer from here.
         mac.hook = { }
@@ -106,7 +106,7 @@ class LinkStableTest {
     @Test fun anyInboundByteIsLifeEvenHalfAMessage() {
         val c = client(staleMs = 3_000, staleActiveMs = 700)
         pair(c)
-        c.setPad(true)
+        c.wishes.pad(true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         mac.mute = true
         val before = mac.connections.get()
@@ -249,7 +249,7 @@ class LinkStableTest {
         mac.keepStrokes = true
         val c = client()
         pair(c)
-        c.setPad(true)
+        c.wishes.pad(true)
         mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 5))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         assertTrue("the Mac is told strokes are kept", mac.hellos.last().keep)
@@ -282,8 +282,8 @@ class LinkStableTest {
         mac.keepStrokes = true
         val c = client()
         pair(c)
-        c.setPad(true)
-        c.setPadWish(PadWish(local = true, aspect = 1.6))
+        c.wishes.pad(true)
+        c.wishes.padWish(PadWish(local = true, aspect = 1.6))
         mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
         assertTrue(mac.await { targets.lastOrNull()?.frame != null })
         val n = mac.connections.get()

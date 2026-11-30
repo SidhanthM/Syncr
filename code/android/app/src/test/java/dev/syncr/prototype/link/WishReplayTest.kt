@@ -27,20 +27,21 @@ class WishReplayTest {
 
     // ---- the app's side, in one place: the only lines A1 changes
 
-    private fun SessionHarness.viewing(id: String?) = session.setViewing(id)
-    private fun SessionHarness.pad(on: Boolean) = session.setPad(on)
-    private fun SessionHarness.padWish(w: PadWish?) = session.setPadWish(w)
-    private fun SessionHarness.tool(t: PadToolMessage) = session.setTool(t)
-    private fun SessionHarness.pointer(on: Boolean) = session.setPointer(on)
-    /** Before the connection: what a client carries over from the last one. */
-    private fun SessionHarness.carried(viewing: String?, pad: Boolean, wish: PadWish?, pointer: Boolean, frame: CanvasRect?, tool: PadToolMessage?) =
-        session.adopt(viewing, pad, wish, pointer, frame, tool)
+    private fun SessionHarness.viewing(id: String?) = wishes.viewing(id)
+    private fun SessionHarness.pad(on: Boolean) = wishes.pad(on)
+    private fun SessionHarness.padWish(w: PadWish?) = wishes.padWish(w)
+    private fun SessionHarness.tool(t: PadToolMessage) = wishes.tool(t)
+    private fun SessionHarness.pointer(on: Boolean) = wishes.pointer(on)
+    /** Before the connection: what the app's store holds from earlier connections. */
+    private fun SessionHarness.carried(viewing: String?, pad: Boolean, wish: PadWish?, pointer: Boolean, frame: CanvasRect?, tool: PadToolMessage?) {
+        wishes.viewing(viewing); wishes.pad(pad); wishes.padWish(wish); wishes.pointer(pointer); tool?.let { wishes.tool(it) }; frame?.let { wishes.macFrame(it) }
+    }
 
-    private fun LinkClient.pad(on: Boolean) = setPad(on)
-    private fun LinkClient.padWish(w: PadWish?) = setPadWish(w)
-    private fun LinkClient.viewing(id: String?) = setViewing(id)
-    private fun LinkClient.tool(t: PadToolMessage) = setTool(t)
-    private fun LinkClient.pointer(on: Boolean) = setPointer(on)
+    private fun LinkClient.pad(on: Boolean) = wishes.pad(on)
+    private fun LinkClient.padWish(w: PadWish?) = wishes.padWish(w)
+    private fun LinkClient.viewing(id: String?) = wishes.viewing(id)
+    private fun LinkClient.tool(t: PadToolMessage) = wishes.tool(t)
+    private fun LinkClient.pointer(on: Boolean) = wishes.pointer(on)
 
     // ---- the golden
 

@@ -497,7 +497,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private fun padInFront(cur: Session, note: String) {
         macNote(note)
         run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
-        cur.client.setPad(true)
+        cur.client.wishes.pad(true)
         check(poll { cur.target.usable && cur.target.noteId == note }) { "no writable pad target on $note (${cur.target})" }
         lib.traceNote = note
     }
@@ -670,7 +670,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
             step("e mirror: a previewed stroke, then its saved copy lands: ink is neither lost nor doubled") {
                 val m = mark()
-                s.client.setViewing(note1)
+                s.client.wishes.viewing(note1)
                 awaitLog(m, "link: viewing id=$note1")
                 val base = awaitReport("the Mac did not follow the phone to $note1") { it.shown == note1 && !it.loading && it.wet == 0 }
                 val n = base.strokes
@@ -699,7 +699,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 awaitLog(installMark, """note-installed id=$note1 seq=$newSeq$""")
                 print("JOIN info e strokes ${n} -> ${landed!!.strokes}, wet ${landed!!.wet}")
                 s.client.notesChanged(lib.list())
-                s.client.setViewing(null)
+                s.client.wishes.viewing(null)
             }
 
             step("f1 Tablet Stream: pad on with no Mac note open creates one and offers it as the target") {
@@ -710,7 +710,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val m = mark()
                 val before = report()
                 check(before.notes.values.none { it.second }) { "a Mac-created note already exists" }
-                s.client.setPad(true)
+                s.client.wishes.pad(true)
                 awaitLog(m, "link: pad on=true")
                 check(poll { s.target.usable }) { "the Mac gave no writable target (${s.target})" }
                 val r = awaitReport("the Mac did not show its new note") { it.shown == s.target.noteId && !it.loading }
@@ -783,13 +783,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             }
             step("f5 Tablet Stream: pad off, and pad on again with a Mac note open creates no second note") {
                 val m = mark()
-                s.client.setPad(false)
+                s.client.wishes.pad(false)
                 awaitLog(m, "link: pad on=false")
-                s.client.setPad(true)
+                s.client.wishes.pad(true)
                 awaitLog(m, "link: pad on=true")
                 val r = report()
                 check(r.notes.values.count { it.second } == 1) { "the Mac now has ${r.notes.values.count { it.second }} Mac-created notes" }
-                s.client.setPad(false)
+                s.client.wishes.pad(false)
             }
 
             step("g1 connection dropped mid-file-transfer: no partial note, the transfer completes after reconnect") {
@@ -831,7 +831,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             step("g2 connection dropped mid-mirrored-stroke: no ghost ink, the link recovers and mirrors again") {
                 control("open $note1")
                 awaitReport("note1 shown") { it.shown == note1 && !it.loading }
-                s.client.setViewing(note1)
+                s.client.wishes.viewing(note1)
                 val m = mark()
                 val mirror = CanvasMirror(s.feed, s.ids)
                 mirror.begin(note1, sheet1, brush(), 1f, 0f, 0f, false, false) ?: throw Fail("no mirrored stroke")
@@ -857,13 +857,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 play(60) { i, t, last -> val p = curve(i); mirror.sample(p.first, p.second + 400, p.third, 0f, 0f, t); if (last) mirror.flush() }
                 mirror.end()
                 awaitReport("a mirrored stroke ($id) did not draw after the reconnect") { it.wet == 1 }
-                s.client.setViewing(null)
+                s.client.wishes.viewing(null)
             }
 
             step("g3 connection dropped mid-Stream-stroke: nothing partial is saved, the pad works after reconnect") {
                 // Ended previews of the mirrored strokes above wait up to 10 s for a copy that never comes; start from a clean layer.
                 awaitReport("an earlier preview never expired") { it.wet == 0 }
-                s.client.setPad(true)
+                s.client.wishes.pad(true)
                 check(poll { s.target.usable }) { "no target" }
                 val target = s.target
                 val base = awaitReport("the Mac note") { it.shown == target.noteId && !it.loading }
@@ -901,7 +901,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(up) { "the pad cannot start a stroke after the reconnect: ${pen2.problem()}" }
                 pen2.up()
                 awaitLog(m2, "link: stroke-saved note=${target.noteId} stroke=")
-                s.client.setPad(false)
+                s.client.wishes.pad(false)
             }
 
             step("h1 Mac forgets the phone: the phone learns, and reconnecting asks for a code again") {
@@ -1132,7 +1132,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 // Mac drawable presented times need the window on screen and in front.
                 macNote(macNoteId)
                 run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
-                cur.client.setPad(true)
+                cur.client.wishes.pad(true)
                 check(poll { cur.target.usable && cur.target.noteId == macNoteId }) { "no writable pad target on $macNoteId (${cur.target})" }
                 fun num(s: String, k: String) = Regex("$k=([\\d.]+)").find(s)?.groupValues?.get(1)
                 fun strokes(label: String): Pair<Double, Double> {
@@ -1178,7 +1178,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val big = num(macSince(m).last { it.contains("out-file id=$note1 ") }, "size")
                 strokes("bulk")
                 print("JOIN info L bulk: the Mac's copy of $note1 is $big bytes; it had ${if (macHas(m, "have-in id=$note1")) "already" else "not yet"} been confirmed when the strokes ended")
-                cur.client.setPad(false)
+                cur.client.wishes.pad(false)
                 awaitEqual(note1, 120_000)
             }
 
@@ -1340,8 +1340,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 for (f in fixtures) awaitLog(m, """link: note-installed id=${f.id} seq=""", 60_000)
                 control("ai-drawings on")
                 run { val d = mark(); control("front"); awaitLog(d, "ack front", 10_000) }
-                cur.client.setPad(true)
-                cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
+                cur.client.wishes.pad(true)
+                cur.client.wishes.padWish(PadWish(local = true, aspect = 2.0))
                 val summary = ArrayList<String>()
                 val rows = ArrayList<String>()
                 rows += "kind,label,index,start,mac,phone,dy,dx"
@@ -1451,7 +1451,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             fun hitchSetup() {
                 macNote(macNoteId)
                 run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
-                if (!cur.target.usable) cur.client.setPad(true)
+                if (!cur.target.usable) cur.client.wishes.pad(true)
                 check(poll { cur.target.usable && cur.target.noteId == macNoteId }) { "no writable pad target on $macNoteId (${cur.target})" }
                 check(tap != null) { "the phone's hitch recorder is not installed (debug classes missing, or SYNCR_HITCH_OFF=1)" }
                 run { val m = mark(); control("hitch-reset"); awaitLog(m, "ack hitch-reset", 10_000) }
@@ -1632,7 +1632,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 // The Mac's debug sink: pointer mode for this phone with no consent sheet, every event built as in production and none posted.
                 // Arm it first: a `pointermode on` that arrives before it would open the consent sheet.
                 run { val m = mark(); control("pointer-arm"); check(awaitLog(m, "^link: (ack pointer-arm|pointer-arm refused)").contains("ack")) { "the Mac would not arm its pointer sink" } }
-                cur.client.setPointer(true)
+                cur.client.wishes.pointer(true)
                 check(poll { cur.pointer.ready }) { "pointer mode never became ready: ${cur.pointer}" }
                 fun stage(section: String, name: String, mac: String): String {
                     val part = Regex("$section \\(ms\\):(.*?)(\\||$)").find(mac)?.groupValues?.get(1) ?: ""
@@ -1669,7 +1669,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 awaitLog(m, "link: ack sync-bulk $note1", 120_000)
                 awaitLog(m, "link: out-file id=$note1 ", 30_000)
                 packets("bulk")
-                cur.client.setPointer(false)
+                cur.client.wishes.pointer(false)
                 run { val d = mark(); control("pointer-disarm"); awaitLog(d, "ack pointer-disarm", 10_000) }
                 awaitEqual(note1, 120_000)
             }
@@ -1678,8 +1678,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             step("p1 Local mode: the Mac answers padmode with a pen frame of the pad's shape inside its view") {
                 macNote(macNoteId)
                 control("view 0 0 1.5")
-                cur.client.setPad(true)
-                cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
+                cur.client.wishes.pad(true)
+                cur.client.wishes.padWish(PadWish(local = true, aspect = 2.0))
                 check(poll { cur.target.usable && cur.target.frame != null && cur.target.view?.x == 0.0 }) { "no pen frame in the target, or the view never settled: ${cur.target}" }
                 val f = cur.target.frame!!; val v = cur.target.view!!
                 print("JOIN info p1 frame=$f view=$v page=${cur.target.pageHeight}")
@@ -1786,7 +1786,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 control("view 0 0 1.5")
                 val before = report()
                 val m = mark()
-                cur.client.setPadWish(PadWish(local = false, aspect = 2.0, read = true))
+                cur.client.wishes.padWish(PadWish(local = false, aspect = 2.0, read = true))
                 check(poll { cur.target.frame == null && cur.target.view?.y == 0.0 }) { "the frame stayed in Read: ${cur.target}" }
                 val v0 = cur.target.view!!
                 cur.client.requestScroll(0.0, 200.0, 1.0)
@@ -1799,7 +1799,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info p4f view ${v0.y},${v0.w} -> ${v1.y} -> ${v2.w}; strokes ${before.strokes} -> ${after.strokes}, seq ${before.seq} -> ${after.seq}")
                 check(after.strokes == before.strokes && after.seq == before.seq && !macHas(m, "stroke-saved")) { "Read wrote something: $before -> $after" }
                 // Back to Edit: the place is kept and the pen frame returns.
-                cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
+                cur.client.wishes.padWish(PadWish(local = true, aspect = 2.0))
                 check(poll { cur.target.frame != null }) { "no pen frame after switching back to Edit" }
                 check(Math.abs(cur.target.view!!.y - v2.y) < 1 && Math.abs(cur.target.view!!.w - v2.w) < 1) { "the place was lost: $v2 -> ${cur.target.view}" }
                 control("view 0 0 1.5")
@@ -1823,13 +1823,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     cur.client.sendPath(msg(PadPathPhase.END, pts.takeLast(1)))
                 }
                 step("w1 tools: both sides carry them, and a tool chosen on the phone is the Mac's tool") {
-                    cur.client.setPadWish(PadWish(local = true, aspect = 2.0))
+                    cur.client.wishes.padWish(PadWish(local = true, aspect = 2.0))
                     check(poll { cur.toolsOn }) { "the connection does not carry tools" }
                     macNote(macNoteId)
                     check(poll { cur.target.usable && cur.target.frame != null }) { "no pen frame: ${cur.target}" }
-                    cur.client.setTool(wire(PadTool.PEN))
+                    cur.client.wishes.tool(wire(PadTool.PEN))
                     check(poll(10_000) { macTool().contains("tool=pen ") }) { "the Mac never took the phone's pen: ${macTool()}" }
-                    cur.client.setTool(wire(PadTool.ERASER, pen = PenLook.FINELINER, lassoBox = true))
+                    cur.client.wishes.tool(wire(PadTool.ERASER, pen = PenLook.FINELINER, lassoBox = true))
                     check(poll(10_000) { macTool().let { it.contains("tool=eraser ") && it.contains("pen=fineliner") && it.contains("lassobox=true") } }) { "the Mac did not follow the phone's tool: ${macTool()}" }
                 }
                 step("w2 tools: a tool chosen on the Mac reaches the phone") {
@@ -1857,7 +1857,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     sendPath(PadPathKind.ERASE, path, "join-erase-2") // nothing left under it: harmless
                 }
                 step("w4 select, then move: a freeform lasso path around a stroke, then a path that begins inside the box, moves it") {
-                    cur.client.setTool(wire(PadTool.LASSO, lassoBox = false))
+                    cur.client.wishes.tool(wire(PadTool.LASSO, lassoBox = false))
                     check(poll(10_000) { macTool().let { it.contains("tool=lasso ") && it.contains("lassobox=false") } }) { "the Mac did not take Freeform: ${macTool()}" }
                     val f = cur.target.frame!!
                     val (b, _) = padStrokeIn(cur, f)
@@ -1890,9 +1890,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             }
 
             step("p5 whole view again: the frame goes; the second path was offered and the connection lost or doubled nothing") {
-                cur.client.setPadWish(PadWish(local = false, aspect = 2.0))
+                cur.client.wishes.padWish(PadWish(local = false, aspect = 2.0))
                 check(poll { cur.target.frame == null && cur.target.view != null }) { "the frame stayed after padmode local=false: ${cur.target}" }
-                cur.client.setPad(false)
+                cur.client.wishes.pad(false)
                 check(cur.logs.any { it.startsWith("second path on") }) { "the phone was never offered the datagram path; logs: ${cur.logs.filter { it.contains("path") }}" }
                 val m = mark()
                 cur.stop()

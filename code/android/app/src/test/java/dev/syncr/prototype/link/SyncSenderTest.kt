@@ -9,7 +9,6 @@ import org.junit.Test
 class SyncSenderTest {
     private fun SessionHarness.connected(vararg notes: NoteMeta): SessionHarness {
         source.notes += notes
-        session.adopt(null, false)
         session.start(); drain(); welcome(); drain()
         return this
     }

@@ -22,7 +22,6 @@ class PushTest {
         h.source.contents["a"] = ByteArray(100_000) { 1 }
         h.source.headsOf["a"] = exported
         h.source.digestsOf["a"] = digest
-        h.session.adopt(null, false)
         h.session.start(); h.drain(); h.welcomeV1(push = push); h.loop.runPosted(); h.drain()
         return h
     }

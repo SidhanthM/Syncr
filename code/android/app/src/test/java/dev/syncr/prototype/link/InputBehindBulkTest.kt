@@ -200,8 +200,8 @@ class InputBehindBulkTest {
             client.notesChanged(notes.notes)
             client.start()
             mac.pair(client, { phase })
-            client.setViewing("note-view")
-            client.setPointer(true)
+            client.wishes.viewing("note-view")
+            client.wishes.pointer(true)
             mac.send(LinkMessage.PointerState(1, true, "ready"))
             assertTrue("pointer ready", mac.await { pointerReady })
         }

@@ -23,7 +23,7 @@ class PointerProtocolTest {
     @Test fun waitsForCapabilityAndApprovalAndStopsOnModeExit() {
         val h = SessionHarness()
         try {
-            h.session.setPointer(true)
+            h.wishes.pointer(true)
             h.scheduler.queuePointer(PointerInput(click = 1))
             assertTrue(h.controls().isEmpty())
             h.session.start(); h.drain(); h.mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, 7)); h.drain()
@@ -36,7 +36,7 @@ class PointerProtocolTest {
             h.mac(LinkMessage.PointerState(1, true, "Ready"))
             h.scheduler.queuePointer(PointerInput(dx = 5.0))
             assertEquals(testPointer(1, PointerInput(dx = 5.0)), h.controls().single())
-            h.session.setPointer(false)
+            h.wishes.pointer(false)
             h.scheduler.queuePointer(PointerInput(click = 1))
             assertEquals(listOf(testPointerMode(false)), h.controls())
         } finally { h.cleanup() }
@@ -54,7 +54,7 @@ class PointerProtocolTest {
         fun run(welcome: LinkMessage.Welcome): LinkMessage.Pointer {
             val h = SessionHarness()
             try {
-                h.session.setPointer(true)
+                h.wishes.pointer(true)
                 h.session.start(); h.drain(); h.mac(welcome); h.drain()
                 h.mac(LinkMessage.PointerState(1, true, "Ready"))
                 h.drain()
@@ -71,7 +71,7 @@ class PointerProtocolTest {
     @Test fun aQueueThatFellBehindEndsPointerModeUntilTheAppAsksAgain() {
         val h = SessionHarness()
         try {
-            h.session.setPointer(true)
+            h.wishes.pointer(true)
             h.session.start(); h.drain(); h.mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, 7, ptime = true)); h.drain()
             h.mac(LinkMessage.PointerState(1, true, "Ready"))
             h.drain()
@@ -80,7 +80,7 @@ class PointerProtocolTest {
             assertEquals(listOf(testPointerMode(false)), h.controls())
             h.scheduler.queuePointer(PointerInput(dx = 5.0))
             assertTrue(h.controls().isEmpty()) // nothing trails the off
-            h.session.setPointer(true) // Retry
+            h.wishes.pointer(true) // Retry
             assertEquals(listOf(testPointerMode(true)), h.controls())
         } finally { h.cleanup() }
     }

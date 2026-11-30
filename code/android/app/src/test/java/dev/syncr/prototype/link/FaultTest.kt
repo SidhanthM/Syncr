@@ -224,7 +224,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     // The two client calls below are new with part K; reached by name so this harness also runs against the client before K (the "before" table).
     private fun networkChanged(p: Phone) { try { p.client.javaClass.getMethod("networkChanged").invoke(p.client) } catch (_: ReflectiveOperationException) { } }
-    private fun resumeFrame(p: Phone, frame: CanvasRect?) { try { p.client.javaClass.getMethod("resumeFrame", CanvasRect::class.java).invoke(p.client, frame) } catch (_: ReflectiveOperationException) { } }
+    /** The pen frame a client made again has from the app's store; kept only while the pad is open, as the app keeps it. */
+    private fun resumeFrame(p: Phone, frame: CanvasRect?) { frame?.let { p.client.wishes.macFrame(it) } }
     private fun keptStrokes(p: Phone): Int = try { p.client.javaClass.getMethod("getKeptStrokes").invoke(p.client) as Int } catch (_: ReflectiveOperationException) { -1 }
 
     // ------------------------------------------------------------------ pen
@@ -295,8 +296,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     /** The pad is open in Local mode with a known frame; the Mac shows [note1]. */
     private fun arm(p: Phone = phone) {
-        p.client.setPad(true)
-        p.client.setPadWish(PadWish(local = true, aspect = 1.6))
+        p.client.wishes.pad(true)
+        p.client.wishes.padWish(PadWish(local = true, aspect = 1.6))
         check(poll(15_000) { p.target.usable && p.target.frame != null }) { "no pad target with a frame (${p.target})" }
         // A small frame left of centre: the Mac's own default is centred across the view, so a frame that came back is not luck.
         p.client.requestFrame(CanvasRect(300.0, 950.0, 800.0, 500.0))
@@ -993,8 +994,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             val next = Phone(Probe.FileStore(storeFile, phoneId)); sessions += next
             val returnAt = now()
             // What the app's link controller does when it makes a client again: the pad it had, and the frame it had, then start.
+            next.client.wishes.pad(true); next.client.wishes.padWish(PadWish(local = true, aspect = 1.6))
             resumeFrame(next, frameBefore)
-            next.client.setPad(true); next.client.setPadWish(PadWish(local = true, aspect = 1.6))
             next.start()
             check(poll(60_000) { next.connected() }) { "the returning phone never connected" }
             row.welcomedMs = now() - returnAt
@@ -1026,7 +1027,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
             proxy.heal()
             val next = Phone(Probe.FileStore(storeFile, phoneId)); sessions += next
             val startAt = now()
-            next.client.setPad(true); next.client.setPadWish(PadWish(local = true, aspect = 1.6))
+            next.client.wishes.pad(true); next.client.wishes.padWish(PadWish(local = true, aspect = 1.6))
             next.start()
             check(poll(60_000) { next.connected() }) { "the new session never connected" }
             row.welcomedMs = now() - startAt

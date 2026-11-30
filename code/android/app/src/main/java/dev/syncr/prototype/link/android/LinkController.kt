@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadWish
+import dev.syncr.prototype.link.LinkWishes
 import dev.syncr.prototype.link.ClientConfig
 import dev.syncr.prototype.link.LinkEvent
 import dev.syncr.prototype.link.Clock
@@ -178,8 +179,8 @@ class LinkController private constructor(private val app: Application) {
         }
     }
 
-    /** The tool state the notes and the pad hold, as the link carries it; handed to every client made. */
-    @Volatile private var toolWire: PadToolMessage? = null
+    /** What the app wants from the link (the pad, its mode and frame, the tool, the trackpad, the open note), for every client made. */
+    private val wishes = LinkWishes()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     init {
@@ -187,7 +188,7 @@ class LinkController private constructor(private val app: Application) {
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         scope.launch {
             combine(InkPreferencesStore.state(app), SharedTools.state) { prefs, tools -> PadTools.toWire(prefs, tools) }
-                .debounce(TOOL_SETTLE_MS).distinctUntilChanged().collect { wire -> toolWire = wire; client?.setTool(wire) }
+                .debounce(TOOL_SETTLE_MS).distinctUntilChanged().collect { wire -> wishes.tool(wire) }
         }
         // The pen the pad writes with follows the tool bar wherever it was chosen (the pad's bar, the Mac's, a note's).
         scope.launch { SharedTools.state.map { it.brush }.distinctUntilChanged().collect { usePen(it) } }
@@ -200,10 +201,6 @@ class LinkController private constructor(private val app: Application) {
     }
 
     @Volatile private var target = StreamTarget()
-
-    @Volatile private var padWish: PadWish? = null
-    /** The pen frame the Mac last reported while the pad was open: a client made later (the app returned to the front) asks for it again. */
-    @Volatile private var padFrame: CanvasRect? = null
 
     /** The tool-bar pen the phone last used in a note (family, size, ink); Stream strokes are written with it. */
     @Volatile private var chosenBrush: Brush = readBrush()
@@ -219,8 +216,6 @@ class LinkController private constructor(private val app: Application) {
     private var found: List<FoundMac> = emptyList()
 
     @Volatile private var latest: Projection = Projection(emptyList(), null)
-    @Volatile private var padOn = false
-    @Volatile private var pointerOn = false
 
     private data class Projection(val notes: List<NoteMeta>, val open: String?)
 
@@ -298,11 +293,7 @@ class LinkController private constructor(private val app: Application) {
     }
 
     /** The pad opened or closed in Stream. */
-    fun padOpened(on: Boolean) {
-        padOn = on
-        if (!on) padFrame = null
-        client?.setPad(on)
-    }
+    fun padOpened(on: Boolean) = wishes.pad(on)
 
     /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo (tablet-tools-v1). Dropped unless the connection carries `tools`. */
     fun sendPath(path: PadPath) { client?.sendPath(path) }
@@ -315,14 +306,11 @@ class LinkController private constructor(private val app: Application) {
         SharedTools.set(tools)
     }
 
-    fun pointerOpened(on: Boolean) { pointerOn = on; client?.setPointer(on) }
+    fun pointerOpened(on: Boolean) = wishes.pointer(on)
     fun pointerInput(input: PointerInput) { client?.pointerInput(input) }
 
     /** How the pad maps (rework-v1 §V); null when the pad is not asking. */
-    fun setPadWish(wish: PadWish?) {
-        padWish = wish
-        client?.setPadWish(wish)
-    }
+    fun setPadWish(wish: PadWish?) = wishes.padWish(wish)
 
     /** A finger gesture on the pad moved or resized the pen frame. */
     fun requestFrame(rect: CanvasRect) { client?.requestFrame(rect) }
@@ -363,7 +351,8 @@ class LinkController private constructor(private val app: Application) {
         scope.launch {
             repo.state.map(::project).distinctUntilChanged().collect { p ->
                 latest = p
-                client?.let { it.notesChanged(p.notes); it.setViewing(p.open) }
+                client?.notesChanged(p.notes)
+                wishes.viewing(p.open)
             }
         }
     }
@@ -475,7 +464,7 @@ class LinkController private constructor(private val app: Application) {
         }
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
-            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory,
+            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory, wishes = wishes,
             bluetooth = BleInkCarriers.factory(app, { TabletSettings(app).bluetoothInk }) { line -> ui.update { it.copy(bluetooth = line) } },
         )
         lateinit var self: LinkClient
@@ -496,7 +485,6 @@ class LinkController private constructor(private val app: Application) {
                 }
                 is LinkEvent.Target -> {
                     val target = event.target
-                    if (padOn) target.frame?.let { padFrame = it }
                     this@LinkController.target = target
                     if (layoutFlow.value?.note != target.noteId) layoutFlow.value = null
                     ui.update { it.copy(target = target) }
@@ -507,20 +495,13 @@ class LinkController private constructor(private val app: Application) {
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
                 is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
                 // The client acts on these itself, and nothing here asked for them.
-                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered,
-                LinkEvent.PointerExpired -> Unit
+                is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
             }
         }
         val c = LinkClient(config, ::endpointFor, listener)
         self = c
         client = c
         c.notesChanged(latest.notes)
-        c.setViewing(latest.open)
-        c.setPad(padOn)
-        if (padOn) c.resumeFrame(padFrame)
-        c.setPadWish(padWish)
-        c.setPointer(pointerOn)
-        toolWire?.let { c.setTool(it) }
         c.start()
         pairingEndpoint?.let { c.connect(it) }
     }

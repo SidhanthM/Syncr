@@ -79,7 +79,7 @@ class LoopbackTest {
         notes.notes[0] = NoteMeta("note-a", 4, "Fixture A")
         notes.contents["note-a"] = ByteArray(1000) { 9 }
         client.notesChanged(notes.notes)
-        client.setViewing("note-a")
+        client.wishes.viewing("note-a")
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Viewing("note-a")) })
         assertTrue("re-sync", mac.await(6_000) { mac.haveSeq["note-a"] == 4L })
         assertEquals(1000, mac.files["note-a"]!!.size)
@@ -95,7 +95,7 @@ class LoopbackTest {
         assertTrue(strokeId.startsWith("stroke-"))
 
         // 5. Stream: the Mac names a target, the pad writes, the stroke arrives as frames and a durable commit.
-        client.setPad(true)
+        client.wishes.pad(true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         mac.send(testTarget("mac-note", "mac-sheet", true, 3))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
@@ -120,7 +120,7 @@ class LoopbackTest {
         assertEquals(store.current!!.token, mac.hellos.last().token)
         // The new session carries the pad and viewing state again, and the manifest.
         assertTrue(mac.await { mac.controls.toList().takeLast(6).containsAll(listOf(LinkMessage.Viewing("note-a"), LinkMessage.Pad(true))) })
-        client.setPad(false)
+        client.wishes.pad(false)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(false)) && logs.contains("pad off sent") })
         // A drop that heals at once is not shown to the owner (no "state disconnected" line); it leaves its own line instead.
         assertTrue(logs.any { it.startsWith("disconnect cause=") })
@@ -129,7 +129,7 @@ class LoopbackTest {
 
     @Test fun stoppingWhilePadIsOnSendsOffBeforeClosing() {
         pair()
-        client.setPad(true)
+        client.wishes.pad(true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         client.stop(wait = true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(false)) })

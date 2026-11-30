@@ -6,7 +6,6 @@ import dev.syncr.core.LinkRole
 import dev.syncr.core.LinkTimings
 import dev.syncr.core.LinkWatch
 import dev.syncr.core.PadPath
-import dev.syncr.core.PadToolMessage
 import dev.syncr.core.SyncMemory
 import dev.syncr.core.WatchAction
 import dev.syncr.core.WatchClose
@@ -79,6 +78,8 @@ class ClientConfig(
     val diskForgivenMs: Long = LINK_TIMINGS.diskForgiveMs.toLong(),
     /** What outlives a connection in note sync (operation sets whose copy gained nothing); the app shares one across the clients that come and go. */
     val syncMemory: SyncMemory = SyncMemory(),
+    /** What the app wants from the link (pad, pad wish, frame, tool, pointer, viewing): the app's one store, shared by every client it makes. */
+    val wishes: LinkWishes = LinkWishes(),
 ) {
     /** The core's timings with this config's overrides (tests shorten them): what the dead-link watch runs on. */
     fun timings(): LinkTimings = LINK_TIMINGS.copy(
@@ -162,14 +163,9 @@ class LinkClient(
     private var connId = 0
     @Volatile private var closing = false
 
-    // What the app wants, kept across connections.
-    @Volatile private var appViewing: String? = null
-    @Volatile private var appPad = false
-    @Volatile private var appTool: PadToolMessage? = null
-    @Volatile private var appPointer = false
-    @Volatile private var appPadWish: PadWish? = null
-    /** The pen frame the Mac last reported while the pad was open: the pad asks for it again after a reconnect. */
-    @Volatile private var appFrame: CanvasRect? = null
+    /** A change of what the app wants goes to the session in the inbox's order, behind the app's commands queued before it. */
+    private val wishTask = Runnable { session?.wishesChanged() }
+    private val wishWake = Runnable { post(wishTask) }
     @Volatile private var currentScheduler: SendScheduler? = null
     /** This connection's stream writer (link thread sets it; the disconnect line reads it). */
     @Volatile private var currentStream: StreamWriter? = null
@@ -179,7 +175,6 @@ class LinkClient(
     private var carrier: InkCarrier? = null
     private var carrierKey = 0L
     private var carrierPayload = 0
-    @Volatile private var appNotes: List<NoteMeta> = emptyList()
 
     private val latency = LatencyLog(cfg.latencyContext) { cfg.log(it) }
     private var lastStatusLine: String? = null
@@ -201,6 +196,7 @@ class LinkClient(
         // After a foreground that ended, a stroke drawn while this client finds the Mac again is kept like any other.
         cfg.feed.enabled = cfg.delivery.peerKeeps
         cfg.feed.wake = wake
+        cfg.wishes.changed = wishWake
         // The pen's frames leave on this thread: it must not wait behind sync or UI work for a core.
         thread = Thread(::run, "syncr-link").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
         Thread(::watchdog, "syncr-link-watchdog").apply { isDaemon = true; start() }
@@ -213,6 +209,7 @@ class LinkClient(
         // The pen's ring is shared with whichever client starts next: hand it back before this thread winds down.
         cfg.feed.wake = null
         cfg.feed.enabled = false
+        if (cfg.wishes.changed === wishWake) cfg.wishes.changed = null
         val stopping = socket
         if (welcomed && stopping != null) {
             // Give the worker a bounded chance to send pad-off. Never wait on the UI/pen thread.
@@ -263,52 +260,26 @@ class LinkClient(
         wake.run()
     }
 
-    fun notesChanged(notes: List<NoteMeta>) {
-        appNotes = notes
-        post { session?.notesChanged(notes) }
-    }
+    fun notesChanged(notes: List<NoteMeta>) = post { session?.notesChanged(notes) }
 
-    fun setViewing(id: String?) {
-        appViewing = id
-        post { session?.setViewing(id) }
-    }
-
-    fun setPad(on: Boolean) {
-        appPad = on
-        if (!on) appFrame = null
-        post { session?.setPad(on) }
-    }
-
-    /** The pen frame the pad had before this client was made (the app came back to the front): asked for again once the Mac welcomes the pad. */
-    fun resumeFrame(rect: CanvasRect?) { appFrame = rect }
-
-    fun setPadWish(wish: PadWish?) {
-        appPadWish = wish
-        post { session?.setPadWish(wish) }
-    }
+    /** What the app wants from the link: the store this client was given. */
+    val wishes: LinkWishes get() = cfg.wishes
 
     fun requestFrame(rect: CanvasRect) = post { session?.requestFrame(rect) }
 
-    /** tablet-tools-v1: the tool state this phone holds, and the pad's paths and history. All are dropped unless both sides carry `tools`. */
-    fun setTool(tool: PadToolMessage) { appTool = tool; post { session?.setTool(tool) } }
-
+    /** tablet-tools-v1: the pad's paths and history. Dropped unless both sides carry `tools`. */
     fun sendPath(path: PadPath) = post { session?.sendPath(path) }
 
     fun sendHistory(redo: Boolean) = post { session?.sendHistory(redo) }
 
     fun requestScroll(dx: Double, dy: Double, zoom: Double) = post { session?.requestScroll(dx, dy, zoom) }
 
-    fun setPointer(on: Boolean) {
-        appPointer = on
-        post { session?.setPointer(on) }
-    }
-
     /**
      * The trackpad's UI thread: straight into the connection's one queue, stamped now; the link thread judges its age when it writes it
      * ([SendScheduler.queuePointer]). A packet never outlives its connection: each one has its own scheduler.
      */
     fun pointerInput(input: PointerInput) {
-        if (!appPointer || !input.valid()) return
+        if (!cfg.wishes.now.pointer || !input.valid()) return
         currentScheduler?.queuePointer(input)
     }
 
@@ -393,7 +364,6 @@ class LinkClient(
                 status(event.status)
             }
             is LinkEvent.Target -> {
-                if (appPad) event.target.frame?.let { appFrame = it }
                 cfg.log(targetLine(event.target))
                 listener(event)
             }
@@ -412,8 +382,6 @@ class LinkClient(
                 cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
             }
             is LinkEvent.Log -> cfg.log(event.line)
-            // The next connection must not turn it back on: only the app's own ask does (POINTER.md).
-            LinkEvent.PointerExpired -> appPointer = false
             is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool, is LinkEvent.Layout,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> listener(event)
         }
@@ -536,8 +504,7 @@ class LinkClient(
         val sync = SyncEngine(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
         val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())
-        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, cfg.linkVersion, watch)
-        sess.adopt(appViewing, appPad, appPadWish, appPointer, appFrame, appTool)
+        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, cfg.linkVersion, watch, cfg.wishes)
         session = sess
         currentScheduler = scheduler // the trackpad queues straight into it from here on
         lastInbound = cfg.clock.nowMs()
@@ -753,7 +720,8 @@ class LinkClient(
             val now = cfg.clock.nowMs()
             val pen = cfg.feed.enabled && pump.penActive()
             val diskHeld = sync != null && sync.receiver.unwritten > SyncReceiver.MAX_BACKLOG
-            val action = sess.watchPass(WatchPass(now.toULong(), lastInbound.toULong(), lastFileInbound.toULong(), appPad, appPointer, pen, hasTransfer(sync), diskHeld))
+            val w = cfg.wishes.now
+            val action = sess.watchPass(WatchPass(now.toULong(), lastInbound.toULong(), lastFileInbound.toULong(), w.pad, w.pointer, pen, hasTransfer(sync), diskHeld))
             if (action is WatchAction.Close) {
                 cause = if (action.reason == WatchClose.UNPROVEN) "network changed, no answer" else "watchdog"
                 closeReason = "The Mac stopped answering."

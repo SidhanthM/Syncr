@@ -153,6 +153,11 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   operations the Mac lacks; it makes the file on the notes worker (never the pen thread), hashes it (SHA-256), sends it in 16 KiB
   chunks, one transfer at a time, and deletes the temp file (`cache/link-out`). A file from the Mac is verified and applied to the
   phone's library, waiting for the editor.
+- **What the app wants.** The open note, the pad and its mode, the pen frame the Mac last reported, the tool and the trackpad are one
+  store, `link/LinkWishes.kt`, that `LinkController` keeps for the app's life and hands to every client. Each connection's session tells
+  the Mac all of it at welcome, in one order (`viewing`, `pad`, `padmode`, `tool`, `frame`; `pointermode` once the Mac says it takes
+  pointer input), and only what changed after; the frame is only ever asked for again, never echoed. A trackpad whose queue fell behind
+  stays off, across reconnects, until the app asks again. `WishReplayTest` pins every combination (`src/test/resources/link/wish-replay.txt`).
 - **Live mirror.** While you write in a note, one preview frame per input batch goes out in Canvas space with the stroke's real ID (the ID
   the stroke is then saved under), so the Mac's copy neither blinks nor doubles. Real samples only, never predicted points. Preview only:
   the next synced copy is the durable result.
