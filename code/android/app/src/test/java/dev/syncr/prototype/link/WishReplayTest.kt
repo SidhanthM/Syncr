@@ -148,6 +148,8 @@ class WishReplayTest {
     private val macs = ArrayList<FakeMac>()
     private val clients = ArrayList<LinkClient>()
     private val statuses = CopyOnWriteArrayList<SessionStatus>()
+    private val targets = CopyOnWriteArrayList<StreamTarget>()
+    private val pointers = CopyOnWriteArrayList<PointerStatus>()
 
     @After fun tearDown() {
         clients.forEach { it.stop(wait = true) }
@@ -156,9 +158,16 @@ class WishReplayTest {
     }
 
     private fun client(mac: FakeMac): LinkClient {
-        val config = ClientConfig("Test phone", MemoryStore(), NotesFixture(), Clock.SYSTEM, temp, FakeOut(), PenFeed(), { }, transport = mac.path,
+        val config = ClientConfig("Test phone", MemoryStore(), NotesFixture(), FakeClock(), temp, FakeOut(), PenFeed(), { }, transport = mac.path,
             staleActiveMs = 30_000, staleMs = 30_000)
-        val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { if (it is LinkEvent.Status) statuses += it.status })
+        val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
+            when (event) {
+                is LinkEvent.Status -> statuses += event.status
+                is LinkEvent.Target -> targets += event.target
+                is LinkEvent.Pointer -> pointers += event.status
+                else -> Unit
+            }
+        })
         clients += c
         c.start()
         mac.pair(c, { statuses.lastOrNull()?.phase })
@@ -176,19 +185,29 @@ class WishReplayTest {
         return out
     }
 
+    /**
+     * Everything the phone said on this connection up to a message sent now: `viewing` [marker] goes behind whatever the link had
+     * to say already, so once the Mac has it nothing said before is still on its way.
+     */
+    private fun FakeMac.saidBefore(c: LinkClient, marker: String): List<LinkMessage> {
+        c.settle()
+        c.viewing(marker)
+        assertTrue(await { LinkMessage.Viewing(marker) in controls })
+        return byConnection().last().takeWhile { it != LinkMessage.Viewing(marker) }
+    }
+
     @Test fun aReconnectTellsTheMacEverythingAgainInTheSameOrder() {
         val mac = FakeMac(version = 1, tools = true).also { macs += it }
         val c = client(mac)
         c.viewing("n1"); c.pad(true); c.padWish(PadWish(true, 1.6)); c.tool(tool(PadTool.ERASER))
         mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = rect))
         assertTrue("the first connection was told the pad and its tool", mac.await { mac.byConnection().last().any { it is LinkMessage.Tool } })
-        Thread.sleep(200)
+        assertTrue("the phone has the Mac's pen frame", mac.await { targets.lastOrNull()?.frame != null })
         val n = mac.connections.get()
         mac.drop()
         assertTrue(mac.await(5_000) { mac.connections.get() > n })
         assertTrue("the pen frame is asked for again", mac.await(5_000) { mac.byConnection().last().any { it is LinkMessage.Frame } })
-        Thread.sleep(200)
-        val again = mac.byConnection().last().filter { it !is LinkMessage.Notes }
+        val again = mac.saidBefore(c, "end").filter { it !is LinkMessage.Notes }
         assertEquals(
             listOf("Viewing", "Pad", "PadMode", "Tool", "Frame"),
             again.map { it::class.simpleName },
@@ -219,9 +238,10 @@ class WishReplayTest {
         mac.drop()
         assertTrue(mac.await(5_000) { mac.connections.get() > n })
         assertTrue("welcomed again", mac.await(5_000) { mac.controls.drop(before).any { it is LinkMessage.Notes } })
+        val heard = pointers.size
         mac.send(LinkMessage.PointerState(1, true, "ready"))
-        Thread.sleep(500)
-        assertTrue("a reconnect turned pointer mode back on", mac.controls.drop(before).none { it == LinkMessage.PointerMode(1, true) })
+        assertTrue("the phone heard the Mac's pointer state", mac.await { pointers.size > heard })
+        assertTrue("a reconnect turned pointer mode back on", LinkMessage.PointerMode(1, true) !in mac.saidBefore(c, "end"))
         c.pointer(false); c.pointer(true) // Retry
         assertTrue("Retry turns it on", mac.await(3_000) { mac.controls.drop(before).contains(LinkMessage.PointerMode(1, true)) })
     }

@@ -17,7 +17,7 @@ class SchedulerTest {
     private val out = FakeOut()
     private val feed = PenFeed(clock).also { it.enabled = true }
     private val pump = FeedPump(feed, out, clock)
-    private val scheduler = SendScheduler(out, pump)
+    private val scheduler = SendScheduler(out, pump, clock)
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
 
     private fun fileOf(chunks: Int): FileStream {
@@ -150,7 +150,7 @@ class SchedulerTest {
         assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
         assertNull(scheduler.next()) // the trackpad is moving: no chunk
         assertTrue(scheduler.pointerActive())
-        assertTrue(!scheduler.pointerActive(System.nanoTime() + SendScheduler.INPUT_GRACE_NS))
+        assertTrue(!scheduler.pointerActive(clock.nowNs() + SendScheduler.INPUT_GRACE_NS))
         scheduler.file = fileOf(1)
         assertEquals(Wire.KIND_FILE, kind(scheduler.next())) // a small one still goes
     }

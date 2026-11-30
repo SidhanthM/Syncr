@@ -114,12 +114,16 @@ class LoopbackTest {
         assertTrue(logs.contains("pad on sent"))
 
         // 6. The Mac goes away: the phone reconnects by itself with its stored token and no new code.
-        val before = mac.connections.get()
         mac.drop()
-        assertTrue("reconnect", mac.await(6_000) { mac.connections.get() > before && lastPhase() == Phase.CONNECTED })
+        // The new `hello`, not just the new socket: the status stays CONNECTED through a drop that heals at once.
+        assertTrue("reconnect", mac.await(6_000) { mac.hellos.size >= 2 && lastPhase() == Phase.CONNECTED })
         assertEquals(store.current!!.token, mac.hellos.last().token)
         // The new session carries the pad and viewing state again, and the manifest.
-        assertTrue(mac.await { mac.controls.toList().takeLast(6).containsAll(listOf(LinkMessage.Viewing("note-a"), LinkMessage.Pad(true))) })
+        // (Only what followed the new `hello`: the first session's messages must not stand in, or the pad is closed before the welcome.)
+        assertTrue(mac.await {
+            val said = mac.controls.toList()
+            said.drop(said.indexOfLast { it is LinkMessage.Hello }).containsAll(listOf(LinkMessage.Viewing("note-a"), LinkMessage.Pad(true)))
+        })
         client.wishes.pad(false)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(false)) && logs.contains("pad off sent") })
         // A drop that heals at once is not shown to the owner (no "state disconnected" line); it leaves its own line instead.
@@ -147,7 +151,11 @@ class LoopbackTest {
     @Test fun fiveWrongCodesEndTheAttempt() {
         client.connect(mac.endpoint)
         assertTrue(mac.await { lastPhase() == Phase.NEEDS_CODE })
-        repeat(5) { client.submitCode("1111"); Thread.sleep(50) }
+        for (left in 4 downTo 1) {
+            client.submitCode("1111")
+            assertTrue(mac.await { statuses.lastOrNull()?.triesLeft == left })
+        }
+        client.submitCode("1111")
         assertTrue(mac.await { lastPhase() == Phase.IDLE })
         assertNull(store.current)
     }

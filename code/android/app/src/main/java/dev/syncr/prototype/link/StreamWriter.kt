@@ -34,6 +34,8 @@ internal class StreamWriter(
     private val maxItems: Int = MAX_ITEMS,
     private val maxBytes: Int = MAX_BYTES,
     name: String = "syncr-link-writer",
+    /** What [flush] counts its timeout on. */
+    private val clock: Clock = Clock.SYSTEM,
 ) {
     /** Writes one message to the socket (writer thread); throws when the connection is gone. */
     fun interface Sink { @Throws(IOException::class) fun write(item: Item) }
@@ -153,11 +155,11 @@ internal class StreamWriter(
 
     /** Waits up to [timeoutMs] for everything queued to be written; false when it was not (or the queue ended). Only at a stop. */
     fun flush(timeoutMs: Long): Boolean {
-        val until = System.nanoTime() + timeoutMs * 1_000_000L
+        val until = clock.nowNs() + timeoutMs * 1_000_000L
         lock.withLock {
             while (queue.isNotEmpty() || writing) {
                 if (failure != null || stopped) return false
-                val left = until - System.nanoTime()
+                val left = until - clock.nowNs()
                 if (left <= 0) return false
                 changed.awaitNanos(minOf(left, WAIT_SLICE_MS * 1_000_000L))
             }
