@@ -3,6 +3,9 @@ import Metal
 import MetalKit
 import SyncrCore
 
+/// The core's reference window, in canvas units. It never changes, so it is read over the binding once.
+let referenceCanvas = canvasSize()
+
 package struct Viewport: Equatable, Sendable {
     package var left: Float = 0
     package var top: Float = 0
@@ -13,16 +16,14 @@ package struct Viewport: Equatable, Sendable {
         self.left = left; self.top = top; self.zoom = zoom; self.unbounded = unbounded
     }
     package func visibleSize(_ pixels: CGSize) -> SIMD2<Float> {
-        let canvas = canvasSize()
-        let fit = min(Float(pixels.width) / canvas.width, Float(pixels.height) / canvas.viewHeight)
+        let fit = min(Float(pixels.width) / referenceCanvas.width, Float(pixels.height) / referenceCanvas.viewHeight)
         return SIMD2(Float(pixels.width), Float(pixels.height)) / max(0.001, fit * zoom)
     }
     /// Convert preference-normalized NSEvent deltas (logical points) into canvas units.
     /// Pass NSView.bounds.size, never MTKView.drawableSize: backing scale must not
     /// change the distance content travels under a scroll gesture.
     package func scrollOffset(x: Float, y: Float, viewSize: CGSize) -> SIMD2<Float> {
-        let canvas = canvasSize()
-        let fit = min(Float(viewSize.width) / canvas.width, Float(viewSize.height) / canvas.viewHeight)
+        let fit = min(Float(viewSize.width) / referenceCanvas.width, Float(viewSize.height) / referenceCanvas.viewHeight)
         return SIMD2(x, y) / max(0.001, fit * zoom)
     }
     /// Keep the canvas point under a pinch stationary as the visible area changes.
@@ -91,6 +92,8 @@ package final class MeshRenderer {
     /// The attachments of the size drawn before this one, so going back to it rebuilds nothing.
     private var spareTargets: (colour: MTLTexture, stencil: MTLTexture)?
     private var drawingID: UUID?
+    /// What the core makes of each writer's own ink, asked once rather than for every stroke of every frame.
+    private var customInks: [Oklch: ResolvedInk] = [:]
     private struct Upload { let stroke: DrawStroke; let vertices: MTLBuffer; let indices: MTLBuffer }
     private var uploads: [Upload] = []
     /// The bounds of every upload, in order, on a 512-unit grid: a canvas with thousands of strokes asks it which can be in
@@ -296,12 +299,21 @@ package final class MeshRenderer {
                 encoder.setRenderPipelineState(highlighter ? translucent : ordinary)
             }
             func draw(_ vertices: MTLBuffer, _ indices: MTLBuffer, count: Int, origin: SIMD2<Float>, colour: SIMD4<Float>, moved: Affine? = nil) {
+                encoder.setVertexBuffer(vertices, offset: 0, index: 0)
+                encoder.setVertexBuffer(indices, offset: 0, index: 1)
+                triangles(count, origin: origin, colour: colour, moved: moved)
+            }
+            /// A few triangles made for this frame (under the 4 KB each that go in the command buffer itself, so no `MTLBuffer` is made).
+            func drawBytes(_ positions: [SIMD2<Float>], _ indices: [UInt32], colour: SIMD4<Float>) {
+                encoder.setVertexBytes(positions, length: positions.count * MemoryLayout<SIMD2<Float>>.stride, index: 0)
+                encoder.setVertexBytes(indices, length: indices.count * 4, index: 1)
+                triangles(indices.count, origin: .zero, colour: colour)
+            }
+            func triangles(_ count: Int, origin: SIMD2<Float>, colour: SIMD4<Float>, moved: Affine? = nil) {
                 var uniforms = MeshUniforms(origin: origin, viewport: SIMD2(viewport.left, viewport.top), size: visible, colour: colour)
                 if let m = moved {
                     uniforms.linear = SIMD4(Float(m.a), Float(m.b), Float(m.c), Float(m.d)); uniforms.shift = SIMD2(Float(m.tx), Float(m.ty))
                 }
-                encoder.setVertexBuffer(vertices, offset: 0, index: 0)
-                encoder.setVertexBuffer(indices, offset: 0, index: 1)
                 encoder.setVertexBytes(&uniforms, length: MemoryLayout<MeshUniforms>.stride, index: 2)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             }
@@ -319,7 +331,7 @@ package final class MeshRenderer {
             }
             if committed && showPaper {
                 let unitsPerPixel = visible.x / target0.x
-                var borders = PagePaper.Mesh()
+                var borders: [PagePaper.Mesh] = []
                 let line = max(1, unitsPerPixel)
                 for page in geometry.pages where visibleBounds(Float(page.rect.minX), Float(page.rect.minY), Float(page.rect.maxX), Float(page.rect.maxY)) {
                     let sheet = paperMesh(width: Float(page.rect.width), height: Float(page.rect.height), style: page.style)
@@ -338,17 +350,18 @@ package final class MeshRenderer {
                         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: ruling.count)
                     }
                     let r = page.rect
-                    borders.quad(Float(r.minX) - line, Float(r.minY) - line, Float(r.maxX) + line, Float(r.minY))
-                    borders.quad(Float(r.minX) - line, Float(r.maxY), Float(r.maxX) + line, Float(r.maxY) + line)
-                    borders.quad(Float(r.minX) - line, Float(r.minY), Float(r.minX), Float(r.maxY))
-                    borders.quad(Float(r.maxX), Float(r.minY), Float(r.maxX) + line, Float(r.maxY))
+                    var border = PagePaper.Mesh()
+                    border.quad(Float(r.minX) - line, Float(r.minY) - line, Float(r.maxX) + line, Float(r.minY))
+                    border.quad(Float(r.minX) - line, Float(r.maxY), Float(r.maxX) + line, Float(r.maxY) + line)
+                    border.quad(Float(r.minX) - line, Float(r.minY), Float(r.minX), Float(r.maxY))
+                    border.quad(Float(r.maxX), Float(r.minY), Float(r.maxX) + line, Float(r.maxY))
+                    borders.append(border)
                 }
-                if !borders.indices.isEmpty,
-                   let v = device.makeBuffer(bytes: borders.positions, length: borders.positions.count * MemoryLayout<SIMD2<Float>>.stride),
-                   let i = device.makeBuffer(bytes: borders.indices, length: borders.indices.count * 4) {
+                if !borders.isEmpty {
                     let edge = NotePalette.rgba(ThemeTokens.muted(dark))
+                    // One stencil reference for all of them, so borders that overlap do not blend twice.
                     bind(true)
-                    draw(v, i, count: borders.indices.count, origin: .zero, colour: SIMD4(edge.x, edge.y, edge.z, 0.45))
+                    for border in borders { drawBytes(border.positions, border.indices, colour: SIMD4(edge.x, edge.y, edge.z, 0.45)) }
                 }
             }
             if committed {
@@ -365,7 +378,7 @@ package final class MeshRenderer {
                     if showPaper { guard clip(to: geometry.page(forSheet: stroke.sheetId).flatMap { $0.autoHeight ? nil : $0.rect }) else { return } }
                     bind(stroke.highlighter)
                     draw(upload.vertices, upload.indices, count: mesh.indices.count / 4, origin: SIMD2(ox, oy),
-                         colour: MeshRenderer.colour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter),
+                         colour: inkColour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter),
                          moved: marked == 2 ? overlay.affine : nil)
                 }
                 // The grid's candidates come back in drawing order, so stacking and the highlighter's stencil are unchanged.
@@ -393,7 +406,7 @@ package final class MeshRenderer {
                         bind(stroke.highlighter); bound = true
                     }
                     draw(piece.vertices, piece.indices, count: piece.indexCount, origin: .zero,
-                         colour: MeshRenderer.colour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter))
+                         colour: inkColour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter))
                 }
             }
             if showPaper { _ = clip(to: nil) }
@@ -402,13 +415,10 @@ package final class MeshRenderer {
                 let radius = 5 * visible.x / Float(target.width)
                 var points: [SIMD2<Float>] = [SIMD2(hover.x, hover.y)]
                 for i in 0..<16 { let a = Float(i) * .pi / 8; points.append(SIMD2(hover.x + radius * cos(a), hover.y + radius * sin(a))) }
-                var triangles: [UInt32] = []
-                for i in 0..<16 { triangles += [0, UInt32(1 + i), UInt32(1 + (i + 1) % 16)] }
-                if let v = device.makeBuffer(bytes: points, length: points.count * MemoryLayout<SIMD2<Float>>.stride),
-                   let i = device.makeBuffer(bytes: triangles, length: triangles.count * 4) {
-                    bind(false)
-                    draw(v, i, count: triangles.count, origin: .zero, colour: MeshRenderer.colour(.ink, dark: dark, highlighter: false))
-                }
+                var fan: [UInt32] = []
+                for i in 0..<16 { fan += [0, UInt32(1 + i), UInt32(1 + (i + 1) % 16)] }
+                bind(false)
+                drawBytes(points, fan, colour: MeshRenderer.colour(.ink, dark: dark, highlighter: false))
             }
         }
         lastPassCount = 1; lastStencilResetCount = 0
@@ -478,16 +488,28 @@ package final class MeshRenderer {
 enum RendererError: Error { case unavailable }
 
 extension MeshRenderer {
+    private func inkColour(_ named: InkColour, custom: Oklch?, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
+        guard let custom else { return MeshRenderer.colour(named, dark: dark, highlighter: highlighter) }
+        if let known = customInks[custom] { return MeshRenderer.colour(resolved: known, dark: dark, highlighter: highlighter) }
+        let made = resolveCustomInk(ink: custom)
+        // A colour picker can make any number of inks; a note holds a handful.
+        if customInks.count >= 256 { customInks.removeAll() }
+        customInks[custom] = made
+        return MeshRenderer.colour(resolved: made, dark: dark, highlighter: highlighter)
+    }
+    /// The writer's own ink as the core resolved it: gamut-mapped and drawn as chosen in both themes; near-black and near-white
+    /// greys take the window's ink so writing stays readable.
+    private static func colour(resolved: ResolvedInk, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
+        let rgb = resolved.themeInk ? ThemeTokens.ink(dark) : resolved.argb
+        return NotePalette.rgba(highlighter ? (rgb & 0x00ffffff) | (NotePalette.highlighterAlpha << 24) : rgb)
+    }
+}
+
+extension MeshRenderer {
     /// Pen colours on the Mac's page. Plain ink is the window's Ink token so handwriting matches typed text
     /// at full strength; the other pen colours are the shared ones.
     package static func colour(_ colour: InkColour, custom: Oklch? = nil, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
-        if let custom {
-            // The writer's own ink, gamut-mapped by the core and drawn as chosen in both themes; near-black and
-            // near-white greys take the window's ink so writing stays readable.
-            let resolved = resolveCustomInk(ink: custom)
-            let rgb = resolved.themeInk ? ThemeTokens.ink(dark) : resolved.argb
-            return NotePalette.rgba(highlighter ? (rgb & 0x00ffffff) | (NotePalette.highlighterAlpha << 24) : rgb)
-        }
+        if let custom { return Self.colour(resolved: resolveCustomInk(ink: custom), dark: dark, highlighter: highlighter) }
         guard colour == .ink else { return NotePalette.colour(colour, dark: dark, highlighter: highlighter) }
         let rgb = ThemeTokens.ink(dark)
         return NotePalette.rgba(highlighter ? (rgb & 0x00ffffff) | (NotePalette.highlighterAlpha << 24) : rgb)

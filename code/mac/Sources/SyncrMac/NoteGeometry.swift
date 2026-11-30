@@ -128,7 +128,7 @@ package struct NoteGeometry: Equatable, Sendable {
     /// The reference the view's `zoom` is relative to: zoom 1 fits the 4800 by 3000 window in the view (what the link and
     /// the pen's view-relative units are defined against, so it does not change with the kind).
     static func fit(_ view: CGSize) -> Float {
-        let reference = canvasSize()
+        let reference = referenceCanvas
         return min(Float(view.width) / reference.width, Float(view.height) / reference.viewHeight)
     }
     /// xnotes' zoom percent (100% is one xnotes px, 1/1.2902 note units, per point) of a viewport zoom, and back.

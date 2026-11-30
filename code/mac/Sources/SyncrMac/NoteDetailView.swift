@@ -124,7 +124,9 @@ import SyncrCore
         super.init(frame: .zero)
         mover.host = self
         canvas.colorPixelFormat = .bgra8Unorm
-        canvas.framebufferOnly = false
+        // Nothing reads or blits from the drawable: each frame resolves into it, and thumbnails, the pixel checks and the debug
+        // ink count draw into textures of their own.
+        canvas.framebufferOnly = true
         canvas.isPaused = true
         canvas.enableSetNeedsDisplay = true
         canvas.delegate = self
@@ -843,7 +845,7 @@ import SyncrCore
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
               let bytes = ctx.data else { return nil }
-        let reference = canvasSize()
+        let reference = referenceCanvas
         let fit = min(Float(w) / reference.width, Float(h) / reference.viewHeight)
         let view = Viewport(left: Float(page.rect.minX), top: Float(page.rect.minY), zoom: Float(w) / (fit * Float(page.rect.width)))
         let dark = canvas.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

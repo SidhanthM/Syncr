@@ -121,7 +121,7 @@ extension CanvasCamera {
         var v = Viewport()
         v.unbounded = true
         guard view.width > 0, view.height > 0 else { return v }
-        let reference = canvasSize()
+        let reference = referenceCanvas
         let fit = min(Float(view.width) / reference.width, Float(view.height) / reference.viewHeight)
         v.left = Float(left); v.top = Float(top); v.zoom = Float(pointsPerUnit) / max(0.0001, fit)
         return v
