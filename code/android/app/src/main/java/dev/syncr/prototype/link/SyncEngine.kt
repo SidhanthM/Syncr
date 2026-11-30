@@ -56,6 +56,9 @@ internal class SyncEngine(
     /** Bytes of chunks handed to [files] and not yet written. */
     val backlog = java.util.concurrent.atomic.AtomicLong()
 
+    /** Bytes of chunk messages the reader has posted to the link thread and the link thread has not yet taken. */
+    val posted = java.util.concurrent.atomic.AtomicLong()
+
     /** Transfers the Mac confirmed with `have`, for tests and the probe. */
     val delivered = ArrayList<Pair<String, Long>>()
 

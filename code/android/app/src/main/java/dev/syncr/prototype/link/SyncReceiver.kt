@@ -37,6 +37,18 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
     /** Bytes of chunks handed to the files thread and not yet written. */
     val backlog get() = engine.backlog
 
+    /**
+     * Bytes of an incoming note read from the socket and not yet on disk: waiting for the link thread, or for the files thread. The
+     * reader's hold and the watchdog's excuse for it go by this, so neither depends on how fast the link thread takes chunks. Any thread.
+     */
+    val unwritten get() = engine.posted.get() + engine.backlog.get()
+
+    /** The reader thread, around its post of a chunk message to the link thread. */
+    fun posting(bytes: Int) { engine.posted.addAndGet(bytes.toLong()) }
+
+    /** The link thread, once it has taken that message (what it queued for the disk is in [backlog] by then). */
+    fun taken(bytes: Int) { engine.posted.addAndGet(-bytes.toLong()) }
+
     /** A Mac file is arriving, being checked or being merged. */
     val busy get() = engine.receiving
 

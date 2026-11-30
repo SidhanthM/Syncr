@@ -688,7 +688,10 @@ class LinkClient(
                 lastInbound = cfg.clock.nowMs()
                 if (Wire.kind(message) == Wire.KIND_FILE) {
                     lastFileInbound = lastInbound
-                    post { if (id == connId) sess.onFileChunk(message) }
+                    files.posting(message.size)
+                    post {
+                        try { if (id == connId) sess.onFileChunk(message) } finally { files.taken(message.size) }
+                    }
                     // The disk is behind: stop reading until it catches up, so a big note never piles up in memory.
                     waitForDisk(s, files)
                     continue
@@ -723,7 +726,7 @@ class LinkClient(
      * leave from the watchdog and never wait on this disk, so the Mac sees a live phone.
      */
     private fun waitForDisk(s: Socket, files: SyncReceiver) {
-        while (files.backlog.get() > SyncReceiver.MAX_BACKLOG && !s.isClosed && running) LockSupport.parkNanos(2_000_000L)
+        while (files.unwritten > SyncReceiver.MAX_BACKLOG && !s.isClosed && running) LockSupport.parkNanos(2_000_000L)
     }
 
     private fun closeSocket() {
@@ -747,7 +750,7 @@ class LinkClient(
             val sync = currentSync
             val now = cfg.clock.nowMs()
             val pen = cfg.feed.enabled && pump.penActive()
-            val diskHeld = sync != null && sync.receiver.backlog.get() > SyncReceiver.MAX_BACKLOG
+            val diskHeld = sync != null && sync.receiver.unwritten > SyncReceiver.MAX_BACKLOG
             val action = sess.watchPass(WatchPass(now.toULong(), lastInbound.toULong(), lastFileInbound.toULong(), appPad, appPointer, pen, hasTransfer(sync), diskHeld))
             if (action is WatchAction.Close) {
                 cause = if (action.reason == WatchClose.UNPROVEN) "network changed, no answer" else "watchdog"
