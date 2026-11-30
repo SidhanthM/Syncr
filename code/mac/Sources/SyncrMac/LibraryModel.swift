@@ -722,10 +722,11 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
                                           prepare: PrepareStroke) throws -> LiveWrite {
         let note = try library.openNote(noteId: commit.noteId)
         defer { try? note.closeNote() }
-        let snapshot = try note.snapshot()
+        // Not a snapshot, which lifts every stroke across the binding. The pages come only for a note with no layout on screen.
+        let stored = try note.strokeTarget(markId: commit.strokeId, withPages: shown == nil)
         // The same stroke ID again (the phone sends a stroke again when a drop cost it the confirmation, even across a Mac restart):
         // it is in the note once, or it was deleted there on purpose and stays deleted.
-        if snapshot.strokes.contains(where: { $0.id == commit.strokeId }) { return .alreadyInNote }
+        if stored.known { return .alreadyInNote }
         // Stored samples are local to the sheet: canvas coordinates minus its origin.
         var channels = try decodeSamples(blob: commit.samples)
         var canvas = channels
@@ -736,12 +737,12 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         // and its samples are relative to that page's corner. The old page and a note without pages: the sheet it was sent to.
         var place = CGPoint.zero
         var target = commit.sheetId
-        let geometry = shown ?? NoteGeometry(snapshot: snapshot, view: pageView)
+        let geometry = shown ?? NoteGeometry(kind: stored.kind, pages: stored.pages, view: pageView)
         if geometry.drawsPaper, !geometry.hasLegacyPage || geometry.pages.count > 1, let first = canvas.x.first, let y = canvas.y.first,
-           let page = geometry.page(at: CGPoint(x: CGFloat(first), y: CGFloat(y))), snapshot.sheets.contains(where: { $0.id == page.sheetId }) {
+           let page = geometry.page(at: CGPoint(x: CGFloat(first), y: CGFloat(y))), stored.sheets.contains(where: { $0.id == page.sheetId }) {
             target = page.sheetId; place = page.rect.origin
         }
-        guard let sheet = snapshot.sheets.first(where: { $0.id == target }) else { throw ViewerError.unknownSheet }
+        guard let sheet = stored.sheets.first(where: { $0.id == target }) else { throw ViewerError.unknownSheet }
         for i in 0..<channels.x.count {
             channels.x[i] = canvas.x[i] - sheet.originX - Float(place.x); channels.y[i] = canvas.y[i] - sheet.originY - Float(place.y)
         }
