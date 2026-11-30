@@ -83,7 +83,10 @@ pub struct PageRules {
 
 #[uniffi::export]
 pub fn page_rules() -> PageRules {
-    let a4 = page_sizes().into_iter().next().expect("A4 is the first named size");
+    let a4 = page_sizes()
+        .into_iter()
+        .next()
+        .expect("A4 is the first named size");
     PageRules {
         page_gap: DEFAULT_PAGE_GAP,
         flip_gap: FLIP_GAP,
@@ -168,9 +171,18 @@ pub struct PullThresholds {
 /// `view_width` in px, `zoom_percent` the xnotes percent, `density` px per dp (1 where the pull is in
 /// points).
 #[uniffi::export]
-pub fn pull_thresholds(view_width: f32, zoom_percent: f32, input: PullInput, density: f32) -> PullThresholds {
+pub fn pull_thresholds(
+    view_width: f32,
+    zoom_percent: f32,
+    input: PullInput,
+    density: f32,
+) -> PullThresholds {
     let base = (FLIP_MIN_DP * density).max(FLIP_FRACTION * view_width);
-    let flip = if (FLIP_BOOST_FROM..=FLIP_BOOST_TO).contains(&zoom_percent) { base * FLIP_BOOST } else { base };
+    let flip = if (FLIP_BOOST_FROM..=FLIP_BOOST_TO).contains(&zoom_percent) {
+        base * FLIP_BOOST
+    } else {
+        base
+    };
     let touch = input == PullInput::Touch;
     PullThresholds {
         input,
@@ -189,12 +201,23 @@ pub fn pull_thresholds(view_width: f32, zoom_percent: f32, input: PullInput, den
 /// `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
 /// (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
 #[uniffi::export]
-pub fn flip_decision(t: PullThresholds, axis: PullAxis, pull: f32, velocity: f32, age_ms: i64, last: bool) -> PageFlip {
+pub fn flip_decision(
+    t: PullThresholds,
+    axis: PullAxis,
+    pull: f32,
+    velocity: f32,
+    age_ms: i64,
+    last: bool,
+) -> PageFlip {
     if pull == 0.0 {
         return PageFlip::Stay;
     }
     if axis == PullAxis::Vertical {
-        return if pull > 0.0 && pull >= t.vertical_add { PageFlip::Add } else { PageFlip::Stay };
+        return if pull > 0.0 && pull >= t.vertical_add {
+            PageFlip::Add
+        } else {
+            PageFlip::Stay
+        };
     }
     let recent = age_ms <= i64::from(t.flick_window_ms);
     let same_way = (velocity > 0.0) == (pull > 0.0);
@@ -222,11 +245,12 @@ pub fn flip_decision(t: PullThresholds, axis: PullAxis, pull: f32, velocity: f32
 #[uniffi::export]
 pub fn layout_strip(rects: Vec<PageRect>, gap: f32) -> Vec<PageRect> {
     let widest = rects.iter().map(|r| r.x + r.width).fold(0.0, f32::max);
-    let tops: std::collections::HashMap<u32, f32> = rects.iter().fold(Default::default(), |mut m, r| {
-        let top = m.entry(r.row).or_insert(r.y);
-        *top = top.min(r.y);
-        m
-    });
+    let tops: std::collections::HashMap<u32, f32> =
+        rects.iter().fold(Default::default(), |mut m, r| {
+            let top = m.entry(r.row).or_insert(r.y);
+            *top = top.min(r.y);
+            m
+        });
     rects
         .into_iter()
         .map(|r| PageRect {
@@ -257,7 +281,11 @@ pub fn layout_note_pages(pages: Vec<NotePageExtent>, mode: PageMode, flip: bool)
         .iter()
         .map(|p| PageExtent {
             sheet_id: p.sheet_id.clone(),
-            width: if p.auto_height && single { CANVAS_PHONE_COLUMN } else { p.width },
+            width: if p.auto_height && single {
+                CANVAS_PHONE_COLUMN
+            } else {
+                p.width
+            },
             height: p.height,
         })
         .collect();
@@ -266,7 +294,15 @@ pub fn layout_note_pages(pages: Vec<NotePageExtent>, mode: PageMode, flip: bool)
     let sized: Vec<PageRect> = layout_pages(extents, mode, DEFAULT_PAGE_GAP)
         .into_iter()
         .zip(&pages)
-        .map(|(r, p)| PageRect { width: p.width, height: p.height, ..r })
+        .map(|(r, p)| PageRect {
+            width: p.width,
+            height: p.height,
+            ..r
+        })
         .collect();
-    if flip { layout_strip(sized, FLIP_GAP) } else { sized }
+    if flip {
+        layout_strip(sized, FLIP_GAP)
+    } else {
+        sized
+    }
 }

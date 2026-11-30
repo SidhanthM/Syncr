@@ -4,8 +4,9 @@ use crate::{
     error::{internal, invalid, io, locked, missing, storage, storage_io, unsupported},
     fault::{crash_point, fail_point},
     files,
-    reducer::State,
-    validation, *,
+    model::reducer::State,
+    model::validation,
+    *,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Serialize, de::DeserializeOwned};
@@ -45,7 +46,12 @@ macro_rules! picture_marker {
 }
 macro_rules! image_markers {
     () => {
-        concat!(companion_marker!(), " ", picture_marker!(), " CREATE TABLE IF NOT EXISTS images(image_id TEXT PRIMARY KEY, bytes BLOB NOT NULL);")
+        concat!(
+            companion_marker!(),
+            " ",
+            picture_marker!(),
+            " CREATE TABLE IF NOT EXISTS images(image_id TEXT PRIMARY KEY, bytes BLOB NOT NULL);"
+        )
     };
 }
 pub(crate) const MARKER_COMPANION: &str = companion_marker!();
@@ -54,7 +60,10 @@ pub(crate) const MARKER_PICTURE: &str = picture_marker!();
 pub(crate) const MARKERS_IMAGE: &str = image_markers!();
 /// Every marker table of v5..v8: the chain below v9 is marker-checked, so a lower note gets
 /// all of them at once.
-pub(crate) const MARKERS_V8: &str = concat!(image_markers!(), " CREATE TABLE IF NOT EXISTS brush_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO brush_format VALUES (1);");
+pub(crate) const MARKERS_V8: &str = concat!(
+    image_markers!(),
+    " CREATE TABLE IF NOT EXISTS brush_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO brush_format VALUES (1);"
+);
 pub(crate) const MARKER_V9: &str = "CREATE TABLE IF NOT EXISTS pages_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO pages_format VALUES (1);";
 /// Copies of notes taken just before their v3 upgrade, inside the library root:
 /// `<root>/.backups/<NOTE_ID>.v<old version>.<unix ms>.syncr`.
@@ -204,7 +213,7 @@ pub(crate) fn upgrade(db: &Connection, backups: &Path) -> CoreResult<Option<Path
 /// other replica would (pre-canvas AddSheet/ReorderSheets included), then places sheets.
 #[cfg(test)]
 pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
-    use crate::reducer::LegacyPageFormat;
+    use crate::model::reducer::LegacyPageFormat;
     #[derive(serde::Deserialize)]
     struct Format {
         #[serde(default)]
@@ -226,7 +235,7 @@ pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
         .map_err(storage)?;
     let (_, canonical, payload) = rows.first().ok_or_else(internal)?;
     let request: CreateNoteRequest = parse(payload)?;
-    // The creation tag says which page format a pre-canvas note had (see canonical.rs).
+    // The creation tag says which page format a pre-canvas note had (see model/canonical.rs).
     let format = match canonical.get(6) {
         Some(0) => Some(LegacyPageFormat::Sheet16x10),
         Some(2) => Some(parse::<Format>(payload)?.page_format.ok_or_else(internal)?),

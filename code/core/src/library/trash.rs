@@ -14,8 +14,9 @@ use crate::{
     error::{collision, internal, invalid, io, locked, missing, storage},
     fault::crash_point,
     files,
-    reducer::State,
-    store, validation, *,
+    model::reducer::State,
+    model::validation,
+    store, *,
 };
 use rusqlite::{Connection, params};
 use std::path::PathBuf;

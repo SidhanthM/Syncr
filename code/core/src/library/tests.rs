@@ -8,7 +8,7 @@ fn setup() -> NewNote {
 fn actual_sqlite_full_rolls_back_projection_samples_log_history_and_events() {
     let (root, library, request, note) = setup();
     let before = note.snapshot().unwrap();
-    let command = crate::failure_tests::large_add(&note, &request);
+    let command = crate::library::failure_tests::large_add(&note, &request);
     {
         let r = note.runtime.lock().unwrap();
         let db = r.db().unwrap();
@@ -53,7 +53,7 @@ fn actual_sqlite_full_rolls_back_projection_samples_log_history_and_events() {
 fn stale_inverse_heads_abort_the_entire_batch() {
     for redo in [false, true] {
         let (_root, _lib, request, note) = setup();
-        let mut c = crate::failure_tests::large_add(&note, &request);
+        let mut c = crate::library::failure_tests::large_add(&note, &request);
         if let CommandBody::Marks { mutations } = &mut c.body {
             let mut second = mutations[0].clone();
             if let MarkMutation::AddStroke { mark_id, .. } = &mut second {
@@ -207,7 +207,7 @@ fn interrupted_index_update_is_recovered_from_published_metadata() {
 #[test]
 fn delete_folds_an_unfolded_wal_so_restore_keeps_every_commit() {
     let (root, library, request, note) = setup();
-    let command = crate::failure_tests::large_add(&note, &request);
+    let command = crate::library::failure_tests::large_add(&note, &request);
     note.submit(command.clone()).unwrap();
     let before = note.snapshot().unwrap();
     // Simulate a process that died with the commit only in the WAL: leak the connection.

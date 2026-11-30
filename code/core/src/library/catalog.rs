@@ -2,9 +2,12 @@
 //! file; the SQLite `notes` table it refreshes is a cache and never consulted as evidence.
 use super::{Note, SyncrLibrary, lock};
 use crate::{
-    canonical,
     error::{collision, id_collision, internal, io, missing, storage},
-    files, reducer, store, validation, *,
+    files,
+    model::canonical,
+    model::reducer,
+    model::validation,
+    store, *,
 };
 use rusqlite::{Connection, params};
 use std::{

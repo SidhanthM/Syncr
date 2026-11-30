@@ -59,7 +59,7 @@ const val INK_PAYLOAD_SAME = 52
 
 /**
  * Everything in front of a payload's own frame: the header, the shared part, and 17 bytes of running values (where the frame
- * before it left off), which a frame packed after that one does not need. The core's `ink_compact.rs` defines the layout.
+ * before it left off), which a frame packed after that one does not need. The core's `ink/ink_compact.rs` defines the layout.
  */
 const val INK_PAYLOAD_HEAD = INK_PAYLOAD_HEADER + INK_PAYLOAD_SAME + 17
 

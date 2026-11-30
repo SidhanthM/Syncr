@@ -4,7 +4,7 @@ import dev.syncr.core.LinkMessage
 
 /**
  * Writes one message, `pointer`, without calling the core: trackpad packets are a live path and a JNA crossing per packet
- * adds work there. The bytes are what the core's encoder writes (`wire.rs`, `M::Pointer`): key order `t v seq dx dy sx sy buttons
+ * adds work there. The bytes are what the core's encoder writes (`link/wire.rs`, `M::Pointer`): key order `t v seq dx dy sx sy buttons
  * click`, then `se` only when true, then `ts` only when present; numbers as serde_json writes them (`9.0`, `-1.25`, `1e-7`, `1e+16`).
  * WireTest compares the two on a spread of packets. Every other message goes through the core.
  */

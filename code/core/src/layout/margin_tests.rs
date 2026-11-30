@@ -13,8 +13,13 @@ struct Vector {
 }
 
 fn vectors() -> Vec<Vector> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../shared/layout/margin-v1.json");
-    serde_json::from_slice::<Vectors>(&std::fs::read(path).unwrap()).unwrap().vectors
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../shared/layout/margin-v1.json"
+    );
+    serde_json::from_slice::<Vectors>(&std::fs::read(path).unwrap())
+        .unwrap()
+        .vectors
 }
 
 #[test]
@@ -41,7 +46,11 @@ fn no_two_cards_in_a_lane_overlap() {
         for lane in [MarginLane::Left, MarginLane::Right] {
             let cards: Vec<_> = out.placements.iter().filter(|p| p.lane == lane).collect();
             for pair in cards.windows(2) {
-                assert!(pair[1].y >= pair[0].y + pair[0].height + v.input.spacing, "{}", v.name);
+                assert!(
+                    pair[1].y >= pair[0].y + pair[0].height + v.input.spacing,
+                    "{}",
+                    v.name
+                );
             }
         }
     }

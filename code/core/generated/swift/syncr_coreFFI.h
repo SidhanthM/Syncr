@@ -1017,11 +1017,6 @@ RustBuffer uniffi_syncr_core_fn_func_new_id(RustCallStatus *_Nonnull out_status
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_STROKE_COMMIT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_STROKE_COMMIT
-RustBuffer uniffi_syncr_core_fn_func_encode_stroke_commit(RustBuffer commit, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SLASH_COMMANDS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SLASH_COMMANDS
 RustBuffer uniffi_syncr_core_fn_func_slash_commands(RustCallStatus *_Nonnull out_status
@@ -1045,6 +1040,11 @@ RustBuffer uniffi_syncr_core_fn_func_highlight_languages(RustCallStatus *_Nonnul
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_STROKE_COMMIT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_STROKE_COMMIT
+RustBuffer uniffi_syncr_core_fn_func_encode_stroke_commit(RustBuffer commit, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_BLUETOOTH_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_BLUETOOTH_INK
 RustBuffer uniffi_syncr_core_fn_func_decode_bluetooth_ink(RustBuffer payload, RustCallStatus *_Nonnull out_status
@@ -1053,58 +1053,6 @@ RustBuffer uniffi_syncr_core_fn_func_decode_bluetooth_ink(RustBuffer payload, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_BLUETOOTH_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_BLUETOOTH_INK
 RustBuffer uniffi_syncr_core_fn_func_encode_bluetooth_ink(uint64_t key, uint32_t first, RustBuffer frames, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
-RustBuffer uniffi_syncr_core_fn_func_flip_decision(RustBuffer t, RustBuffer axis, float pull, float velocity, int64_t age_ms, int8_t last, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
-RustBuffer uniffi_syncr_core_fn_func_layout_note_pages(RustBuffer pages, RustBuffer mode, int8_t flip, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
-RustBuffer uniffi_syncr_core_fn_func_layout_strip(RustBuffer rects, float gap, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
-RustBuffer uniffi_syncr_core_fn_func_page_rules(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PULL_THRESHOLDS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PULL_THRESHOLDS
-RustBuffer uniffi_syncr_core_fn_func_pull_thresholds(float view_width, float zoom_percent, RustBuffer input, float density, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
-RustBuffer uniffi_syncr_core_fn_func_layout_margins(RustBuffer input, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_CANVAS_CARDS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_CANVAS_CARDS
-RustBuffer uniffi_syncr_core_fn_func_layout_canvas_cards(RustBuffer anchors, RustBuffer cards, float gap, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_PAGES
-RustBuffer uniffi_syncr_core_fn_func_layout_pages(RustBuffer pages, RustBuffer mode, float gap, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
-uint64_t uniffi_syncr_core_fn_func_open_library(RustBuffer root_path, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
-RustBuffer uniffi_syncr_core_fn_func_link_timings(RustCallStatus *_Nonnull out_status
-    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_STROKE_STYLE
@@ -1159,48 +1107,6 @@ int8_t uniffi_syncr_core_fn_func_oklch_uses_theme_ink(RustBuffer ink, RustCallSt
 RustBuffer uniffi_syncr_core_fn_func_resolve_custom_ink(RustBuffer ink, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
-RustBuffer uniffi_syncr_core_fn_func_plan_add_page(RustBuffer note, RustBuffer slot, RustBuffer size, RustBuffer operation_id, RustBuffer sheet_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
-RustBuffer uniffi_syncr_core_fn_func_plan_rotate_pages(RustBuffer note, RustBuffer sheet_ids, int32_t quarters, RustBuffer operation_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
-float uniffi_syncr_core_fn_func_default_page_gap(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_MATCH_SIZE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_MATCH_SIZE
-RustBuffer uniffi_syncr_core_fn_func_match_size(float width, float height, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_SIZES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_SIZES
-RustBuffer uniffi_syncr_core_fn_func_page_sizes(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_PAGE_STYLE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_PAGE_STYLE
-RustBuffer uniffi_syncr_core_fn_func_resolve_page_style(RustBuffer note, RustBuffer page, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
-RustBuffer uniffi_syncr_core_fn_func_filter_picture(RustBuffer svg, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PICTURE_DISPLAY_LIST
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PICTURE_DISPLAY_LIST
-RustBuffer uniffi_syncr_core_fn_func_picture_display_list(RustBuffer svg, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_PREVIEW_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_PREVIEW_FRAME
 RustBuffer uniffi_syncr_core_fn_func_decode_preview_frame(RustBuffer bytes, RustCallStatus *_Nonnull out_status
@@ -1219,6 +1125,58 @@ RustBuffer uniffi_syncr_core_fn_func_decode_samples(RustBuffer blob, RustCallSta
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_SAMPLES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_SAMPLES
 RustBuffer uniffi_syncr_core_fn_func_encode_samples(RustBuffer channels, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
+RustBuffer uniffi_syncr_core_fn_func_flip_decision(RustBuffer t, RustBuffer axis, float pull, float velocity, int64_t age_ms, int8_t last, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
+RustBuffer uniffi_syncr_core_fn_func_layout_note_pages(RustBuffer pages, RustBuffer mode, int8_t flip, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
+RustBuffer uniffi_syncr_core_fn_func_layout_strip(RustBuffer rects, float gap, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
+RustBuffer uniffi_syncr_core_fn_func_page_rules(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PULL_THRESHOLDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PULL_THRESHOLDS
+RustBuffer uniffi_syncr_core_fn_func_pull_thresholds(float view_width, float zoom_percent, RustBuffer input, float density, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
+RustBuffer uniffi_syncr_core_fn_func_layout_margins(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_CANVAS_CARDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_CANVAS_CARDS
+RustBuffer uniffi_syncr_core_fn_func_layout_canvas_cards(RustBuffer anchors, RustBuffer cards, float gap, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_PAGES
+RustBuffer uniffi_syncr_core_fn_func_layout_pages(RustBuffer pages, RustBuffer mode, float gap, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
+uint64_t uniffi_syncr_core_fn_func_open_library(RustBuffer root_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
+RustBuffer uniffi_syncr_core_fn_func_link_timings(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_LINK_MESSAGE
@@ -1245,6 +1203,48 @@ RustBuffer uniffi_syncr_core_fn_func_layout_text_stamp(RustBuffer text, RustCall
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WIRE_LIMITS
 RustBuffer uniffi_syncr_core_fn_func_wire_limits(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_PAGE_GAP
+float uniffi_syncr_core_fn_func_default_page_gap(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_MATCH_SIZE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_MATCH_SIZE
+RustBuffer uniffi_syncr_core_fn_func_match_size(float width, float height, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_SIZES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_SIZES
+RustBuffer uniffi_syncr_core_fn_func_page_sizes(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_PAGE_STYLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_PAGE_STYLE
+RustBuffer uniffi_syncr_core_fn_func_resolve_page_style(RustBuffer note, RustBuffer page, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
+RustBuffer uniffi_syncr_core_fn_func_plan_add_page(RustBuffer note, RustBuffer slot, RustBuffer size, RustBuffer operation_id, RustBuffer sheet_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
+RustBuffer uniffi_syncr_core_fn_func_plan_rotate_pages(RustBuffer note, RustBuffer sheet_ids, int32_t quarters, RustBuffer operation_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
+RustBuffer uniffi_syncr_core_fn_func_filter_picture(RustBuffer svg, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PICTURE_DISPLAY_LIST
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PICTURE_DISPLAY_LIST
+RustBuffer uniffi_syncr_core_fn_func_picture_display_list(RustBuffer svg, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SYNCR_CORE_RUSTBUFFER_ALLOC
@@ -1531,12 +1531,6 @@ uint16_t uniffi_syncr_core_checksum_func_new_id(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_STROKE_COMMIT
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_STROKE_COMMIT
-uint16_t uniffi_syncr_core_checksum_func_encode_stroke_commit(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SLASH_COMMANDS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SLASH_COMMANDS
 uint16_t uniffi_syncr_core_checksum_func_slash_commands(void
@@ -1561,6 +1555,12 @@ uint16_t uniffi_syncr_core_checksum_func_highlight_languages(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_STROKE_COMMIT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_STROKE_COMMIT
+uint16_t uniffi_syncr_core_checksum_func_encode_stroke_commit(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_BLUETOOTH_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_BLUETOOTH_INK
 uint16_t uniffi_syncr_core_checksum_func_decode_bluetooth_ink(void
@@ -1570,66 +1570,6 @@ uint16_t uniffi_syncr_core_checksum_func_decode_bluetooth_ink(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_BLUETOOTH_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_BLUETOOTH_INK
 uint16_t uniffi_syncr_core_checksum_func_encode_bluetooth_ink(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
-uint16_t uniffi_syncr_core_checksum_func_flip_decision(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
-uint16_t uniffi_syncr_core_checksum_func_layout_note_pages(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
-uint16_t uniffi_syncr_core_checksum_func_layout_strip(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
-uint16_t uniffi_syncr_core_checksum_func_page_rules(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PULL_THRESHOLDS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PULL_THRESHOLDS
-uint16_t uniffi_syncr_core_checksum_func_pull_thresholds(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_MARGINS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_MARGINS
-uint16_t uniffi_syncr_core_checksum_func_layout_margins(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_CANVAS_CARDS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_CANVAS_CARDS
-uint16_t uniffi_syncr_core_checksum_func_layout_canvas_cards(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_PAGES
-uint16_t uniffi_syncr_core_checksum_func_layout_pages(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_OPEN_LIBRARY
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_OPEN_LIBRARY
-uint16_t uniffi_syncr_core_checksum_func_open_library(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
-uint16_t uniffi_syncr_core_checksum_func_link_timings(void
     
 );
 #endif
@@ -1693,54 +1633,6 @@ uint16_t uniffi_syncr_core_checksum_func_resolve_custom_ink(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
-uint16_t uniffi_syncr_core_checksum_func_plan_add_page(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
-uint16_t uniffi_syncr_core_checksum_func_plan_rotate_pages(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_PAGE_GAP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_PAGE_GAP
-uint16_t uniffi_syncr_core_checksum_func_default_page_gap(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_MATCH_SIZE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_MATCH_SIZE
-uint16_t uniffi_syncr_core_checksum_func_match_size(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
-uint16_t uniffi_syncr_core_checksum_func_page_sizes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_PAGE_STYLE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_PAGE_STYLE
-uint16_t uniffi_syncr_core_checksum_func_resolve_page_style(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FILTER_PICTURE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FILTER_PICTURE
-uint16_t uniffi_syncr_core_checksum_func_filter_picture(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PICTURE_DISPLAY_LIST
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PICTURE_DISPLAY_LIST
-uint16_t uniffi_syncr_core_checksum_func_picture_display_list(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_PREVIEW_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DECODE_PREVIEW_FRAME
 uint16_t uniffi_syncr_core_checksum_func_decode_preview_frame(void
@@ -1762,6 +1654,66 @@ uint16_t uniffi_syncr_core_checksum_func_decode_samples(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_SAMPLES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_SAMPLES
 uint16_t uniffi_syncr_core_checksum_func_encode_samples(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
+uint16_t uniffi_syncr_core_checksum_func_flip_decision(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
+uint16_t uniffi_syncr_core_checksum_func_layout_note_pages(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
+uint16_t uniffi_syncr_core_checksum_func_layout_strip(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
+uint16_t uniffi_syncr_core_checksum_func_page_rules(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PULL_THRESHOLDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PULL_THRESHOLDS
+uint16_t uniffi_syncr_core_checksum_func_pull_thresholds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_MARGINS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_MARGINS
+uint16_t uniffi_syncr_core_checksum_func_layout_margins(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_CANVAS_CARDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_CANVAS_CARDS
+uint16_t uniffi_syncr_core_checksum_func_layout_canvas_cards(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_PAGES
+uint16_t uniffi_syncr_core_checksum_func_layout_pages(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_OPEN_LIBRARY
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_OPEN_LIBRARY
+uint16_t uniffi_syncr_core_checksum_func_open_library(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
+uint16_t uniffi_syncr_core_checksum_func_link_timings(void
     
 );
 #endif
@@ -1792,6 +1744,54 @@ uint16_t uniffi_syncr_core_checksum_func_layout_text_stamp(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 uint16_t uniffi_syncr_core_checksum_func_wire_limits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_PAGE_GAP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DEFAULT_PAGE_GAP
+uint16_t uniffi_syncr_core_checksum_func_default_page_gap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_MATCH_SIZE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_MATCH_SIZE
+uint16_t uniffi_syncr_core_checksum_func_match_size(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
+uint16_t uniffi_syncr_core_checksum_func_page_sizes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_PAGE_STYLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_PAGE_STYLE
+uint16_t uniffi_syncr_core_checksum_func_resolve_page_style(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
+uint16_t uniffi_syncr_core_checksum_func_plan_add_page(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
+uint16_t uniffi_syncr_core_checksum_func_plan_rotate_pages(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FILTER_PICTURE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FILTER_PICTURE
+uint16_t uniffi_syncr_core_checksum_func_filter_picture(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PICTURE_DISPLAY_LIST
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PICTURE_DISPLAY_LIST
+uint16_t uniffi_syncr_core_checksum_func_picture_display_list(void
     
 );
 #endif

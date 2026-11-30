@@ -28,9 +28,13 @@ pub enum MarginItemKind {
 pub enum MarginAnchor {
     /// No usable anchor (detached): it takes the default top.
     None,
-    Text { offset: u32 },
+    Text {
+        offset: u32,
+    },
     /// A fixed canvas y, for anchors drawn on the canvas.
-    Canvas { y: f32 },
+    Canvas {
+        y: f32,
+    },
 }
 
 /// One visual line of the anchored text, measured natively: the half-open offset range it
@@ -151,7 +155,11 @@ pub fn layout_margins(input: MarginInput) -> MarginLayout {
         bottom = bottom.max(bottoms[lane]);
         placements.push(MarginPlacement {
             id: item.id.clone(),
-            lane: if right { MarginLane::Right } else { MarginLane::Left },
+            lane: if right {
+                MarginLane::Right
+            } else {
+                MarginLane::Left
+            },
             x: if right { right_x } else { left_x },
             y,
             width: input.card_width,

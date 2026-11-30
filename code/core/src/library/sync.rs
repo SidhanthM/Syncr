@@ -4,10 +4,12 @@
 //! through the normal reducer". Nothing is ever deleted from a log.
 use super::{Note, SyncrLibrary, catalog, lock, note, path_input};
 use crate::{
-    canonical,
     error::{collision, internal, invalid, storage, unsupported},
     fault::crash_point,
-    files, store, validation, *,
+    files,
+    model::canonical,
+    model::validation,
+    store, *,
 };
 use rusqlite::{Connection, OptionalExtension};
 use std::{path::Path, sync::Arc};

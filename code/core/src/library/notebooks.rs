@@ -1,7 +1,7 @@
 //! Flat notebooks. Membership is each note's own metadata (`SetNotebook`) and travels with
 //! the file. The `notebooks` table only registers names, so empty notebooks can exist.
 use super::{SyncrLibrary, lock};
-use crate::{error::invalid, error::storage, validation, *};
+use crate::{error::invalid, error::storage, model::validation, *};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) fn list_notebooks(library: &SyncrLibrary) -> CoreResult<Vec<NotebookSummary>> {

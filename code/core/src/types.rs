@@ -33,7 +33,7 @@ pub enum PenLook {
     Fineliner,
 }
 /// A custom ink exactly as the writer chose it: OKLCH lightness 0..1, chroma 0..0.37, hue in
-/// degrees 0..360. Never a converted RGB; see `oklch.rs` for the one conversion.
+/// degrees 0..360. Never a converted RGB; see `ink/oklch.rs` for the one conversion.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct Oklch {
     pub l: f32,
@@ -80,7 +80,7 @@ pub struct Brush {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[uniffi(default = None)]
     pub custom_ink: Option<Oklch>,
-    /// None = the feel the Mac has always drawn with (see `mesh.rs`).
+    /// None = the feel the Mac has always drawn with (see `ink/mesh.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[uniffi(default = None)]
     pub feel: Option<PenFeel>,

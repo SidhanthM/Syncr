@@ -2,11 +2,12 @@
 //! projection and change-event ring.
 use super::{Note, SyncrLibrary, lock, path_input};
 use crate::{
-    canonical,
     error::{closed, collision, dependency, internal, invalid, limit, missing, storage},
     fault, files,
-    reducer::{MarkEffect, State},
-    store, validation, *,
+    model::canonical,
+    model::reducer::{MarkEffect, State},
+    model::validation,
+    store, *,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::{
@@ -121,6 +122,8 @@ impl Note {
 
 /// Writes everything a command commits, inside its transaction: projection, samples, mark
 /// effects and the immutable log entry.
+// One transaction's worth of inputs, each from a different source; bundling them in a struct would only rename the arguments.
+#[allow(clippy::too_many_arguments)]
 fn write_commit(
     tx: &Transaction,
     candidate: &State,
@@ -145,8 +148,7 @@ fn write_commit(
         command.body,
         CommandBody::CompanionMarks { .. } | CommandBody::SetCompanionSettings { .. }
     ) {
-        tx.execute_batch(store::MARKER_COMPANION)
-            .map_err(storage)?;
+        tx.execute_batch(store::MARKER_COMPANION).map_err(storage)?;
         store::raise_version(tx, store::COMPANION_NOTE_VERSION)?;
         if let CommandBody::CompanionMarks { mutations } = &command.body
             && mutations

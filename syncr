@@ -112,7 +112,8 @@ check_step() {
           if (a != "no" && a != "" && a !~ /\(\.\.\/acceptance\/[^)]+\.md\)/) print $2 "-> " a }' "$ROOT/tasks/contracts/README.md")"
       [[ -z "$hits" ]] || { printf '%s\n' "$hits"; printf 'Only the owner sets Accepted, after checking on a real device, and the cell must link the record in tasks/acceptance/. Leave it "no" and report what is ready for acceptance.\n'; return 1; }
       ;;
-    core) (cd "$ROOT/code/core" && cargo test --locked) ;;
+    core)
+      (cd "$ROOT/code/core" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked) ;;
     bindings)
       (cd "$ROOT/code/core" && JAVA_HOME="$java/libexec/openjdk.jdk/Contents/Home" scripts/generate-bindings.sh) || return 1
       # The generated bindings are committed: regenerating them must change nothing.

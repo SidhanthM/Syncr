@@ -1,0 +1,794 @@
+//! Live pen preview (`mac-api.md` §3, `shared.md` §6): the lossy "preview" frame codec and the
+//! receiver state machine. Pure and deterministic: no sockets, no clocks (callers pass `now_ms`), no
+//! disk. The durable stroke-commit kind lives in `commit.rs`; the phone's queue in `ink_out.rs` and the
+//! Mac's input (both paths, receiver and reassembler) in `ink_in.rs`.
+//!
+//! Preview frames are for pixels, not records. The complete stroke the phone saves is
+//! authoritative; a preview may be dropped at any time, and a receiver never invents geometry.
+//!
+//! Wire layout (little-endian). Header, 68 bytes:
+//!
+//! ```text
+//!  0  u8   0x50 'P'          frame kind: preview (durable chunks start with 0x43 'C')
+//!  1  u8   1                 protocol version
+//!  2  u8   body kind         1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover
+//!  3  u8   0                 flags, reserved, must be zero
+//!  4  u32  session epoch
+//!  8  [16] note id           raw ULID bytes
+//! 24  [16] sheet id
+//! 40  u64  sender time ms    sender's monotonic clock; only differences are meaningful
+//! 48  u32  sequence          per stroke (Begin = 0 by convention); Hover: its own counter
+//! 52  [16] stroke id         all zero for Hover
+//! ```
+//!
+//! Bodies: Begin = brush (`brush.rs`: family u8, size u8, colour u8, plus optional custom ink and
+//! feel bytes), coordinate space u8 (0 canvas, 1 view-relative),
+//! viewport revision u32. Samples = first index u32, count u16 (1 or more), channel mask u8
+//! (bit 0 tilt, bit 1 orientation), then x, y, pressure (f32), elapsed ms (u32), tilt, orientation
+//! as `count` values each. End = total sample count u32. Cancel = empty. Hover = x f32, y f32.
+//!
+//! Every frame is at most 64 KiB, enforced on encode and decode. Decoding treats all bytes as
+//! hostile: every length is checked before it is used, every float must be finite, and trailing
+//! bytes are an error.
+use crate::{
+    Brush, CoreResult, Id, SampleChannels,
+    error::{invalid, limit, unsupported},
+    ink::samples,
+    model::validation,
+};
+use std::collections::{HashMap, HashSet, VecDeque};
+
+pub const PREVIEW_PROTOCOL_VERSION: u8 = 1;
+pub const MAX_FRAME_BYTES: usize = 64 * 1024;
+pub const MAX_QUEUED_PREVIEW_BYTES: usize = 256 * 1024;
+/// A begun, not ended preview with no frame this long is dropped. Android sends no MOVE events
+/// while the pen is held still, so this must be long.
+pub const LIVE_IDLE_EXPIRY_MS: u64 = 5_000;
+/// An ended preview is held until commit, reset or this long after End.
+pub const ENDED_HOLD_MS: u64 = 10_000;
+pub const MAX_LIVE_PREVIEWS: usize = 8;
+pub const MAX_TERMINAL_IDS: usize = 1024;
+pub const MAX_PREVIEW_SAMPLES: u32 = 1_000_000;
+/// Durable chunk frames waiting in a sender queue. A push beyond this is refused (retryable),
+/// never silently dropped.
+pub const MAX_QUEUED_DURABLE_BYTES: usize = 48 * 1024 * 1024;
+
+pub(crate) const KIND_PREVIEW: u8 = 0x50;
+pub(crate) const HEADER: usize = 68;
+pub(crate) const SAMPLES_FIXED: usize = 7;
+
+pub(crate) const BODY_BEGIN: u8 = 1;
+pub(crate) const BODY_SAMPLES: u8 = 2;
+pub(crate) const BODY_END: u8 = 3;
+pub(crate) const BODY_CANCEL: u8 = 4;
+pub(crate) const BODY_HOVER: u8 = 5;
+
+/// Coordinates of a stroke's samples: note canvas units, or units of the Mac's 4800 x 3000
+/// window (view-relative, before the viewport is applied).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CoordinateSpace {
+    Canvas,
+    ViewRelative,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum PreviewBody {
+    Begin {
+        brush: Brush,
+        viewport_revision: u32,
+        space: CoordinateSpace,
+    },
+    /// `first_index` is the index of the first sample of `channels` within the stroke.
+    Samples {
+        first_index: u32,
+        channels: SampleChannels,
+    },
+    End {
+        total_samples: u32,
+    },
+    Cancel,
+    Hover {
+        x: f32,
+        y: f32,
+    },
+}
+
+/// `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover keeps its
+/// own counter); gaps are allowed because the sender queue merges frames, and sample indexes, not
+/// sequence numbers, detect lost samples.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct PreviewFrame {
+    pub epoch: u32,
+    pub note_id: Id,
+    pub sheet_id: Id,
+    pub stroke_id: Option<Id>,
+    pub sequence: u32,
+    pub sent_ms: u64,
+    pub body: PreviewBody,
+}
+
+// ---------------------------------------------------------------- shared byte helpers
+
+pub(crate) fn id_bytes(id: &str) -> CoreResult<[u8; 16]> {
+    validation::id(id)?;
+    id.parse::<ulid::Ulid>()
+        .map(|u| u.to_bytes())
+        .map_err(|_| invalid("Invalid ID"))
+}
+
+pub(crate) fn bytes_id(bytes: &[u8]) -> Id {
+    let mut raw = [0u8; 16];
+    raw.copy_from_slice(&bytes[..16]);
+    ulid::Ulid::from_bytes(raw).to_string()
+}
+
+pub(crate) struct Reader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Reader { bytes, pos: 0 }
+    }
+    pub(crate) fn take(&mut self, n: usize) -> CoreResult<&'a [u8]> {
+        let end = self
+            .pos
+            .checked_add(n)
+            .filter(|&e| e <= self.bytes.len())
+            .ok_or_else(|| invalid("Truncated frame"))?;
+        let out = &self.bytes[self.pos..end];
+        self.pos = end;
+        Ok(out)
+    }
+    pub(crate) fn u8(&mut self) -> CoreResult<u8> {
+        Ok(self.take(1)?[0])
+    }
+    pub(crate) fn u16(&mut self) -> CoreResult<u16> {
+        let b = self.take(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+    pub(crate) fn u32(&mut self) -> CoreResult<u32> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+    pub(crate) fn u64(&mut self) -> CoreResult<u64> {
+        let b = self.take(8)?;
+        let mut raw = [0u8; 8];
+        raw.copy_from_slice(b);
+        Ok(u64::from_le_bytes(raw))
+    }
+    pub(crate) fn f32(&mut self) -> CoreResult<f32> {
+        let v = f32::from_bits(self.u32()?);
+        if v.is_finite() {
+            Ok(v)
+        } else {
+            Err(invalid("Non-finite value in frame"))
+        }
+    }
+    pub(crate) fn remaining(&self) -> usize {
+        self.bytes.len() - self.pos
+    }
+    pub(crate) fn finish(&self) -> CoreResult<()> {
+        if self.remaining() == 0 {
+            Ok(())
+        } else {
+            Err(invalid("Trailing bytes after frame"))
+        }
+    }
+}
+
+pub(crate) fn brush_bytes(b: &Brush) -> Vec<u8> {
+    let mut out = Vec::with_capacity(crate::ink::brush::MAX_BRUSH_BYTES);
+    crate::ink::brush::encode(b, &mut out);
+    out
+}
+
+pub(crate) fn space_byte(s: CoordinateSpace) -> u8 {
+    match s {
+        CoordinateSpace::Canvas => 0,
+        CoordinateSpace::ViewRelative => 1,
+    }
+}
+
+pub(crate) fn read_space(r: &mut Reader) -> CoreResult<CoordinateSpace> {
+    match r.u8()? {
+        0 => Ok(CoordinateSpace::Canvas),
+        1 => Ok(CoordinateSpace::ViewRelative),
+        _ => Err(invalid("Unknown coordinate space")),
+    }
+}
+
+// ---------------------------------------------------------------- codec
+
+fn samples_len(channels: &SampleChannels) -> usize {
+    let n = channels.x.len();
+    n * 16
+        + n * 4 * usize::from(channels.tilt.is_some())
+        + n * 4 * usize::from(channels.orientation.is_some())
+}
+
+/// Exact encoded length of a frame, without allocating it.
+fn body_len(body: &PreviewBody) -> usize {
+    match body {
+        PreviewBody::Begin { brush, .. } => 5 + brush_bytes(brush).len(),
+        PreviewBody::Samples { channels, .. } => SAMPLES_FIXED + samples_len(channels),
+        PreviewBody::End { .. } => 4,
+        PreviewBody::Cancel => 0,
+        PreviewBody::Hover { .. } => 8,
+    }
+}
+
+#[uniffi::export]
+pub fn encode_preview_frame(frame: PreviewFrame) -> CoreResult<Vec<u8>> {
+    encode_frame(&frame)
+}
+
+pub(crate) fn encode_frame(frame: &PreviewFrame) -> CoreResult<Vec<u8>> {
+    let hover = matches!(frame.body, PreviewBody::Hover { .. });
+    if hover != frame.stroke_id.is_none() {
+        return Err(invalid("Only Hover frames omit the stroke ID"));
+    }
+    if let PreviewBody::Samples { channels, .. } = &frame.body {
+        // Reject oversize before the sample validator or an allocation sees it.
+        if channels.x.len() > (MAX_FRAME_BYTES / 16) {
+            return Err(limit("Preview frame exceeds 64 KiB"));
+        }
+    }
+    let total = HEADER + body_len(&frame.body);
+    if total > MAX_FRAME_BYTES {
+        return Err(limit("Preview frame exceeds 64 KiB"));
+    }
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&[
+        KIND_PREVIEW,
+        PREVIEW_PROTOCOL_VERSION,
+        match frame.body {
+            PreviewBody::Begin { .. } => BODY_BEGIN,
+            PreviewBody::Samples { .. } => BODY_SAMPLES,
+            PreviewBody::End { .. } => BODY_END,
+            PreviewBody::Cancel => BODY_CANCEL,
+            PreviewBody::Hover { .. } => BODY_HOVER,
+        },
+        0,
+    ]);
+    out.extend_from_slice(&frame.epoch.to_le_bytes());
+    out.extend_from_slice(&id_bytes(&frame.note_id)?);
+    out.extend_from_slice(&id_bytes(&frame.sheet_id)?);
+    out.extend_from_slice(&frame.sent_ms.to_le_bytes());
+    out.extend_from_slice(&frame.sequence.to_le_bytes());
+    match &frame.stroke_id {
+        Some(id) => out.extend_from_slice(&id_bytes(id)?),
+        None => out.extend_from_slice(&[0u8; 16]),
+    }
+    match &frame.body {
+        PreviewBody::Begin {
+            brush,
+            viewport_revision,
+            space,
+        } => {
+            out.extend_from_slice(&brush_bytes(brush));
+            out.push(space_byte(*space));
+            out.extend_from_slice(&viewport_revision.to_le_bytes());
+        }
+        PreviewBody::Samples {
+            first_index,
+            channels,
+        } => {
+            samples::validate(channels)?;
+            let n = channels.x.len();
+            if n > usize::from(u16::MAX) || first_index.checked_add(n as u32).is_none() {
+                return Err(limit("Sample index overflow"));
+            }
+            out.extend_from_slice(&first_index.to_le_bytes());
+            out.extend_from_slice(&(n as u16).to_le_bytes());
+            out.push(
+                u8::from(channels.tilt.is_some()) | (u8::from(channels.orientation.is_some()) << 1),
+            );
+            for values in [&channels.x, &channels.y, &channels.pressure] {
+                for v in values {
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            for v in &channels.elapsed_ms {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            for values in [channels.tilt.as_ref(), channels.orientation.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                for v in values {
+                    out.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+        }
+        PreviewBody::End { total_samples } => out.extend_from_slice(&total_samples.to_le_bytes()),
+        PreviewBody::Cancel => {}
+        PreviewBody::Hover { x, y } => {
+            if !x.is_finite() || !y.is_finite() {
+                return Err(invalid("Hover position must be finite"));
+            }
+            out.extend_from_slice(&x.to_le_bytes());
+            out.extend_from_slice(&y.to_le_bytes());
+        }
+    }
+    debug_assert_eq!(out.len(), total);
+    Ok(out)
+}
+
+#[uniffi::export]
+pub fn decode_preview_frame(bytes: Vec<u8>) -> CoreResult<PreviewFrame> {
+    decode_frame(&bytes)
+}
+
+pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
+    if bytes.len() > MAX_FRAME_BYTES {
+        return Err(limit("Preview frame exceeds 64 KiB"));
+    }
+    let mut r = Reader::new(bytes);
+    if r.u8()? != KIND_PREVIEW {
+        return Err(invalid("Not a preview frame"));
+    }
+    if r.u8()? != PREVIEW_PROTOCOL_VERSION {
+        return Err(unsupported("Unsupported preview protocol version"));
+    }
+    let kind = r.u8()?;
+    if r.u8()? != 0 {
+        return Err(invalid("Reserved preview flags must be zero"));
+    }
+    let epoch = r.u32()?;
+    let note_id = bytes_id(r.take(16)?);
+    let sheet_id = bytes_id(r.take(16)?);
+    let sent_ms = r.u64()?;
+    let sequence = r.u32()?;
+    let stroke = r.take(16)?;
+    let stroke_id = if kind == BODY_HOVER {
+        if stroke.iter().any(|&b| b != 0) {
+            return Err(invalid("Hover frames carry no stroke ID"));
+        }
+        None
+    } else {
+        Some(bytes_id(stroke))
+    };
+    let body = match kind {
+        BODY_BEGIN => {
+            let brush = crate::ink::brush::decode(&mut r)?;
+            let space = read_space(&mut r)?;
+            PreviewBody::Begin {
+                brush,
+                viewport_revision: r.u32()?,
+                space,
+            }
+        }
+        BODY_SAMPLES => {
+            let first_index = r.u32()?;
+            let n = usize::from(r.u16()?);
+            let mask = r.u8()?;
+            if n == 0 {
+                return Err(invalid("Samples frame must not be empty"));
+            }
+            if mask & !0b11 != 0 {
+                return Err(invalid("Invalid sample channel mask"));
+            }
+            if first_index.checked_add(n as u32).is_none() {
+                return Err(invalid("Sample index overflow"));
+            }
+            let tilt = mask & 1 != 0;
+            let orientation = mask & 2 != 0;
+            let expect = n * 16 + n * 4 * usize::from(tilt) + n * 4 * usize::from(orientation);
+            // Exact length is known before any channel array is allocated.
+            if r.remaining() != expect {
+                return Err(invalid("Sample frame length does not match its count"));
+            }
+            let f32s = |r: &mut Reader| -> CoreResult<Vec<f32>> {
+                let raw = r.take(n * 4)?;
+                Ok(raw
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect())
+            };
+            let x = f32s(&mut r)?;
+            let y = f32s(&mut r)?;
+            let pressure = f32s(&mut r)?;
+            let elapsed_ms = r
+                .take(n * 4)?
+                .chunks_exact(4)
+                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+            let tilt = if tilt { Some(f32s(&mut r)?) } else { None };
+            let orientation = if orientation {
+                Some(f32s(&mut r)?)
+            } else {
+                None
+            };
+            let channels = SampleChannels {
+                x,
+                y,
+                pressure,
+                elapsed_ms,
+                tilt,
+                orientation,
+            };
+            samples::validate(&channels)?; // finite, ranges, nondecreasing time
+            PreviewBody::Samples {
+                first_index,
+                channels,
+            }
+        }
+        BODY_END => PreviewBody::End {
+            total_samples: r.u32()?,
+        },
+        BODY_CANCEL => PreviewBody::Cancel,
+        BODY_HOVER => PreviewBody::Hover {
+            x: r.f32()?,
+            y: r.f32()?,
+        },
+        _ => return Err(invalid("Unknown preview body kind")),
+    };
+    r.finish()?;
+    Ok(PreviewFrame {
+        epoch,
+        note_id,
+        sheet_id,
+        stroke_id,
+        sequence,
+        sent_ms,
+        body,
+    })
+}
+
+// ---------------------------------------------------------------- receiver
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PreviewDropReason {
+    /// The sender cancelled the stroke.
+    Cancelled,
+    /// Samples, End or Cancel arrived for a stroke whose Begin was never seen.
+    MissingBegin,
+    /// Sample indexes skipped, or End's total did not match what arrived.
+    Gap,
+    /// No frame for 5 s while live, or 10 s since End without a commit.
+    Expired,
+    /// The session ended or a newer epoch started.
+    Reset,
+    /// The durable stroke arrived; draw that instead.
+    Committed,
+    /// Inconsistent frames within one stroke (changed note or sheet, samples after End,
+    /// channel set or time going backwards).
+    InvalidData,
+    /// Too many live previews or too many samples in one preview.
+    LimitExceeded,
+}
+
+/// What the receiver makes of a frame (the Mac's `InkIn` hands these on as `InkEvent`s).
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreviewEvent {
+    StrokeStarted {
+        stroke_id: Id,
+        note_id: Id,
+        sheet_id: Id,
+        brush: Brush,
+        viewport_revision: u32,
+        space: CoordinateSpace,
+    },
+    /// `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
+    SamplesAppended {
+        stroke_id: Id,
+        first_index: u32,
+        channels: SampleChannels,
+        sent_ms: u64,
+    },
+    StrokeEnded {
+        stroke_id: Id,
+        total_samples: u32,
+    },
+    /// Remove this stroke's preview and never invent its geometry. Emitted once per stroke.
+    Dropped {
+        stroke_id: Id,
+        reason: PreviewDropReason,
+    },
+    HoverMoved {
+        note_id: Id,
+        sheet_id: Id,
+        x: f32,
+        y: f32,
+        sent_ms: u64,
+    },
+}
+
+struct Live {
+    note_id: Id,
+    sheet_id: Id,
+    last_sequence: u32,
+    next_index: u32,
+    last_elapsed: u32,
+    /// (tilt, orientation) fixed by the first Samples frame.
+    channel_set: Option<(bool, bool)>,
+    /// Receiver time of the accepted End; `None` while the stroke is live.
+    ended_ms: Option<u64>,
+    last_frame_ms: u64,
+    started_order: u64,
+}
+
+pub(crate) struct RecvState {
+    epoch: u32,
+    live: HashMap<Id, Live>,
+    terminal: HashSet<Id>,
+    terminal_order: VecDeque<Id>,
+    hover_sequence: Option<u32>,
+    counter: u64,
+}
+
+impl RecvState {
+    pub(crate) fn new(epoch: u32) -> Self {
+        RecvState {
+            epoch,
+            live: HashMap::new(),
+            terminal: HashSet::new(),
+            terminal_order: VecDeque::new(),
+            hover_sequence: None,
+            counter: 0,
+        }
+    }
+
+    fn remember(&mut self, id: &Id) {
+        if self.terminal.insert(id.clone()) {
+            self.terminal_order.push_back(id.clone());
+            while self.terminal_order.len() > MAX_TERMINAL_IDS {
+                if let Some(old) = self.terminal_order.pop_front() {
+                    self.terminal.remove(&old);
+                }
+            }
+        }
+    }
+
+    fn drop_stroke(&mut self, id: &Id, reason: PreviewDropReason) -> PreviewEvent {
+        self.live.remove(id);
+        self.remember(id);
+        PreviewEvent::Dropped {
+            stroke_id: id.clone(),
+            reason,
+        }
+    }
+
+    pub(crate) fn clear(&mut self, epoch: u32) -> Vec<PreviewEvent> {
+        let mut ids: Vec<(u64, Id)> = self
+            .live
+            .iter()
+            .map(|(k, v)| (v.started_order, k.clone()))
+            .collect();
+        ids.sort();
+        self.live.clear();
+        self.terminal.clear();
+        self.terminal_order.clear();
+        self.hover_sequence = None;
+        self.epoch = epoch;
+        ids.into_iter()
+            .map(|(_, stroke_id)| PreviewEvent::Dropped {
+                stroke_id,
+                reason: PreviewDropReason::Reset,
+            })
+            .collect()
+    }
+
+    pub(crate) fn handle(&mut self, f: PreviewFrame, now_ms: u64) -> Vec<PreviewEvent> {
+        let mut events = vec![];
+        if f.epoch < self.epoch {
+            return events;
+        }
+        if f.epoch > self.epoch {
+            events = self.clear(f.epoch);
+        }
+        let Some(id) = f.stroke_id.clone() else {
+            // Hover: latest wins, no stroke.
+            if let PreviewBody::Hover { x, y } = f.body
+                && self.hover_sequence.is_none_or(|s| f.sequence > s)
+            {
+                self.hover_sequence = Some(f.sequence);
+                events.push(PreviewEvent::HoverMoved {
+                    note_id: f.note_id,
+                    sheet_id: f.sheet_id,
+                    x,
+                    y,
+                    sent_ms: f.sent_ms,
+                });
+            }
+            return events;
+        };
+        if self.terminal.contains(&id) {
+            return events;
+        }
+        if let PreviewBody::Begin {
+            brush,
+            viewport_revision,
+            space,
+        } = f.body
+        {
+            if self.live.contains_key(&id) {
+                return events; // duplicate Begin
+            }
+            if self.live.len() >= MAX_LIVE_PREVIEWS
+                && let Some(oldest) = self
+                    .live
+                    .iter()
+                    .min_by_key(|(_, v)| (v.last_frame_ms, v.started_order))
+                    .map(|(k, _)| k.clone())
+            {
+                events.push(self.drop_stroke(&oldest, PreviewDropReason::LimitExceeded));
+            }
+            self.counter += 1;
+            self.live.insert(
+                id.clone(),
+                Live {
+                    note_id: f.note_id.clone(),
+                    sheet_id: f.sheet_id.clone(),
+                    last_sequence: f.sequence,
+                    next_index: 0,
+                    last_elapsed: 0,
+                    channel_set: None,
+                    ended_ms: None,
+                    last_frame_ms: now_ms,
+                    started_order: self.counter,
+                },
+            );
+            events.push(PreviewEvent::StrokeStarted {
+                stroke_id: id,
+                note_id: f.note_id,
+                sheet_id: f.sheet_id,
+                brush,
+                viewport_revision,
+                space,
+            });
+            return events;
+        }
+        let Some(live) = self.live.get_mut(&id) else {
+            self.remember(&id);
+            if !matches!(f.body, PreviewBody::Cancel) {
+                events.push(PreviewEvent::Dropped {
+                    stroke_id: id,
+                    reason: PreviewDropReason::MissingBegin,
+                });
+            }
+            return events;
+        };
+        if f.sequence <= live.last_sequence {
+            return events; // duplicate or stale
+        }
+        if live.note_id != f.note_id || live.sheet_id != f.sheet_id {
+            events.push(self.drop_stroke(&id, PreviewDropReason::InvalidData));
+            return events;
+        }
+        live.last_sequence = f.sequence;
+        live.last_frame_ms = now_ms;
+        let verdict: Result<Option<PreviewEvent>, PreviewDropReason> = match f.body {
+            PreviewBody::Samples {
+                first_index,
+                channels,
+            } => {
+                let n = channels.x.len() as u32;
+                let set = (channels.tilt.is_some(), channels.orientation.is_some());
+                if live.ended_ms.is_some() {
+                    Err(PreviewDropReason::InvalidData)
+                } else if first_index != live.next_index {
+                    Err(PreviewDropReason::Gap)
+                } else if live.next_index.saturating_add(n) > MAX_PREVIEW_SAMPLES {
+                    Err(PreviewDropReason::LimitExceeded)
+                } else if live.channel_set.is_some_and(|s| s != set)
+                    || channels
+                        .elapsed_ms
+                        .first()
+                        .is_some_and(|&t| t < live.last_elapsed)
+                {
+                    Err(PreviewDropReason::InvalidData)
+                } else {
+                    live.channel_set = Some(set);
+                    live.next_index += n;
+                    live.last_elapsed = channels.elapsed_ms.last().copied().unwrap_or(0);
+                    Ok(Some(PreviewEvent::SamplesAppended {
+                        stroke_id: id.clone(),
+                        first_index,
+                        channels,
+                        sent_ms: f.sent_ms,
+                    }))
+                }
+            }
+            PreviewBody::End { total_samples } => {
+                if live.ended_ms.is_some() {
+                    Ok(None)
+                } else if total_samples != live.next_index {
+                    Err(PreviewDropReason::Gap)
+                } else {
+                    live.ended_ms = Some(now_ms);
+                    Ok(Some(PreviewEvent::StrokeEnded {
+                        stroke_id: id.clone(),
+                        total_samples,
+                    }))
+                }
+            }
+            PreviewBody::Cancel => Err(PreviewDropReason::Cancelled),
+            // Begin and Hover were handled above.
+            PreviewBody::Begin { .. } | PreviewBody::Hover { .. } => Ok(None),
+        };
+        match verdict {
+            Ok(event) => events.extend(event),
+            Err(reason) => events.push(self.drop_stroke(&id, reason)),
+        }
+        events
+    }
+}
+
+impl RecvState {
+    /// Bluetooth ink v1 K: whether this Samples frame, arrived past a gap in the race, may be drawn now. True when its stroke is
+    /// live and not ended, in the same note and sheet, and its samples could follow those accepted so far: a later sequence, an
+    /// index at or past the next one, the same channel set, no earlier time. Nothing changes here: the frame is still handed to
+    /// [`RecvState::handle`] in order later, which decides as always.
+    pub(crate) fn may_draw_ahead(&self, f: &PreviewFrame) -> bool {
+        let (
+            Some(id),
+            PreviewBody::Samples {
+                first_index,
+                channels,
+            },
+        ) = (&f.stroke_id, &f.body)
+        else {
+            return false;
+        };
+        if f.epoch != self.epoch || self.terminal.contains(id) {
+            return false;
+        }
+        let Some(live) = self.live.get(id) else {
+            return false;
+        };
+        let n = channels.x.len() as u32;
+        let set = (channels.tilt.is_some(), channels.orientation.is_some());
+        live.ended_ms.is_none()
+            && n > 0
+            && f.sequence > live.last_sequence
+            && live.note_id == f.note_id
+            && live.sheet_id == f.sheet_id
+            && *first_index >= live.next_index
+            && first_index.saturating_add(n) <= MAX_PREVIEW_SAMPLES
+            && live.channel_set.is_none_or(|s| s == set)
+            && channels
+                .elapsed_ms
+                .first()
+                .is_some_and(|&t| t >= live.last_elapsed)
+    }
+
+    /// Expires live previews with no frame for 5 s, and ended previews 10 s after End.
+    pub(crate) fn tick(&mut self, now_ms: u64) -> Vec<PreviewEvent> {
+        let mut expired: Vec<(u64, Id)> = self
+            .live
+            .iter()
+            .filter(|(_, v)| match v.ended_ms {
+                None => now_ms.saturating_sub(v.last_frame_ms) >= LIVE_IDLE_EXPIRY_MS,
+                Some(e) => now_ms.saturating_sub(e) >= ENDED_HOLD_MS,
+            })
+            .map(|(k, v)| (v.started_order, k.clone()))
+            .collect();
+        expired.sort();
+        expired
+            .into_iter()
+            .map(|(_, id)| self.drop_stroke(&id, PreviewDropReason::Expired))
+            .collect()
+    }
+
+    /// The durable stroke exists: drop its preview (if any) and ignore its late frames. `stroke_id` is a checked ID.
+    pub(crate) fn commit(&mut self, stroke_id: &Id) -> Vec<PreviewEvent> {
+        if self.live.contains_key(stroke_id) {
+            vec![self.drop_stroke(stroke_id, PreviewDropReason::Committed)]
+        } else {
+            self.remember(stroke_id);
+            vec![]
+        }
+    }
+
+    pub(crate) fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    #[cfg(test)]
+    pub(crate) fn live_count(&self) -> usize {
+        self.live.len()
+    }
+}

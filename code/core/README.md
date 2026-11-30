@@ -8,6 +8,8 @@ Contracts: `tasks/contracts/offline-api.md`, `canvas-amendment.md`, `mac-api.md`
 
 ## Module map
 
+Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, records and reducer) beside its helpers and tests.
+
 | Module | Role |
 |---|---|
 | `lib.rs` | Crate root: `new_id`, `canvas_size`, re-exports |
@@ -18,41 +20,45 @@ Contracts: `tasks/contracts/offline-api.md`, `canvas-amendment.md`, `mac-api.md`
 | `library/note.rs` | An open note: the serialized writer, `submit`, the event ring, export and close |
 | `library/trash.rs` | Recently deleted: delete, restore and purge, plus purge records |
 | `library/notebooks.rs` | The notebook registry and `rename_notebook` |
-| `reducer.rs` | In-memory projection (`State`): applies commands and holds the per-author undo/redo stacks |
-| `pages.rs`, `pages_types.rs` | Notes and canvases v1: the page reducer, page and canvas styles, waypoints, read-time legacy page, `page_sizes`, `match_size` |
+| `library/sync.rs`, `library/delta.rs`, `link/types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files; the sync records are in `link/types.rs` |
+| `library/tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs`, `library/canvas_tests.rs` | Tests that drive `SyncrLibrary`: poisoned locks, sync, crash and failure injection, canvas upgrades |
+| `model/reducer.rs` | In-memory projection (`State`): applies commands and holds the per-author undo/redo stacks |
+| `model/text.rs` | Text validation, mutations and compact splice inverses; a splice moves the block's anchors |
+| `model/validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
+| `model/canonical.rs` | SYNO v1 canonical operation bytes |
+| `model/text_tests.rs`, `model/dependency_tests.rs` | Text and dependency tests |
+| `pages/mod.rs` | Notes and canvases v1: page and canvas types and styles, the page reducer, waypoints, read-time legacy page, `page_sizes`, `match_size` |
+| `pages/plan.rs` | What a person does to pages: `plan_add_page` and `plan_rotate_pages` (one `Marks` command from a snapshot) |
 | `layout/pages.rs` | `layout_pages` and `layout_canvas_cards` (vectors in `code/shared/layout/pages-v1.json` and `canvas-cards-v1.json`) |
-| `layout/flip.rs`, `page_plan.rs` | What a person does to pages, decided once: `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_strip` and `layout_note_pages` (the paginated strip, legacy placing), `plan_add_page` and `plan_rotate_pages` (one `Marks` command from a snapshot). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
-| `text.rs` | Text validation, mutations and compact splice inverses; a splice moves the block's anchors |
-| `validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
-| `canonical.rs` | SYNO v1 canonical operation bytes |
-| `brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
-| `companion.rs`, `companion_types.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
-| `image.rs`, `image_types.rs` | Image marks: records, PNG/JPEG container checks, reducer |
-| `picture.rs`, `picture_path.rs`, `picture_display.rs`, `picture_types.rs` | SVG picture filtering, path flattening and the display list |
-| `oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
+| `layout/flip.rs` | `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_strip` and `layout_note_pages` (the paginated strip, legacy placing). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
 | `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`) |
+| `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
+| `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
+| `picture/mod.rs` | SVG picture filtering and its records |
+| `picture/path.rs`, `picture/display.rs` | Path flattening and the display list |
+| `ink/brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
+| `ink/mesh.rs` | Deterministic stroke tessellation |
+| `ink/oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
+| `ink/samples.rs` | SYNS v1 sample blob codec |
+| `ink/preview.rs` | Live-preview frame codec and the receiver state machine (no I/O; `mac-api.md` §3a) |
+| `ink/commit.rs` | Durable stroke-commit chunking, CRC-32 and reassembly |
+| `ink/ink_out.rs` | The phone's live ink: `InkStroke` (a stroke given once, its samples collected for the commit) and `InkOut` (frames encoded once, popped ready for the socket and the second path, numbered from `welcome`) |
+| `ink/ink_in.rs` | The Mac's live ink: `InkIn` (stream frames, datagrams and Bluetooth payloads in, the paths' ordering, receiver and reassembler, wet meshes and events out) |
+| `ink/ink_compact.rs` | The compact layout of the Bluetooth LE path |
+| `link/wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`) |
+| `link/link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
+| `link/sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides |
+| `link/outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |
 | `highlight.rs` | Code-block colouring with tree-sitter; vendored queries in `highlight/queries/` |
 | `editor_rules.rs` | The slash command table and the typing throttle |
-| `library/sync.rs`, `library/delta.rs`, `sync_types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files |
-| `samples.rs` | SYNS v1 sample blob codec |
 | `store.rs` | The note SQLite file: schema, versions and upgrade, log, projection, backup/export |
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
-| `mesh.rs` | Deterministic stroke tessellation |
-| `preview.rs` | Live-preview frame codec and the receiver state machine (no I/O; `mac-api.md` §3a) |
-| `commit.rs` | Durable stroke-commit chunking, CRC-32 and reassembly |
-| `ink_out.rs` | The phone's live ink: `InkStroke` (a stroke given once, its samples collected for the commit) and `InkOut` (frames encoded once, popped ready for the socket and the second path, numbered from `welcome`) |
-| `ink_in.rs` | The Mac's live ink: `InkIn` (stream frames, datagrams and Bluetooth payloads in, the paths' ordering, receiver and reassembler, wet meshes and events out) |
-| `ink_compact.rs` | The compact layout of the Bluetooth LE path |
-| `outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |
-| `wire.rs` | The link's control messages and `wire_limits()` (vectors in `code/shared/link-v0/`) |
-| `link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
-| `sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides |
 | `panic_log.rs` | A panic hook that logs where, never note content |
-| `*_tests.rs`, `library/tests.rs` | Unit tests that need crate internals |
-| `test_support.rs`, `ink_fixtures.rs` | Fixtures those tests share |
+| `*_tests.rs`, `*/tests.rs` | Unit tests that need crate internals, next to the module they test (`ink/ink_tests.rs`, `ink/preview_tests.rs`, `link/*_tests.rs`, `pages/tests.rs`, `pages/plan_tests.rs`, `companion/tests.rs`, `companion/golden_tests.rs`, `image/tests.rs`, `picture/tests.rs`, `layout/*_tests.rs`, `highlight_tests.rs`) |
+| `test_support.rs`, `ink/ink_fixtures.rs` | Fixtures those tests share |
 
-UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::export]` item, or a `uniffi::Object` derive, to another module therefore reorders the generated bindings. Keep exports where they are.
+UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::export]` item, or a `uniffi::Object` derive, to another module therefore reorders the generated bindings, and changes the checksums of every export that module (or a type it holds) touches, as the regroup into folders did. Move them only together with regenerated bindings.
 
 ## Public API
 
@@ -155,16 +161,16 @@ Integers are little-endian. Strings are a `u32` byte length plus UTF-8. Lists ar
 - **Text mutation tags**: AddText `5`, SpliceText `6`, SetTextWidth `7`, DeleteText `8`, RestoreText `9`, TransformText `10`, RestyleText `11`. Full byte layouts and errors: `tasks/archive/contracts/text-v1.md` §3. Existing tags are unchanged.
 - **Budgets**: 64 KiB for everything except sample/text payload bytes, 16 MiB of sample bytes and independently 16 MiB of text bytes per gesture. Each text block/result/insertion is at most 1 MiB; at most 10,000 blocks including tombstones. `-0.0` and `0.0` are different operations.
 
-The SYNS sample layout is documented at the top of `src/samples.rs`.
+The SYNS sample layout is documented at the top of `src/ink/samples.rs`.
 
 ## Build, test, bindings
 
-From `code/core/`:
+From `code/core/` (`./syncr check core` runs the first three, in this order):
 
 ```sh
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 bash -n scripts/*.sh
 
 # Kotlin + Swift bindings and host dylib. Each pair is smoke-tested (examples/) before it is published to generated/.
@@ -182,7 +188,7 @@ Outputs:
 
 Never edit generated code. The scripts download and install nothing. If the Gradle 9.2.1 Kotlin compiler is elsewhere, set `KOTLIN_COMPILER_LIB`; set `JNA_JAR` likewise for JNA.
 
-The crash tests re-run the test binary as a child process (`failure_tests::crash_probe`) with `SYNCR_CRASH_STAGE` set. The hooks compile only under `cfg(test)`.
+The crash tests re-run the test binary as a child process (`library::failure_tests::crash_probe`) with `SYNCR_CRASH_STAGE` set. The hooks compile only under `cfg(test)`.
 
 ## Version pins
 

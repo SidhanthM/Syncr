@@ -43,7 +43,7 @@ fn add(note: &Note, r: &CreateNoteRequest, brush: Brush) -> (Id, Result<Receipt,
 }
 
 fn version(root: &std::path::Path, note_id: &str) -> u32 {
-    let db = rusqlite::Connection::open(common::doc_file(root, &note_id)).unwrap();
+    let db = rusqlite::Connection::open(common::doc_file(root, note_id)).unwrap();
     db.pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap()
 }

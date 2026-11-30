@@ -17,16 +17,43 @@ fn input(v: &serde_json::Value) -> PullInput {
 #[test]
 fn the_rules_are_the_numbers_the_apps_used_to_type() {
     let r = page_rules();
-    assert_eq!((r.page_gap, r.flip_gap, r.side_margin, r.vertical_margin), (20.6, 400.0, 20.6, 62.0));
+    assert_eq!(
+        (r.page_gap, r.flip_gap, r.side_margin, r.vertical_margin),
+        (20.6, 400.0, 20.6, 62.0)
+    );
     assert!(close(r.units_per_xnotes_px, 1600.0 / 1240.157));
-    assert_eq!((r.min_zoom, r.max_zoom, r.zoom_step, r.fit_snap), (0.12, 16.0, 1.25, 0.05));
-    assert_eq!((r.legacy_width, r.legacy_view_height, r.legacy_phone_column), (4800.0, 3000.0, 1600.0));
+    assert_eq!(
+        (r.min_zoom, r.max_zoom, r.zoom_step, r.fit_snap),
+        (0.12, 16.0, 1.25, 0.05)
+    );
+    assert_eq!(
+        (r.legacy_width, r.legacy_view_height, r.legacy_phone_column),
+        (4800.0, 3000.0, 1600.0)
+    );
     assert_eq!(r.new_page_width, 1600.0);
-    assert!((r.new_page_height - 2262.9).abs() < 0.05, "A4 is {}", r.new_page_height);
-    assert_eq!((r.flip_min_dp, r.flip_fraction, r.add_fraction), (75.0, 0.09, 0.22));
-    assert_eq!((r.flip_boost_from, r.flip_boost_to, r.flip_boost), (125.0, 250.0, 1.2));
+    assert!(
+        (r.new_page_height - 2262.9).abs() < 0.05,
+        "A4 is {}",
+        r.new_page_height
+    );
+    assert_eq!(
+        (r.flip_min_dp, r.flip_fraction, r.add_fraction),
+        (75.0, 0.09, 0.22)
+    );
+    assert_eq!(
+        (r.flip_boost_from, r.flip_boost_to, r.flip_boost),
+        (125.0, 250.0, 1.2)
+    );
     assert_eq!((r.resist, r.max_stretch, r.trigger), (0.5, 320.0, 250.0));
-    assert_eq!((r.flick_dp_per_s, r.flick_share, r.flick_window_ms, r.veto_dp_per_s), (850.0, 0.55, 180, 170.0));
+    assert_eq!(
+        (
+            r.flick_dp_per_s,
+            r.flick_share,
+            r.flick_window_ms,
+            r.veto_dp_per_s
+        ),
+        (850.0, 0.55, 180, 170.0)
+    );
 }
 
 #[test]
@@ -36,7 +63,12 @@ fn shared_thresholds_vectors() {
     assert!(all.len() >= 8);
     for v in all {
         let i = &v["input"];
-        let got = pull_thresholds(num(i, "view_width"), num(i, "zoom_percent"), input(i), num(i, "density"));
+        let got = pull_thresholds(
+            num(i, "view_width"),
+            num(i, "zoom_percent"),
+            input(i),
+            num(i, "density"),
+        );
         let e = &v["expected"];
         let name = &v["name"];
         for (key, g) in [
@@ -48,7 +80,11 @@ fn shared_thresholds_vectors() {
             ("vertical_add", got.vertical_add),
             ("stretch_cap", got.stretch_cap),
         ] {
-            assert!(close(g, num(e, key)), "{name}: {key} {g} vs {}", num(e, key));
+            assert!(
+                close(g, num(e, key)),
+                "{name}: {key} {g} vs {}",
+                num(e, key)
+            );
         }
     }
 }
@@ -60,9 +96,21 @@ fn shared_decision_vectors() {
     assert!(all.len() >= 25);
     for v in all {
         let i = &v["input"];
-        let t = pull_thresholds(num(i, "view_width"), num(i, "zoom_percent"), input(i), num(i, "density"));
+        let t = pull_thresholds(
+            num(i, "view_width"),
+            num(i, "zoom_percent"),
+            input(i),
+            num(i, "density"),
+        );
         let axis: PullAxis = serde_json::from_value(i["axis"].clone()).unwrap();
-        let got = flip_decision(t, axis, num(i, "pull"), num(i, "velocity"), i["age_ms"].as_i64().unwrap(), i["last"].as_bool().unwrap());
+        let got = flip_decision(
+            t,
+            axis,
+            num(i, "pull"),
+            num(i, "velocity"),
+            i["age_ms"].as_i64().unwrap(),
+            i["last"].as_bool().unwrap(),
+        );
         let want: PageFlip = serde_json::from_value(v["expected"].clone()).unwrap();
         assert_eq!(got, want, "{}", v["name"]);
     }
@@ -86,7 +134,12 @@ fn same(name: &str, got: &[PageRect], want: &[PageRect]) {
     assert_eq!(got.len(), want.len(), "{name}");
     for (g, e) in got.iter().zip(want) {
         assert_eq!((&g.sheet_id, g.row), (&e.sheet_id, e.row), "{name}");
-        for (a, b) in [(g.x, e.x), (g.y, e.y), (g.width, e.width), (g.height, e.height)] {
+        for (a, b) in [
+            (g.x, e.x),
+            (g.y, e.y),
+            (g.width, e.width),
+            (g.height, e.height),
+        ] {
             assert!(close(a, b), "{name}: {g:?} vs {e:?}");
         }
     }

@@ -110,7 +110,10 @@ pub(super) fn export_delta(
     heads: Vec<AuthorHead>,
     destination_path: String,
 ) -> CoreResult<DeltaReceipt> {
-    super::path_input(&destination_path, "Delta must be an app-owned filesystem path")?;
+    super::path_input(
+        &destination_path,
+        "Delta must be an app-owned filesystem path",
+    )?;
     let file_len = std::fs::metadata(&note.path).map(|m| m.len()).unwrap_or(0);
     let (out, count, sequence) = {
         let r = lock(&note.runtime)?;
@@ -187,7 +190,9 @@ struct DeltaRow {
     extras: HashMap<(u8, String), Vec<u8>>,
 }
 
-fn parse(bytes: &[u8]) -> CoreResult<(Id, Vec<(String, u32)>, Vec<DeltaRow>)> {
+type ParsedDelta = (Id, Vec<(String, u32)>, Vec<DeltaRow>);
+
+fn parse(bytes: &[u8]) -> CoreResult<ParsedDelta> {
     let Some(rest) = bytes.strip_prefix(MAGIC) else {
         return Err(invalid("Not a delta"));
     };
@@ -245,7 +250,8 @@ pub(super) fn merge_delta(note: &Note, delta_path: String) -> CoreResult<DeltaMe
         if row.id == creation {
             continue;
         }
-        let mut fetch = |kind: Extra, key: &str| Ok(extras.get(&(kind as u8, key.to_string())).cloned());
+        let mut fetch =
+            |kind: Extra, key: &str| Ok(extras.get(&(kind as u8, key.to_string())).cloned());
         apply_row(note, &note_id, &row, &mut fetch, &mut report)?;
     }
     // Complete when this log now holds at least as many operations from each author as the sender's.

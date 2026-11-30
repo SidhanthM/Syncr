@@ -683,8 +683,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_new_id(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_encode_stroke_commit(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_slash_commands(
     ): Int
     external fun uniffi_syncr_core_checksum_func_typing_throttle(
@@ -693,29 +691,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_highlight_languages(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_encode_stroke_commit(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_decode_bluetooth_ink(
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_bluetooth_ink(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_flip_decision(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_note_pages(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_strip(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_page_rules(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_pull_thresholds(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_margins(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_canvas_cards(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_pages(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_open_library(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_link_timings(
     ): Int
     external fun uniffi_syncr_core_checksum_func_default_stroke_style(
     ): Int
@@ -737,22 +717,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_resolve_custom_ink(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_plan_add_page(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_plan_rotate_pages(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_default_page_gap(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_match_size(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_page_sizes(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_resolve_page_style(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_filter_picture(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_picture_display_list(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_decode_preview_frame(
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_preview_frame(
@@ -760,6 +724,26 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_decode_samples(
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_samples(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_flip_decision(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_note_pages(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_strip(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_page_rules(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_pull_thresholds(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_margins(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_canvas_cards(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_pages(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_open_library(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_link_timings(
     ): Int
     external fun uniffi_syncr_core_checksum_func_decode_link_message(
     ): Int
@@ -770,6 +754,22 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_layout_text_stamp(
     ): Int
     external fun uniffi_syncr_core_checksum_func_wire_limits(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_default_page_gap(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_match_size(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_page_sizes(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_resolve_page_style(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_plan_add_page(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_plan_rotate_pages(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_filter_picture(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_picture_display_list(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(
     ): Int
@@ -1363,8 +1363,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_new_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_encode_stroke_commit(`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_slash_commands(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_typing_throttle(uniffi_out_err: UniffiRustCallStatus, 
@@ -1373,29 +1371,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_highlight_languages(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_encode_stroke_commit(`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_decode_bluetooth_ink(`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_bluetooth_ink(`key`: Long,`first`: Int,`frames`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_strip(`rects`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_page_rules(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_pull_thresholds(`viewWidth`: Float,`zoomPercent`: Float,`input`: RustBuffer.ByValue,`density`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_margins(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_canvas_cards(`anchors`: RustBuffer.ByValue,`cards`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_open_library(`rootPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_syncr_core_fn_func_link_timings(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_default_stroke_style(`brush`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1417,22 +1397,6 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_syncr_core_fn_func_resolve_custom_ink(`ink`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_plan_add_page(`note`: RustBuffer.ByValue,`slot`: RustBuffer.ByValue,`size`: RustBuffer.ByValue,`operationId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_plan_rotate_pages(`note`: RustBuffer.ByValue,`sheetIds`: RustBuffer.ByValue,`quarters`: Int,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_default_page_gap(uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    external fun uniffi_syncr_core_fn_func_match_size(`width`: Float,`height`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_page_sizes(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_resolve_page_style(`note`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_filter_picture(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_picture_display_list(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_decode_preview_frame(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_preview_frame(`frame`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1440,6 +1404,26 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_decode_samples(`blob`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_samples(`channels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_strip(`rects`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_page_rules(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_pull_thresholds(`viewWidth`: Float,`zoomPercent`: Float,`input`: RustBuffer.ByValue,`density`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_margins(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_canvas_cards(`anchors`: RustBuffer.ByValue,`cards`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_open_library(`rootPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_func_link_timings(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_decode_link_message(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1450,6 +1434,22 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_layout_text_stamp(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wire_limits(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_default_page_gap(uniffi_out_err: UniffiRustCallStatus, 
+    ): Float
+    external fun uniffi_syncr_core_fn_func_match_size(`width`: Float,`height`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_page_sizes(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_resolve_page_style(`note`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_plan_add_page(`note`: RustBuffer.ByValue,`slot`: RustBuffer.ByValue,`size`: RustBuffer.ByValue,`operationId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_plan_rotate_pages(`note`: RustBuffer.ByValue,`sheetIds`: RustBuffer.ByValue,`quarters`: Int,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_filter_picture(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_picture_display_list(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1573,16 +1573,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_canvas_size() and 0xFFFF) != 27246) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_document_extension() and 0xFFFF) != 35317) {
+    if ((lib.uniffi_syncr_core_checksum_func_document_extension() and 0xFFFF) != 15419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_document_file_name() and 0xFFFF) != 60313) {
+    if ((lib.uniffi_syncr_core_checksum_func_document_file_name() and 0xFFFF) != 44626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 18470) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_stroke_commit() and 0xFFFF) != 44624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 36239) {
@@ -1597,10 +1594,55 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_highlight_languages() and 0xFFFF) != 36342) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_decode_bluetooth_ink() and 0xFFFF) != 9729) {
+    if ((lib.uniffi_syncr_core_checksum_func_encode_stroke_commit() and 0xFFFF) != 4953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_bluetooth_ink() and 0xFFFF) != 498) {
+    if ((lib.uniffi_syncr_core_checksum_func_decode_bluetooth_ink() and 0xFFFF) != 52485) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_encode_bluetooth_ink() and 0xFFFF) != 22989) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_default_stroke_style() and 0xFFFF) != 11879) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_numbers() and 0xFFFF) != 34843) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_mesh_renderer_version() and 0xFFFF) != 30818) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_stroke_style_min_size() and 0xFFFF) != 58713) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_tessellate_stroke() and 0xFFFF) != 49848) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_oklch_gamut_map() and 0xFFFF) != 59149) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_oklch_max_chroma() and 0xFFFF) != 24749) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_oklch_to_srgb() and 0xFFFF) != 13881) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_oklch_uses_theme_ink() and 0xFFFF) != 55982) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_resolve_custom_ink() and 0xFFFF) != 18073) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_decode_preview_frame() and 0xFFFF) != 23446) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_encode_preview_frame() and 0xFFFF) != 62449) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_decode_samples() and 0xFFFF) != 19389) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 52417) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
@@ -1630,205 +1672,163 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_open_library() and 0xFFFF) != 18191) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_link_timings() and 0xFFFF) != 22436) {
+    if ((lib.uniffi_syncr_core_checksum_func_link_timings() and 0xFFFF) != 19222) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_default_stroke_style() and 0xFFFF) != 4604) {
+    if ((lib.uniffi_syncr_core_checksum_func_decode_link_message() and 0xFFFF) != 58771) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_ink_numbers() and 0xFFFF) != 51631) {
+    if ((lib.uniffi_syncr_core_checksum_func_encode_link_message() and 0xFFFF) != 6464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_mesh_renderer_version() and 0xFFFF) != 12135) {
+    if ((lib.uniffi_syncr_core_checksum_func_encode_link_message_framed() and 0xFFFF) != 1609) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_stroke_style_min_size() and 0xFFFF) != 65208) {
+    if ((lib.uniffi_syncr_core_checksum_func_layout_text_stamp() and 0xFFFF) != 22506) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_tessellate_stroke() and 0xFFFF) != 44957) {
+    if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 10863) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_oklch_gamut_map() and 0xFFFF) != 29673) {
+    if ((lib.uniffi_syncr_core_checksum_func_default_page_gap() and 0xFFFF) != 55517) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_oklch_max_chroma() and 0xFFFF) != 19083) {
+    if ((lib.uniffi_syncr_core_checksum_func_match_size() and 0xFFFF) != 60889) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_oklch_to_srgb() and 0xFFFF) != 58653) {
+    if ((lib.uniffi_syncr_core_checksum_func_page_sizes() and 0xFFFF) != 52857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_oklch_uses_theme_ink() and 0xFFFF) != 7758) {
+    if ((lib.uniffi_syncr_core_checksum_func_resolve_page_style() and 0xFFFF) != 63447) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_resolve_custom_ink() and 0xFFFF) != 12835) {
+    if ((lib.uniffi_syncr_core_checksum_func_plan_add_page() and 0xFFFF) != 60257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_plan_add_page() and 0xFFFF) != 7328) {
+    if ((lib.uniffi_syncr_core_checksum_func_plan_rotate_pages() and 0xFFFF) != 39639) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_plan_rotate_pages() and 0xFFFF) != 48748) {
+    if ((lib.uniffi_syncr_core_checksum_func_filter_picture() and 0xFFFF) != 12158) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_default_page_gap() and 0xFFFF) != 39746) {
+    if ((lib.uniffi_syncr_core_checksum_func_picture_display_list() and 0xFFFF) != 5070) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_match_size() and 0xFFFF) != 45731) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 59112) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_page_sizes() and 0xFFFF) != 63795) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_datagram() and 0xFFFF) != 31601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_resolve_page_style() and 0xFFFF) != 32447) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_stream() and 0xFFFF) != 56932) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_filter_picture() and 0xFFFF) != 7943) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() and 0xFFFF) != 64051) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_picture_display_list() and 0xFFFF) != 52499) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_commit() and 0xFFFF) != 24057) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_decode_preview_frame() and 0xFFFF) != 7876) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_datagram_frames() and 0xFFFF) != 35764) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_preview_frame() and 0xFFFF) != 8361) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_epoch() and 0xFFFF) != 53296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_decode_samples() and 0xFFFF) != 33737) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 4400) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 13934) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 19507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_decode_link_message() and 0xFFFF) != 29622) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 59276) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_link_message() and 0xFFFF) != 1712) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_clear() and 0xFFFF) != 60486) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_link_message_framed() and 0xFFFF) != 37400) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 28372) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_layout_text_stamp() and 0xFFFF) != 12467) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 30380) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 31558) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_take() and 0xFFFF) != 6009) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 62534) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_begin() and 0xFFFF) != 55481) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_datagram() and 0xFFFF) != 46703) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_path() and 0xFFFF) != 877) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_stream() and 0xFFFF) != 5148) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() and 0xFFFF) != 35535) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() and 0xFFFF) != 31618) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_cancel() and 0xFFFF) != 62408) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_commit() and 0xFFFF) != 43244) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_commit() and 0xFFFF) != 64152) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_datagram_frames() and 0xFFFF) != 16943) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() and 0xFFFF) != 39971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_epoch() and 0xFFFF) != 14520) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_end() and 0xFFFF) != 23101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 34902) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_hover() and 0xFFFF) != 42663) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 40571) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_pop() and 0xFFFF) != 10331) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 37013) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() and 0xFFFF) != 7790) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_clear() and 0xFFFF) != 37481) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() and 0xFFFF) != 51763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 39969) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_reset() and 0xFFFF) != 4978) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 51163) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_samples() and 0xFFFF) != 31523) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_take() and 0xFFFF) != 55545) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_second_path() and 0xFFFF) != 4799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_begin() and 0xFFFF) != 16676) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkout_welcomed() and 0xFFFF) != 22941) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_path() and 0xFFFF) != 37441) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_brush() and 0xFFFF) != 15629) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() and 0xFFFF) != 56087) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_collect() and 0xFFFF) != 53794) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_cancel() and 0xFFFF) != 23735) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_count() and 0xFFFF) != 57853) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_commit() and 0xFFFF) != 52548) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_epoch() and 0xFFFF) != 50564) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() and 0xFFFF) != 478) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_finish() and 0xFFFF) != 177) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_end() and 0xFFFF) != 57047) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_note_id() and 0xFFFF) != 7124) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_hover() and 0xFFFF) != 23719) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_revision() and 0xFFFF) != 44143) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_pop() and 0xFFFF) != 45823) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_sheet_id() and 0xFFFF) != 15993) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() and 0xFFFF) != 40169) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_space() and 0xFFFF) != 41935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() and 0xFFFF) != 12987) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_reset() and 0xFFFF) != 45847) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_samples() and 0xFFFF) != 59191) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_second_path() and 0xFFFF) != 17426) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_welcomed() and 0xFFFF) != 49852) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_brush() and 0xFFFF) != 19442) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_collect() and 0xFFFF) != 40586) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_count() and 0xFFFF) != 49377) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_epoch() and 0xFFFF) != 41702) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_finish() and 0xFFFF) != 42450) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_note_id() and 0xFFFF) != 43182) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_revision() and 0xFFFF) != 28366) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_sheet_id() and 0xFFFF) != 4865) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_space() and 0xFFFF) != 48788) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 22771) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 48338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_agent_author_id() and 0xFFFF) != 46781) {
@@ -1846,7 +1846,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_export_copy() and 0xFFFF) != 16489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_export_delta() and 0xFFFF) != 55243) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_export_delta() and 0xFFFF) != 22541) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_get_image_bytes() and 0xFFFF) != 11641) {
@@ -1858,10 +1858,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_lookup_operation() and 0xFFFF) != 31127) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_merge_copy() and 0xFFFF) != 35185) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_merge_copy() and 0xFFFF) != 63617) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_merge_delta() and 0xFFFF) != 23605) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_merge_delta() and 0xFFFF) != 48040) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_snapshot() and 0xFFFF) != 39615) {
@@ -1873,10 +1873,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_submit_agent() and 0xFFFF) != 25563) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_sync_digest() and 0xFFFF) != 51555) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_sync_digest() and 0xFFFF) != 52259) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_sync_heads() and 0xFFFF) != 63686) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_sync_heads() and 0xFFFF) != 59195) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_author_id() and 0xFFFF) != 11347) {
@@ -1909,10 +1909,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() and 0xFFFF) != 2947) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() and 0xFFFF) != 61175) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() and 0xFFFF) != 24616) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() and 0xFFFF) != 36256) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() and 0xFFFF) != 25529) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_open_note() and 0xFFFF) != 18546) {
@@ -1924,7 +1924,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 64) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 41565) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 64899) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() and 0xFFFF) != 6705) {
@@ -1933,181 +1933,181 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 46031) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 3410) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 27877) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() and 0xFFFF) != 11973) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() and 0xFFFF) != 38358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms() and 0xFFFF) != 4434) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms() and 0xFFFF) != 9705) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() and 0xFFFF) != 3611) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() and 0xFFFF) != 40435) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_done() and 0xFFFF) != 65075) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_done() and 0xFFFF) != 38130) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_sent() and 0xFFFF) != 9581) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_sent() and 0xFFFF) != 1766) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() and 0xFFFF) != 5191) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() and 0xFFFF) != 28470) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_network_changed() and 0xFFFF) != 63498) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_network_changed() and 0xFFFF) != 1963) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pass() and 0xFFFF) != 29362) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pass() and 0xFFFF) != 8893) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_ping_sent() and 0xFFFF) != 21232) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_ping_sent() and 0xFFFF) != 3513) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong() and 0xFFFF) != 16997) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong() and 0xFFFF) != 54014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong_held() and 0xFFFF) != 28198) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_pong_held() and 0xFFFF) != 27398) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 45058) {
+    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 33590) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 23642) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 44731) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_counts() and 0xFFFF) != 41469) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_counts() and 0xFFFF) != 64191) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() and 0xFFFF) != 63066) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() and 0xFFFF) != 14284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 42910) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 34785) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_keep() and 0xFFFF) != 25126) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_keep() and 0xFFFF) != 50717) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_open_report() and 0xFFFF) != 63437) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_open_report() and 0xFFFF) != 49285) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_persist() and 0xFFFF) != 54339) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_persist() and 0xFFFF) != 64220) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() and 0xFFFF) != 20426) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() and 0xFFFF) != 59797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 63654) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 38784) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() and 0xFFFF) != 56737) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() and 0xFFFF) != 434) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_applied() and 0xFFFF) != 59284) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_applied() and 0xFFFF) != 30797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_ask_for() and 0xFFFF) != 56674) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_ask_for() and 0xFFFF) != 26557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_chunks_expected() and 0xFFFF) != 20092) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_chunks_expected() and 0xFFFF) != 42685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_closed() and 0xFFFF) != 25891) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_closed() and 0xFFFF) != 60781) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_compared() and 0xFFFF) != 64438) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_compared() and 0xFFFF) != 16558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 50484) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 28765) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_digests_read() and 0xFFFF) != 62390) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_digests_read() and 0xFFFF) != 47812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_export_done() and 0xFFFF) != 4621) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_export_done() and 0xFFFF) != 29730) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_heads_read() and 0xFFFF) != 48169) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_heads_read() and 0xFFFF) != 36144) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_held_back() and 0xFFFF) != 8793) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_held_back() and 0xFFFF) != 27600) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_ended() and 0xFFFF) != 143) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_ended() and 0xFFFF) != 63954) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_failed() and 0xFFFF) != 21233) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_failed() and 0xFFFF) != 14182) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_verified() and 0xFFFF) != 20675) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_verified() and 0xFFFF) != 5930) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 10254) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 7060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 13990) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 25546) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() and 0xFFFF) != 27507) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() and 0xFFFF) != 59916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file() and 0xFFFF) != 17571) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file() and 0xFFFF) != 29951) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file_error() and 0xFFFF) != 64965) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file_error() and 0xFFFF) != 45482) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 34143) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 21312) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 1614) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 24345) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_want() and 0xFFFF) != 65108) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_want() and 0xFFFF) != 63635) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_receiving() and 0xFFFF) != 15174) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_receiving() and 0xFFFF) != 34475) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_sending() and 0xFFFF) != 37960) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_sending() and 0xFFFF) != 60347) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_tick() and 0xFFFF) != 45477) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_tick() and 0xFFFF) != 60531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_open() and 0xFFFF) != 64145) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_open() and 0xFFFF) != 19161) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_sent() and 0xFFFF) != 49334) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_sent() and 0xFFFF) != 3647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 41688) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 24958) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_inkin_new() and 0xFFFF) != 60517) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkin_new() and 0xFFFF) != 14829) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_inkout_new() and 0xFFFF) != 58897) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkout_new() and 0xFFFF) != 49780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 36799) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 22289) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_new() and 0xFFFF) != 31351) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_new() and 0xFFFF) != 2955) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_with_timings() and 0xFFFF) != 10950) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_with_timings() and 0xFFFF) != 34065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_strokeoutbox_open() and 0xFFFF) != 15931) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_strokeoutbox_open() and 0xFFFF) != 32126) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_syncmemory_new() and 0xFFFF) != 47654) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_syncmemory_new() and 0xFFFF) != 32773) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_syncplan_new() and 0xFFFF) != 50714) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_syncplan_new() and 0xFFFF) != 1466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_syncplan_with_timings() and 0xFFFF) != 16553) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_syncplan_with_timings() and 0xFFFF) != 13949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -7736,7 +7736,7 @@ data class Brush (
     var `customInk`: Oklch? = null 
     , 
     /**
-     * None = the feel the Mac has always drawn with (see `mesh.rs`).
+     * None = the feel the Mac has always drawn with (see `ink/mesh.rs`).
      */
     var `feel`: PenFeel? = null 
     
@@ -10246,7 +10246,7 @@ public object FfiConverterTypeNotebookSummary: FfiConverterRustBuffer<NotebookSu
 
 /**
  * A custom ink exactly as the writer chose it: OKLCH lightness 0..1, chroma 0..0.37, hue in
- * degrees 0..360. Never a converted RGB; see `oklch.rs` for the one conversion.
+ * degrees 0..360. Never a converted RGB; see `ink/oklch.rs` for the one conversion.
  */
 data class Oklch (
     var `l`: kotlin.Float
@@ -22456,22 +22456,6 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
 
         /**
-         * Splits a stroke into chunk frames, in order. Fails with `InvalidInput` for bad IDs or a
-         * sample blob that `decode_samples` would reject, and `ResourceLimit` above 16 MiB of samples.
-         */
-    @Throws(CoreException::class) fun `encodeStrokeCommit`(`commit`: StrokeCommit): List<kotlin.ByteArray> {
-            return FfiConverterSequenceByteArray.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_encode_stroke_commit(
-    
-        
-        FfiConverterTypeStrokeCommit.lower(`commit`),_status)
-}
-    )
-    }
-    
-
-        /**
          * The 23 built-in commands of editor-v2 §3.5 in menu order.
          */ fun `slashCommands`(): List<SlashCommandRow> {
             return FfiConverterSequenceTypeSlashCommandRow.lift(
@@ -22521,6 +22505,22 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
 
         /**
+         * Splits a stroke into chunk frames, in order. Fails with `InvalidInput` for bad IDs or a
+         * sample blob that `decode_samples` would reject, and `ResourceLimit` above 16 MiB of samples.
+         */
+    @Throws(CoreException::class) fun `encodeStrokeCommit`(`commit`: StrokeCommit): List<kotlin.ByteArray> {
+            return FfiConverterSequenceByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_encode_stroke_commit(
+    
+        
+        FfiConverterTypeStrokeCommit.lower(`commit`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Reads a Bluetooth LE payload of live ink without checking whose it is. None when it does not read. The Mac's
          * [`crate::InkIn::accept_bluetooth`] reads and checks the payloads it takes; this is for tools and tests.
          */ fun `decodeBluetoothInk`(`payload`: kotlin.ByteArray): BluetoothInkFrames? {
@@ -22549,6 +22549,197 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
         FfiConverterULong.lower(`key`),
         FfiConverterUInt.lower(`first`),
         FfiConverterSequenceByteArray.lower(`frames`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
+         * stroke looks the same every time and on every device. Strokes without a look are Fountain and
+         * without a feel use the historical Mac feel.
+         */ fun `defaultStrokeStyle`(`brush`: Brush): StrokeStyle {
+            return FfiConverterTypeStrokeStyle.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_default_stroke_style(
+    
+        
+        FfiConverterTypeBrush.lower(`brush`),_status)
+}
+    )
+    }
+    
+ fun `inkNumbers`(): InkNumbers {
+            return FfiConverterTypeInkNumbers.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_numbers(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `meshRendererVersion`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_mesh_renderer_version(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * [`default_stroke_style`] with a floor on the width, so tiny thumbnails keep hairlines visible.
+         */ fun `strokeStyleMinSize`(`brush`: Brush, `minSize`: kotlin.Float): StrokeStyle {
+            return FfiConverterTypeStrokeStyle.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_stroke_style_min_size(
+    
+        
+        FfiConverterTypeBrush.lower(`brush`),
+        FfiConverterFloat.lower(`minSize`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Triangulates one stored stroke. Invalid samples, style or transform give `InvalidInput`; a mesh
+         * over [`MAX_MESH_VERTICES`] gives `ResourceLimit`.
+         */
+    @Throws(CoreException::class) fun `tessellateStroke`(`samples`: kotlin.ByteArray, `style`: StrokeStyle, `transform`: Affine): StrokeMesh {
+            return FfiConverterTypeStrokeMesh.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_tessellate_stroke(
+    
+        
+        FfiConverterByteArray.lower(`samples`),
+        FfiConverterTypeStrokeStyle.lower(`style`),
+        FfiConverterTypeAffine.lower(`transform`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The same ink with chroma reduced, at fixed lightness and hue, until it fits sRGB. Out-of-range
+         * input is clamped first (lightness 0..1, chroma 0..0.37, hue wrapped to 0..360).
+         */ fun `oklchGamutMap`(`ink`: Oklch): Oklch {
+            return FfiConverterTypeOklch.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_oklch_gamut_map(
+    
+        
+        FfiConverterTypeOklch.lower(`ink`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The largest chroma sRGB can show at this lightness and hue (at most 0.37). The picker draws
+         * its gamut edge from this.
+         */ fun `oklchMaxChroma`(`l`: kotlin.Float, `h`: kotlin.Float): kotlin.Float {
+            return FfiConverterFloat.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_oklch_max_chroma(
+    
+        
+        FfiConverterFloat.lower(`l`),
+        FfiConverterFloat.lower(`h`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The gamut-mapped sRGB colour of an ink as 0xFFRRGGBB.
+         */ fun `oklchToSrgb`(`ink`: Oklch): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_oklch_to_srgb(
+    
+        
+        FfiConverterTypeOklch.lower(`ink`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * True for a near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), the
+         * inks that map to the theme's own ink so writing stays readable. Same rule in both themes.
+         */ fun `oklchUsesThemeInk`(`ink`: Oklch): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_oklch_uses_theme_ink(
+    
+        
+        FfiConverterTypeOklch.lower(`ink`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Colour and theme rule in one call.
+         */ fun `resolveCustomInk`(`ink`: Oklch): ResolvedInk {
+            return FfiConverterTypeResolvedInk.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_resolve_custom_ink(
+    
+        
+        FfiConverterTypeOklch.lower(`ink`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `decodePreviewFrame`(`bytes`: kotlin.ByteArray): PreviewFrame {
+            return FfiConverterTypePreviewFrame.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_decode_preview_frame(
+    
+        
+        FfiConverterByteArray.lower(`bytes`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `encodePreviewFrame`(`frame`: PreviewFrame): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_encode_preview_frame(
+    
+        
+        FfiConverterTypePreviewFrame.lower(`frame`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `decodeSamples`(`blob`: kotlin.ByteArray): SampleChannels {
+            return FfiConverterTypeSampleChannels.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_decode_samples(
+    
+        
+        FfiConverterByteArray.lower(`blob`),_status)
+}
+    )
+    }
+    
+
+    @Throws(CoreException::class) fun `encodeSamples`(`channels`: SampleChannels): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_encode_samples(
+    
+        
+        FfiConverterTypeSampleChannels.lower(`channels`),_status)
 }
     )
     }
@@ -22713,323 +22904,6 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     
 
         /**
-         * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
-         * stroke looks the same every time and on every device. Strokes without a look are Fountain and
-         * without a feel use the historical Mac feel.
-         */ fun `defaultStrokeStyle`(`brush`: Brush): StrokeStyle {
-            return FfiConverterTypeStrokeStyle.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_default_stroke_style(
-    
-        
-        FfiConverterTypeBrush.lower(`brush`),_status)
-}
-    )
-    }
-    
- fun `inkNumbers`(): InkNumbers {
-            return FfiConverterTypeInkNumbers.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_ink_numbers(
-    
-        _status)
-}
-    )
-    }
-    
- fun `meshRendererVersion`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_mesh_renderer_version(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * [`default_stroke_style`] with a floor on the width, so tiny thumbnails keep hairlines visible.
-         */ fun `strokeStyleMinSize`(`brush`: Brush, `minSize`: kotlin.Float): StrokeStyle {
-            return FfiConverterTypeStrokeStyle.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_stroke_style_min_size(
-    
-        
-        FfiConverterTypeBrush.lower(`brush`),
-        FfiConverterFloat.lower(`minSize`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Triangulates one stored stroke. Invalid samples, style or transform give `InvalidInput`; a mesh
-         * over [`MAX_MESH_VERTICES`] gives `ResourceLimit`.
-         */
-    @Throws(CoreException::class) fun `tessellateStroke`(`samples`: kotlin.ByteArray, `style`: StrokeStyle, `transform`: Affine): StrokeMesh {
-            return FfiConverterTypeStrokeMesh.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_tessellate_stroke(
-    
-        
-        FfiConverterByteArray.lower(`samples`),
-        FfiConverterTypeStrokeStyle.lower(`style`),
-        FfiConverterTypeAffine.lower(`transform`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The same ink with chroma reduced, at fixed lightness and hue, until it fits sRGB. Out-of-range
-         * input is clamped first (lightness 0..1, chroma 0..0.37, hue wrapped to 0..360).
-         */ fun `oklchGamutMap`(`ink`: Oklch): Oklch {
-            return FfiConverterTypeOklch.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_oklch_gamut_map(
-    
-        
-        FfiConverterTypeOklch.lower(`ink`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The largest chroma sRGB can show at this lightness and hue (at most 0.37). The picker draws
-         * its gamut edge from this.
-         */ fun `oklchMaxChroma`(`l`: kotlin.Float, `h`: kotlin.Float): kotlin.Float {
-            return FfiConverterFloat.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_oklch_max_chroma(
-    
-        
-        FfiConverterFloat.lower(`l`),
-        FfiConverterFloat.lower(`h`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The gamut-mapped sRGB colour of an ink as 0xFFRRGGBB.
-         */ fun `oklchToSrgb`(`ink`: Oklch): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_oklch_to_srgb(
-    
-        
-        FfiConverterTypeOklch.lower(`ink`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * True for a near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), the
-         * inks that map to the theme's own ink so writing stays readable. Same rule in both themes.
-         */ fun `oklchUsesThemeInk`(`ink`: Oklch): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_oklch_uses_theme_ink(
-    
-        
-        FfiConverterTypeOklch.lower(`ink`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Colour and theme rule in one call.
-         */ fun `resolveCustomInk`(`ink`: Oklch): ResolvedInk {
-            return FfiConverterTypeResolvedInk.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_resolve_custom_ink(
-    
-        
-        FfiConverterTypeOklch.lower(`ink`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
-         * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
-         * `operation_id` and `sheet_id` are the new IDs the caller minted.
-         */
-    @Throws(CoreException::class) fun `planAddPage`(`note`: NoteSnapshot, `slot`: PageSlot, `size`: PageDims?, `operationId`: kotlin.String, `sheetId`: kotlin.String): AddPagePlan {
-            return FfiConverterTypeAddPagePlan.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_plan_add_page(
-    
-        
-        FfiConverterTypeNoteSnapshot.lower(`note`),
-        FfiConverterTypePageSlot.lower(`slot`),
-        FfiConverterOptionalTypePageDims.lower(`size`),
-        FfiConverterString.lower(`operationId`),
-        FfiConverterString.lower(`sheetId`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
-         * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
-         * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
-         * rotation are kept. None when the turn is a whole one.
-         */
-    @Throws(CoreException::class) fun `planRotatePages`(`note`: NoteSnapshot, `sheetIds`: List<kotlin.String>, `quarters`: kotlin.Int, `operationId`: kotlin.String): Command? {
-            return FfiConverterOptionalTypeCommand.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_plan_rotate_pages(
-    
-        
-        FfiConverterTypeNoteSnapshot.lower(`note`),
-        FfiConverterSequenceString.lower(`sheetIds`),
-        FfiConverterInt.lower(`quarters`),
-        FfiConverterString.lower(`operationId`),_status)
-}
-    )
-    }
-    
- fun `defaultPageGap`(): kotlin.Float {
-            return FfiConverterFloat.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_default_page_gap(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * The named size a page of `width` x `height` units is, within 0.5 mm, either way round.
-         */ fun `matchSize`(`width`: kotlin.Float, `height`: kotlin.Float): PageSize? {
-            return FfiConverterOptionalTypePageSize.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_match_size(
-    
-        
-        FfiConverterFloat.lower(`width`),
-        FfiConverterFloat.lower(`height`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The named sizes, portrait.
-         */ fun `pageSizes`(): List<PageSize> {
-            return FfiConverterSequenceTypePageSize.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_page_sizes(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * Page, then note, then default. A page's own style replaces the note's as a whole; parts it
-         * leaves out take the defaults.
-         */ fun `resolvePageStyle`(`note`: PageStyle?, `page`: PageStyle?): ResolvedPageStyle {
-            return FfiConverterTypeResolvedPageStyle.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_resolve_page_style(
-    
-        
-        FfiConverterOptionalTypePageStyle.lower(`note`),
-        FfiConverterOptionalTypePageStyle.lower(`page`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Canonical sanitization, with bounded reference expansion checked before admission.
-         */
-    @Throws(PictureException::class) fun `filterPicture`(`svg`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(PictureException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_filter_picture(
-    
-        
-        FfiConverterString.lower(`svg`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Accepts untrusted SVG too: the same filtering/admission rules always apply.
-         */
-    @Throws(PictureException::class) fun `pictureDisplayList`(`svg`: kotlin.String): PictureDisplayList {
-            return FfiConverterTypePictureDisplayList.lift(
-    uniffiRustCallWithError(PictureException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_picture_display_list(
-    
-        
-        FfiConverterString.lower(`svg`),_status)
-}
-    )
-    }
-    
-
-    @Throws(CoreException::class) fun `decodePreviewFrame`(`bytes`: kotlin.ByteArray): PreviewFrame {
-            return FfiConverterTypePreviewFrame.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_decode_preview_frame(
-    
-        
-        FfiConverterByteArray.lower(`bytes`),_status)
-}
-    )
-    }
-    
-
-    @Throws(CoreException::class) fun `encodePreviewFrame`(`frame`: PreviewFrame): kotlin.ByteArray {
-            return FfiConverterByteArray.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_encode_preview_frame(
-    
-        
-        FfiConverterTypePreviewFrame.lower(`frame`),_status)
-}
-    )
-    }
-    
-
-    @Throws(CoreException::class) fun `decodeSamples`(`blob`: kotlin.ByteArray): SampleChannels {
-            return FfiConverterTypeSampleChannels.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_decode_samples(
-    
-        
-        FfiConverterByteArray.lower(`blob`),_status)
-}
-    )
-    }
-    
-
-    @Throws(CoreException::class) fun `encodeSamples`(`channels`: SampleChannels): kotlin.ByteArray {
-            return FfiConverterByteArray.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_encode_samples(
-    
-        
-        FfiConverterTypeSampleChannels.lower(`channels`),_status)
-}
-    )
-    }
-    
-
-        /**
          * Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
          */
     @Throws(CoreException::class) fun `decodeLinkMessage`(`bytes`: kotlin.ByteArray): DecodedMessage {
@@ -23094,6 +22968,132 @@ public object FfiConverterMapStringMapStringString: FfiConverterRustBuffer<Map<k
     UniffiLib.uniffi_syncr_core_fn_func_wire_limits(
     
         _status)
+}
+    )
+    }
+    
+ fun `defaultPageGap`(): kotlin.Float {
+            return FfiConverterFloat.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_default_page_gap(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The named size a page of `width` x `height` units is, within 0.5 mm, either way round.
+         */ fun `matchSize`(`width`: kotlin.Float, `height`: kotlin.Float): PageSize? {
+            return FfiConverterOptionalTypePageSize.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_match_size(
+    
+        
+        FfiConverterFloat.lower(`width`),
+        FfiConverterFloat.lower(`height`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The named sizes, portrait.
+         */ fun `pageSizes`(): List<PageSize> {
+            return FfiConverterSequenceTypePageSize.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_page_sizes(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Page, then note, then default. A page's own style replaces the note's as a whole; parts it
+         * leaves out take the defaults.
+         */ fun `resolvePageStyle`(`note`: PageStyle?, `page`: PageStyle?): ResolvedPageStyle {
+            return FfiConverterTypeResolvedPageStyle.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_resolve_page_style(
+    
+        
+        FfiConverterOptionalTypePageStyle.lower(`note`),
+        FfiConverterOptionalTypePageStyle.lower(`page`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
+         * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
+         * `operation_id` and `sheet_id` are the new IDs the caller minted.
+         */
+    @Throws(CoreException::class) fun `planAddPage`(`note`: NoteSnapshot, `slot`: PageSlot, `size`: PageDims?, `operationId`: kotlin.String, `sheetId`: kotlin.String): AddPagePlan {
+            return FfiConverterTypeAddPagePlan.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_plan_add_page(
+    
+        
+        FfiConverterTypeNoteSnapshot.lower(`note`),
+        FfiConverterTypePageSlot.lower(`slot`),
+        FfiConverterOptionalTypePageDims.lower(`size`),
+        FfiConverterString.lower(`operationId`),
+        FfiConverterString.lower(`sheetId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
+         * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
+         * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
+         * rotation are kept. None when the turn is a whole one.
+         */
+    @Throws(CoreException::class) fun `planRotatePages`(`note`: NoteSnapshot, `sheetIds`: List<kotlin.String>, `quarters`: kotlin.Int, `operationId`: kotlin.String): Command? {
+            return FfiConverterOptionalTypeCommand.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_plan_rotate_pages(
+    
+        
+        FfiConverterTypeNoteSnapshot.lower(`note`),
+        FfiConverterSequenceString.lower(`sheetIds`),
+        FfiConverterInt.lower(`quarters`),
+        FfiConverterString.lower(`operationId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Canonical sanitization, with bounded reference expansion checked before admission.
+         */
+    @Throws(PictureException::class) fun `filterPicture`(`svg`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(PictureException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_filter_picture(
+    
+        
+        FfiConverterString.lower(`svg`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Accepts untrusted SVG too: the same filtering/admission rules always apply.
+         */
+    @Throws(PictureException::class) fun `pictureDisplayList`(`svg`: kotlin.String): PictureDisplayList {
+            return FfiConverterTypePictureDisplayList.lift(
+    uniffiRustCallWithError(PictureException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_picture_display_list(
+    
+        
+        FfiConverterString.lower(`svg`),_status)
 }
     )
     }

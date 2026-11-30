@@ -64,7 +64,10 @@ pub struct TypingThrottleNumbers {
 
 #[uniffi::export]
 pub fn typing_throttle() -> TypingThrottleNumbers {
-    TypingThrottleNumbers { min_gap_ms: 150, max_wait_ms: 250 }
+    TypingThrottleNumbers {
+        min_gap_ms: 150,
+        max_wait_ms: 250,
+    }
 }
 
 #[cfg(test)]
@@ -76,18 +79,29 @@ mod tests {
         let all = slash_commands();
         assert_eq!(all.len(), 23);
         assert!(all.iter().enumerate().all(|(i, c)| c.order == i as u32));
-        let groups: Vec<&str> = all.iter().map(|c| c.group.as_str()).fold(Vec::new(), |mut v, g| {
-            if v.last() != Some(&g) {
-                v.push(g)
-            }
-            v
-        });
-        assert_eq!(groups, ["Basic", "Format", "Insert", "Syncr"], "a group's rows are together");
+        let groups: Vec<&str> =
+            all.iter()
+                .map(|c| c.group.as_str())
+                .fold(Vec::new(), |mut v, g| {
+                    if v.last() != Some(&g) {
+                        v.push(g)
+                    }
+                    v
+                });
+        assert_eq!(
+            groups,
+            ["Basic", "Format", "Insert", "Syncr"],
+            "a group's rows are together"
+        );
         let mut taken = std::collections::HashSet::new();
         for c in &all {
             for word in std::iter::once(&c.name).chain(&c.aliases) {
                 assert!(taken.insert(word.clone()), "{word} names two commands");
-                assert!(word.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-'), "{word} is not a token");
+                assert!(
+                    word.chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '-'),
+                    "{word} is not a token"
+                );
             }
         }
         let todo = all.iter().find(|c| c.name == "todo").unwrap();
@@ -97,6 +111,12 @@ mod tests {
 
     #[test]
     fn the_throttle_is_the_one_both_apps_typed() {
-        assert_eq!(typing_throttle(), TypingThrottleNumbers { min_gap_ms: 150, max_wait_ms: 250 });
+        assert_eq!(
+            typing_throttle(),
+            TypingThrottleNumbers {
+                min_gap_ms: 150,
+                max_wait_ms: 250
+            }
+        );
     }
 }

@@ -1,0 +1,16 @@
+//! Ink: brushes, stroke samples, meshes, colour, and the live-ink codecs and state machines.
+pub(crate) mod brush;
+pub(crate) mod commit;
+pub(crate) mod ink_compact;
+#[cfg(test)]
+mod ink_fixtures;
+pub(crate) mod ink_in;
+pub(crate) mod ink_out;
+#[cfg(test)]
+mod ink_tests;
+pub(crate) mod mesh;
+pub(crate) mod oklch;
+pub(crate) mod preview;
+#[cfg(test)]
+mod preview_tests;
+pub(crate) mod samples;

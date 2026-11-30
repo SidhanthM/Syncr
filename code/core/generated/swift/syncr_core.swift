@@ -4183,7 +4183,7 @@ public struct Brush: Equatable, Hashable {
     public var look: PenLook?
     public var customInk: Oklch?
     /**
-     * None = the feel the Mac has always drawn with (see `mesh.rs`).
+     * None = the feel the Mac has always drawn with (see `ink/mesh.rs`).
      */
     public var feel: PenFeel?
 
@@ -4198,7 +4198,7 @@ public struct Brush: Equatable, Hashable {
          * None = Fountain. Only Pen strokes may carry another look.
          */look: PenLook? = nil, customInk: Oklch? = nil, 
         /**
-         * None = the feel the Mac has always drawn with (see `mesh.rs`).
+         * None = the feel the Mac has always drawn with (see `ink/mesh.rs`).
          */feel: PenFeel? = nil) {
         self.family = family
         self.size = size
@@ -7394,7 +7394,7 @@ public func FfiConverterTypeNotebookSummary_lower(_ value: NotebookSummary) -> R
 
 /**
  * A custom ink exactly as the writer chose it: OKLCH lightness 0..1, chroma 0..0.37, hue in
- * degrees 0..360. Never a converted RGB; see `oklch.rs` for the one conversion.
+ * degrees 0..360. Never a converted RGB; see `ink/oklch.rs` for the one conversion.
  */
 public struct Oklch: Equatable, Hashable {
     public var l: Float
@@ -18565,18 +18565,6 @@ public func newId() -> String  {
 })
 }
 /**
- * Splits a stroke into chunk frames, in order. Fails with `InvalidInput` for bad IDs or a
- * sample blob that `decode_samples` would reject, and `ResourceLimit` above 16 MiB of samples.
- */
-public func encodeStrokeCommit(commit: StrokeCommit)throws  -> [Data]  {
-    return try  FfiConverterSequenceData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_encode_stroke_commit(
-        FfiConverterTypeStrokeCommit_lower(commit),uniffiCallStatus
-    )
-})
-}
-/**
  * The 23 built-in commands of editor-v2 §3.5 in menu order.
  */
 public func slashCommands() -> [SlashCommandRow]  {
@@ -18614,6 +18602,18 @@ public func highlightLanguages() -> [String]  {
 })
 }
 /**
+ * Splits a stroke into chunk frames, in order. Fails with `InvalidInput` for bad IDs or a
+ * sample blob that `decode_samples` would reject, and `ResourceLimit` above 16 MiB of samples.
+ */
+public func encodeStrokeCommit(commit: StrokeCommit)throws  -> [Data]  {
+    return try  FfiConverterSequenceData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_encode_stroke_commit(
+        FfiConverterTypeStrokeCommit_lower(commit),uniffiCallStatus
+    )
+})
+}
+/**
  * Reads a Bluetooth LE payload of live ink without checking whose it is. None when it does not read. The Mac's
  * [`crate::InkIn::accept_bluetooth`] reads and checks the payloads it takes; this is for tools and tests.
  */
@@ -18638,6 +18638,150 @@ public func encodeBluetoothInk(key: UInt64, first: UInt32, frames: [Data]) -> Da
         FfiConverterUInt64.lower(key),
         FfiConverterUInt32.lower(first),
         FfiConverterSequenceData.lower(frames),uniffiCallStatus
+    )
+})
+}
+/**
+ * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
+ * stroke looks the same every time and on every device. Strokes without a look are Fountain and
+ * without a feel use the historical Mac feel.
+ */
+public func defaultStrokeStyle(brush: Brush) -> StrokeStyle  {
+    return try!  FfiConverterTypeStrokeStyle_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_default_stroke_style(
+        FfiConverterTypeBrush_lower(brush),uniffiCallStatus
+    )
+})
+}
+public func inkNumbers() -> InkNumbers  {
+    return try!  FfiConverterTypeInkNumbers_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_numbers(uniffiCallStatus
+    )
+})
+}
+public func meshRendererVersion() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_mesh_renderer_version(uniffiCallStatus
+    )
+})
+}
+/**
+ * [`default_stroke_style`] with a floor on the width, so tiny thumbnails keep hairlines visible.
+ */
+public func strokeStyleMinSize(brush: Brush, minSize: Float) -> StrokeStyle  {
+    return try!  FfiConverterTypeStrokeStyle_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_stroke_style_min_size(
+        FfiConverterTypeBrush_lower(brush),
+        FfiConverterFloat.lower(minSize),uniffiCallStatus
+    )
+})
+}
+/**
+ * Triangulates one stored stroke. Invalid samples, style or transform give `InvalidInput`; a mesh
+ * over [`MAX_MESH_VERTICES`] gives `ResourceLimit`.
+ */
+public func tessellateStroke(samples: Data, style: StrokeStyle, transform: Affine)throws  -> StrokeMesh  {
+    return try  FfiConverterTypeStrokeMesh_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_tessellate_stroke(
+        FfiConverterData.lower(samples),
+        FfiConverterTypeStrokeStyle_lower(style),
+        FfiConverterTypeAffine_lower(transform),uniffiCallStatus
+    )
+})
+}
+/**
+ * The same ink with chroma reduced, at fixed lightness and hue, until it fits sRGB. Out-of-range
+ * input is clamped first (lightness 0..1, chroma 0..0.37, hue wrapped to 0..360).
+ */
+public func oklchGamutMap(ink: Oklch) -> Oklch  {
+    return try!  FfiConverterTypeOklch_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_oklch_gamut_map(
+        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
+    )
+})
+}
+/**
+ * The largest chroma sRGB can show at this lightness and hue (at most 0.37). The picker draws
+ * its gamut edge from this.
+ */
+public func oklchMaxChroma(l: Float, h: Float) -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_oklch_max_chroma(
+        FfiConverterFloat.lower(l),
+        FfiConverterFloat.lower(h),uniffiCallStatus
+    )
+})
+}
+/**
+ * The gamut-mapped sRGB colour of an ink as 0xFFRRGGBB.
+ */
+public func oklchToSrgb(ink: Oklch) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_oklch_to_srgb(
+        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
+    )
+})
+}
+/**
+ * True for a near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), the
+ * inks that map to the theme's own ink so writing stays readable. Same rule in both themes.
+ */
+public func oklchUsesThemeInk(ink: Oklch) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_oklch_uses_theme_ink(
+        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
+    )
+})
+}
+/**
+ * Colour and theme rule in one call.
+ */
+public func resolveCustomInk(ink: Oklch) -> ResolvedInk  {
+    return try!  FfiConverterTypeResolvedInk_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_resolve_custom_ink(
+        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
+    )
+})
+}
+public func decodePreviewFrame(bytes: Data)throws  -> PreviewFrame  {
+    return try  FfiConverterTypePreviewFrame_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_decode_preview_frame(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+public func encodePreviewFrame(frame: PreviewFrame)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_encode_preview_frame(
+        FfiConverterTypePreviewFrame_lower(frame),uniffiCallStatus
+    )
+})
+}
+public func decodeSamples(blob: Data)throws  -> SampleChannels  {
+    return try  FfiConverterTypeSampleChannels_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_decode_samples(
+        FfiConverterData.lower(blob),uniffiCallStatus
+    )
+})
+}
+public func encodeSamples(channels: SampleChannels)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_encode_samples(
+        FfiConverterTypeSampleChannels_lower(channels),uniffiCallStatus
     )
 })
 }
@@ -18769,248 +18913,6 @@ public func linkTimings() -> LinkTimings  {
 })
 }
 /**
- * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
- * stroke looks the same every time and on every device. Strokes without a look are Fountain and
- * without a feel use the historical Mac feel.
- */
-public func defaultStrokeStyle(brush: Brush) -> StrokeStyle  {
-    return try!  FfiConverterTypeStrokeStyle_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_default_stroke_style(
-        FfiConverterTypeBrush_lower(brush),uniffiCallStatus
-    )
-})
-}
-public func inkNumbers() -> InkNumbers  {
-    return try!  FfiConverterTypeInkNumbers_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_ink_numbers(uniffiCallStatus
-    )
-})
-}
-public func meshRendererVersion() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_mesh_renderer_version(uniffiCallStatus
-    )
-})
-}
-/**
- * [`default_stroke_style`] with a floor on the width, so tiny thumbnails keep hairlines visible.
- */
-public func strokeStyleMinSize(brush: Brush, minSize: Float) -> StrokeStyle  {
-    return try!  FfiConverterTypeStrokeStyle_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_stroke_style_min_size(
-        FfiConverterTypeBrush_lower(brush),
-        FfiConverterFloat.lower(minSize),uniffiCallStatus
-    )
-})
-}
-/**
- * Triangulates one stored stroke. Invalid samples, style or transform give `InvalidInput`; a mesh
- * over [`MAX_MESH_VERTICES`] gives `ResourceLimit`.
- */
-public func tessellateStroke(samples: Data, style: StrokeStyle, transform: Affine)throws  -> StrokeMesh  {
-    return try  FfiConverterTypeStrokeMesh_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_tessellate_stroke(
-        FfiConverterData.lower(samples),
-        FfiConverterTypeStrokeStyle_lower(style),
-        FfiConverterTypeAffine_lower(transform),uniffiCallStatus
-    )
-})
-}
-/**
- * The same ink with chroma reduced, at fixed lightness and hue, until it fits sRGB. Out-of-range
- * input is clamped first (lightness 0..1, chroma 0..0.37, hue wrapped to 0..360).
- */
-public func oklchGamutMap(ink: Oklch) -> Oklch  {
-    return try!  FfiConverterTypeOklch_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_oklch_gamut_map(
-        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
-    )
-})
-}
-/**
- * The largest chroma sRGB can show at this lightness and hue (at most 0.37). The picker draws
- * its gamut edge from this.
- */
-public func oklchMaxChroma(l: Float, h: Float) -> Float  {
-    return try!  FfiConverterFloat.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_oklch_max_chroma(
-        FfiConverterFloat.lower(l),
-        FfiConverterFloat.lower(h),uniffiCallStatus
-    )
-})
-}
-/**
- * The gamut-mapped sRGB colour of an ink as 0xFFRRGGBB.
- */
-public func oklchToSrgb(ink: Oklch) -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_oklch_to_srgb(
-        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
-    )
-})
-}
-/**
- * True for a near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), the
- * inks that map to the theme's own ink so writing stays readable. Same rule in both themes.
- */
-public func oklchUsesThemeInk(ink: Oklch) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_oklch_uses_theme_ink(
-        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
-    )
-})
-}
-/**
- * Colour and theme rule in one call.
- */
-public func resolveCustomInk(ink: Oklch) -> ResolvedInk  {
-    return try!  FfiConverterTypeResolvedInk_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_resolve_custom_ink(
-        FfiConverterTypeOklch_lower(ink),uniffiCallStatus
-    )
-})
-}
-/**
- * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
- * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
- * `operation_id` and `sheet_id` are the new IDs the caller minted.
- */
-public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, operationId: String, sheetId: String)throws  -> AddPagePlan  {
-    return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_plan_add_page(
-        FfiConverterTypeNoteSnapshot_lower(note),
-        FfiConverterTypePageSlot_lower(slot),
-        FfiConverterOptionTypePageDims.lower(size),
-        FfiConverterString.lower(operationId),
-        FfiConverterString.lower(sheetId),uniffiCallStatus
-    )
-})
-}
-/**
- * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
- * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
- * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
- * rotation are kept. None when the turn is a whole one.
- */
-public func planRotatePages(note: NoteSnapshot, sheetIds: [String], quarters: Int32, operationId: String)throws  -> Command?  {
-    return try  FfiConverterOptionTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_plan_rotate_pages(
-        FfiConverterTypeNoteSnapshot_lower(note),
-        FfiConverterSequenceString.lower(sheetIds),
-        FfiConverterInt32.lower(quarters),
-        FfiConverterString.lower(operationId),uniffiCallStatus
-    )
-})
-}
-public func defaultPageGap() -> Float  {
-    return try!  FfiConverterFloat.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_default_page_gap(uniffiCallStatus
-    )
-})
-}
-/**
- * The named size a page of `width` x `height` units is, within 0.5 mm, either way round.
- */
-public func matchSize(width: Float, height: Float) -> PageSize?  {
-    return try!  FfiConverterOptionTypePageSize.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_match_size(
-        FfiConverterFloat.lower(width),
-        FfiConverterFloat.lower(height),uniffiCallStatus
-    )
-})
-}
-/**
- * The named sizes, portrait.
- */
-public func pageSizes() -> [PageSize]  {
-    return try!  FfiConverterSequenceTypePageSize.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_page_sizes(uniffiCallStatus
-    )
-})
-}
-/**
- * Page, then note, then default. A page's own style replaces the note's as a whole; parts it
- * leaves out take the defaults.
- */
-public func resolvePageStyle(note: PageStyle?, page: PageStyle?) -> ResolvedPageStyle  {
-    return try!  FfiConverterTypeResolvedPageStyle_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_resolve_page_style(
-        FfiConverterOptionTypePageStyle.lower(note),
-        FfiConverterOptionTypePageStyle.lower(page),uniffiCallStatus
-    )
-})
-}
-/**
- * Canonical sanitization, with bounded reference expansion checked before admission.
- */
-public func filterPicture(svg: String)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePictureError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_filter_picture(
-        FfiConverterString.lower(svg),uniffiCallStatus
-    )
-})
-}
-/**
- * Accepts untrusted SVG too: the same filtering/admission rules always apply.
- */
-public func pictureDisplayList(svg: String)throws  -> PictureDisplayList  {
-    return try  FfiConverterTypePictureDisplayList_lift(try rustCallWithError(FfiConverterTypePictureError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_picture_display_list(
-        FfiConverterString.lower(svg),uniffiCallStatus
-    )
-})
-}
-public func decodePreviewFrame(bytes: Data)throws  -> PreviewFrame  {
-    return try  FfiConverterTypePreviewFrame_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_decode_preview_frame(
-        FfiConverterData.lower(bytes),uniffiCallStatus
-    )
-})
-}
-public func encodePreviewFrame(frame: PreviewFrame)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_encode_preview_frame(
-        FfiConverterTypePreviewFrame_lower(frame),uniffiCallStatus
-    )
-})
-}
-public func decodeSamples(blob: Data)throws  -> SampleChannels  {
-    return try  FfiConverterTypeSampleChannels_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_decode_samples(
-        FfiConverterData.lower(blob),uniffiCallStatus
-    )
-})
-}
-public func encodeSamples(channels: SampleChannels)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_encode_samples(
-        FfiConverterTypeSampleChannels_lower(channels),uniffiCallStatus
-    )
-})
-}
-/**
  * Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
  */
 public func decodeLinkMessage(bytes: Data)throws  -> DecodedMessage  {
@@ -19062,6 +18964,104 @@ public func wireLimits() -> WireLimits  {
     )
 })
 }
+public func defaultPageGap() -> Float  {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_default_page_gap(uniffiCallStatus
+    )
+})
+}
+/**
+ * The named size a page of `width` x `height` units is, within 0.5 mm, either way round.
+ */
+public func matchSize(width: Float, height: Float) -> PageSize?  {
+    return try!  FfiConverterOptionTypePageSize.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_match_size(
+        FfiConverterFloat.lower(width),
+        FfiConverterFloat.lower(height),uniffiCallStatus
+    )
+})
+}
+/**
+ * The named sizes, portrait.
+ */
+public func pageSizes() -> [PageSize]  {
+    return try!  FfiConverterSequenceTypePageSize.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_page_sizes(uniffiCallStatus
+    )
+})
+}
+/**
+ * Page, then note, then default. A page's own style replaces the note's as a whole; parts it
+ * leaves out take the defaults.
+ */
+public func resolvePageStyle(note: PageStyle?, page: PageStyle?) -> ResolvedPageStyle  {
+    return try!  FfiConverterTypeResolvedPageStyle_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_resolve_page_style(
+        FfiConverterOptionTypePageStyle.lower(note),
+        FfiConverterOptionTypePageStyle.lower(page),uniffiCallStatus
+    )
+})
+}
+/**
+ * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
+ * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
+ * `operation_id` and `sheet_id` are the new IDs the caller minted.
+ */
+public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, operationId: String, sheetId: String)throws  -> AddPagePlan  {
+    return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_plan_add_page(
+        FfiConverterTypeNoteSnapshot_lower(note),
+        FfiConverterTypePageSlot_lower(slot),
+        FfiConverterOptionTypePageDims.lower(size),
+        FfiConverterString.lower(operationId),
+        FfiConverterString.lower(sheetId),uniffiCallStatus
+    )
+})
+}
+/**
+ * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
+ * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
+ * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
+ * rotation are kept. None when the turn is a whole one.
+ */
+public func planRotatePages(note: NoteSnapshot, sheetIds: [String], quarters: Int32, operationId: String)throws  -> Command?  {
+    return try  FfiConverterOptionTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_plan_rotate_pages(
+        FfiConverterTypeNoteSnapshot_lower(note),
+        FfiConverterSequenceString.lower(sheetIds),
+        FfiConverterInt32.lower(quarters),
+        FfiConverterString.lower(operationId),uniffiCallStatus
+    )
+})
+}
+/**
+ * Canonical sanitization, with bounded reference expansion checked before admission.
+ */
+public func filterPicture(svg: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePictureError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_filter_picture(
+        FfiConverterString.lower(svg),uniffiCallStatus
+    )
+})
+}
+/**
+ * Accepts untrusted SVG too: the same filtering/admission rules always apply.
+ */
+public func pictureDisplayList(svg: String)throws  -> PictureDisplayList  {
+    return try  FfiConverterTypePictureDisplayList_lift(try rustCallWithError(FfiConverterTypePictureError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_picture_display_list(
+        FfiConverterString.lower(svg),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -19081,16 +19081,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_canvas_size() != 27246) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_document_extension() != 35317) {
+    if (uniffi_syncr_core_checksum_func_document_extension() != 15419) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_document_file_name() != 60313) {
+    if (uniffi_syncr_core_checksum_func_document_file_name() != 44626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_new_id() != 18470) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_encode_stroke_commit() != 44624) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_slash_commands() != 36239) {
@@ -19105,10 +19102,55 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_highlight_languages() != 36342) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_decode_bluetooth_ink() != 9729) {
+    if (uniffi_syncr_core_checksum_func_encode_stroke_commit() != 4953) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_bluetooth_ink() != 498) {
+    if (uniffi_syncr_core_checksum_func_decode_bluetooth_ink() != 52485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_encode_bluetooth_ink() != 22989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_default_stroke_style() != 11879) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ink_numbers() != 34843) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_mesh_renderer_version() != 30818) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_stroke_style_min_size() != 58713) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_tessellate_stroke() != 49848) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_oklch_gamut_map() != 59149) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_oklch_max_chroma() != 24749) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_oklch_to_srgb() != 13881) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_oklch_uses_theme_ink() != 55982) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_resolve_custom_ink() != 18073) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_decode_preview_frame() != 23446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_encode_preview_frame() != 62449) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_decode_samples() != 19389) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_encode_samples() != 52417) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {
@@ -19138,205 +19180,163 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_open_library() != 18191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_link_timings() != 22436) {
+    if (uniffi_syncr_core_checksum_func_link_timings() != 19222) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_default_stroke_style() != 4604) {
+    if (uniffi_syncr_core_checksum_func_decode_link_message() != 58771) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ink_numbers() != 51631) {
+    if (uniffi_syncr_core_checksum_func_encode_link_message() != 6464) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_mesh_renderer_version() != 12135) {
+    if (uniffi_syncr_core_checksum_func_encode_link_message_framed() != 1609) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_stroke_style_min_size() != 65208) {
+    if (uniffi_syncr_core_checksum_func_layout_text_stamp() != 22506) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_tessellate_stroke() != 44957) {
+    if (uniffi_syncr_core_checksum_func_wire_limits() != 10863) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_oklch_gamut_map() != 29673) {
+    if (uniffi_syncr_core_checksum_func_default_page_gap() != 55517) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_oklch_max_chroma() != 19083) {
+    if (uniffi_syncr_core_checksum_func_match_size() != 60889) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_oklch_to_srgb() != 58653) {
+    if (uniffi_syncr_core_checksum_func_page_sizes() != 52857) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_oklch_uses_theme_ink() != 7758) {
+    if (uniffi_syncr_core_checksum_func_resolve_page_style() != 63447) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_resolve_custom_ink() != 12835) {
+    if (uniffi_syncr_core_checksum_func_plan_add_page() != 60257) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_plan_add_page() != 7328) {
+    if (uniffi_syncr_core_checksum_func_plan_rotate_pages() != 39639) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_plan_rotate_pages() != 48748) {
+    if (uniffi_syncr_core_checksum_func_filter_picture() != 12158) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_default_page_gap() != 39746) {
+    if (uniffi_syncr_core_checksum_func_picture_display_list() != 5070) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_match_size() != 45731) {
+    if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 59112) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_page_sizes() != 63795) {
+    if (uniffi_syncr_core_checksum_method_inkin_accept_datagram() != 31601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_resolve_page_style() != 32447) {
+    if (uniffi_syncr_core_checksum_method_inkin_accept_stream() != 56932) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_filter_picture() != 7943) {
+    if (uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() != 64051) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_picture_display_list() != 52499) {
+    if (uniffi_syncr_core_checksum_method_inkin_commit() != 24057) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_decode_preview_frame() != 7876) {
+    if (uniffi_syncr_core_checksum_method_inkin_datagram_frames() != 35764) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_preview_frame() != 8361) {
+    if (uniffi_syncr_core_checksum_method_inkin_epoch() != 53296) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_decode_samples() != 33737) {
+    if (uniffi_syncr_core_checksum_method_inkin_reset() != 4400) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_samples() != 13934) {
+    if (uniffi_syncr_core_checksum_method_inkin_tick() != 19507) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_decode_link_message() != 29622) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 59276) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_link_message() != 1712) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_clear() != 60486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_link_message_framed() != 37400) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 28372) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_layout_text_stamp() != 12467) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 30380) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_wire_limits() != 31558) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 6009) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 62534) {
+    if (uniffi_syncr_core_checksum_method_inkout_begin() != 55481) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_accept_datagram() != 46703) {
+    if (uniffi_syncr_core_checksum_method_inkout_bluetooth_path() != 877) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_accept_stream() != 5148) {
+    if (uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() != 35535) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_bluetooth_frames() != 31618) {
+    if (uniffi_syncr_core_checksum_method_inkout_cancel() != 62408) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_commit() != 43244) {
+    if (uniffi_syncr_core_checksum_method_inkout_commit() != 64152) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_datagram_frames() != 16943) {
+    if (uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() != 39971) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_epoch() != 14520) {
+    if (uniffi_syncr_core_checksum_method_inkout_end() != 23101) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_reset() != 34902) {
+    if (uniffi_syncr_core_checksum_method_inkout_hover() != 42663) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_tick() != 40571) {
+    if (uniffi_syncr_core_checksum_method_inkout_pop() != 10331) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 37013) {
+    if (uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() != 7790) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_clear() != 37481) {
+    if (uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() != 51763) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 39969) {
+    if (uniffi_syncr_core_checksum_method_inkout_reset() != 4978) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 51163) {
+    if (uniffi_syncr_core_checksum_method_inkout_samples() != 31523) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 55545) {
+    if (uniffi_syncr_core_checksum_method_inkout_second_path() != 4799) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_begin() != 16676) {
+    if (uniffi_syncr_core_checksum_method_inkout_welcomed() != 22941) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_bluetooth_path() != 37441) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_brush() != 15629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() != 56087) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_collect() != 53794) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_cancel() != 23735) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_count() != 57853) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_commit() != 52548) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_epoch() != 50564) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() != 478) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_finish() != 177) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_end() != 57047) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_note_id() != 7124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_hover() != 23719) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_revision() != 44143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_pop() != 45823) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_sheet_id() != 15993) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() != 40169) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_space() != 41935) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() != 12987) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkout_reset() != 45847) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkout_samples() != 59191) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkout_second_path() != 17426) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkout_welcomed() != 49852) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_brush() != 19442) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_collect() != 40586) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_count() != 49377) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_epoch() != 41702) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_finish() != 42450) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_note_id() != 43182) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_revision() != 28366) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_sheet_id() != 4865) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_space() != 48788) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 22771) {
+    if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 48338) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_agent_author_id() != 46781) {
@@ -19354,7 +19354,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_export_copy() != 16489) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_export_delta() != 55243) {
+    if (uniffi_syncr_core_checksum_method_note_export_delta() != 22541) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_get_image_bytes() != 11641) {
@@ -19366,10 +19366,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_lookup_operation() != 31127) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_merge_copy() != 35185) {
+    if (uniffi_syncr_core_checksum_method_note_merge_copy() != 63617) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_merge_delta() != 23605) {
+    if (uniffi_syncr_core_checksum_method_note_merge_delta() != 48040) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_snapshot() != 39615) {
@@ -19381,10 +19381,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_submit_agent() != 25563) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_sync_digest() != 51555) {
+    if (uniffi_syncr_core_checksum_method_note_sync_digest() != 52259) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_sync_heads() != 63686) {
+    if (uniffi_syncr_core_checksum_method_note_sync_heads() != 59195) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_author_id() != 11347) {
@@ -19417,10 +19417,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 2947) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() != 61175) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() != 24616) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() != 36256) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads() != 25529) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_open_note() != 18546) {
@@ -19432,7 +19432,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 64) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 41565) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 64899) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 6705) {
@@ -19441,181 +19441,181 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 46031) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 3410) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 27877) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() != 11973) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() != 38358) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms() != 4434) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms() != 9705) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() != 3611) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() != 40435) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_hello_done() != 65075) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_hello_done() != 38130) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_hello_sent() != 9581) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_hello_sent() != 1766) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() != 5191) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() != 28470) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_network_changed() != 63498) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_network_changed() != 1963) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_pass() != 29362) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_pass() != 8893) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_ping_sent() != 21232) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_ping_sent() != 3513) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 16997) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 54014) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_pong_held() != 28198) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong_held() != 27398) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 45058) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 33590) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 23642) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 44731) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_counts() != 41469) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_counts() != 64191) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() != 63066) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() != 14284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 42910) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 34785) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 25126) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 50717) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_open_report() != 63437) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_open_report() != 49285) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_persist() != 54339) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_persist() != 64220) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() != 20426) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_refused_dir() != 59797) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 63654) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 38784) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() != 56737) {
+    if (uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() != 434) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_applied() != 59284) {
+    if (uniffi_syncr_core_checksum_method_syncplan_applied() != 30797) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_ask_for() != 56674) {
+    if (uniffi_syncr_core_checksum_method_syncplan_ask_for() != 26557) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_chunks_expected() != 20092) {
+    if (uniffi_syncr_core_checksum_method_syncplan_chunks_expected() != 42685) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_closed() != 25891) {
+    if (uniffi_syncr_core_checksum_method_syncplan_closed() != 60781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_compared() != 64438) {
+    if (uniffi_syncr_core_checksum_method_syncplan_compared() != 16558) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_connected() != 50484) {
+    if (uniffi_syncr_core_checksum_method_syncplan_connected() != 28765) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_digests_read() != 62390) {
+    if (uniffi_syncr_core_checksum_method_syncplan_digests_read() != 47812) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_export_done() != 4621) {
+    if (uniffi_syncr_core_checksum_method_syncplan_export_done() != 29730) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_heads_read() != 48169) {
+    if (uniffi_syncr_core_checksum_method_syncplan_heads_read() != 36144) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_held_back() != 8793) {
+    if (uniffi_syncr_core_checksum_method_syncplan_held_back() != 27600) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_ended() != 143) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_ended() != 63954) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 21233) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 14182) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_verified() != 20675) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_verified() != 5930) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 10254) {
+    if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 7060) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 13990) {
+    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 25546) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 27507) {
+    if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 59916) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_file() != 17571) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_file() != 29951) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_file_error() != 64965) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_file_error() != 45482) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 34143) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 21312) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 1614) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 24345) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_want() != 65108) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_want() != 63635) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_receiving() != 15174) {
+    if (uniffi_syncr_core_checksum_method_syncplan_receiving() != 34475) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_sending() != 37960) {
+    if (uniffi_syncr_core_checksum_method_syncplan_sending() != 60347) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_tick() != 45477) {
+    if (uniffi_syncr_core_checksum_method_syncplan_tick() != 60531) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_transfer_open() != 64145) {
+    if (uniffi_syncr_core_checksum_method_syncplan_transfer_open() != 19161) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_transfer_sent() != 49334) {
+    if (uniffi_syncr_core_checksum_method_syncplan_transfer_sent() != 3647) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 41688) {
+    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 24958) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_inkin_new() != 60517) {
+    if (uniffi_syncr_core_checksum_constructor_inkin_new() != 14829) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_inkout_new() != 58897) {
+    if (uniffi_syncr_core_checksum_constructor_inkout_new() != 49780) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 36799) {
+    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 22289) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_linkwatch_new() != 31351) {
+    if (uniffi_syncr_core_checksum_constructor_linkwatch_new() != 2955) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_linkwatch_with_timings() != 10950) {
+    if (uniffi_syncr_core_checksum_constructor_linkwatch_with_timings() != 34065) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_strokeoutbox_open() != 15931) {
+    if (uniffi_syncr_core_checksum_constructor_strokeoutbox_open() != 32126) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_syncmemory_new() != 47654) {
+    if (uniffi_syncr_core_checksum_constructor_syncmemory_new() != 32773) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_syncplan_new() != 50714) {
+    if (uniffi_syncr_core_checksum_constructor_syncplan_new() != 1466) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_syncplan_with_timings() != 16553) {
+    if (uniffi_syncr_core_checksum_constructor_syncplan_with_timings() != 13949) {
         return InitializationResult.apiChecksumMismatch
     }
 

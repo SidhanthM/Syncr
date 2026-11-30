@@ -7,18 +7,26 @@
 //! area they belong to. Every UniFFI export stays here because UniFFI emits metadata in
 //! symbol order per codegen unit (one per module), so moving an export into a submodule
 //! reorders the generated bindings.
+#[cfg(test)]
+mod canvas_tests;
 mod catalog;
 mod delta;
+#[cfg(test)]
+pub(crate) mod failure_tests;
 mod note;
 mod notebooks;
 pub(crate) mod sync;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 mod trash;
 
 use crate::{
     error::{invalid, io, locked, storage, unsupported},
-    files, store, validation, *,
+    files,
+    model::validation,
+    store, *,
 };
 use catalog::Catalog;
 use fs2::FileExt;
