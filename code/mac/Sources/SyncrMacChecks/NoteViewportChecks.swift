@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
 
 /// A view that is only numbers: what `NoteViewportController` asks, and what it was told.
 @MainActor private final class FakeViewportHost: NoteViewportHost {

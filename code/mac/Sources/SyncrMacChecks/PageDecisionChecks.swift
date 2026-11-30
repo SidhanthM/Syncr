@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// What a person does to pages: the Mac's own pull (resisted, no flick), the geometry the Mac builds from the core's placing (the
 /// note layouts of `code/shared/layout/strip-v1.json`), and add and rotate through `PageActions`. The Mac's first flip test. The

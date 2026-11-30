@@ -6,25 +6,25 @@ import Foundation
 /// The pen frame: the rectangle of the note's canvas that the phone's pad covers in Local mode. It is kept as
 /// fractions of the Mac's visible view, so it follows the Mac's scrolling and zoom and never leaves the view; the
 /// phone asks for a rectangle in canvas units and the Mac answers with the one it settled on.
-struct PadFrame: Equatable, Sendable {
-    static let minWidth: CGFloat = 400
+package struct PadFrame: Equatable, Sendable {
+    package static let minWidth: CGFloat = 400
     static let canvasWidth: CGFloat = LinkLimits.referenceWidth
     /// Pad width over height.
-    var aspect: CGFloat
+    package var aspect: CGFloat
     /// Width as a fraction of the view's width (all of it, so panning to or from the paper's edge does not resize it).
     var widthFraction: CGFloat = 0.4
     /// Position as fractions of the room left over: 0 is the left or top edge of the view, 1 the right or bottom.
     var fx: CGFloat = 0.5
     var fy: CGFloat = 0
     /// A canvas has no edges: the frame is limited to the visible view only. A page keeps 0...4800 across and 0 down.
-    var unbounded = false
+    package var unbounded = false
 
-    init(aspect: CGFloat) { self.aspect = Self.cleanAspect(aspect) }
+    package init(aspect: CGFloat) { self.aspect = Self.cleanAspect(aspect) }
 
-    static func cleanAspect(_ a: CGFloat) -> CGFloat { a.isFinite ? min(4, max(0.25, a)) : 1.6 }
+    package static func cleanAspect(_ a: CGFloat) -> CGFloat { a.isFinite ? min(4, max(0.25, a)) : 1.6 }
 
     /// The part of the view that is paper: the canvas is 0...4800 across and starts at 0 down.
-    static func usable(_ view: CGRect, unbounded: Bool = false) -> CGRect {
+    package static func usable(_ view: CGRect, unbounded: Bool = false) -> CGRect {
         if unbounded { return CGRect(x: view.minX, y: view.minY, width: max(1, view.width), height: max(1, view.height)) }
         let left = max(0, view.minX), top = max(0, view.minY)
         return CGRect(x: left, y: top, width: max(1, min(view.maxX, canvasWidth) - left), height: max(1, view.maxY - top))
@@ -36,14 +36,14 @@ struct PadFrame: Equatable, Sendable {
     }
 
     /// The frame in canvas units for this visible view.
-    func rect(in view: CGRect) -> CGRect {
+    package func rect(in view: CGRect) -> CGRect {
         let u = Self.usable(view, unbounded: unbounded)
         let w = width(in: u, wanted: widthFraction * view.width), h = w / aspect
         return CGRect(x: u.minX + fx * (u.width - w), y: u.minY + fy * (u.height - h), width: w, height: h)
     }
 
     /// The size the phone's request gets in this view, keeping its centre.
-    func sized(_ wanted: CGRect, view: CGRect) -> CGRect {
+    package func sized(_ wanted: CGRect, view: CGRect) -> CGRect {
         guard wanted.width.isFinite, wanted.midX.isFinite, wanted.midY.isFinite else { return rect(in: view) }
         let w = width(in: Self.usable(view, unbounded: unbounded), wanted: wanted.width), h = w / aspect
         if unbounded { return CGRect(x: wanted.midX - w / 2, y: wanted.midY - h / 2, width: w, height: h) }
@@ -52,7 +52,7 @@ struct PadFrame: Equatable, Sendable {
     }
 
     /// How far the view has to scroll, in canvas units, for `rect` to be inside it.
-    static func scroll(toShow rect: CGRect, view: CGRect, unbounded: Bool = false) -> CGVector {
+    package static func scroll(toShow rect: CGRect, view: CGRect, unbounded: Bool = false) -> CGVector {
         let u = usable(view, unbounded: unbounded)
         var dx: CGFloat = 0, dy: CGFloat = 0
         if rect.minX < u.minX { dx = rect.minX - u.minX } else if rect.maxX > u.maxX { dx = rect.maxX - u.maxX }
@@ -61,7 +61,7 @@ struct PadFrame: Equatable, Sendable {
     }
 
     /// Adopts `rect` (already sized, the view already scrolled): the fractions that reproduce it, clamped into the view.
-    mutating func place(_ rect: CGRect, view: CGRect) {
+    package mutating func place(_ rect: CGRect, view: CGRect) {
         let u = Self.usable(view, unbounded: unbounded)
         let w = width(in: u, wanted: rect.width), h = w / aspect
         widthFraction = w / max(1, view.width)

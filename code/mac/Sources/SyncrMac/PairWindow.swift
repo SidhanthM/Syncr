@@ -2,8 +2,8 @@ import AppKit
 
 /// The contents of the "Pair a phone" window: the QR code, then the four digits, then "Paired". Drawn from a `PairingModel.Stage`
 /// so the checks can render every stage without a link.
-@MainActor final class PairingView: ThemedView {
-    static let size = NSSize(width: 420, height: 470)
+@MainActor package final class PairingView: ThemedView {
+    package static let size = NSSize(width: 420, height: 470)
     var onNewCode: (() -> Void)?
     var onDone: (() -> Void)?
 
@@ -17,7 +17,7 @@ import AppKit
     private lazy var newCode = ActionButton("Show a new code") { [weak self] in self?.onNewCode?() }
     private lazy var done = ActionButton("Done") { [weak self] in self?.onDone?() }
 
-    init() {
+    package init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         fill = Theme.panel
         title.font = Theme.serif(26, weight: .medium); title.textColor = Theme.ink
@@ -48,10 +48,10 @@ import AppKit
             qr.widthAnchor.constraint(equalToConstant: 224), qr.heightAnchor.constraint(equalToConstant: 224),
         ])
     }
-    required init?(coder: NSCoder) { fatalError() }
+    package required init?(coder: NSCoder) { fatalError() }
 
     /// Shows `stage`. `remaining` is the seconds left on a QR code.
-    func show(_ stage: PairingModel.Stage, remaining: Int?) {
+    package func show(_ stage: PairingModel.Stage, remaining: Int?) {
         card.isHidden = true; digits.isHidden = true; newCode.isHidden = true; done.isHidden = true
         switch stage {
         case .unavailable(let reason):
@@ -84,7 +84,7 @@ import AppKit
     }
 
     /// The window's picture, for the evidence and the checks.
-    func snapshot(dark: Bool) -> NSBitmapImageRep? {
+    package func snapshot(dark: Bool) -> NSBitmapImageRep? {
         appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         layoutSubtreeIfNeeded()
         guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }

@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import SyncrMacKit
+import SyncrCheckKit
 
 /// Scroll frames from the phone, as the Mac turns them into trackpad-style events. Nothing here posts an event.
 @MainActor func pointerScrollChecks() throws {
@@ -201,8 +203,6 @@ func pointerTraceChecks() throws {
     r.injector.receive(r.packet(21, dx: 1), from: a.session)
     try check(r.listed == 2, "a display change lists them again (\(r.listed))")
     r.injector.disarm(a.session)
-
-    try pointerMainBlockedCheck()
 }
 
 /// The main thread blocked for 100 ms while packets arrive: each is still built within 1 ms of its read (deepen-link-v2 amendment to T).
@@ -248,3 +248,11 @@ func pointerTraceChecks() throws {
     try check(worst < 1.0, String(format: "every packet built within 1 ms of its read with main blocked (worst %.3f ms)", worst))
     print(String(format: "Pointer with the main thread blocked 100 ms: 25 packets, read to built worst %.3f ms", worst))
 }
+
+@MainActor let pointerSuite: [Check] = [
+    Check("pointer.scroll", "pointer") { try pointerScrollChecks() },
+    Check("pointer.resume", "pointer") { try pointerResumeChecks() },
+    Check("pointer.trace", "pointer") { try pointerTraceChecks() },
+    Check("pointer.injector", "pointer") { try pointerInjectorChecks() },
+    Check("pointer.main-blocked", "pointer") { try pointerMainBlockedCheck() },
+]

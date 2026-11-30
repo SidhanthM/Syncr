@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import SyncrMacKit
 
 @MainActor func pictureSurfaceChecks() throws {
     let picture = MacPicture.fixture

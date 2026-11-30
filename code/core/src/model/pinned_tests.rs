@@ -1,18 +1,23 @@
-//! Every ID-bearing thing the core writes, pinned as bytes (core-rust-v2 step A): the projection, each operation's
-//! canonical bytes, payload and receipt, the other SQLite rows with the column types, a delta, the live ink frames, the
-//! commit chunks and a kept stroke's file. The fixtures prove old data reads; this proves what is written has not moved.
+//! The bytes an ID is part of, pinned (core-rust-v2 step A): each operation's canonical bytes, a delta, the live ink
+//! frames, the commit chunks and a kept stroke's file. The rows a note's file holds are pinned where an old file is read,
+//! in `store_tests.rs`.
 //!
 //! The table is `pinned.txt`. It changes only with an intended change of what is stored or sent:
 //! `SYNCR_BLESS=1 cargo test --locked pinned`, then read its diff.
 //!
 //! IDs are built by [`id`], whose type is whatever the place it is put in takes, so this file does not name the ID types.
-use crate::{library::sync::sha256_hex, model::canonical, test_support::hex, *};
-use rusqlite::{Connection, OpenFlags, types::Value};
+use crate::{
+    library::sync::sha256_hex,
+    model::canonical,
+    test_support::{
+        at, hex, id,
+        ink::{blob, brush},
+        numbered_command as command, png,
+    },
+    *,
+};
+use rusqlite::{Connection, OpenFlags};
 use std::{fmt::Write as _, path::Path};
-
-fn id<T: From<String>>(n: u32) -> T {
-    T::from(format!("{n:026}"))
-}
 
 /// The installation's author, put in the library before it is first opened.
 const AUTHOR: u32 = 900;
@@ -20,20 +25,6 @@ const AUTHOR: u32 = 900;
 const NOTE: u32 = 2;
 const SHEET: u32 = 3;
 const CREATION: u32 = 1;
-
-fn command(operation: u32, deps: &[u32], body: CommandBody) -> Command {
-    Command {
-        operation_id: id(operation),
-        dependencies: deps.iter().map(|d| id(*d)).collect(),
-        body,
-    }
-}
-
-fn at(operation: u32) -> Base {
-    Base::Operation {
-        operation_id: id(operation),
-    }
-}
 
 fn marks(operation: u32, deps: &[u32], mutations: Vec<MarkMutation>) -> Command {
     command(operation, deps, CommandBody::Marks { mutations })
@@ -62,19 +53,7 @@ fn images(operation: u32, deps: &[u32], mutations: Vec<ImageMutation>) -> Comman
 }
 
 fn samples() -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: vec![10.0, 20.5],
-        y: vec![30.0, -0.0],
-        pressure: vec![0.25, 1.0],
-        elapsed_ms: vec![0, 8],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
-}
-
-fn plain() -> Brush {
-    Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
+    blob(&[(10.0, 30.0, 0.25, 0), (20.5, -0.0, 1.0, 8)])
 }
 
 fn extended() -> Brush {
@@ -90,7 +69,7 @@ fn extended() -> Brush {
             smoothing: 60,
             taper: false,
         }),
-        ..plain()
+        ..brush()
     }
 }
 
@@ -165,7 +144,7 @@ fn user_commands() -> Vec<Command> {
         },
     };
     vec![
-        marks(101, &[CREATION], vec![add(10, plain()), add(11, extended())]),
+        marks(101, &[CREATION], vec![add(10, brush()), add(11, extended())]),
         marks(
             102,
             &[101],
@@ -181,7 +160,7 @@ fn user_commands() -> Vec<Command> {
             vec![M::RestyleStroke {
                 mark_id: id(11),
                 base: at(101),
-                brush: plain(),
+                brush: brush(),
             }],
         ),
         marks(
@@ -401,7 +380,7 @@ fn user_commands() -> Vec<Command> {
             vec![
                 ImageMutation::Add {
                     image_id: id(50),
-                    bytes: crate::test_support::png(),
+                    bytes: png(),
                     media_type: ImageMediaType::Png,
                     pixel_width: 1,
                     pixel_height: 1,
@@ -415,7 +394,7 @@ fn user_commands() -> Vec<Command> {
                 },
                 ImageMutation::Add {
                     image_id: id(51),
-                    bytes: crate::test_support::png(),
+                    bytes: png(),
                     media_type: ImageMediaType::Png,
                     pixel_width: 1,
                     pixel_height: 1,
@@ -547,105 +526,20 @@ fn request(operation: u32, note: u32, sheet: u32, kind: NoteKind) -> CreateNoteR
     }
 }
 
-fn cell(value: Value) -> String {
-    match value {
-        Value::Null => "null".into(),
-        Value::Integer(v) => format!("integer:{v}"),
-        Value::Real(v) => format!("real:{v:?}"),
-        Value::Text(v) => format!("text:{v}"),
-        Value::Blob(v) => format!("blob:{}", hex(&v)),
-    }
-}
-
-/// Every row of `query`, each column with the type SQLite holds it as.
-fn rows(out: &mut String, db: &Connection, name: &str, query: &str) {
-    let mut statement = db.prepare(query).unwrap();
-    let columns: Vec<String> = statement.column_names().map(String::from).collect();
+/// Each operation's canonical bytes, from the note's file in commit order.
+fn canonical_bytes(out: &mut String, label: &str, path: &Path) {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let mut statement = db
+        .prepare("SELECT id, canonical FROM operations ORDER BY local_sequence")
+        .unwrap();
     let mut found = statement.query([]).unwrap();
     while let Some(row) = found.next().unwrap() {
-        let cells: Vec<String> = columns
-            .iter()
-            .enumerate()
-            .map(|(i, c)| format!("{c}={}", cell(row.get(i).unwrap())))
-            .collect();
-        writeln!(out, "{name}\t{}", cells.join("\t")).unwrap();
+        let (id, bytes): (String, Vec<u8>) = (row.get(0).unwrap(), row.get(1).unwrap());
+        writeln!(out, "{label}.canonical\t{id}\t{}", hex(&bytes)).unwrap();
     }
 }
 
-/// Closes `note` after an export, which stores the current projection in the file: a close alone leaves it up to 63 commits behind
-/// the log (`note::SAVE_EVERY`), and these pins are the bytes of the current projection.
-fn close_with_current_projection(note: &Note) {
-    let copies = tempfile::tempdir().unwrap();
-    note.export_copy(copies.path().join("current.syncr").to_str().unwrap().into())
-        .unwrap();
-    note.close_note().unwrap();
-}
-
-fn note_rows(out: &mut String, label: &str, path: &Path) {
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    rows(
-        out,
-        &db,
-        &format!("{label}.document"),
-        "SELECT state FROM document",
-    );
-    // The stream of a receipt's cursor is new on every open, and the commit time is the wall clock.
-    let mut statement = db
-        .prepare("SELECT receipt FROM operations ORDER BY local_sequence")
-        .unwrap();
-    let receipts: Vec<String> = statement
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    rows(
-        out,
-        &db,
-        &format!("{label}.operation"),
-        "SELECT id, local_sequence, note_id, author_id, payload_version, canonical, payload FROM operations ORDER BY local_sequence",
-    );
-    for receipt in receipts {
-        let value: serde_json::Value = serde_json::from_str(&receipt).unwrap();
-        let stream = value["cursor"]["stream_id"].as_str().unwrap();
-        writeln!(
-            out,
-            "{label}.receipt\t{}",
-            receipt.replace(stream, "STREAM")
-        )
-        .unwrap();
-    }
-    for (table, query) in [
-        (
-            "samples",
-            "SELECT mark_id, bytes FROM samples ORDER BY mark_id",
-        ),
-        (
-            "images",
-            "SELECT image_id, bytes FROM images ORDER BY image_id",
-        ),
-        (
-            "mark_effects",
-            "SELECT operation_id, effects FROM mark_effects ORDER BY operation_id",
-        ),
-        (
-            "text_effects",
-            "SELECT operation_id, effects FROM text_effects ORDER BY operation_id",
-        ),
-    ] {
-        let present: bool = db
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-                [table],
-                |r| r.get(0),
-            )
-            .unwrap();
-        if present {
-            rows(out, &db, &format!("{label}.{table}"), query);
-        }
-    }
-}
-
-/// A library holding one note taken through every command, one canvas and one purged note.
+/// A library holding a note taken through every command, a canvas and a second note.
 fn library_bytes(out: &mut String) {
     let root = tempfile::tempdir().unwrap();
     let author: String = id(AUTHOR);
@@ -750,8 +644,8 @@ fn library_bytes(out: &mut String) {
         sha256_hex(&bytes)
     )
     .unwrap();
-    close_with_current_projection(&note);
-    note_rows(
+    note.close_note().unwrap();
+    canonical_bytes(
         out,
         "note",
         &root.path().join(format!("{}.snote", id::<String>(NOTE))),
@@ -789,8 +683,8 @@ fn library_bytes(out: &mut String) {
             },
         ))
         .unwrap();
-    close_with_current_projection(&canvas);
-    note_rows(
+    canvas.close_note().unwrap();
+    canonical_bytes(
         out,
         "canvas",
         &root.path().join(format!("{}.scanvas", id::<String>(61))),
@@ -832,24 +726,6 @@ fn library_bytes(out: &mut String) {
         ))
         .unwrap();
     third.close_note().unwrap();
-    drop(third);
-    lib.delete_note(id(71)).unwrap();
-    lib.purge_note(id(71)).unwrap();
-    drop((note, canvas, lib));
-    let db = Connection::open(root.path().join("library.sqlite3")).unwrap();
-    for (table, query) in [
-        ("installation", "SELECT key, value FROM installation"),
-        (
-            "notes",
-            "SELECT id, title, local_sequence FROM notes ORDER BY id",
-        ),
-        (
-            "purged",
-            "SELECT note_id, creation_operation_id FROM purged ORDER BY note_id",
-        ),
-    ] {
-        rows(out, &db, &format!("library.{table}"), query);
-    }
 }
 
 /// What can no longer be submitted but is still in old logs, and a base only a sequencer would make.
@@ -901,7 +777,7 @@ fn ink_bytes(out: &mut String) {
         id(NOTE),
         id(SHEET),
         id(10),
-        plain(),
+        brush(),
         CoordinateSpace::Canvas,
         4,
         7,
@@ -972,7 +848,7 @@ fn ink_bytes(out: &mut String) {
 }
 
 #[test]
-fn pinned_bytes_of_everything_that_carries_an_id() {
+fn pinned_canonical_delta_and_ink_bytes() {
     let mut got = String::new();
     library_bytes(&mut got);
     unsubmitted_bytes(&mut got);

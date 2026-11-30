@@ -967,7 +967,8 @@ fn emit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CoreError, InkColour, SampleChannels, encode_samples};
+    use crate::test_support::ink::blob;
+    use crate::{CoreError, InkColour};
 
     const IDENTITY: Affine = Affine {
         a: 1.0,
@@ -997,18 +998,6 @@ mod tests {
 
     fn pen(size: BrushSize) -> StrokeStyle {
         default_stroke_style(Brush::plain(BrushFamily::Pen, size, InkColour::Ink))
-    }
-
-    fn blob(points: &[(f32, f32, f32, u32)]) -> Vec<u8> {
-        encode_samples(SampleChannels {
-            x: points.iter().map(|p| p.0).collect(),
-            y: points.iter().map(|p| p.1).collect(),
-            pressure: points.iter().map(|p| p.2).collect(),
-            elapsed_ms: points.iter().map(|p| p.3).collect(),
-            tilt: None,
-            orientation: None,
-        })
-        .unwrap()
     }
 
     /// Horizontal line from x=100 to x=500 at y=200, 100 units/s, 4 ms samples.

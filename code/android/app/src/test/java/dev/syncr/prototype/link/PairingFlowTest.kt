@@ -63,7 +63,11 @@ class PairingFlowTest {
         start()
         client.connect(scanned().endpoint)
         assertTrue(mac.await { statuses.lastOrNull()?.phase == Phase.NEEDS_CODE })
-        for (i in 1..5) { client.submitCode("000$i"); Thread.sleep(50) }
+        for (i in 1..4) {
+            client.submitCode("000$i")
+            assertTrue(mac.await { statuses.lastOrNull()?.triesLeft == 5 - i })
+        }
+        client.submitCode("0005")
         assertTrue("the phone says why", mac.await { statuses.any { it.message?.contains("Too many wrong codes") == true } })
         assertNull(store.current)
     }

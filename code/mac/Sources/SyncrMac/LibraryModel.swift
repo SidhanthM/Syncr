@@ -4,54 +4,61 @@ import Darwin
 
 /// Which mesh a `DrawStroke` holds. It is made with the mesh and copied with the stroke, so two strokes share one only when they hold the
 /// very same mesh: the renderer keeps a mesh's GPU buffers by it, from one drawing to the next.
-final class MeshIdentity: Sendable {}
+package final class MeshIdentity: Sendable {}
 
-struct DrawStroke: Sendable {
-    let mesh: StrokeMesh
-    let meshIdentity = MeshIdentity()
-    let originX: Float
-    let originY: Float
+package struct DrawStroke: Sendable {
+    package let mesh: StrokeMesh
+    package let meshIdentity = MeshIdentity()
+    package let originX: Float
+    package let originY: Float
     let colour: InkColour
     let highlighter: Bool
     /// The writer's own OKLCH ink, when the stroke has one (`colour` is then only a fallback).
-    var custom: Oklch? = nil
+    package var custom: Oklch? = nil
     /// The stroke this was built from and the operation it was built at, when known: a reload keeps the mesh while both match.
-    var markId: String? = nil
-    var head: String? = nil
+    package var markId: String? = nil
+    package var head: String? = nil
     /// The sheet (page) it is drawn on; the renderer places it by that page's rectangle.
-    var sheetId: String = ""
+    package var sheetId: String = ""
     /// What the eraser and the lasso test against, held with the mesh so a pen never waits on the core: the saved samples, the stroke's
     /// own transform and its brush (tablet-tools E).
-    var samples: InkSamples? = nil
-    var transform: Affine = InkAffine.identity
-    var brush: Brush? = nil
+    package var samples: InkSamples? = nil
+    package var transform: Affine = InkAffine.identity
+    package var brush: Brush? = nil
+
+    package init(mesh: StrokeMesh, originX: Float, originY: Float, colour: InkColour, highlighter: Bool, custom: Oklch? = nil, markId: String? = nil,
+                 head: String? = nil, sheetId: String = "", samples: InkSamples? = nil, transform: Affine = InkAffine.identity, brush: Brush? = nil) {
+        self.mesh = mesh; self.originX = originX; self.originY = originY; self.colour = colour; self.highlighter = highlighter
+        self.custom = custom; self.markId = markId; self.head = head; self.sheetId = sheetId
+        self.samples = samples; self.transform = transform; self.brush = brush
+    }
 }
 
 /// What the note view shows differently from what is stored, while an edit is in flight: strokes hidden (erased, or deleted and not yet
 /// reloaded) and strokes drawn through a canvas-space transform (a move, scale or turn being dragged or just committed). A reload replaces
 /// the whole `Drawing`, and this with it. `revision` rises on every change so the renderer's dry cache knows.
-struct InkOverlay: Equatable {
-    var hidden: Set<String> = []
-    var moving: Set<String> = []
-    var affine: Affine = InkAffine.identity
+package struct InkOverlay: Equatable {
+    package var hidden: Set<String> = []
+    package var moving: Set<String> = []
+    package var affine: Affine = InkAffine.identity
     var revision = 0
-    var isEmpty: Bool { hidden.isEmpty && moving.isEmpty }
+    package var isEmpty: Bool { hidden.isEmpty && moving.isEmpty }
 }
 
 /// Mutated only on the main thread; stable ID allows progressive GPU uploads.
-final class Drawing {
+package final class Drawing {
     let id = UUID()
-    let title: String
-    var strokes: [DrawStroke]
-    var lowestInk: Float
+    package let title: String
+    package var strokes: [DrawStroke]
+    package var lowestInk: Float
     /// The sheet live ink lands on (the first sheet), once known.
-    var sheetId: String?
+    package var sheetId: String?
     /// Where the paper is; `.legacy` (which draws no paper) until the snapshot says otherwise.
-    private(set) var geometry = NoteGeometry.legacy
+    package private(set) var geometry = NoteGeometry.legacy
     private var pages: [PageView] = []
     private var kind = NoteKind.note
     /// A Canvas's saved views and waypoints, from the snapshot; nil for a Note.
-    var canvas: CanvasState?
+    package var canvas: CanvasState?
     /// Takes the pages of a snapshot, laid out in `view`.
     func adopt(_ snapshot: NoteSnapshot, view: NoteGeometry.View) {
         pages = snapshot.pages; kind = snapshot.kind
@@ -72,18 +79,18 @@ final class Drawing {
         var next = geometry; next.setLegacyHeight(height)
         if next != geometry { geometry = next }
     }
-    var textBlocks: [TextBlockView] = []
+    package var textBlocks: [TextBlockView] = []
     /// The free text boxes that are shown: those of pages that were not deleted.
     var shownFreeBlocks: [TextBlockView] { textBlocks.filter { $0.role == .free && !$0.tombstone && !geometry.hidden.contains($0.sheetId) } }
-    private(set) var overlay = InkOverlay()
-    func setOverlay(_ change: (inout InkOverlay) -> Void) {
+    package private(set) var overlay = InkOverlay()
+    package func setOverlay(_ change: (inout InkOverlay) -> Void) {
         var next = overlay
         change(&next)
         guard next != overlay else { return }
         next.revision = overlay.revision + 1
         overlay = next
     }
-    init(title: String, strokes: [DrawStroke], lowestInk: Float) {
+    package init(title: String, strokes: [DrawStroke], lowestInk: Float) {
         self.title = title; self.strokes = strokes; self.lowestInk = lowestInk
     }
 }
@@ -97,55 +104,55 @@ private final class LoadToken: @unchecked Sendable {
 
 /// What storing a live stroke came to. `saved`: the note holds it now; the mesh is nil, with the reason, when it could not be made.
 /// `alreadyInNote`: an earlier write stored it (or it was deleted there on purpose); this one changed nothing.
-enum LiveWrite {
+package enum LiveWrite {
     case saved(DrawStroke?, renderError: String?)
     case alreadyInNote
 }
 
-typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChannels) throws -> DrawStroke
+package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChannels) throws -> DrawStroke
 
 /// UI-owned model. Tessellation is serial background work; callbacks are main-thread only.
 /// Originals are never opened by core: copy, validate/migrate in staging, then publish.
-@MainActor final class LibraryModel {
-    var notebookIndex = NotebookIndex()
-    private(set) var notes: [NoteSummary] = []
+@MainActor package final class LibraryModel {
+    package var notebookIndex = NotebookIndex()
+    package private(set) var notes: [NoteSummary] = []
     private(set) var notebooks: [NotebookSummary] = []
-    private(set) var deleted: [DeletedNoteSummary] = []
+    package private(set) var deleted: [DeletedNoteSummary] = []
     /// IDs of notes created on this Mac. An imported copy of one the library no longer holds is refused (`admit`).
-    private(set) var owned: Set<String> = []
+    package private(set) var owned: Set<String> = []
     /// Every live note, archived ones included (`notes` leaves archived ones out). Sync and writability use this.
     private(set) var liveIds: Set<String> = []
     /// A note was committed on this Mac (typing, ink, companion, pad, rename, merge). Main thread.
     var onCommit: ((String) -> Void)?
     /// Operations from the phone were merged into this note (the phone already holds them, so nothing is announced back).
     var onPeerMerge: ((String) -> Void)?
-    private(set) var drawing: Drawing?
-    private(set) var loading = false
+    package private(set) var drawing: Drawing?
+    package private(set) var loading = false
     /// Bumped whenever the shown note is (re)opened or cleared; a live commit written under an older
     /// generation is already part of whatever reload followed it.
-    private(set) var generation = 0
+    package private(set) var generation = 0
     /// The note `drawing` belongs to (set as soon as it is opened, before its strokes arrive).
-    private(set) var shownNote: String?
-    var onChange: (() -> Void)?
-    var error: String?
-    private(set) var folder: URL
-    private(set) var library: SyncrLibrary?
-    let worker = DispatchQueue(label: "dev.syncr.mac.tessellation", qos: .userInitiated)
+    package private(set) var shownNote: String?
+    package var onChange: (() -> Void)?
+    package var error: String?
+    package private(set) var folder: URL
+    package private(set) var library: SyncrLibrary?
+    package let worker = DispatchQueue(label: "dev.syncr.mac.tessellation", qos: .userInitiated)
     /// Heavy import work (copy and validate a note) that must not wait behind, or hold up, live ink.
     let importQueue = DispatchQueue(label: "dev.syncr.mac.import", qos: .utility)
     private var loadToken: LoadToken?
     /// The step of a live stroke's write that follows the durable one: read it back and make its mesh. A property so the checks can make it
     /// fail after the stroke is stored, which the core's own failures cannot be made to do on demand.
-    var prepareStroke: PrepareStroke = LibraryModel.readBackStroke
+    package var prepareStroke: PrepareStroke = LibraryModel.readBackStroke
 
-    init(folder: URL? = nil) {
+    package init(folder: URL? = nil) {
         self.folder = folder ?? ProcessInfo.processInfo.environment["SYNCR_MAC_LIBRARY_FOLDER"].map {
             URL(fileURLWithPath: $0, isDirectory: true)
         } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Syncr", isDirectory: true)
         do { try loadLibrary() } catch { self.error = error.localizedDescription }
     }
 
-    func setFolder(_ url: URL) {
+    package func setFolder(_ url: URL) {
         generation += 1
         cancelLoad(); worker.sync {} // drain closed handles before switching roots
         library = nil; drawing = nil; shownNote = nil; folder = url
@@ -170,7 +177,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         }
     }
 
-    func refresh() throws {
+    package func refresh() throws {
         guard let library else { adopt(Listing(notes: [], notebooks: [], deleted: [])); return }
         adopt(try Self.listing(library))
     }
@@ -205,10 +212,10 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
     /// Link v1: the Mac holds the primary copy of every note, so every live note is writable. `owned` stays as the
     /// record of which notes were created here.
-    func isWritable(_ id: String) -> Bool { liveIds.contains(id) }
+    package func isWritable(_ id: String) -> Bool { liveIds.contains(id) }
 
     /// App-owned small state (session) lives beside the owned record.
-    func readState(_ name: String) -> Data? { try? Data(contentsOf: appFolder.appendingPathComponent(name)) }
+    package func readState(_ name: String) -> Data? { try? Data(contentsOf: appFolder.appendingPathComponent(name)) }
     func writeState(_ name: String, _ data: Data) {
         try? FileManager.default.createDirectory(at: appFolder, withIntermediateDirectories: true)
         try? data.write(to: appFolder.appendingPathComponent(name), options: .atomic)
@@ -221,7 +228,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         return library
     }
 
-    @discardableResult func createNote(title: String = "Untitled", notebook: String?) throws -> String {
+    @discardableResult package func createNote(title: String = "Untitled", notebook: String?) throws -> String {
         try create(title: Self.clean(title, fallback: "Untitled"), notebook: notebook, kind: .note)
     }
 
@@ -287,12 +294,12 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
 
     /// A canvas: one sheet at the origin and no edges, on plain paper.
-    @discardableResult func createCanvas(title: String, notebook: String?) throws -> String {
+    @discardableResult package func createCanvas(title: String, notebook: String?) throws -> String {
         try create(title: Self.clean(title, fallback: "Untitled canvas"), notebook: notebook, kind: .canvas)
     }
 
     /// "Untitled canvas", then "Untitled canvas 2", ...: the first name no live note has.
-    func nextUntitledCanvas() -> String {
+    package func nextUntitledCanvas() -> String {
         let taken = Set(notes.map { $0.title.lowercased() })
         if !taken.contains("untitled canvas") { return "Untitled canvas" }
         var n = 2
@@ -317,7 +324,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         onCommit?(id)
     }
 
-    func renameNote(id: String, title: String) throws {
+    package func renameNote(id: String, title: String) throws {
         guard isWritable(id) else { throw ViewerError.readOnly }
         let name = Self.clean(title, fallback: "Untitled")
         try submitMetadata(id) { .renameNote(title: name, base: $0) }
@@ -329,7 +336,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
 
     /// Imported copies may be deleted from this Mac; the phone's original is not touched.
-    func deleteNote(id: String) throws {
+    package func deleteNote(id: String) throws {
         let library = try requireLibrary()
         cancelLoad(); worker.sync {}
         try library.deleteNote(noteId: id)
@@ -377,7 +384,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
 
     /// Stop showing the current note (last tab closed).
-    func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownNote = nil; error = nil; onChange?() }
+    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownNote = nil; error = nil; onChange?() }
 
     /// Validate a standalone export in an isolated library. Handles/SQLite WAL are closed
     /// before publication; unsupported/invalid input never replaces a visible note.
@@ -487,7 +494,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         }
     }
 
-    @discardableResult func importCopy(from source: URL) throws -> NoteSummary {
+    @discardableResult package func importCopy(from source: URL) throws -> NoteSummary {
         guard library != nil else { throw ViewerError.unavailable }
         let prepared = try Self.prepareImport(from: source, in: folder)
         defer { try? FileManager.default.removeItem(at: prepared.staging) }
@@ -518,7 +525,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
 
     /// Synchronous path for disposable fixture checks only; the GUI uses openAsync.
-    func open(id: String) throws {
+    package func open(id: String) throws {
         guard let library else { throw ViewerError.unavailable }
         generation += 1
         cancelLoad(); worker.sync {}
@@ -536,7 +543,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         error = nil
     }
 
-    func openAsync(id: String) {
+    package func openAsync(id: String) {
         generation += 1
         cancelLoad(); drawing = nil; shownNote = id; error = nil
         guard let library else { error = ViewerError.unavailable.localizedDescription; onChange?(); return }
@@ -585,7 +592,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     // MARK: Page view (single, double or cover; scroll or flip), per note and per device, never in the note
 
     private var pageViews: [String: NoteGeometry.View]?
-    func pageView(for id: String) -> NoteGeometry.View {
+    package func pageView(for id: String) -> NoteGeometry.View {
         if pageViews == nil {
             let raw = readState("pageview.json").flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0) } ?? [:]
             pageViews = raw.compactMapValues { v in
@@ -610,7 +617,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     /// `swapped` runs on the main thread in the same block as the swap, with the IDs of every stroke the
     /// copy contains, live or deleted, so the caller can drop their previews before the next draw. Nothing happens if the
     /// shown note changed meanwhile. The caller keeps the viewport: this does not touch it.
-    func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
+    package func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
         guard let library, shownNote == id else { return }
         cancelLoad()
         let started = generation
@@ -653,14 +660,14 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
 
     /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
     /// Opens a handle on the worker and closes it again; the library and the note are not changed.
-    func exportCopy(id: String, to destination: URL, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
+    package func exportCopy(id: String, to destination: URL, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
         readNote(id: id, work: { _ = try $0.exportCopy(destinationPath: destination.path) }, completion: completion)
     }
 
     /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
     /// A save is queued immediately; tab changes queue their load behind it. Failures return to the
     /// retained editor session instead of replacing its buffer with a stale snapshot.
-    func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
+    package func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
                   completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
         guard let library, isWritable(id) else { completion(.failure(isWritable(id) ? ViewerError.unavailable : ViewerError.readOnly)); return }
         worker.async {
@@ -675,7 +682,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
 
     /// Reads a note on the worker with `work` (a snapshot and its samples, say), changing nothing. Works on any note, read-only ones too.
-    func readNote<T: Sendable>(id: String, work: @escaping @Sendable (Note) throws -> T, completion: @escaping @MainActor (Result<T, Error>) -> Void) {
+    package func readNote<T: Sendable>(id: String, work: @escaping @Sendable (Note) throws -> T, completion: @escaping @MainActor (Result<T, Error>) -> Void) {
         guard let library else { completion(.failure(ViewerError.unavailable)); return }
         worker.async {
             let result = Result { () -> T in
@@ -687,7 +694,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         }
     }
 
-    func readSnapshot(id: String, completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
+    package func readSnapshot(id: String, completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
         readNote(id: id, work: { try $0.snapshot() }, completion: completion)
     }
 
@@ -697,7 +704,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         onChange?()
     }
 
-    func drainNotebookWork(_ done: @escaping @MainActor () -> Void) {
+    package func drainNotebookWork(_ done: @escaping @MainActor () -> Void) {
         worker.async { DispatchQueue.main.async { MainActor.assumeIsolated { done() } } }
     }
 
@@ -708,7 +715,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     /// It fails only when nothing was written: the note is then unchanged, and a retry is judged afresh.
     /// Once the stroke is stored the result is a success, whatever happens to its mesh: durable and ready to draw
     /// are separate (`LiveWrite`), so a stroke the note holds is never reported as failed.
-    func appendLiveStroke(_ commit: StrokeCommit, view: Viewport, completion: @escaping @MainActor (Result<LiveWrite, Error>) -> Void) {
+    package func appendLiveStroke(_ commit: StrokeCommit, view: Viewport, completion: @escaping @MainActor (Result<LiveWrite, Error>) -> Void) {
         guard let library, isWritable(commit.noteId) else {
             completion(.failure(library == nil ? ViewerError.unavailable : ViewerError.readOnly)); return
         }
@@ -782,7 +789,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         onChange?()
     }
 
-    enum Install: Equatable {
+    package enum Install: Equatable {
         /// The note is not on screen (or is still opening): opening it reads the stroke from the file, after this write.
         case notShown
         /// The shown drawing already holds it.
@@ -795,7 +802,7 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     /// Puts a stroke the note now holds into the shown drawing, unless it is already there (main thread, in the block that removes its preview).
     /// `written` is `generation` when the write was queued. If it has not moved no reload has run since and the stroke is added as it always was.
     /// If it has, a reload that was queued before the write may have read the note without the stroke, so the drawing is asked instead.
-    func install(noteId: String, markId: String, _ stroke: DrawStroke?, writtenAt written: Int) -> Install {
+    package func install(noteId: String, markId: String, _ stroke: DrawStroke?, writtenAt written: Int) -> Install {
         guard shownNote == noteId, drawing != nil else { return .notShown }
         if generation == written, let stroke { insert(stroke); return .inserted }
         if loading { return .notShown }
@@ -812,9 +819,9 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
     }
 }
 
-enum ViewerError: Error, LocalizedError {
+package enum ViewerError: Error, LocalizedError {
     case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, badName, macNote
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .unavailable: "Library is unavailable"
         case .unknownSheet: "The note has no such sheet"

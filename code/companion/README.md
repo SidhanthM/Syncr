@@ -10,6 +10,8 @@ swift run SyncrJudge                       # offline functional fixtures, no cre
 swift run SyncrJudge --help
 ```
 
+`SyncrCompanionChecks` is a registry of named checks (`SyncrCheckKit`, which the Mac's checks use too): it runs them all and prints one `FAILED <name>: <reason>` line for each that failed. `--list` shows the names, `--only <pattern>` runs the check of that name, else every check whose name contains it, and `--codex-idle` runs that group.
+
 ## One engine per open note
 
 `CompanionEngine` is an actor. Supply a provider, separate gate/answer `ModelSettings`, an optional production `PictureInspector`, an app-state folder and a budget. `events(for:at:confirmedBudget:)` accepts `.ask(RequestInput)`, `.reply(RequestInput)` or `.pause(RequestInput)` and returns an `AsyncStream<EngineOutput>`. All note text, selection/changed UTF-8 byte spans, threads, Tell, reader and images arrive as plain values. All proposed additions leave as plain values. There is no note-write path in this package.
@@ -79,7 +81,7 @@ Usage records roll over by local day, retain cache categories and fall back to r
 
 `PictureInspector.filter(svg:)` and `.displayList(svg:)` are implemented by the **host using the Rust core**. This package does not link or duplicate the production SVG filter. Its plain `PictureDisplayList` preserves always-shown items, numbered steps and persistent hide/dim. `PictureDrawItem` has paths/text and optional core bounds, linear transform, baseline, font, stroke width and closed flag; adapters should copy these for rotated/scaled text. IDs are adapter-stable names for findings. Core markers are flattened; arrowheads can be inferred from short chevrons/triangles instead of relying on a flag unavailable in the core output.
 
-`ReferencePictureInspector` exists **only in the checks executable**. It parses just the fixtures' subset and is not safe or complete enough for production. Passing it is not a claim that a picture was rendered or passed the real core. Without an inspector the engine emits words, never a stored picture.
+`ReferencePictureInspector` exists **only for the checks and the replay** (the `SyncrReferenceInspector` target, which is not a product, so the app cannot link it). It parses just the fixtures' subset and is not safe or complete enough for production. Passing it is not a claim that a picture was rendered or passed the real core. Without an inspector the engine emits words, never a stored picture.
 
 Twelve handwritten examples in `Resources/patterns/patterns.json`: board reuse/undo, call-tree hide, branching flow, quadratic graph with marked points, force arrows, vertical labelled molecule chain, orbital boxes/pointers, timeline, number line, before/after, three-actor sequence, and table. Every fixture passes the reference inspector/check. Tag word overlap scores 4 points; description/id word overlap scores 1; lexical ID breaks ties. Three closest examples precede the note. `addPinned` admits only filtered, finding-free pictures into `companion-patterns.json` in explicit host app state; duplicates are ignored, limit 100/3 MiB. `loadPinned`/`closest(additional:)` incorporate them. Pinning itself is not automatic training.
 
@@ -117,7 +119,7 @@ Authored cases and `recorded.json` are versioned. Generated results and raw RPC 
 ```sh
 # Offline functional run; no credentials or inference (use a fresh output filename each run):
 swift run SyncrJudge --output Judgment/Results/recorded-functional.json
-# Actual inference, opt-in, ledgered, maximum 60 engine J1 calls total:
+# Actual inference, opt-in, ledgered in Judgment/Results/live-calls.jsonl, maximum 60 engine J1 calls total:
 swift run SyncrJudge --route codex --live-manual --output Judgment/Results/local-baseline.json
 # Optional --gate-model ID --answer-model ID, or chosen claude/openai route with its key.
 # Replay a locally generated baseline without inference:

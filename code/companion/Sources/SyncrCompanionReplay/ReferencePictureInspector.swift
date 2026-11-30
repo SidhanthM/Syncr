@@ -1,1 +1,0 @@
-../SyncrCompanionChecks/ReferencePictureInspector.swift

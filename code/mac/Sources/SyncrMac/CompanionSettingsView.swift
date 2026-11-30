@@ -3,7 +3,7 @@ import SyncrCompanion
 
 /// One persistent form, embedded in Settings (including filtered search results).
 /// It never owns a window and never reads credentials into its controls or search metadata.
-@MainActor final class CompanionSettingsView: NSView, NSTextFieldDelegate {
+@MainActor package final class CompanionSettingsView: NSView, NSTextFieldDelegate {
     private weak var source: (any CompanionSettingsSource)?
     private let stack = NSStackView()
     private var sections: [SettingItem.ID: NSView] = [:]
@@ -24,7 +24,7 @@ import SyncrCompanion
     private var addReader: ActionButton!
     private var models: [ProviderModel] = []
 
-    init(source: any CompanionSettingsSource) {
+    package init(source: any CompanionSettingsSource) {
         self.source = source
         super.init(frame: .zero)
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 24
@@ -36,14 +36,14 @@ import SyncrCompanion
         buildProvider(); buildModels(); buildUsage(); buildVoice(); buildReaders()
         reloadFromSource()
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
+    package required init?(coder: NSCoder) { fatalError("not used") }
 
-    func present(sections visible: Set<SettingItem.ID>) {
+    package func present(sections visible: Set<SettingItem.ID>) {
         for (id, section) in sections { section.isHidden = !visible.contains(id) }
         if !didRefresh { didRefresh = true; source?.refreshModels() }
     }
     /// Library changes reset this form; ordinary async catalog updates do not discard drafts.
-    func reloadFromSource() {
+    package func reloadFromSource() {
         guard let source else { return }
         key.stringValue = ""
         reloadPreferences()
@@ -64,7 +64,7 @@ import SyncrCompanion
         populateModels()
         updateUsage()
     }
-    func update(models: [ProviderModel], state: String) {
+    package func update(models: [ProviderModel], state: String) {
         self.models = models
         accountState.stringValue = state
         populateModels()
@@ -262,7 +262,7 @@ import SyncrCompanion
         var p = source.preferences; p.tokenLimit = tokenLimit; p.requestLimit = requestLimit
         source.savePreferences(p)
     }
-    func controlTextDidEndEditing(_ obj: Notification) { limitsChanged() }
+    package func controlTextDidEndEditing(_ obj: Notification) { limitsChanged() }
     private func selectVoice(_ value: VoicePreferences) {
         voice.selectItem(at: voice.itemArray.firstIndex(where: { ($0.representedObject as? String ?? "") == value.identifier }) ?? 0)
         speed.floatValue = value.rate

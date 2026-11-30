@@ -141,8 +141,8 @@ final class HitchMarks: @unchecked Sendable {
 }
 
 /// Starts the recorder's main-thread watch and routes each analysed stroke to the red pass and the trial. Once, at launch.
-@MainActor enum HitchHunt {
-    static func start() {
+@MainActor package enum HitchHunt {
+    package static func start() {
         HitchMainWatch.start()
         HitchRecorder.shared.onStroke = { result, _, marks in
             if let marks { HitchMarks.shared.add(marks) }
@@ -151,7 +151,7 @@ final class HitchMarks: @unchecked Sendable {
     }
 
     /// The "Hitch hunt" menu (development builds only).
-    static func menu() -> NSMenuItem {
+    package static func menu() -> NSMenuItem {
         let menu = NSMenu(title: "Hitch hunt")
         menu.autoenablesItems = false
         func item(_ title: String, _ action: Selector, _ tag: Int = 0) -> NSMenuItem {

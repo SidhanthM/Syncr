@@ -62,8 +62,7 @@ struct CommandPictureInspector: PictureInspector {
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let folder=value("--set").map { URL(fileURLWithPath:$0) } ?? root.appendingPathComponent("Judgment")
         let route=value("--route") ?? "recorded"
-        let repo=root.deletingLastPathComponent().deletingLastPathComponent()
-        let ledgerURL=repo.appendingPathComponent("tasks/sketch-trial-2/live-calls.jsonl")
+        let ledgerURL=root.appendingPathComponent("Judgment/Results/live-calls.jsonl")
         let output=value("--output").map { URL(fileURLWithPath:$0) } ?? folder.appendingPathComponent("Results/\(ISO8601DateFormatter().string(from:Date()).replacingOccurrences(of:":",with:"-"))-\(route).json")
         guard !FileManager.default.fileExists(atPath:output.path) else { throw CompanionError.unavailable("Refusing to overwrite a judgment result.") }
         if args.contains("--smoke") {

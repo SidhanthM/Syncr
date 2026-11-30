@@ -7,7 +7,8 @@ use crate::{
 use serde_json::Value;
 use std::sync::Arc;
 
-fn hex(byte: &str) -> String {
+/// A SHA-256 as the wire writes one: `byte` (two hex digits) 32 times.
+fn digest(byte: &str) -> String {
     byte.repeat(32)
 }
 
@@ -17,7 +18,7 @@ fn offer(xfer: i64, size: i64, chunks: i64) -> FileOffer {
         id: "a".into(),
         seq: 1,
         size,
-        sha256: hex("AB"),
+        sha256: digest("AB"),
         chunks,
         delta: false,
         heads: None,
@@ -121,26 +122,29 @@ fn a_hash_before_the_end_is_refused_by_name_and_the_file_carries_on() {
         p.peer_file(offer(5, 10, 1), 0);
         for _ in 0..2 {
             assert_eq!(
-                p.incoming_hashed(5, hex("ab")),
+                p.incoming_hashed(5, digest("ab")),
                 Err(SyncOrderError::IncomingNotEnded),
                 "{role:?}"
             );
         }
         p.incoming_chunk(5, 0, 10);
         assert_eq!(
-            p.incoming_hashed(5, hex("ab")),
+            p.incoming_hashed(5, digest("ab")),
             Err(SyncOrderError::IncomingNotEnded),
             "every chunk in is not yet the end"
         );
         // Another transfer's hash is only stale.
-        assert_eq!(p.incoming_hashed(4, hex("ab")), Ok(IncomingStep::Ignore));
+        assert_eq!(p.incoming_hashed(4, digest("ab")), Ok(IncomingStep::Ignore));
         assert_eq!(named(&p.incoming_end(5), 5), "take");
-        assert_eq!(named(&p.incoming_hashed(5, hex("ab")).unwrap(), 5), "apply");
-        assert_eq!(p.incoming_hashed(5, hex("ab")), Ok(IncomingStep::Ignore));
+        assert_eq!(
+            named(&p.incoming_hashed(5, digest("ab")).unwrap(), 5),
+            "apply"
+        );
+        assert_eq!(p.incoming_hashed(5, digest("ab")), Ok(IncomingStep::Ignore));
         // After the connection ends, everything about the file is stale.
         p.closed();
         p.connected(1, false, false);
-        assert_eq!(p.incoming_hashed(5, hex("ab")), Ok(IncomingStep::Ignore));
+        assert_eq!(p.incoming_hashed(5, digest("ab")), Ok(IncomingStep::Ignore));
         assert_eq!(p.incoming_chunk(5, 0, 10), IncomingStep::Ignore);
         assert_eq!(p.incoming_end(5), IncomingStep::Ignore);
     }

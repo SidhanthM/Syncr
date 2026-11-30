@@ -1,6 +1,7 @@
 import AppKit
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 @MainActor private final class FakeDebugHost: NoteViewDebugHost {
     var renderer: MeshRenderer?

@@ -432,12 +432,12 @@ class LinkClient(
 
     /** Sleeps up to [ms], but wakes for a user choice, a [kick] or a stop. Meanwhile the pen is still heard (strokes are kept). */
     private fun idle(ms: Long) {
-        val until = System.nanoTime() + ms * 1_000_000
+        val until = cfg.clock.nowNs() + ms * 1_000_000
         while (running && chosen.get() == null && !kicked) {
             drainInbox()
             gate.tick()
             if (cfg.delivery.peerKeeps) { cfg.ids?.topUp(); pump.pump() }
-            val left = until - System.nanoTime()
+            val left = until - cfg.clock.nowNs()
             if (left <= 0) return
             LockSupport.parkNanos(minOf(left, 100_000_000L))
         }
@@ -510,7 +510,7 @@ class LinkClient(
         lastInbound = cfg.clock.nowMs()
         val writer = try { Writer(s.getOutputStream()) } catch (e: IOException) { closeSocket(); return false }
         // The stream's own thread: a write the Wi-Fi holds up never stops this thread pumping pen frames to the other paths.
-        val stream = StreamWriter({ item -> writeItem(writer, item) })
+        val stream = StreamWriter({ item -> writeItem(writer, item) }, clock = cfg.clock)
         // The link thread asks for room before it takes a message, and the writer wakes it when room comes (improve-v1 P3).
         stream.onRoom = wake
         scheduler.room = stream::room

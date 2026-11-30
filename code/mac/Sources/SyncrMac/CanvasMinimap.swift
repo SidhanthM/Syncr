@@ -2,18 +2,18 @@ import AppKit
 
 /// The minimap's maths (xnotes `CanvasMinimap`): 168 x 120 points, 14 from the bottom-right corner, 8 of padding. It maps the
 /// union of the content and the viewport, so the whole canvas and where you are in it are always on show.
-struct CanvasMinimapMap: Equatable {
-    static let size = CGSize(width: 168, height: 120)
-    static let margin: CGFloat = 14
+package struct CanvasMinimapMap: Equatable {
+    package static let size = CGSize(width: 168, height: 120)
+    package static let margin: CGFloat = 14
     static let padding: CGFloat = 8
 
     /// Note-unit rect the map covers, and points per note unit.
-    let extent: CGRect
-    let scale: CGFloat
+    package let extent: CGRect
+    package let scale: CGFloat
     /// Where the extent's origin sits inside the map (it is centred in the padded box).
     let offset: CGPoint
 
-    init(content: CGRect?, viewport: CGRect) {
+    package init(content: CGRect?, viewport: CGRect) {
         var e = viewport
         if let content, !content.isNull { e = e.union(content) }
         e.size.width = max(1, e.width); e.size.height = max(1, e.height)
@@ -24,12 +24,12 @@ struct CanvasMinimapMap: Equatable {
     }
 
     /// A note-unit rect as a rect in the map (origin top-left).
-    func rect(_ r: CGRect) -> CGRect {
+    package func rect(_ r: CGRect) -> CGRect {
         CGRect(x: offset.x + (r.minX - extent.minX) * scale, y: offset.y + (r.minY - extent.minY) * scale, width: r.width * scale, height: r.height * scale)
     }
 
     /// The note unit under a point of the map: a tap centres the view there.
-    func unit(at p: CGPoint) -> CGPoint {
+    package func unit(at p: CGPoint) -> CGPoint {
         CGPoint(x: extent.minX + (p.x - offset.x) / scale, y: extent.minY + (p.y - offset.y) / scale)
     }
 

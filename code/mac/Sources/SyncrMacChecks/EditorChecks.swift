@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
+import SyncrCheckKit
 
 /// editor-v2 §3.6 (S1...S20) and §4 (T1...T18), one check per number, over (text, selection) in the contract's
 /// notation: `|` the caret, `«…»` a selection. `swift run SyncrMacChecks --editor` runs only these.
@@ -182,12 +184,9 @@ private struct StepStop: Error {}
     try check(wrong.isEmpty, "the Mac reads every markdown row as written: \(wrong.prefix(5))")
 }
 
-@MainActor func editorRuleChecks() throws {
-    try markdownVectorChecks()
+@MainActor private func slashCatalogChecks() throws {
     let everything = SlashCatalog.all()
     try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 23, "S1: the groups and 23 commands of §3.5")
-    // Every row of editor-v2 §3.6 (S) and §4 (T), and each place the editors differed, from code/shared/typing/examples-v1.json.
-    try typingExampleChecks()
     // User commands: a last group, built-in names win, the old file counts as empty.
     do {
         let mine = SlashCatalog.all(user: [SlashCommand(name: "sig", insertion: "-- {date}"), SlashCommand(name: "h1", insertion: "no")])
@@ -199,14 +198,6 @@ private struct StepStop: Error {}
     // The pieces the editor lives on: where a selection goes when text is replaced from outside (undo, sync).
     try check(DocumentEditor.carry("- [ ] Buy milk", "Buy milk /to", NSRange(location: 14, length: 0)) == NSRange(location: 12, length: 0), "S20: after undo the caret is at the end of the restored token")
     try check(DocumentEditor.carry("a b c", "a X b c", NSRange(location: 5, length: 0)) == NSRange(location: 7, length: 0) && DocumentEditor.carry("a b c", "a X b c", NSRange(location: 1, length: 0)).location == 1, "carry: before and after a change")
-
-    try sharedNumberChecks()
-    try editorSurfaceChecks()
-    try motionChecks()
-    try penRuleChecks()
-    try pasteChecks()
-    try panelPointerChecks()
-    print("Editor v2 checks: S1-S20 and T1-T18 OK (shared typing examples)")
 }
 
 /// Deepen link v2 Y.2 and Y.3: the Mac reads the core's slash table, typing throttle and ink numbers.
@@ -428,3 +419,53 @@ private func sharedNumberChecks() throws {
     try check(panel.frame.minY >= 0 && panel.frame.maxY <= host.bounds.height, "panel: stays inside the view")
     key(#selector(NSResponder.cancelOperation(_:)))
 }
+
+/// Structure and latency C1: a pattern compiles once, whatever the note's length, and the shown text is parsed once per revision
+/// across styling and both drawing passes.
+@MainActor private func markdownCostChecks() throws {
+    let kinds = ["# Heading", "- a **bold** bullet with `code`", "1. a [[Link]] item #tag", "- [ ] task at https://a.b/c",
+                 "> a *quoted* ~~line~~", "```swift", "let x = 1", "```", "plain ==marked== [words](https://a.b)", "---"]
+    let text = (0..<200).map { kinds[$0 % kinds.count] }.joined(separator: "\n") + "\nlast"
+    let memory = MemoryTextDocument(text)
+    let editor = DocumentEditor()
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: true)
+    let host = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800)); window.contentView = host
+    editor.frame = host.bounds; host.addSubview(editor)
+    editor.show(document: memory, title: "T", width: 1600)
+    let view = editor.textView
+    window.makeFirstResponder(view)
+    func draw() throws {
+        let rect = CGRect(x: 0, y: 0, width: 800, height: 600)
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: rect) else { throw CheckFailure(description: "no bitmap to draw into") }
+        view.cacheDisplay(in: rect, to: bitmap)
+    }
+    view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
+    try draw()
+    let compiled = Markdown.compilations, parsed = view.parses
+    try check(compiled > 0 && compiled <= 20, "a 200-line note compiles at most one regex per pattern (\(compiled))")
+    view.insertText("a", replacementRange: view.selectedRange()); try draw()
+    let afterOne = Markdown.compilations
+    view.insertText("b", replacementRange: view.selectedRange()); try draw()
+    try check(view.string.hasSuffix("lastab"), "both keys typed")
+    try check(Markdown.compilations == afterOne && afterOne <= 20, "two keystrokes compile only what each pattern's first use needs (\(compiled), \(afterOne), \(Markdown.compilations))")
+    try check(view.parses == parsed + 2, "each keystroke parses the text once, for styling and drawing together (\(view.parses - parsed))")
+    view.setSelectedRange(NSRange(location: 0, length: 0)); try draw()
+    try check(view.parses == parsed + 2, "a caret move parses nothing")
+    // Canonically equal text with other UTF-16 offsets is another revision.
+    view.string = "\u{e9}"; _ = view.markdownLines
+    view.string = "e\u{301}"
+    try check(view.markdownLines.first?.range.length == 2, "the cache tells composed from decomposed text")
+}
+
+@MainActor let editorSuite: [Check] = [
+    Check("editor.markdown-cost", "editor") { try markdownCostChecks() },
+    Check("editor.markdown-vectors", "editor") { try markdownVectorChecks() },
+    Check("editor.slash-catalog", "editor") { try slashCatalogChecks() },
+    Check("editor.typing-examples", "editor") { try typingExampleChecks() },
+    Check("editor.shared-numbers", "editor") { try sharedNumberChecks() },
+    Check("editor.surface", "editor") { try editorSurfaceChecks() },
+    Check("editor.motion", "editor") { try motionChecks() },
+    Check("editor.pen-rules", "editor") { try penRuleChecks() },
+    Check("editor.paste", "editor") { try pasteChecks() },
+    Check("editor.panel-pointer", "editor") { try panelPointerChecks() },
+]

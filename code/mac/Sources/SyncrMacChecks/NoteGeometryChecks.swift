@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// The page geometry the Mac view clamps to and zooms by.
 @MainActor func noteGeometryChecks() throws {

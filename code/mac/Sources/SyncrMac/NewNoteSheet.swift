@@ -2,25 +2,26 @@ import AppKit
 import SyncrCore
 
 /// What the New note sheet chose (P1, without a cover or the template gallery). The last choice is the next default.
-struct NewNoteOptions: Equatable, Codable, Sendable {
+package struct NewNoteOptions: Equatable, Codable, Sendable {
     var title = "Untitled"
     /// A named size from the core ("A4", ...) or "Custom".
-    var size = "A4"
-    var customWidthMM = 210.0, customHeightMM = 297.0
-    var landscape = false
+    package var size = "A4"
+    package var customWidthMM = 210.0, customHeightMM = 297.0
+    package var landscape = false
     /// "none", "lines", "dots" or "grid".
     var template = "none"
     /// RGB of the paper; nil is the theme's paper.
     var paper: [UInt8]? = nil
     var patternColour: [UInt8] = [150, 150, 150]
     var patternOpacity = 0.5
+    package init() {}
 
     static let customRange = 10.0...2000.0
     /// Millimetres to note units, as the core's page sizes: 1600 across A4's 210.
     static let unitsPerMM: Float = 1600 / 210
 
     /// The page's width and height in note units, or nil when a custom side is out of range.
-    var extent: (width: Float, height: Float)? {
+    package var extent: (width: Float, height: Float)? {
         var w: Float, h: Float
         if size == "Custom" {
             guard Self.customRange.contains(customWidthMM), Self.customRange.contains(customHeightMM) else { return nil }

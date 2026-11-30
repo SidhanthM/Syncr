@@ -5,7 +5,7 @@ import CoreGraphics
 /// oversized list instead). `query` returns candidate indices for a rect, ordered, without duplicates, so draw order
 /// (and the highlighter's stencil references) stay what they were. The renderer measures it against its linear bounds
 /// test; see the checks for the numbers.
-struct CanvasIndex {
+package struct CanvasIndex {
     static let cell: CGFloat = 512
     static let oversizedCells = 64
     private var cells: [Int64: [Int32]] = [:]
@@ -17,9 +17,9 @@ struct CanvasIndex {
         (Int(floor(r.minX / cell)), Int(floor(r.maxX / cell)), Int(floor(r.minY / cell)), Int(floor(r.maxY / cell)))
     }
 
-    init(_ bounds: [CGRect] = []) { for b in bounds { append(b) } }
+    package init(_ bounds: [CGRect] = []) { for b in bounds { append(b) } }
 
-    mutating func append(_ bounds: CGRect) {
+    package mutating func append(_ bounds: CGRect) {
         let i = Int32(count); count += 1
         guard bounds.minX.isFinite, bounds.maxX.isFinite, bounds.minY.isFinite, bounds.maxY.isFinite else { oversized.append(i); return }
         let s = Self.span(bounds)
@@ -28,7 +28,7 @@ struct CanvasIndex {
     }
 
     /// Indices of every item whose cells touch `rect`, ascending.
-    func query(_ rect: CGRect) -> [Int32] {
+    package func query(_ rect: CGRect) -> [Int32] {
         let s = Self.span(rect)
         var seen = Set<Int32>(oversized)
         if (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1) > cells.count {

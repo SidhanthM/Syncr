@@ -13,9 +13,71 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
 
-class FakeClock(var now: Long = 1_000) : Clock {
-    override fun nowMs() = now
+/**
+ * A clock the test moves. Under a session driven by hand, setting [now] is all there is to it. A real [LinkClient]'s threads still
+ * park on real time (the link thread 100 ms at most while it waits to reconnect, the watch for a pass) and read this clock when they
+ * wake, so a test moves it with [advance]: in steps the watch does not take for a stall of the whole app, each one seen by the
+ * thread named before the next. What the link does about the new time has then begun, with no sleep in the test.
+ */
+class FakeClock(@Volatile var now: Long = 1_000) : Clock {
+    private class Seen(val at: Long, val times: Int)
+    private val reads = ConcurrentHashMap<String, Seen>()
+
+    override fun nowMs(): Long {
+        val t = now
+        reads.compute(Thread.currentThread().name) { _, s -> Seen(t, if (s?.at == t) s.times + 1 else 1) }
+        return t
+    }
+
+    /** Waits until [thread] has read the time as it is now [times] times: at the second read, what it did on the first is done. */
+    fun awaitSeen(thread: String, times: Int = 1) =
+        check(poll(5_000, every = 2) { reads[thread].let { it != null && it.at == now && it.times >= times } }) { "$thread did not read the clock at $now" }
+
+    /** Moves the time [ms] on, [step] at a time, each step seen by [thread]. */
+    fun advance(ms: Long, thread: String, step: Long = 500) {
+        var left = ms
+        while (left > 0) {
+            val d = minOf(step, left)
+            now += d; left -= d
+            awaitSeen(thread)
+        }
+    }
+
+    /** Like [advance], for what ends [thread]'s reading (the watch has none once it closes the connection): true once [done] holds. */
+    fun advanceUntil(maxMs: Long, thread: String, step: Long = 500, done: () -> Boolean): Boolean {
+        var moved = 0L
+        while (!done() && moved < maxMs) {
+            now += step; moved += step
+            poll(5_000, every = 2) { done() || reads[thread]?.at == now }
+        }
+        return poll(1_000, every = 2, until = done)
+    }
+
+    /** Waits until [thread] stops reading the clock for a while: for the reader, until it is held and takes nothing more in. */
+    fun awaitQuiet(thread: String) {
+        var last = reads[thread]
+        check(poll(10_000, every = 200) { val s = reads[thread]; (s != null && s === last).also { last = s } }) { "$thread never went quiet" }
+    }
+
+    companion object {
+        /** The names [LinkClient] gives the threads that read its clock. */
+        const val LINK = "syncr-link"
+        const val WATCH = "syncr-link-watchdog"
+        const val READER = "syncr-link-reader"
+    }
+}
+
+/** Waits for the link thread to finish what it had been given and go round its loop once more (the shown status is brought up to date there). */
+fun LinkClient.settle() = repeat(2) {
+    val done = CountDownLatch(1)
+    post { done.countDown() }
+    check(done.await(5, TimeUnit.SECONDS)) { "the link thread did not run a posted task" }
 }
 
 class MemoryStore(private val id: String = "0123456789abcdef0123456789abcdef", var current: Pairing? = null) : PairingStore {
@@ -126,6 +188,20 @@ fun Outgoing.message(): ByteArray = if (framed) bytes.copyOfRange(4, streamLen) 
 fun SendScheduler.next(): ByteArray? = poll()?.message()
 
 val MAC_ID = "fedcba9876543210fedcba9876543210"
+
+/** A JSON object as plain maps and lists, whole numbers as [Long] and the rest as [Double]: what the tests compare with. */
+fun plainJson(text: String): Map<String, Any?> {
+    fun plain(v: Any?): Any? = when (v) {
+        is JSONObject -> v.keys().asSequence().associateWith { plain(v.get(it)) }
+        is JSONArray -> (0 until v.length()).map { plain(v.get(it)) }
+        JSONObject.NULL -> null
+        is Int -> v.toLong()
+        is java.math.BigDecimal -> v.toDouble()
+        else -> v
+    }
+    @Suppress("UNCHECKED_CAST")
+    return plain(JSONObject(text)) as Map<String, Any?>
+}
 
 /** SHA-256 in hex, as a `file` offer carries it. */
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

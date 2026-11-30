@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrMacKit
 
 @MainActor private final class SettingsTestDocument: TextDocument {
     var text = "# A heading\nA quiet paragraph."
@@ -11,12 +12,9 @@ import Foundation
 }
 
 @MainActor func settingsChecks() throws {
-    try marginLayoutChecks()
-    try noteGeometryChecks()
-    try pageDecisionChecks()
     for width: CGFloat in [1000, 3000, 5000] {
         let left = CompanionMarginLayout.centeredLeft(columnLeft: 100, columnRight: 1500, visibleWidth: width)
-        precondition(abs((800 - left) - width / 2) < 0.001, "Text stays centered at every viewport width")
+        try check(abs((800 - left) - width / 2) < 0.001, "Text stays centered at every viewport width")
     }
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("syncr-settings-checks-\(UUID().uuidString)")
@@ -126,6 +124,5 @@ import Foundation
         try check(editor.textView.selectedRange() == selection, "preference change preserves selection")
         try check(document.text == original && document.writes == 0, "presentation changes do not write note content or operations")
     }
-    try inlineCompanionSettingsChecks()
     print("Settings checks: OK (persistence, fallback, failed writes, search, two-axis natural scrolling, live editor presentation)")
 }

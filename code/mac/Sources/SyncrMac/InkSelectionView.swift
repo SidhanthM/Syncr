@@ -39,7 +39,7 @@ import SyncrCore
 
 /// The raised look of the window's own chrome (the canvas controls): panel fill, hairline, a soft shadow. The selection's pill and
 /// Style panel and the pad bar's options sit on it, in both themes.
-@MainActor class RaisedSurface: NSView {
+@MainActor package class RaisedSurface: NSView {
     init(radius: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true
@@ -47,14 +47,14 @@ import SyncrCore
         layer?.shadowOpacity = 0.22; layer?.shadowRadius = 8; layer?.shadowOffset = CGSize(width: 0, height: -2)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    override var isFlipped: Bool { true }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
+    package override var isFlipped: Bool { true }
+    package override var wantsUpdateLayer: Bool { true }
+    package override func updateLayer() {
         layer?.backgroundColor = Theme.panel.cgColor
         layer?.borderColor = Theme.muted.withAlphaComponent(0.35).cgColor
         layer?.shadowColor = NSColor.black.cgColor
     }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// The pill above the box: Style, Copy, Cut, Duplicate, Delete.

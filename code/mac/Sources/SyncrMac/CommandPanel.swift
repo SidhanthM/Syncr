@@ -12,8 +12,8 @@ struct PanelRow {
 
 /// The slash menu's panel (editor-v2 §3.2). It lives in the unscaled layer above the canvas, so its text is the same
 /// size at every page zoom. Up to eight rows show, the rest scroll, and the chosen row is always in view.
-@MainActor final class CommandPanel: NSView {
-    static let width: CGFloat = 320, rowHeight: CGFloat = 30, headerHeight: CGFloat = 24, visibleRows = 8
+@MainActor package final class CommandPanel: NSView {
+    package static let width: CGFloat = 320, rowHeight: CGFloat = 30, headerHeight: CGFloat = 24, visibleRows = 8
     /// The 150 ms fade of the app's own surfaces (never the stipple: that is the companion's).
     static let fadeSeconds: CFTimeInterval = Motion.menu
     private enum Item { case header(String), row(Int) }
@@ -22,12 +22,12 @@ struct PanelRow {
     private var items: [Item] = []
     private var scroll: CGFloat = 0
     private var showGroups = false
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    package override var isFlipped: Bool { true }
+    package override var acceptsFirstResponder: Bool { false }
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var onChange: (() -> Void)?
 
-    override init(frame: NSRect) {
+    package override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = false
@@ -94,24 +94,24 @@ struct PanelRow {
         }
         return nil
     }
-    override func mouseMoved(with event: NSEvent) {
+    package override func mouseMoved(with event: NSEvent) {
         if let r = row(at: convert(event.locationInWindow, from: nil)), r != selected { selected = r; needsDisplay = true }
     }
-    override func mouseDown(with event: NSEvent) {
+    package override func mouseDown(with event: NSEvent) {
         if let r = row(at: convert(event.locationInWindow, from: nil)) { selected = r; needsDisplay = true; runSelected() }
     }
-    override func scrollWheel(with event: NSEvent) {
+    package override func scrollWheel(with event: NSEvent) {
         scroll = max(0, min(scroll - event.scrollingDeltaY, max(0, contentHeight - (bounds.height - 12))))
         needsDisplay = true
     }
 
     func debugRowTitles() -> [String] { rows.map(\.title) }
     /// Checks: where row `index` is, in this view's own (flipped) coordinates, and how far the list is scrolled.
-    func debugRowRect(_ index: Int) -> CGRect { CGRect(x: 0, y: 6 - scroll + top(ofRow: index), width: bounds.width, height: Self.rowHeight) }
-    var debugScroll: CGFloat { scroll }
-    var debugSelected: Int { selected }
+    package func debugRowRect(_ index: Int) -> CGRect { CGRect(x: 0, y: 6 - scroll + top(ofRow: index), width: bounds.width, height: Self.rowHeight) }
+    package var debugScroll: CGFloat { scroll }
+    package var debugSelected: Int { selected }
 
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
             Theme.panel.setFill(); card.fill()
@@ -152,7 +152,7 @@ struct PanelRow {
     }
 
     /// Fades in or out over `Motion.menu`, or just appears with Reduce motion.
-    func fade(in show: Bool, done: (() -> Void)? = nil) {
+    package func fade(in show: Bool, done: (() -> Void)? = nil) {
         guard !AppPreferences.shared.reducedMotion, let layer else { isHidden = !show; done?(); return }
         isHidden = false
         let a = CABasicAnimation(keyPath: "opacity")

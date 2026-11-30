@@ -2,16 +2,16 @@
 import SyncrCore
 
 /// Syntax colours for fenced code (ARGB), the same hex values as the phone.
-enum CodeColours {
-    static func keyword(_ dark: Bool) -> UInt32 { dark ? 0xffd39999 : 0xff964040 }
-    static func string(_ dark: Bool) -> UInt32 { dark ? 0xffa8b878 : 0xff4f641a }
-    static func comment(_ dark: Bool) -> UInt32 { dark ? 0xffa09d96 : 0xff5f5c55 }
-    static func number(_ dark: Bool) -> UInt32 { dark ? 0xffd9a65a : 0xff835000 }
-    static func function(_ dark: Bool) -> UInt32 { dark ? 0xff8fb4dc : 0xff2a5c8c }
-    static func type(_ dark: Bool) -> UInt32 { dark ? 0xff7fc0b4 : 0xff1b6259 }
-    static func attribute(_ dark: Bool) -> UInt32 { dark ? 0xffb9a2dc : 0xff6c4b9a }
-    static func plain(_ dark: Bool) -> UInt32 { dark ? 0xffe9e6df : 0xff1c1b19 }
-    static func colour(_ token: CodeToken, _ dark: Bool) -> UInt32 {
+package enum CodeColours {
+    package static func keyword(_ dark: Bool) -> UInt32 { dark ? 0xffd39999 : 0xff964040 }
+    package static func string(_ dark: Bool) -> UInt32 { dark ? 0xffa8b878 : 0xff4f641a }
+    package static func comment(_ dark: Bool) -> UInt32 { dark ? 0xffa09d96 : 0xff5f5c55 }
+    package static func number(_ dark: Bool) -> UInt32 { dark ? 0xffd9a65a : 0xff835000 }
+    package static func function(_ dark: Bool) -> UInt32 { dark ? 0xff8fb4dc : 0xff2a5c8c }
+    package static func type(_ dark: Bool) -> UInt32 { dark ? 0xff7fc0b4 : 0xff1b6259 }
+    package static func attribute(_ dark: Bool) -> UInt32 { dark ? 0xffb9a2dc : 0xff6c4b9a }
+    package static func plain(_ dark: Bool) -> UInt32 { dark ? 0xffe9e6df : 0xff1c1b19 }
+    package static func colour(_ token: CodeToken, _ dark: Bool) -> UInt32 {
         switch token {
         case .keyword: return keyword(dark)
         case .string: return string(dark)
@@ -23,5 +23,5 @@ enum CodeColours {
         case .variable, .operator, .punctuation: return plain(dark)
         }
     }
-    static func isItalic(_ token: CodeToken) -> Bool { token == .comment }
+    package static func isItalic(_ token: CodeToken) -> Bool { token == .comment }
 }

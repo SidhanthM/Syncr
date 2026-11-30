@@ -16,6 +16,14 @@ pub fn base(id: &OperationId) -> Base {
 pub fn brush() -> Brush {
     Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink)
 }
+/// A `Marks` command with a fresh operation ID.
+pub fn marks(mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>) -> Command {
+    Command {
+        operation_id: new_id().into(),
+        dependencies,
+        body: CommandBody::Marks { mutations },
+    }
+}
 /// A reviewed two-sample SYNS blob from the offline-v1 fixtures.
 pub fn blob() -> Vec<u8> {
     STANDARD

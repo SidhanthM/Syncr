@@ -5,34 +5,37 @@ import SyncrCore
 /// core's (`pull_thresholds`, `flip_decision`), taken once when the pull starts; tracking the pull and drawing it stay with
 /// the view. The Mac holds the pull already resisted by half (so it needs about twice the travel of the phone's raw pull),
 /// caps it at 0.4 of the width, and has no flick or reversal veto.
-struct PagePull {
+package struct PagePull {
     /// What letting go does with the two pulls.
-    struct Outcome: Equatable { var addPage = false; var showRow: Int? = nil }
+    package struct Outcome: Equatable {
+        var addPage = false; var showRow: Int? = nil
+        package init(addPage: Bool = false, showRow: Int? = nil) { self.addPage = addPage; self.showRow = showRow }
+    }
 
-    let numbers: PullThresholds
+    package let numbers: PullThresholds
     private var rules: PageRules { PageNumbers.rules }
 
     /// `width` is the view's width in points, `zoomPercent` the xnotes percent at the start of the pull.
-    init(width: CGFloat, zoomPercent: Float) {
+    package init(width: CGFloat, zoomPercent: Float) {
         numbers = pullThresholds(viewWidth: Float(width), zoomPercent: zoomPercent, input: .scroll, density: 1)
     }
 
     /// The sideways pull after the scroll `dx` (positive toward the next row): resisted, held to the cap, and zero again once it
     /// reverses through nothing.
-    func sideways(_ pull: CGFloat, by dx: CGFloat) -> CGFloat {
+    package func sideways(_ pull: CGFloat, by dx: CGFloat) -> CGFloat {
         let cap = CGFloat(numbers.stretchCap)
         let next = min(max(pull + dx * CGFloat(rules.resist), -cap), cap)
         return pull != 0 && next * pull < 0 ? 0 : next
     }
     /// The downward pull after the scroll `dy`: resisted, between nothing and the most it may stretch.
-    func down(_ pull: CGFloat, by dy: CGFloat) -> CGFloat {
+    package func down(_ pull: CGFloat, by dy: CGFloat) -> CGFloat {
         min(max(pull + dy * CGFloat(rules.resist), 0), CGFloat(rules.maxStretch))
     }
     /// Whether letting go now adds a page (the haptic's moment).
-    func armed(down pull: CGFloat) -> Bool { flipDecision(t: numbers, axis: .vertical, pull: Float(pull), velocity: 0, ageMs: 0, last: false) == .add }
+    package func armed(down pull: CGFloat) -> Bool { flipDecision(t: numbers, axis: .vertical, pull: Float(pull), velocity: 0, ageMs: 0, last: false) == .add }
 
     /// The fingers came off with these pulls, on row `row` of `rows` of a paginated note (a scroll note has none).
-    func ending(x: CGFloat, y: CGFloat, row: Int, rows: Int) -> Outcome {
+    package func ending(x: CGFloat, y: CGFloat, row: Int, rows: Int) -> Outcome {
         var out = Outcome()
         if y != 0, armed(down: y) { out.addPage = true }
         if x != 0 {

@@ -4,7 +4,7 @@ import Metal
 import SyncrCore
 
 /// What the debug driver needs of the note view.
-@MainActor protocol NoteViewDebugHost: AnyObject {
+@MainActor package protocol NoteViewDebugHost: AnyObject {
     var renderer: MeshRenderer? { get }
     var device: MTLDevice? { get }
     var shownDrawing: Drawing? { get }
@@ -22,30 +22,30 @@ import SyncrCore
 
 /// The debug control's and the latency harness's way into the note view: reading and setting where it is, drawing it offscreen,
 /// dumping its text layout, and the pan tests. The frame loop tells it of each frame it draws; nothing else calls it.
-@MainActor final class NoteViewDebug {
+@MainActor package final class NoteViewDebug {
     private weak var host: NoteViewDebugHost?
     private let mover: NoteViewportController
     private let canvasSession: CanvasSession
     private let cards: CompanionCardLayer
     private let documentEditor: DocumentEditor
-    init(host: NoteViewDebugHost, mover: NoteViewportController, canvasSession: CanvasSession, cards: CompanionCardLayer, editor: DocumentEditor) {
+    package init(host: NoteViewDebugHost, mover: NoteViewportController, canvasSession: CanvasSession, cards: CompanionCardLayer, editor: DocumentEditor) {
         self.host = host; self.mover = mover; self.canvasSession = canvasSession; self.cards = cards; documentEditor = editor
     }
 
-    var viewport: Viewport {
+    package var viewport: Viewport {
         get { mover.viewport }
         set { mover.stopCentring(); mover.viewport = newValue; host?.requestRedraw() }
     }
     /// What the canvas camera is (nil on a Note).
-    var camera: CanvasCamera? { canvasSession.active ? canvasSession.camera : nil }
+    package var camera: CanvasCamera? { canvasSession.active ? canvasSession.camera : nil }
     func setCamera(_ camera: CanvasCamera) { canvasSession.set(camera) }
     func canvasPanels(_ name: String) {
         if name == "waypoints" { canvasSession.showWaypoints(from: canvasSession.controls) }
         else if name == "minimap" { canvasSession.showsMinimap.toggle() }
     }
-    func scroll(x: Float, y: Float) { host?.scrollGesture(x: x, y: y) }
-    func scrollEnd() { host?.scrollGestureEnded() }
-    func openStylePanel() { host?.openInkStylePanel() }
+    package func scroll(x: Float, y: Float) { host?.scrollGesture(x: x, y: y) }
+    package func scrollEnd() { host?.scrollGestureEnded() }
+    package func openStylePanel() { host?.openInkStylePanel() }
     func companionDrawing(_ action: String) { cards.debugDrawing(action) }
     func dragFree(_ index: Int, dx: CGFloat, dy: CGFloat) {
         let free = host?.freeTextEditors ?? []
@@ -59,7 +59,7 @@ import SyncrCore
 
     /// Draws the shown note and the live layer into a small offscreen texture and counts the pixels that are
     /// not paper: what "the note renders" means without looking at the screen. Nil without a GPU.
-    func inkPixels() -> Int? {
+    package func inkPixels() -> Int? {
         guard let host, let renderer = host.renderer, let device = host.device else { return nil }
         let w = 960, h = 600
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
@@ -80,7 +80,7 @@ import SyncrCore
     /// document and of each free block (UTF-16 range, fragment top, the baseline and first glyph's x that the pad's layout message sends, and the
     /// x of each character from the line's left), the column, and every companion card with the rectangle `positionText` gives it. Read by the
     /// joined test; never used by the app.
-    func layoutJSON() -> String {
+    package func layoutJSON() -> String {
         func fragments(_ editor: DocumentEditor, origin: CGPoint) -> [[String: Any]] {
             guard let manager = editor.textView.layoutManager, let container = editor.textView.textContainer else { return [] }
             manager.ensureLayout(for: container)
@@ -122,7 +122,7 @@ import SyncrCore
     private var panLast: Viewport?
 
     /// The frame loop's note of a presented frame: nothing unless a pan test is being traced.
-    func framePresented(ink: Viewport, transaction: Bool) {
+    package func framePresented(ink: Viewport, transaction: Bool) {
         guard panTrace != nil, let host, host.documentShown, host.textLayerSize.width > 0 else { return }
         let scale = host.textLayerSize.width / CGFloat(ink.visibleSize(host.textLayerSize).x)
         let origin = documentEditor.frame.origin
@@ -133,7 +133,7 @@ import SyncrCore
 
     /// Pans the view programmatically for `seconds` (a sweep of the page, 120 steps a second) while the caller
     /// replays ink, and traces every presented frame. `debugPanReport` reads the result.
-    func panStart(seconds: Double) {
+    package func panStart(seconds: Double) {
         panTrace = []; panLast = nil
         let start = CACurrentMediaTime(), base = mover.viewport
         let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
@@ -154,7 +154,7 @@ import SyncrCore
     }
     /// Frames traced, frames where text and ink viewports differ, frames that moved and were not presented through the
     /// transaction (both must be 0), and how many frames each way.
-    func panReport() -> String? {
+    package func panReport() -> String? {
         guard let trace = panTrace else { return nil }
         panTrace = nil
         func differs(_ a: Viewport, _ b: Viewport) -> Bool { abs(a.left - b.left) > 0.05 || abs(a.top - b.top) > 0.05 }
@@ -175,7 +175,7 @@ import SyncrCore
     private var panBench: PanBench?
 
     /// The frame loop's stage callback: while a pan bench runs, wrapped so the frame is counted and timed.
-    func frameStage(_ stage: inout (@Sendable (String, UInt64) -> Void)?) {
+    package func frameStage(_ stage: inout (@Sendable (String, UInt64) -> Void)?) {
         guard let bench = panBench else { return }
         let inner = stage
         bench.add { $0.frames += 1 }
@@ -187,7 +187,7 @@ import SyncrCore
 
     /// Pans the shown note or canvas programmatically for `seconds` (a sweep, moved 120 times a second, as a trackpad does)
     /// and reports one line: presented-to-presented frame intervals, encode and GPU time per frame (ms).
-    func panBench(seconds: Double, report: @escaping @MainActor (String) -> Void) {
+    package func panBench(seconds: Double, report: @escaping @MainActor (String) -> Void) {
         let bench = PanBench()
         panBench = bench
         host?.renderer?.frameTimes = { encode, gpu, _ in bench.add { $0.encode.append(encode); $0.gpu.append(gpu) } }

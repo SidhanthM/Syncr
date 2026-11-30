@@ -2,15 +2,15 @@ import AppKit
 
 /// The companion's formatted text: paragraphs, ordered and unordered lists, inline code and fenced code blocks.
 /// Nothing else is interpreted, and an unterminated fence (a stream still arriving) is a code block to the end.
-enum CompanionMarkup {
-    enum Block: Equatable {
+package enum CompanionMarkup {
+    package enum Block: Equatable {
         case paragraph(String)
         case bullet(String)
         case numbered(Int, String)
         case code(language: String, text: String)
     }
 
-    static func blocks(_ text: String) -> [Block] {
+    package static func blocks(_ text: String) -> [Block] {
         var out: [Block] = []
         var paragraph: [String] = []
         var code: (language: String, lines: [String])?
@@ -53,10 +53,10 @@ enum CompanionMarkup {
         return nil
     }
 
-    static let codeBlock = NSAttributedString.Key("syncr.codeBlock")
+    package static let codeBlock = NSAttributedString.Key("syncr.codeBlock")
 
     /// `size` is the body size in the caller's units; code is a little smaller, in the system monospace.
-    @MainActor static func attributed(_ text: String, size: CGFloat, colour: NSColor = Theme.ink, font: NSFont? = nil) -> NSAttributedString {
+    @MainActor package static func attributed(_ text: String, size: CGFloat, colour: NSColor = Theme.ink, font: NSFont? = nil) -> NSAttributedString {
         let body = font ?? Theme.serif(size)
         let mono = NSFont.monospacedSystemFont(ofSize: size * 0.86, weight: .regular)
         let out = NSMutableAttributedString()
@@ -123,9 +123,9 @@ enum CompanionMarkup {
 }
 
 /// Selectable, copyable companion text at a fixed width. Code blocks sit on a quiet rounded fill from the theme.
-@MainActor final class RichTextView: NSTextView {
+@MainActor package final class RichTextView: NSTextView {
     private var codePad: CGFloat = 0
-    override var isFlipped: Bool { true }
+    package override var isFlipped: Bool { true }
 
     convenience init() {
         let storage = NSTextStorage(), manager = NSLayoutManager(), container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
@@ -137,7 +137,7 @@ enum CompanionMarkup {
         textContainer?.widthTracksTextView = false
     }
     /// Lays the text out at `width` and returns the height it needs, in the units of `size`.
-    @discardableResult func show(_ text: String, size: CGFloat, width: CGFloat, colour: NSColor = Theme.ink, font: NSFont? = nil) -> CGFloat {
+    @discardableResult package func show(_ text: String, size: CGFloat, width: CGFloat, colour: NSColor = Theme.ink, font: NSFont? = nil) -> CGFloat {
         codePad = size * 0.4
         textStorage?.setAttributedString(CompanionMarkup.attributed(text, size: size, colour: colour, font: font))
         textContainer?.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
@@ -149,7 +149,7 @@ enum CompanionMarkup {
         return height
     }
     /// One rectangle per fenced block, as laid out, in this view's coordinates.
-    func codeRects() -> [CGRect] {
+    package func codeRects() -> [CGRect] {
         guard let storage = textStorage, let manager = layoutManager, let container = textContainer else { return [] }
         var rects: [CGRect] = []
         storage.enumerateAttribute(CompanionMarkup.codeBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
@@ -160,7 +160,7 @@ enum CompanionMarkup {
         }
         return rects
     }
-    override func drawBackground(in rect: NSRect) {
+    package override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         for r in codeRects() {
             let path = NSBezierPath(roundedRect: r, xRadius: codePad * 0.8, yRadius: codePad * 0.8)
@@ -168,26 +168,26 @@ enum CompanionMarkup {
             Theme.hairline.setStroke(); path.lineWidth = max(0.5, codePad * 0.04); path.stroke()
         }
     }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
-    override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    package override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
 /// The companion's answer to a direct question, set on the page directly under the asked passage in canvas units.
 /// A left rule and the serif mark it as the companion's, not the note's own text. Long answers show their first part
 /// and open larger on a click.
-@MainActor final class AnswerCard: NSView {
+@MainActor package final class AnswerCard: NSView {
     static let textSize: CGFloat = 42
-    static let maxText: CGFloat = 1000
-    private(set) var fittedHeight: CGFloat = 0
-    private(set) var truncated = false
+    package static let maxText: CGFloat = 1000
+    package private(set) var fittedHeight: CGFloat = 0
+    package private(set) var truncated = false
     let body = RichTextView()
     private let clip = FlippedView()
     private var head: NSTextField?
     private var popup: (() -> Void)?
-    override var isFlipped: Bool { true }
+    package override var isFlipped: Bool { true }
 
     /// `step` is the named step while the model works; nil once the answer is final.
-    init(text: String, step: String?, width: CGFloat, caption: String = "Syncr", more: [(String, String)] = [],
+    package init(text: String, step: String?, width: CGFloat, caption: String = "Syncr", more: [(String, String)] = [],
          writeBack: (() -> Void)? = nil, dismiss: (() -> Void)? = nil, read: (() -> Void)? = nil, open: (() -> Void)? = nil) {
         super.init(frame: .zero)
         popup = open
@@ -239,23 +239,23 @@ enum CompanionMarkup {
             clip.addGestureRecognizer(click)
         }
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
+    package required init?(coder: NSCoder) { fatalError("not used") }
     @objc private func clicked() { popup?() }
     /// The first words of the answer dissolve in.
     func revealWords(elapsed: CFTimeInterval = 0) { Dither.reveal(clip, elapsed: elapsed) }
     /// The step's name changed.
     func fadeStep() { if let head { Dither.fade(head) } }
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         Theme.hairlineStrong.setFill()
         NSBezierPath(roundedRect: CGRect(x: 8, y: 6, width: 6, height: max(0, bounds.height - 12)), xRadius: 3, yRadius: 3).fill()
     }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
 }
 
 /// A long answer, larger, in a window of its own. Text stays selectable; "Write back…" continues the thread.
-@MainActor enum AnswerPopup {
+@MainActor package enum AnswerPopup {
     private static var windows: [String: NSWindow] = [:]
-    static func show(id: String, title: String, messages: [(String, String)], writeBack: (() -> Void)?) {
+    package static func show(id: String, title: String, messages: [(String, String)], writeBack: (() -> Void)?) {
         let window = windows[id] ?? NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 680), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = title; window.isReleasedWhenClosed = false; window.backgroundColor = Theme.page; window.minSize = CGSize(width: 420, height: 320)
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false

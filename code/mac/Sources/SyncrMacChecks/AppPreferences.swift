@@ -1,1 +1,0 @@
-../SyncrMac/AppPreferences.swift

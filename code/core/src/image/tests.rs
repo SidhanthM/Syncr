@@ -1,5 +1,5 @@
 use crate::{
-    test_support::{base, history_command, new_note, png},
+    test_support::{base, history_command, id, new_note, png},
     *,
 };
 use std::sync::Arc;
@@ -259,9 +259,6 @@ fn image_namespace_dependencies_atomicity_and_capacity() {
 }
 #[test]
 fn image_independent_canonical_vectors() {
-    fn id<T: From<String>>(n: u32) -> T {
-        T::from(format!("{n:026}"))
-    }
     for (name, m) in [
         ("add", add(&id(4), &id(5))),
         (

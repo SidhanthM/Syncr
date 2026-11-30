@@ -2,6 +2,8 @@ import AppKit
 import Foundation
 import Metal
 import SyncrCore
+import SyncrCheckKit
+import SyncrMacKit
 
 struct CheckFailure: Error, CustomStringConvertible {
     let description: String
@@ -137,84 +139,21 @@ func viewportAndOffscreenMeshPixels() throws {
     @MainActor static func main() {
         let isolatedSettings = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-checks-presentation-\(UUID().uuidString)")
         setenv("SYNCR_MAC_SETTINGS_FOLDER", isolatedSettings.path, 1)
-        defer { try? FileManager.default.removeItem(at: isolatedSettings) }
+        _ = NSApplication.shared
+        let status = run(Array(CommandLine.arguments.dropFirst()))
+        try? FileManager.default.removeItem(at: isolatedSettings)
+        exit(status)
+    }
+    /// The checks the arguments ask for (`Registry.swift`; none: the full run, `--list`: their names), or one of two tools that
+    /// check nothing: `--pairing-shots <folder>` and `--dry-bench`.
+    @MainActor private static func run(_ arguments: [String]) -> Int32 {
         do {
-            _ = NSApplication.shared
-            if CommandLine.arguments.contains("--hotkeys") { try hotkeyChecks(); return }
-            if CommandLine.arguments.contains("--settings") { try settingsChecks(); return }
-            if CommandLine.arguments.contains("--canvas") { try canvasChecks(); try canvasWorkspaceChecks(); try canvasRenderChecks(); print("Canvas checks: OK"); return }
-            if CommandLine.arguments.contains("--companion-v2") { try companionV2Checks(); return }
-            if CommandLine.arguments.contains("--round2") { try notebookRound2Checks(); return }
-            if let at = CommandLine.arguments.firstIndex(of: "--pairing-shots"), at + 1 < CommandLine.arguments.count { try pairingScreenshots(into: URL(fileURLWithPath: CommandLine.arguments[at + 1])); return }
-            if CommandLine.arguments.contains("--pairing") { try pairingWindowChecks(); print("Pairing window checks: OK"); return }
-            if CommandLine.arguments.contains("--link") { try linkChecks(); print("Phone link checks: OK"); return }
-            if CommandLine.arguments.contains("--pointer") { try pointerScrollChecks(); try pointerResumeChecks(); try pointerTraceChecks(); try pointerInjectorChecks(); print("Pointer scroll checks: OK (phases, remainders, direction, idle end, event fields, wire, resume, trace, injector off main)"); return }
-            if CommandLine.arguments.contains("--editor") { try editorRuleChecks(); return }
-            if CommandLine.arguments.contains("--dry-cache") { try dryCachePixelChecks(); print("Dry cache checks: OK"); return }
-            if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
-            if CommandLine.arguments.contains("--render-reload") { try renderReloadPixelChecks(); try renderReloadUploadChecks(); try renderReloadCost(); print("Render reload checks: OK"); return }
-            if CommandLine.arguments.contains("--wet-cost") { try wetCostReport(); return }
-            if CommandLine.arguments.contains("--note-view") { try noteViewChecks(); print("Note view checks: OK"); return }
-            if CommandLine.arguments.contains("--pad-session") { try padThroughControllerChecks(); try padSessionChecks(); print("Pad session checks: OK"); return }
-            if CommandLine.arguments.contains("--live-ink") { try liveInkChecks(); print("Live ink checks: OK"); return }
-            if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
-            if CommandLine.arguments.contains("--ink-edit") { try inkEditChecks(); return }
-            if CommandLine.arguments.contains("--pad-bar") { try padToolBarChecks(); return }
-            if CommandLine.arguments.contains("--file-types") { try fileTypeChecks(); print("File type checks: OK"); return }
-            #if SYNCR_HITCH
-            if CommandLine.arguments.contains("--hitch") { try hitchChecks(); try penPathRecordingChecks(); return }
-            #endif
-            try notebookLogicChecks()
-            try markdownMappingChecks()
-            try notebookCoreN1Checks()
-            try notebookRunChecks()
-            try notebookCoreN2N3Checks()
-            try companionCoreChecks()
-            try companionDrawingChecks()
-            try pictureSurfaceChecks()
-            try companionV2Checks()
-            try notebookRound2Checks()
-            try editorRuleChecks()
-            try inkChecks()
-            try inkEditChecks()
-            try padToolBarChecks()
-            try importMigratesOnlyLocalCopy()
-            try fileTypeChecks()
-            try viewportAndOffscreenMeshPixels()
-            try newerCopiesAndCancelledLoads()
-            try rendererCoverageOverlapAndReuse()
-            try renderReloadPixelChecks()
-            try renderReloadUploadChecks()
-            try notebookWorkspaceChecks()
-            try hotkeyChecks()
-            try settingsChecks()
-            try canvasChecks(); try canvasWorkspaceChecks(); try canvasRenderChecks()
-            try switcherAndCommandChecks()
-            try readOnlyAndSessionChecks()
-            try noteViewChecks()
-            try liveInkChecks()
-            try wetCostReport(samples: 2_400)
-            #if SYNCR_HITCH
-            try hitchChecks()
-            try penPathRecordingChecks()
-            #endif
-            try linkChecks()
-            try padThroughControllerChecks()
-            try padSessionChecks()
-            try pairingWindowChecks()
-            try pointerScrollChecks()
-            try pointerResumeChecks()
-            try pointerTraceChecks()
-            try pointerInjectorChecks()
-            try penGlyphChecks()
-            try stickyTitleChecks()
-            try codeHighlightChecks()
-            try emptyArtChecks()
-            try readingViewChecks()
-            print("Mac viewer checks: OK (migration, newer copies, cancelled loads, MSAA, overlap/wrap, GPU reuse, notebooks, switcher, read-only vs Mac notes, session, live ink, phone link, pen heads, sticky title, code colours, empty art)")
+            if arguments.count == 2, arguments[0] == "--pairing-shots" { try pairingScreenshots(into: URL(fileURLWithPath: arguments[1])); return 0 }
+            if arguments == ["--dry-bench"] { try dryCacheBench(); return 0 }
         } catch {
-            fputs("Mac viewer checks: FAILED: \(error)\n", stderr)
-            exit(1)
+            fputs("\(arguments[0]) failed: \(error)\n", stderr)
+            return 1
         }
+        return Check.runAll(allChecks, title: "Mac viewer checks", arguments: arguments)
     }
 }

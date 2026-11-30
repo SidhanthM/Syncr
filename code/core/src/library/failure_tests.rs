@@ -1,7 +1,7 @@
 //! Crash tests: a child process exits at a fault point (see `fault.rs`) and the parent
 //! checks what a reopened library sees.
 use crate::{
-    test_support::{brush, path},
+    test_support::{ink::brush, path},
     *,
 };
 use std::{path::Path, process::Command as ProcessCommand, sync::Arc};
@@ -42,8 +42,8 @@ fn command() -> Command {
         },
     }
 }
-/// A newer core logs a stroke's payload without its samples (they stay in the `samples` table). This core reads such a
-/// file: its log replays from empty, and the reopened note has the stroke and its samples.
+/// A logged stroke payload omits its samples (they stay in the `samples` table). Replaying the log from empty matches
+/// `load`, and the reopened note still has the stroke and its samples.
 #[test]
 fn a_stroke_payload_without_samples_parses_and_replays() {
     let root = tempfile::tempdir().unwrap();
@@ -56,29 +56,13 @@ fn a_stroke_payload_without_samples_parses_and_replays() {
     drop((note, lib));
     let file = crate::files::doc_file(root.path(), &NOTE.into());
     {
-        let db = store::open(&file, true).unwrap();
+        let db = store::open(&file, false).unwrap();
         let payload: String = db
             .query_row("SELECT payload FROM operations WHERE id=?1", [ADD], |r| {
                 r.get(0)
             })
             .unwrap();
-        // The stroke's samples, wherever the payload nests them: the only field named so.
-        fn cut(value: &mut serde_json::Value) -> bool {
-            match value {
-                serde_json::Value::Object(map) => {
-                    map.remove("samples").is_some() || map.values_mut().any(cut)
-                }
-                serde_json::Value::Array(items) => items.iter_mut().any(cut),
-                _ => false,
-            }
-        }
-        let mut value: serde_json::Value = serde_json::from_str(&payload).unwrap();
-        assert!(cut(&mut value), "{payload}");
-        db.execute(
-            "UPDATE operations SET payload=?1 WHERE id=?2",
-            rusqlite::params![value.to_string(), ADD],
-        )
-        .unwrap();
+        assert!(!payload.contains("\"samples\""), "{payload}");
         let replayed = store::replay(&db).unwrap();
         assert_eq!(replayed.strokes.len(), 1);
         assert_eq!(
@@ -415,6 +399,27 @@ fn stroke_of(n: usize) -> Command {
     }
     c
 }
+/// A new text block of `chars` characters on the test note's sheet: the text is in its logged payload.
+fn typed_block(chars: usize) -> Command {
+    let mut c = command();
+    c.operation_id = new_id().into();
+    if let CommandBody::Marks { mutations } = &mut c.body {
+        mutations[0] = MarkMutation::AddText {
+            mark_id: new_id().into(),
+            sheet_id: SHEET.into(),
+            role: TextRole::Free,
+            origin_x: 0.0,
+            origin_y: 0.0,
+            width: 800.0,
+            text: "a".repeat(chars),
+            style: TextStyle {
+                size: BrushSize::Medium,
+                colour: InkColour::Ink,
+            },
+        };
+    }
+    c
+}
 /// The size of the projection stored in `file`, and the payload bytes of the operations logged after it.
 fn stored_and_tail_bytes(file: &Path) -> (u64, u64) {
     let db = store::open(file, false).unwrap();
@@ -433,8 +438,9 @@ fn stored_and_tail_bytes(file: &Path) -> (u64, u64) {
 }
 
 /// A close also stores the projection when what a reader would replay to catch up is heavy: the payloads logged after it
-/// (a stroke's samples are in its payload) come to an eighth of the projection's size and at least 64 KiB. Below that a
-/// close leaves it behind; a reader that catches up gets the same note either way.
+/// come to an eighth of the projection's size and at least 64 KiB. Below that a close leaves it behind; a reader that
+/// catches up gets the same note either way. Typed text is in its payload and can be that heavy; a pen stroke's samples
+/// are not, however many there are.
 #[test]
 fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
     let root = tempfile::tempdir().unwrap();
@@ -452,9 +458,9 @@ fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
     note.close_note().unwrap();
     let stored = stored_sequence(&file);
     assert_eq!(stored, 2_001);
-    // A stroke above the floor but under an eighth of this projection: the close leaves the file behind.
+    // An insertion above the floor but under an eighth of this projection: the close leaves the file behind.
     let note = lib.open_note(NOTE.into()).unwrap();
-    note.submit(stroke_of(2_000)).unwrap();
+    note.submit(typed_block(100_000)).unwrap();
     note.close_note().unwrap();
     let (projection, tail) = stored_and_tail_bytes(&file);
     assert!(
@@ -468,13 +474,13 @@ fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
     );
     // A bigger one, reopened: the tail counted from the file plus this commit passes an eighth, and the close stores it.
     let note = lib.open_note(NOTE.into()).unwrap();
-    note.submit(stroke_of(6_000)).unwrap();
+    note.submit(typed_block(300_000)).unwrap();
     let mid = stored_and_tail_bytes(&file);
     assert!(mid.1 >= projection / 8, "{mid:?}");
     let before = serde_json::to_string(&note.snapshot().unwrap().strokes).unwrap();
     note.close_note().unwrap();
     assert_eq!(stored_sequence(&file), stored + 2, "a heavy tail is stored");
-    // In a small note one heavy stroke is enough, and a light commit after it is left behind again.
+    // In a small note one heavy insertion is enough, and a light commit after it is left behind again.
     let note = lib.open_note(NOTE.into()).unwrap();
     assert_eq!(
         serde_json::to_string(&note.snapshot().unwrap().strokes).unwrap(),
@@ -486,21 +492,22 @@ fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
     lib.create_note(request()).unwrap();
     let file = crate::files::doc_file(small.path(), &NOTE.into());
     let note = lib.open_note(NOTE.into()).unwrap();
-    note.submit(stroke_of(2_000)).unwrap();
+    note.submit(typed_block(100_000)).unwrap();
     note.close_note().unwrap();
     assert_eq!(
         stored_sequence(&file),
         2,
-        "one heavy stroke in a small note is stored"
+        "one heavy insertion in a small note is stored"
     );
     let note = lib.open_note(NOTE.into()).unwrap();
-    note.submit(stroke_of(1)).unwrap();
+    note.submit(stroke_of(6_000)).unwrap();
     note.close_note().unwrap();
     assert_eq!(
         stored_sequence(&file),
         2,
-        "a light commit after it is left behind"
+        "a long pen stroke after it is a light commit, left behind"
     );
+    assert!(stored_and_tail_bytes(&file).1 < 1024);
 }
 
 /// What a library that opens `root` afresh sees of the note: its snapshot (its author and cursor, which differ per root, blanked), its

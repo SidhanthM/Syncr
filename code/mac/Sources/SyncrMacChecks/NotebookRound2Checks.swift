@@ -1,6 +1,7 @@
 import AppKit
 import SyncrCore
 import SyncrCompanion
+import SyncrMacKit
 
 private let rotatedSVG = """
 <svg viewBox="0 0 320 160"><text x="16" y="24" font-size="16" font-family="var(--font-voice)" fill="var(--ink)">Title label</text>

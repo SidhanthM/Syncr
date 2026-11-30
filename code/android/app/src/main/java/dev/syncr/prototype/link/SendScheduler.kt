@@ -189,11 +189,11 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
      */
     internal var room: (StreamWriter.Lane) -> Boolean = { true }
 
-    /** When the last pointer packet was written (`System.nanoTime`); 0 for never. */
+    /** When the last pointer packet was written ([Clock.nowNs]); 0 for never. */
     @Volatile private var pointerAt = 0L
 
     /** True while pointer motion is flowing: a large transfer's next chunk waits, as it does for the pen. */
-    fun pointerActive(now: Long = System.nanoTime()) = pointerAt != 0L && now - pointerAt < INPUT_GRACE_NS
+    fun pointerActive(now: Long = clock.nowNs()) = pointerAt != 0L && now - pointerAt < INPUT_GRACE_NS
 
     fun sendControl(c: LinkMessage) {
         if (c is LinkMessage.PointerMode && !c.on) dropPointers()
@@ -207,7 +207,7 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
      * waiting packet is dropped and `pointermode` off goes in its place, as one message among the others (nothing overtakes it).
      */
     fun queuePointer(input: PointerInput) {
-        pointerAt = System.nanoTime()
+        pointerAt = clock.nowNs()
         control.add(Pending(null, input, clock.nowMs(), clock.nowNs()))
         pointersWaiting.incrementAndGet()
         wake?.run()

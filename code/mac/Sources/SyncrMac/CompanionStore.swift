@@ -4,8 +4,8 @@ import SyncrCompanion
 
 /// One validated write path for recorded and live providers. Only the model's serial worker
 /// calls these functions; a provider never receives a core handle or writes the user's words.
-enum CompanionStore {
-    static func settings(_ snapshot: NoteSnapshot) -> CompanionSettings {
+package enum CompanionStore {
+    package static func settings(_ snapshot: NoteSnapshot) -> CompanionSettings {
         snapshot.companionSettings?.settings ?? CompanionSettings(tell: "", mode: .whenAsked, web: false, activeReader: "staff-engineer", colour: .ink)
     }
     static func mode(_ value: SyncrCore.CompanionMode) -> SyncrCompanion.CompanionMode {
@@ -16,13 +16,13 @@ enum CompanionStore {
     }
     /// A direct question: the thread the owner's ask started. Its parent note is a question by "You"; the ask itself is
     /// the thread's first message and the companion's answers follow it. It shows under its passage, not in the margin.
-    static let askReader = "You"
-    static func isAsk(_ item: CompanionItemView) -> Bool {
+    package static let askReader = "You"
+    package static func isAsk(_ item: CompanionItemView) -> Bool {
         if case .marginNote(_, .question, _, askReader, _, _) = item.body { return true }
         return false
     }
     /// Creates the ask thread: an anchor on the passage, its parent note and the owner's words as message 0.
-    static func addAsk(threadID: String, span: ByteSpan, ask: String, note: Note) throws {
+    package static func addAsk(threadID: String, span: ByteSpan, ask: String, note: Note) throws {
         let s = try note.snapshot()
         guard let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { return }
         let anchorID = newId()
@@ -32,14 +32,17 @@ enum CompanionStore {
             CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: threadID, order: 0, who: .you, text: String(ask.prefix(4000)), sources: []))
         ])))
     }
-    static func saveSettings(_ settings: CompanionSettings, note: Note) throws {
+    package static func saveSettings(_ settings: CompanionSettings, note: Note) throws {
         let s = try note.snapshot()
         guard let initial = s.sheets.first?.creationOperationId else { return }
         let head = s.companionSettings?.head ?? EntityHead(operationId: initial, confirmedRevision: nil)
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: .setCompanionSettings(settings: settings, base: .operation(operationId: head.operationId))))
     }
     /// A picture the engine accepted: the quote it sits under, its title and the SVG (filtered again before storage).
-    struct PictureAddition: Sendable { let quote: String; let title: String; let svg: String }
+    package struct PictureAddition: Sendable {
+        let quote: String; let title: String; let svg: String
+        package init(quote: String, title: String, svg: String) { self.quote = quote; self.title = title; self.svg = svg }
+    }
     /// Complete engine items as the validated additions the existing write path understands. A `sources` record
     /// belongs to the margin note or reply before it.
     static func additions(_ items: [StreamItem]) -> (tools: [ValidatedTool], pictures: [PictureAddition]) {
@@ -61,7 +64,7 @@ enum CompanionStore {
         }
         return (tools, pictures)
     }
-    static func apply(_ tools: [ValidatedTool], note: Note, reader: String, expectedText: String, drawings: Bool, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, pictures: [PictureAddition] = []) throws {
+    package static func apply(_ tools: [ValidatedTool], note: Note, reader: String, expectedText: String, drawings: Bool, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, pictures: [PictureAddition] = []) throws {
         let s = try note.snapshot()
         let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone })
         guard settings(s).mode != .off, (block?.text ?? "") == expectedText else { return }
@@ -110,12 +113,12 @@ enum CompanionStore {
         }
     }
     static func urls(_ sources: [Source]) -> [CompanionSource] { sources.map { CompanionSource(title: $0.title, url: $0.url) } }
-    static func setState(_ id: String, _ state: MarginState, note: Note) throws {
+    package static func setState(_ id: String, _ state: MarginState, note: Note) throws {
         let s = try note.snapshot(); guard let v = s.companionItems.first(where: { $0.id == id }), case .marginNote(let a, let k, let text, let r, _, let urls) = v.body else { return }
         guard let anchor = s.companionItems.first(where: { $0.id == a }) else { return }
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: [v.head.operationId,anchor.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: id, base: .operation(operationId: v.head.operationId), tombstone: false, body: .marginNote(anchorId: a, kind: k, text: text, reader: r, state: state, sources: urls))])))
     }
-    static func userReply(_ id: String, text: String, note: Note) throws {
+    package static func userReply(_ id: String, text: String, note: Note) throws {
         let s = try note.snapshot(); guard let margin = s.companionItems.first(where: { $0.id == id && !$0.tombstone }) else { return }
         let order = s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let p, let n, _, _, _) = v.body, p == id { return n }; return nil }.max().map { $0 + 1 } ?? 0
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [margin.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: order, who: .you, text: text, sources: []))])))
@@ -133,7 +136,7 @@ enum CompanionStore {
         default: return .label(x:p.x!,y:p.y!,text:p.text!,size:p.size!)
         }
     }
-    static func drawing(_ body: CompanionBody) -> SyncrCompanion.Drawing? {
+    package static func drawing(_ body: CompanionBody) -> SyncrCompanion.Drawing? {
         guard case .drawing(_, let title, let width, let height, let steps) = body else { return nil }
         // Build the public schema and pass it through the same validator before rendering.
         func point(_ p: DrawingPoint) -> [String: Any] { ["x": p.x, "y": p.y] }

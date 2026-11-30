@@ -1,25 +1,11 @@
 //! Which error a refused undo gives, per kind of entity and in which order the checks run. Sync turns the error into
 //! the reason an operation was rejected, so the order is behaviour. `apply_history` checks companion items, pictures
 //! and pages, then the target, then strokes, then text.
-use crate::{model::reducer::State, test_support::new_note, *};
-
-fn id<T: From<String>>(n: u32) -> T {
-    T::from(format!("{n:026}"))
-}
-
-fn at(operation: u32) -> Base {
-    Base::Operation {
-        operation_id: id(operation),
-    }
-}
-
-fn command(operation: u32, deps: &[u32], body: CommandBody) -> Command {
-    Command {
-        operation_id: id(operation),
-        dependencies: deps.iter().map(|d| id(*d)).collect(),
-        body,
-    }
-}
+use crate::{
+    model::reducer::State,
+    test_support::{at, id, ink::add_stroke as add_ink, new_note, numbered_command as command},
+    *,
+};
 
 const CREATION: u32 = 1;
 const SHEET: u32 = 3;
@@ -56,12 +42,7 @@ fn anchor() -> CompanionBody {
 }
 
 fn add_stroke(mark: u32) -> MarkMutation {
-    MarkMutation::AddStroke {
-        mark_id: id(mark),
-        sheet_id: id(SHEET),
-        samples: vec![],
-        brush: crate::test_support::brush(),
-    }
+    add_ink(id(mark), id(SHEET), vec![])
 }
 
 fn add_text(mark: u32) -> MarkMutation {

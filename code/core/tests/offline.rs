@@ -357,7 +357,15 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
         )
         .unwrap();
     assert_eq!(author, lib.author_id().as_str());
-    assert_eq!(serde_json::from_str::<Command>(&payload).unwrap(), c);
+    // The logged payload is the command without its stroke samples: the `samples` table and the canonical bytes hold them.
+    assert!(!payload.contains("samples"), "{payload}");
+    let mut logged = c.clone();
+    if let CommandBody::Marks { mutations } = &mut logged.body
+        && let MarkMutation::AddStroke { samples, .. } = &mut mutations[0]
+    {
+        samples.clear();
+    }
+    assert_eq!(serde_json::from_str::<Command>(&payload).unwrap(), logged);
     assert!(canonical.starts_with(b"SYNO\x01\x00"));
     assert_eq!(seq, 2u64.to_be_bytes());
     assert_eq!(note.get_samples(a).unwrap(), blob());

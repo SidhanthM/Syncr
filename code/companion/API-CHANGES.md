@@ -35,3 +35,7 @@ Streaming pictures are not enabled for storage without a production inspector. A
 
 - Removed public API: `SketchRenderer.savePNG(_:to:)`, `SketchRenderer.contactSheet(_:at:)`, `SketchTrial.prompts` and `ClaudeProvider.readingDefault`. Only the removed `SyncrSketchTrial` executable (and one companion check) used them; the Mac app does not. `SketchRenderer.image(_:through:scale:style:)` stays.
 - The `SyncrSketchTrial` product and target are gone from `Package.swift`.
+
+## Check registry moved (structure-latency-v1, 2026-11-30)
+
+- This package no longer exports the `SyncrCheckKit` library product (the check registry). It is a package of its own in `code/shared/SyncrCheckKit`, with the same product and module name; depend on it there. `SyncrCompanion`'s API is unchanged.

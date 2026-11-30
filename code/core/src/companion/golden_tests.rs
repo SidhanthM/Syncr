@@ -1,9 +1,6 @@
-use crate::*;
+use crate::{test_support::id, *};
 #[test]
 fn independent_companion_canonical_vectors() {
-    fn id<T: From<String>>(n: u32) -> T {
-        T::from(format!("{n:026}"))
-    }
     let fixtures = [
         (
             include_str!("../../fixtures/companion-v1/anchor.hex"),

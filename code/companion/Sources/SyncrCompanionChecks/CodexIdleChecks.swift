@@ -23,7 +23,7 @@ func codexIdleChecks(tmp: URL) async throws {
     func collect(_ stream: AsyncThrowingStream<ProviderStreamEvent, Error>) async throws -> Int32 {
         var pid: Int32 = 0
         for try await event in stream { if case .usage(let usage) = event { pid = Int32(usage.input) } }
-        check(pid > 0, "idle fixture reports its PID"); return pid
+        try check(pid > 0, "idle fixture reports its PID"); return pid
     }
     func gone(_ pid: Int32) -> Bool { kill(pid, 0) == -1 && errno == ESRCH }
 
@@ -33,51 +33,51 @@ func codexIdleChecks(tmp: URL) async throws {
     stale() // Simulate an already-dequeued old callback, even though its DispatchWorkItem was cancelled.
     let activeReader = Task { try await collect(active) }
     try await Task.sleep(nanoseconds: 280_000_000)
-    check(!gone(first), "active child survives beyond the idle timeout")
+    try check(!gone(first), "active child survives beyond the idle timeout")
     let afterActive = try await activeReader.value
-    check(afterActive == first, "active/new request was not evicted")
+    try check(afterActive == first, "active/new request was not evicted")
     stale() // Now idle again, but a different timer generation owns it.
     let reused = try await collect(rpc.stream(request))
-    check(reused == first, "stale timer cannot retire a newly idle generation")
+    try check(reused == first, "stale timer cannot retire a newly idle generation")
     let replacementStale = rpc.capturedIdleRetirement()!
     try await Task.sleep(nanoseconds: 450_000_000)
-    check(gone(first), "idle child terminated and reaped")
+    try check(gone(first), "idle child terminated and reaped")
     let restarted = try await collect(rpc.stream(request))
-    check(restarted != first, "next request lazily starts a replacement child")
+    try check(restarted != first, "next request lazily starts a replacement child")
     replacementStale()
     let survived = try await collect(rpc.stream(request))
-    check(survived == restarted, "stale timer cannot terminate replacement child")
+    try check(survived == restarted, "stale timer cannot terminate replacement child")
 
     let cancelledStream = rpc.stream(slow)
     let cancelReader = Task { () -> Bool in
-        do { _ = try await collect(cancelledStream); return false } catch { return true }
+        do { _ = try await collect(cancelledStream); return false } catch { return !(error is CheckFailure) }
     }
     try await Task.sleep(nanoseconds: 50_000_000)
     await rpc.cancelCurrent()
     let cancelled = await cancelReader.value
-    check(cancelled, "cancel interrupts the active idle-managed child")
+    try check(cancelled, "cancel interrupts the active idle-managed child")
     try await Task.sleep(nanoseconds: 50_000_000)
-    check(gone(restarted) && rpc.capturedIdleRetirement() == nil, "cancel reaps child and leaves no idle timer")
+    try check(gone(restarted) && rpc.capturedIdleRetirement() == nil, "cancel reaps child and leaves no idle timer")
     let final = try await collect(rpc.stream(request))
     let shutdownStale = rpc.capturedIdleRetirement()!
     await rpc.shutdown()
     try await Task.sleep(nanoseconds: 50_000_000)
     shutdownStale()
-    check(gone(final) && rpc.capturedIdleRetirement() == nil, "shutdown cleans child and timer")
+    try check(gone(final) && rpc.capturedIdleRetirement() == nil, "shutdown cleans child and timer")
 
     // Shutdown immediately after admission, including the start/publication race.
     let early = rpc.stream(slow)
     let earlyReader = Task { () -> Bool in
-        do { _ = try await collect(early); return false } catch { return true }
+        do { _ = try await collect(early); return false } catch { return !(error is CheckFailure) }
     }
     await rpc.shutdown()
     let stoppedEarly = await earlyReader.value
-    check(stoppedEarly && rpc.capturedIdleRetirement() == nil, "shutdown before start cannot leave a replacement child")
+    try check(stoppedEarly && rpc.capturedIdleRetirement() == nil, "shutdown before start cannot leave a replacement child")
     let children = try String(contentsOf: tmp.appendingPathComponent("idle-children.jsonl"), encoding: .utf8)
     for line in children.split(separator: "\n") {
         let record = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
-        check(gone(Int32(record["pid"] as! Int)), "all owned children reaped")
-        check(!FileManager.default.fileExists(atPath: record["cwd"] as! String), "owned temporary cwd removed")
+        try check(gone(Int32(record["pid"] as! Int)), "all owned children reaped")
+        try check(!FileManager.default.fileExists(atPath: record["cwd"] as! String), "owned temporary cwd removed")
     }
     print("PASS Codex idle: active survives; idle children 1 -> 0; lazy restart; stale timer/generation/replacement; cancel/shutdown/start-race cleanup, reaped children/removed cwd")
 }

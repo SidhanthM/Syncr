@@ -1,6 +1,10 @@
 //! The add-a-page and rotate-a-page plans: built from a snapshot, committed by the core.
 use crate::{
-    test_support::{base, brush, new_note},
+    test_support::{
+        base,
+        ink::{blob, brush},
+        marks, new_note,
+    },
     *,
 };
 use std::sync::Arc;
@@ -16,13 +20,6 @@ fn create() -> Device {
         _root: root,
         note,
         first: request.first_sheet_id,
-    }
-}
-fn marks(deps: Vec<OperationId>, mutations: Vec<MarkMutation>) -> Command {
-    Command {
-        operation_id: new_id().into(),
-        dependencies: deps,
-        body: CommandBody::Marks { mutations },
     }
 }
 fn add(d: &Device, slot: PageSlot, size: Option<PageDims>) -> SheetId {
@@ -180,18 +177,9 @@ fn an_add_depends_on_the_first_sheet_and_the_one_it_follows_and_refuses_a_missin
 fn ink_and_text(d: &Device, sheet: &SheetId) -> (MarkId, MarkId) {
     let stroke: MarkId = new_id().into();
     let text: MarkId = new_id().into();
-    let samples = encode_samples(SampleChannels {
-        x: vec![10.0, 20.0],
-        y: vec![30.0, 31.0],
-        pressure: vec![0.5, 0.6],
-        elapsed_ms: vec![0, 4],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap();
+    let samples = blob(&[(10.0, 30.0, 0.5, 0), (20.0, 31.0, 0.6, 4)]);
     d.note
         .submit(marks(
-            vec![creation(d, sheet)],
             vec![
                 MarkMutation::AddStroke {
                     mark_id: stroke.clone(),
@@ -213,6 +201,7 @@ fn ink_and_text(d: &Device, sheet: &SheetId) -> (MarkId, MarkId) {
                     },
                 },
             ],
+            vec![creation(d, sheet)],
         ))
         .unwrap();
     // The block carries a scale and a shift of its own.
@@ -229,7 +218,6 @@ fn ink_and_text(d: &Device, sheet: &SheetId) -> (MarkId, MarkId) {
         .clone();
     d.note
         .submit(marks(
-            vec![head.clone()],
             vec![MarkMutation::TransformText {
                 mark_id: text.clone(),
                 base: base(&head),
@@ -242,6 +230,7 @@ fn ink_and_text(d: &Device, sheet: &SheetId) -> (MarkId, MarkId) {
                     ty: 20.0,
                 },
             }],
+            vec![head.clone()],
         ))
         .unwrap();
     (stroke, text)

@@ -1,12 +1,13 @@
 import AppKit
 
 /// The typed column of a shown document, in canvas units: its borders and how far down its text goes.
-struct NoteDocumentColumn: Equatable {
+package struct NoteDocumentColumn: Equatable {
     var left: CGFloat, right: CGFloat, textBottom: CGFloat
+    package init(left: CGFloat, right: CGFloat, textBottom: CGFloat) { self.left = left; self.right = right; self.textBottom = textBottom }
 }
 
 /// What moving a note's view needs to know about the view, and what it tells it.
-@MainActor protocol NoteViewportHost: AnyObject {
+@MainActor package protocol NoteViewportHost: AnyObject {
     var geometry: NoteGeometry { get }
     /// The page area's size in points, and its drawable's in pixels.
     var viewSize: CGSize { get }
@@ -27,13 +28,13 @@ struct NoteDocumentColumn: Equatable {
 /// Where a Note's view is and every way it moves: scrolling, the pull past the end, zoom and pinch, the fits, page navigation and the
 /// flip, the glides between them and the centred document view. A Canvas's own camera is the `CanvasSession`'s; what a gesture or a
 /// command does to a canvas is handed to it from here. It draws nothing: it tells its host what changed.
-@MainActor final class NoteViewportController {
-    weak var host: NoteViewportHost?
+@MainActor package final class NoteViewportController {
+    package weak var host: NoteViewportHost?
     private let canvasSession: CanvasSession
-    init(canvasSession: CanvasSession) { self.canvasSession = canvasSession }
+    package init(canvasSession: CanvasSession) { self.canvasSession = canvasSession }
 
     // Input may advance while a Metal frame is in flight: this is where the view is going, not what the screen shows.
-    var viewport = Viewport() {
+    package var viewport = Viewport() {
         didSet {
             host?.viewportChanged()
             notePage()
@@ -65,9 +66,9 @@ struct NoteDocumentColumn: Equatable {
         return made
     }
     /// Add a page after the last one (the pull past the end).
-    var onAddPageAtEnd: (() -> Void)?
+    package var onAddPageAtEnd: (() -> Void)?
     /// The page most in view, as the strip and the page commands see it.
-    private(set) var currentSheet: String? { didSet { if currentSheet != oldValue { host?.currentSheetChanged() } } }
+    package private(set) var currentSheet: String? { didSet { if currentSheet != oldValue { host?.currentSheetChanged() } } }
     private var pinchStart: Viewport?
     private var pinchAnchor = SIMD2<Float>(0.5, 0.5)
     /// The document view keeps the text column in the middle of the window by showing space left of the canvas (a
@@ -99,13 +100,13 @@ struct NoteDocumentColumn: Equatable {
     // MARK: Opening
 
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
-    func reset(opening: Bool) {
+    package func reset(opening: Bool) {
         stopCentring(); viewport = Viewport(); flipRow = 0; pullY = 0; pullX = 0; pullNumbers = nil
         pendingFit = opening
         requestRedraw()
     }
     /// The note's pages are known (or changed): a note just opened is fitted to its first page's width.
-    func pagesKnown(_ pages: NoteGeometry) {
+    package func pagesKnown(_ pages: NoteGeometry) {
         guard pendingFit, pages.drawsPaper else { return }
         pendingFit = false
         if !pages.hasLegacyPage, let first = pages.pages.first {
@@ -124,7 +125,7 @@ struct NoteDocumentColumn: Equatable {
 
     // MARK: The centred document view
 
-    func documentView() {
+    package func documentView() {
         guard !isCanvas else { return }   // a canvas has no document to centre
         slide?.invalidate(); slide = nil
         centred = column != nil
@@ -137,12 +138,12 @@ struct NoteDocumentColumn: Equatable {
         return Float(CompanionMarginLayout.centeredLeft(columnLeft: column.left, columnRight: column.right, visibleWidth: visible))
     }
     /// The document was taken away: the centring goes with it, and the view shows no space left of the paper.
-    func documentClosed() {
+    package func documentClosed() {
         stopCentring()
         if viewport.left < 0 { viewport.left = 0 }
     }
     /// Puts a centred view back in the middle after the window, the zoom or a border changed.
-    func recentre(animated: Bool = false) {
+    package func recentre(animated: Bool = false) {
         guard centred else { return }
         let target = centredLeft(zoom: viewport.zoom)
         guard abs(target - viewport.left) > 0.5 else { return }
@@ -163,7 +164,7 @@ struct NoteDocumentColumn: Equatable {
     }
 
     /// Brings the line of text at `rect` (canvas units) into view, when it is within 30 units of an edge or past it.
-    func keepVisible(_ rect: CGRect, visibleHeight height: CGFloat) {
+    package func keepVisible(_ rect: CGRect, visibleHeight height: CGFloat) {
         let top = CGFloat(viewport.top)
         if rect.minY < top + 30 { viewport.top = Float(max(0, rect.minY - 60)); requestRedraw() }
         else if rect.maxY > top + height - 30 { viewport.top = Float(max(0, rect.maxY - height + 60)); requestRedraw() }
@@ -172,7 +173,7 @@ struct NoteDocumentColumn: Equatable {
     // MARK: Scrolling
 
     /// Moves a Note's view by canvas units, held to its paper.
-    func move(_ x: Float, _ y: Float) {
+    package func move(_ x: Float, _ y: Float) {
         var next = viewport
         next.left += x
         next.top += y
@@ -190,7 +191,7 @@ struct NoteDocumentColumn: Equatable {
         return rows.isEmpty ? nil : rows[min(flipRow, rows.count - 1)]
     }
     /// A scroll gesture's deltas, in points.
-    func scroll(x: Float, y: Float) {
+    package func scroll(x: Float, y: Float) {
         // A direct gesture owns both axes. Do not suppress diagonal deltas or let
         // an outstanding centring animation pull against a direction reversal.
         guard x != 0 || y != 0 else { return }
@@ -257,7 +258,7 @@ struct NoteDocumentColumn: Equatable {
     }
 
     /// The fingers came off the trackpad: a pull that passed its trigger acts, and the view springs back either way.
-    func scrollEnded() {
+    package func scrollEnded() {
         let y = pullY, x = pullX
         guard y != 0 || x != 0 else { return }
         pullArmed = false
@@ -299,7 +300,7 @@ struct NoteDocumentColumn: Equatable {
     }
 
     /// Brings a page into view at the current zoom (scrolling down to it, or flipping to its row).
-    func goToPage(_ sheet: String) {
+    package func goToPage(_ sheet: String) {
         guard let page = geometry.page(forSheet: sheet) else { return }
         stopCentring()
         if geometry.view.flip { showRow(page.row, animated: true); return }
@@ -310,7 +311,7 @@ struct NoteDocumentColumn: Equatable {
         if page.rect.height + 2 * NoteGeometry.verticalMargin < CGFloat(size.y) { target.top = Float(page.rect.midY) - size.y / 2 }
         glide(to: target)
     }
-    func stepPage(_ delta: Int) {
+    package func stepPage(_ delta: Int) {
         guard let current = currentSheet, let i = geometry.index(ofSheet: current) else { return }
         let next = min(max(0, i + delta), geometry.pages.count - 1)
         goToPage(geometry.pages[next].sheetId)
@@ -354,7 +355,7 @@ struct NoteDocumentColumn: Equatable {
     }
 
     /// The layout (single, double, cover) and the flip are per note, per device. The view stays on the current page.
-    func setPageView(_ view: NoteGeometry.View) {
+    package func setPageView(_ view: NoteGeometry.View) {
         guard let id = host?.shownNote, let page = currentSheet else { return }
         host?.keepPageView(view, for: id)
         if let p = geometry.page(forSheet: page) { flipRow = p.row }
@@ -364,7 +365,7 @@ struct NoteDocumentColumn: Equatable {
     // MARK: Pinch and zoom
 
     /// A pinch began at `point`, in the page area's own coordinates (origin at the bottom left).
-    func pinchBegan(at point: CGPoint) {
+    package func pinchBegan(at point: CGPoint) {
         let size = viewSize
         if isCanvas {
             guard CGRect(origin: .zero, size: size).contains(point) else { return }
@@ -378,14 +379,14 @@ struct NoteDocumentColumn: Equatable {
         pinchAnchor = SIMD2(Float(point.x / size.width), Float(1 - point.y / size.height))
     }
     /// `magnification`: how much the fingers have spread since the pinch began, zero at the start.
-    func pinchChanged(magnification: CGFloat) {
+    package func pinchChanged(magnification: CGFloat) {
         if isCanvas { canvasSession.pinchChanged(magnification: Double(magnification)); return }
         guard let start = pinchStart else { return }
         viewport = start.zoomed(to: start.zoom * Float(max(0.01, 1 + magnification)),
                                 around: pinchAnchor, pixels: viewSize, limits: geometry.zoomRange(view: viewSize))
         move(0, 0)
     }
-    func pinchEnded() {
+    package func pinchEnded() {
         if isCanvas { canvasSession.pinchEnded(); return }
         pinchStart = nil
         // Let go near the page width and the view settles on it.
@@ -394,7 +395,7 @@ struct NoteDocumentColumn: Equatable {
             if snapped != viewport.zoom { viewport = viewport.zoomed(to: snapped, around: pinchAnchor, pixels: viewSize, limits: geometry.zoomRange(view: viewSize)); move(0, 0) }
         }
     }
-    func zoomIn() { if isCanvas { canvasSession.step(1) } else { zoom(to: viewport.zoom * NoteGeometry.zoomStep) } }
+    package func zoomIn() { if isCanvas { canvasSession.step(1) } else { zoom(to: viewport.zoom * NoteGeometry.zoomStep) } }
     func zoomOut() { if isCanvas { canvasSession.step(-1) } else { zoom(to: viewport.zoom / NoteGeometry.zoomStep) } }
     /// The zoom within the limits; within 5% of fitting the current page's width it snaps to the fit (not on the old page, whose
     /// width is the window's own zoom 1).

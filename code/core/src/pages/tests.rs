@@ -1,27 +1,20 @@
 //! Notes and canvases v1: kinds, pages, styles, waypoints, read-time legacy presentation, sync.
-use crate::{library::sync::sha256_hex, test_support::*, *};
+use crate::{
+    library::sync::sha256_hex,
+    test_support::{
+        ink::{blob, brush},
+        *,
+    },
+    *,
+};
 use std::{path::Path, sync::Arc};
 
 fn cmd(body: CommandBody, deps: &[&OperationId]) -> Command {
-    Command {
-        operation_id: new_id().into(),
-        dependencies: deps.iter().map(|d| (*d).clone()).collect(),
-        body,
-    }
+    command(body, deps.iter().map(|d| (*d).clone()).collect())
 }
-fn marks(m: Vec<MarkMutation>, deps: &[&OperationId]) -> Command {
-    cmd(CommandBody::Marks { mutations: m }, deps)
-}
-fn blob(y: f32) -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: vec![10.0, 20.0],
-        y: vec![y, y + 1.0],
-        pressure: vec![0.5, 0.6],
-        elapsed_ms: vec![0, 4],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
+/// The two-sample stroke of these tests, at height `y`.
+fn ink_at(y: f32) -> Vec<u8> {
+    blob(&[(10.0, y, 0.5, 0), (20.0, y + 1.0, 0.6, 4)])
 }
 
 struct Device {
@@ -93,7 +86,7 @@ fn add_page(d: &Device, after: Option<&SheetId>, w: f32, h: f32) -> (SheetId, Co
             width: w,
             height: h,
         }],
-        &deps.iter().collect::<Vec<_>>(),
+        deps,
     );
     d.note.submit(c.clone()).unwrap();
     (id, c)
@@ -111,7 +104,7 @@ fn page_head(d: &Device, id: &SheetId) -> OperationId {
 }
 fn page_cmd(d: &Device, id: &SheetId, make: impl FnOnce(Base) -> MarkMutation) -> Command {
     let h = page_head(d, id);
-    marks(vec![make(base(&h))], &[&h])
+    marks(vec![make(base(&h))], vec![h.clone()])
 }
 fn undo(d: &Device, redo: bool) {
     let s = d.note.snapshot().unwrap();
@@ -205,10 +198,10 @@ fn an_empty_legacy_note_is_3000_tall_and_a_low_stroke_grows_it() {
             vec![MarkMutation::AddStroke {
                 mark_id: id,
                 sheet_id: d.request.first_sheet_id.clone(),
-                samples: blob(5000.0),
+                samples: ink_at(5000.0),
                 brush: brush(),
             }],
-            &[&d.request.operation_id],
+            vec![d.request.operation_id.clone()],
         ))
         .unwrap();
     assert_eq!(
@@ -273,7 +266,7 @@ fn canvas_and_note_commands_are_kept_apart() {
             width: 1600.0,
             height: 2000.0,
         }],
-        &[&c.request.operation_id],
+        vec![c.request.operation_id.clone()],
     );
     assert!(matches!(
         c.note.submit(add),
@@ -488,11 +481,11 @@ fn the_last_live_page_cannot_be_deleted_and_a_page_action_commits_with_its_conte
             MarkMutation::AddStroke {
                 mark_id: stroke.clone(),
                 sheet_id: p2.clone(),
-                samples: blob(10.0),
+                samples: ink_at(10.0),
                 brush: brush(),
             },
         ],
-        &[&creation],
+        vec![creation.clone()],
     );
     d.note.submit(c).unwrap();
     undo(&d, false);
@@ -534,7 +527,7 @@ fn page_commands_check_bases_and_ids() {
             width: 900.0,
             height: 900.0,
         }],
-        &[&d.request.operation_id],
+        vec![d.request.operation_id.clone()],
     );
     assert!(matches!(
         d.note.submit(stale),
@@ -549,7 +542,7 @@ fn page_commands_check_bases_and_ids() {
             width: 900.0,
             height: 900.0,
         }],
-        &[],
+        vec![],
     );
     assert!(d.note.submit(c).is_err());
     let again = marks(
@@ -559,7 +552,7 @@ fn page_commands_check_bases_and_ids() {
             width: 900.0,
             height: 900.0,
         }],
-        &[],
+        vec![],
     );
     assert!(matches!(
         d.note.submit(again),
@@ -572,7 +565,7 @@ fn page_commands_check_bases_and_ids() {
             width: 900.0,
             height: 900.0,
         }],
-        &[],
+        vec![],
     );
     assert!(d.note.submit(lost).is_err());
     let own = page_cmd(&d, &p2, |b| MarkMutation::MovePage {
@@ -592,7 +585,7 @@ fn page_commands_check_bases_and_ids() {
             width: 900.0,
             height: 900.0,
         }],
-        &[],
+        vec![],
     );
     assert!(matches!(
         d.note.submit(no_dep),
@@ -607,7 +600,7 @@ fn page_commands_check_bases_and_ids() {
             width: 15239.0,
             height: 100.0,
         }],
-        &[],
+        vec![],
     );
     assert!(matches!(
         d.note.submit(big),
@@ -830,7 +823,7 @@ fn a_canvas_takes_ink_anywhere_without_a_range_check() {
             samples: encode_samples(ch).unwrap(),
             brush: brush(),
         }],
-        &[&d.request.operation_id],
+        vec![d.request.operation_id.clone()],
     );
     d.note.submit(c).unwrap();
     let pic = ImageMutation::Add {

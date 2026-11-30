@@ -2124,7 +2124,7 @@ public protocol NoteProtocol: AnyObject, Sendable {
     
     /**
      * Appends every operation of `copy_path` this note lacks, under its stored author.
-     * Rejected operations are reported, not applied. See `tasks/contracts/sync-v1.md`.
+     * Rejected operations are reported, not applied.
      */
     func mergeCopy(copyPath: String) throws  -> MergeReport
     
@@ -2319,7 +2319,7 @@ open func lookupOperation(operationId: OperationId)throws  -> OperationLookup  {
     
     /**
      * Appends every operation of `copy_path` this note lacks, under its stored author.
-     * Rejected operations are reported, not applied. See `tasks/contracts/sync-v1.md`.
+     * Rejected operations are reported, not applied.
      */
 open func mergeCopy(copyPath: String)throws  -> MergeReport  {
     return try  FfiConverterTypeMergeReport_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -20927,7 +20927,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_lookup_operation() != 64783) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_merge_copy() != 63617) {
+    if (uniffi_syncr_core_checksum_method_note_merge_copy() != 13439) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_merge_delta() != 48040) {

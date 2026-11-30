@@ -24,7 +24,6 @@ class StreamWriterTest {
             for (n in 0 until 500) w.put(item(n))
             val handOffMs = (System.nanoTime() - t0) / 1_000_000
             assertTrue("500 frames took $handOffMs ms to hand over behind a stalled write", handOffMs < 100)
-            Thread.sleep(263)
             release.countDown()
             assertTrue(w.flush(2_000))
             assertEquals((0 until 500).toList(), order.toList())
@@ -43,9 +42,7 @@ class StreamWriterTest {
             assertFalse("a fifth frame has room in a lane of four", w.room(StreamWriter.Lane.PREVIEW))
             assertTrue("saying no took ${(System.nanoTime() - t0) / 1000} us", System.nanoTime() - t0 < 5_000_000)
             release.countDown()
-            val until = System.nanoTime() + 1_000_000_000L
-            while (!w.room(StreamWriter.Lane.PREVIEW) && System.nanoTime() < until) Thread.sleep(1)
-            assertTrue("room once the writer moved on", w.room(StreamWriter.Lane.PREVIEW))
+            assertTrue("room once the writer moved on", poll(1_000, every = 1) { w.room(StreamWriter.Lane.PREVIEW) })
         } finally { w.stop() }
     }
 
@@ -72,9 +69,7 @@ class StreamWriterTest {
             w.put(item(0)); w.put(item(1))
             assertFalse("a file chunk has room behind a stalled write", w.room(StreamWriter.Lane.ALONE))
             release.countDown()
-            val until = System.nanoTime() + 1_000_000_000L
-            while (!w.room(StreamWriter.Lane.ALONE) && System.nanoTime() < until) Thread.sleep(1)
-            assertTrue(w.room(StreamWriter.Lane.ALONE))
+            assertTrue(poll(1_000, every = 1) { w.room(StreamWriter.Lane.ALONE) })
             w.put(item(2, alone = true, body = 0))
             assertTrue(w.flush(1_000))
             assertEquals(listOf(0, 1, 2), order.toList())
@@ -90,8 +85,7 @@ class StreamWriterTest {
         try {
             w.put(item(0)); w.put(item(1))
             assertTrue(failed.await(1, TimeUnit.SECONDS))
-            val until = System.nanoTime() + 1_000_000_000L
-            while (w.failure == null && System.nanoTime() < until) Thread.sleep(1)
+            poll(1_000, every = 1) { w.failure != null }
             assertEquals("broken pipe", w.failure?.message)
             try { w.put(item(2)); fail("put after a failed write") } catch (_: IOException) { }
             assertTrue(!w.flush(100))
@@ -102,7 +96,6 @@ class StreamWriterTest {
         val release = CountDownLatch(1)
         val w = StreamWriter({ release.await() })
         for (n in 0 until 10) w.put(item(n))
-        Thread.sleep(20)
         w.stop()
         release.countDown()
         assertTrue("dropped ${w.dropped}", w.dropped in 9..10)

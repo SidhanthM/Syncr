@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCompanion
+import SyncrReferenceInspector
 
 // Replay harness: the real engine and the real pi transport (PersistentCodexRPC) against a fake `pi` that replays
 // recorded answers with recorded timing. It separates the engine's own time from the provider's:

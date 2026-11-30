@@ -25,11 +25,11 @@ enum HitchSwitches {
 }
 
 /// H.6's stall injection: one stall of `ms` at `place`, `after` ms into the next stroke. For the joined test only (debug control).
-enum HitchStall {
+package enum HitchStall {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var armed: (place: String, ms: Int, after: Int)?
     nonisolated(unsafe) private static var anchor: UInt64?
-    static func arm(place: String, ms: Int, after: Int) { lock.lock(); armed = (place, ms, after); anchor = nil; lock.unlock() }
+    package static func arm(place: String, ms: Int, after: Int) { lock.lock(); armed = (place, ms, after); anchor = nil; lock.unlock() }
     static func strokeStarted(at ns: UInt64) { lock.lock(); if armed != nil, anchor == nil { anchor = ns }; lock.unlock() }
     /// The stall's length, once, when `place` is armed and its time in the stroke has come.
     static func due(_ place: String, now: UInt64 = monotonicNs()) -> Int? {
@@ -46,8 +46,8 @@ enum HitchStall {
     }
 }
 
-final class HitchRecorder: @unchecked Sendable {
-    static let shared = HitchRecorder()
+package final class HitchRecorder: @unchecked Sendable {
+    package static let shared = HitchRecorder()
     static let gapMs = Double(linkTimings().hitchGapUs) / 1000
     /// What each ring keeps.
     static let keepNs: UInt64 = 10_000_000_000
@@ -333,8 +333,8 @@ final class HitchRecorder: @unchecked Sendable {
     }
 
     /// Strokes analysed since the last `clearResults` (for the debug control).
-    func analysed() -> [HitchStroke] { lock.lock(); defer { lock.unlock() }; return results }
-    func clearResults() { lock.lock(); results = []; lock.unlock() }
+    package func analysed() -> [HitchStroke] { lock.lock(); defer { lock.unlock() }; return results }
+    package func clearResults() { lock.lock(); results = []; lock.unlock() }
     /// Runs `work` on the recorder's queue after every analysis queued so far.
     func afterAnalyses(_ work: @escaping @Sendable () -> Void) { queue.async(execute: work) }
 }

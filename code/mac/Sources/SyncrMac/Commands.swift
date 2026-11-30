@@ -2,7 +2,7 @@ import Foundation
 
 /// Every app command the palette lists. Execution lives with the window; availability and
 /// filtering live here so they can be checked without a window.
-enum AppCommand: String, CaseIterable, Sendable {
+package enum AppCommand: String, CaseIterable, Sendable {
     case settings, hotkeys, commandPalette
     case showLeftSidebar, hideLeftSidebar
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
@@ -23,7 +23,7 @@ enum AppCommand: String, CaseIterable, Sendable {
     /// Debug-only (launch flag): in-process live-ink replays. Listed only when `Workspace.debugCommands` is set.
     case replayTestStroke, replayHighlighter, replayCancelled, replayViewRelative, simulateDisconnect
 
-    var title: String {
+    package var title: String {
         switch self {
         case .settings: "Settings…"
         case .hotkeys: "Hotkeys…"
@@ -101,14 +101,14 @@ enum AppCommand: String, CaseIterable, Sendable {
     }
 
     /// Default hint for model-only consumers. Live UI uses HotkeyStore's effective binding.
-    var shortcut: String { KeyBinding.defaultBinding(for: self)?.compact ?? "" }
+    package var shortcut: String { KeyBinding.defaultBinding(for: self)?.compact ?? "" }
 
     /// Commands that would change the open note: refused in Reading view, wherever they come from.
-    static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .renameNote, .moveNote,
+    package static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .renameNote, .moveNote,
                                                .askSyncr, .drawSelection, .askAllReaders, .undoCompanion, .redoCompanion]
 
     /// The tool a pad-tool command chooses.
-    var padTool: PadTool? {
+    package var padTool: PadTool? {
         switch self {
         case .toolPen: .pen
         case .toolHighlighter: .highlighter
@@ -119,7 +119,7 @@ enum AppCommand: String, CaseIterable, Sendable {
         }
     }
 
-    var isDebug: Bool {
+    package var isDebug: Bool {
         switch self {
         case .replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect: true
         default: false
@@ -140,7 +140,7 @@ enum AppCommand: String, CaseIterable, Sendable {
     }
 
     /// Available commands matching the query, best match first, ties in declaration order.
-    static func matching(_ query: String, available: Set<AppCommand>) -> [AppCommand] {
+    package static func matching(_ query: String, available: Set<AppCommand>) -> [AppCommand] {
         allCases.enumerated().compactMap { index, command -> (Int, Int, AppCommand)? in
             guard available.contains(command), let score = Matching.score(query, in: command.title) else { return nil }
             return (score, index, command)

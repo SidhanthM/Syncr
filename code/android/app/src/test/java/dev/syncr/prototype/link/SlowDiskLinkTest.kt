@@ -11,6 +11,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import dev.syncr.prototype.link.FakeClock.Companion.READER
+import dev.syncr.prototype.link.FakeClock.Companion.WATCH
 
 /**
  * Merge of remaining-v1 parts K and L. The reader stops reading while this phone's disk is 4 MB behind on an incoming note (L.5),
@@ -20,6 +22,7 @@ import org.junit.Test
  */
 class SlowDiskLinkTest {
     private val mac = FakeMac(version = 1, queuedWrites = true)
+    private val clock = FakeClock()
     private val temp: File = Files.createTempDirectory("syncr-slowdisk-").toFile()
     private val logs = CopyOnWriteArrayList<String>()
     private val statuses = CopyOnWriteArrayList<SessionStatus>()
@@ -40,7 +43,7 @@ class SlowDiskLinkTest {
 
     private fun client(staleMs: Long, staleActiveMs: Long, forgivenMs: Long = 30_000): LinkClient {
         val config = ClientConfig(
-            "Test phone", MemoryStore(), NotesFixture(), Clock.SYSTEM, temp, FakeOut(), PenFeed(), { logs += it },
+            "Test phone", MemoryStore(), NotesFixture(), clock, temp, FakeOut(), PenFeed(clock), { logs += it },
             datagrams = false, staleMs = staleMs, staleActiveMs = staleActiveMs, disk = stuckDisk, diskForgivenMs = forgivenMs,
             backoff = Backoff { 0.5 },
         )
@@ -52,7 +55,10 @@ class SlowDiskLinkTest {
     }
 
     /** The Mac sends a note the phone's disk cannot take: more than the 4 MB the reader allows to wait. */
-    private fun macSendsNote(size: Int = 6_000_000) = mac.sendNote(size)
+    private fun macSendsNote(size: Int = 6_000_000) {
+        mac.sendNote(size)
+        clock.awaitQuiet(READER) // the reader has filled the backlog and stopped
+    }
 
     private fun pings() = mac.controls.count { it is LinkMessage.Ping }
     private fun watchdogClosed() = logs.any { it.startsWith("disconnect cause=watchdog") }
@@ -62,27 +68,29 @@ class SlowDiskLinkTest {
         val c = client(staleMs = 3_000, staleActiveMs = 3_000)
         val connections = mac.connections.get()
         macSendsNote()
-        Thread.sleep(500) // the reader has filled the backlog and stopped
         val pingsAtStart = pings()
-        Thread.sleep(5_000)
+        clock.advance(5_000, WATCH)
+        clock.awaitSeen(WATCH, 2)
+        assertTrue("the phone keeps pinging the Mac from the link thread meanwhile", mac.await { pings() - pingsAtStart >= 2 })
         assertTrue("no watchdog close while only the disk is slow: $logs", !watchdogClosed())
         assertEquals("the same connection, not a new one", connections, mac.connections.get())
         assertEquals(Phase.CONNECTED, statuses.last().phase)
-        assertTrue("the phone keeps pinging the Mac from the link thread meanwhile (${pings() - pingsAtStart})", pings() - pingsAtStart >= 2)
         // The disk wakes up: the note finishes and the phone is still on the same connection.
         release.countDown()
-        Thread.sleep(700)
+        assertTrue("the note is in", mac.await { mac.controls.any { it is LinkMessage.Have } || logs.any { it.contains("note-in") } })
+        clock.advance(1_000, WATCH)
+        clock.awaitSeen(WATCH, 2)
         assertEquals(connections, mac.connections.get())
         assertTrue(!watchdogClosed())
         // The excuse ends with the stall: a Mac that now goes silent is closed within the usual limit.
         mac.mute = true
-        assertTrue("a silent Mac is closed as before once the disk is not the reason", mac.await(6_000) { watchdogClosed() })
+        assertTrue("a silent Mac is closed as before once the disk is not the reason", clock.advanceUntil(6_000, WATCH) { watchdogClosed() })
         c.stop(wait = true)
     }
 
     @Test fun aDiskStuckForeverDoesNotKeepALinkUpForEver() {
         client(staleMs = 3_000, staleActiveMs = 3_000, forgivenMs = 1_500)
         macSendsNote()
-        assertTrue("the cap ends the excuse: $logs", mac.await(9_000) { watchdogClosed() })
+        assertTrue("the cap ends the excuse: $logs", clock.advanceUntil(9_000, WATCH) { watchdogClosed() })
     }
 }

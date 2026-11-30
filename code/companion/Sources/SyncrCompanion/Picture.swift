@@ -180,7 +180,7 @@ public enum PatternBook {
     public static var all: [PicturePattern] { bundled }
     /// Decoded once: it is bundled and does not change.
     private static let bundled: [PicturePattern] = {
-        guard let url = Bundle.module.url(forResource: "patterns", withExtension: "json", subdirectory: "patterns"), let data = try? Data(contentsOf: url), let patterns = try? JSONDecoder().decode([PicturePattern].self, from: data) else { return [] }
+        guard let url = ModuleResources.bundle.url(forResource: "patterns", withExtension: "json", subdirectory: "patterns"), let data = try? Data(contentsOf: url), let patterns = try? JSONDecoder().decode([PicturePattern].self, from: data) else { return [] }
         return patterns
     }()
     public static func loadPinned(at stateFolder: URL) throws -> [PicturePattern] {

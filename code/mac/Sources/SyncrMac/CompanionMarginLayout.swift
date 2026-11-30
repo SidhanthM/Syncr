@@ -4,31 +4,34 @@ import SyncrCore
 /// The Mac's side of the shared margin layout (core `layoutMargins`, vectors in `code/shared/layout`): this measures
 /// the text lines and the cards, the core decides lanes, spacing, anchoring and hit rectangles, the view draws them.
 /// Canvas-space lanes, independent of the viewport: centering must not strand the left margin.
-struct CompanionMarginLayout {
+package struct CompanionMarginLayout {
     /// One measured visual line of the document: its range in UTF-16 units and its top.
-    struct Line { let range: NSRange; let top: CGFloat }
+    package struct Line {
+        let range: NSRange; let top: CGFloat
+        package init(range: NSRange, top: CGFloat) { self.range = range; self.top = top }
+    }
 
     static let gap: CGFloat = 140, laneTop: CGFloat = 240, spacing: CGFloat = 24, defaultTop: CGFloat = 260
 
     let columnLeft: CGFloat, columnRight: CGFloat, width: CGFloat
     private(set) var items: [MarginItem] = []
 
-    init(columnLeft: CGFloat, columnRight: CGFloat, width: CGFloat) {
+    package init(columnLeft: CGFloat, columnRight: CGFloat, width: CGFloat) {
         self.columnLeft = columnLeft; self.columnRight = columnRight; self.width = width
     }
 
     /// A margin note hanging from `anchor`, `height` tall.
-    mutating func addNote(_ id: String, anchor: MarginAnchor, height: CGFloat) {
+    package mutating func addNote(_ id: String, anchor: MarginAnchor, height: CGFloat) {
         items.append(MarginItem(id: id, kind: .note, anchor: anchor, height: Float(height)))
     }
 
     /// A picture with no embed line: placed after every note, in the order added.
-    mutating func addPicture(_ id: String, anchor: MarginAnchor, height: CGFloat) {
+    package mutating func addPicture(_ id: String, anchor: MarginAnchor, height: CGFloat) {
         items.append(MarginItem(id: id, kind: .picture, anchor: anchor, height: Float(height)))
     }
 
     /// One core call for everything added. Layout passes happen when content or geometry changes, never per frame.
-    func place(lines: [Line]) -> MarginLayout {
+    package func place(lines: [Line]) -> MarginLayout {
         layoutMargins(input: Self.input(policy: .desktop, columnLeft: columnLeft, columnRight: columnRight, width: width,
                                         lines: lines, items: items))
     }
@@ -41,7 +44,7 @@ struct CompanionMarginLayout {
                     items: items)
     }
 
-    static func centeredLeft(columnLeft: CGFloat, columnRight: CGFloat, visibleWidth: CGFloat) -> CGFloat {
+    package static func centeredLeft(columnLeft: CGFloat, columnRight: CGFloat, visibleWidth: CGFloat) -> CGFloat {
         (columnLeft + columnRight - visibleWidth) / 2
     }
 }

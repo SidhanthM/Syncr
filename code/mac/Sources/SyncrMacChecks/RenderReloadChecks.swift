@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import SyncrCore
+import SyncrMacKit
 
 // A reload swaps in a new drawing. Whatever the renderer keeps from the one before, the frame after the swap must be the frame a
 // renderer that has seen nothing draws, with the dry-ink cache on or off.

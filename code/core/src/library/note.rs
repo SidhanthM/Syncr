@@ -1,6 +1,6 @@
 //! An open note: the single serialized writer for one note file, plus its in-memory
 //! projection and change-event ring.
-use super::{Note, SyncrLibrary, lock, path_input};
+use super::{Note, SyncrLibrary, lock, path_input, try_lock};
 use crate::{
     error::{closed, collision, dependency, internal, invalid, limit, missing, storage},
     fault, files,
@@ -13,8 +13,32 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
+    },
 };
+
+const NOTE_OPEN: u8 = 0;
+const NOTE_CLOSING: u8 = 1;
+const NOTE_CLOSED: u8 = 2;
+
+/// Restores `status` to `NOTE_OPEN` if `close_note` errors or unwinds, and marks `NOTE_CLOSED`
+/// only after the SQLite connection has closed. Declared after the runtime guard so it drops
+/// while the runtime mutex is still held.
+struct CloseGuard<'a> {
+    status: &'a AtomicU8,
+    closed: bool,
+}
+
+impl Drop for CloseGuard<'_> {
+    fn drop(&mut self) {
+        self.status.store(
+            if self.closed { NOTE_CLOSED } else { NOTE_OPEN },
+            Ordering::Release,
+        );
+    }
+}
 
 /// Change events kept per open handle; an older cursor gets `ResyncRequired`.
 const EVENT_RING: usize = 256;
@@ -28,12 +52,11 @@ const EVENT_RING: usize = 256;
 const SAVE_EVERY: u64 = 64;
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 /// Heavy, for a close: the payloads logged after the stored projection come to at least an eighth of the
-/// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader parses those payloads to catch up, and
-/// every `open_note`, `list_notes` and closed-note digest or heads read scans the whole library, several
-/// times per synced keystroke; a pen stroke's samples are a few hundred KB of payload JSON, so a note left
-/// behind by pen strokes made each scan parse megabytes (fix-close). Past this a store costs less than
-/// the reads it saves; below it a reader's catch-up costs at most an eighth more than parsing the
-/// projection, or under a millisecond.
+/// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader of the file parses those payloads to catch
+/// up: a typed insertion's text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON,
+/// in a payload an earlier core wrote (a note left behind by such strokes made each library scan parse
+/// megabytes, fix-close). Past this a store costs less than the reads it saves; below it a reader's catch-up
+/// costs at most an eighth more than parsing the projection, or under a millisecond.
 const HEAVY_TAIL_SHARE: u64 = 8;
 const HEAVY_TAIL_FLOOR: u64 = 64 * 1024;
 /// Largest page `changes_since` returns.
@@ -129,6 +152,7 @@ impl Note {
         Arc::new(Note {
             library,
             path,
+            status: AtomicU8::new(NOTE_OPEN),
             runtime: Mutex::new(Runtime {
                 db: Some(db),
                 state,
@@ -146,7 +170,18 @@ impl Note {
         })
     }
     pub(super) fn is_open(&self) -> CoreResult<bool> {
-        Ok(lock(&self.runtime)?.db.is_some())
+        match self.status.load(Ordering::Acquire) {
+            NOTE_CLOSED => Ok(false),
+            NOTE_OPEN => match try_lock(&self.runtime)? {
+                Some(r) => Ok(r.db.is_some()),
+                // Busy writer while not closing: the handle is live; do not wait behind a commit
+                // while holding the catalog lock.
+                None => Ok(true),
+            },
+            // Mid-close: wait on the runtime lock so a caller neither gets a closing handle nor
+            // opens a second writer while the WAL is still folding.
+            _ => Ok(lock(&self.runtime)?.db.is_some()),
+        }
     }
 }
 
@@ -577,8 +612,14 @@ pub(super) fn export_copy(note: &Note, destination_path: String) -> CoreResult<E
 pub(super) fn close_note(note: &Note) -> CoreResult<()> {
     let mut r = lock(&note.runtime)?;
     if r.db.is_none() {
+        note.status.store(NOTE_CLOSED, Ordering::Release);
         return Ok(());
     }
+    note.status.store(NOTE_CLOSING, Ordering::Release);
+    let mut guard = CloseGuard {
+        status: &note.status,
+        closed: false,
+    };
     // The file keeps the log whole whatever happens here, and every reader catches up from it, so a close stores the projection
     // only when it is due, by count, time or the weight of what a reader would replay (exports store it always: copies leave the library).
     if r.projection_due() {
@@ -593,5 +634,6 @@ pub(super) fn close_note(note: &Note) -> CoreResult<()> {
         r.db = Some(db);
         return Err(storage(error));
     }
+    guard.closed = true;
     Ok(())
 }

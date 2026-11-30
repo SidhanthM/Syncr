@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrMacKit
 
 /// Reading view (rework-v1 M): nothing the owner does changes the text, task boxes still flip, the choice outlives the note and the app.
 @MainActor func readingViewChecks() throws {

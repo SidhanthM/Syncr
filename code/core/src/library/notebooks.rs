@@ -8,7 +8,7 @@ pub(super) fn list_notebooks(library: &SyncrLibrary) -> CoreResult<Vec<NotebookS
     let mut catalog = lock(&library.catalog)?;
     let mut counts = BTreeMap::<String, u64>::new();
     for p in library.scan(&mut catalog)? {
-        if let Some(name) = p.state.notebook {
+        if let Some(name) = p.note.notebook {
             *counts.entry(name).or_default() += 1;
         }
     }
@@ -46,7 +46,7 @@ pub(super) fn delete_notebook(library: &SyncrLibrary, name: String) -> CoreResul
     if library
         .scan(&mut catalog)?
         .iter()
-        .any(|p| p.state.notebook.as_deref() == Some(name.as_str()))
+        .any(|p| p.note.notebook.as_deref() == Some(name.as_str()))
     {
         return Err(invalid("Notebook still contains notes"));
     }
@@ -81,8 +81,8 @@ pub(super) fn rename_notebook(
         library
             .scan(&mut catalog)?
             .into_iter()
-            .filter(|p| p.state.notebook.as_deref() == Some(old_name.as_str()))
-            .map(|p| p.state.note_id)
+            .filter(|p| p.note.notebook.as_deref() == Some(old_name.as_str()))
+            .map(|p| p.note.id)
             .collect()
     };
     // The catalog lock is released: open_note and submit take their own locks.

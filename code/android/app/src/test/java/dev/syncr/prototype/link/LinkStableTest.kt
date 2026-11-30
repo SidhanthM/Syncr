@@ -7,11 +7,13 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import java.io.File
-import java.io.IOException
-import java.net.Socket
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import dev.syncr.prototype.link.FakeClock.Companion.LINK
+import dev.syncr.prototype.link.FakeClock.Companion.READER
+import dev.syncr.prototype.link.FakeClock.Companion.WATCH
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,15 +22,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Link part K on the host: a real [LinkClient] over loopback against [FakeMac], with short limits so each test takes a second or
- * two. The limits themselves (5 s active, 12 s idle) are what the joined fault test (FaultTest) runs against the real Mac.
+ * Link part K on the host: a real [LinkClient] over loopback against [FakeMac], with short limits, on a [FakeClock]: time passes
+ * only where a test moves it, so a retry or a close that happens with the clock still did not wait for any. The limits themselves (5 s active, 12 s idle) are what the joined fault test (FaultTest) runs against the real Mac.
  */
 class LinkStableTest {
     private val mac = FakeMac()
+    private val clock = FakeClock()
     private val store = MemoryStore()
     private val notes = NotesFixture()
     private val out = FakeOut()
-    private val feed = PenFeed()
+    private val feed = PenFeed(clock)
     private val delivery = StrokeDelivery.scratch()
     private val ids = AtomicInteger()
     private val pool = IdPool({ dev.syncr.core.newId() })
@@ -40,32 +43,19 @@ class LinkStableTest {
     private val clients = ArrayList<LinkClient>()
     private val brush = Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK)
 
-    /** A transport that can be made to fail, like a Wi-Fi that is off. */
-    private class SwitchTransport : Transport {
-        val down = AtomicBoolean(false)
-        val attempts = CopyOnWriteArrayList<Long>()
-        override fun connect(endpoint: Endpoint, timeoutMs: Int): Socket {
-            attempts += System.nanoTime() / 1_000_000
-            if (down.get()) throw IOException("network is unreachable")
-            return Transport.TCP.connect(endpoint, timeoutMs)
-        }
-    }
-
-    private val transport = SwitchTransport()
-
     private fun client(
         staleMs: Long = 12_000, staleActiveMs: Long = 5_000, backoff: Backoff = Backoff { 0.5 }, hold: Long = 2_000, gap: Long = 1_000,
         statusHook: (SessionStatus) -> Unit = {}, version: Int = 1,
     ): LinkClient {
         val config = ClientConfig(
-            "Test phone", store, notes, Clock.SYSTEM, temp, out, feed, { logs += it }, transport = transport, ids = pool,
+            "Test phone", store, notes, clock, temp, out, feed, { logs += it }, transport = mac.path, ids = pool,
             staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery, linkVersion = version,
         )
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
             when (event) {
-                is LinkEvent.Status -> { statuses += System.nanoTime() / 1_000_000 to event.status; statusHook(event.status) }
+                is LinkEvent.Status -> { statuses += clock.now to event.status; statusHook(event.status) }
                 is LinkEvent.Target -> targets += event.target
-                is LinkEvent.Connected -> connects += System.nanoTime() / 1_000_000
+                is LinkEvent.Connected -> connects += clock.now
                 else -> Unit
             }
         })
@@ -81,6 +71,11 @@ class LinkStableTest {
 
     private fun phase() = statuses.lastOrNull()?.second?.phase
 
+    private fun watchdogClosed() = logs.any { it.startsWith("disconnect cause=watchdog") }
+    private fun disconnects() = logs.count { it.startsWith("disconnect cause=") }
+    /** The waits the client said it would make before a retry. */
+    private fun waits() = logs.filter { it.startsWith("reconnect in") }
+
     private fun pair(c: LinkClient) {
         c.start()
         mac.pair(c, ::phase)
@@ -93,14 +88,21 @@ class LinkStableTest {
         pair(c)
         val before = mac.connections.get()
         // Idle: 1.5 s of silence (the fake Mac pings no one) is not yet a dead link.
-        Thread.sleep(1_500)
+        clock.advance(1_500, WATCH)
+        clock.awaitSeen(WATCH, 2)
         assertEquals("an idle link silent for 1.5 s stays", before, mac.connections.get())
+        assertFalse(watchdogClosed())
+        // A byte from the Mac now, so the pad's limit is counted from here.
+        mac.send(LinkMessage.Ping(7, 1))
+        assertTrue(mac.await { mac.controls.any { it is LinkMessage.Pong && it.id == 7L } })
+        // The phone's own pings are answered by the fake Mac, so silence needs the Mac to stop talking: it does not answer from here.
+        mac.mute = true
         c.wishes.pad(true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
-        // The phone's own pings are answered by the fake Mac, so silence needs the Mac to stop talking: it does not answer from here.
-        mac.hook = { }
-        mac.mute = true
-        assertTrue("a pad link silent for a second is closed", mac.await(4_000) { logs.any { it.startsWith("disconnect cause=watchdog") } })
+        clock.advance(500, WATCH)
+        clock.awaitSeen(WATCH, 2)
+        assertFalse("half a second of silence is inside the pad's limit", watchdogClosed())
+        assertTrue("a pad link silent for a second is closed, well inside the idle limit", clock.advanceUntil(500, WATCH) { watchdogClosed() })
     }
 
     @Test fun anyInboundByteIsLifeEvenHalfAMessage() {
@@ -110,30 +112,32 @@ class LinkStableTest {
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         mac.mute = true
         val before = mac.connections.get()
-        // A long message arrives a few bytes at a time: no whole message for 2.5 s, but bytes every 300 ms.
+        // A long message arrives a few bytes at a time: no whole message for 1.8 s, but bytes every 300 ms.
         val message = Wire.frame(LinkMessage.Ping(1, 1).encode())
-        val first = message.copyOfRange(0, 3)
-        mac.rawWrite(first)
-        for (i in 3 until message.size - 1) { Thread.sleep(300); mac.rawWrite(byteArrayOf(message[i])); if (i > 8) break }
+        mac.rawWrite(message.copyOfRange(0, 3))
+        clock.awaitSeen(READER)
+        for (i in 3 until 9) {
+            clock.advance(300, WATCH)
+            mac.rawWrite(byteArrayOf(message[i]))
+            clock.awaitSeen(READER)
+        }
+        clock.awaitSeen(WATCH, 2)
         assertEquals("slow bytes kept the link alive", before, mac.connections.get())
-        assertTrue(logs.none { it.startsWith("disconnect cause=watchdog") })
+        assertFalse(watchdogClosed())
     }
 
     @Test fun aPingIsAnsweredWhileTheLinkThreadIsBlocked() {
-        var blocked = false
-        val blockedFor = 1_500L
-        lateinit var c: LinkClient
-        c = client(statusHook = { s -> if (s.phase == Phase.CONNECTED && !blocked) { blocked = true; Thread.sleep(blockedFor) } })
+        val blocked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val c = client(statusHook = { s -> if (s.phase == Phase.CONNECTED && blocked.count > 0) { blocked.countDown(); release.await(10, TimeUnit.SECONDS) } })
         c.start(); c.connect(mac.endpoint)
         assertTrue(mac.await { phase() == Phase.NEEDS_CODE })
         c.submitCode("4242")
-        assertTrue("welcome reached the Mac's side", mac.await { mac.epoch > 0 })
         // The listener is now blocking the link thread (it runs the status callback). The Mac pings: the pong comes from the reader.
-        Thread.sleep(200)
-        val started = System.nanoTime()
+        assertTrue("the link thread is in the callback", blocked.await(5, TimeUnit.SECONDS))
         mac.send(LinkMessage.Ping(99, 5))
-        assertTrue("a pong while the link thread was blocked", mac.await(1_000) { mac.controls.any { it is LinkMessage.Pong && (it as LinkMessage.Pong).id == 99L } })
-        assertTrue("answered well inside the block", (System.nanoTime() - started) / 1_000_000 < blockedFor)
+        assertTrue("a pong while the link thread was blocked", mac.await { mac.controls.any { it is LinkMessage.Pong && it.id == 99L } })
+        release.countDown()
     }
 
     // ---- K.2: coming back fast
@@ -141,34 +145,32 @@ class LinkStableTest {
     @Test fun theFirstRetryIsAtOnceThenAFlappingLinkWaitsHalfASecond() {
         val c = client(backoff = Backoff { 0.5 })
         pair(c)
-        val t0 = mac.connections.get()
-        val drop1 = System.nanoTime() / 1_000_000
         mac.drop()
-        assertTrue(mac.await(3_000) { mac.connections.get() > t0 && connects.size >= 2 })
-        val back1 = connects[1] - drop1
-        assertTrue("the first retry is at once ($back1 ms)", back1 < 400)
+        assertTrue("the first retry is at once: no time passes", mac.await(4_000) { connects.size >= 2 })
+        assertEquals(emptyList<String>(), waits())
         // Dropped again straight away (the second session did not last): the next wait is the ladder's 0.5 s, not the first's none.
-        val drop2 = System.nanoTime() / 1_000_000
         mac.drop()
-        assertTrue(mac.await(4_000) { connects.size >= 3 })
-        val back2 = connects[2] - drop2
-        assertTrue("the second retry waits about half a second ($back2 ms)", back2 in 400..1_200)
+        assertTrue(mac.await { waits() == listOf("reconnect in 500ms") })
+        val n = mac.connections.get()
+        clock.advance(499, LINK)
+        clock.awaitSeen(LINK, 2)
+        assertEquals("not a millisecond early", n, mac.connections.get())
+        clock.advance(1, LINK)
+        assertTrue("the second retry comes after half a second", mac.await(4_000) { connects.size >= 3 })
     }
 
     @Test fun aNetworkChangeCutsThroughTheBackoffAndAnUnansweredProbeClosesAConnection() {
         val c = client(backoff = Backoff { 0.5 })
         pair(c)
-        // The Wi-Fi goes: every attempt fails fast. After a few the wait is seconds long.
-        transport.down.set(true)
+        // The Wi-Fi goes: every attempt fails. After a few the wait is seconds long.
+        mac.path.down = true
         mac.drop()
-        assertTrue(mac.await(6_000) { transport.attempts.size >= 4 })
-        val seen = transport.attempts.size
-        transport.down.set(false)
-        val at = System.nanoTime() / 1_000_000
+        assertTrue(mac.await { disconnects() >= 1 })
+        assertTrue(clock.advanceUntil(20_000, LINK) { mac.path.attempts.size >= 4 })
+        assertTrue(mac.await { waits().lastOrNull() == "reconnect in 2000ms" })
+        mac.path.down = false
         c.networkChanged()
-        assertTrue("connected within a moment of the network coming back", mac.await(1_500) { connects.size >= 2 })
-        assertTrue("(${connects.last() - at} ms)", connects.last() - at < 1_000)
-        assertTrue(seen >= 4)
+        assertTrue("connected as soon as the network is back, with no time passing", mac.await(1_500) { connects.size >= 2 })
     }
 
     @Test fun aLinkThatFlapsIsRetriedHalfASecondApartAtMostAndNeverBacksOff() {
@@ -177,16 +179,16 @@ class LinkStableTest {
         // Quick sessions in a row: each was welcomed, so the path works. Each retry waits half a second and the wait never climbs.
         // Each drop waits for the phone to have taken the last session's welcome: a drop on the Mac's accept, before the hello is
         // read, is a failed attempt, which rightly climbs the ladder.
-        repeat(4) {
-            val n = mac.connections.get()
+        repeat(4) { i ->
             val welcomed = connects.size
-            val at = System.nanoTime() / 1_000_000
             mac.drop()
-            assertTrue(mac.await(4_000) { mac.connections.get() > n })
-            val waited = System.nanoTime() / 1_000_000 - at
-            assertTrue("retry ${it + 1} waited $waited ms", waited in 0..1_200)
-            assertTrue("session ${it + 2} was welcomed", mac.await(1_000) { connects.size > welcomed })
+            if (i > 0) {
+                assertTrue(mac.await { waits().size == i })
+                clock.advance(500, LINK)
+            }
+            assertTrue("session ${i + 2} was welcomed", mac.await(4_000) { connects.size > welcomed })
         }
+        assertEquals(List(3) { "reconnect in 500ms" }, waits())
     }
 
     @Test fun onlyFailedAttemptsClimbTheLadder() {
@@ -210,10 +212,10 @@ class LinkStableTest {
         val c = client(hold = 1_500)
         pair(c)
         val shown = statuses.size
-        val n = mac.connections.get()
         mac.drop()
-        assertTrue(mac.await(3_000) { mac.connections.get() > n })
-        Thread.sleep(300)
+        assertTrue(mac.await(3_000) { connects.size >= 2 })
+        clock.advance(2_000, WATCH) // past the hold
+        c.settle()
         assertEquals("no status change for a quick reconnect: ${statuses.drop(shown).map { it.second }}", shown, statuses.size)
     }
 
@@ -221,10 +223,12 @@ class LinkStableTest {
         val c = client(hold = 600, gap = 400)
         pair(c)
         val shown = statuses.size
-        transport.down.set(true)
+        mac.path.down = true
         mac.drop()
-        Thread.sleep(2_500)
-        transport.down.set(false)
+        assertTrue(mac.await { disconnects() >= 1 })
+        clock.advance(2_500, LINK)
+        clock.awaitSeen(LINK, 2)
+        mac.path.down = false
         c.networkChanged()
         assertTrue(mac.await(3_000) { phase() == Phase.CONNECTED && statuses.size > shown })
         val after = statuses.drop(shown)
@@ -258,7 +262,7 @@ class LinkStableTest {
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         assertTrue("the Mac is told strokes are kept", mac.hellos.last().keep)
         // The link goes; strokes drawn meanwhile are not refused.
-        transport.down.set(true)
+        mac.path.down = true
         mac.drop()
         assertTrue(mac.await(3_000) { logs.any { it.startsWith("disconnect cause=") } })
         val pen = StreamPen(feed, pool, { targets.last() }, { brush })
@@ -266,7 +270,7 @@ class LinkStableTest {
         pen.flush(); pen.move(200f, 200f, .6f, 0f, 0f, 1008); pen.flush(); pen.up()
         assertTrue("kept for later", mac.await { logs.any { it.startsWith("stream stroke kept id=") } })
         assertEquals(1, c.keptStrokes)
-        transport.down.set(false)
+        mac.path.down = false
         c.networkChanged()
         assertTrue("sent again with its revision after the link is back", mac.await(4_000) { mac.controls.any { it is LinkMessage.StrokeRev && (it as LinkMessage.StrokeRev).rev == 5L } })
         assertTrue(mac.await(4_000) { mac.strokeChunks.isNotEmpty() })
@@ -277,9 +281,15 @@ class LinkStableTest {
         val chunks = mac.strokeChunks.size
         val n = mac.connections.get()
         mac.drop()
-        assertTrue(mac.await(3_000) { mac.connections.get() > n })
-        Thread.sleep(300)
-        assertEquals("a confirmed stroke is not sent again", chunks, mac.strokeChunks.size)
+        assertTrue(mac.await(3_000) { mac.connections.get() > n && connects.size >= 3 })
+        mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 6))
+        assertTrue(mac.await { targets.lastOrNull()?.rev == 6L && targets.last().usable })
+        // A new stroke goes behind anything kept, so once it is in, a resend of the confirmed one would be in too.
+        assertTrue(pen.down(100f, 100f, .5f, 0f, 0f, 2000, false, false, CoordinateSpace.VIEW_RELATIVE))
+        pen.flush(); pen.up()
+        assertTrue(mac.await { mac.controls.any { it is LinkMessage.StrokeRev && it.rev == 6L } && mac.strokeChunks.size > chunks })
+        assertEquals("a confirmed stroke is not sent again", chunks + 1, mac.strokeChunks.size)
+        assertEquals(1, mac.controls.count { it is LinkMessage.StrokeRev && it.id == id })
     }
 
     @Test fun thePadFrameComesBackWithTheConnection() {

@@ -1,95 +1,111 @@
-//! What `State::mark_effects_since` returns: which strokes, in what order, with what before and after.
-//! Each effect becomes a row of the `mark_effects` table, so a change here is a change of stored bytes.
+//! The `mark_effects` rows a commit writes: which strokes, in what order, with what before and after. They are stored
+//! bytes, read here from the note's file after each command has gone through `Note`.
 //!
-//! The scripted run is pinned in `effects_golden.txt` (`SYNCR_BLESS=1 cargo test --locked effects`, then read its diff) and is also
-//! compared, command by command, with the first implementation kept below as the reference.
-use crate::model::reducer::{MarkEffect, State};
-use crate::test_support::{base, brush};
-use crate::*;
-use std::path::Path;
+//! The scripted run is pinned in `effects_golden.txt` (`SYNCR_BLESS=1 cargo test --locked effects`, then read its diff).
+use crate::{
+    model::reducer::MarkEffect,
+    test_support::{
+        base, id,
+        ink::{add_stroke, blob},
+        path,
+    },
+    *,
+};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use std::{path::Path, sync::Arc};
 
-fn id(n: u64) -> String {
-    format!("{n:026}")
+/// The installation's author, put in the library before it is first opened: the effects name it.
+const AUTHOR: u32 = 900;
+
+struct Run {
+    note: Arc<Note>,
+    /// A second connection to the note's file, to read the rows commits write.
+    file: Connection,
+    _lib: Arc<SyncrLibrary>,
+    _root: tempfile::TempDir,
 }
-fn author() -> AuthorId {
-    id(900).into()
-}
-fn request() -> CreateNoteRequest {
-    CreateNoteRequest {
-        operation_id: id(1).into(),
-        note_id: id(2).into(),
-        first_sheet_id: id(3).into(),
+
+/// A note with fixed IDs: operation 1 creates note 2 with first sheet 3.
+fn new_run() -> Run {
+    let root = tempfile::tempdir().unwrap();
+    let author: String = id(AUTHOR);
+    Connection::open(root.path().join("library.sqlite3"))
+        .unwrap()
+        .execute_batch(&format!(
+            "CREATE TABLE installation(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO installation VALUES ('author_id', '{author}');"
+        ))
+        .unwrap();
+    let lib = open_library(path(root.path())).unwrap();
+    let request = CreateNoteRequest {
+        operation_id: id(1),
+        note_id: id(2),
+        first_sheet_id: id(3),
         title: "effects".into(),
         notebook: None,
         kind: NoteKind::Note,
+    };
+    lib.create_note(request.clone()).unwrap();
+    let note = lib.open_note(request.note_id.clone()).unwrap();
+    let file = Connection::open_with_flags(
+        crate::files::doc_file(root.path(), &request.note_id),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    Run {
+        note,
+        file,
+        _lib: lib,
+        _root: root,
     }
 }
-fn samples() -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: vec![0.0, 1.0],
-        y: vec![0.0, 1.0],
-        pressure: vec![0.5, 0.5],
-        elapsed_ms: vec![0, 4],
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
-}
-fn add(n: u64) -> MarkMutation {
-    MarkMutation::AddStroke {
-        mark_id: id(n).into(),
-        sheet_id: id(3).into(),
-        samples: samples(),
-        brush: brush(),
+
+impl Run {
+    fn snapshot(&self) -> NoteSnapshot {
+        self.note.snapshot().unwrap()
+    }
+    fn stroke(&self, n: u32) -> StrokeView {
+        let mark: MarkId = id(n);
+        self.snapshot()
+            .strokes
+            .into_iter()
+            .find(|s| s.id == mark)
+            .unwrap()
+    }
+    fn head_of(&self, n: u32) -> OperationId {
+        self.stroke(n).head.operation_id
+    }
+    /// The stored effects row of operation `op`: None when it wrote none.
+    fn row(&self, op: &OperationId) -> Option<String> {
+        self.file
+            .query_row(
+                "SELECT effects FROM mark_effects WHERE operation_id=?1",
+                [op],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap()
+    }
+    /// Submits `c`, which must commit, and returns its effects.
+    fn effects(&self, c: Command) -> Vec<MarkEffect> {
+        let op = c.operation_id.clone();
+        self.note.submit(c).unwrap();
+        self.row(&op)
+            .map(|row| store::parse(&row).unwrap())
+            .unwrap_or_default()
     }
 }
-fn head_of(state: &State, n: u64) -> OperationId {
-    let mark: MarkId = id(n).into();
-    state
-        .strokes
-        .iter()
-        .find(|s| s.id == mark)
-        .unwrap()
-        .head
-        .operation_id
-        .clone()
+
+fn add(n: u32) -> MarkMutation {
+    let line = blob(&[(0.0, 0.0, 0.5, 0), (1.0, 1.0, 0.5, 4)]);
+    add_stroke(id(n), id(3), line)
 }
-fn command(op: u64, deps: Vec<OperationId>, mutations: Vec<MarkMutation>) -> Command {
+fn command(op: u32, deps: Vec<OperationId>, mutations: Vec<MarkMutation>) -> Command {
     Command {
-        operation_id: id(op).into(),
+        operation_id: id(op),
         dependencies: deps,
         body: CommandBody::Marks { mutations },
     }
-}
-/// The first implementation: for every stroke, a search of the previous state.
-fn reference(now: &State, previous: &State) -> Vec<MarkEffect> {
-    now.strokes
-        .iter()
-        .filter_map(|after| {
-            let before = previous.strokes.iter().find(|s| s.id == after.id);
-            (before != Some(after)).then(|| MarkEffect {
-                mark_id: after.id.clone(),
-                before: before.cloned(),
-                after: after.clone(),
-            })
-        })
-        .collect()
-}
-fn json(effects: &[MarkEffect]) -> String {
-    serde_json::to_string(effects).unwrap()
-}
-/// Applies `c` to a copy, as `submit` does; returns the new state and its effects.
-fn step(state: &State, c: &Command) -> Option<(State, Vec<MarkEffect>)> {
-    let mut candidate = state.clone();
-    candidate.apply(c, &author()).ok()?;
-    let effects = candidate.mark_effects_since(state);
-    assert_eq!(
-        json(&effects),
-        json(&reference(&candidate, state)),
-        "effects of {} differ from the reference",
-        c.operation_id
-    );
-    Some((candidate, effects))
 }
 fn ids(effects: &[MarkEffect]) -> Vec<String> {
     effects.iter().map(|e| e.mark_id.to_string()).collect()
@@ -97,21 +113,19 @@ fn ids(effects: &[MarkEffect]) -> Vec<String> {
 
 #[test]
 fn effects_follow_the_order_of_the_strokes_not_of_the_mutations() {
-    let mut state = State::new(&request());
+    let run = new_run();
     for (op, marks) in [(10, 11..=14), (11, 15..=18), (12, 19..=22)] {
-        let c = command(op, vec![id(1).into()], marks.map(add).collect());
-        let (next, effects) = step(&state, &c).unwrap();
+        let effects = run.effects(command(op, vec![id(1)], marks.map(add).collect()));
         assert_eq!(effects.len(), 4);
         assert!(effects.iter().all(|e| e.before.is_none()));
-        state = next;
     }
     // Strokes 11..=22 are twelve strokes in that order. Touch the 9th, 2nd and 5th (in that order), delete the 7th, add two.
     let (n9, n2, n5, n7) = (19, 12, 15, 17);
     let mut deps: Vec<OperationId> = vec![n9, n2, n5, n7]
         .into_iter()
-        .map(|n| head_of(&state, n))
+        .map(|n| run.head_of(n))
         .collect();
-    deps.push(id(1).into());
+    deps.push(id(1));
     let flip = Affine {
         a: 1.0,
         b: 0.0,
@@ -125,75 +139,71 @@ fn effects_follow_the_order_of_the_strokes_not_of_the_mutations() {
         deps,
         vec![
             MarkMutation::TransformStroke {
-                mark_id: id(n9).into(),
-                base: base(&head_of(&state, n9)),
+                mark_id: id(n9),
+                base: base(&run.head_of(n9)),
                 transform: flip.clone(),
             },
             MarkMutation::TransformStroke {
-                mark_id: id(n2).into(),
-                base: base(&head_of(&state, n2)),
+                mark_id: id(n2),
+                base: base(&run.head_of(n2)),
                 transform: flip.clone(),
             },
             add(30),
             MarkMutation::TransformStroke {
-                mark_id: id(n5).into(),
-                base: base(&head_of(&state, n5)),
+                mark_id: id(n5),
+                base: base(&run.head_of(n5)),
                 transform: flip,
             },
             MarkMutation::DeleteStroke {
-                mark_id: id(n7).into(),
-                base: base(&head_of(&state, n7)),
+                mark_id: id(n7),
+                base: base(&run.head_of(n7)),
             },
             add(31),
         ],
     );
-    let before = state.clone();
-    let (next, effects) = step(&state, &c).unwrap();
-    assert_eq!(ids(&effects), [n2, n5, n7, n9, 30, 31].map(id));
+    let before = run.snapshot().strokes;
+    let effects = run.effects(c);
+    assert_eq!(ids(&effects), [n2, n5, n7, n9, 30, 31].map(id::<String>));
     for e in &effects[..4] {
-        let was = before.strokes.iter().find(|s| s.id == e.mark_id).unwrap();
+        let was = before.iter().find(|s| s.id == e.mark_id).unwrap();
         assert_eq!(e.before.as_ref(), Some(was));
-        assert_eq!(e.after.head.operation_id, id(20).into());
+        assert_eq!(e.after.head.operation_id, id(20));
     }
     assert!(effects[2].after.tombstone && !effects[2].before.as_ref().unwrap().tombstone);
     assert!(effects[4].before.is_none() && effects[5].before.is_none());
-    assert_eq!(next.strokes.len(), 14);
+    assert_eq!(run.snapshot().strokes.len(), 14);
 }
 
 #[test]
-fn a_command_that_touches_no_stroke_has_no_effects() {
-    let mut state = State::new(&request());
-    let (next, _) = step(
-        &state,
-        &command(10, vec![id(1).into()], (11..=13).map(add).collect()),
-    )
-    .unwrap();
-    state = next;
+fn a_command_that_touches_no_stroke_writes_no_effects() {
+    let run = new_run();
+    run.effects(command(10, vec![id(1)], (11..=13).map(add).collect()));
+    let head = run.snapshot().metadata_head.operation_id;
     let rename = Command {
-        operation_id: id(11).into(),
-        dependencies: vec![state.metadata_head.operation_id.clone()],
+        operation_id: id(11),
+        dependencies: vec![head.clone()],
         body: CommandBody::RenameNote {
             title: "other".into(),
-            base: base(&state.metadata_head.operation_id),
+            base: base(&head),
         },
     };
-    assert!(step(&state, &rename).unwrap().1.is_empty());
+    assert!(run.effects(rename).is_empty());
     let page = command(
         12,
-        vec![id(1).into()],
+        vec![id(1)],
         vec![MarkMutation::AddPage {
-            sheet_id: id(40).into(),
+            sheet_id: id(40),
             after: None,
             width: 1600.0,
             height: 2263.0,
         }],
     );
-    assert!(step(&state, &page).unwrap().1.is_empty());
+    assert!(run.effects(page).is_empty());
 }
 
 /// A scripted run of every kind of stroke command, undo and redo included.
 fn scripted() -> String {
-    let mut state = State::new(&request());
+    let run = new_run();
     let mut seed = 0x2545_f491_4f6c_dd1du64;
     let mut next = move |n: usize| {
         seed ^= seed << 13;
@@ -201,7 +211,7 @@ fn scripted() -> String {
         seed ^= seed << 17;
         (seed % n as u64) as usize
     };
-    let (mut op, mut mark) = (100u64, 1000u64);
+    let (mut op, mut mark) = (100u32, 1000u32);
     let mut out = String::new();
     let flip = |k: usize| Affine {
         a: 1.0,
@@ -213,21 +223,26 @@ fn scripted() -> String {
     };
     for _ in 0..400 {
         op += 1;
+        let state = run.snapshot();
         let alive = state.strokes.len();
-        let pick =
-            |state: &State, next: &mut dyn FnMut(usize) -> usize, count: usize| -> Vec<u64> {
-                let mut chosen: Vec<u64> = vec![];
-                for _ in 0..count {
-                    if alive == 0 {
-                        break;
-                    }
-                    let n: u64 = state.strokes[next(alive)].id.to_string().parse().unwrap();
-                    if !chosen.contains(&n) {
-                        chosen.push(n);
-                    }
+        let head_of = |n: u32| {
+            let mark: MarkId = id(n);
+            let stroke = state.strokes.iter().find(|s| s.id == mark).unwrap();
+            stroke.head.operation_id.clone()
+        };
+        let pick = |next: &mut dyn FnMut(usize) -> usize, count: usize| -> Vec<u32> {
+            let mut chosen: Vec<u32> = vec![];
+            for _ in 0..count {
+                if alive == 0 {
+                    break;
                 }
-                chosen
-            };
+                let n: u32 = state.strokes[next(alive)].id.to_string().parse().unwrap();
+                if !chosen.contains(&n) {
+                    chosen.push(n);
+                }
+            }
+            chosen
+        };
         let which = next(10);
         let c = match which {
             0..=2 => {
@@ -238,17 +253,17 @@ fn scripted() -> String {
                         add(mark)
                     })
                     .collect();
-                command(op, vec![id(1).into()], marks)
+                command(op, vec![id(1)], marks)
             }
             3..=6 => {
                 let count = 1 + next(3);
-                let chosen = pick(&state, &mut next, count);
-                let deps = chosen.iter().map(|&n| head_of(&state, n)).collect();
+                let chosen = pick(&mut next, count);
+                let deps = chosen.iter().map(|&n| head_of(n)).collect();
                 let mutations = chosen
                     .iter()
                     .map(|&n| {
-                        let b = base(&head_of(&state, n));
-                        let mark_id: MarkId = id(n).into();
+                        let b = base(&run.head_of(n));
+                        let mark_id: MarkId = id(n);
                         match which {
                             3 => MarkMutation::TransformStroke {
                                 mark_id,
@@ -272,25 +287,18 @@ fn scripted() -> String {
                 command(op, deps, mutations)
             }
             7 | 8 => {
-                let s = state.snapshot(
-                    &author(),
-                    EventCursor {
-                        stream_id: id(5).into(),
-                        sequence: 0,
-                    },
-                    0.0,
-                );
+                let s = &state;
                 let redo = which == 8;
                 let (target, deps) = if redo {
-                    (s.redo_target, s.redo_dependencies)
+                    (s.redo_target.clone(), s.redo_dependencies.clone())
                 } else {
-                    (s.undo_target, s.undo_dependencies)
+                    (s.undo_target.clone(), s.undo_dependencies.clone())
                 };
                 let Some(target_operation_id) = target else {
                     continue;
                 };
                 Command {
-                    operation_id: id(op).into(),
+                    operation_id: id(op),
                     dependencies: deps,
                     body: if redo {
                         CommandBody::Redo {
@@ -304,7 +312,7 @@ fn scripted() -> String {
                 }
             }
             _ => Command {
-                operation_id: id(op).into(),
+                operation_id: id(op),
                 dependencies: vec![state.metadata_head.operation_id.clone()],
                 body: CommandBody::RenameNote {
                     title: format!("t{op}"),
@@ -312,16 +320,12 @@ fn scripted() -> String {
                 },
             },
         };
-        let Some((after, effects)) = step(&state, &c) else {
-            out.push_str(&format!("{} refused\n", id(op)));
-            continue;
+        let operation = c.operation_id.clone();
+        let outcome = match run.note.submit(c) {
+            Err(_) => "refused".into(),
+            Ok(_) => run.row(&operation).unwrap_or_else(|| "none".into()),
         };
-        state = after;
-        if effects.is_empty() {
-            out.push_str(&format!("{} none\n", id(op)));
-        } else {
-            out.push_str(&format!("{} {}\n", id(op), json(&effects)));
-        }
+        out.push_str(&format!("{operation} {outcome}\n"));
     }
     out
 }

@@ -1,7 +1,7 @@
 import AppKit
 
-@MainActor final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
-    typealias Page = SettingsCategory
+@MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
+    package typealias Page = SettingsCategory
     private enum Filter: String, CaseIterable { case all = "All", assigned = "Assigned", customized = "Customized", unassigned = "Unassigned" }
     private let store: HotkeyStore
     private let window: NSWindow
@@ -22,10 +22,10 @@ import AppKit
     private var selectedPage: Page = .general
     var onCommand: ((AppCommand) -> Void)?
     var libraryFolder: (() -> URL)?
-    var companionContent: (() -> CompanionSettingsView?)?
+    package var companionContent: (() -> CompanionSettingsView?)?
     private var companionPage: CompanionSettingsView?
 
-    init(store: HotkeyStore, preferences: AppPreferences = .shared) {
+    package init(store: HotkeyStore, preferences: AppPreferences = .shared) {
         self.store = store; self.preferences = preferences
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 760), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         super.init()
@@ -283,7 +283,7 @@ import AppKit
         ])
         reload()
     }
-    func show(page: Page = .general) {
+    package func show(page: Page = .general) {
         select(page)
         if !window.isVisible { window.center() }
         window.makeKeyAndOrderFront(nil)
@@ -312,9 +312,9 @@ import AppKit
         count.textColor = store.loadWarning == nil ? Theme.muted : Theme.needsYou
         table.reloadData()
     }
-    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    package func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let command = rows[row]
         let view = ThemedView(); view.bottomLine = true
         let title = label(command.title, size: 12.5)
@@ -366,10 +366,10 @@ import AppKit
         }
     }
     @objc private func searchChanged() { reload() }
-    func controlTextDidChange(_ obj: Notification) {
+    package func controlTextDidChange(_ obj: Notification) {
         if obj.object as? NSSearchField === globalSearch { globalSearchChanged() } else { reload() }
     }
-    func windowWillClose(_ notification: Notification) {
+    package func windowWillClose(_ notification: Notification) {
         recorder?.finish()
         companionPage?.clearSensitiveInput()
     }

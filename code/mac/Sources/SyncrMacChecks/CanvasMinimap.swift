@@ -1,1 +1,0 @@
-../SyncrMac/CanvasMinimap.swift

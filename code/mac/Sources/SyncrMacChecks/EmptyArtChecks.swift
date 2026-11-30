@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrMacKit
 
 /// The empty-state drawings and the shared motion table (look-and-ink v1 §5).
 @MainActor func emptyArtChecks() throws {

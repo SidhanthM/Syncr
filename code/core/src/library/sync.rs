@@ -213,16 +213,16 @@ pub(super) fn log_rows(db: &Connection) -> CoreResult<Vec<LogRow>> {
 
 /// Which side table a left-out byte string lives in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Extra {
+pub(crate) enum Extra {
     Samples,
     Image,
 }
 
 /// Where left-out bytes come from: a copy's tables, or the extras a delta carries.
-pub(super) type Fetch<'a> = dyn FnMut(Extra, &MarkId) -> CoreResult<Option<Vec<u8>>> + 'a;
+pub(crate) type Fetch<'a> = dyn FnMut(Extra, &MarkId) -> CoreResult<Option<Vec<u8>>> + 'a;
 
 /// Reads left-out bytes from a database's `samples` and `images` tables.
-pub(super) fn table_fetch(
+pub(crate) fn table_fetch(
     db: &Connection,
 ) -> impl FnMut(Extra, &MarkId) -> CoreResult<Option<Vec<u8>>> + '_ {
     move |kind, key| match kind {
@@ -252,9 +252,9 @@ pub(super) fn table_fetch(
     }
 }
 
-/// Puts back the bytes the stored payload leaves out: stroke samples (kept in `samples`
-/// when the payload has none) and image bytes (always skipped in payload JSON).
-pub(super) fn fill_bytes(command: &mut Command, fetch: &mut Fetch) -> CoreResult<()> {
+/// Puts back the bytes the stored payload leaves out: stroke samples (kept in `samples`; a
+/// payload written by an earlier core still holds them) and image bytes (kept in `images`).
+pub(crate) fn fill_bytes(command: &mut Command, fetch: &mut Fetch) -> CoreResult<()> {
     match &mut command.body {
         CommandBody::Marks { mutations } => {
             for m in mutations {
@@ -386,7 +386,7 @@ pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreRes
     if library
         .scan(&mut cat)?
         .iter()
-        .any(|p| p.state.note_id == state.note_id)
+        .any(|p| p.note.id == state.note_id)
         || library.is_deleted_or_purged(&cat, &state.note_id)?
     {
         return Err(collision());

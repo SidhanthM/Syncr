@@ -5,7 +5,7 @@ import SyncrCore
 // phone's own glyphs and each tool's key in its corner. It reads and writes one `PadTools`; it never takes keyboard focus.
 
 /// An ink as a colour on screen: the named palette or the core's gamut-mapped custom ink, as the Mac draws strokes.
-enum PadInkColour {
+package enum PadInkColour {
     static func nsColor(_ ink: InkChoice, dark: Bool, highlighter: Bool = false) -> NSColor {
         let rgba: SIMD4<Float>
         switch ink {
@@ -16,7 +16,7 @@ enum PadInkColour {
     }
 
     /// The OKLCH ink nearest a colour the colour panel gave: converted, then gamut-mapped by the core.
-    static func oklch(from colour: NSColor) -> Oklch? {
+    package static func oklch(from colour: NSColor) -> Oklch? {
         guard let c = colour.usingColorSpace(.sRGB) else { return nil }
         func lin(_ v: CGFloat) -> Double { let d = Double(v); return d <= 0.04045 ? d / 12.92 : pow((d + 0.055) / 1.055, 2.4) }
         let r = lin(c.redComponent), g = lin(c.greenComponent), b = lin(c.blueComponent)
@@ -36,12 +36,12 @@ enum PadInkColour {
 
 /// One cell: a 22 pt glyph, the selected look, and the key that chooses it set under the glyph at the cell's bottom right, small and
 /// quiet like Excalidraw's shortcut letters, so a chip of any width never touches the glyph.
-@MainActor final class PadToolCell: NSView {
-    static let size: CGFloat = 40
+@MainActor package final class PadToolCell: NSView {
+    package static let size: CGFloat = 40
     static let glyph: CGFloat = 22
     static let chipHeight: CGFloat = 9
-    var art: PenArtData.Art? { didSet { needsDisplay = true } }
-    var key = "" { didSet { needsDisplay = true } }
+    package var art: PenArtData.Art? { didSet { needsDisplay = true } }
+    package var key = "" { didSet { needsDisplay = true } }
     var selected = false { didSet { needsDisplay = true } }
     /// Around Pen and Highlighter: the tool's ink. Others use the accent.
     var ring: NSColor? { didSet { needsDisplay = true } }
@@ -50,7 +50,7 @@ enum PadInkColour {
     private var hovering = false { didSet { needsDisplay = true } }
     private var pressing = false { didSet { needsDisplay = true } }
 
-    init(label: String) {
+    package init(label: String) {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(equalToConstant: Self.size).isActive = true
@@ -58,23 +58,23 @@ enum PadInkColour {
         setAccessibilityRole(.button)
         setAccessibilityLabel(label)
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
+    package required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func accessibilityPerformPress() -> Bool { guard enabled else { return false }; onClick?(); return true }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    package override var isFlipped: Bool { true }
+    package override var acceptsFirstResponder: Bool { false }
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    package override func accessibilityPerformPress() -> Bool { guard enabled else { return false }; onClick?(); return true }
+    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
 
-    override func updateTrackingAreas() {
+    package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false; pressing = false }
-    override func mouseDown(with event: NSEvent) { if enabled { pressing = true } }
-    override func mouseUp(with event: NSEvent) {
+    package override func mouseEntered(with event: NSEvent) { hovering = true }
+    package override func mouseExited(with event: NSEvent) { hovering = false; pressing = false }
+    package override func mouseDown(with event: NSEvent) { if enabled { pressing = true } }
+    package override func mouseUp(with event: NSEvent) {
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         let fire = pressing && inside
         pressing = false
@@ -84,7 +84,7 @@ enum PadInkColour {
     private static var chipFont: NSFont { .systemFont(ofSize: 8.5, weight: .medium) }
 
     /// Where the glyph and the key's chip go in a cell (flipped): the glyph centred, raised when there is a key so the chip fits under it.
-    static func layout(key: String) -> (glyph: CGRect, chip: CGRect?) {
+    package static func layout(key: String) -> (glyph: CGRect, chip: CGRect?) {
         guard !key.isEmpty else { return (CGRect(x: (size - glyph) / 2, y: (size - glyph) / 2, width: glyph, height: glyph), nil) }
         let textWidth = ceil(NSAttributedString(string: key, attributes: [.font: chipFont]).size().width)
         let chipWidth = min(size - 6, max(chipHeight, textWidth + 5))
@@ -92,7 +92,7 @@ enum PadInkColour {
         return (CGRect(x: (size - glyph) / 2, y: 3, width: glyph, height: glyph), chip)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         NSAppearance.current = effectiveAppearance
         let cell = bounds.insetBy(dx: 1, dy: 1)
         if selected {
@@ -130,10 +130,10 @@ private final class PadBarRule: NSView {
     override func draw(_ dirtyRect: NSRect) { Theme.hairlineStrong.setFill(); NSRect(x: 0, y: bounds.midY, width: bounds.width, height: 1).fill() }
 }
 
-@MainActor final class PadToolBarView: NSView {
+@MainActor package final class PadToolBarView: NSView {
     /// The shared model; a stand-in until the window attaches the link's.
     private var tools = PadTools()
-    var bindings: (AppCommand) -> KeyBinding? = { KeyBinding.defaultBinding(for: $0) }
+    package var bindings: (AppCommand) -> KeyBinding? = { KeyBinding.defaultBinding(for: $0) }
     var onUndo: (() -> Void)?, onRedo: (() -> Void)?
     /// The More cell was clicked: show the pad's switches beside it.
     var onMore: ((NSView) -> Void)?
@@ -149,7 +149,7 @@ private final class PadBarRule: NSView {
 
     private static let order: [(PadTool, AppCommand)] = [(.pen, .toolPen), (.highlighter, .toolHighlighter), (.eraser, .toolEraser), (.lasso, .toolLasso), (.typing, .toolTyping)]
 
-    init() {
+    package init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -186,23 +186,23 @@ private final class PadBarRule: NSView {
         isHidden = true
         refresh()
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
+    package required init?(coder: NSCoder) { fatalError("not used") }
 
-    func attach(_ tools: PadTools) { self.tools = tools; refresh() }
+    package func attach(_ tools: PadTools) { self.tools = tools; refresh() }
 
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() {
+    package override var wantsUpdateLayer: Bool { true }
+    package override func updateLayer() {
         layer?.backgroundColor = Theme.panel.withAlphaComponent(0.96).cgColor
         layer?.borderColor = Theme.hairlineStrong.cgColor
     }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); refresh() }
-    override func hitTest(_ point: NSPoint) -> NSView? { isHidden || alphaValue < 0.05 ? nil : super.hitTest(point) }
-    override var acceptsFirstResponder: Bool { false }
+    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); refresh() }
+    package override func hitTest(_ point: NSPoint) -> NSView? { isHidden || alphaValue < 0.05 ? nil : super.hitTest(point) }
+    package override var acceptsFirstResponder: Bool { false }
 
     private var wanted = false
 
     /// Fades in or out with the window's own fade; instantly with reduced motion.
-    func setShown(_ shown: Bool, reducedMotion: Bool) {
+    package func setShown(_ shown: Bool, reducedMotion: Bool) {
         guard shown != wanted else { return }
         wanted = shown
         if !shown { closeOptions() }
@@ -217,7 +217,7 @@ private final class PadBarRule: NSView {
     }
 
     /// Reads the model and the key bindings again.
-    func refresh() {
+    package func refresh() {
         let state = tools.state
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         for (tool, command) in Self.order {
@@ -262,7 +262,7 @@ private final class PadBarRule: NSView {
         tools.choose(tool)
     }
 
-    var optionsShown: Bool { options != nil }
+    package var optionsShown: Bool { options != nil }
 
     /// What a click on the cell named `label` does (the debug control drives the bar with it).
     func press(_ label: String) -> Bool {

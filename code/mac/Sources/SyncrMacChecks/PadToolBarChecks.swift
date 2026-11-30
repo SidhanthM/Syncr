@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 // Tablet tools v1, part B: the pad's tool bar as it draws. Each key chip sits clear of its glyph; the bar and a tool's options are the
 // window's own raised surface in both themes (never system popover chrome); the options open beside the bar and close again; a rebind

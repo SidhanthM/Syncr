@@ -10,6 +10,8 @@
 #[cfg(test)]
 mod canvas_tests;
 mod catalog;
+#[cfg(test)]
+mod catalog_tests;
 mod delta;
 #[cfg(test)]
 pub(crate) mod failure_tests;
@@ -23,8 +25,6 @@ mod sync_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 mod trash;
-#[cfg(test)]
-mod typed_sync_cost_tests;
 
 use crate::{
     error::{invalid, io, locked, storage, unsupported},
@@ -38,7 +38,7 @@ use rusqlite::{Connection, OptionalExtension};
 use std::{
     fs::{File, OpenOptions},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError, atomic::AtomicU8},
 };
 
 /// v1: installation + notes cache. v2: `notebooks` registry (names only; note
@@ -63,10 +63,20 @@ pub struct SyncrLibrary {
     _lock: File,
 }
 
+impl Drop for SyncrLibrary {
+    fn drop(&mut self) {
+        // Release the flock on the open file description explicitly before closing the FD: on Unix,
+        // a concurrent child process between fork() and exec() briefly inherits a duplicate FD and
+        // would keep an implicit close-on-drop flock alive until exec closes it.
+        let _ = self._lock.unlock();
+    }
+}
+
 #[derive(uniffi::Object)]
 pub struct Note {
     library: Arc<SyncrLibrary>,
     path: PathBuf,
+    status: AtomicU8,
     runtime: Mutex<note::Runtime>,
 }
 
@@ -82,15 +92,29 @@ trait Recover {
 /// state is made consistent again (`Recover`), the poison is cleared and the call proceeds.
 /// Callers never see `Internal` from this function.
 fn lock<T: Recover>(value: &Mutex<T>) -> CoreResult<MutexGuard<'_, T>> {
-    match value.lock() {
-        Ok(guard) => Ok(guard),
-        Err(poisoned) => {
-            let mut guard = poisoned.into_inner();
-            guard.recover();
-            value.clear_poison();
-            Ok(guard)
-        }
-    }
+    Ok(match value.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => recovered(value, poisoned),
+    })
+}
+
+/// [lock] without waiting: None while another thread holds `value`.
+fn try_lock<T: Recover>(value: &Mutex<T>) -> CoreResult<Option<MutexGuard<'_, T>>> {
+    Ok(match value.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(poisoned)) => Some(recovered(value, poisoned)),
+        Err(TryLockError::WouldBlock) => None,
+    })
+}
+
+fn recovered<'a, T: Recover>(
+    value: &'a Mutex<T>,
+    poisoned: PoisonError<MutexGuard<'a, T>>,
+) -> MutexGuard<'a, T> {
+    let mut guard = poisoned.into_inner();
+    guard.recover();
+    value.clear_poison();
+    guard
 }
 
 /// Rejects paths the core cannot use directly, such as Android SAF `content:` URIs.
@@ -318,7 +342,7 @@ impl Note {
         sync::digest(self)
     }
     /// Appends every operation of `copy_path` this note lacks, under its stored author.
-    /// Rejected operations are reported, not applied. See `tasks/contracts/sync-v1.md`.
+    /// Rejected operations are reported, not applied.
     pub fn merge_copy(&self, copy_path: String) -> CoreResult<MergeReport> {
         sync::merge_copy(self, copy_path)
     }

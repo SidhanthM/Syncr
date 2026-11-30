@@ -8,14 +8,14 @@ struct TabInfo: Equatable {
 
 /// Row of note tabs on the Well; the active tab opens into the page below it. Pure view: the window
 /// feeds it `TabInfo`s and handles clicks.
-final class TabBarView: ThemedView {
+package final class TabBarView: ThemedView {
     var onSelect: ((String) -> Void)?
     var onClose: ((String) -> Void)?
-    var onToggleReading: (() -> Void)?
+    package var onToggleReading: (() -> Void)?
     private let stack = NSStackView()
     private let mode = ModeButton()
 
-    override init(frame: NSRect) {
+    package override init(frame: NSRect) {
         super.init(frame: frame)
         fill = Theme.well
         bottomLine = true
@@ -39,12 +39,12 @@ final class TabBarView: ThemedView {
     }
 
     /// The small control at the right of the row: what the open note is showing now. nil hides it (no note open).
-    func showMode(reading: Bool?) {
+    package func showMode(reading: Bool?) {
         mode.isHidden = reading == nil
         if let reading { mode.set(reading: reading) }
     }
-    var debugModeTitle: String? { mode.isHidden ? nil : mode.label.stringValue }
-    func debugClickMode() { mode.onClick?() }
+    package var debugModeTitle: String? { mode.isHidden ? nil : mode.label.stringValue }
+    package func debugClickMode() { mode.onClick?() }
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func update(_ tabs: [TabInfo], active: String?) {

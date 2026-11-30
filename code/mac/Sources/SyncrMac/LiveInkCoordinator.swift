@@ -6,7 +6,7 @@ import SyncrCore
 
 /// What the Mac tells the phone about a pad stroke: it is in the note, send it again later, or it will never be taken (`why`: `gone`,
 /// `readonly`, `unplaceable` or `invalid`).
-enum StrokeAnswer: Equatable, Sendable {
+package enum StrokeAnswer: Equatable, Sendable {
     case saved, later, refused(String)
     /// The `why` of a `stroke_ack` that is not ok.
     var why: String? {
@@ -20,15 +20,15 @@ enum StrokeAnswer: Equatable, Sendable {
 
 /// Main-thread glue between the live-ink engine, the open note and the library: what the target is,
 /// how a commit is written and swapped in, the status line and the debug replay. No window needed.
-@MainActor final class LiveInkCoordinator {
-    let engine: LiveInk
+@MainActor package final class LiveInkCoordinator {
+    package let engine: LiveInk
     let debug: Bool
     private let model: LibraryModel
     private let workspace: Workspace
     private let driver: ReplayDriver
     private let wakePending = OSAllocatedUnfairLock(initialState: false)
     /// The current viewport of the note view (it owns scrolling and zoom).
-    var viewport: () -> Viewport = { Viewport() }
+    package var viewport: () -> Viewport = { Viewport() }
     /// Something live to draw, or the wet layer changed: the view starts or keeps its display link.
     var onWake: (() -> Void)?
     /// The status line changed (nil clears it).
@@ -41,27 +41,27 @@ enum StrokeAnswer: Equatable, Sendable {
     /// A stroke is in the note but its mesh could not be made; the note is read again to draw it (main thread).
     var onStrokeNotDrawn: ((_ noteId: String, _ strokeId: String, _ why: String) -> Void)?
     /// The Mac's answer to a pad stroke (link K.4, deepen-link S.3.3): exactly one per reassembled commit, sent once the outcome is known.
-    var onStrokeResolved: ((_ strokeId: String, _ answer: StrokeAnswer) -> Void)?
+    package var onStrokeResolved: ((_ strokeId: String, _ answer: StrokeAnswer) -> Void)?
     /// Pad strokes known to be in a note, newest last, so a stroke sent again is confirmed without a read.
     private var saved: [String] = []
     private var savedSet: Set<String> = []
     /// The pad (rework-v1 §V): what the note view shows in canvas units, scrolling it by canvas units, the pen frame's
     /// outline (nil hides it) and the page's lowest content.
-    var visibleRect: () -> CGRect = { .zero }
-    var scrollBy: (CGFloat, CGFloat) -> Void = { _, _ in }
+    package var visibleRect: () -> CGRect = { .zero }
+    package var scrollBy: (CGFloat, CGFloat) -> Void = { _, _ in }
     /// Multiplies the view's zoom (Read on the pad).
-    var zoomBy: (CGFloat) -> Void = { _ in }
-    var showPadFrame: (CGRect?) -> Void = { _ in }
-    var pageBottom: () -> CGFloat = { 0 }
+    package var zoomBy: (CGFloat) -> Void = { _ in }
+    package var showPadFrame: (CGRect?) -> Void = { _ in }
+    package var pageBottom: () -> CGFloat = { 0 }
     /// A phone is connected: previews for the shown read-only phone copy are drawn (mirror mode).
-    var mirrorEnabled = false { didSet { if mirrorEnabled != oldValue { syncTarget() } } }
+    package var mirrorEnabled = false { didSet { if mirrorEnabled != oldValue { syncTarget() } } }
 
     /// `SYNCR_MAC_DEBUG_REPLAY=1` or `--debug-replay` on the command line.
     static var debugRequested: Bool {
         ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_REPLAY"] == "1" || CommandLine.arguments.contains("--debug-replay")
     }
 
-    init(model: LibraryModel, workspace: Workspace, device: MTLDevice, debug: Bool = LiveInkCoordinator.debugRequested) {
+    package init(model: LibraryModel, workspace: Workspace, device: MTLDevice, debug: Bool = LiveInkCoordinator.debugRequested) {
         self.model = model; self.workspace = workspace; self.debug = debug
         engine = LiveInk(device: device)
         driver = ReplayDriver(engine: engine)
@@ -87,8 +87,8 @@ enum StrokeAnswer: Equatable, Sendable {
     }
 
     /// Call whenever the active tab or its writability may have changed.
-    func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
-    func viewChanged(_ v: Viewport) { engine.setView(v); onViewport?(v) }
+    package func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
+    package func viewChanged(_ v: Viewport) { engine.setView(v); onViewport?(v) }
 
     // MARK: Commit
 
@@ -178,7 +178,7 @@ enum StrokeAnswer: Equatable, Sendable {
 
     // MARK: Status
 
-    func statusText() -> String? {
+    package func statusText() -> String? {
         let s = engine.stats
         if let error = s.lastError { return "Live ink: could not save a stroke (\(error))" }
         if let why = s.lastRefusal, Double(monotonicNs() &- s.lastRefusalNs) / 1e9 < 8 {

@@ -17,6 +17,7 @@
 //! `SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read the diff of the tables line by line.
 use crate::library::sync::sha256_hex;
 use crate::link::wire::*;
+use crate::test_support::hex;
 use crate::{BrushSize, CoreResult, PenLook};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -88,7 +89,7 @@ fn written(message: &LinkMessage) -> String {
         (Ok(plain), Ok(framed)) => {
             assert_eq!(plain[0], KIND_CONTROL);
             let text = std::str::from_utf8(&plain[1..]).expect("the writer writes UTF-8");
-            let prefix: String = framed[..4].iter().map(|b| format!("{b:02x}")).collect();
+            let prefix = hex(&framed[..4]);
             let same = if framed[4..] == plain[..] {
                 "same"
             } else {

@@ -4,10 +4,10 @@ import SyncrCore
 /// When typed text is committed (latency-v1 T.2). A throttle, not a debounce: the first keystroke after a quiet spell is
 /// committed at once, then at most one commit per `minGap` while typing goes on, and no unsaved keystroke waits longer
 /// than `maxWait`. All times in seconds on one clock; `lastCommit` 0 means never.
-enum TypingThrottle {
+package enum TypingThrottle {
     private static let numbers = typingThrottle()
-    static let minGap = Double(numbers.minGapMs) / 1000, maxWait = Double(numbers.maxWaitMs) / 1000
-    static func delay(now: Double, dirtySince: Double, lastCommit: Double) -> Double {
+    package static let minGap = Double(numbers.minGapMs) / 1000, maxWait = Double(numbers.maxWaitMs) / 1000
+    package static func delay(now: Double, dirtySince: Double, lastCommit: Double) -> Double {
         max(0, min(lastCommit + minGap - now, dirtySince + maxWait - now))
     }
 }
@@ -26,13 +26,13 @@ enum StrictTimer {
 
 /// Retained across tabs: a failed write cannot discard what the user typed. Saving is asynchronous;
 /// the callback is main-thread only. A pause coalesces to one changed-middle splice in the adapter.
-@MainActor final class TextSession: TextDocument {
-    private(set) var text: String
-    let writable: Bool
+@MainActor package final class TextSession: TextDocument {
+    package private(set) var text: String
+    package let writable: Bool
     private(set) var savedText: String
-    private(set) var saving = false
+    package private(set) var saving = false
     private(set) var failure: String?
-    var save: ((String, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    package var save: ((String, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     /// Undoes (or redoes) one step; `group` holds the operation IDs of the typing run being taken back, so the step covers all of
     /// them. The completion says whether the first target was in the group (it is not when something else came after the typing).
     var undo: ((Bool, Set<String>, @escaping @MainActor (Bool) -> Void) -> Void)?
@@ -46,14 +46,14 @@ enum StrictTimer {
     private var lastKeyAt = 0.0
     private var savingRun = 0
     /// Keystrokes closer together than this are one run.
-    static var runGap = 0.3
+    package static var runGap = 0.3
     private static func uptime() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
     /// The save in flight made operation `id` (called by the writer before it reports back).
     func recordCommit(_ id: String) { if savingRun < runs.count { runs[savingRun].append(id) } }
-    var dirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
-    var status: String { failure.map { "Not saved: " + $0 } ?? (saving ? "Saving…" : dirty ? "Unsaved" : "Saved") }
-    init(text: String, writable: Bool) { self.text = text; savedText = text; self.writable = writable }
-    func replace(with value: String) {
+    package var dirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
+    package var status: String { failure.map { "Not saved: " + $0 } ?? (saving ? "Saving…" : dirty ? "Unsaved" : "Saved") }
+    package init(text: String, writable: Bool) { self.text = text; savedText = text; self.writable = writable }
+    package func replace(with value: String) {
         guard writable, !text.utf8.elementsEqual(value.utf8) else { return }
         let now = Self.uptime()
         if now - lastKeyAt > Self.runGap, !(runs.last ?? []).isEmpty { runs.append([]) }
@@ -64,8 +64,8 @@ enum StrictTimer {
         guard !dirty, !saving, !text.utf8.elementsEqual(value.utf8) else { return }
         text = value; savedText = value; failure = nil; onState?()
     }
-    func flush() { flush(done: nil) }
-    func flush(done: (@MainActor (Bool) -> Void)?) {
+    package func flush() { flush(done: nil) }
+    package func flush(done: (@MainActor (Bool) -> Void)?) {
         if let done { waiters.append(done) }
         if saving { again = true; return }
         guard dirty else { finish(true); return }
@@ -88,7 +88,7 @@ enum StrictTimer {
         }
     }
     private func finish(_ ok: Bool) { let callbacks = waiters; waiters = []; callbacks.forEach { $0(ok) } }
-    func history(redo: Bool) {
+    package func history(redo: Bool) {
         flush { [weak self] ok in
             guard let self, ok else { return }
             let group = Set(redo ? self.redoRuns.last ?? [] : self.runs.last { !$0.isEmpty } ?? [])

@@ -2,18 +2,18 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-struct PreparedNoteImage: Sendable {
-    let data: Data
-    let width: Int
-    let height: Int
+package struct PreparedNoteImage: Sendable {
+    package let data: Data
+    package let width: Int
+    package let height: Int
     let mime: String
 }
 
-enum NoteImages {
-    static let maximumBytes = 8 * 1024 * 1024
+package enum NoteImages {
+    package static let maximumBytes = 8 * 1024 * 1024
     /// ImageIO decodes only a bounded thumbnail, applies orientation, and strips metadata.
     /// Kept separate from storage so importing never needs a main-thread core call.
-    static func prepare(_ data: Data, longSide: Int = 2400) throws -> PreparedNoteImage {
+    package static func prepare(_ data: Data, longSide: Int = 2400) throws -> PreparedNoteImage {
         guard data.count <= 64 * 1024 * 1024,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String?,
@@ -41,9 +41,9 @@ enum NoteImages {
         }
         throw ImageError.tooLarge
     }
-    enum ImageError: LocalizedError {
+    package enum ImageError: LocalizedError {
         case invalid, tooLarge
-        var errorDescription: String? { self == .invalid ? "Cannot read this image (PNG, JPEG or HEIC required)" : "Image is still larger than 8 MB after downscaling" }
+        package var errorDescription: String? { self == .invalid ? "Cannot read this image (PNG, JPEG or HEIC required)" : "Image is still larger than 8 MB after downscaling" }
     }
     @MainActor static func pasted(_ board: NSPasteboard) -> Data? {
         for type in [NSPasteboard.PasteboardType.png, .tiff, NSPasteboard.PasteboardType(UTType.jpeg.identifier), NSPasteboard.PasteboardType(UTType.heic.identifier)] {

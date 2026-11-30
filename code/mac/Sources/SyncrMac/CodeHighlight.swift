@@ -8,8 +8,8 @@ import SyncrCore
 /// A block under `inlineLimit` bytes is highlighted on the calling (main) thread: well under a millisecond.
 /// A larger one is highlighted off the main thread when the caller passes `onReady`; until the result lands
 /// the block draws plain, and the result is used only if the text still asks for exactly that code.
-@MainActor enum CodeHighlight {
-    static let inlineLimit = 4096
+@MainActor package enum CodeHighlight {
+    package static let inlineLimit = 4096
     /// Above this, a block is left plain rather than parsed.
     static let hardLimit = 200_000
     private struct Key: Hashable { var language: String; var code: String }

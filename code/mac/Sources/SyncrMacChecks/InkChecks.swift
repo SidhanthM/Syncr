@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCore
+import SyncrMacKit
 
 /// Look-and-ink v1: the Mac's colour for a custom ink. The core runs the shared OKLCH vectors and tests that strokes keep the
 /// look they were drawn with.

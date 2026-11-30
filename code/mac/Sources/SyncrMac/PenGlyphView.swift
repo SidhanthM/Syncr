@@ -3,42 +3,42 @@ import SyncrCore
 
 /// A pen head drawn from the generated strands (`PenArtData`): feathered, filled and monochrome in the theme's ink, centred by its
 /// visual bounds. Still, small and quiet; it sits in the status bar's device pill while the pad is on.
-@MainActor final class PenGlyphView: NSView {
-    private(set) var art: PenArtData.Art?
+@MainActor package final class PenGlyphView: NSView {
+    package private(set) var art: PenArtData.Art?
     private let height: CGFloat
     /// The glyph's colour; the theme's ink when nil.
     var tint: NSColor? { didSet { needsDisplay = true } }
 
-    init(height: CGFloat = 16) {
+    package init(height: CGFloat = 16) {
         self.height = height
         super.init(frame: .zero)
         setAccessibilityRole(.image)
         isHidden = true
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
+    package required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var isFlipped: Bool { true }
-    override var intrinsicContentSize: NSSize { NSSize(width: height * CGFloat(PenArtData.width / PenArtData.height), height: height) }
+    package override var isFlipped: Bool { true }
+    package override var intrinsicContentSize: NSSize { NSSize(width: height * CGFloat(PenArtData.width / PenArtData.height), height: height) }
 
     /// Shows [art], or hides the glyph when there is no head to show.
-    func show(_ art: PenArtData.Art?, spoken: String = "") {
+    package func show(_ art: PenArtData.Art?, spoken: String = "") {
         self.art = art
         isHidden = art == nil
         setAccessibilityLabel(spoken)
         needsDisplay = true
     }
 
-    func show(brush: Brush?) {
+    package func show(brush: Brush?) {
         show(brush.map(Self.art), spoken: brush.map { "Last used \(Self.spoken(for: $0))" } ?? "")
     }
 
-    override func viewDidChangeEffectiveAppearance() {
+    package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
 
     /// The head that stands for a brush: the pen's look, or the highlighter's chisel.
-    static func art(for brush: Brush) -> PenArtData.Art {
+    package static func art(for brush: Brush) -> PenArtData.Art {
         if brush.family == .highlighter { return PenArtData.highlighter }
         switch brush.look {
         case .some(.ballpoint): return PenArtData.ballpoint
@@ -58,7 +58,7 @@ import SyncrCore
 
     /// The closed outline of a strand as points: left side going forward, right side coming back (tangent at a point = direction
     /// from the previous to the next point, clamped at the ends). [widen] scales every half-width.
-    static func outline(_ strand: PenArtData.Strand, scale k: CGFloat, widen: CGFloat = 1) -> [NSPoint] {
+    package static func outline(_ strand: PenArtData.Strand, scale k: CGFloat, widen: CGFloat = 1) -> [NSPoint] {
         let v = strand.xyh, n = strand.count
         var left: [NSPoint] = [], right: [NSPoint] = []
         left.reserveCapacity(n); right.reserveCapacity(n)
@@ -76,7 +76,7 @@ import SyncrCore
 
     /// The factor that makes the widest strand of [art] at least [floor] points across at [k] points per sheet unit: the sheet's
     /// strands are thinner than a pixel at this size, so all half-widths widen together and the look stays the same.
-    static func hairlineWiden(_ art: PenArtData.Art, scale k: CGFloat, floor: CGFloat = 0.9) -> CGFloat {
+    package static func hairlineWiden(_ art: PenArtData.Art, scale k: CGFloat, floor: CGFloat = 0.9) -> CGFloat {
         let widest = art.strands.map { s in stride(from: 2, to: s.xyh.count, by: 3).map { s.xyh[$0] }.max() ?? 0 }.max() ?? 0
         let across = CGFloat(widest) * 2 * k
         return across > 0 && across < floor ? floor / across : 1
@@ -109,7 +109,7 @@ import SyncrCore
         return image
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         guard let art else { return }
         NSAppearance.current = effectiveAppearance
         (tint ?? Theme.ink).setFill()
@@ -132,7 +132,7 @@ extension PenArtData {
     }
 
     /// The sum of every quantised x, y and half-width: what the generator wrote next to the string.
-    static func checksum(of art: Art) -> Int {
+    package static func checksum(of art: Art) -> Int {
         art.strands.reduce(0) { $0 + $1.xyh.reduce(0) { $0 + Int(($1 * 1024).rounded()) } }
     }
 }

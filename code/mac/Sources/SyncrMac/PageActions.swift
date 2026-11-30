@@ -3,7 +3,7 @@ import SyncrCore
 
 /// The page commands of a Note, each one command (so one undo step). They run on the library's worker with a note handle,
 /// read the note fresh, and throw the core's own message when it refuses (the last page cannot be deleted).
-enum PageActions {
+package enum PageActions {
     /// A4 portrait, short side first, in note units: the core's new-page size.
     static var a4: (width: Float, height: Float) { (PageNumbers.rules.newPageWidth, PageNumbers.rules.newPageHeight) }
 
@@ -15,7 +15,7 @@ enum PageActions {
 
     /// Adds a blank page after `after` (the last page when nil), sized like it (A4 after the old page) unless `size` says. The core
     /// composes the command. Returns its sheet ID.
-    @discardableResult static func add(_ note: Note, after: String?, size: (width: Float, height: Float)? = nil) throws -> String {
+    @discardableResult package static func add(_ note: Note, after: String?, size: (width: Float, height: Float)? = nil) throws -> String {
         let plan = try planAddPage(note: try note.snapshot(), slot: after.map { .after(sheetId: $0) } ?? .last,
                                    size: size.map { PageDims(width: $0.width, height: $0.height) }, operationId: newId(), sheetId: newId())
         _ = try note.submit(command: plan.command)
@@ -23,7 +23,7 @@ enum PageActions {
     }
 
     /// Resizes without moving or scaling the content.
-    static func resize(_ note: Note, sheet: String, width: Float, height: Float) throws {
+    package static func resize(_ note: Note, sheet: String, width: Float, height: Float) throws {
         guard let page = live(try note.snapshot()).first(where: { $0.sheetId == sheet }) else { throw ViewerError.unknownSheet }
         try submit(note, [page.head.operationId], [.resizePage(sheetId: sheet, base: base(page.head), width: width, height: height)])
     }
@@ -96,7 +96,7 @@ enum PageActions {
 
     /// A quarter turn (`quarters` 1 clockwise, 3 anticlockwise, 2 half): the page's size swaps and the ink turns with it. Text boxes
     /// keep upright and keep their scale; their corner moves with the page. The core composes the command.
-    static func rotate(_ note: Note, sheet: String, quarters: Int) throws {
+    package static func rotate(_ note: Note, sheet: String, quarters: Int) throws {
         guard let command = try planRotatePages(note: try note.snapshot(), sheetIds: [sheet], quarters: Int32(quarters), operationId: newId()) else { return }
         _ = try note.submit(command: command)
     }

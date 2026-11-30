@@ -1,6 +1,7 @@
 import AppKit
 import SyncrCore
 import SyncrCompanion
+import SyncrMacKit
 
 @MainActor func companionCoreChecks() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-companion-" + UUID().uuidString)

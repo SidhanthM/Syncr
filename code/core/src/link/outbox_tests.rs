@@ -1,20 +1,9 @@
 use crate::{
-    Brush, BrushFamily, BrushSize, CoordinateSpace, InkColour, KeptStroke, MarkId, SampleChannels,
-    StrokeCommit, StrokeOutbox, StrokeVerdict, encode_samples, new_id,
+    CoordinateSpace, KeptStroke, MarkId, StrokeCommit, StrokeOutbox, StrokeVerdict, encode_samples,
+    new_id,
+    test_support::ink::{blue_brush, chans},
 };
 use std::path::Path;
-
-fn blob(n: u32) -> Vec<u8> {
-    encode_samples(SampleChannels {
-        x: (0..n).map(|i| i as f32).collect(),
-        y: (0..n).map(|i| i as f32 * 0.5).collect(),
-        pressure: vec![0.5; n as usize],
-        elapsed_ms: (0..n).collect(),
-        tilt: None,
-        orientation: None,
-    })
-    .unwrap()
-}
 
 fn stroke(n: u32) -> KeptStroke {
     KeptStroke {
@@ -22,9 +11,9 @@ fn stroke(n: u32) -> KeptStroke {
             note_id: new_id().into(),
             sheet_id: new_id().into(),
             stroke_id: new_id().into(),
-            brush: Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Blue),
+            brush: blue_brush(),
             space: CoordinateSpace::ViewRelative,
-            samples: blob(n),
+            samples: encode_samples(chans(0, n, false)).unwrap(),
         },
         rev: 7,
         vp: Some(vec![10.5, 20.25, 1.5, 0.0]),

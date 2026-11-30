@@ -9,8 +9,7 @@ import org.junit.Test
 class HitchTapTest {
     private fun decode(messages: List<ByteArray>): List<Map<String, Any?>> = messages.map {
         assertEquals(0x4A.toByte(), it[0])
-        @Suppress("UNCHECKED_CAST")
-        Json.parse(it, 1) as Map<String, Any?>
+        plainJson(String(it, 1, it.size - 1))
     }
 
     @Test fun aStrokeEndsWithItsWritesInPartsTheMacCanJoinByNumber() {

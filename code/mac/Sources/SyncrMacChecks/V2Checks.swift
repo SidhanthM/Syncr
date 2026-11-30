@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import SyncrCore
 import SyncrCompanion
+import SyncrMacKit
 
 private let pictureSVG = """
 <svg viewBox="0 0 320 120"><defs><marker id="tip" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" stroke="var(--ink)" fill="none"/></marker></defs>

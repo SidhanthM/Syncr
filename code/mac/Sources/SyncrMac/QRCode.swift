@@ -3,14 +3,14 @@ import CoreImage
 
 /// A QR code drawn with CoreImage, so nothing is added to the app. Dark modules on white with a quiet zone, whatever the window's
 /// appearance, because scanners read dark on light.
-enum QRCode {
+package enum QRCode {
     /// The code for `text` as an image `side` points square (whole pixels per module, no smoothing), or nil if it cannot be encoded.
-    @MainActor static func image(_ text: String, side: CGFloat, scale: CGFloat = 2) -> NSImage? {
+    @MainActor package static func image(_ text: String, side: CGFloat, scale: CGFloat = 2) -> NSImage? {
         guard let cg = cgImage(text, pixels: Int(side * scale)) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: side, height: side))
     }
 
-    static func cgImage(_ text: String, pixels: Int) -> CGImage? {
+    package static func cgImage(_ text: String, pixels: Int) -> CGImage? {
         guard let filter = CIFilter(name: "CIQRCodeGenerator"), let data = text.data(using: .utf8) else { return nil }
         filter.setValue(data, forKey: "inputMessage")
         filter.setValue("M", forKey: "inputCorrectionLevel")
@@ -32,7 +32,7 @@ enum QRCode {
     }
 
     /// What a scanner would read from `image`: every QR code message found in it.
-    static func decode(_ image: CGImage) -> [String] {
+    package static func decode(_ image: CGImage) -> [String] {
         guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else { return [] }
         return detector.features(in: CIImage(cgImage: image)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
     }

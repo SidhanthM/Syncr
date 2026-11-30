@@ -107,7 +107,7 @@ class WireTest {
     // ---- the shared vectors ----
 
     private fun sharedVectors(name: String): List<Map<*, *>> =
-        ((Json.parse(File("../../shared/link-v0/$name").canonicalFile.readBytes()) as Map<*, *>)["vectors"] as List<*>).map { it as Map<*, *> }
+        (plainJson(File("../../shared/link-v0/$name").readText())["vectors"] as List<*>).map { it as Map<*, *> }
 
     private val vectors by lazy { sharedVectors("vectors.json") }
 
@@ -185,7 +185,7 @@ class WireTest {
 
     // ---- the parts that stay native (vectors-binary.json) ----
 
-    private fun binaryVectors() = Json.parse(File("../../shared/link-v0/vectors-binary.json").canonicalFile.readBytes()) as Map<*, *>
+    private fun binaryVectors() = plainJson(File("../../shared/link-v0/vectors-binary.json").readText())
 
     private fun list(key: String) = (binaryVectors()[key] as List<*>).map { it as Map<*, *> }
 

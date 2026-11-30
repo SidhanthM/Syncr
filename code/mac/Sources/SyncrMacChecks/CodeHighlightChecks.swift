@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
 
 /// Fenced code is coloured by the core's highlighter (code-highlight-v1 H3); the note text never changes.
 @MainActor func codeHighlightChecks() throws {

@@ -7,15 +7,19 @@ import SyncrCore
 // the debug event lines. The protocol itself is `LinkSession`; sockets are `LinkServer`.
 
 /// What the Tablet Stream target says, without the revision: the thing whose change makes the Mac send it again.
-struct TargetSnapshot: Equatable {
+package struct TargetSnapshot: Equatable {
     var note: String?
     var sheet: String?
-    var writable = false
-    var view = Viewport()
+    package var writable = false
+    package var view = Viewport()
     /// Pad additions, sent to a phone that asked for them (`padmode`): the pen frame, the visible canvas, the page's end.
-    var frame: CGRect?
-    var visible: CGRect?
-    var pageHeight: Double?
+    package var frame: CGRect?
+    package var visible: CGRect?
+    package var pageHeight: Double?
+    package init(note: String? = nil, sheet: String? = nil, writable: Bool = false, view: Viewport = Viewport(), frame: CGRect? = nil, visible: CGRect? = nil, pageHeight: Double? = nil) {
+        self.note = note; self.sheet = sheet; self.writable = writable; self.view = view
+        self.frame = frame; self.visible = visible; self.pageHeight = pageHeight
+    }
 }
 
 /// Decides when `target` goes to the phone and with which `rev`. A burst of changes (scrolling) is
@@ -23,25 +27,26 @@ struct TargetSnapshot: Equatable {
 /// state is when the wait ends is sent, so the final state always arrives. `rev` grows whenever the
 /// note or viewport the phone is told about changes, and the viewport for each rev is recorded so a
 /// stroke that names it is placed with it.
-@MainActor final class TargetPublisher {
-    var minIntervalMs = 50.0
-    var current: () -> TargetSnapshot = { TargetSnapshot() }
-    var send: (LinkControl) -> Void = { _ in }
-    var recordView: (UInt32, Viewport) -> Void = { _, _ in }
-    var now: () -> Double = { Double(monotonicNs()) / 1e6 }
+@MainActor package final class TargetPublisher {
+    package var minIntervalMs = 50.0
+    package var current: () -> TargetSnapshot = { TargetSnapshot() }
+    package var send: (LinkControl) -> Void = { _ in }
+    package var recordView: (UInt32, Viewport) -> Void = { _, _ in }
+    package var now: () -> Double = { Double(monotonicNs()) / 1e6 }
     /// Runs the block after the given milliseconds.
-    var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
+    package var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
         DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { MainActor.assumeIsolated(block) }
     }
-    private(set) var rev: UInt32 = 0
-    private(set) var sent: TargetSnapshot?
+    package private(set) var rev: UInt32 = 0
+    package private(set) var sent: TargetSnapshot?
     private var lastSentAt: Double?
     private var waiting = false
+    package init() {}
 
     /// A new connection: the phone knows nothing yet. (`rev` keeps counting so a stale stroke never matches.)
-    func reset() { sent = nil; lastSentAt = nil }
+    package func reset() { sent = nil; lastSentAt = nil }
 
-    func changed() {
+    package func changed() {
         let want = current()
         guard want != sent else { return }
         let elapsed = lastSentAt.map { now() - $0 } ?? .infinity
@@ -72,22 +77,23 @@ struct TargetSnapshot: Equatable {
 /// a burst of typing sends a few a second and the last one always arrives. Nothing goes when the layout equals what was sent; `reset` makes
 /// the next one go whatever it was (the pad came on, a phone connected). The layout is read on a later turn of the main queue, never inside
 /// the change that announced it.
-@MainActor final class LayoutPublisher {
+@MainActor package final class LayoutPublisher {
     var minIntervalMs = 250.0
-    var current: () -> LinkControl? = { nil }
-    var send: (LinkControl) -> Void = { _ in }
-    var now: () -> Double = { Double(monotonicNs()) / 1e6 }
+    package var current: () -> LinkControl? = { nil }
+    package var send: (LinkControl) -> Void = { _ in }
+    package var now: () -> Double = { Double(monotonicNs()) / 1e6 }
     /// Runs the block after the given milliseconds (on the main queue, never before the current turn is over).
-    var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
+    package var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
         DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { MainActor.assumeIsolated(block) }
     }
     private(set) var sent: LinkControl?
     private var lastSentAt: Double?
     private var waiting = false
+    package init() {}
 
-    func reset() { sent = nil; lastSentAt = nil }
+    package func reset() { sent = nil; lastSentAt = nil }
 
-    func changed() {
+    package func changed() {
         guard !waiting else { return }
         waiting = true
         let elapsed = lastSentAt.map { now() - $0 } ?? .infinity
@@ -102,38 +108,39 @@ struct TargetSnapshot: Equatable {
 }
 
 /// One session per phone: a new connection from a phone that is already connected replaces the old one.
-final class LinkRegistry<Session: AnyObject> {
-    private(set) var byPhone: [String: Session] = [:]
+package final class LinkRegistry<Session: AnyObject> {
+    package private(set) var byPhone: [String: Session] = [:]
+    package init() {}
     /// Registers `session`; returns the one it displaced, if any (the caller closes it).
-    func register(phoneId: String, _ session: Session) -> Session? {
+    package func register(phoneId: String, _ session: Session) -> Session? {
         let old = byPhone[phoneId]
         byPhone[phoneId] = session
         return old === session ? nil : old
     }
-    func remove(_ session: Session) { for (id, s) in byPhone where s === session { byPhone[id] = nil } }
+    package func remove(_ session: Session) { for (id, s) in byPhone where s === session { byPhone[id] = nil } }
     func phoneId(of session: Session) -> String? { byPhone.first { $0.value === session }?.key }
-    var sessions: [Session] { Array(byPhone.values) }
-    var isEmpty: Bool { byPhone.isEmpty }
+    package var sessions: [Session] { Array(byPhone.values) }
+    package var isEmpty: Bool { byPhone.isEmpty }
 }
 
 extension LinkController: MacPadHost {
-    var padVisibleRect: CGRect { live.visibleRect() }
-    var padPageBottom: CGFloat { live.pageBottom() }
-    var padNoteIsCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
-    var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
-    var padPeersHaveTools: Bool { registry.sessions.contains { $0.peerTools } }
-    func padOpenNewNote() throws { _ = try workspace.newNote() }
-    func padScrollView(dx: CGFloat, dy: CGFloat) { live.scrollBy(dx, dy) }
-    func padZoomView(_ factor: CGFloat) { live.zoomBy(factor) }
-    func padShowFrame(_ rect: CGRect?) { live.showPadFrame(rect) }
-    func padSetHoverCanvas(_ on: Bool) { live.engine.setHoverCanvas(on) }
-    func padSendTool(_ message: PadToolMessage) {
+    package var padVisibleRect: CGRect { live.visibleRect() }
+    package var padPageBottom: CGFloat { live.pageBottom() }
+    package var padNoteIsCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
+    package var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
+    package var padPeersHaveTools: Bool { registry.sessions.contains { $0.peerTools } }
+    package func padOpenNewNote() throws { _ = try workspace.newNote() }
+    package func padScrollView(dx: CGFloat, dy: CGFloat) { live.scrollBy(dx, dy) }
+    package func padZoomView(_ factor: CGFloat) { live.zoomBy(factor) }
+    package func padShowFrame(_ rect: CGRect?) { live.showPadFrame(rect) }
+    package func padSetHoverCanvas(_ on: Bool) { live.engine.setHoverCanvas(on) }
+    package func padSendTool(_ message: PadToolMessage) {
         for s in registry.sessions where s.peerTools { let s = s; s.onExecutor { s.send(.tool(message)) } }
     }
-    func padTargetChanged() { publishTarget() }
-    func padLayoutStale() { layoutOut.reset() }
-    func padStatusChanged() { onStatus?() }
-    func padLog(_ line: String) { log(line) }
+    package func padTargetChanged() { publishTarget() }
+    package func padLayoutStale() { layoutOut.reset() }
+    package func padStatusChanged() { onStatus?() }
+    package func padLog(_ line: String) { log(line) }
 }
 
 /// The sink every session is given: the events of all connections arrive here on their queues, and each goes to the main thread
@@ -157,12 +164,15 @@ final class LinkBridge: @unchecked Sendable {
 /// Where a lost connection's one line also goes (the unified log: `log show --predicate 'subsystem == "dev.syncr.mac"'`).
 private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "link")
 
-@MainActor final class LinkController {
-    struct Options {
+@MainActor package final class LinkController {
+    package struct Options {
         /// nil: any free port.
         var port: UInt16?
         var loopbackOnly = false
         var advertise = true
+        package init(port: UInt16? = nil, loopbackOnly: Bool = false, advertise: Bool = true) {
+            self.port = port; self.loopbackOnly = loopbackOnly; self.advertise = advertise
+        }
         @MainActor static func fromEnvironment() -> Options {
             var o = Options()
             o.port = ProcessInfo.processInfo.environment["SYNCR_MAC_LINK_PORT"].flatMap { UInt16($0) }
@@ -171,7 +181,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    enum Status: Equatable {
+    package enum Status: Equatable {
         case off, starting, waiting(port: UInt16), pairing(phone: String), connected(phone: String), failed(String)
     }
 
@@ -180,37 +190,37 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     let live: LiveInkCoordinator
     let options: Options
     private let debug: Bool
-    let publisher = TargetPublisher()
+    package let publisher = TargetPublisher()
     /// Tells the pad where this Mac's text lines and cards are (native pad v1 N.3).
     let layoutOut = LayoutPublisher()
     /// The shown note's text lines and cards, as the view has them (the window sets it): at most this many lines and cards, nil with none.
     var textLayout: ((_ lines: Int, _ cards: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])?)?
-    private(set) var settings = LinkSettings()
-    private(set) var store: PairedPhoneStore
-    private(set) var port: UInt16?
+    package private(set) var settings = LinkSettings()
+    package private(set) var store: PairedPhoneStore
+    package private(set) var port: UInt16?
     private(set) var failure: String?
     private(set) var pairingCode: (phone: String, code: String)?
-    private(set) var viewing: String?
+    package private(set) var viewing: String?
     /// The Mac's side of the phone's pad (`MacPadSession`).
     let pad = MacPadSession()
-    var padOn: Bool { pad.on }
-    var tools: PadTools { pad.tools }
+    package var padOn: Bool { pad.on }
+    package var tools: PadTools { pad.tools }
     /// Where the pad's paths and its Undo and Redo go (`MacPadSession.onPath`, `onHistory`). Ink editing sets these.
-    var onPadPath: ((PadPath) -> Void)? {
+    package var onPadPath: ((PadPath) -> Void)? {
         get { pad.onPath }
         set { pad.onPath = newValue }
     }
-    var onPadHistory: ((_ redo: Bool) -> Void)? {
+    package var onPadHistory: ((_ redo: Bool) -> Void)? {
         get { pad.onHistory }
         set { pad.onHistory = newValue }
     }
     /// The phone has Trackpad control of the Mac right now (else the pad is the pen).
     var trackpadOn: Bool { remotePointer.isOn }
-    var toolsOn: Bool { pad.toolsOn }
+    package var toolsOn: Bool { pad.toolsOn }
     /// The pen the phone last began a stroke with (look and ink); nil until it has written something this session.
     private(set) var penBrush: Brush?
-    var padMode: (local: Bool, aspect: CGFloat, read: Bool)? { pad.mode }
-    var padFrame: PadFrame? { pad.frame }
+    package var padMode: (local: Bool, aspect: CGFloat, read: Bool)? { pad.mode }
+    package var padFrame: PadFrame? { pad.frame }
     /// The note the phone is writing in right now: the pad's target while it is open, else the note it views.
     var liveNote: String? { registry.sessions.isEmpty ? nil : (padOn ? workspace.active : viewing) }
     private let bridge = LinkBridge()
@@ -249,15 +259,15 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private var macName: String { Host.current().localizedName ?? ProcessInfo.processInfo.hostName }
 
     /// The status indicator or a command's state changed.
-    var onStatus: (() -> Void)?
+    package var onStatus: (() -> Void)?
     /// The four digits to show (phone name, code), or nil to hide them.
-    var onPairing: (((phone: String, code: String)?) -> Void)?
+    package var onPairing: (((phone: String, code: String)?) -> Void)?
     /// A phone finished pairing (it typed the right digits): its name.
-    var onPaired: ((String) -> Void)?
+    package var onPaired: ((String) -> Void)?
     /// The session whose digits went away just now: if it is welcomed next, it paired.
     private weak var justHidden: LinkSession?
 
-    init(model: LibraryModel, workspace: Workspace, live: LiveInkCoordinator, options: Options = .fromEnvironment()) {
+    package init(model: LibraryModel, workspace: Workspace, live: LiveInkCoordinator, options: Options = .fromEnvironment()) {
         self.model = model; self.workspace = workspace; self.live = live; self.options = options; debug = live.debug
         settings = LinkSettings.load(model.readState)
         store = PairedPhoneStore(folder: model.folder.appendingPathComponent(".mac", isDirectory: true))
@@ -295,21 +305,21 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Switches
 
-    var enabled: Bool { settings.enabled }
-    var follow: Bool { settings.follow }
-    var hasPairedPhones: Bool { !store.all.isEmpty }
+    package var enabled: Bool { settings.enabled }
+    package var follow: Bool { settings.follow }
+    package var hasPairedPhones: Bool { !store.all.isEmpty }
     var connectedPhones: [String] { registry.sessions.map(\.phoneName) }
 
-    func start() { if settings.enabled { startServer() } }
+    package func start() { if settings.enabled { startServer() } }
 
-    func setEnabled(_ on: Bool) {
+    package func setEnabled(_ on: Bool) {
         guard on != settings.enabled || (on && server == nil) else { return }
         settings.enabled = on; saveSettings()
         if on { startServer() } else { stopServer(bye: "link off") }
         onStatus?()
     }
 
-    func setFollow(_ on: Bool) { settings.follow = on; saveSettings(); onStatus?() }
+    package func setFollow(_ on: Bool) { settings.follow = on; saveSettings(); onStatus?() }
 
     private func saveSettings() {
         if let data = try? JSONEncoder().encode(settings) { model.writeState(LinkSettings.fileName, data) }
@@ -327,7 +337,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         onStatus?()
     }
 
-    func stop() { stopServer(bye: "link off") }
+    package func stop() { stopServer(bye: "link off") }
 
     // MARK: Listener
 
@@ -408,7 +418,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Status
 
-    var status: Status {
+    package var status: Status {
         if !settings.enabled { return .off }
         if let failure { return .failed(failure) }
         if let first = registry.sessions.first { return .connected(phone: first.phoneName) }
@@ -441,7 +451,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     /// The code for the "Pair a phone" window: where this Mac listens and who it is. nil, with the reason to show, when there is no
     /// port yet (the link is starting or failed) or no local address (no Wi-Fi).
-    func pairingLink(now: Date = Date()) -> (link: PairingLink?, reason: String) {
+    package func pairingLink(now: Date = Date()) -> (link: PairingLink?, reason: String) {
         guard settings.enabled else { return (nil, "The phone link is off. Turn it on to pair a phone.") }
         guard let port else { return (nil, failure.map { "The phone link could not start: \($0)" } ?? "The phone link is starting. Try again in a moment.") }
         guard let host = PairingLink.localAddress() else { return (nil, "This Mac is not on a local network. Connect to Wi-Fi to pair a phone.") }
@@ -451,7 +461,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Forget
 
-    func forget(phoneId: String) {
+    package func forget(phoneId: String) {
         if let session = registry.byPhone[phoneId] { remotePointer.stop(session) }
         remotePointer.forget(phone: phoneId)
         store.forget(id: phoneId)
@@ -463,7 +473,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     // MARK: Session events (main thread)
 
     /// The one place a session's events are handled (deepen-link-v2 R.1). No `default`: a new event is a build error until it is here.
-    func handle(_ event: LinkEvent) {
+    package func handle(_ event: LinkEvent) {
         switch event {
         case .needsCode(let session, let phone, let code): showCode(session, phone: phone, code: code)
         case .codeEnded(let session): hideCode(session)
@@ -748,7 +758,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     // MARK: Tablet Stream
 
     /// Call when the active tab, its writability, the shown note or the viewport may have changed.
-    func stateChanged() { pad.noteKindChanged(); live.syncTarget(); publishTarget() }
+    package func stateChanged() { pad.noteKindChanged(); live.syncTarget(); publishTarget() }
 
     /// Only while a phone is connected: nothing is recorded or logged for an empty room.
     fileprivate func publishTarget() {
@@ -787,10 +797,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
-    func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) { pad.debug(local: local, aspect: aspect, frame: frame, read: read) }
+    package func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) { pad.debug(local: local, aspect: aspect, frame: frame, read: read) }
 
     /// For the debug control: what a `scroll` from the phone does.
-    func debugScroll(dx: Double, dy: Double, zoom: Double) { pad.scroll(dx: dx, dy: dy, zoom: zoom) }
+    package func debugScroll(dx: Double, dy: Double, zoom: Double) { pad.scroll(dx: dx, dy: dy, zoom: zoom) }
 
     private func sendTarget(_ control: LinkControl) {
         if case .target(let info) = control {
@@ -818,7 +828,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     /// p50/p95/max of phone pump (a frame's `sent_ms`) to Mac presented, with the round trip and what the figure leaves out.
-    func logLatency(_ when: String) {
+    package func logLatency(_ when: String) {
         let s = live.engine.phoneLatency.summary()
         guard s.count > 0 else { return }
         let rtt = latestClock.latestRttMs.map { String(format: "%.1f", $0) } ?? "n/a"

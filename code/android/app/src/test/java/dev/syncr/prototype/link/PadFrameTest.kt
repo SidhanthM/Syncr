@@ -59,7 +59,7 @@ class PadFrameTest {
     }
 
     @Test fun sharedVectorsForPagesAndCanvases() {
-        val root = Json.parse(java.io.File("../../shared/link-v1/pad-frame-vectors.json").canonicalFile.readBytes()) as Map<*, *>
+        val root = plainJson(java.io.File("../../shared/link-v1/pad-frame-vectors.json").readText())
         fun nums(v: Any?) = (v as List<*>).map { (it as Number).toDouble() }
         val cases = (root["phone_gesture"] as List<*>).map { it as Map<*, *> }
         assertTrue(cases.size >= 4)

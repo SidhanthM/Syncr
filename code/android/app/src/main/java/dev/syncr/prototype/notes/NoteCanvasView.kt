@@ -81,6 +81,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (field == value) return
             val before = currentPage()?.sheetId
             field = value
+            shown.forget() // the text and ink move with their pages: the next [update] rebuilds them
             layoutPages(); refreshGeometry()
             // A new layout shows the whole row of the page you were on (both pages of a pair), fitted to the width.
             before?.let { id ->
@@ -286,6 +287,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private var contentDark = false
 
     private val scene = CanvasScene()
+    private val shown = CanvasInputs()
     private val viewport = CanvasViewport()
 
     /** The note's text and the companion's comments under the ink, built and recorded off the main thread. */
@@ -514,13 +516,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     // ---- API ----
 
     fun update(state: NotesState, night: Boolean) {
+        val title = state.snapshot?.let { snap -> NoteLayout.titleDisplay(context, snap.title, snap.notebook, state.notes.firstOrNull { it.id == snap.noteId }?.modifiedAtMs) }
+        if (!shown.changed(state, night, title)) return
         val noteId = state.snapshot?.noteId
         if (noteId != scene.noteId) startNote(noteId)
         dark = night
         textSnapshot = state.snapshot
         layoutPages()
         contentDark = NoteLayout.contentDark(spots, night)
-        titleDisplay = state.snapshot?.let { snap -> NoteLayout.titleDisplay(context, snap.title, snap.notebook, state.notes.firstOrNull { it.id == snap.noteId }?.modifiedAtMs) }
+        titleDisplay = title
         scene.load(state)
         selection.dropIfStale()
         refreshGeometry()
@@ -742,6 +746,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         removeCallbacks(saveView); saveViewNow()
         removeCallbacks(startTypingNow)
         text.clear()
+        shown.forget() // the text and, after a re-attach, the dry ink are rebuilt by the next [update]
         cancelGesture()
         clearWet()
         dry.cancel()

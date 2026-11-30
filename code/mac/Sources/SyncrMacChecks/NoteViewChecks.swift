@@ -1,5 +1,7 @@
 import AppKit
 import SyncrCore
+import SyncrMacKit
+import SyncrCheckKit
 
 // The note view as it behaves with no window and no events: where each way of moving it leaves the viewport, and where it puts the
 // companion's cards. The expected lines were recorded from the view before it was taken apart.
@@ -116,7 +118,7 @@ import SyncrCore
                  item("t0", .threadMessage(marginId: "q1", order: 0, who: .you, text: "Why?", sources: [])),
                  item("t1", .threadMessage(marginId: "q1", order: 1, who: .companion, text: "Because the paragraph says so, at some length, over more than one line of the column.", sources: [])),
                  anchor("a3", "Third paragraph"), item("m2", .marginNote(anchorId: "a3", kind: .explanation, text: "A second note, further down the page.", reader: "Editor", state: .pinned, sources: []))]
-    let controller = CompanionController()
+    let controller = RecordingCompanionActions()
     var layoutNews = 0
     view.onTextLayoutChanged = { layoutNews += 1 }
     func show(_ step: String) {
@@ -192,11 +194,58 @@ import SyncrCore
     try check(got.count == want.count, "\(what): \(got.count) lines, was \(want.count)")
 }
 
-@MainActor func noteViewChecks() throws {
-    try compareTranscript(noteViewportTranscript(), expectedViewport, "note view: viewport")
-    try compareTranscript(noteCardTranscript(), expectedCards, "note view: cards")
-    try noteViewDebugDriverChecks()
-    try noteViewportControllerChecks()
-    try companionCardLayerChecks()
-    try noteViewDebugChecks()
+/// Structure and latency C2: pen frames at a viewport that does not move place no text and keep the one sticky-title timer; a frame
+/// that moved, and any other redraw, place it as before.
+@MainActor private func stillFrameChecks() throws {
+    let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
+    let view = NoteDetailView(model: rig.model)
+    view.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+    view.layoutSubtreeIfNeeded()
+    let id = try rig.workspace.newNote()
+    try rig.model.open(id: id)
+    view.attach(rig.live)
+    rig.live.syncTarget()
+    view.noteChanged()
+    view.showDocument(MemoryTextDocument("Typed text under the pen."), title: "Still", opening: true)
+    func settle(_ seconds: Double) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
+    }
+    settle(0.3)
+    let plan = try ReplayGenerator.plan(kind: .pen, noteId: id, sheetId: rig.model.drawing!.sheetId!, epoch: rig.engine.epoch,
+                                        view: view.debug.viewport)
+    let previews = previewSteps(plan)
+    func frames() throws -> Int {
+        let report = view.debug.panReport() ?? ""
+        guard let word = report.components(separatedBy: ": ").dropFirst().first?.split(separator: " ").first, let n = Int(word) else {
+            throw CheckFailure(description: "no frame count in \(report)")
+        }
+        return n
+    }
+    // The first preview may still find the text dirty from the redraws above.
+    try rig.feed(previews.prefix(4)); settle(0.1)
+    view.debug.panStart(seconds: 0)
+    let placed = view.textPositionings, timers = view.stickyTimersMade
+    for step in previews.dropFirst(4).prefix(24) { try rig.feed([step]); settle(0.01) }
+    settle(0.1)
+    let drawn = try frames()
+    try check(drawn >= 6, "pen frames were presented (\(drawn))")
+    try check(view.textPositionings == placed, "\(drawn) pen frames at one viewport placed no text (\(view.textPositionings - placed))")
+    try check(view.stickyTimersMade - timers <= 1, "pen frames kept the waiting sticky timer (\(view.stickyTimersMade - timers) made)")
+    var before = view.textPositionings
+    view.requestRedraw(); settle(0.1)
+    try check(view.textPositionings > before, "a redraw that is not a pen frame places the text")
+    before = view.textPositionings
+    view.debug.scroll(x: 0, y: 60); settle(0.1)
+    try check(view.textPositionings > before, "a frame at a new viewport places the text")
 }
+
+@MainActor let noteViewSuite: [Check] = [
+    Check("note-view.still-frames", "note-view") { try stillFrameChecks() },
+    Check("note-view.viewport-transcript", "note-view") { try compareTranscript(noteViewportTranscript(), expectedViewport, "note view: viewport") },
+    Check("note-view.card-transcript", "note-view") { try compareTranscript(noteCardTranscript(), expectedCards, "note view: cards") },
+    Check("note-view.debug-driver", "note-view") { try noteViewDebugDriverChecks() },
+    Check("note-view.viewport-controller", "note-view") { try noteViewportControllerChecks() },
+    Check("note-view.card-layer", "note-view") { try companionCardLayerChecks() },
+    Check("note-view.debug", "note-view") { try noteViewDebugChecks() },
+]

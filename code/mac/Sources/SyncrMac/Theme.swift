@@ -2,7 +2,7 @@ import AppKit
 
 /// Window colours and type (rework-v1 §T). Colours come from `ThemeTokens` (code/shared/mac-theme.json)
 /// and follow the system appearance. Colour means state only: thinking, connected, needs you.
-@MainActor enum Theme {
+@MainActor package enum Theme {
     private static func dynamic(_ argb: @escaping @Sendable (Bool) -> UInt32) -> NSColor {
         NSColor(name: nil) { appearance in
             let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -10,15 +10,15 @@ import AppKit
         }
     }
     /// The note's background.
-    static let page = dynamic(ThemeTokens.page)
+    package static let page = dynamic(ThemeTokens.page)
     /// Right pane, status bar, title bar.
-    static let panel = dynamic(ThemeTokens.panel)
+    package static let panel = dynamic(ThemeTokens.panel)
     /// Ribbon, file tree, tab strip.
     static let well = dynamic(ThemeTokens.well)
     /// The selected row in the file tree.
     static let raise = dynamic(ThemeTokens.raise)
     /// Your text and handwriting, active items.
-    static let ink = dynamic(ThemeTokens.ink)
+    package static let ink = dynamic(ThemeTokens.ink)
     static let soft = dynamic(ThemeTokens.soft)
     /// Labels, hints, inactive controls.
     static let muted = dynamic(ThemeTokens.muted)
@@ -60,17 +60,17 @@ extension NSColor {
 }
 
 /// A view that paints a themed fill and optional hairlines, refreshed on appearance change.
-class ThemedView: NSView {
-    var fill: NSColor? { didSet { needsDisplay = true } }
+package class ThemedView: NSView {
+    package var fill: NSColor? { didSet { needsDisplay = true } }
     var bottomLine = false
     var topLine = false
     var rightLine = false
     var radius: CGFloat = 0
-    override var isFlipped: Bool { true }
-    override func viewDidChangeEffectiveAppearance() {
+    package override var isFlipped: Bool { true }
+    package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance(); needsDisplay = true
     }
-    override func draw(_ dirtyRect: NSRect) {
+    package override func draw(_ dirtyRect: NSRect) {
         if let fill { fill.setFill(); NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill() }
         Theme.hairline.setFill()
         if bottomLine { NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill() }

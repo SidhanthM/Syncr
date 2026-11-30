@@ -1,5 +1,6 @@
 #if SYNCR_HITCH
 import Foundation
+import SyncrMacKit
 
 // hitch-hunt-v1 H.1 and H.3 on made-up timelines: a stroke of one sample per frame, every stage a fixed step after the one before,
 // a 60 Hz draw loop; one stall at one stage moves every frame that reaches that stage during it to the stall's end.

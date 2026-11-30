@@ -15,31 +15,31 @@ enum InkEditError: Error, LocalizedError {
 
 /// What is selected: the marks' ids, the upright bounds of their content, where each text block's box is, and the one ink they are
 /// written in (nil when mixed).
-struct InkSelectionState: Equatable {
-    var ids: Set<String>
+package struct InkSelectionState: Equatable {
+    package var ids: Set<String>
     var strokes: Set<String>
     var content: InkBounds
     var texts: [String: InkBounds]
-    var ink: InkChoice?
+    package var ink: InkChoice?
 }
 
 /// What the overlay draws: the resting box and the transform a gesture in progress puts on it.
-struct InkSelectionFrame {
+package struct InkSelectionFrame {
     var resting: InkBounds
     var affine: Affine
-    var quad: [Pt]
-    var texts: [[Pt]]
+    package var quad: [Pt]
+    package var texts: [[Pt]]
     var rotateOffset: Float
-    var dragging: Bool
-    var snapped: Bool
+    package var dragging: Bool
+    package var snapped: Bool
     var ink: InkChoice?
 }
 
 /// One selected stroke as the Style panel's slider would leave it, drawn by the overlay in its place while the slider is held: the
 /// stroke's line in canvas units, the width it would have there, and its ink.
-struct ThicknessPreview {
+package struct ThicknessPreview {
     var points: [Pt]
-    var width: Float
+    package var width: Float
     var colour: InkColour
     var custom: Oklch?
     var highlighter: Bool
@@ -49,42 +49,42 @@ struct ThicknessPreview {
 /// The pure rules are in `InkSelection.swift`; this holds the state (view state only: it is never sent to the phone), reads what it
 /// tests from the strokes already in memory, shows each change at once through the drawing's overlay, and makes every finished
 /// gesture one command (one undo step) through `LibraryModel.editNote`, the path page actions already use.
-@MainActor final class InkEditSession {
+@MainActor package final class InkEditSession {
     weak var model: LibraryModel?
 
     // MARK: Wiring (the note view and the window set these)
-    var noteId: () -> String? = { nil }
+    package var noteId: () -> String? = { nil }
     /// Read mode, or a note that is not the Mac's to change: every edit is refused.
-    var readOnly: () -> Bool = { true }
+    package var readOnly: () -> Bool = { true }
     /// Canvas units per view point at the zoom on screen.
-    var unitsPerPoint: () -> Float = { 1 }
+    package var unitsPerPoint: () -> Float = { 1 }
     var visibleRect: () -> CGRect = { .zero }
     /// Free text boxes on screen, by block id, in canvas units.
-    var freeTexts: () -> [String: InkBounds] = { [:] }
+    package var freeTexts: () -> [String: InkBounds] = { [:] }
     /// The viewport a view-relative path was taken at (the revision the phone was told about), or the current one.
-    var viewForRev: (UInt32?) -> Viewport = { _ in Viewport() }
+    package var viewForRev: (UInt32?) -> Viewport = { _ in Viewport() }
     var redraw: () -> Void = {}
     /// The selection, the lasso or a pill changed: the overlay draws again.
     var changed: () -> Void = {}
-    var banner: (String) -> Void = { _ in }
-    var onError: (Error) -> Void = { _ in }
+    package var banner: (String) -> Void = { _ in }
+    package var onError: (Error) -> Void = { _ in }
     /// The pad's tool (`pen`, `highlighter`, `eraser`, `lasso`, `typing`) and whether the lasso is a rectangle.
-    var tool: () -> String = { "pen" }
-    var lassoBox: () -> Bool = { false }
+    package var tool: () -> String = { "pen" }
+    package var lassoBox: () -> Bool = { false }
     /// A pen tap with the Typing tool: the Mac puts its text caret there.
-    var typeAt: (CGPoint) -> Void = { _ in }
+    package var typeAt: (CGPoint) -> Void = { _ in }
     /// Operations submitted together as one gesture (a paste of moved ink is two): the window's undo takes them back as one step.
-    var groupHistory: ([String]) -> Void = { _ in }
+    package var groupHistory: ([String]) -> Void = { _ in }
 
     // MARK: State
-    private(set) var selection: InkSelectionState? { didSet { if (selection == nil) != (oldValue == nil) { updateMonitors() } } }
+    package private(set) var selection: InkSelectionState? { didSet { if (selection == nil) != (oldValue == nil) { updateMonitors() } } }
     /// The lasso in progress, in canvas units, and whether it is a dragged rectangle.
-    private(set) var lasso: [Pt] = []
-    private(set) var lassoIsBox = false
+    package private(set) var lasso: [Pt] = []
+    package private(set) var lassoIsBox = false
     /// A tap on empty paper offered Paste here (canvas units).
-    private(set) var pastePrompt: Pt?
+    package private(set) var pastePrompt: Pt?
     /// The selected strokes as the thickness slider would leave them, while it is held (their own ink is hidden meanwhile).
-    private(set) var thicknessPreview: [String: ThicknessPreview] = [:]
+    package private(set) var thicknessPreview: [String: ThicknessPreview] = [:]
     private var drag: Drag?
     private var erase: Erase?
     private var padGesture: String?
@@ -98,7 +98,7 @@ struct ThicknessPreview {
     /// Set by the overlay: whether a point in the window (the pill, the Style panel) belongs to the selection's own controls.
     var ownsWindowPoint: (NSEvent) -> Bool = { _ in false }
 
-    static let pad: Float = 8, reach: Float = 20, rotateOffset: Float = 28, slop: Float = 3, duplicateShift: Float = 24
+    package static let pad: Float = 8, reach: Float = 20, rotateOffset: Float = 28, slop: Float = 3, duplicateShift: Float = 24
 
     private struct Drag {
         var handle: BoxHandle
@@ -119,14 +119,14 @@ struct ThicknessPreview {
     }
     private struct EraseTarget { let id: String; let samples: InkSamples; let affine: Affine; let reach: Float; let box: InkBounds }
 
-    init(model: LibraryModel? = nil) { self.model = model }
+    package init(model: LibraryModel? = nil) { self.model = model }
 
     private var drawing: Drawing? { model?.drawing }
 
     // MARK: Input from the link (tablet-tools W.2 and W.3)
 
     /// One `path` message; `points` are its points in canvas units already (`canvasPoints`).
-    func pad(_ path: PadPath, points: [Pt]) {
+    package func pad(_ path: PadPath, points: [Pt]) {
         guard let note = noteId(), path.note == note else { return }
         if shownNote == nil { shownNote = note }
         switch path.kind {
@@ -138,7 +138,7 @@ struct ThicknessPreview {
 
     /// Maps a `path`'s points to canvas units with the code that places a stroke's samples: `canvas` points are canvas units, `view` points
     /// are the 4800 x 3000 reference window at the viewport of the revision named.
-    func canvasPoints(_ path: PadPath) -> [Pt] {
+    package func canvasPoints(_ path: PadPath) -> [Pt] {
         let view = path.space == .view ? viewForRev(path.rev.map { UInt32(clamping: $0) }) : nil
         return stride(from: 0, to: path.pts.count - 1, by: 2).map { i in
             let x = Float(path.pts[i]), y = Float(path.pts[i + 1])
@@ -146,7 +146,7 @@ struct ThicknessPreview {
         }
     }
 
-    func pad(_ path: PadPath) { pad(path, points: canvasPoints(path)) }
+    package func pad(_ path: PadPath) { pad(path, points: canvasPoints(path)) }
 
     // MARK: Erase (E.1)
 
@@ -223,7 +223,7 @@ struct ThicknessPreview {
 
     /// The pad went away (off, Trackpad, disconnected) in the middle of a gesture: what it was doing is put back. A selection stays; the
     /// mouse can still use it.
-    func padEnded() {
+    package func padEnded() {
         if erase != nil { cancelErase() }
         if padGesture != nil { padGesture = nil; cancelGesture() }
     }
@@ -381,7 +381,7 @@ struct ThicknessPreview {
         return found
     }
 
-    func clearSelection() {
+    package func clearSelection() {
         selection = nil
         waiting = []
         if !thicknessPreview.isEmpty { previewThickness(nil) }
@@ -398,7 +398,7 @@ struct ThicknessPreview {
     // MARK: The box, for the pad's pen and the mouse (E.2)
 
     /// The resting box (content padded), in canvas units.
-    func box() -> InkBounds? { selection.map { SelectionBox.around($0.content, pad: Self.pad * unitsPerPoint()) } }
+    package func box() -> InkBounds? { selection.map { SelectionBox.around($0.content, pad: Self.pad * unitsPerPoint()) } }
 
     /// What a point takes hold of (a handle, the inside), or nil.
     func hit(_ p: Pt) -> BoxHandle? {
@@ -441,7 +441,7 @@ struct ThicknessPreview {
     }
 
     /// The box and what a gesture in progress does to it, for the overlay.
-    func frame() -> InkSelectionFrame? {
+    package func frame() -> InkSelectionFrame? {
         // During a gesture the box is the one it began on, so a zoom meanwhile does not make it disagree with the transform.
         guard let s = selection, let rest = drag?.rect ?? box() else { return nil }
         let affine = drag?.affine ?? InkAffine.identity
@@ -449,15 +449,15 @@ struct ThicknessPreview {
         return InkSelectionFrame(resting: rest, affine: affine, quad: SelectionBox.quad(rest, affine), texts: s.texts.values.map { SelectionBox.quad($0, affine) },
                                  rotateOffset: Self.rotateOffset * unit, dragging: drag != nil, snapped: drag?.snapped ?? false, ink: s.ink)
     }
-    var isDragging: Bool { drag != nil }
-    var isBusy: Bool { busy }
+    package var isDragging: Bool { drag != nil }
+    package var isBusy: Bool { busy }
 
     // MARK: Mouse
 
     /// A click or drag start at a point in canvas units: true when the selection takes it (a handle or the inside).
-    func mouseDown(_ p: Pt) -> Bool { boxBegin(p) }
-    func mouseDragged(_ p: Pt) { boxMove(p) }
-    func mouseUp() { boxEnd() }
+    package func mouseDown(_ p: Pt) -> Bool { boxBegin(p) }
+    package func mouseDragged(_ p: Pt) { boxMove(p) }
+    package func mouseUp() { boxEnd() }
 
     // MARK: Taps
 
@@ -491,7 +491,7 @@ struct ThicknessPreview {
     // MARK: The note changed under the selection
 
     /// Call whenever the shown note or its marks may have changed (a reload, a merge, an undo).
-    func drawingChanged() {
+    package func drawingChanged() {
         let note = noteId()
         if note != shownNote {
             let switched = shownNote != nil
@@ -625,7 +625,7 @@ struct ThicknessPreview {
     }
 
     /// One Style-panel change on everything selected: one command, one undo step.
-    func style(_ change: StyleChange) {
+    package func style(_ change: StyleChange) {
         guard let s = selection, !readOnly(), !busy, let note = noteId() else { previewThickness(nil); return }
         let ids = s.ids
         submit(note: note, reload: true, work: { _, snapshot in
@@ -649,7 +649,7 @@ struct ThicknessPreview {
 
     /// The thickness slider held at `factor` (nil: let go without a change): each selected stroke whose stored size would change is
     /// drawn as it would be, in place of itself. Nothing is written; `style(.scale(_))` commits, and the preview stays until the note is read again.
-    func previewThickness(_ factor: Float?) {
+    package func previewThickness(_ factor: Float?) {
         guard let drawing else { thicknessPreview = [:]; return }
         let before = Set(thicknessPreview.keys)
         var next: [String: ThicknessPreview] = [:]
@@ -675,7 +675,7 @@ struct ThicknessPreview {
     }
 
     /// Delete: as one command; the marks leave the picture at once.
-    func deleteSelection() {
+    package func deleteSelection() {
         guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
         let ids = s.ids
         clearSelection()
@@ -731,19 +731,19 @@ struct ThicknessPreview {
         })
     }
 
-    func copySelection() {
+    package func copySelection() {
         guard let s = selection, let note = noteId() else { return }
         makeClip(s, note: note) { clip in if let clip { InkClipboard.clip = clip } }
     }
 
-    func cutSelection() {
+    package func cutSelection() {
         guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
         clearSelection()
         commitDelete(note: note, ids: s.ids, alreadyHidden: false, copy: s.texts)
     }
 
     /// A copy 24 units right and down, which becomes the selection.
-    func duplicateSelection() {
+    package func duplicateSelection() {
         guard let s = selection, !readOnly(), !busy, let note = noteId() else { return }
         makeClip(s, note: note) { [weak self] clip in
             guard let self, let clip else { return }
@@ -752,7 +752,7 @@ struct ThicknessPreview {
     }
 
     /// Pastes the clipboard centred at `at` (canvas units), or at the middle of the view; kept on the page that was tapped when it fits.
-    func paste(at point: Pt? = nil) {
+    package func paste(at point: Pt? = nil) {
         guard !readOnly(), !busy, let note = noteId(), let clip = InkClipboard.clip, !clip.isEmpty, let bounds = clip.bounds, let drawing else { return }
         let rect = visibleRect()
         let at = point ?? Pt(Float(rect.midX), Float(rect.midY))

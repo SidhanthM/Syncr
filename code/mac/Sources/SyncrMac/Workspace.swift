@@ -1,22 +1,22 @@
 import Foundation
 import SyncrCore
 
-struct SidebarNote: Equatable {
-    let id: String
-    let title: String
-    let readOnly: Bool
+package struct SidebarNote: Equatable {
+    package let id: String
+    package let title: String
+    package let readOnly: Bool
     /// Shown small at the row's right, such as a tag's note count.
     var detail: String? = nil
     /// Note or canvas, for the small glyph at the row's left; nil for rows that are not documents.
-    var kind: NoteKind? = nil
+    package var kind: NoteKind? = nil
 }
 
-struct SidebarSection: Equatable {
-    enum Kind: Hashable { case inbox, notebook(String), tags, trash }
-    let kind: Kind
-    let title: String
-    let notes: [SidebarNote]
-    let expanded: Bool
+package struct SidebarSection: Equatable {
+    package enum Kind: Hashable { case inbox, notebook(String), tags, trash }
+    package let kind: Kind
+    package let title: String
+    package let notes: [SidebarNote]
+    package let expanded: Bool
     var key: String {
         switch kind {
         case .inbox: "inbox"
@@ -37,39 +37,39 @@ struct SessionState: Codable, Equatable {
 
 /// Notebook, tab and filter state over a `LibraryModel`; no window involved. The UI mirrors it
 /// through `onChange` and reacts to the open note changing through `onActivate`.
-@MainActor final class Workspace {
+@MainActor package final class Workspace {
     let model: LibraryModel
-    private(set) var tabs: [String] = []
-    private(set) var active: String?
+    package private(set) var tabs: [String] = []
+    package private(set) var active: String?
     /// Where Cmd-N puts a note; nil is the Inbox.
-    private(set) var selectedNotebook: String?
+    package private(set) var selectedNotebook: String?
     private(set) var collapsed: Set<String> = ["trash"]
-    var filter = "" { didSet { if filter != oldValue { changed(save: false) } } }
-    var onChange: (() -> Void)?
+    package var filter = "" { didSet { if filter != oldValue { changed(save: false) } } }
+    package var onChange: (() -> Void)?
     /// The note to show changed (nil = nothing open).
-    var onActivate: ((String?) -> Void)?
+    package var onActivate: ((String?) -> Void)?
     /// Lists the debug live-ink replay commands. Set by the app only when launched with the debug flag.
     var debugCommands = false
     /// At least one phone is paired (the link controller sets it): Forget Phone is listed.
     var hasPairedPhones = false
     static let sessionFile = "session.json"
     /// Where the per-note Reading choice is kept (the app's presentation preferences).
-    var preferences = AppPreferences.shared
+    package var preferences = AppPreferences.shared
 
-    init(model: LibraryModel) { self.model = model }
+    package init(model: LibraryModel) { self.model = model }
 
     // MARK: Lookup
 
-    func note(_ id: String) -> NoteSummary? { model.notes.first { $0.id == id } }
-    func title(of id: String) -> String { displayTitle(note(id)?.title ?? "") }
+    package func note(_ id: String) -> NoteSummary? { model.notes.first { $0.id == id } }
+    package func title(of id: String) -> String { displayTitle(note(id)?.title ?? "") }
     func displayTitle(_ title: String) -> String { title.isEmpty ? "Untitled" : title }
     func isReadOnly(_ id: String) -> Bool { !model.isWritable(id) }
     var activeIndex: Int? { active.flatMap { tabs.firstIndex(of: $0) } }
-    var activeIsWritable: Bool { active.map(model.isWritable) ?? false }
-    func isReading(_ id: String) -> Bool { preferences.values.readingNotes.contains(id) }
+    package var activeIsWritable: Bool { active.map(model.isWritable) ?? false }
+    package func isReading(_ id: String) -> Bool { preferences.values.readingNotes.contains(id) }
     var activeIsReading: Bool { active.map(isReading) ?? false }
     /// Reading view for a note on or off; kept across restarts. Returns false when the preference file could not be written.
-    @discardableResult func setReading(_ id: String, _ on: Bool) -> Bool {
+    @discardableResult package func setReading(_ id: String, _ on: Bool) -> Bool {
         guard isReading(id) != on else { return true }
         do { try preferences.update { $0.readingNotes.removeAll { $0 == id }; if on { $0.readingNotes.append(id) } } } catch { return false }
         changed(save: false)
@@ -78,7 +78,7 @@ struct SessionState: Codable, Equatable {
 
     // MARK: Sidebar
 
-    var sidebar: [SidebarSection] {
+    package var sidebar: [SidebarSection] {
         let filtering = !filter.trimmingCharacters(in: .whitespaces).isEmpty
         func rows(_ items: [(id: String, title: String, readOnly: Bool)]) -> [SidebarNote] {
             let scored = items.compactMap { item -> (Int, SidebarNote)? in
@@ -113,17 +113,17 @@ struct SessionState: Codable, Equatable {
         return result
     }
 
-    func setExpanded(_ key: String, _ expanded: Bool) {
+    package func setExpanded(_ key: String, _ expanded: Bool) {
         if expanded { collapsed.remove(key) } else { collapsed.insert(key) }
         saveSession()
     }
 
-    func selectNotebook(_ name: String?) { selectedNotebook = name; changed() }
+    package func selectNotebook(_ name: String?) { selectedNotebook = name; changed() }
 
     // MARK: Quick switcher
 
     /// Live notes matching the query. Empty query lists recently modified first.
-    func switcherResults(_ query: String) -> [NoteSummary] {
+    package func switcherResults(_ query: String) -> [NoteSummary] {
         model.notes.compactMap { note -> (Int, NoteSummary)? in
             Matching.score(query, in: displayTitle(note.title)).map { ($0, note) }
         }.sorted {
@@ -133,7 +133,7 @@ struct SessionState: Codable, Equatable {
         }.map { $0.1 }
     }
 
-    func availableCommands() -> Set<AppCommand> {
+    package func availableCommands() -> Set<AppCommand> {
         var set: Set<AppCommand> = [.companionSettings, .lastCompanionRequest, .newNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
         set.formUnion([.settings, .hotkeys, .commandPalette, .showLeftSidebar, .hideLeftSidebar,
                        .searchNotes, .dailyNote, .importMarkdown, .browseTags])
@@ -154,7 +154,7 @@ struct SessionState: Codable, Equatable {
     // MARK: Tabs
 
     /// Opens in the active tab, or in a new tab. An already open note is just activated.
-    func open(_ id: String, newTab: Bool = false) {
+    package func open(_ id: String, newTab: Bool = false) {
         guard note(id) != nil else { return }
         if tabs.contains(id) { activate(id); return }
         if newTab || active == nil { tabs.append(id) }
@@ -171,7 +171,7 @@ struct SessionState: Codable, Equatable {
         if changedNote { onActivate?(id) }
     }
 
-    func closeTab(_ id: String) {
+    package func closeTab(_ id: String) {
         guard let index = tabs.firstIndex(of: id) else { return }
         tabs.remove(at: index)
         guard active == id else { changed(); return }
@@ -186,54 +186,54 @@ struct SessionState: Codable, Equatable {
 
     // MARK: Operations (each keeps tabs, selection and sidebar consistent)
 
-    @discardableResult func newNote() throws -> String {
+    @discardableResult package func newNote() throws -> String {
         let id = try model.createNote(notebook: selectedNotebook)
         open(id, newTab: true)
         return id
     }
 
     /// A paged note, as the New note sheet chose it.
-    @discardableResult func newNote(_ options: NewNoteOptions) throws -> String {
+    @discardableResult package func newNote(_ options: NewNoteOptions) throws -> String {
         let id = try model.createPagedNote(options, notebook: selectedNotebook)
         open(id, newTab: true)
         return id
     }
 
     /// A canvas: name only, opened in a new tab (xnotes does not open it; Syncr does).
-    @discardableResult func newCanvas(title: String) throws -> String {
+    @discardableResult package func newCanvas(title: String) throws -> String {
         let id = try model.createCanvas(title: title, notebook: selectedNotebook)
         open(id, newTab: true)
         return id
     }
 
-    func rename(_ id: String, to title: String) throws { try model.renameNote(id: id, title: title); changed() }
+    package func rename(_ id: String, to title: String) throws { try model.renameNote(id: id, title: title); changed() }
 
-    func move(_ id: String, to notebook: String?) throws {
+    package func move(_ id: String, to notebook: String?) throws {
         try model.moveNote(id: id, to: notebook)
         if active == id { selectedNotebook = notebook }
         changed()
     }
 
-    func delete(_ id: String) throws {
+    package func delete(_ id: String) throws {
         let wasOpen = tabs.contains(id)
         try model.deleteNote(id: id)
         if wasOpen { closeTab(id) } else { changed() }
     }
 
-    func restore(_ id: String, open reopen: Bool = true) throws {
+    package func restore(_ id: String, open reopen: Bool = true) throws {
         try model.restoreNote(id: id)
         if reopen { open(id, newTab: true) } else { changed() }
     }
 
-    func purge(_ id: String) throws { try model.purgeNote(id: id); changed() }
+    package func purge(_ id: String) throws { try model.purgeNote(id: id); changed() }
 
-    func createNotebook(_ name: String) throws {
+    package func createNotebook(_ name: String) throws {
         try model.createNotebook(name: name)
         selectedNotebook = name.trimmingCharacters(in: .whitespacesAndNewlines)
         changed()
     }
 
-    func renameNotebook(_ old: String, to new: String) throws {
+    package func renameNotebook(_ old: String, to new: String) throws {
         try model.renameNotebook(old, to: new)
         let name = new.trimmingCharacters(in: .whitespacesAndNewlines)
         if selectedNotebook == old { selectedNotebook = name }
@@ -241,14 +241,14 @@ struct SessionState: Codable, Equatable {
         changed()
     }
 
-    func deleteNotebook(_ name: String) throws {
+    package func deleteNotebook(_ name: String) throws {
         try model.deleteNotebook(name)
         if selectedNotebook == name { selectedNotebook = nil }
         changed()
     }
 
     /// After an import: the library changed underneath the tabs.
-    func libraryChanged() { changed() }
+    package func libraryChanged() { changed() }
 
     // MARK: Session
 
@@ -272,13 +272,13 @@ struct SessionState: Codable, Equatable {
         SessionState(tabs: tabs, active: active, notebook: selectedNotebook, collapsed: collapsed.sorted())
     }
 
-    func saveSession() {
+    package func saveSession() {
         if let data = try? JSONEncoder().encode(session) { model.writeState(Self.sessionFile, data) }
     }
 
     /// Applies the saved state, dropping notes that no longer exist. Call once after init, and
     /// after the library folder changes (resets first).
-    func restoreSession() {
+    package func restoreSession() {
         tabs = []; active = nil; selectedNotebook = nil; collapsed = ["trash"]; filter = ""
         guard let data = model.readState(Self.sessionFile),
               let saved = try? JSONDecoder().decode(SessionState.self, from: data) else { changed(save: false); return }

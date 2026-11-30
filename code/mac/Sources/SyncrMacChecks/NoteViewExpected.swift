@@ -1,3 +1,4 @@
+import SyncrMacKit
 // Recorded from the note view before improve-v1 slice 4 took it apart. A line changes only when the view is meant to behave differently.
 let expectedViewport = """
 opened: 0.0,0.0 x1.000 page 1
