@@ -103,6 +103,17 @@ package final class MeshRenderer {
     package var gridCulling = ProcessInfo.processInfo.environment["SYNCR_MAC_CULL_GRID"] != "0"
     /// Canvas viewports only (`unbounded`), and only once there are enough strokes for the grid to beat a straight pass.
     static let gridThreshold = 256
+    /// The hover dot's rim on a unit circle and its 16-triangle fan, made once; a hover frame only scales and moves the rim.
+    private static let hoverRim: [SIMD2<Float>] = {
+        var rim: [SIMD2<Float>] = []
+        for i in 0..<16 { let a = Float(i) * .pi / 8; rim.append(SIMD2<Float>(cos(a), sin(a))) }
+        return rim
+    }()
+    private static let hoverFan: [UInt32] = {
+        var fan: [UInt32] = []
+        for i in 0..<16 { fan += [0, UInt32(1 + i), UInt32(1 + (i + 1) % 16)] }
+        return fan
+    }()
     package private(set) var bufferBuildCount = 0
     package private(set) var attachmentBuildCount = 0
     package private(set) var lastPassCount = 0
@@ -304,8 +315,8 @@ package final class MeshRenderer {
                 triangles(count, origin: origin, colour: colour, moved: moved)
             }
             /// A few triangles made for this frame (under the 4 KB each that go in the command buffer itself, so no `MTLBuffer` is made).
-            func drawBytes(_ positions: [SIMD2<Float>], _ indices: [UInt32], colour: SIMD4<Float>) {
-                encoder.setVertexBytes(positions, length: positions.count * MemoryLayout<SIMD2<Float>>.stride, index: 0)
+            func drawBytes(_ positions: UnsafeRawPointer, count: Int, _ indices: [UInt32], colour: SIMD4<Float>) {
+                encoder.setVertexBytes(positions, length: count * MemoryLayout<SIMD2<Float>>.stride, index: 0)
                 encoder.setVertexBytes(indices, length: indices.count * 4, index: 1)
                 triangles(indices.count, origin: .zero, colour: colour)
             }
@@ -361,7 +372,7 @@ package final class MeshRenderer {
                     let edge = NotePalette.rgba(ThemeTokens.muted(dark))
                     // One stencil reference for all of them, so borders that overlap do not blend twice.
                     bind(true)
-                    for border in borders { drawBytes(border.positions, border.indices, colour: SIMD4(edge.x, edge.y, edge.z, 0.45)) }
+                    for border in borders { drawBytes(border.positions, count: border.positions.count, border.indices, colour: SIMD4(edge.x, edge.y, edge.z, 0.45)) }
                 }
             }
             if committed {
@@ -413,12 +424,12 @@ package final class MeshRenderer {
             if let hover = wet?.hover {
                 // A fixed on-screen size whatever the zoom: 5 px radius.
                 let radius = 5 * visible.x / Float(target.width)
-                var points: [SIMD2<Float>] = [SIMD2(hover.x, hover.y)]
-                for i in 0..<16 { let a = Float(i) * .pi / 8; points.append(SIMD2(hover.x + radius * cos(a), hover.y + radius * sin(a))) }
-                var fan: [UInt32] = []
-                for i in 0..<16 { fan += [0, UInt32(1 + i), UInt32(1 + (i + 1) % 16)] }
                 bind(false)
-                drawBytes(points, fan, colour: MeshRenderer.colour(.ink, dark: dark, highlighter: false))
+                withUnsafeTemporaryAllocation(of: SIMD2<Float>.self, capacity: 17) { points in
+                    points[0] = SIMD2(hover.x, hover.y)
+                    for (i, rim) in Self.hoverRim.enumerated() { points[1 + i] = SIMD2(hover.x + radius * rim.x, hover.y + radius * rim.y) }
+                    drawBytes(points.baseAddress!, count: 17, Self.hoverFan, colour: MeshRenderer.colour(.ink, dark: dark, highlighter: false))
+                }
             }
         }
         lastPassCount = 1; lastStencilResetCount = 0
