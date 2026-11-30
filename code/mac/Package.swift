@@ -24,7 +24,8 @@ let package = Package(
                 swiftSettings: debugFlags),
         .executableTarget(name: "SyncrMac", dependencies: ["SyncrMacKit"], path: "Sources/SyncrMacApp", swiftSettings: debugFlags),
         // CLT does not ship XCTest or TestingMacros, so the checks are an executable.
-        .executableTarget(name: "SyncrMacChecks", dependencies: ["SyncrMacKit", "SyncrCore", .product(name: "SyncrCompanion", package: "companion")],
+        .executableTarget(name: "SyncrMacChecks", dependencies: ["SyncrMacKit", "SyncrCore", .product(name: "SyncrCompanion", package: "companion"),
+                                                               .product(name: "SyncrCheckKit", package: "companion")],
                           path: "Sources/SyncrMacChecks", swiftSettings: debugFlags)
     ]
 )

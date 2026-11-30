@@ -3,6 +3,7 @@ import Foundation
 import Metal
 import SyncrCore
 import SyncrMacKit
+import SyncrCheckKit
 
 // Tablet tools v1, part E: the phone's selection tests (SelectionTest, SelectionBoxTest, ThicknessTest, SelectionClipTest,
 // SheetGeometryTest, CanvasSceneTest's eraser, CanvasSelectionTest, TapRouterTest) re-expressed with the same numbers, then the same
@@ -19,7 +20,7 @@ private func same(_ a: Affine, _ b: Affine, _ eps: Double = 1e-6) -> Bool {
 }
 private let pen = Brush(family: .pen, size: .medium, colour: .ink)
 
-@MainActor func inkEditChecks() throws {
+@MainActor private func inkEditRuleChecks() throws {
     var count = 0
     func ok(_ condition: @autoclosure () throws -> Bool, _ message: String) throws { count += 1; try check(condition(), message) }
 
@@ -149,11 +150,7 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
            && PadTap.route(tool: "lasso", selection: false, pill: true, onStroke: false, clipboard: true) == .dismiss
            && PadTap.route(tool: "lasso", selection: false, pill: false, onStroke: true, clipboard: true) == .none, "a selection or a pill come before the offer; a stroke under the pen is no empty paper")
     try ok(PadTap.route(tool: "typing", selection: true, pill: true, onStroke: true, clipboard: true) == .type, "Typing is what the tap is for")
-
-    // ---- The engine, on real notes ----
-    try inkEngineChecks(ok)
-    try inkRendererChecks(ok)
-    print("Ink edit checks: OK (\(count) checks: ports of the phone's selection, box, thickness, restyle, eraser and tap tests; the engine on real notes; the renderer)")
+    print("Ink edit rule checks: OK (\(count) checks: ports of the phone's selection, box, thickness, restyle, eraser and tap tests)")
 }
 
 // MARK: The rig
@@ -678,3 +675,9 @@ private extension CGFloat { var f: Float { Float(self) } }
     try renderer.render(drawing, viewport: view, dark: false, target: texture)
     try ok(pixel(80, 80) == ink, "and comes back when the gesture is over")
 }
+
+@MainActor let inkEditSuite: [Check] = [
+    Check("ink-edit.rules", "ink-edit") { try inkEditRuleChecks() },
+    Check("ink-edit.engine", "ink-edit") { try inkEngineChecks { try check($0(), $1) } },
+    Check("ink-edit.renderer", "ink-edit") { try inkRendererChecks { try check($0(), $1) } },
+]

@@ -68,7 +68,6 @@ func removedStrokesChecks() throws {
 
 /// `swift run SyncrMacChecks --wet-cost`: a 60 s stroke at 240 samples a second.
 @MainActor func wetCostReport(samples: Int = 14_400) throws {
-    try removedStrokesChecks()
     // 4 samples a frame is the replay's batch (60 frames a second): the pen's own pace against a 60 Hz display, one take a frame. The
     // phone sends as often as its link thread wakes, up to one frame a sample (240 a second): four publishes to a 60 Hz take.
     let (run, pieces) = try replayLong(samples: samples, framesPerTake: 4)

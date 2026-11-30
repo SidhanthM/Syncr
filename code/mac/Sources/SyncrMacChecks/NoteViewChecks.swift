@@ -1,6 +1,7 @@
 import AppKit
 import SyncrCore
 import SyncrMacKit
+import SyncrCheckKit
 
 // The note view as it behaves with no window and no events: where each way of moving it leaves the viewport, and where it puts the
 // companion's cards. The expected lines were recorded from the view before it was taken apart.
@@ -193,11 +194,11 @@ import SyncrMacKit
     try check(got.count == want.count, "\(what): \(got.count) lines, was \(want.count)")
 }
 
-@MainActor func noteViewChecks() throws {
-    try compareTranscript(noteViewportTranscript(), expectedViewport, "note view: viewport")
-    try compareTranscript(noteCardTranscript(), expectedCards, "note view: cards")
-    try noteViewDebugDriverChecks()
-    try noteViewportControllerChecks()
-    try companionCardLayerChecks()
-    try noteViewDebugChecks()
-}
+@MainActor let noteViewSuite: [Check] = [
+    Check("note-view.viewport-transcript", "note-view") { try compareTranscript(noteViewportTranscript(), expectedViewport, "note view: viewport") },
+    Check("note-view.card-transcript", "note-view") { try compareTranscript(noteCardTranscript(), expectedCards, "note view: cards") },
+    Check("note-view.debug-driver", "note-view") { try noteViewDebugDriverChecks() },
+    Check("note-view.viewport-controller", "note-view") { try noteViewportControllerChecks() },
+    Check("note-view.card-layer", "note-view") { try companionCardLayerChecks() },
+    Check("note-view.debug", "note-view") { try noteViewDebugChecks() },
+]

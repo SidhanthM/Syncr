@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SyncrCore
 import SyncrMacKit
+import SyncrCheckKit
 
 @MainActor private func pump(_ name: String, until condition: () -> Bool) throws {
     try spinMainLoop("notebook: " + name, timeout: 15, until: condition)
@@ -253,7 +254,6 @@ import SyncrMacKit
 }
 
 @MainActor func notebookCoreN2N3Checks() throws {
-    try incrementalIndexChecks()
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-notebook-n23-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let vault = dir.appendingPathComponent("Vault"), nested = vault.appendingPathComponent("Projects/Work")
@@ -303,3 +303,10 @@ import SyncrMacKit
     try check(try Data(contentsOf: vault.appendingPathComponent("Source.md")) == Data(text.utf8), "vault source unchanged")
     print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/backlinks/search rebuild, daily, vault/core/export roundtrip)")
 }
+
+@MainActor let notebookCoreSuite: [Check] = [
+    Check("notebook.core-n1") { try notebookCoreN1Checks() },
+    Check("notebook.run") { try notebookRunChecks() },
+    Check("notebook.index-incremental") { try incrementalIndexChecks() },
+    Check("notebook.core-n2-n3") { try notebookCoreN2N3Checks() },
+]

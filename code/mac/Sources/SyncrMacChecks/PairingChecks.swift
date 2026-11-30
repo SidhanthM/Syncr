@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SyncrMacKit
+import SyncrCheckKit
 
 /// The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`) through the Mac's own door to the core's reader and
 /// writer. The phone's tests run the same file.
@@ -27,7 +28,6 @@ import SyncrMacKit
 
 /// Remaining-v1 P.1: the QR code, the window's steps, and what the screens show. Nothing here opens a window.
 @MainActor func pairingWindowChecks() throws {
-    try pairLinkVectorChecks()
     let macId = "0123456789abcdef0123456789abcdef"
 
     // What the vectors above do not say: more text that is no link, and which addresses are offered.
@@ -117,3 +117,8 @@ import SyncrMacKit
     }
     print("pairing screenshots written to \(folder.path)")
 }
+
+@MainActor let pairingSuite: [Check] = [
+    Check("pairing.link-vectors", "pairing") { try pairLinkVectorChecks() },
+    Check("pairing.window", "pairing") { try pairingWindowChecks() },
+]

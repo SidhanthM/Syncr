@@ -10,6 +10,8 @@ swift run SyncrJudge                       # offline functional fixtures, no cre
 swift run SyncrJudge --help
 ```
 
+`SyncrCompanionChecks` is a registry of named checks (`SyncrCheckKit`, which the Mac's checks use too): it runs them all and prints one `FAILED <name>: <reason>` line for each that failed. `--list` shows the names, `--only <pattern>` runs the check of that name, else every check whose name contains it, and `--codex-idle` runs that group.
+
 ## One engine per open note
 
 `CompanionEngine` is an actor. Supply a provider, separate gate/answer `ModelSettings`, an optional production `PictureInspector`, an app-state folder and a budget. `events(for:at:confirmedBudget:)` accepts `.ask(RequestInput)`, `.reply(RequestInput)` or `.pause(RequestInput)` and returns an `AsyncStream<EngineOutput>`. All note text, selection/changed UTF-8 byte spans, threads, Tell, reader and images arrive as plain values. All proposed additions leave as plain values. There is no note-write path in this package.

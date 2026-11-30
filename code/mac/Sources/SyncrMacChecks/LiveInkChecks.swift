@@ -2,6 +2,7 @@ import Foundation
 import Metal
 import SyncrCore
 import SyncrMacKit
+import SyncrCheckKit
 
 // Live-ink checks. Everything runs against disposable libraries in temp folders, through the same
 // engine, coordinator, renderer and core calls as the app, with the in-process replay as the source.
@@ -770,24 +771,24 @@ private final class DoneFlag: @unchecked Sendable {
     try check(PresentMode.current == .arrivalAdaptive || ProcessInfo.processInfo.environment["SYNCR_MAC_PRESENT_MODE"] != nil, "adaptive is the default mode")
 }
 
-@MainActor func liveInkChecks() throws {
-    try presentPolicyChecks()
-    try liveInkEndToEnd()
-    try liveInkCancelExpiryReset()
-    try liveInkRefusals()
-    try liveInkSwitchingNotes()
-    try liveInkDelivery()
-    try liveInkSavedButNotDrawn()
-    try liveInkInstallAfterReload()
-    try liveInkPlacement()
-    try liveInkMalformed()
-    try liveInkViewRelative()
-    try liveInkHighlighter()
-    try liveInkIncrementalBounded()
-    try liveInkHover()
-    try liveInkRealtimeReplay()
-    try dryCachePixelChecks()
-}
+@MainActor let liveInkSuite: [Check] = [
+    Check("live-ink.present-policy", "live-ink") { try presentPolicyChecks() },
+    Check("live-ink.end-to-end", "live-ink") { try liveInkEndToEnd() },
+    Check("live-ink.cancel-expiry-reset", "live-ink") { try liveInkCancelExpiryReset() },
+    Check("live-ink.refusals", "live-ink") { try liveInkRefusals() },
+    Check("live-ink.switching-notes", "live-ink") { try liveInkSwitchingNotes() },
+    Check("live-ink.delivery", "live-ink") { try liveInkDelivery() },
+    Check("live-ink.saved-but-not-drawn", "live-ink") { try liveInkSavedButNotDrawn() },
+    Check("live-ink.install-after-reload", "live-ink") { try liveInkInstallAfterReload() },
+    Check("live-ink.placement", "live-ink") { try liveInkPlacement() },
+    Check("live-ink.malformed", "live-ink") { try liveInkMalformed() },
+    Check("live-ink.view-relative", "live-ink") { try liveInkViewRelative() },
+    Check("live-ink.highlighter", "live-ink") { try liveInkHighlighter() },
+    Check("live-ink.incremental-bounded", "live-ink") { try liveInkIncrementalBounded() },
+    Check("live-ink.hover", "live-ink") { try liveInkHover() },
+    Check("live-ink.realtime-replay", "live-ink") { try liveInkRealtimeReplay() },
+    Check("live-ink.dry-cache", "live-ink", "dry-cache") { try dryCachePixelChecks() },
+]
 
 
 // MARK: - Dry-ink cache (contract mac-dry-cache-v1)

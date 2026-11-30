@@ -6,6 +6,7 @@ import Metal
 import Network
 import SyncrCore
 import SyncrMacKit
+import SyncrCheckKit
 
 // Wi-Fi link v0, Mac side (tasks/archive/contracts/wifi-link-v0.md section 6, item 1). Framing and hostile
 // input, every shared vector, pairing, clock maths, the sync state machine, mirror mode, the Stream
@@ -1773,35 +1774,39 @@ private func padChecks() throws {
     try check(old.logs.contains { $0.contains("transfer-aborted") && $0.contains("partial-file-removed=true") }, "the abort is logged once the file is gone")
 }
 
-@MainActor func linkChecks() throws {
+@MainActor private func pixelCounterChecks() throws {
     let pixels: [[UInt8]] = [[255, 255, 255, 255], [255, 255, 255, 255], [254, 255, 255, 255],
                               [255, 254, 255, 255], [255, 255, 254, 255], [255, 255, 255, 254]]
     try check(inkPixels(pixels.flatMap { $0 }) == 4, "pixel counter compares every BGRA channel")
-    try framingChecks()
-    try vectorChecks()
-    try binaryVectorChecks()
-    try clockChecks()
-    try watchdogChecks()
-    try slowDiskWatchdogChecks()
-    try replacedWhileWritingChecks()
-    try strokeKeepChecks()
-    try latePointerChecks()
-    try pairingChecks()
-    try negotiationChecks()
-    try incomingOrderChecks()
-    try syncChecks()
-    try deltaChecks()
-    try pushChecks()
-    try syncPolicyChecks()
-    try bulkInputChecks()
-    try mirrorChecks()
-    try targetChecks()
-    try layoutPublisherChecks()
-    try padChecks()
-    try toolsChecks()
-    try relayChecks()
-    try loopbackEndToEnd()
 }
+
+@MainActor let linkSuite: [Check] = [
+    Check("link.pixel-counter", "link") { try pixelCounterChecks() },
+    Check("link.framing", "link") { try framingChecks() },
+    Check("link.vector", "link") { try vectorChecks() },
+    Check("link.binary-vector", "link") { try binaryVectorChecks() },
+    Check("link.clock", "link") { try clockChecks() },
+    Check("link.watchdog", "link") { try watchdogChecks() },
+    Check("link.slow-disk-watchdog", "link") { try slowDiskWatchdogChecks() },
+    Check("link.replaced-while-writing", "link") { try replacedWhileWritingChecks() },
+    Check("link.stroke-keep", "link") { try strokeKeepChecks() },
+    Check("link.late-pointer", "link") { try latePointerChecks() },
+    Check("link.pairing", "link") { try pairingChecks() },
+    Check("link.negotiation", "link") { try negotiationChecks() },
+    Check("link.incoming-order", "link") { try incomingOrderChecks() },
+    Check("link.sync", "link") { try syncChecks() },
+    Check("link.delta", "link") { try deltaChecks() },
+    Check("link.push", "link") { try pushChecks() },
+    Check("link.sync-policy", "link") { try syncPolicyChecks() },
+    Check("link.bulk-input", "link") { try bulkInputChecks() },
+    Check("link.mirror", "link") { try mirrorChecks() },
+    Check("link.target", "link") { try targetChecks() },
+    Check("link.layout-publisher", "link") { try layoutPublisherChecks() },
+    Check("link.pad", "link") { try padChecks() },
+    Check("link.tools", "link") { try toolsChecks() },
+    Check("link.relay", "link") { try relayChecks() },
+    Check("link.loopback-end-to-end", "link") { try loopbackEndToEnd() },
+]
 
 // MARK: - What a connection carries, and an incoming file's order (improve-v1 A3, A4)
 
