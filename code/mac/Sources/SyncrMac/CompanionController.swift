@@ -18,31 +18,37 @@ import SyncrCompanion
     var done: (() -> Void)?
     init(noteID: String, reader: Reader, text: String, generation: Int, reading: Bool) { self.noteID = noteID; self.reader = reader; self.text = text; self.generation = generation; self.reading = reading }
 }
-@MainActor final class CompanionController: CompanionSettingsSource {
+@MainActor package final class CompanionController: CompanionSettingsSource {
     let model: LibraryModel; let workspace: Workspace; let notebook: NotebookController
     let detail: NoteDetailView
     private(set) var snapshot: NoteSnapshot?
-    private(set) var readers = Reader.starters
-    private(set) var preferences = CompanionPreferences()
+    package private(set) var readers = Reader.starters
+    package private(set) var preferences = CompanionPreferences()
     let voice = CompanionVoice()
     let images = NoteImageStore()
     private(set) var voiceNotes: Set<String> = []
-    private(set) var voicePreferences = VoicePreferences()
+    package private(set) var voicePreferences = VoicePreferences()
     private var spoken = Set<String>()
     private var threads: [String: CompanionThread] = [:]
-    /// One engine per open note tab: created when the tab's note is first used, shut down when the tab closes.
+    /// One engine per open note tab whose companion is on: created when the note is first used, shut down when the tab closes or the
+    /// note's companion is turned off.
     private var engines: [String: CompanionEngine] = [:]
     private var pass: CompanionPass?
     /// Ink-only notes have no text to quote, so the engine (quotes only) cannot answer them: the one-shot session path stays for those.
     private var inkSession: CompanionSession
     private var revision = ""; private var noteID: String?; private var requestGeneration = 0
+    /// Reading along looks every half second, while the shown note's companion is on.
     private var timer: Timer?
+    /// Checks only: what exists now, and how many snapshots `observe` has asked for.
+    package var engineCount: Int { engines.count }
+    package var readingAlong: Bool { timer != nil }
+    package private(set) var snapshotReads = 0
     private weak var settingsView: CompanionSettingsView?
     var onShowSettings: (() -> Void)?
     private let catalog = CompanionModelCatalog()
-    var settingsProviderState: String { catalog.state }
-    var settingsModels: [ProviderModel] { catalog.models }
-    var settingsMeter: BudgetMeter {
+    package var settingsProviderState: String { catalog.state }
+    package var settingsModels: [ProviderModel] { catalog.models }
+    package var settingsMeter: BudgetMeter {
         var meter = shownMeter; meter.rollover(day: BudgetMeter.dayKey()); return meter
     }
     private var previousPassText = ""
@@ -63,7 +69,7 @@ import SyncrCompanion
     private var stateFolder: URL { model.folder.appendingPathComponent(".mac", isDirectory: true) }
     private var decisions: LocalDecisionLog { LocalDecisionLog(stateFolder: stateFolder) }
 
-    init(model:LibraryModel,workspace:Workspace,notebook:NotebookController,detail:NoteDetailView) {
+    package init(model:LibraryModel,workspace:Workspace,notebook:NotebookController,detail:NoteDetailView) {
         self.model = model
         self.workspace = workspace
         self.notebook = notebook
@@ -96,7 +102,6 @@ import SyncrCompanion
         detail.companionStrip.changed = { [weak self] in self?.stripChanged() }
         detail.onCompanionActivity = { [weak self] ink in self?.activity(ink: ink) }
         detail.documentEditor.textView.onImage = { [weak self] data, offset in self?.storeImage(data, at: offset) }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readAlong() } }
     }
 
     private func makeProvider() -> any CompanionProvider { debugProvider ?? preferences.makeProvider() }
@@ -112,11 +117,36 @@ import SyncrCompanion
     private func closeEngines(except keep: Set<String> = []) {
         for (id, engine) in engines where !keep.contains(id) { engines[id] = nil; Task { await engine.shutdown() } }
     }
+    private func setReadingAlong(_ on: Bool) {
+        if !on { timer?.invalidate(); timer = nil }
+        else if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readAlong() } } }
+    }
+    /// The shown note's mode, taken up by what runs for it. Off: no engine and no timer (what an engine had spent is saved before it
+    /// goes). On: both, configured for the mode.
+    private func run(_ mode: SyncrCompanion.CompanionMode, unpinned: Int, for id: String) {
+        setReadingAlong(mode != .off)
+        guard mode != .off else {
+            Task { await inkSession.configure(mode: mode, notes: unpinned) }
+            if let engine = engines.removeValue(forKey: id) {
+                Task { keep(await engine.meter()); await engine.shutdown() }
+            }
+            shownMeter.rollover(day: BudgetMeter.dayKey())
+            settingsView?.updateUsage()
+            updateStatus()
+            return
+        }
+        let engine = self.engine(for: id)
+        Task {
+            await engine.configure(mode: mode, unpinnedNotes: unpinned)
+            await inkSession.configure(mode: mode, notes: unpinned)
+            await updateMeter()
+        }
+    }
 
-    func observe() {
+    package func observe() {
         if folder != model.folder {
             folder = model.folder
-            discardPass(); closeEngines()
+            discardPass(); closeEngines(); setReadingAlong(false)
             noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1
             let state = CompanionLibraryFiles.state(model)
             preferences = state.preferences
@@ -132,13 +162,13 @@ import SyncrCompanion
         // A closed tab takes its engine (and its pi child) with it.
         closeEngines(except: Set(workspace.tabs).union(noteID.map { [$0] } ?? []))
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
-            if noteID != nil { discardPass(); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1; Task { await inkSession.reset() } }
+            if noteID != nil { discardPass(); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1; Task { await inkSession.reset() } }
             detail.companionStrip.isHidden = true
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)
             return
         }
         if noteID != id {
-            discardPass()
+            discardPass(); setReadingAlong(false)
             voice.stop(); voice.silence()
             threads.values.forEach { $0.window.close() }; threads = [:]
             noteID = id; requestGeneration += 1; snapshot = nil; revision = ""
@@ -149,6 +179,7 @@ import SyncrCompanion
         }
         let key = model.folder.path + id + String(model.notes.first { $0.id == id }?.localSequence ?? 0)
         guard key != revision else { return }; revision = key
+        snapshotReads += 1
         model.readSnapshot(id:id) { [weak self] result in
             guard let self, self.noteID == id else { return }
             if case .success(let s) = result, s.localSequence >= (self.snapshot?.localSequence ?? 0) {
@@ -188,20 +219,14 @@ import SyncrCompanion
             showAll()
         }
         for id in threads.keys where threads[id]?.window.isVisible == true { openThread(id) }
-        let engine = self.engine(for: id), mode = CompanionStore.mode(settings.mode), unpinned = CompanionStore.unpinned(s)
-        Task {
-            await engine.configure(mode: mode, unpinnedNotes: unpinned)
-            await inkSession.configure(mode: mode, notes: unpinned)
-            await updateMeter()
-        }
+        run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
     }
     private func stripChanged() {
         guard let s = snapshot, let id = noteID else { return }
         let settings = detail.companionStrip.settings(readers: readers)
         requestGeneration += 1
-        let engine = self.engine(for: id), mode = CompanionStore.mode(settings.mode), unpinned = CompanionStore.unpinned(s)
-        Task { await engine.configure(mode: mode, unpinnedNotes: unpinned); await inkSession.configure(mode: mode, notes: unpinned) }
         if settings.mode == .off { discardPass() }
+        run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
         edit(id) { try CompanionStore.saveSettings(settings,note:$0) }
     }
 
@@ -233,7 +258,7 @@ import SyncrCompanion
         lastPause = now; changedSincePause = false
         startPass(.pause)
     }
-    func ask(draw:Bool = false, all:Bool = false) {
+    package func ask(draw:Bool = false, all:Bool = false) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
         if draw && !preferences.drawings { setStatus("Turn on pictures in Companion Settings"); return }
         detail.documentEditor.flush()
@@ -495,7 +520,9 @@ import SyncrCompanion
 
     private func updateMeter() async {
         guard let id = noteID, let engine = engines[id] else { return }
-        let meter = await engine.meter()
+        keep(await engine.meter())
+    }
+    private func keep(_ meter: BudgetMeter) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let data = try? encoder.encode(meter), data != savedBudget {
@@ -534,11 +561,11 @@ import SyncrCompanion
         voice.voiceID = voicePreferences.identifier; voice.rate = voicePreferences.rate
         spoken = []
     }
-    func saveVoice(_ value: VoicePreferences) {
+    package func saveVoice(_ value: VoicePreferences) {
         voicePreferences = value; voice.voiceID = value.identifier; voice.rate = value.rate
         CompanionLibraryFiles.save(value, in: model)
     }
-    func readAloud(_ body: CompanionBody) {
+    package func readAloud(_ body: CompanionBody) {
         switch body {
         case .marginNote(_, _, let text, _, let state, _): if state != .dismissed { voice.speak(text) }
         case .threadMessage(_, _, .companion, let text, _): voice.speak(text)
@@ -548,7 +575,7 @@ import SyncrCompanion
 
     // MARK: Margin actions
 
-    func setState(_ id:String,_ state:MarginState) {
+    package func setState(_ id:String,_ state:MarginState) {
         guard let note = noteID else { return }
         if let s = snapshot, let item = s.companionItems.first(where:{$0.id == id}), case .marginNote(let anchor,_,_,_,_,_) = item.body, state != .open {
             let passage = CompanionRequestBuilder.quote(of: anchor, in: s, text: detail.documentEditor.textView.string), action: FeedbackAction = state == .pinned ? .pin : .dismiss, log = decisions
@@ -556,7 +583,7 @@ import SyncrCompanion
         }
         edit(note) { try CompanionStore.setState(id,state,note:$0) }
     }
-    func addToNote(_ text:String) {
+    package func addToNote(_ text:String) {
         if let s = snapshot, let item = s.companionItems.first(where:{ if case .marginNote(_,_,let t,_,_,_) = $0.body { return t == text && !$0.tombstone }; return false }), case .marginNote(let anchor,_,_,_,_,_) = item.body {
             let passage = CompanionRequestBuilder.quote(of: anchor, in: s, text: detail.documentEditor.textView.string), log = decisions, id = item.id
             Task { try? await log.recordFeedback(action: .addToNote, passage: passage, itemID: id) }
@@ -564,7 +591,7 @@ import SyncrCompanion
         detail.documentEditor.textView.insertText(text,replacementRange:detail.documentEditor.textView.selectedRange()); detail.documentEditor.flush()
     }
     /// Pin on a picture adds it to the pattern book future requests draw their closest examples from.
-    func pinPicture(_ id: String) {
+    package func pinPicture(_ id: String) {
         guard let s = snapshot, let item = s.companionItems.first(where:{$0.id == id}), case .picture(_, let title, let svg) = item.body else { return }
         let words = title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         do { try PatternBook.addPinned(svg: svg, description: String(title.prefix(160)), tags: Array(words.prefix(10)), at: stateFolder, inspector: CorePictureInspector()); setStatus("Picture added to the pattern book") }
@@ -587,7 +614,7 @@ import SyncrCompanion
         guard let note = noteID, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { return }
         edit(note,work:{try CompanionStore.userReply(id,text:text,note:$0)}) { [weak self] in self?.startPass(.reply(thread: id)) }
     }
-    func undoAgent(redo: Bool = false) {
+    package func undoAgent(redo: Bool = false) {
         guard let id = noteID else { return }
         edit(id) { handle in
             let s = try handle.agentSnapshot()
@@ -600,7 +627,7 @@ import SyncrCompanion
     // MARK: Images
 
     /// The decoded stored image for drawing, or nil while its bytes are still being read (a redraw follows).
-    func storedImage(_ id: String) -> NSImage? {
+    package func storedImage(_ id: String) -> NSImage? {
         guard let note = noteID else { return nil }
         return images.image(id, note: note, model: model) { [weak self] in self?.showAll() }
     }
@@ -627,7 +654,7 @@ import SyncrCompanion
 
     // MARK: Inspection
 
-    func lastRequest() {
+    package func lastRequest() {
         Task {
             var wire = "No request has been sent."
             if let id = noteID, let engine = engines[id], let last = await engine.lastRequest { wire = last }
@@ -648,20 +675,20 @@ import SyncrCompanion
             lastWireWindow = window
         }
     }
-    func showSettings() { onShowSettings?() }
+    package func showSettings() { onShowSettings?() }
     func makeSettingsView() -> CompanionSettingsView {
         let view = CompanionSettingsView(source: self)
         settingsView = view
         view.update(models: catalog.models, state: catalog.state)
         return view
     }
-    func refreshModels() {
+    package func refreshModels() {
         let library = folder
         catalog.refresh(makeProvider(), current: { [self] in folder == library && model.folder == library }, offered: { [self] offered in
             if preferences.chooseDefaults(from: offered) { persistPreferences() }
         }, changed: { [self] in settingsView?.update(models: catalog.models, state: catalog.state) })
     }
-    func savePreferences(_ value:CompanionPreferences) {
+    package func savePreferences(_ value:CompanionPreferences) {
         let change = CompanionPreferences.Change(from: preferences, to: value)
         preferences = value
         PictureRenderer.handDrawn = value.handDrawn
@@ -681,11 +708,11 @@ import SyncrCompanion
         updateUI()
     }
     private func persistPreferences() { CompanionLibraryFiles.save(preferences, in: model) }
-    func saveReaders(_ value:[Reader]) throws { try CompanionLibraryFiles.save(value, in: model); readers = value; updateUI() }
+    package func saveReaders(_ value:[Reader]) throws { try CompanionLibraryFiles.save(value, in: model); readers = value; updateUI() }
 
     // MARK: Debug control (debug flag only)
 
-    func debugMode(_ mode:Int) { detail.companionStrip.mode.selectItem(at:mode); stripChanged() }
+    package func debugMode(_ mode:Int) { detail.companionStrip.mode.selectItem(at:mode); stripChanged() }
     /// Replays recorded provider text, one pass per `-----` line, delivered in small chunks so streaming is visible.
     private var debugScriptSource: (script: String, chunk: Int, delayMs: Int)?
     private func scriptProvider(_ script: String, chunk: Int, delayMs: Int) -> RecordedStreamProvider {
@@ -775,7 +802,7 @@ import SyncrCompanion
 }
 
 extension CompanionController: CompanionCardActions {
-    func openThread(_ id: String) { openThread(id, provisional: nil) }
+    package func openThread(_ id: String) { openThread(id, provisional: nil) }
 }
 
 extension CompanionController: CommandCompanion {}
