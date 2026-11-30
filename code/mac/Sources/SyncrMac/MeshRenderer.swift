@@ -177,21 +177,30 @@ final class MeshRenderer {
             stencilTarget = try texture(.stencil8)
             attachmentBuildCount += 1
         }
+        // A drawing that replaces another (a reload, another note) takes over the buffers of the meshes it shares with it. A buffer holds
+        // a mesh's bytes and nothing else, so it is kept by the mesh's identity; where the stroke is placed, its colour and whether it
+        // shows come from the new stroke and drawing at each frame. What no new stroke claims is released with `held`.
+        var held: [ObjectIdentifier: Upload] = [:]
         if drawingID != drawing?.id {
+            held = Dictionary(uploads.map { (ObjectIdentifier($0.stroke.meshIdentity), $0) }, uniquingKeysWith: { a, _ in a })
             uploads.removeAll(); drawingID = drawing?.id; index = CanvasIndex(); uploadExtent = .null
         }
         // Progressive loading only appends strokes. A new note/reload has a new Drawing ID.
         for stroke in (drawing?.strokes ?? []).dropFirst(uploads.count) {
             let mesh = stroke.mesh
-            guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else { throw RendererError.unavailable }
-            let vertices = mesh.vertices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
-            let indices = mesh.indices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
-            guard let vertices, let indices else { throw RendererError.unavailable }
-            uploads.append(Upload(stroke: stroke, vertices: vertices, indices: indices))
+            if let kept = held[ObjectIdentifier(stroke.meshIdentity)] {
+                uploads.append(Upload(stroke: stroke, vertices: kept.vertices, indices: kept.indices))
+            } else {
+                guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else { throw RendererError.unavailable }
+                let vertices = mesh.vertices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+                let indices = mesh.indices.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+                guard let vertices, let indices else { throw RendererError.unavailable }
+                uploads.append(Upload(stroke: stroke, vertices: vertices, indices: indices))
+                bufferBuildCount += 2
+            }
             let box = CGRect(x: CGFloat(mesh.minX + stroke.originX), y: CGFloat(mesh.minY + stroke.originY),
                              width: CGFloat(mesh.maxX - mesh.minX), height: CGFloat(mesh.maxY - mesh.minY))
             index.append(box); uploadExtent = uploadExtent.union(box)
-            bufferBuildCount += 2
         }
     }
 

@@ -152,6 +152,7 @@ func viewportAndOffscreenMeshPixels() throws {
             if CommandLine.arguments.contains("--editor") { try editorRuleChecks(); return }
             if CommandLine.arguments.contains("--dry-cache") { try dryCachePixelChecks(); print("Dry cache checks: OK"); return }
             if CommandLine.arguments.contains("--dry-bench") { try dryCacheBench(); return }
+            if CommandLine.arguments.contains("--render-reload") { try renderReloadPixelChecks(); try renderReloadUploadChecks(); try renderReloadCost(); print("Render reload checks: OK"); return }
             if CommandLine.arguments.contains("--live-ink") { try liveInkChecks(); print("Live ink checks: OK"); return }
             if CommandLine.arguments.contains("--ink") { try inkChecks(); return }
             if CommandLine.arguments.contains("--ink-edit") { try inkEditChecks(); return }
@@ -179,6 +180,8 @@ func viewportAndOffscreenMeshPixels() throws {
             try viewportAndOffscreenMeshPixels()
             try newerCopiesAndCancelledLoads()
             try rendererCoverageOverlapAndReuse()
+            try renderReloadPixelChecks()
+            try renderReloadUploadChecks()
             try notebookWorkspaceChecks()
             try hotkeyChecks()
             try settingsChecks()

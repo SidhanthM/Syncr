@@ -2,8 +2,13 @@ import Foundation
 import SyncrCore
 import Darwin
 
+/// Which mesh a `DrawStroke` holds. It is made with the mesh and copied with the stroke, so two strokes share one only when they hold the
+/// very same mesh: the renderer keeps a mesh's GPU buffers by it, from one drawing to the next.
+final class MeshIdentity: Sendable {}
+
 struct DrawStroke: Sendable {
     let mesh: StrokeMesh
+    let meshIdentity = MeshIdentity()
     let originX: Float
     let originY: Float
     let colour: InkColour
@@ -748,11 +753,15 @@ typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChanne
         }
         let blob = commit.space == .canvas && sheet.originX == 0 && sheet.originY == 0 && place == .zero
             ? commit.samples : try encodeSamples(channels: channels)
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId],
+        let operation = newId()
+        _ = try note.submit(command: Command(operationId: operation, dependencies: [sheet.creationOperationId],
             body: .marks(mutations: [.addStroke(markId: commit.strokeId, sheetId: sheet.id, samples: blob, brush: commit.brush)])))
         // From here the stroke is in the note. Making its mesh can still fail; that is reported beside the stroke, never instead of it.
-        do { return .saved(try prepare(note, commit, sheet, channels), renderError: nil) }
-        catch { return .saved(nil, renderError: error.localizedDescription) }
+        do {
+            var made = try prepare(note, commit, sheet, channels)
+            made.head = operation   // what the stroke was stored at, so a reload keeps this mesh while nothing has edited the stroke
+            return .saved(made, renderError: nil)
+        } catch { return .saved(nil, renderError: error.localizedDescription) }
     }
 
     /// What a live stroke is made into once it is stored: read back and tessellated exactly as a reopen would.
