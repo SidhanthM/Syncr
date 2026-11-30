@@ -166,6 +166,8 @@ check_step() {
           if (a != "no" && a != "" && a !~ /\(\.\.\/acceptance\/[^)]+\.md\)/) print $2 "-> " a }' "$ROOT/tasks/contracts/README.md")"
       [[ -z "$hits" ]] || { printf '%s\n' "$hits"; printf 'Only the owner sets Accepted, after checking on a real device, and the cell must link the record in tasks/acceptance/. Leave it "no" and report what is ready for acceptance.\n'; return 1; }
       check_link_dispatch || return 1
+      python3 "$ROOT/code/shared/generate-colours.py" --check \
+        || { printf 'Generated colour tables are never hand-edited: change code/shared/*.json or generate-colours.py, run it, and commit its output.\n'; return 1; }
       ;;
     core)
       (cd "$ROOT/code/core" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked) ;;
