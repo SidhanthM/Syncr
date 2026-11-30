@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SyncSenderTest {
+class FileTransferTest {
     private fun SessionHarness.connected(vararg notes: NoteMeta): SessionHarness {
         source.notes += notes
         session.start(); drain(); welcome(); drain()

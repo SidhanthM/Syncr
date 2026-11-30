@@ -16,6 +16,8 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * A clock the test moves. Under a session driven by hand, setting [now] is all there is to it. A real [LinkClient]'s threads still
@@ -186,6 +188,20 @@ fun Outgoing.message(): ByteArray = if (framed) bytes.copyOfRange(4, streamLen) 
 fun SendScheduler.next(): ByteArray? = poll()?.message()
 
 val MAC_ID = "fedcba9876543210fedcba9876543210"
+
+/** A JSON object as plain maps and lists, whole numbers as [Long] and the rest as [Double]: what the tests compare with. */
+fun plainJson(text: String): Map<String, Any?> {
+    fun plain(v: Any?): Any? = when (v) {
+        is JSONObject -> v.keys().asSequence().associateWith { plain(v.get(it)) }
+        is JSONArray -> (0 until v.length()).map { plain(v.get(it)) }
+        JSONObject.NULL -> null
+        is Int -> v.toLong()
+        is java.math.BigDecimal -> v.toDouble()
+        else -> v
+    }
+    @Suppress("UNCHECKED_CAST")
+    return plain(JSONObject(text)) as Map<String, Any?>
+}
 
 /** SHA-256 in hex, as a `file` offer carries it. */
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

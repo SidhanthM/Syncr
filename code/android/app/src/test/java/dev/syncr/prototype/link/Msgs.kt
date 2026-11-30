@@ -26,7 +26,3 @@ internal fun testPointer(seq: Long, input: PointerInput, ts: Long? = null) =
     LinkMessage.Pointer(seq, input.dx, input.dy, input.sx, input.sy, input.buttons, input.click, input.scrollEnd, ts)
 
 internal fun testPointerMode(on: Boolean, v: Int = 1) = LinkMessage.PointerMode(v, on)
-
-/** What the codec wrote, as the plain JSON values the tests' own reader gives. */
-@Suppress("UNCHECKED_CAST")
-internal fun LinkMessage.json(): Map<String, Any?> = Json.parse(encode(), 1) as Map<String, Any?>
