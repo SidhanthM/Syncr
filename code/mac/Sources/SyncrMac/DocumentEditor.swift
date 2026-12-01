@@ -81,6 +81,7 @@ import AppKit
     package private(set) var columnRight: CGFloat = 1500
     private var blockWidth: CGFloat = 1600
     package var pageWidth: CGFloat = 1600
+    private var lastLayoutWidth: CGFloat = -1
     var textLeft: CGFloat { isFree ? 0 : columnLeft }
     package var textWidth: CGFloat { isFree ? max(200, pageWidth) : max(200, columnRight - columnLeft) }
     private func loadColumn() {
@@ -151,20 +152,25 @@ import AppKit
     package func show(document: any TextDocument, title name: String, width: CGFloat) {
         let changedDocument = self.document !== document
         if changedDocument { flush() }
+        let oldWidth = textWidth
         self.document = document; if !resizing { blockWidth = width; loadColumn() }
         if title.currentEditor() == nil { title.stringValue = name }
         let permissionChanged = textView.isEditable != canEdit
         title.isEditable = canEdit && !isFree
         textView.isEditable = canEdit
         textView.isSelectable = true
+        var styled = false
         if !textView.string.utf8.elementsEqual(document.text.utf8) {
             let old = textView.string, was = textView.selectedRange()
             quiet = true; textView.string = document.text; quiet = false
             Self.onTextReplaced?(textView.string.utf16.count)
             if textView.window?.firstResponder === textView || !old.isEmpty { textView.setSelectedRange(Self.carry(old, document.text, was)) }
-            style()
-        } else if changedDocument || permissionChanged || textView.textStorage?.length == 0 { style() }
-        resizeText()
+            style(); styled = true
+        } else if changedDocument || permissionChanged || textView.textStorage?.length == 0 {
+            style(); styled = true
+        }
+        // `style()` already calls `resizeText()`. Skip redundant full TextKit layout passes when nothing changed.
+        if !styled && (textWidth != oldWidth || textWidth != lastLayoutWidth) { resizeText() }
     }
     /// Drags a border to canvas x `edge` the way the mouse would.
     package func debugDragWidth(_ edge: CGFloat, left: Bool = false) {
@@ -214,6 +220,7 @@ import AppKit
     package override func layout() { super.layout(); resizeText() }
     private func resizeText() {
         let width = textWidth
+        lastLayoutWidth = width
         title.frame = isFree ? CGRect(x: 0, y: 0, width: 60, height: 42) : CGRect(x: columnLeft, y: 70, width: width, height: 110 * AppPreferences.shared.textScale)
         title.font = isFree ? .systemFont(ofSize: 32, weight: .medium) : DocumentLayout.titleFont
         textView.textContainer?.containerSize = CGSize(width: width, height: .greatestFiniteMagnitude)

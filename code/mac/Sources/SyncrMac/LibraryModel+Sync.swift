@@ -148,7 +148,10 @@ extension LibraryModel {
                 guard let self else { return }
                 if case .success(let r) = result {
                     if let listing { self.adopt(listing) }
-                    if r.installed || r.applied > 0 { (self.onPeerMerge ?? self.onCommit)?(noteId) }
+                    if r.installed || r.applied > 0 {
+                        self.invalidateDrawingCache(noteId)
+                        (self.onPeerMerge ?? self.onCommit)?(noteId)
+                    }
                 }
                 completion(result)
             } }
@@ -171,7 +174,7 @@ extension LibraryModel {
         defer { try? note.closeNote() }
         let result = try Self.merged(try note.mergeCopy(copyPath: copy.path), in: note, noteId: noteId, phone: "import", conflicts: conflictsFolder)
         try refresh()
-        if result.applied > 0 { onCommit?(noteId) }
+        if result.applied > 0 { invalidateDrawingCache(noteId); onCommit?(noteId) }
         return result
     }
 

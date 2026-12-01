@@ -99,8 +99,28 @@ package struct OutlineHeading: Equatable {
     package init(title: String, level: Int, offset: Int) { self.title = title; self.level = level; self.offset = offset }
 }
 package struct NotebookIndex {
-    package var notes: [IndexedNote] = []
-    package init(notes: [IndexedNote] = []) { self.notes = notes }
+    package var notes: [IndexedNote] = [] { didSet { rebuildTagCache() } }
+    /// Precomputed once per index build so reading the sidebar never re-parses Markdown across the whole library.
+    package private(set) var tags: [(String, Int)] = []
+    private var noteTags: [String: Set<String>] = [:]
+    package init(notes: [IndexedNote] = []) {
+        self.notes = notes
+        rebuildTagCache()
+    }
+    private mutating func rebuildTagCache() {
+        var counts: [String: Int] = [:]
+        var byNote: [String: Set<String>] = [:]
+        byNote.reserveCapacity(notes.count)
+        for note in notes {
+            let found = Set(Self.extractTags(in: note.text))
+            if !found.isEmpty {
+                byNote[note.id] = found
+                for tag in found { counts[tag, default: 0] += 1 }
+            }
+        }
+        noteTags = byNote
+        tags = counts.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
     package func resolve(_ title: String) -> IndexedNote? {
         // Duplicate titles resolve deterministically, never by index enumeration order.
         notes.sorted { $0.id < $1.id }.first { $0.title.caseInsensitiveCompare(title) == .orderedSame }
@@ -114,15 +134,11 @@ package struct NotebookIndex {
                 ? NotebookMatch(id: note.id, title: note.title, line: line.text, offset: line.range.location) : nil
         } }
     }
-    package var tags: [(String, Int)] {
-        var counts: [String: Int] = [:]
-        for note in notes { for tag in Set(tags(in: note.text)) { counts[tag, default: 0] += 1 } }
-        return counts.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
-    }
-    package func tags(in text: String) -> [String] {
+    private static func extractTags(in text: String) -> [String] {
         Markdown.lines(text).flatMap(\.spans).compactMap { if case .tag(let t) = $0.kind { return t }; return nil }
     }
-    package func tagged(_ tag: String) -> [IndexedNote] { notes.filter { tags(in: $0.text).contains(tag) } }
+    package func tags(in text: String) -> [String] { Self.extractTags(in: text) }
+    package func tagged(_ tag: String) -> [IndexedNote] { notes.filter { noteTags[$0.id]?.contains(tag) == true } }
     package func search(_ query: String) -> [NotebookMatch] {
         guard !query.isEmpty else { return [] }
         return notes.flatMap { note -> [NotebookMatch] in

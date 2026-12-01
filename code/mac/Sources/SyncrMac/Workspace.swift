@@ -80,11 +80,12 @@ struct SessionState: Codable, Equatable {
 
     package var sidebar: [SidebarSection] {
         let filtering = !filter.trimmingCharacters(in: .whitespaces).isEmpty
+        let kinds = Dictionary(model.notes.map { ($0.id, $0.kind) }, uniquingKeysWith: { a, _ in a })
         func rows(_ items: [(id: String, title: String, readOnly: Bool)]) -> [SidebarNote] {
             let scored = items.compactMap { item -> (Int, SidebarNote)? in
                 let shown = displayTitle(item.title)
                 guard let score = Matching.score(filter, in: shown) else { return nil }
-                return (filtering ? score : 0, SidebarNote(id: item.id, title: shown, readOnly: item.readOnly, kind: note(item.id)?.kind))
+                return (filtering ? score : 0, SidebarNote(id: item.id, title: shown, readOnly: item.readOnly, kind: kinds[item.id]))
             }
             return scored.sorted {
                 $0.0 != $1.0 ? $0.0 < $1.0 : $0.1.title.localizedCaseInsensitiveCompare($1.1.title) == .orderedAscending
@@ -96,15 +97,15 @@ struct SessionState: Codable, Equatable {
             let key = SidebarSection(kind: kind, title: title, notes: [], expanded: true).key
             return SidebarSection(kind: kind, title: title, notes: notes, expanded: filtering || !collapsed.contains(key))
         }
-        func live(_ notebook: String?) -> [(id: String, title: String, readOnly: Bool)] {
-            model.notes.filter { $0.notebook == notebook }.map { ($0.id, $0.title, !model.isWritable($0.id)) }
-        }
-        var result = [section(.inbox, "Inbox", live(nil))].compactMap { $0 }
+        var byNotebook: [String?: [(id: String, title: String, readOnly: Bool)]] = [:]
+        for n in model.notes { byNotebook[n.notebook, default: []].append((n.id, n.title, !model.isWritable(n.id))) }
+        var result = [section(.inbox, "Inbox", byNotebook[nil] ?? [])].compactMap { $0 }
         for notebook in model.notebooks {
-            if let s = section(.notebook(notebook.name), notebook.name, live(notebook.name)) { result.append(s) }
+            if let s = section(.notebook(notebook.name), notebook.name, byNotebook[notebook.name] ?? []) { result.append(s) }
         }
-        if !model.notebookIndex.tags.isEmpty {
-            result.append(SidebarSection(kind: .tags, title: "Tags", notes: model.notebookIndex.tags.map {
+        let tags = model.notebookIndex.tags
+        if !tags.isEmpty {
+            result.append(SidebarSection(kind: .tags, title: "Tags", notes: tags.map {
                 SidebarNote(id: "tag:" + $0.0, title: "#" + $0.0, readOnly: false, detail: String($0.1))
             }, expanded: !collapsed.contains("tags")))
         }

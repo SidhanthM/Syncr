@@ -16,6 +16,7 @@ import SyncrCore
     private let detail: NoteDetailView
     private lazy var companion = CompanionController(model: model, workspace: workspace, notebook: notebook, detail: detail)
     private var displayedDocument: String?
+    private var documentRevision = ""
     private var freeRevision = ""
     private var pendingReveal: (String, Int)?
     private let sidebarItem: NSSplitViewItem
@@ -143,7 +144,7 @@ import SyncrCore
         workspace.onActivate = { [weak self] id in
             guard let self else { return }
             self.detail.flushText(); self.notebook.flushAll()
-            self.displayedDocument = nil; self.freeRevision = ""
+            self.displayedDocument = nil; self.documentRevision = ""; self.freeRevision = ""
             self.detail.showDocument(nil, title: ""); self.detail.showFree([])
             if let id { self.detail.resetViewport(opening: true); self.model.openAsync(id: id) } else { self.model.clearDrawing() }
         }
@@ -206,8 +207,14 @@ import SyncrCore
         let show = block != nil || (model.isWritable(id) && !debugNoDocument && drawing.geometry.hasLegacyPage)
         let opening = displayedDocument != id
         displayedDocument = id
-        detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: workspace.title(of: id), width: CGFloat(block?.width ?? 1600), opening: opening)
-        showSaveState(notebook.status(note: id))
+        let title = workspace.title(of: id)
+        let width = CGFloat(block?.width ?? 1600)
+        let docRevision = "\(id)|\(show)|\(model.isWritable(id))|\(title)|\(width)|\(block?.id ?? "")|\(block?.head.operationId ?? "")"
+        if opening || docRevision != documentRevision {
+            documentRevision = docRevision
+            detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, opening: opening)
+            showSaveState(notebook.status(note: id))
+        }
         if opening && model.isWritable(id) && !reading && show { window.makeFirstResponder(detail.documentEditor.textView) }
         let free = drawing.shownFreeBlocks
         let g = drawing.geometry

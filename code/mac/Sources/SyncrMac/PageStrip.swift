@@ -109,7 +109,8 @@ import SyncrCore
             cell.image = picture?(item.sheetId, size)
             cell.needsDisplay = true
             drawn += 1
-            if drawn >= 4 { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.drawPictures() } }; break }
+            // One offscreen GPU render per turn keeps tab switches and scrolling responsive.
+            if drawn >= 1 { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.drawPictures() } }; break }
         }
     }
 

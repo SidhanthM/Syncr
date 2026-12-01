@@ -61,6 +61,8 @@ private final class Outline: NSOutlineView {
     private var children: [ObjectIdentifier: [Item]] = [:]
     private var quiet = false // programmatic reloads must not look like clicks
     private var liveNote: String?
+    private var lastSections: [SidebarSection] = []
+    private var lastLive: String?
     private var newNoteButton: NSButton?
     private var newNotebookButton: NSButton?
     private let emptyArt = EmptyArtView(EmptyArtData.library)
@@ -131,9 +133,15 @@ private final class Outline: NSOutlineView {
 
     /// Rebuild from the workspace's sections and show `active` selected.
     func update(_ sections: [SidebarSection], active: String?, live: String? = nil) {
-        liveNote = live
         quiet = true
         defer { quiet = false }
+        if sections == lastSections && live == lastLive {
+            selectActive(active)
+            return
+        }
+        lastSections = sections
+        lastLive = live
+        liveNote = live
         children = [:]
         items = sections.map { section in
             let parent = Item(section: section, note: nil)

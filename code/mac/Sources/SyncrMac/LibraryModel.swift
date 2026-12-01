@@ -127,12 +127,18 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Operations from the phone were merged into this note (the phone already holds them, so nothing is announced back).
     var onPeerMerge: ((String) -> Void)?
     package private(set) var drawing: Drawing?
+    /// The snapshot `openAsync` or `reloadInPlace` just loaded for `shownNote`, so observers do not reopen the same file.
+    package private(set) var shownSnapshot: NoteSnapshot?
     package private(set) var loading = false
     /// Bumped whenever the shown note is (re)opened or cleared; a live commit written under an older
     /// generation is already part of whatever reload followed it.
     package private(set) var generation = 0
     /// The note `drawing` belongs to (set as soon as it is opened, before its strokes arrive).
     package private(set) var shownNote: String?
+    private struct CachedDrawing { var sequence: UInt64; var snapshot: NoteSnapshot; var drawing: Drawing }
+    private var drawingCache: [String: CachedDrawing] = [:]
+    private var cacheOrder: [String] = []
+    private static let cacheLimit = 12
     package var onChange: (() -> Void)?
     package var error: String?
     package private(set) var folder: URL
@@ -155,7 +161,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package func setFolder(_ url: URL) {
         generation += 1
         cancelLoad(); worker.sync {} // drain closed handles before switching roots
-        library = nil; drawing = nil; shownNote = nil; folder = url
+        invalidateDrawingCache()
+        library = nil; drawing = nil; shownSnapshot = nil; shownNote = nil; folder = url
         do { try loadLibrary() } catch { self.error = error.localizedDescription }
     }
 
@@ -194,6 +201,36 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         notebooks = listing.notebooks
         deleted = listing.deleted
         error = nil
+        if !drawingCache.isEmpty {
+            let seqs = Dictionary(listing.notes.map { ($0.id, $0.localSequence) }, uniquingKeysWith: { a, _ in a })
+            for (id, entry) in drawingCache where seqs[id] != entry.sequence {
+                invalidateDrawingCache(id)
+            }
+        }
+    }
+
+    func invalidateDrawingCache(_ id: String? = nil) {
+        if let id {
+            drawingCache.removeValue(forKey: id)
+            cacheOrder.removeAll { $0 == id }
+        } else {
+            drawingCache.removeAll()
+            cacheOrder.removeAll()
+        }
+    }
+
+    private func rememberDrawing(id: String, snapshot: NoteSnapshot, drawing: Drawing) {
+        guard notes.first(where: { $0.id == id })?.localSequence == snapshot.localSequence else {
+            invalidateDrawingCache(id)
+            return
+        }
+        drawingCache[id] = CachedDrawing(sequence: snapshot.localSequence, snapshot: snapshot, drawing: drawing)
+        cacheOrder.removeAll { $0 == id }
+        cacheOrder.append(id)
+        while cacheOrder.count > Self.cacheLimit {
+            let evicted = cacheOrder.removeFirst()
+            drawingCache.removeValue(forKey: evicted)
+        }
     }
 
     // MARK: Ownership. Core exposes no creating author for a note (empty notes have no strokes),
@@ -384,7 +421,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     /// Stop showing the current note (last tab closed).
-    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownNote = nil; error = nil; onChange?() }
+    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; error = nil; onChange?() }
 
     /// Validate a standalone export in an isolated library. Handles/SQLite WAL are closed
     /// before publication; unsupported/invalid input never replaces a visible note.
@@ -535,6 +572,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
         let strokes = try snapshot.strokes.filter { !$0.tombstone }.map { try Self.stroke($0, note: note, sheets: sheets) }
         shownNote = id
+        shownSnapshot = nil
         drawing = Drawing(title: snapshot.title, strokes: strokes,
                           lowestInk: strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
         drawing?.sheetId = snapshot.sheets.first?.id
@@ -545,10 +583,22 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     package func openAsync(id: String) {
         generation += 1
-        cancelLoad(); drawing = nil; shownNote = id; error = nil
-        guard let library else { error = ViewerError.unavailable.localizedDescription; onChange?(); return }
+        cancelLoad(); shownNote = id; error = nil
+        guard let library else { drawing = nil; shownSnapshot = nil; error = ViewerError.unavailable.localizedDescription; onChange?(); return }
+        if let cached = drawingCache[id],
+           let currentSeq = notes.first(where: { $0.id == id })?.localSequence,
+           cached.sequence == currentSeq {
+            cacheOrder.removeAll { $0 == id }
+            cacheOrder.append(id)
+            cached.drawing.relayout(pageView(for: id))
+            drawing = cached.drawing
+            shownSnapshot = cached.snapshot
+            loading = false
+            onChange?()
+            return
+        }
+        drawing = nil; shownSnapshot = nil
         let token = LoadToken(); loadToken = token; loading = true
-        onChange?()
         worker.async { [weak self] in
             do {
                 if token.cancelled { return }
@@ -557,12 +607,14 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 let snapshot = try note.snapshot()
                 let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
                 DispatchQueue.main.async { [weak self] in
-                    guard !token.cancelled else { return }
-                    self?.drawing = Drawing(title: snapshot.title, strokes: [], lowestInk: 0)
-                    self?.drawing?.sheetId = snapshot.sheets.first?.id
-                    self?.drawing?.adopt(snapshot, view: self?.pageView(for: id) ?? NoteGeometry.View())
-                    self?.drawing?.textBlocks = snapshot.textBlocks
-                    self?.onChange?()
+                    guard let self, !token.cancelled else { return }
+                    let made = Drawing(title: snapshot.title, strokes: [], lowestInk: 0)
+                    made.sheetId = snapshot.sheets.first?.id
+                    made.adopt(snapshot, view: self.pageView(for: id))
+                    made.textBlocks = snapshot.textBlocks
+                    self.drawing = made
+                    self.shownSnapshot = snapshot
+                    self.onChange?()
                 }
                 var batch: [DrawStroke] = []
                 var lastDelivery = Date()
@@ -576,8 +628,12 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 }
                 let completed = batch
                 DispatchQueue.main.async { [weak self] in
-                    guard !token.cancelled else { return }
-                    self?.append(completed, token: token); self?.loading = false; self?.onChange?()
+                    guard let self, !token.cancelled else { return }
+                    self.append(completed, token: token); self.loading = false
+                    if let drawing = self.drawing, self.shownNote == id {
+                        self.rememberDrawing(id: id, snapshot: snapshot, drawing: drawing)
+                    }
+                    self.onChange?()
                 }
             } catch {
                 let message = error.localizedDescription
@@ -587,6 +643,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 }
             }
         }
+        onChange?()
     }
 
     // MARK: Page view (single, double or cover; scroll or flip), per note and per device, never in the note
@@ -646,7 +703,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                     let new = Drawing(title: b.title, strokes: b.strokes, lowestInk: b.strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
                     new.sheetId = b.sheet; new.textBlocks = b.text; new.adopt(b.snapshot, view: self.pageView(for: id))
                     self.generation += 1
-                    self.drawing = new; self.loading = false; self.error = nil
+                    self.drawing = new; self.shownSnapshot = b.snapshot; self.loading = false; self.error = nil
+                    self.rememberDrawing(id: id, snapshot: b.snapshot, drawing: new)
                     swapped(b.ids)
                     self.onChange?()
                 case .failure(let error):
@@ -677,7 +735,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 try work(note)
                 return try note.snapshot()
             }
-            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success = result { self.onCommit?(id) }; completion(result) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success = result { self.invalidateDrawingCache(id); self.onCommit?(id) }; completion(result) } }
         }
     }
 
@@ -699,8 +757,17 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     func publishText(_ snapshot: NoteSnapshot) {
-        if shownNote == snapshot.noteId { drawing?.textBlocks = snapshot.textBlocks; drawing?.canvas = CanvasState(snapshot: snapshot) }
+        if shownNote == snapshot.noteId {
+            drawing?.textBlocks = snapshot.textBlocks
+            drawing?.canvas = CanvasState(snapshot: snapshot)
+            shownSnapshot = snapshot
+        }
         if let i = notes.firstIndex(where: { $0.id == snapshot.noteId }) { notes[i].localSequence = snapshot.localSequence }
+        if shownNote == snapshot.noteId, let drawing, !loading {
+            rememberDrawing(id: snapshot.noteId, snapshot: snapshot, drawing: drawing)
+        } else {
+            invalidateDrawingCache(snapshot.noteId)
+        }
         onChange?()
     }
 
@@ -726,7 +793,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let prepare = prepareStroke
         worker.async {
             let result = Result { try Self.write(commit, view: view, library: library, geometry: geometry, pageView: pages, prepare: prepare) }
-            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.onCommit?(commit.noteId) }; completion(result) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.invalidateDrawingCache(commit.noteId); self.onCommit?(commit.noteId) }; completion(result) } }
         }
     }
 

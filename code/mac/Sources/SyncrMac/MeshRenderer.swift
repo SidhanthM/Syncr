@@ -92,10 +92,19 @@ package final class MeshRenderer {
     /// The attachments of the size drawn before this one, so going back to it rebuilds nothing.
     private var spareTargets: (colour: MTLTexture, stencil: MTLTexture)?
     private var drawingID: UUID?
+    /// Weak handle to the drawing `uploads` belong to: if it is still retained (e.g. cached tab), its GPU buffers stay cached;
+    /// if a reload replaced and released it, its deleted strokes' buffers are dropped immediately.
+    private weak var currentDrawing: Drawing?
     /// What the core makes of each writer's own ink, asked once rather than for every stroke of every frame.
     private var customInks: [Oklch: ResolvedInk] = [:]
     private struct Upload { let stroke: DrawStroke; let vertices: MTLBuffer; let indices: MTLBuffer }
     private var uploads: [Upload] = []
+    private struct CachedUploads { weak var owner: Drawing?; let uploads: [Upload]; let index: CanvasIndex; let extent: CGRect; let bytes: Int }
+    private var uploadCache: [UUID: CachedUploads] = [:]
+    private var uploadOrder: [UUID] = []
+    private var uploadCacheBytes = 0
+    private static let uploadCacheLimit = 6
+    private static let uploadCacheMaxBytes = 48 * 1024 * 1024
     /// The bounds of every upload, in order, on a 512-unit grid: a canvas with thousands of strokes asks it which can be in
     /// view instead of testing each one every frame (`gridCulling`; measured in the canvas checks).
     private var index = CanvasIndex()
@@ -196,11 +205,39 @@ package final class MeshRenderer {
         }
         // A drawing that replaces another (a reload, another note) takes over the buffers of the meshes it shares with it. A buffer holds
         // a mesh's bytes and nothing else, so it is kept by the mesh's identity; where the stroke is placed, its colour and whether it
-        // shows come from the new stroke and drawing at each frame. What no new stroke claims is released with `held`.
+        // shows come from the new stroke and drawing at each frame. Recent drawings stay cached so switching tabs rebuilds nothing.
         var held: [ObjectIdentifier: Upload] = [:]
         if drawingID != drawing?.id {
-            held = Dictionary(uploads.map { (ObjectIdentifier($0.stroke.meshIdentity), $0) }, uniquingKeysWith: { a, _ in a })
-            uploads.removeAll(); drawingID = drawing?.id; index = CanvasIndex(); uploadExtent = .null
+            // Drop any cached GPU buffers whose `Drawing` has been evicted or replaced.
+            for (id, entry) in uploadCache where entry.owner == nil {
+                uploadCache.removeValue(forKey: id)
+                uploadOrder.removeAll { $0 == id }
+                uploadCacheBytes -= entry.bytes
+            }
+            if let prev = drawingID, let prevOwner = currentDrawing, !uploads.isEmpty {
+                let bytes = uploads.reduce(0) { $0 + $1.vertices.length + $1.indices.length }
+                if bytes <= Self.uploadCacheMaxBytes {
+                    if let old = uploadCache.removeValue(forKey: prev) { uploadCacheBytes -= old.bytes }
+                    uploadOrder.removeAll { $0 == prev }
+                    uploadCache[prev] = CachedUploads(owner: prevOwner, uploads: uploads, index: index, extent: uploadExtent, bytes: bytes)
+                    uploadOrder.append(prev)
+                    uploadCacheBytes += bytes
+                    while uploadOrder.count > Self.uploadCacheLimit || uploadCacheBytes > Self.uploadCacheMaxBytes {
+                        let evicted = uploadOrder.removeFirst()
+                        if let gone = uploadCache.removeValue(forKey: evicted) { uploadCacheBytes -= gone.bytes }
+                    }
+                }
+            }
+            if let nextId = drawing?.id, let cached = uploadCache.removeValue(forKey: nextId) {
+                uploadOrder.removeAll { $0 == nextId }
+                uploadCacheBytes -= cached.bytes
+                uploads = cached.uploads; drawingID = nextId; currentDrawing = drawing; index = cached.index; uploadExtent = cached.extent
+            } else {
+                held = Dictionary(uploads.map { (ObjectIdentifier($0.stroke.meshIdentity), $0) }, uniquingKeysWith: { a, _ in a })
+                uploads.removeAll(); drawingID = drawing?.id; currentDrawing = drawing; index = CanvasIndex(); uploadExtent = .null
+            }
+        } else if currentDrawing == nil {
+            currentDrawing = drawing
         }
         // Progressive loading only appends strokes. A new note/reload has a new Drawing ID.
         for stroke in (drawing?.strokes ?? []).dropFirst(uploads.count) {
