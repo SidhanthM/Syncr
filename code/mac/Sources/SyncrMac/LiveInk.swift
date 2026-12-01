@@ -238,6 +238,8 @@ package final class LiveInk: @unchecked Sendable {
     private var resendOrder: [String] = []
     private var clockOffsetMs: Double?
     private var hoverCanvas = false
+    /// The shown note's first sheet and where each of its pages sits, in note units (see `sheetOffset`).
+    private var sheets: (first: String?, places: [String: SIMD2<Float>]) = (nil, [:])
     private var openStrokes = 0
     private var sentTimes: [UInt64] = []
     private var statsValue = LiveStats()
@@ -300,6 +302,18 @@ package final class LiveInk: @unchecked Sendable {
 
     /// The pad is in Local mode: its hover positions are canvas units, not view-relative ones.
     func setHoverCanvas(_ on: Bool) { lock.lock(); hoverCanvas = on; lock.unlock() }
+
+    /// The shown note's first sheet and its pages' corners in note units. Main thread, whenever the note or its layout changes.
+    func setSheets(first: String?, places: [String: SIMD2<Float>]) { lock.lock(); sheets = (first, places); lock.unlock() }
+
+    /// Where Canvas-space ink sent for `sheet` goes, as an offset in note units. The first sheet takes it as it always did (the pad
+    /// sends note units against it; an old note has only it); a later page's ink comes in that page's own units (the phone's notes
+    /// screen) and moves by the page's corner. Nil for a sheet the shown note has no page for yet: its live ink is not drawn.
+    private func sheetOffset(_ sheet: String) -> SIMD2<Float>? {
+        lock.lock(); defer { lock.unlock() }
+        guard let first = sheets.first, sheet != first else { return .zero }
+        return sheets.places[sheet]
+    }
 
     /// True while a stroke is being written (its Begin arrived, its End or drop has not).
     var strokeOpen: Bool { lock.lock(); defer { lock.unlock() }; return openStrokes > 0 }
@@ -615,7 +629,7 @@ package final class LiveInk: @unchecked Sendable {
                 if laterAnswered != id { laterAnswered = id; onCommitDropped?(id, "later") }
                 bump { $0.commitsRefused += 1 }; notifyStatus()
             case .malformed: bump { $0.malformed += 1 }; notifyStatus()
-            case .strokeStarted(let id, let noteId, _, let brush, let rev, let space):
+            case .strokeStarted(let id, let noteId, let sheetId, let brush, let rev, let space):
                 if hover != nil { hover = nil; changed = true }
                 // The viewport the phone was told about as `rev` when it is still known, else the one at Begin.
                 let view = space == .viewRelative ? resolvedView(rev: rev, fallback: item.view) : item.view
@@ -625,9 +639,15 @@ package final class LiveInk: @unchecked Sendable {
                 lock.lock(); let blocked = removed.contains(id); lock.unlock()
                 if blocked { ink.wetDrop(strokeId: id); continue }
                 if wet[id] != nil { continue }
+                var placed = space == .viewRelative ? WetView(view) : nil
+                if space == .canvas {
+                    // A page the Mac has not got yet: the stroke arrives with the sync instead.
+                    guard let offset = sheetOffset(sheetId) else { ink.wetDrop(strokeId: id); continue }
+                    if offset != .zero { placed = WetView(left: offset.x, top: offset.y, zoom: 1, unbounded: true) }
+                }
                 wet[id] = WetEntry(id: id, brush: brush)
                 // The core keeps the samples; it is told once how this stroke is placed.
-                ink.wetBegin(strokeId: id, view: space == .viewRelative ? WetView(view) : nil)
+                ink.wetBegin(strokeId: id, view: placed)
                 order.append(id)
                 onPenSeen?(brush)
                 PenProbe.strokeStarted(id, readNs: item.ns)

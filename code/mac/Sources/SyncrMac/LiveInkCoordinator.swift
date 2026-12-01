@@ -89,6 +89,11 @@ package enum StrokeAnswer: Equatable, Sendable {
     /// Call whenever the active tab or its writability may have changed.
     package func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
     package func viewChanged(_ v: Viewport) { engine.setView(v); onViewport?(v) }
+    /// The shown note or its pages changed: live ink sent for a later page is placed on that page.
+    package func sheetsChanged(first: String?, geometry: NoteGeometry) {
+        let places = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
+        engine.setSheets(first: first, places: geometry.drawsPaper ? places : [:])
+    }
 
     // MARK: Commit
 

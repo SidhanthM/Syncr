@@ -262,7 +262,8 @@ import SyncrCore
         syncCanvas()
         updateLegacyHeight()
         if let drawing = model.drawing { mover.pagesKnown(drawing.geometry) }
-        if stripShown { scheduleStrip() }
+        live?.sheetsChanged(first: model.drawing?.sheetId, geometry: model.drawing?.geometry ?? .legacy)
+        if stripShown && !model.loading { scheduleStrip() }
         mover.notePage()
         requestRedraw()
     }

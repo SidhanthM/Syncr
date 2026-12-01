@@ -1122,8 +1122,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun startMirror(index: Int) {
         val target = mirror ?: return
         val note = scene.noteId ?: return
-        val sheet = scene.firstSheet ?: return
-        if (inkSheet != sheet) return // the Mac does not know later pages yet: ink on them is not mirrored
+        // The page under the pen, in its own units: the Mac places the live ink on that page (or drops it while it has no such page yet).
+        val sheet = inkSheet ?: scene.firstSheet ?: return
         val id = target.begin(
             note, sheet, pen.brush, pen.frozen.scale, pen.frozen.tx, pen.frozen.ty,
             hasTilt = sampler.hasTilt,
