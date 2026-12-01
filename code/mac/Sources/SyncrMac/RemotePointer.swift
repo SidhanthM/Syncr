@@ -78,7 +78,7 @@ package struct PointerResume {
     /// A phone has Mac control (Trackpad mode) right now.
     var isOn: Bool { owner != nil }
     private weak var pending: LinkSession?
-    private var consent: NSAlert?
+    private var consent: SheetDialog?
     private var consentID = UUID()
     private var timer: Timer?
 
@@ -98,16 +98,10 @@ package struct PointerResume {
         pending = session
         let requestID = UUID(); consentID = requestID
         report(session, false, "Allow Trackpad control on the Mac.")
-        let alert = NSAlert()
-        alert.messageText = "Allow \(session.phoneName) to control the pointer?"
-        alert.informativeText = "This paired phone will move the cursor, click and scroll across Mac apps over Wi-Fi. No keyboard access. Use only on trusted Wi-Fi: the existing Mac link is not encrypted. Leaving Trackpad or disconnecting stops control."
-        alert.addButton(withTitle: "Allow")
-        alert.addButton(withTitle: "Not now")
-        consent = alert
-        let finish: @MainActor @Sendable (NSApplication.ModalResponse) -> Void = { [weak self, weak session] response in
+        let finish: @MainActor (Bool) -> Void = { [weak self, weak session] allowed in
             guard let self, let session, self.pending === session, self.consentID == requestID else { return }
             self.pending = nil; self.consent = nil
-            guard response == .alertFirstButtonReturn else { self.report(session, false, "Mac declined Trackpad control."); return }
+            guard allowed else { self.report(session, false, "Mac declined Trackpad control."); return }
             guard AXIsProcessTrusted() else {
                 let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
                 _ = AXIsProcessTrustedWithOptions(options)
@@ -116,8 +110,9 @@ package struct PointerResume {
             }
             self.grant(session)
         }
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow { alert.beginSheetModal(for: window, completionHandler: finish) }
-        else { finish(alert.runModal()) }
+        consent = SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Allow \(session.phoneName) to control the pointer?",
+                                      detail: "This paired phone will move the cursor, click and scroll across Mac apps over Wi-Fi. No keyboard access. Use only on trusted Wi-Fi: the existing Mac link is not encrypted. Leaving Trackpad or disconnecting stops control.",
+                                      ok: "Allow", cancel: "Not now", done: finish)
     }
 
     /// Debug only: arms this phone's session without the consent sheet, with the recorder in place of the final post. False when a
@@ -145,11 +140,9 @@ package struct PointerResume {
         if resumable, owner === session, let id = session.phoneId { resume.dropped(phone: id, at: CACurrentMediaTime()) }
         if pending === session {
             pending = nil; consentID = UUID()
-            if let window = consent?.window {
-                if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) }
-                else if window.isVisible { NSApp.abortModal(); window.orderOut(nil) }
-            }
+            let open = consent
             consent = nil
+            open?.dismiss()
         }
         guard injector.disarm(session) else { return }
         timer?.invalidate(); timer = nil

@@ -284,12 +284,10 @@ import SyncrCompanion
     private func removeKey() {
         guard provider.indexOfSelectedItem != 0 else { return }
         let removingOpenAI = provider.indexOfSelectedItem == 2
-        let alert = NSAlert(); alert.messageText = "Remove the saved API key?"
-        alert.informativeText = "Syncr will need a key before it can use this provider again."
-        alert.addButton(withTitle: "Remove key"); alert.addButton(withTitle: "Cancel")
         guard let window else { return }
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn, let self else { return }
+        SheetDialog.confirm(over: window, title: "Remove the saved API key?", detail: "Syncr will need a key before it can use this provider again.",
+                            ok: "Remove Key", destructive: true) { [weak self] ok in
+            guard ok, let self else { return }
             do {
                 if removingOpenAI { try OpenAIKeychain.delete() }
                 else { try ClaudeKeychain.delete() }

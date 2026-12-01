@@ -359,12 +359,10 @@ import SyncrCompanion
             } catch {
                 self.end(state, commit: false)
                 if case CompanionError.budget = error, !reading {
-                    let alert = NSAlert()
-                    alert.messageText = "Daily companion budget reached"
-                    alert.informativeText = "Reading along is paused until tomorrow. Send this request anyway?"
-                    alert.addButton(withTitle: "Send Request")
-                    alert.addButton(withTitle: "Cancel")
-                    if alert.runModal() == .alertFirstButtonReturn { self.startPass(kind, draw: draw, reader: explicit, passage: passage, confirmed: true, askThread: askThread, done: done) }
+                    SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Daily companion budget reached",
+                                        detail: "Reading along is paused until tomorrow. Send this request anyway?", ok: "Send Request") { ok in
+                        if ok { self.startPass(kind, draw: draw, reader: explicit, passage: passage, confirmed: true, askThread: askThread, done: done) }
+                    }
                 } else { self.setStatus(error.localizedDescription) }
             }
         }

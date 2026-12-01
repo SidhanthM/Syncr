@@ -14,8 +14,8 @@ import AppKit
     private let digits = NSTextField(labelWithString: "")
     private let caption = NSTextField(wrappingLabelWithString: "")
     private let detail = NSTextField(wrappingLabelWithString: "")
-    private lazy var newCode = ActionButton("Show a new code") { [weak self] in self?.onNewCode?() }
-    private lazy var done = ActionButton("Done") { [weak self] in self?.onDone?() }
+    private lazy var newCode = SheetButton("Show a New Code") { [weak self] in self?.onNewCode?() }
+    private lazy var done = SheetButton("Done", role: .primary, key: "\r") { [weak self] in self?.onDone?() }
 
     package init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
@@ -29,7 +29,6 @@ import AppKit
         digits.alignment = .center
         caption.font = Theme.font; caption.textColor = Theme.ink; caption.alignment = .center
         detail.font = Theme.smallFont; detail.textColor = Theme.muted; detail.alignment = .center
-        newCode.controlSize = .large; done.controlSize = .large
         title.alignment = .center
         let stack = NSStackView(views: [title, subtitle, card, digits, caption, detail, newCode, done])
         stack.orientation = .vertical; stack.alignment = .centerX; stack.spacing = 12

@@ -3,17 +3,17 @@ import SyncrCore
 
 /// What the New note sheet chose (P1, without a cover or the template gallery). The last choice is the next default.
 package struct NewNoteOptions: Equatable, Codable, Sendable {
-    var title = "Untitled"
+    package var title = "Untitled"
     /// A named size from the core ("A4", ...) or "Custom".
     package var size = "A4"
     package var customWidthMM = 210.0, customHeightMM = 297.0
     package var landscape = false
     /// "none", "lines", "dots" or "grid".
-    var template = "none"
+    package var template = "none"
     /// RGB of the paper; nil is the theme's paper.
-    var paper: [UInt8]? = nil
-    var patternColour: [UInt8] = [150, 150, 150]
-    var patternOpacity = 0.5
+    package var paper: [UInt8]? = nil
+    package var patternColour: [UInt8] = [150, 150, 150]
+    package var patternOpacity = 0.5
     package init() {}
 
     static let customRange = 10.0...2000.0
@@ -37,29 +37,112 @@ package struct NewNoteOptions: Equatable, Codable, Sendable {
     var ruleColour: Rgba { Rgba(r: patternColour[0], g: patternColour[1], b: patternColour[2], a: UInt8((patternOpacity * 255).rounded())) }
 }
 
-/// The sheet that opens from the sidebar button, Cmd-N and the palette: name, size, orientation, template, paper.
-@MainActor final class NewNoteSheet: NSObject, NSTextFieldDelegate {
-    private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+/// Size, orientation and the two sides in millimetres, shared by the New note and Page size sheets. Picking a named size writes
+/// its sides into the fields; typing a side makes the size Custom; the orientation turns a named size or swaps the typed sides.
+@MainActor package final class PageSizeControls: NSStackView, NSTextFieldDelegate {
+    package private(set) var options: NewNoteOptions
+    var onChange: ((NewNoteOptions) -> Void)?
+    private let sizes = pageSizes()
+    private var names: [String] { sizes.map(\.name) + ["Custom"] }
+    private let sizeMenu: MenuField
+    let width = SheetField(placeholder: "W", suffix: "mm", alignment: .right)
+    let height = SheetField(placeholder: "H", suffix: "mm", alignment: .right)
+    private let turnStrip = ChoiceStrip([.init(title: "Portrait", glyph: ChoiceStrip.pageGlyph(landscape: false)),
+                                           .init(title: "Landscape", glyph: ChoiceStrip.pageGlyph(landscape: true))],
+                                          segmentWidth: 30, label: "Orientation")
+
+    package init(options: NewNoteOptions) {
+        self.options = options
+        sizeMenu = MenuField(sizes.map { .init(title: $0.name, detail: "\(PagePreview.mm(Double($0.mmWidth))) × \(PagePreview.mm(Double($0.mmHeight))) mm") }
+                         + [.init(title: "Custom")], label: "Page size")
+        super.init(frame: .zero)
+        orientation = .horizontal; spacing = 8; alignment = .centerY
+        let by = NSTextField(labelWithString: "×"); by.font = SheetKit.font; by.textColor = Theme.muted
+        setViews([sizeMenu, width, by, height, turnStrip], in: .leading)
+        setCustomSpacing(6, after: width); setCustomSpacing(6, after: by); setCustomSpacing(10, after: height)
+        sizeMenu.widthAnchor.constraint(equalToConstant: 116).isActive = true
+        for f in [width, height] { f.widthAnchor.constraint(equalToConstant: 72).isActive = true; f.field.delegate = self }
+        width.field.setAccessibilityLabel("Width in millimetres"); height.field.setAccessibilityLabel("Height in millimetres")
+        sizeMenu.onChange = { [weak self] in self?.pick($0) }
+        turnStrip.onChange = { [weak self] in self?.turn(landscape: $0 == 1) }
+        show()
+    }
+    package required init?(coder: NSCoder) { fatalError("not used") }
+
+    private var custom: Bool { options.size == "Custom" }
+    /// The two sides as shown: a named size turned to the orientation, or the typed sides.
+    private var sides: (Double, Double) {
+        if custom { return (options.customWidthMM, options.customHeightMM) }
+        guard let s = sizes.first(where: { $0.name == options.size }) else { return (210, 297) }
+        let w = Double(s.mmWidth), h = Double(s.mmHeight)
+        return options.landscape ? (h, w) : (w, h)
+    }
+    private var isLandscape: Bool { custom ? options.customWidthMM > options.customHeightMM : options.landscape }
+
+    private func pick(_ index: Int) {
+        if names[index] == "Custom" {
+            (options.customWidthMM, options.customHeightMM) = sides
+        } else if custom {
+            options.landscape = options.customWidthMM > options.customHeightMM
+        }
+        options.size = names[index]
+        changed()
+    }
+    private func turn(landscape: Bool) {
+        guard landscape != isLandscape else { return }
+        if custom { (options.customWidthMM, options.customHeightMM) = (options.customHeightMM, options.customWidthMM) } else { options.landscape = landscape }
+        changed()
+    }
+    package func controlTextDidChange(_ obj: Notification) {
+        options.size = "Custom"
+        options.customWidthMM = width.field.doubleValue; options.customHeightMM = height.field.doubleValue
+        changed()
+    }
+    private func changed() { show(); onChange?(options) }
+
+    /// The checks: pick a size by name, turn the page, or type both sides, as the controls would; and what the fields show.
+    package func debugPick(_ name: String) { if let i = names.firstIndex(of: name) { pick(i) } }
+    package func debugTurn(landscape: Bool) { turn(landscape: landscape) }
+    package func debugType(_ w: String, _ h: String) {
+        width.stringValue = w; height.stringValue = h
+        controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: width.field))
+    }
+    package var debugFields: (String, String, Bool, Bool) { (width.stringValue, height.stringValue, turnStrip.selected == 1, width.invalid || height.invalid) }
+
+    private func show() {
+        sizeMenu.selected = names.firstIndex(of: options.size) ?? 0
+        let (w, h) = sides
+        if width.field.currentEditor() == nil { width.stringValue = PagePreview.mm(w) }
+        if height.field.currentEditor() == nil { height.stringValue = PagePreview.mm(h) }
+        width.invalid = custom && !NewNoteOptions.customRange.contains(options.customWidthMM)
+        height.invalid = custom && !NewNoteOptions.customRange.contains(options.customHeightMM)
+        turnStrip.selected = isLandscape ? 1 : 0
+    }
+}
+
+/// The sheet that opens from the sidebar button, Cmd-N and the palette: name, size, orientation, paper, pattern and its lines,
+/// beside a preview of the page on the desk.
+@MainActor package final class NewNoteSheet: NSObject, NSTextFieldDelegate {
     private var options: NewNoteOptions
     private var completion: ((NewNoteOptions?) -> Void)?
-    private let nameField = NSTextField()
-    private let sizePopup = NSPopUpButton()
-    private let widthField = NSTextField(), heightField = NSTextField()
-    private let customRow = NSStackView(), errorLabel = NSTextField(labelWithString: "Each side between 10 and 2000 mm")
-    private let orientation = NSSegmentedControl(labels: ["Portrait", "Landscape"], trackingMode: .selectOne, target: nil, action: nil)
-    private let templates = NSSegmentedControl(labels: ["None", "Lines", "Dots", "Grid"], trackingMode: .selectOne, target: nil, action: nil)
-    private let paperRow = NSStackView(), ruleRow = NSStackView()
-    private let opacity = NSSlider(value: 0.5, minValue: 0.05, maxValue: 1, target: nil, action: nil)
-    private let create = NSButton(title: "Create", target: nil, action: nil)
+    private let name = SheetField(look: .title, placeholder: "Untitled")
+    private let size: PageSizeControls
+    private var papers: [ColourSwatch] = [], rules: [ColourSwatch] = [], tiles: [PatternTile] = []
+    private let strength = ThinSliderCell.slider(value: 0.5, min: 0.05, max: 1, label: "Line strength")
+    private let lines = NSStackView()
     private let preview = PagePreview()
-    private var swatches: [Swatch] = [], ruleSwatches: [Swatch] = []
-    private static let templateNames = ["none", "lines", "dots", "grid"]
-    /// Paper colours offered next to "Default".
-    static let papers: [[UInt8]] = [[255, 255, 255], [252, 247, 232], [255, 249, 196], [226, 236, 246], [227, 241, 228], [38, 38, 36]]
-    static let rules: [[UInt8]] = [[150, 150, 150], [90, 90, 90], [70, 120, 190], [190, 90, 80], [80, 140, 90]]
+    private let create = SheetButton("Create", role: .primary, key: "\r")
+    private var panel: NSPanel!
+    private static let patterns = [("none", "Blank"), ("lines", "Lined"), ("dots", "Dotted"), ("grid", "Grid")]
+    /// Paper colours offered next to the theme's own.
+    static let paperColours: [[UInt8]] = [[255, 255, 255], [252, 247, 232], [255, 249, 196], [226, 236, 246], [227, 241, 228], [38, 38, 36]]
+    private static let paperNames = ["White", "Cream", "Yellow", "Blue", "Green", "Charcoal"]
+    static let ruleColours: [[UInt8]] = [[150, 150, 150], [90, 90, 90], [70, 120, 190], [190, 90, 80], [80, 140, 90]]
+    private static let ruleNames = ["Grey", "Graphite", "Blue", "Red", "Green"]
 
-    init(options: NewNoteOptions, notebook: String?) {
+    package init(options: NewNoteOptions, notebook: String?) {
         self.options = options
+        size = PageSizeControls(options: options)
         super.init()
         build(notebook: notebook)
         sync()
@@ -69,171 +152,127 @@ package struct NewNoteOptions: Equatable, Codable, Sendable {
     func present(over window: NSWindow, completion: @escaping (NewNoteOptions?) -> Void) {
         self.completion = completion
         window.beginSheet(panel)
-        panel.makeFirstResponder(nameField)
-        nameField.currentEditor()?.selectAll(nil)
-    }
-
-    private func label(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text); l.font = .systemFont(ofSize: 11, weight: .medium); l.textColor = Theme.muted; return l
+        panel.makeFirstResponder(name.field)
+        name.field.currentEditor()?.selectAll(nil)
     }
 
     private func build(notebook: String?) {
-        let title = NSTextField(labelWithString: "New note in \(notebook ?? "Inbox")")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
-        nameField.stringValue = options.title; nameField.font = .systemFont(ofSize: 18); nameField.delegate = self
-        nameField.placeholderString = "Untitled"
-        let sizes = pageSizes().map(\.name) + ["Custom"]
-        sizePopup.addItems(withTitles: sizes.map { name in
-            if let s = pageSizes().first(where: { $0.name == name }) { return "\(name)   \(Self.mm(s.mmWidth)) × \(Self.mm(s.mmHeight)) mm" }
-            return name
-        })
-        sizePopup.target = self; sizePopup.action = #selector(changed)
-        for f in [widthField, heightField] { f.alignment = .right; f.delegate = self; f.widthAnchor.constraint(equalToConstant: 64).isActive = true }
-        customRow.orientation = .horizontal; customRow.spacing = 6
-        customRow.setViews([label("Width (mm)"), widthField, label("Height (mm)"), heightField], in: .leading)
-        errorLabel.font = .systemFont(ofSize: 11); errorLabel.textColor = .systemRed
-        orientation.target = self; orientation.action = #selector(changed)
-        templates.target = self; templates.action = #selector(changed)
-        opacity.target = self; opacity.action = #selector(changed); opacity.widthAnchor.constraint(equalToConstant: 140).isActive = true
-
-        let defaultChip = Swatch(colour: nil, title: "Default") { [weak self] in self?.options.paper = nil; self?.sync() }
-        swatches = [defaultChip] + Self.papers.map { rgb in Swatch(colour: rgb, title: nil) { [weak self] in self?.options.paper = rgb; self?.sync() } }
-        paperRow.orientation = .horizontal; paperRow.spacing = 8; paperRow.setViews(swatches, in: .leading)
-        ruleSwatches = Self.rules.map { rgb in Swatch(colour: rgb, title: nil) { [weak self] in self?.options.patternColour = rgb; self?.sync() } }
-        ruleRow.orientation = .horizontal; ruleRow.spacing = 8
-        ruleRow.setViews(ruleSwatches + [label("Opacity"), opacity], in: .leading)
-
-        create.keyEquivalent = "\r"; create.target = self; create.action = #selector(accept); create.bezelStyle = .rounded
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel)); cancel.keyEquivalent = "\u{1b}"; cancel.bezelStyle = .rounded
-        let buttons = NSStackView(views: [cancel, create]); buttons.spacing = 8
-
-        let form = NSStackView(views: [title, nameField, label("Size"), sizePopup, customRow, errorLabel, orientation, label("Template"), templates,
-                                       label("Paper"), paperRow, label("Pattern colour"), ruleRow])
-        form.orientation = .vertical; form.alignment = .leading; form.spacing = 8
-        form.setCustomSpacing(14, after: nameField); form.setCustomSpacing(14, after: orientation); form.setCustomSpacing(14, after: templates)
-        nameField.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        sizePopup.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        preview.translatesAutoresizingMaskIntoConstraints = false
-        let body = NSStackView(views: [form, preview]); body.orientation = .horizontal; body.alignment = .top; body.spacing = 24
-        preview.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        preview.heightAnchor.constraint(equalToConstant: 230).isActive = true
-        let root = NSStackView(views: [body, buttons]); root.orientation = .vertical; root.alignment = .trailing; root.spacing = 18
-        root.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 18, right: 24)
-        root.translatesAutoresizingMaskIntoConstraints = false
-        let content = NSView(); content.addSubview(root)
-        NSLayoutConstraint.activate([root.leadingAnchor.constraint(equalTo: content.leadingAnchor), root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-                                     root.topAnchor.constraint(equalTo: content.topAnchor), root.bottomAnchor.constraint(equalTo: content.bottomAnchor)])
-        panel.contentView = content
-        panel.setContentSize(content.fittingSize)
-    }
-
-    private static func mm(_ v: Float) -> String { v == v.rounded() ? String(Int(v)) : String(format: "%g", (v * 10).rounded() / 10) }
-
-    /// Reads the controls into `options`, then shows `options` in them.
-    @objc private func changed() {
-        let names = pageSizes().map(\.name) + ["Custom"]
-        options.size = names[max(0, sizePopup.indexOfSelectedItem)]
-        options.landscape = orientation.selectedSegment == 1
-        options.template = Self.templateNames[max(0, templates.selectedSegment)]
-        options.patternOpacity = opacity.doubleValue
-        sync()
-    }
-    func controlTextDidChange(_ obj: Notification) {
-        if let field = obj.object as? NSTextField, field === widthField || field === heightField {
-            options.customWidthMM = widthField.doubleValue; options.customHeightMM = heightField.doubleValue
+        let eyebrow = SheetKit.section("New note · \(notebook ?? "Inbox")")
+        name.stringValue = options.title
+        name.field.delegate = self
+        name.field.setAccessibilityLabel("Note name")
+        size.onChange = { [weak self] in
+            guard let self else { return }
+            options.size = $0.size; options.customWidthMM = $0.customWidthMM; options.customHeightMM = $0.customHeightMM; options.landscape = $0.landscape
+            sync()
         }
-        sync()
+
+        papers = [ColourSwatch(.themePaper, label: "Theme paper") { [weak self] in self?.options.paper = nil; self?.sync() }]
+            + zip(Self.paperColours, Self.paperNames).map { rgb, label in ColourSwatch(.colour(rgb), label: label) { [weak self] in self?.options.paper = rgb; self?.sync() } }
+        tiles = Self.patterns.map { pattern, title in PatternTile(pattern: pattern, title: title) { [weak self] in self?.options.template = pattern; self?.sync() } }
+        rules = zip(Self.ruleColours, Self.ruleNames).map { rgb, label in ColourSwatch(.colour(rgb), label: label) { [weak self] in self?.options.patternColour = rgb; self?.sync() } }
+        strength.target = self; strength.action = #selector(strengthMoved)
+
+        let paperRow = row(papers, spacing: 6)
+        let tileRow = row(tiles, spacing: 10)
+        let ruleRow = row(rules + [strength], spacing: 6)
+        ruleRow.setCustomSpacing(16, after: rules.last!)
+        lines.orientation = .vertical; lines.alignment = .leading; lines.spacing = 8
+        lines.setViews([SheetKit.section("Lines"), ruleRow], in: .top)
+
+        let form = NSStackView(views: [SheetKit.section("Size"), size, SheetKit.section("Paper"), paperRow, SheetKit.section("Pattern"), tileRow, lines])
+        form.orientation = .vertical; form.alignment = .leading; form.spacing = 8
+        form.setCustomSpacing(22, after: size); form.setCustomSpacing(20, after: paperRow); form.setCustomSpacing(18, after: tileRow)
+        preview.translatesAutoresizingMaskIntoConstraints = false
+        let body = NSStackView(views: [form, preview])
+        body.orientation = .horizontal; body.alignment = .top; body.spacing = 28
+        NSLayoutConstraint.activate([
+            preview.widthAnchor.constraint(equalToConstant: 212),
+            preview.heightAnchor.constraint(equalTo: form.heightAnchor),
+            ruleRow.widthAnchor.constraint(equalTo: size.widthAnchor),
+        ])
+
+        let cancel = SheetButton("Cancel", key: "\u{1b}") { [weak self] in self?.finish(nil) }
+        create.run = { [weak self] in self?.accept() }
+        let (surface, stack) = SheetKit.surface([eyebrow, name, body, SheetKit.footer([cancel, create])], width: 680, spacing: 6)
+        stack.setCustomSpacing(26, after: name); stack.setCustomSpacing(28, after: body)
+        name.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        panel = SheetKit.panel(surface)
     }
+
+    private func row(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+        let r = NSStackView(views: views); r.orientation = .horizontal; r.spacing = spacing; r.alignment = .centerY
+        return r
+    }
+
+    @objc private func strengthMoved() { options.patternOpacity = strength.doubleValue; preview.options = options }
 
     private func sync() {
-        let names = pageSizes().map(\.name) + ["Custom"]
-        sizePopup.selectItem(at: names.firstIndex(of: options.size) ?? 0)
-        let custom = options.size == "Custom"
-        customRow.isHidden = !custom
-        if custom {
-            if widthField.currentEditor() == nil { widthField.stringValue = Self.mm(Float(options.customWidthMM)) }
-            if heightField.currentEditor() == nil { heightField.stringValue = Self.mm(Float(options.customHeightMM)) }
-        }
-        let valid = options.extent != nil
-        errorLabel.isHidden = valid || !custom
-        create.isEnabled = valid
-        // On Custom the two sides are typed as they are; orientation swaps them.
-        orientation.selectedSegment = options.landscape ? 1 : 0
-        orientation.isEnabled = !custom
-        templates.selectedSegment = Self.templateNames.firstIndex(of: options.template) ?? 0
-        swatches.enumerated().forEach { i, s in s.selected = (i == 0 ? options.paper == nil : options.paper == Self.papers[i - 1]) }
-        ruleSwatches.enumerated().forEach { i, s in s.selected = options.patternColour == Self.rules[i] }
-        ruleRow.isHidden = options.template == "none"
-        (ruleRow.superview as? NSStackView)?.views.compactMap { $0 as? NSTextField }.filter { $0.stringValue == "Pattern colour" }.forEach { $0.isHidden = options.template == "none" }
-        opacity.doubleValue = options.patternOpacity
+        papers.enumerated().forEach { i, s in s.selected = i == 0 ? options.paper == nil : options.paper == Self.paperColours[i - 1] }
+        tiles.forEach { $0.selected = $0.pattern == options.template }
+        rules.enumerated().forEach { i, s in s.selected = options.patternColour == Self.ruleColours[i] }
+        strength.doubleValue = options.patternOpacity
+        // Blank paper keeps the lines' row in place, faded and asleep, so nothing jumps.
+        let ruled = options.template != "none"
+        lines.alphaValue = ruled ? 1 : 0.35
+        rules.forEach { $0.isEnabled = ruled }
+        strength.isEnabled = ruled
+        create.isEnabled = options.extent != nil
         preview.options = options
     }
 
-    @objc private func accept() {
+    private func accept() {
         guard options.extent != nil else { return }
-        options.title = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        options.title = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if options.title.isEmpty { options.title = "Untitled" }
         finish(options)
     }
-    @objc private func cancel() { finish(nil) }
     private func finish(_ result: NewNoteOptions?) {
         panel.sheetParent?.endSheet(panel)
         let done = completion; completion = nil
         done?(result)
     }
+
+    /// The sheet's surface, for the checks' pictures.
+    package var debugSurface: NSView? { panel.contentView }
 }
 
-/// A paper or pattern colour you can pick, or the "Default" chip.
-private final class Swatch: NSView {
-    let colour: [UInt8]?, title: String?, pick: () -> Void
-    var selected = false { didSet { needsDisplay = true } }
-    init(colour: [UInt8]?, title: String?, pick: @escaping () -> Void) {
-        self.colour = colour; self.title = title; self.pick = pick
-        super.init(frame: NSRect(x: 0, y: 0, width: title == nil ? 26 : 62, height: 26))
-        translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: frame.width).isActive = true
-        heightAnchor.constraint(equalToConstant: 26).isActive = true
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    override func draw(_ dirtyRect: NSRect) {
-        let r = bounds.insetBy(dx: 2, dy: 2)
-        let path = NSBezierPath(roundedRect: r, xRadius: title == nil ? 13 : 7, yRadius: title == nil ? 13 : 7)
-        if let c = colour { NSColor(srgbRed: CGFloat(c[0]) / 255, green: CGFloat(c[1]) / 255, blue: CGFloat(c[2]) / 255, alpha: 1).setFill() } else { Theme.raise.setFill() }
-        path.fill()
-        (selected ? Theme.ink : Theme.muted.withAlphaComponent(0.5)).setStroke()
-        path.lineWidth = selected ? 2 : 1; path.stroke()
-        if let title {
-            let s = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.ink])
-            let size = s.size(); s.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
-        }
-    }
-    override func mouseDown(with event: NSEvent) { pick() }
-}
+/// "Page size…" for the pages chosen in the thumbnails: a named size and orientation, or millimetres, with the shape beside it.
+/// The content is not scaled or moved.
+@MainActor package final class PageSizeSheet: NSObject {
+    private var options = NewNoteOptions()
+    private let size: PageSizeControls
+    private let preview = PagePreview()
+    private let apply = SheetButton("Set Size", role: .primary, key: "\r")
+    private var panel: NSPanel!
+    private var completion: (((Float, Float)?) -> Void)?
 
-/// A small sheet of the chosen paper, to the chosen shape.
-private final class PagePreview: NSView {
-    var options = NewNoteOptions() { didSet { needsDisplay = true } }
-    override func draw(_ dirtyRect: NSRect) {
-        guard let e = options.extent else { return }
-        let scale = min((bounds.width - 12) / CGFloat(e.width), (bounds.height - 12) / CGFloat(e.height))
-        let size = NSSize(width: CGFloat(e.width) * scale, height: CGFloat(e.height) * scale)
-        let r = NSRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-        if let p = options.paper { NSColor(srgbRed: CGFloat(p[0]) / 255, green: CGFloat(p[1]) / 255, blue: CGFloat(p[2]) / 255, alpha: 1).setFill() }
-        else { Theme.page.setFill() }
-        r.fill()
-        let c = options.patternColour
-        NSColor(srgbRed: CGFloat(c[0]) / 255, green: CGFloat(c[1]) / 255, blue: CGFloat(c[2]) / 255, alpha: CGFloat(options.patternOpacity)).setFill()
-        let step = CGFloat(82.6) * scale
-        if options.template != "none", step > 2 {
-            var y = r.minY + step
-            while y < r.maxY {
-                if options.template == "dots" {
-                    var x = r.minX + step; while x < r.maxX { NSRect(x: x - 0.7, y: y - 0.7, width: 1.4, height: 1.4).fill(); x += step }
-                } else { NSRect(x: r.minX, y: y, width: r.width, height: 0.7).fill() }
-                y += step
-            }
-            if options.template == "grid" { var x = r.minX + step; while x < r.maxX { NSRect(x: x, y: r.minY, width: 0.7, height: r.height).fill(); x += step } }
-        }
-        Theme.muted.withAlphaComponent(0.6).setStroke(); NSBezierPath(rect: r).stroke()
+    package override init() {
+        size = PageSizeControls(options: options)
+        super.init()
+        preview.showsPaper = false
+        preview.translatesAutoresizingMaskIntoConstraints = false
+        size.onChange = { [weak self] in self?.options = $0; self?.sync() }
+        let cancel = SheetButton("Cancel", key: "\u{1b}") { [weak self] in self?.finish(nil) }
+        apply.run = { [weak self] in if let e = self?.options.extent { self?.finish((e.width, e.height)) } }
+        let note = SheetKit.text("The content is not scaled or moved.")
+        let (surface, stack) = SheetKit.surface([SheetKit.heading("Page size"), note, size, preview, SheetKit.footer([cancel, apply])], width: 452, spacing: 6)
+        stack.setCustomSpacing(18, after: note); stack.setCustomSpacing(16, after: size); stack.setCustomSpacing(24, after: preview)
+        NSLayoutConstraint.activate([preview.widthAnchor.constraint(equalTo: stack.widthAnchor), preview.heightAnchor.constraint(equalToConstant: 196)])
+        panel = SheetKit.panel(surface)
+        sync()
     }
+    private func sync() { preview.options = options; apply.isEnabled = options.extent != nil }
+
+    /// Shows the sheet over `window`; `completion` gets the new width and height in note units, or nil when cancelled.
+    func present(over window: NSWindow, completion: @escaping ((Float, Float)?) -> Void) {
+        self.completion = completion
+        window.beginSheet(panel)
+    }
+    private func finish(_ result: (Float, Float)?) {
+        panel.sheetParent?.endSheet(panel)
+        let done = completion; completion = nil
+        done?(result)
+    }
+    package var debugSurface: NSView? { panel.contentView }
 }
