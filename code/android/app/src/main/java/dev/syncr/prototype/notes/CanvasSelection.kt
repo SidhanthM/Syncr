@@ -7,6 +7,8 @@ import dev.syncr.core.BrushSize
 import dev.syncr.core.SampleChannels
 import dev.syncr.core.StrokeView
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The selection and its box (flow-v1 S.2), in canvas space (so one selection can span legacy sheets). Whatever the lasso
@@ -23,8 +25,12 @@ internal class CanvasSelection(
     private val words: () -> Map<String, Bounds> = { emptyMap() },
     private val onSnap: () -> Unit = {},
 ) {
-    /** What is selected: the marks' ids, the upright bounds of their content, and where each text block's box is. */
-    private class Selected(val ids: Set<String>, val content: Bounds, val texts: Map<String, Bounds>, val revision: Long = 0L, val ink: Brush? = null)
+    /**
+     * What is selected: the marks' ids, the upright bounds of their content, where each text block's box is, and the freeform lasso's own
+     * shape when the selection was drawn with one (null: shown as the box).
+     */
+    private class Selected(val ids: Set<String>, val content: Bounds, val texts: Map<String, Bounds>, val revision: Long = 0L, val ink: Brush? = null,
+        val outline: List<Pt>? = null)
 
     private var selected: Selected? = null
     /** Copies that were just staged and are selected as soon as the saved note has them. */
@@ -68,7 +74,7 @@ internal class CanvasSelection(
         if (gesture == null && current.revision != scene.revision) {
             val rects = words()
             val texts = current.ids.mapNotNull { id -> (rects[id] ?: current.texts[id])?.let { id to it } }.toMap()
-            contentBounds(current.ids, texts)?.let { selected = Selected(current.ids, it, texts, scene.revision, inkOf(current.ids)) }
+            contentBounds(current.ids, texts)?.let { selected = Selected(current.ids, it, texts, scene.revision, inkOf(current.ids), current.outline) }
         }
     }
 
@@ -81,8 +87,8 @@ internal class CanvasSelection(
         dropIfStale()
     }
 
-    /** Selects what the lasso [polygon] encloses (a path or a dragged rectangle), or clears. */
-    fun selectLasso(polygon: List<Pt>) {
+    /** Selects what the lasso [polygon] encloses (a path or a dragged rectangle), or clears. [keepShape]: the selection shows the polygon itself. */
+    fun selectLasso(polygon: List<Pt>, keepShape: Boolean = false) {
         val strokes = scene.strokesInLasso(polygon)
         val rects = words()
         val texts = scene.liveTexts().filter { block ->
@@ -93,14 +99,14 @@ internal class CanvasSelection(
             clear()
             return
         }
-        select(strokes + texts)
+        select(strokes + texts, if (keepShape) polygon.toList() else null)
     }
 
-    private fun select(ids: Set<String>) {
+    private fun select(ids: Set<String>, outline: List<Pt>? = null) {
         val rects = words()
         val texts = ids.mapNotNull { id -> rects[id]?.let { id to it } }.toMap()
         val content = contentBounds(ids, texts) ?: run { clear(); return }
-        selected = Selected(ids, content, texts, scene.revision, inkOf(ids))
+        selected = Selected(ids, content, texts, scene.revision, inkOf(ids), outline)
         onCount(ids.size)
     }
 
@@ -112,21 +118,21 @@ internal class CanvasSelection(
     }
 
     private fun contentBounds(ids: Set<String>, texts: Map<String, Bounds>): Bounds? {
-        val boxes = ArrayList<Pt>()
+        var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY
+        var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
         for (id in ids) {
             val stroke = scene.stroke(id)
             val samples = scene.samples(id)
-            if (stroke != null && samples != null) {
-                val b = inkBounds(stroke, samples, scene.canvasTransformOf(id, stroke.sheetId)) ?: continue
-                boxes += b.corners()
-            } else texts[id]?.let { boxes += it.corners() }
+            val box = if (stroke != null && samples != null) inkBounds(stroke, samples, scene.canvasTransformOf(id, stroke.sheetId)) else texts[id]
+            box ?: continue
+            l = min(l, box.left); t = min(t, box.top); r = max(r, box.right); b = max(b, box.bottom)
         }
-        return Bounds.of(boxes)
+        return if (l.isFinite()) Bounds(l, t, r, b) else null
     }
 
     /** Where a stroke's ink lies once placed by [affine], its brush radius included; null without samples. */
     private fun inkBounds(stroke: StrokeView, samples: SampleChannels, affine: Affine): Bounds? =
-        Bounds.of(strokePoints(samples, affine))?.inflate(brushWidth(stroke.brush) / 2 * hypot(affine.b, affine.d).toFloat())
+        StrokeBounds.placed(samples, affine, brushWidth(stroke.brush) / 2 * hypot(affine.b, affine.d).toFloat())
 
     /** The one ink everything selected is written in (a pen brush carrying it), or null when the selection is mixed. */
     private fun inkOf(ids: Set<String>): Brush? {
@@ -149,13 +155,22 @@ internal class CanvasSelection(
     /** The resting box: content padded, upright. */
     fun box(m: SheetMapping): Bounds? = selected?.let { SelectionBox.around(it.content, pad(m)) }
 
+    /**
+     * What a touch at canvas ([cx], [cy]) takes hold of: a handle or the inside of the box; for a freeform selection (no handles) the
+     * inside of its shape or of its content's bounds, a move. Null when it misses the selection.
+     */
+    private fun hitAt(selection: Selected, cx: Float, cy: Float, m: SheetMapping): BoxHandle? {
+        val outline = selection.outline ?: return SelectionBox.hit(SelectionBox.around(selection.content, pad(m)), cx, cy, reach(m), rotateOffset(m))
+        return if (pointInPolygon(cx, cy, outline) || selection.content.inflate(pad(m)).contains(cx, cy)) BoxHandle.MOVE else null
+    }
+
     /** Starts a gesture on a handle or inside the box (a move). False when the touch is not on the box. */
     fun beginGesture(x: Float, y: Float, mapping: SheetMapping?): Boolean {
         val selection = selected ?: return false
         val m = mapping ?: return false
         val (cx, cy) = m.toSheet(x, y)
         val r = SelectionBox.around(selection.content, pad(m))
-        val h = SelectionBox.hit(r, cx, cy, reach(m), rotateOffset(m)) ?: return false
+        val h = hitAt(selection, cx, cy, m) ?: return false
         this.mapping = m
         start = cx to cy
         startScreen = x to y
@@ -179,6 +194,65 @@ internal class CanvasSelection(
         gesture = g.affine
     }
 
+    // Pinch: two fingers scale and turn the selection about their middle, and the middle carries it, from what the gesture had done so far.
+    private var pinchBase = IDENTITY
+    private var pinchFrom: Pt = 0f to 0f
+    private var pinchSpan = 1f
+    /** The fingers' direction last seen, and how far they have turned since the pinch began (unwrapped past half a turn). */
+    private var pinchAngle = 0.0
+    private var pinchTurn = 0.0
+
+    /** Whether a pinch whose fingers' middle is at screen ([x], [y]) scales the selection: the middle is on it. */
+    fun pinchable(x: Float, y: Float, mapping: SheetMapping?): Boolean {
+        val selection = selected ?: return false
+        val m = mapping ?: return false
+        val (cx, cy) = m.toSheet(x, y)
+        return hitAt(selection, cx, cy, m) != null || SelectionBox.around(selection.content, pad(m)).inflate(reach(m)).contains(cx, cy)
+    }
+
+    /** Two fingers at screen ([x0], [y0]) and ([x1], [y1]) start scaling the selection; a move in progress carries on under it. */
+    fun beginPinch(x0: Float, y0: Float, x1: Float, y1: Float, mapping: SheetMapping?): Boolean {
+        if (selected == null) return false
+        val m = gesture?.let { this.mapping } ?: mapping ?: return false
+        this.mapping = m
+        pinchBase = gesture?.takeIf { moved } ?: IDENTITY
+        val (ax, ay) = m.toSheet(x0, y0); val (bx, by) = m.toSheet(x1, y1)
+        pinchFrom = (ax + bx) / 2 to (ay + by) / 2
+        pinchSpan = hypot(bx - ax, by - ay).coerceAtLeast(1f)
+        pinchAngle = kotlin.math.atan2((by - ay).toDouble(), (bx - ax).toDouble())
+        pinchTurn = 0.0
+        startScreen = (x0 + x1) / 2 to (y0 + y1) / 2
+        snapped = false
+        gesture = pinchBase
+        return true
+    }
+
+    /**
+     * The fingers moved: the selection is scaled by how far they spread or closed and turned as they twist (snapping to 45 degrees, as
+     * the turn handle does, so a plain pinch stays upright), about where their middle began, and it follows the middle.
+     */
+    fun updatePinch(x0: Float, y0: Float, x1: Float, y1: Float) {
+        if (gesture == null) return
+        val (ax, ay) = mapping.toSheet(x0, y0); val (bx, by) = mapping.toSheet(x1, y1)
+        val s = (hypot(bx - ax, by - ay) / pinchSpan).coerceIn(PINCH_MIN, PINCH_MAX).toDouble()
+        val angle = kotlin.math.atan2((by - ay).toDouble(), (bx - ax).toDouble())
+        var step = angle - pinchAngle
+        while (step > kotlin.math.PI) step -= 2 * kotlin.math.PI
+        while (step < -kotlin.math.PI) step += 2 * kotlin.math.PI
+        pinchAngle = angle; pinchTurn += step
+        val (turn, onSnap) = SelectionBox.snapAngle(pinchTurn)
+        val mx = (ax + bx) / 2.0; val my = (ay + by) / 2.0
+        if (!moved && hypot((x0 + x1) / 2 - startScreen.first, (y0 + y1) / 2 - startScreen.second) < slop &&
+            kotlin.math.abs(s - 1) < 0.02 && turn == 0.0) return
+        moved = true
+        if (onSnap && !snapped && turn != 0.0) onSnap()
+        snapped = onSnap && turn != 0.0
+        val c = kotlin.math.cos(turn) * s; val sn = kotlin.math.sin(turn) * s
+        val px = pinchFrom.first.toDouble(); val py = pinchFrom.second.toDouble()
+        val pinch = Affine(c, sn, -sn, c, mx - (c * px - sn * py), my - (sn * px + c * py))
+        gesture = compose(pinch, pinchBase)
+    }
+
     /** Ends the gesture with one atomic command, or nothing if it didn't move. */
     fun commitGesture() {
         val committed = gesture ?: return
@@ -195,7 +269,7 @@ internal class CanvasSelection(
                 Bounds(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy)
             }
             val content = contentBounds(selection.ids, texts) ?: return
-            selected = Selected(selection.ids, content, texts, scene.revision, selection.ink)
+            selected = Selected(selection.ids, content, texts, scene.revision, selection.ink, selection.outline?.let { transformPolygon(it, committed) })
         }
     }
 
@@ -280,7 +354,7 @@ internal class CanvasSelection(
         val selection = selected ?: return
         val (cx, cy) = mapping.toSheet(x, y)
         val r = SelectionBox.around(selection.content, pad(mapping))
-        if (SelectionBox.hit(r, cx, cy, reach(mapping), rotateOffset(mapping)) == null) clear()
+        if (hitAt(selection, cx, cy, mapping) == null) clear()
     }
 
     /**
@@ -293,12 +367,19 @@ internal class CanvasSelection(
         val resting = SelectionBox.around(selection.content, pad(m))
         val affine = gesture ?: IDENTITY
         return SelectionFrame(resting, affine, SelectionBox.quad(resting, affine), selection.texts.values.map { SelectionBox.quad(it, affine) },
-            m, rotateOffset(m), gesture != null)
+            m, rotateOffset(m), gesture != null, selection.outline)
     }
 
-    private companion object { val DUPLICATE_SHIFT: Pt = 24f to 24f }
+    private companion object {
+        val DUPLICATE_SHIFT: Pt = 24f to 24f
+        /** How far one pinch may shrink or grow the selection. */
+        const val PINCH_MIN = 0.1f
+        const val PINCH_MAX = 20f
+    }
 }
 
 /** The selection box to draw (flow-v1 S.2). [quad] is the box after any gesture, clockwise from the top left. */
 internal class SelectionFrame(val resting: Bounds, val affine: Affine, val quad: List<Pt>, val texts: List<List<Pt>>,
-    val mapping: SheetMapping, val rotateOffset: Float, val dragging: Boolean)
+    val mapping: SheetMapping, val rotateOffset: Float, val dragging: Boolean,
+    /** The freeform lasso's shape at rest (canvas units), drawn instead of the box's outline; [affine] moves it with the content. */
+    val outline: List<Pt>? = null)

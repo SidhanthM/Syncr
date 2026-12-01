@@ -388,7 +388,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val hoverIcon = StylusHoverIcon(density)
 
     // Touch routing
-    private enum class FingerMode { NONE, PAN, SELECTION }
+    private enum class FingerMode { NONE, PAN, SELECTION, PINCH }
 
     /** Pointer ID of the pen in contact, or -1. */
     private var activePointer = -1
@@ -1013,9 +1013,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 pen.refuse()
                 return true
             }
-            // Pen contact wins: abandon any finger gesture (its temporary selection move is reverted).
+            // Pen contact wins: abandon any finger gesture (its temporary selection move or pinch is reverted).
             removeCallbacks(longPress)
-            if (fingerMode == FingerMode.SELECTION) selection.cancelGesture()
+            if (fingerMode == FingerMode.SELECTION || fingerMode == FingerMode.PINCH) selection.cancelGesture()
             fingerMode = FingerMode.NONE
             tapCandidate = false
             activePointer = event.getPointerId(actionIndex)
@@ -1259,12 +1259,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 if (minimapDrag) return
                 removeCallbacks(longPress)
                 tapCandidate = false
-                // A second finger turns a selection drag back into navigation.
-                if (fingerMode == FingerMode.SELECTION) selection.cancelGesture()
+                // Two fingers on a selection scale it (from where a drag had moved it); anywhere else they navigate.
+                val mx = (event.getX(0) + event.getX(1)) / 2; val my = (event.getY(0) + event.getY(1)) / 2
+                if (event.pointerCount == 2 && !reading && (fingerMode == FingerMode.SELECTION || selection.pinchable(mx, my, viewport.mapping)) &&
+                    selection.beginPinch(event.getX(0), event.getY(0), event.getX(1), event.getY(1), viewport.mapping)) {
+                    fingerMode = FingerMode.PINCH
+                    return
+                }
+                if (fingerMode == FingerMode.SELECTION || fingerMode == FingerMode.PINCH) selection.cancelGesture()
                 fingerMode = FingerMode.PAN
                 panZoom.secondPointerDown()
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                // The pinch ends when either finger lifts; the other does nothing more until it lifts too.
+                if (fingerMode == FingerMode.PINCH) { selection.commitGesture(); fingerMode = FingerMode.NONE; return }
                 // Two fingers scrolling lift one after the other: the fling takes the pair's speed, not the straggler's.
                 if (event.pointerCount == 2 && fingerMode == FingerMode.PAN && !panZoom.zoomed) velocity?.let { v ->
                     v.addMovement(event)
@@ -1283,6 +1291,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 }
                 when (fingerMode) {
                     FingerMode.SELECTION -> selection.updateGesture(event.x, event.y)
+                    FingerMode.PINCH -> if (event.pointerCount >= 2) selection.updatePinch(event.getX(0), event.getY(0), event.getX(1), event.getY(1))
                     FingerMode.PAN -> { pan(event); pull.moved(event.eventTime); checkPullHaptic() }
                     FingerMode.NONE -> Unit
                 }
@@ -1290,7 +1299,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_UP -> {
                 if (minimapDrag) { minimapDrag = false; return }
                 removeCallbacks(longPress)
-                if (fingerMode == FingerMode.SELECTION) {
+                if (fingerMode == FingerMode.SELECTION || fingerMode == FingerMode.PINCH) {
                     selection.commitGesture()
                 } else if (fingerMode == FingerMode.PAN) {
                     if (panZoom.zoomed) {

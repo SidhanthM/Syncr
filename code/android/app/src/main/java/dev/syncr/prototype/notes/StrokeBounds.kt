@@ -33,6 +33,24 @@ internal object StrokeBounds {
         return Bounds(l - pad, t - pad, r + pad, b + pad)
     }
 
+    /** The bounds of [samples] placed by [affine] (every point transformed, none allocated), grown by [pad]; null without samples. */
+    fun placed(samples: SampleChannels, affine: Affine, pad: Float): Bounds? {
+        val xs = samples.x; val ys = samples.y
+        if (xs.isEmpty()) return null
+        val a = affine.a; val b = affine.b; val c = affine.c; val d = affine.d; val tx = affine.tx; val ty = affine.ty
+        var l = Double.POSITIVE_INFINITY; var t = Double.POSITIVE_INFINITY
+        var r = Double.NEGATIVE_INFINITY; var bo = Double.NEGATIVE_INFINITY
+        for (i in xs.indices) {
+            val x = xs[i].toDouble(); val y = ys[i].toDouble()
+            val px = a * x + c * y + tx; val py = b * x + d * y + ty
+            if (px < l) l = px
+            if (px > r) r = px
+            if (py < t) t = py
+            if (py > bo) bo = py
+        }
+        return Bounds((l - pad).toFloat(), (t - pad).toFloat(), (r + pad).toFloat(), (bo + pad).toFloat())
+    }
+
     /** Whether [local] bounds, placed by [affine], touch the canvas-space [view] rectangle. */
     fun intersects(local: Bounds, affine: Affine, view: CullRect): Boolean {
         val a = affine.a.toFloat(); val b = affine.b.toFloat(); val c = affine.c.toFloat()

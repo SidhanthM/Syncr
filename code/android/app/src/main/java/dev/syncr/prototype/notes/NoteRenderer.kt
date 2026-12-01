@@ -2,6 +2,7 @@ package dev.syncr.prototype.notes
 
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.os.Build
 import androidx.core.graphics.withClip
 import dev.syncr.core.Affine
 import dev.syncr.prototype.canvas.CanvasMode
@@ -49,6 +50,10 @@ internal interface NoteOverlay {
     fun hidden(id: String): Boolean = false
     /** Where the stroke [id] is drawn: [affine] (its canvas transform), moved by a selection gesture in progress. */
     fun placed(id: String, affine: Affine): Affine = affine
+    /** The strokes a selection gesture is moving (empty: none); the renderer may draw them as one recorded layer moved by [movingBy]. */
+    val moving: Set<String> get() = emptySet()
+    /** The selection gesture's transform while one is in progress. */
+    val movingBy: Affine? get() = null
     /**
      * The pen's stroke in progress, drawn as dry ink when no wet layer shows it. Called inside the page's clip, in that
      * page's sheet units ([sheetId]), or in canvas units with [sheetId] null for a legacy column and a canvas note.
@@ -81,6 +86,10 @@ internal class NoteRenderer(
     private var inkGroupsFor: List<InkPreview>? = null
     private var inkGroupsSpots: List<PageSpot>? = null
     private var inkGroups = emptyMap<String, List<InkPreview>>()
+    /** The strokes a selection gesture moves, as one recorded layer ([MovingInkLayer]); null before API 29. */
+    private val movingLayer: Any? = if (Build.VERSION.SDK_INT >= 29) MovingInkLayer() else null
+    /** This frame: the strokes [movingLayer] draws, skipped one by one; null when it draws none. */
+    private var movingNow: Set<String>? = null
 
     /** The desk behind the pages (not drawn for a canvas note). */
     fun drawDesk(canvas: Canvas, dark: Boolean) = canvas.drawColor(PaperPalette.desk(dark))
@@ -92,6 +101,7 @@ internal class NoteRenderer(
     fun draw(canvas: Canvas, frame: NoteFrame, overlay: NoteOverlay = NoteOverlay.NONE) {
         dry.beginFrame()
         val m = frame.mapping
+        movingNow = prepareMoving(canvas, m.scale, overlay)
         val mode = frame.canvasMode
         if (mode != null) { drawUnbounded(canvas, frame, overlay, mode); return }
         viewRect.set(-m.tx / m.scale, -m.ty / m.scale, (frame.width - m.tx) / m.scale, (frame.height - m.ty) / m.scale)
@@ -120,6 +130,7 @@ internal class NoteRenderer(
                 }
             }
             overlay.drawLive(this, null, m.scale)
+            drawMoving(this, overlay)
         }
     }
 
@@ -157,6 +168,8 @@ internal class NoteRenderer(
                 canvas.restore()
             }
         }
+        // Over every page, unclipped while it moves; each page clips it again once it is let go.
+        drawMoving(canvas, overlay)
         canvas.restore()
     }
 
@@ -188,7 +201,7 @@ internal class NoteRenderer(
         trace(TraceNames.DRY_DRAW) {
             val previews = dry.previews
             // The grid index finds the strokes in view; a stroke moving under the finger is not where the index has it.
-            val seen = if (previews === scene.previews && !overlay.inkMoving)
+            val seen = if (previews === scene.previews && (!overlay.inkMoving || movingNow != null))
                 mode.visible(UnitRect(viewRect.left.toDouble(), viewRect.top.toDouble(), viewRect.right.toDouble(), viewRect.bottom.toDouble())) else null
             if (seen != null) for (k in 0 until seen.size) previews.getOrNull(seen[k])?.let { drawStroke(canvas, it, m.scale, overlay) }
             else previews.forEach { drawStroke(canvas, it, m.scale, overlay) }
@@ -197,11 +210,54 @@ internal class NoteRenderer(
             }
         }
         overlay.drawLive(canvas, null, m.scale)
+        drawMoving(canvas, overlay)
         canvas.restore()
+    }
+
+    /**
+     * The moving layer for this frame: records the selection's strokes once per gesture (again only if what they are drawn from changes)
+     * and returns their IDs, or releases it and returns null when no gesture runs or this canvas cannot replay a recording.
+     */
+    private fun prepareMoving(canvas: Canvas, scale: Float, overlay: NoteOverlay): Set<String>? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val layer = movingLayer as MovingInkLayer
+        val ids = overlay.moving
+        if (overlay.movingBy == null || ids.isEmpty() || !canvas.isHardwareAccelerated) { layer.release(); return null }
+        val previews = dry.previews
+        val handoffs = scene.strokeHandoffs
+        fun strokes(): List<InkPreview> {
+            val out = previews.filter { it.id in ids }
+            val have = out.mapTo(HashSet()) { it.id }
+            return out + handoffs.filter { it.id in ids && it.id !in have }
+        }
+        layer.ensure(ids, scale, listOf(previews, handoffs, dry.dark),
+            bounds = {
+                var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY; var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
+                for (p in strokes()) {
+                    val box = dry.placedBounds(p, scene.canvasTransformOf(p.id, p.sheetId)) ?: continue
+                    l = minOf(l, box.left); t = minOf(t, box.top); r = maxOf(r, box.right); b = maxOf(b, box.bottom)
+                }
+                if (l.isFinite()) Bounds(l, t, r, b) else null
+            },
+            draw = { c ->
+                for (drawn in strokes()) {
+                    val preview = overlay.restyled(drawn)
+                    if (scene.isHidden(drawn.id) || overlay.hidden(drawn.id)) continue
+                    dry.draw(c, preview, scene.canvasTransformOf(drawn.id, preview.sheetId), scale)
+                }
+            })
+        return ids
+    }
+
+    /** The moving layer, moved by the gesture, on a canvas in canvas units. */
+    private fun drawMoving(canvas: Canvas, overlay: NoteOverlay) {
+        if (movingNow == null || Build.VERSION.SDK_INT < 29) return
+        (movingLayer as MovingInkLayer).draw(canvas, overlay.movingBy ?: return)
     }
 
     private fun drawStroke(canvas: Canvas, drawn: InkPreview, scale: Float, overlay: NoteOverlay) {
         val id = drawn.id
+        if (movingNow?.contains(id) == true) return
         val preview = overlay.restyled(drawn)
         // Erased (staged, handed off or under the eraser now), or still on the wet layer.
         if (scene.isHidden(id) || overlay.hidden(id)) return

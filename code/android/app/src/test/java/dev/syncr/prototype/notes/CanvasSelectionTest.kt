@@ -68,6 +68,47 @@ class CanvasSelectionTest {
         assertEquals(setOf("t1"), harness.selection.ids) // t2's centre is at 140
     }
 
+    @Test fun aFreeformSelectionHasNoHandlesAndIsGrabbedInsideItsShape() {
+        val band = listOf(10f to 20f, 20f to 10f, 90f to 80f, 80f to 90f) // a narrow lasso along the stroke
+        val harness = Harness(state(strokes, samples)).apply { selection.selectLasso(band, keepShape = true) }
+        assertEquals(setOf("a"), harness.selection.ids)
+        assertNotNull(harness.selection.frame(mapping)?.outline)
+        // Canvas (94, 6) is within reach of where the box's top-right handle would be, but outside the shape and the ink: nothing.
+        assertFalse(harness.selection.beginGesture(188f, 12f, mapping))
+        assertTrue(harness.selection.beginGesture(100f, 100f, mapping))
+    }
+
+    @Test fun aPinchScalesAboutTheFingersMiddleAndCommitsOnce() {
+        val harness = Harness(state(strokes, samples)).apply { selection.selectLasso(square, keepShape = true) }
+        assertTrue(harness.selection.pinchable(100f, 100f, mapping))
+        assertTrue(harness.selection.beginPinch(60f, 100f, 140f, 100f, mapping)) // canvas 30..70 at y 50, middle (50, 50)
+        harness.selection.updatePinch(20f, 100f, 180f, 100f) // twice as far apart
+        val g = harness.selection.gesture!!
+        assertEquals(2.0, g.a, 1e-6); assertEquals(2.0, g.d, 1e-6)
+        assertEquals(-50.0, g.tx, 1e-3); assertEquals(-50.0, g.ty, 1e-3) // (50, 50) stays put
+        harness.selection.commitGesture()
+        assertEquals(1, harness.marks.size)
+        // The shape went with the content.
+        val outline = harness.selection.frame(mapping)!!.outline!!
+        assertEquals(-50f to -50f, outline[0])
+    }
+
+    @Test fun aTwistTurnsTheSelectionAboutTheFingersMiddleAndSnapsToTheQuarter() {
+        val harness = Harness(state(strokes, samples)).apply { selection.selectLasso(square, keepShape = true) }
+        assertTrue(harness.selection.beginPinch(60f, 100f, 140f, 100f, mapping)) // middle canvas (50, 50)
+        harness.selection.updatePinch(102f, 60f, 98f, 140f) // a quarter turn, a degree or so off: snaps to 90
+        val g = harness.selection.gesture!!
+        // The tilted fingers are a hair further apart, so the turn carries a 0.1% scale.
+        assertEquals(0.0, g.a, 1e-9); assertEquals(1.0, g.b, 2e-3); assertEquals(-1.0, g.c, 2e-3); assertEquals(0.0, g.d, 1e-9)
+        assertEquals(50.0, g.c * 50 + g.tx, 1e-3); assertEquals(50.0, g.b * 50 + g.ty, 1e-3) // (50, 50) stays put
+        assertEquals(1, harness.snaps.size)
+        // A plain pinch with a slight wobble stays upright.
+        val plain = Harness(state(strokes, samples)).apply { selection.selectLasso(square, keepShape = true) }
+        plain.selection.beginPinch(60f, 100f, 140f, 100f, mapping)
+        plain.selection.updatePinch(20f, 98f, 180f, 102f)
+        assertEquals(0.0, plain.selection.gesture!!.b, 1e-9)
+    }
+
     @Test fun aDragWithinSlopCommitsNothing() {
         val harness = selected()
         assertTrue(harness.selection.beginGesture(100f, 100f, mapping))

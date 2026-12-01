@@ -1,8 +1,10 @@
 package dev.syncr.prototype.notes
 
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
 import dev.syncr.prototype.stipple.Strands
 import dev.syncr.prototype.ui.PenShapes
@@ -10,9 +12,17 @@ import dev.syncr.prototype.ui.PenShapes
 /**
  * Draws the selection box (flow-v1 S.2, R1.8): its outline is a dashed line written in ink out of feathered strands, its handles round,
  * and nothing inside it. The dashes are built
- * once for the resting box and only moved by a gesture in progress, so nothing is allocated per frame while one runs.
+ * once for the resting box and only moved by a gesture in progress, so nothing is allocated per frame while one runs. A freeform lasso's
+ * selection keeps the shape that was drawn: its own dotted line in [accent] (as the lasso was drawn) instead of the box's, handles in [accent].
  */
-internal class SelectionPaint(private val density: Float) {
+internal class SelectionPaint(private val density: Float, private val accent: Int) {
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 1.5f * density
+        pathEffect = DashPathEffect(floatArrayOf(1.5f * density, 4.5f * density), 0f)
+    }
+    private val outlinePath = Path()
     private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handleLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.3f * density; strokeCap = Paint.Cap.ROUND }
     private val inkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -27,8 +37,33 @@ internal class SelectionPaint(private val density: Float) {
 
     fun draw(canvas: Canvas, frame: SelectionFrame, dark: Boolean) {
         val m = frame.mapping
-        val ink = if (dark) 0xfff0efea.toInt() else 0xff1b1b1b.toInt()
+        val outline = frame.outline
+        val ink = if (outline != null) accent else if (dark) 0xfff0efea.toInt() else 0xff1b1b1b.toInt()
         val paper = if (dark) 0xff1e1e1e.toInt() else 0xffffffff.toInt()
+        // A freeform selection is only its shape: no box and no handles (it is moved by a drag and scaled by a pinch).
+        if (outline != null) { drawOutline(canvas, outline, frame); return }
+        drawBox(canvas, frame, ink)
+        drawHandles(canvas, frame, ink, paper)
+    }
+
+    /** The freeform lasso's shape, moved by the gesture's transform, dotted in the accent. */
+    private fun drawOutline(canvas: Canvas, outline: List<Pt>, frame: SelectionFrame) {
+        val m = frame.mapping
+        val g = frame.affine
+        outlinePath.rewind()
+        for (i in outline.indices) {
+            val (x, y) = outline[i]
+            val gx = (g.a * x + g.c * y + g.tx).toFloat(); val gy = (g.b * x + g.d * y + g.ty).toFloat()
+            val sx = m.tx + gx * m.scale; val sy = m.ty + gy * m.scale
+            if (i == 0) outlinePath.moveTo(sx, sy) else outlinePath.lineTo(sx, sy)
+        }
+        outlinePath.close()
+        outlinePaint.color = accent
+        canvas.drawPath(outlinePath, outlinePaint)
+    }
+
+    private fun drawBox(canvas: Canvas, frame: SelectionFrame, ink: Int) {
+        val m = frame.mapping
         // The written outline: strands for the resting box, carried by the gesture's transform.
         val (l, t) = m.toScreen(frame.resting.left, frame.resting.top)
         val w = frame.resting.width * m.scale; val h = frame.resting.height * m.scale
@@ -44,6 +79,10 @@ internal class SelectionPaint(private val density: Float) {
         inkFill.color = ink
         for (i in strands.outlines.indices) canvas.drawPath(strands.of(i, 1f).asAndroidPath(), inkFill)
         canvas.restore()
+    }
+
+    private fun drawHandles(canvas: Canvas, frame: SelectionFrame, ink: Int, paper: Int) {
+        val m = frame.mapping
 
         // Round handles, upright: four corners, four edge midpoints, and the turn handle on a short stem above the top edge.
         val q = frame.quad.map { m.toScreen(it.first, it.second) }

@@ -214,13 +214,26 @@ internal class CanvasScene {
         isSelectable(stroke) && hits(stroke) { samples, affine -> hitsStroke(x, y, radius, samples, affine) }
     }?.id
 
-    /** Visible strokes the lasso [polygon] selects; none for fewer than three points. */
+    /**
+     * Visible strokes the lasso [polygon] selects; none for fewer than three points. The polygon is prepared once ([LassoHit]); a stroke
+     * whose placed bounds miss the lasso's is passed over without a point test, so the cost follows the strokes inside, not the note.
+     */
     fun strokesInLasso(polygon: List<Pt>): Set<String> {
-        if (polygon.size < 3) return emptySet()
-        return state.snapshot?.strokes.orEmpty().filter { stroke ->
-            isSelectable(stroke) && hits(stroke) { samples, affine -> lassoSelects(samples, affine, polygon) }
-        }.map { it.id }.toSet()
+        val hit = LassoHit(polygon)
+        val reach = hit.bounds ?: return emptySet()
+        lassoRect.set(reach.left, reach.top, reach.right, reach.bottom)
+        val out = HashSet<String>()
+        for (stroke in state.snapshot?.strokes.orEmpty()) {
+            if (!isSelectable(stroke)) continue
+            val samples = state.samples[stroke.id] ?: continue
+            val affine = canvasTransformOf(stroke.id, stroke.sheetId)
+            val local = hitBounds.getOrPut(samples) { StrokeBounds.of(samples, 0f) } ?: continue
+            if (!StrokeBounds.intersects(local, affine, lassoRect)) continue
+            if (lassoSelects(samples, affine, hit)) out += stroke.id
+        }
+        return out
     }
+    private val lassoRect = CullRect()
 
     /**
      * Visible strokes, other than [exclude], that the eraser's sweep from [from] to [to] touches: saved ink

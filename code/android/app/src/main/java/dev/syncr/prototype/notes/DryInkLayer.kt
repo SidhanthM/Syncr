@@ -101,6 +101,22 @@ internal class DryInkLayer(
         return StrokeBounds.intersects(bounds, affine, view)
     }
 
+    /** Where [preview] lies once placed by [affine], in canvas units: its cached bounds (or its samples', uncached) moved; null without samples. */
+    fun placedBounds(preview: InkPreview, affine: Affine): Bounds? {
+        val local = entryFor(preview)?.bounds ?: StrokeBounds.of(preview.channels, brushWidth(preview.brush)) ?: return null
+        var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY; var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
+        for (corner in 0 until 4) {
+            val x = if (corner == 0 || corner == 3) local.left else local.right
+            val y = if (corner < 2) local.top else local.bottom
+            val px = (affine.a * x + affine.c * y + affine.tx).toFloat(); val py = (affine.b * x + affine.d * y + affine.ty).toFloat()
+            if (px < l) l = px
+            if (px > r) r = px
+            if (py < t) t = py
+            if (py > b) b = py
+        }
+        return Bounds(l, t, r, b)
+    }
+
     /** Starts this frame's in-frame build budget. */
     fun beginFrame() {
         frameBudgetEnd = System.nanoTime() + SYNC_BUDGET_NS

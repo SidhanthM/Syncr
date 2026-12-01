@@ -53,14 +53,89 @@ fun pointInPolygon(x: Float, y: Float, polygon: List<Pt>): Boolean {
 }
 
 /** Lasso rule: a stroke is selected when at least [threshold] of its points (after its transform) are inside. */
-fun lassoSelects(samples: SampleChannels, transform: Affine, polygon: List<Pt>, threshold: Float = 0.5f): Boolean {
-    if (samples.x.isEmpty() || polygon.size < 3) return false
+fun lassoSelects(samples: SampleChannels, transform: Affine, polygon: List<Pt>, threshold: Float = 0.5f): Boolean =
+    polygon.size >= 3 && lassoSelects(samples, transform, LassoHit(polygon), threshold)
+
+/**
+ * [lassoSelects] against a prepared lasso, without allocating: at most [LassoHit.MAX_TESTS] of the stroke's points are tested, evenly
+ * spread (the rule is a share, so a long stroke needs no more), and the test stops as soon as the share is certain either way.
+ */
+fun lassoSelects(samples: SampleChannels, transform: Affine, hit: LassoHit, threshold: Float = 0.5f): Boolean {
+    val xs = samples.x; val ys = samples.y
+    val n = xs.size
+    if (n == 0 || hit.isEmpty) return false
+    val step = max(1, n / LassoHit.MAX_TESTS)
+    val tested = (n - 1) / step + 1
+    val need = kotlin.math.ceil(threshold * tested).toInt().coerceAtLeast(1)
+    val a = transform.a; val b = transform.b; val c = transform.c; val d = transform.d; val tx = transform.tx; val ty = transform.ty
     var inside = 0
-    samples.x.indices.forEach { i ->
-        val (x, y) = transformedPoint(samples.x[i], samples.y[i], transform)
-        if (pointInPolygon(x, y, polygon)) inside++
+    var seen = 0
+    var i = 0
+    while (i < n) {
+        val sx = xs[i].toDouble(); val sy = ys[i].toDouble()
+        if (hit.contains((a * sx + c * sy + tx).toFloat(), (b * sx + d * sy + ty).toFloat())) inside++
+        seen++
+        if (inside >= need) return true
+        if (inside + (tested - seen) < need) return false
+        i += step
     }
-    return inside >= threshold * samples.x.size
+    return inside >= need
+}
+
+/**
+ * A lasso polygon made ready for many point tests, the selection's hot path: its bounds for a cheap reject, and its edges in flat arrays
+ * bucketed by horizontal band (a scanline grid), so a point is ray-cast against only the edges that cross its band, not all of them.
+ * The answer is [pointInPolygon]'s (even-odd).
+ */
+class LassoHit(polygon: List<Pt>) {
+    /** The polygon's bounds, or null when it encloses nothing. */
+    val bounds: Bounds? = if (polygon.size >= 3) Bounds.of(polygon) else null
+    val isEmpty get() = bounds == null
+    private val n = if (bounds == null) 0 else polygon.size
+    private val ex = FloatArray(n * 2)
+    private val ey = FloatArray(n * 2)
+    private val bands = (n / 2).coerceIn(1, 512)
+    private val top = bounds?.top ?: 0f
+    private val bandHeight = ((bounds?.height ?: 1f) / bands).coerceAtLeast(1e-6f)
+    private val bandStart = IntArray(bands + 1)
+    private val bandEdges: IntArray
+
+    init {
+        for (i in 0 until n) {
+            val (x0, y0) = polygon[i]; val (x1, y1) = polygon[(i + 1) % n]
+            ex[2 * i] = x0; ey[2 * i] = y0; ex[2 * i + 1] = x1; ey[2 * i + 1] = y1
+        }
+        // Two passes: count each band's edges, then fill them in (compressed rows).
+        for (i in 0 until n) { val (lo, hi) = span(i); for (k in lo..hi) bandStart[k + 1]++ }
+        for (k in 0 until bands) bandStart[k + 1] += bandStart[k]
+        bandEdges = IntArray(bandStart[bands])
+        val fill = bandStart.copyOf()
+        for (i in 0 until n) { val (lo, hi) = span(i); for (k in lo..hi) bandEdges[fill[k]++] = i }
+    }
+
+    private fun band(y: Float) = ((y - top) / bandHeight).toInt().coerceIn(0, bands - 1)
+    private fun span(i: Int): Pair<Int, Int> {
+        val y0 = ey[2 * i]; val y1 = ey[2 * i + 1]
+        return band(min(y0, y1)) to band(max(y0, y1))
+    }
+
+    fun contains(x: Float, y: Float): Boolean {
+        val b = bounds ?: return false
+        if (x < b.left || x > b.right || y < b.top || y > b.bottom) return false
+        val k = band(y)
+        var inside = false
+        for (j in bandStart[k] until bandStart[k + 1]) {
+            val e = bandEdges[j]
+            val xi = ex[2 * e]; val yi = ey[2 * e]; val xj = ex[2 * e + 1]; val yj = ey[2 * e + 1]
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+        }
+        return inside
+    }
+
+    companion object {
+        /** A stroke's share inside is judged from at most this many of its points. */
+        const val MAX_TESTS = 64
+    }
 }
 
 data class Bounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
