@@ -149,7 +149,9 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
             onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
             onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), view?.lastWriteY.underBand(bandBottom)) },
             onTemporaryEraser = { temporaryEraser = it },
-            onContent = { if (contentId == null) { contentId = it.id; response = it.response } })
+            onContent = { if (contentId == null) { contentId = it.id; response = it.response } },
+            // As from the bubble: another tool ends a typing session.
+            onWheelTool = { next -> if (contentId != null && !response && !next.sameTool(tools)) contentId = null; actions.onTools(next) })
 
         StatusBarScrim(underTop && !band.visible, Modifier.align(Alignment.TopCenter))
         val bandPad by animateDpAsState(if (band.visible) TITLE_BAND_HEIGHT else 0.dp, Motion.fade(Syncr.reducedMotion), label = "title band space")
@@ -235,7 +237,9 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     onScrolled: (Float) -> Unit, onPenContact: (Boolean) -> Unit, onTemporaryEraser: (Boolean) -> Unit,
     onContent: (dev.syncr.prototype.notes.ContentTarget) -> Unit,
     /** Set for a canvas: the view is then unbounded (see the canvas editor). */
-    canvasMode: dev.syncr.prototype.canvas.CanvasMode? = null, onZoom: (Int) -> Unit = {}) {
+    canvasMode: dev.syncr.prototype.canvas.CanvasMode? = null, onZoom: (Int) -> Unit = {},
+    /** A tool chosen on the S Pen's wheel. */
+    onWheelTool: (ToolState) -> Unit = actions.onTools) {
     val repo = vm.repository
     val context = LocalContext.current
     val gestures by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
@@ -243,10 +247,14 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     val inkPrefs by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
     val mirror = link.mirror
     LaunchedEffect(tools.brush) { link.usePen(tools.brush) }
+    val wheelUi = remember { ToolWheelUi() }
+    var wheel by remember { mutableStateOf<dev.syncr.prototype.notes.ToolWheel?>(null) }
+    Box(Modifier.fillMaxSize()) {
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
         if (canvasMode != null) canvas.attachCanvas(canvasMode)
         canvas.restoredViewport = vm.canvasViewport
         canvas.onViewportChanged = { id, mapping -> vm.canvasViewport = id to mapping }
+        wheel = canvas.toolWheel
         onView(canvas); actions.onPaper(canvas)
     } }, modifier = Modifier.fillMaxSize(),
         update = { canvas ->
@@ -256,6 +264,11 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.onScrolled = onScrolled; canvas.onPenContact = onPenContact
             canvas.onTemporaryEraser = onTemporaryEraser
             canvas.sideButtonErases = gestures.sideButton == SideButtonAction.ERASE
+            canvas.sideButtonWheel = gestures.sideButton == SideButtonAction.WHEEL
+            canvas.onWheel = { event ->
+                wheelUi.on(event)
+                if (event is dev.syncr.prototype.notes.WheelEvent.Closed) event.chosen?.let { onWheelTool(tools.chosen(it, inkPrefs)) }
+            }
             canvas.doubleTapFit = gestures.doubleTapFit; canvas.palmMs = gestures.palmDelay.millis
             canvas.onError = repo::message
             canvas.viewSettings = viewSettings
@@ -287,6 +300,8 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.onTouchStart = { if (tools.barOpen) actions.onTools(tools.folded()) }
             canvas.update(state, dark)
         })
+    wheel?.let { ToolWheelOverlay(wheelUi, it, tools.wheelTool, InkTool.of(inkPrefs.penLook).head()) }
+    }
 }
 
 /** The ring is a signal, so a highlighter's ring is stronger than its stroke (still translucent) to read against the surface. */

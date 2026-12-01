@@ -77,7 +77,8 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
             onTitle = {}, onUnderTop = {}, onScrolled = {}, onPenContact = {},
             onTemporaryEraser = { temporaryEraser = it },
             onContent = { if (contentId == null) { contentId = it.id; response = it.response } },
-            canvasMode = mode, onZoom = { percent = it })
+            canvasMode = mode, onZoom = { percent = it },
+            onWheelTool = { next -> if (contentId != null && !response && !next.sameTool(tools)) contentId = null; actions.onTools(next) })
 
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.s)) {

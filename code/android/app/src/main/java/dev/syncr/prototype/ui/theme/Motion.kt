@@ -152,6 +152,12 @@ object Motion {
     const val OPEN_MS = SLOW_MS
     fun <T> open(): FiniteAnimationSpec<T> = front(OPEN_MS)
 
+    /** The S Pen tool wheel appearing and closing, and a spoke swelling under aim. */
+    const val WHEEL_IN_MS = 90
+    const val WHEEL_OUT_MS = 110
+    fun <T> wheel(open: Boolean): FiniteAnimationSpec<T> = tween(if (open) WHEEL_IN_MS else WHEEL_OUT_MS, easing = FastOutSlowInEasing)
+    fun <T> wheelAim(reduced: Boolean): FiniteAnimationSpec<T> = if (reduced) snap() else tween(WHEEL_IN_MS, easing = FastOutSlowInEasing)
+
     /** Something growing into a column (a banner); reduced motion just fades. */
     fun appear(reduced: Boolean): EnterTransition =
         if (reduced) fadeIn(menu(true))

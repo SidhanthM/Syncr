@@ -2,9 +2,6 @@ package dev.syncr.prototype
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.KeyEvent
-import android.view.MotionEvent
-import dev.syncr.prototype.notes.PenButtons
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -77,11 +74,6 @@ class MainActivity : ComponentActivity() {
             else -> link.beginPairing(pair.endpoint)
         }
     }
-
-    // The pen's side button is read before any view sees the event, so a double press works with a text field focused.
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { PenButtons.motion(ev); return super.dispatchTouchEvent(ev) }
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean { PenButtons.motion(ev); return super.dispatchGenericMotionEvent(ev) }
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean { PenButtons.key(event); return super.dispatchKeyEvent(event) }
 
     override fun onResume() {
         super.onResume()

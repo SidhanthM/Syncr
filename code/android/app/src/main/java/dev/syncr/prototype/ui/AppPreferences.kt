@@ -8,10 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** What holding the pen's side button does while writing. */
-enum class SideButtonAction { ERASE, OFF }
+enum class SideButtonAction { WHEEL, ERASE, OFF }
 
-/** What double-pressing the pen's side button does (flow-v1 I.2). */
-enum class DoublePressAction { TYPING, OFF }
 
 /** How long finger touches are ignored after the pen lifts (design §8.4, palm rule v1). */
 enum class PalmDelay(val millis: Long) { SHORT(150), NORMAL(300), LONG(500) }
@@ -22,8 +20,7 @@ enum class PalmDelay(val millis: Long) { SHORT(150), NORMAL(300), LONG(500) }
  * fractions of the safe viewport; NaN means "not moved yet", which puts it in the handed default corner.
  */
 data class AppPreferences(
-    val sideButton: SideButtonAction = SideButtonAction.ERASE,
-    val doublePress: DoublePressAction = DoublePressAction.TYPING,
+    val sideButton: SideButtonAction = SideButtonAction.WHEEL,
     val twoFingerUndo: Boolean = true,
     val doubleTapFit: Boolean = true,
     val palmDelay: PalmDelay = PalmDelay.NORMAL,
@@ -89,8 +86,8 @@ object AppPreferencesStore {
     fun read(values: PreferenceValues): AppPreferences {
         val d = AppPreferences()
         return AppPreferences(
-            sideButton = SideButtonAction.entries.firstOrNull { it.name == values.string("pen-side-button") } ?: d.sideButton,
-            doublePress = DoublePressAction.entries.firstOrNull { it.name == values.string("pen-double-press") } ?: d.doublePress,
+            // A new key: every save wrote the old default (ERASE), so the old key cannot tell a choice from the default; everyone starts on the wheel.
+            sideButton = SideButtonAction.entries.firstOrNull { it.name == values.string(SIDE_BUTTON_KEY) } ?: d.sideButton,
             twoFingerUndo = values.boolean("gesture-two-finger-undo", d.twoFingerUndo),
             doubleTapFit = values.boolean("gesture-double-tap-fit", d.doubleTapFit),
             palmDelay = PalmDelay.entries.firstOrNull { it.name == values.string("pen-palm-delay") } ?: d.palmDelay,
@@ -107,8 +104,7 @@ object AppPreferencesStore {
     }
 
     fun write(p: AppPreferences, out: PreferenceWriter) {
-        out.putString("pen-side-button", p.sideButton.name)
-        out.putString("pen-double-press", p.doublePress.name)
+        out.putString(SIDE_BUTTON_KEY, p.sideButton.name)
         out.putBoolean("gesture-two-finger-undo", p.twoFingerUndo)
         out.putBoolean("gesture-double-tap-fit", p.doubleTapFit)
         out.putString("pen-palm-delay", p.palmDelay.name)
@@ -136,3 +132,5 @@ object AppPreferencesStore {
         override fun float(key: String, default: Float) = prefs.getFloat(key, default)
     }
 }
+
+private const val SIDE_BUTTON_KEY = "pen-side-button-2"

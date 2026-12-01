@@ -28,11 +28,4 @@ class PenHolsterTest {
         val t = ToolState()
         assertFalse(t.typing); assertTrue(t.pen)
     }
-    @Test fun doublePressTogglesTypingAndGoesBackToTheToolBefore() {
-        val lasso = ToolState(lasso = true, barOpen = true, optionsOpen = true)
-        val typing = lasso.doublePressed()
-        assertTrue(typing.typing); assertFalse(typing.barOpen); assertFalse(typing.optionsOpen)
-        val back = typing.doublePressed()
-        assertFalse(back.typing); assertTrue(back.lasso)
-    }
 }

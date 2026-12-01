@@ -242,7 +242,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         set(value) {
             if (field == value) return
             field = value
-            if (value) { cancelGesture(); selection.clear(); if (textInput.active) endTextEditing() }
+            if (value) { cancelGesture(); selection.clear(); closeWheel(null); if (textInput.active) endTextEditing() }
             invalidate()
         }
     private var penTouching = false
@@ -262,6 +262,67 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             field = value
             if (!value) setTemporaryEraser(false)
         }
+    /** The side button opens the tool wheel (Settings → Pen & gestures) instead of erasing while held. */
+    var sideButtonWheel = false
+        set(value) {
+            field = value
+            if (!value) closeWheel(null)
+        }
+    /** The tool wheel's moves, for the overlay that draws it; [WheelEvent.Closed] carries the tool chosen. */
+    var onWheel: (WheelEvent) -> Unit = {}
+    /** The wheel's geometry, for the overlay that draws it. */
+    val toolWheel: ToolWheel get() = wheel
+    private val wheel by lazy { ToolWheel(arm = 88 * density, slotRadius = 26 * density, centreRadius = 28 * density, outerRadius = 128 * density) }
+    /** The side button as last seen, so each press acts once; the pen is hovering (not touching); a touch that met the open wheel is swallowed to its end. */
+    private var wheelButtonDown = false
+    private var penHovering = false
+    private var wheelTouch = false
+    private var wheelAim = WheelTool.PEN
+    private var wheelX = 0f
+    private var wheelY = 0f
+
+    /**
+     * The side button held while the pen hovers opens the wheel round it; letting go chooses the tool aimed at, at once (a tap is the
+     * pen, a flick towards a tool and let go is that tool).
+     */
+    private fun wheelButton(event: MotionEvent) {
+        val down = (event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
+        if (down == wheelButtonDown) return
+        wheelButtonDown = down
+        if (!down) { if (wheel.open) closeWheel(wheel.aim(wheelX, wheelY)); return }
+        if (wheel.open || !sideButtonWheel || reading || !penHovering) return
+        wheelX = event.getX(0); wheelY = event.getY(0)
+        wheel.open(wheelX, wheelY, width.toFloat(), height.toFloat())
+        wheelAim = wheel.aim(wheelX, wheelY)
+        onWheel(WheelEvent.Opened(wheel.cx, wheel.cy, wheelX, wheelY))
+        onWheel(WheelEvent.Aim(wheelAim))
+    }
+
+    /** The hovering pen over the open wheel: what letting go would choose follows it. */
+    private fun wheelHover(x: Float, y: Float) {
+        wheelX = x; wheelY = y
+        onWheel(WheelEvent.Moved(x, y))
+        val aim = wheel.aim(x, y)
+        if (aim != wheelAim) { wheelAim = aim; onWheel(WheelEvent.Aim(aim)) }
+    }
+
+    private fun closeWheel(chosen: WheelTool?) {
+        if (!wheel.open) return
+        wheel.close()
+        onWheel(WheelEvent.Closed(chosen))
+    }
+
+    /** A touch while the wheel is open picks with the pen (the tool under it, or the nearest), or dismisses with a finger; it draws nothing. */
+    private fun wheelTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                wheelTouch = true; penHovering = false
+                closeWheel(if (isPenTool(event.getToolType(0))) wheel.pick(event.x, event.y) else null)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> wheelTouch = false
+        }
+    }
+
     /** Transient hardware override only; never changes the owner's selected tool. */
     var onTemporaryEraser: (Boolean) -> Unit = {}
     private var temporaryEraser = false
@@ -315,7 +376,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         words = ::textRects,
         onSnap = { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) },
     )
-    private val selectionPaint = SelectionPaint(density)
+    private val selectionPaint = SelectionPaint(density, accent)
     private val boxScratch = RectF()
     private var reportedBox: RectF? = null
     private var reportedDragging = false
@@ -364,6 +425,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         override val fieldBounds: RectF? get() = textInput.bounds
         override val editingBlock: String? get() = this@NoteCanvasView.editingBlock
         override val inkMoving: Boolean get() = selection.gesture != null
+        override val moving: Set<String> get() = if (selection.gesture != null) selection.ids else emptySet()
+        override val movingBy: Affine? get() = selection.gesture
         override fun restyled(drawn: InkPreview): InkPreview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[drawn.id] ?: drawn
         override fun hidden(id: String): Boolean = id in pen.erased || wetBridge.isFinishing(id) || pad.isFinishing(id)
         override fun placed(id: String, affine: Affine): Affine {
@@ -930,6 +993,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
         if (reading || !isPenTool(event.getToolType(0))) return super.onHoverEvent(event)
+        penHovering = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+        // The open wheel takes the hover: the pen aims at the tools, not the paper. Moved first, so a release in this event picks where
+        // the pen is. The pen leaving the screen's reach with the button held closes it with nothing changed.
+        if (wheel.open) {
+            if (!penHovering) { closeWheel(null); wheelButtonDown = false; return true }
+            wheelHover(event.x, event.y)
+        }
+        wheelButton(event)
+        if (wheel.open) return true
         if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) setTemporaryEraser(false)
         else updateTemporaryEraser(event)
         return true
@@ -937,6 +1009,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) {
+            if (isPenTool(event.getToolType(0))) wheelButton(event)
             updateTemporaryEraser(event)
         }
         return super.onGenericMotionEvent(event)
@@ -944,11 +1017,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus) setTemporaryEraser(false)
+        if (!hasWindowFocus) { setTemporaryEraser(false); closeWheel(null) }
     }
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
         if (reading || !isPenTool(event.getToolType(pointerIndex))) return super.onResolvePointerIcon(event, pointerIndex)
+        // No pen cursor while the wheel is open: only the tools show.
+        if (wheel.open) return PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
         val scale = viewport.mapping?.scale ?: return super.onResolvePointerIcon(event, pointerIndex)
         val units = when {
             eraser || temporaryEraser -> ERASER_HOVER_UNITS
@@ -963,6 +1038,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean = trace(TraceNames.TOUCH_INPUT) { handleTouch(event) }
 
     private fun handleTouch(event: MotionEvent): Boolean {
+        if (wheel.open || wheelTouch) { wheelTouch(event); return true }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) penHovering = false
         updateTemporaryEraser(event)
         if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
         if (scene.closing) {
@@ -1168,7 +1245,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                     wet.finish(event, preview)
                 }
                 PenMode.ERASE -> commitErase(event.eventTime, force = true)
-                PenMode.LASSO -> selection.selectLasso(lassoPolygon())
+                PenMode.LASSO -> selection.selectLasso(lassoPolygon(), keepShape = !lassoBox)
                 PenMode.SELECTION -> selection.commitGesture()
                 PenMode.NONE, PenMode.IGNORED -> Unit
             }
