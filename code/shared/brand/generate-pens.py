@@ -263,13 +263,18 @@ def more_glyphs(E, line, cubic, arc, spline, dashes):
     g["paste"] = flat(*box(5, 5.5, 19, 21), L((9, 3), (15, 3)), L((9, 3), (9, 7.4), n=2, over=(0.0, 0.3)), L((15, 3), (15, 7.4), n=2, over=(0.0, 0.3)),
                       L((8.5, 12), (15.5, 12), n=2), L((8.5, 16.2), (13, 16.2), n=2))
     g["sidebar"] = flat(*box(3.5, 4.5, 20.5, 19.5), L((9.5, 4.5), (9.5, 19.5)), L((5.5, 9), (7.5, 9), n=2), L((5.5, 12), (7.5, 12), n=2))
+    # Tablet mode's rail: the trackpad (a pad with its two buttons) and Read (an eye)
+    g["trackpad"] = flat(*box(3.5, 4.5, 20.5, 19.5), L((3.5, 15), (20.5, 15), n=2), L((12, 15), (12, 19.5), n=2, over=(0.0, 0.3)))
+    g["eye"] = flat(E(spline([(2.8, 12), (7.2, 7.4), (12, 6.1), (16.8, 7.4), (21.2, 12)]), n=3, fan=0.3, over=(0.2, 0.9)),
+                    E(spline([(2.8, 12), (7.2, 16.6), (12, 17.9), (16.8, 16.6), (21.2, 12)]), n=3, fan=0.3, over=(0.2, 0.9)),
+                    ring(12, 12, 2.9, n=3))
     return g
 
 
 ORDER = ["fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"]
 ACTIONS = ["undo", "redo", "fit", "more", "grip"]
 HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
-        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar"]
+        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar", "trackpad", "eye"]
 GLYPHS = ORDER + ACTIONS + HOME
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}

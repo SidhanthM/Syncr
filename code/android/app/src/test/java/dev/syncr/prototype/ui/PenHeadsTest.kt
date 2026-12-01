@@ -10,7 +10,7 @@ class PenHeadsTest {
     /** The home page's and the selection's glyphs (flow-v1 A.6). */
     private val home = listOf(PenArtData.SETTINGS, PenArtData.TABLET, PenArtData.NIBPLUS, PenArtData.NOTE, PenArtData.CANVAS, PenArtData.SEARCH,
         PenArtData.ARCHIVE, PenArtData.BIN, PenArtData.MOVE, PenArtData.RENAME, PenArtData.SHARE, PenArtData.IMPORT, PenArtData.BACK, PenArtData.CLOSE,
-        PenArtData.CHECK, PenArtData.BOXLASSO, PenArtData.COPY, PenArtData.CUT, PenArtData.DUPLICATE, PenArtData.STYLE, PenArtData.PASTE)
+        PenArtData.CHECK, PenArtData.BOXLASSO, PenArtData.COPY, PenArtData.CUT, PenArtData.DUPLICATE, PenArtData.STYLE, PenArtData.PASTE, PenArtData.TRACKPAD, PenArtData.EYE)
     private val all = tools + listOf(PenArtData.UNDO, PenArtData.REDO, PenArtData.FIT, PenArtData.MORE, PenArtData.GRIP) + home
 
     @Test fun everyStrandIsWholeTriplesWithALengthAndSaneHalfWidths() {
