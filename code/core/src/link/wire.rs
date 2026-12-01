@@ -291,8 +291,9 @@ pub struct FileOffer {
     pub heads: Option<HashMap<String, String>>,
 }
 
-/// The Mac's active note. `frame`, `view` and `page_height` are the pad additions; `vp` is the Mac's viewport for `rev`
-/// (left, top, zoom, unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+/// The Mac's active note. `frame`, `view`, `page_height` and `paper` are the pad additions (`paper`: the note's pages' bounds in
+/// canvas units, which the pen frame stays inside; none for a canvas); `vp` is the Mac's viewport for `rev` (left, top, zoom,
+/// unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct TargetInfo {
     pub note: String,
@@ -307,6 +308,8 @@ pub struct TargetInfo {
     pub page_height: Option<f64>,
     #[uniffi(default = None)]
     pub vp: Option<Vec<f64>>,
+    #[uniffi(default = None)]
+    pub paper: Option<WireRect>,
 }
 
 /// One text block as the Mac laid it out (`layout`): where each visual line starts and where it sits. `stamp` is [`layout_text_stamp`] of
@@ -995,6 +998,9 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
                     }
                     if let Some(vp) = &i.vp {
                         w.floats("vp", vp);
+                    }
+                    if let Some(r) = &i.paper {
+                        w.rect("paper", r);
                     }
                 }
             }
@@ -1701,6 +1707,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
                     view: m.opt_rect("view"),
                     page_height: m.object("page").and_then(|p| p.get("h").and_then(float_of)),
                     vp: m.placement("vp"),
+                    paper: m.opt_rect("paper"),
                 }),
             },
         },

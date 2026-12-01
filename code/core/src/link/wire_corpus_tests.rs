@@ -276,6 +276,7 @@ fn info() -> TargetInfo {
         view: None,
         page_height: None,
         vp: None,
+        paper: None,
     }
 }
 
@@ -532,6 +533,10 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
             target(|i| i.view = Some(rect(1.0, 2.0, 3.0, 4.0))),
         ),
         ("target.page_only", target(|i| i.page_height = Some(-0.0))),
+        (
+            "target.paper_only",
+            target(|i| i.paper = Some(rect(0.0, 0.0, 1700.0, 2200.0))),
+        ),
         ("target.vp_empty", target(|i| i.vp = Some(vec![]))),
         (
             "layout.full",

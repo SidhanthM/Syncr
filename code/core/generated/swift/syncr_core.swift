@@ -10684,8 +10684,9 @@ public func FfiConverterTypeSyncDigest_lower(_ value: SyncDigest) -> RustBuffer 
 
 
 /**
- * The Mac's active note. `frame`, `view` and `page_height` are the pad additions; `vp` is the Mac's viewport for `rev`
- * (left, top, zoom, unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+ * The Mac's active note. `frame`, `view`, `page_height` and `paper` are the pad additions (`paper`: the note's pages' bounds in
+ * canvas units, which the pen frame stays inside; none for a canvas); `vp` is the Mac's viewport for `rev` (left, top, zoom,
+ * unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
  */
 public struct TargetInfo: Equatable, Hashable {
     public var note: String
@@ -10696,10 +10697,11 @@ public struct TargetInfo: Equatable, Hashable {
     public var view: WireRect?
     public var pageHeight: Double?
     public var vp: [Double]?
+    public var paper: WireRect?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(note: String, sheet: String, writable: Bool, rev: Int64, frame: WireRect? = nil, view: WireRect? = nil, pageHeight: Double? = nil, vp: [Double]? = nil) {
+    public init(note: String, sheet: String, writable: Bool, rev: Int64, frame: WireRect? = nil, view: WireRect? = nil, pageHeight: Double? = nil, vp: [Double]? = nil, paper: WireRect? = nil) {
         self.note = note
         self.sheet = sheet
         self.writable = writable
@@ -10708,6 +10710,7 @@ public struct TargetInfo: Equatable, Hashable {
         self.view = view
         self.pageHeight = pageHeight
         self.vp = vp
+        self.paper = paper
     }
 
     
@@ -10733,7 +10736,8 @@ public struct FfiConverterTypeTargetInfo: FfiConverterRustBuffer {
                 frame: FfiConverterOptionTypeWireRect.read(from: &buf), 
                 view: FfiConverterOptionTypeWireRect.read(from: &buf), 
                 pageHeight: FfiConverterOptionDouble.read(from: &buf), 
-                vp: FfiConverterOptionSequenceDouble.read(from: &buf)
+                vp: FfiConverterOptionSequenceDouble.read(from: &buf), 
+                paper: FfiConverterOptionTypeWireRect.read(from: &buf)
         )
     }
 
@@ -10746,6 +10750,7 @@ public struct FfiConverterTypeTargetInfo: FfiConverterRustBuffer {
         FfiConverterOptionTypeWireRect.write(value.view, into: &buf)
         FfiConverterOptionDouble.write(value.pageHeight, into: &buf)
         FfiConverterOptionSequenceDouble.write(value.vp, into: &buf)
+        FfiConverterOptionTypeWireRect.write(value.paper, into: &buf)
     }
 }
 

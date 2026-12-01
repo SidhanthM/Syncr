@@ -12938,8 +12938,9 @@ public object FfiConverterTypeSyncDigest: FfiConverterRustBuffer<SyncDigest> {
 
 
 /**
- * The Mac's active note. `frame`, `view` and `page_height` are the pad additions; `vp` is the Mac's viewport for `rev`
- * (left, top, zoom, unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+ * The Mac's active note. `frame`, `view`, `page_height` and `paper` are the pad additions (`paper`: the note's pages' bounds in
+ * canvas units, which the pen frame stays inside; none for a canvas); `vp` is the Mac's viewport for `rev` (left, top, zoom,
+ * unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
  */
 data class TargetInfo (
     var `note`: kotlin.String
@@ -12957,6 +12958,8 @@ data class TargetInfo (
     var `pageHeight`: kotlin.Double? = null 
     , 
     var `vp`: List<kotlin.Double>? = null 
+    , 
+    var `paper`: WireRect? = null 
     
 ){
     
@@ -12981,6 +12984,7 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
             FfiConverterOptionalTypeWireRect.read(buf),
             FfiConverterOptionalDouble.read(buf),
             FfiConverterOptionalSequenceDouble.read(buf),
+            FfiConverterOptionalTypeWireRect.read(buf),
         )
     }
 
@@ -12992,7 +12996,8 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
             FfiConverterOptionalTypeWireRect.allocationSize(value.`frame`) +
             FfiConverterOptionalTypeWireRect.allocationSize(value.`view`) +
             FfiConverterOptionalDouble.allocationSize(value.`pageHeight`) +
-            FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`)
+            FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`) +
+            FfiConverterOptionalTypeWireRect.allocationSize(value.`paper`)
     )
 
     override fun write(value: TargetInfo, buf: ByteBuffer) {
@@ -13004,6 +13009,7 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
             FfiConverterOptionalTypeWireRect.write(value.`view`, buf)
             FfiConverterOptionalDouble.write(value.`pageHeight`, buf)
             FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
+            FfiConverterOptionalTypeWireRect.write(value.`paper`, buf)
     }
 }
 
