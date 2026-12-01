@@ -5,15 +5,18 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,17 +37,16 @@ import dev.syncr.prototype.link.PadWish
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.link.android.LinkUi
 import dev.syncr.prototype.notes.InkPreferencesStore
-import dev.syncr.prototype.notes.PenButtons
 import dev.syncr.prototype.tablet.LinkStatus
 import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.tablet.PadNoteFeed
 import dev.syncr.prototype.ui.Appearance
 import dev.syncr.prototype.tablet.StreamAction
 import dev.syncr.prototype.tablet.StreamPadStatus
-import dev.syncr.prototype.tablet.PadToolActions
-import dev.syncr.prototype.tablet.PadToolBubble
-import dev.syncr.prototype.tablet.TabletBubble
-import dev.syncr.prototype.tablet.TabletBubbleActions
+import dev.syncr.prototype.tablet.PadCurrentTool
+import dev.syncr.prototype.tablet.PadMore
+import dev.syncr.prototype.tablet.PadRail
+import dev.syncr.prototype.tablet.PadRailActions
 import dev.syncr.prototype.tablet.TabletMacLinkSettings
 import dev.syncr.prototype.tablet.TabletPadView
 import dev.syncr.prototype.tablet.TabletSettings
@@ -55,7 +57,6 @@ import dev.syncr.prototype.tablet.TabletSetupPanel
 import dev.syncr.prototype.tablet.TabletUiState
 import dev.syncr.prototype.tablet.streamPadState
 import dev.syncr.prototype.ui.SharedTools
-import dev.syncr.prototype.ui.doublePressed
 import dev.syncr.prototype.ui.theme.SyncrTheme
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -72,8 +73,7 @@ class PointerActivity : ComponentActivity() {
     private lateinit var trackpad: TrackpadView
     private var ui by mutableStateOf(TabletUiState())
     private var panelOpen by mutableStateOf(false)
-    private var bubbleOpen by mutableStateOf(false)
-    /** The editor's tool bar is on the pad (the connection carries `tools`); its More card is open. */
+    /** The rail's More card is open. */
     private var moreOpen by mutableStateOf(false)
     private val toolsOn get() = linkUi.tools && !ui.trackpad
     private var toolBarOpen = false
@@ -124,6 +124,8 @@ class PointerActivity : ComponentActivity() {
         pad.setTarget(linkUi.target)
         pad.onFrameRequest = { frame -> link.requestFrame(frame); settings.frameWidth = frame.w.toFloat() }
         pad.onPadShape = { aspect -> if (aspect != padAspect) { padAspect = aspect; pushPadWish() } }
+        // Two fingers tapped undo on the Mac, three redo, as in a note (the connection must carry the tool bar's messages).
+        pad.onHistory = { redo -> if (toolsOn) link.sendHistory(redo) }
         refreshCaption()
         // The note under the pen is the phone's own copy of the Mac's note, drawn natively (native pad v1 N.2).
         lifecycleScope.launch {
@@ -174,11 +176,16 @@ class PointerActivity : ComponentActivity() {
         setContent {
             SyncrTheme(dark = true) {
                 Box(Modifier.fillMaxSize()) {
+                    // The pad (or trackpad) takes the whole screen; the buttons float over its right edge, clear of the camera cutout.
                     androidx.compose.runtime.key(ui.trackpad) {
                         AndroidView(factory = { if (ui.trackpad) trackpad else pad }, modifier = Modifier.fillMaxSize())
                     }
-                    if (toolsOn) PadToolBubble(ui, moreOpen, padToolActions) else TabletBubble(ui, bubbleOpen, bubbleActions)
-                    if (!panelOpen && !bubbleOpen && !macLinkOpen && !moreOpen) {
+                    PadRail(ui, railActions, Modifier.align(Alignment.CenterEnd)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(end = 8.dp))
+                    PadCurrentTool(dimmed = ui.trackpad, Modifier.align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End + WindowInsetsSides.Top)).padding(top = 14.dp, end = 14.dp))
+                    if (moreOpen) PadMore(ui, railActions)
+                    if (!panelOpen && !macLinkOpen && !moreOpen) {
                         StreamPadStatus(streamState, Modifier.align(Alignment.TopCenter).padding(top = 8.dp), ::streamAction)
                     }
                     if (panelOpen) TabletSetupPanel(ui, setupActions)
@@ -283,47 +290,27 @@ class PointerActivity : ComponentActivity() {
         }
     }
 
-    /** Bubble taps are finger input on Compose, never pad input; opening it also drops a stroke in progress. */
-    private val bubbleActions = TabletBubbleActions(
-        open = { bubbleOpen = true; syncPadInput() },
-        close = { bubbleOpen = false; syncPadInput() },
-        toggleLocal = { setLocal(!settings.streamLocal) },
+    /** The rail's buttons are finger input on Compose, never pad input; opening More also drops a stroke in progress. */
+    private val railActions = PadRailActions(
+        toggleTrackpad = { setTrackpad(!settings.trackpad); syncTools() },
         toggleRead = { setRead(!ui.streamRead) },
-        toggleTrackpad = { setTrackpad(!settings.trackpad); bubbleOpen = false; syncPadInput() },
-        settings = { bubbleOpen = false; openPanel() },
+        more = { moreOpen = true; syncPadInput() },
+        closeMore = { moreOpen = false; syncPadInput() },
+        toggleLocal = { setLocal(!settings.streamLocal) },
+        settings = { moreOpen = false; openPanel() },
         leave = { finish() },
     )
 
-    private val padToolActions by lazy {
-        PadToolActions(
-            undo = { link.sendHistory(false) }, redo = { link.sendHistory(true) },
-            more = { moreOpen = true; syncPadInput() }, closeMore = { moreOpen = false; syncPadInput() },
-            bubble = TabletBubbleActions(
-                open = {}, close = {},
-                toggleLocal = { setLocal(!settings.streamLocal) },
-                toggleRead = { setRead(!ui.streamRead) },
-                toggleTrackpad = { setTrackpad(!settings.trackpad); moreOpen = false; syncPadInput() },
-                settings = { moreOpen = false; openPanel() },
-                leave = { finish() },
-            ),
-        )
-    }
-
-    /** The pad's paths exist while the connection carries `tools`; without them the pad is pen-only, as it was. */
+    /** The pad's paths exist while the connection carries `tools` (the Mac's tool bar chooses them); without them the pad is pen-only. */
     private fun syncTools() {
         pad.paths = if (toolsOn) paths else null
-        if (!toolsOn) { moreOpen = false; if (SharedTools.state.value.barOpen || SharedTools.state.value.optionsOpen) SharedTools.update { it.folded() } }
+        if (!toolsOn && (SharedTools.state.value.barOpen || SharedTools.state.value.optionsOpen)) SharedTools.update { it.folded() }
     }
 
     private val paths by lazy { PadPaths(link::sendPath, SystemClock::uptimeMillis, ViewConfiguration.get(this).scaledTouchSlop.toFloat()) }
 
-    /** Pen taps and a double press of the S Pen's button: Typing on and off on the pad, as in a note (flow-v1 I.2). */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { PenButtons.motion(ev); return super.dispatchTouchEvent(ev) }
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean { PenButtons.motion(ev); return super.dispatchGenericMotionEvent(ev) }
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean { PenButtons.key(event); return super.dispatchKeyEvent(event) }
-
     private fun syncPadInput() {
-        val available = !bubbleOpen && !panelOpen && !macLinkOpen && !moreOpen && !(toolsOn && toolBarOpen) && hasWindowFocus()
+        val available = !panelOpen && !macLinkOpen && !moreOpen && !(toolsOn && toolBarOpen) && hasWindowFocus()
         pad.inputEnabled = available && !settings.trackpad // Disabling drops a stroke in progress first.
         trackpad.enabledForInput = available && settings.trackpad && linkUi.connected && linkUi.pointer.ready
     }
@@ -349,7 +336,6 @@ class PointerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        PenButtons.onDouble = { if (toolsOn) SharedTools.update { it.doublePressed() } }
         syncTools()
         hideSystemBars()
         refreshCaption()
@@ -363,7 +349,6 @@ class PointerActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (PenButtons.onDouble != null) PenButtons.onDouble = null
         pad.releaseAll() // Never leave a stream stroke or remote drag open.
         trackpad.releaseAll()
         link.pointerOpened(false)

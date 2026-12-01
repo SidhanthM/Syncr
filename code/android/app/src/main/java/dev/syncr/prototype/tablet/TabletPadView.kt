@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.ink.strokes.Stroke
@@ -31,13 +32,16 @@ import dev.syncr.prototype.notes.isPenTool
 import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.SheetMapping
+import dev.syncr.prototype.notes.FingerTapClassifier
+import dev.syncr.prototype.notes.TapCommand
 import dev.syncr.prototype.notes.WetInkBridge
 import dev.syncr.prototype.notes.CanvasRect as SheetRect
 
 /**
  * The Tablet mode pad (design §8.7, the `tablet-screen` mock): pure black, one thin solid outline round the
  * active area, the note drawn from the phone's copy, and a one-line caption in the area's bottom-right
- * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn; settings live in the tool bubble, which sits in the right margin.
+ * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn: no outline and no
+ * map, edge to edge as the trackpad is; the pad's buttons ([PadRail]) float over it on the right, and the tools are chosen on the Mac's tool bar.
  * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. Fingers never write: in Local mode a two-finger
  * drag moves and, pinched, resizes the pen frame; in Read ([setRead]) fingers or the pen scroll and zoom the Mac's view.
  *
@@ -112,6 +116,9 @@ class TabletPadView(
     private var gestureX0 = 0f
     private var gestureY0 = 0f
     private var gestureSpan0 = 0f
+    /** The fingers have gone past touch slop since the frame gesture began, so a two-finger tap (undo) never nudges the frame. */
+    private var frameMoved = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     /** The frame the stroke in progress began with: a stroke keeps its mapping whatever the Mac scrolls meanwhile. */
     private var strokeFrame: CanvasRect? = null
     /** The pen Stream writes with ([LinkController.penBrush]); the wet stroke is drawn with it. Null: no wet stroke. */
@@ -157,6 +164,31 @@ class TabletPadView(
     var onFrameRequest: (CanvasRect) -> Unit = {}
     /** The pad's usable shape (width over height) is known or changed. */
     var onPadShape: (Double) -> Unit = {}
+    /** Fingers tapped as in a note: two for undo ([redo] false), three for redo. The activity sends them to the Mac. */
+    var onHistory: (redo: Boolean) -> Unit = {}
+    private val taps = ViewConfiguration.get(context).let {
+        FingerTapClassifier(it.scaledTouchSlop.toFloat(), it.scaledDoubleTapSlop.toFloat(), doubleTapMs = ViewConfiguration.getDoubleTapTimeout().toLong())
+    }
+
+    /** Feeds the finger-tap classifier (the notes screen's): a clean two- or three-finger tap with no pen down is undo or redo. */
+    private fun trackTaps(e: MotionEvent) {
+        val i = e.actionIndex
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> taps.down(e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime,
+                finger = e.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER && penId == -1, first = e.actionMasked == MotionEvent.ACTION_DOWN)
+            MotionEvent.ACTION_MOVE -> {
+                if (penId != -1) taps.penContact()
+                for (p in 0 until e.pointerCount) taps.move(e.getPointerId(p), e.getX(p), e.getY(p), e.eventTime)
+            }
+            MotionEvent.ACTION_POINTER_UP -> taps.up(e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime)
+            MotionEvent.ACTION_UP -> when (taps.up(e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime)?.command) {
+                TapCommand.UNDO -> onHistory(false)
+                TapCommand.REDO -> onHistory(true)
+                else -> Unit
+            }
+            MotionEvent.ACTION_CANCEL -> taps.cancel()
+        }
+    }
 
     private val frame: CanvasRect? get() {
         if (!localWanted) return null
@@ -168,10 +200,6 @@ class TabletPadView(
     private var unit = dp(1.7f)
     private fun u(v: Float, min: Float, max: Float) = (v * unit).coerceIn(dp(min), dp(max))
 
-    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = dp(1f); color = Color.argb(41, 255, 255, 255) // white at 16%
-    }
-    private val mapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val captionPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(140, 255, 255, 255) // white at 55%
         typeface = Typeface.DEFAULT
@@ -308,17 +336,14 @@ class TabletPadView(
     private fun rebuildMapper() {
         if (width == 0 || height == 0) return
         unit = height / 238f
-        // Mock: 12 of 238 above and below; at least the bubble's zone on each side so the area stays centred
-        // and the bubble docks in the right margin, outside it.
-        val edge = 12f * unit
-        val side = maxOf(edge, dp(BUBBLE_ZONE_DP))
-        val top = maxOf(edge, dp(40f)) // Room for the destination line.
-        val bounds = PadRect(side.toDouble(), top.toDouble(), (width - 2 * side).toDouble(), (height - top - edge).toDouble())
+        // The whole view, edge to edge; the buttons float over it (PadRail).
+        val bounds = PadRect(0.0, 0.0, width.toDouble(), height.toDouble())
         if (bounds.width <= 0 || bounds.height <= 0) return
-        // The pad maps onto the Mac's 4800 x 3000 view: one scale, letterboxed. In Local mode the shape is the pen
-        // frame's, which the Mac made the pad's own shape, so the area fills the pad.
+        // The pad maps onto the Mac's 4800 x 3000 view: one scale, letterboxed against the left (spare width falls by the buttons).
+        // In Local mode the shape is the pen frame's, which the Mac made the pad's own shape, so the area fills the pad.
         val local = if (localWanted) target.frame else null
-        val m = if (local != null) TabletMapper(bounds, local.w, local.h) else TabletMapper(bounds, StreamMapping.WIDTH, StreamMapping.HEIGHT)
+        val m = if (local != null) TabletMapper(bounds, local.w, local.h, startAligned = true)
+            else TabletMapper(bounds, StreamMapping.WIDTH, StreamMapping.HEIGHT, startAligned = true)
         onPadShape(bounds.width / bounds.height)
         mapper = m
         onMapperChanged(m)
@@ -333,6 +358,7 @@ class TabletPadView(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (!inputEnabled) return true
         if (readMode) return readTouch(e)
+        trackTaps(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
@@ -444,8 +470,9 @@ class TabletPadView(
         penId = -1
     }
 
-    /** Drops the stroke in progress and stops any gesture. Called on cancel, pause, focus loss, bubble and panel open. */
+    /** Drops the stroke in progress and stops any gesture. Called on cancel, pause, focus loss, More and panel open. */
     fun releaseAll() {
+        taps.cancel()
         if (penId != -1) {
             lastPenUp = SystemClock.uptimeMillis()
             if (gestureTool != PenTool.INK) pathUp(canceled = true) else {
@@ -636,8 +663,12 @@ class TabletPadView(
         val start = gestureStart ?: return
         val (n, cx, cy, span) = grip(e, -1, fingersOnly = true)
         if (n != 2) return
+        if (!frameMoved) {
+            if (kotlin.math.hypot(cx - gestureX0, cy - gestureY0) < touchSlop && kotlin.math.abs(span - gestureSpan0) < touchSlop) return
+            frameMoved = true
+        }
         val ratio = if (gestureSpan0 > dp(32f) && span > dp(16f)) (span / gestureSpan0).toDouble() else 1.0
-        val next = FrameMapping.gesture(m.activeArea, start, gestureX0.toDouble(), gestureY0.toDouble(), cx.toDouble(), cy.toDouble(), ratio, target.view, unbounded = target.pageHeight == null)
+        val next = FrameMapping.gesture(m.activeArea, start, gestureX0.toDouble(), gestureY0.toDouble(), cx.toDouble(), cy.toDouble(), ratio, target.view, unbounded = target.pageHeight == null, paper = target.paper)
         askedFrame = next
         if (e.eventTime - lastAskMs >= 33) { lastAskMs = e.eventTime; onFrameRequest(next) }
         invalidate()
@@ -659,6 +690,7 @@ class TabletPadView(
         val start = frame
         if (start == null || !tabletFrameGestureAllowed(penId != -1, e.eventTime, lastPenUp, n)) { endFrameGesture(); return }
         // The set of fingers changed: carry on from the frame as it is now.
+        if (!gesturing) frameMoved = false
         gestureStart = start; gestureX0 = cx; gestureY0 = cy
         gestureSpan0 = span
         askedFrame = start
@@ -689,12 +721,8 @@ class TabletPadView(
         canvas.drawColor(Color.BLACK)
         val m = mapper ?: return
         val a = m.activeArea
-        val r = u(10f, 8f, 16f)
-        val inset = outlinePaint.strokeWidth / 2
+        // Edge to edge, as the trackpad is: no outline round the area and no map of the Mac's window, only the note.
         drawNote(canvas, a)
-        canvas.drawRoundRect(a.left.toFloat() + inset, a.top.toFloat() + inset, a.right.toFloat() - inset, a.bottom.toFloat() - inset,
-            r, r, outlinePaint)
-        if (!readMode) drawMap(canvas, a)
         if (paths != null && gestureOrToolIsPath()) drawPathTool(canvas)
         drawCatchingUp(canvas, a)
         drawCaption(canvas, a)
@@ -730,28 +758,6 @@ class TabletPadView(
         captionPaint.color = resting
     }
 
-    /** Local: where the pen frame sits in the Mac's window, bottom-left. The window is the outline, the frame the fill. */
-    private fun drawMap(canvas: Canvas, a: PadRect) {
-        val f = frame ?: return
-        val view = target.view ?: return
-        if (view.w <= 0 || view.h <= 0) return
-        val edge = u(8f, 8f, 14f)
-        val w = u(40f, 56f, 96f)
-        val k = w / view.w.toFloat()
-        val h = view.h.toFloat() * k
-        val left = a.left.toFloat() + edge; val top = a.bottom.toFloat() - edge - h
-        mapPaint.style = Paint.Style.FILL; mapPaint.color = Color.argb(150, 0, 0, 0)
-        canvas.drawRect(left, top, left + w, top + h, mapPaint)
-        mapPaint.style = Paint.Style.STROKE; mapPaint.strokeWidth = dp(1f); mapPaint.color = Color.argb(70, 255, 255, 255)
-        canvas.drawRect(left, top, left + w, top + h, mapPaint)
-        val fl = (left + (f.x - view.x).toFloat() * k).coerceIn(left, left + w); val ft = (top + (f.y - view.y).toFloat() * k).coerceIn(top, top + h)
-        val fr = (left + (f.right - view.x).toFloat() * k).coerceIn(left, left + w); val fb = (top + (f.bottom - view.y).toFloat() * k).coerceIn(top, top + h)
-        mapPaint.style = Paint.Style.FILL; mapPaint.color = Color.argb(90, 0xd3, 0x99, 0x99)
-        canvas.drawRect(fl, ft, fr, fb, mapPaint)
-        mapPaint.style = Paint.Style.STROKE; mapPaint.color = ACCENT
-        canvas.drawRect(fl, ft, fr, fb, mapPaint)
-    }
-
     private fun gestureOrToolIsPath() = if (penId != -1) gestureTool != PenTool.INK else penTool != PenTool.INK
 
     /** What the pad shows of a path tool's pen ([PadPathPen.draw]). The ink pen shows nothing of its own: the wet stroke, and the system's hover cursor. */
@@ -782,8 +788,6 @@ class TabletPadView(
     }
 
     companion object {
-        /** Room kept free on each side of the active area; the tool bubble docks in the right one. */
-        const val BUBBLE_ZONE_DP = 88f
         /** How long the asked-for frame stays on the pad after a gesture, for the Mac's answer to arrive. */
         private const val ASKED_HOLD_MS = 450L
         /** The wet stroke is drawn only while the active area has the pen frame's shape to within this (it always has, outside a resize). */

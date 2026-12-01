@@ -17,7 +17,7 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
 /**
- * Stream's recovery action, floating over the pad's top edge so it stays reachable without the tool bubble.
+ * Stream's recovery action, floating over the pad's top edge so it stays reachable without opening More.
  * The caption already names the problem, so the message shows only when it says more than that.
  */
 @Composable

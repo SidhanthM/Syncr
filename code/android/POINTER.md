@@ -5,7 +5,7 @@ Both modes use the existing **Mac link** pairing. Bluetooth/HID is not used. The
 ## Open and configure
 
 1. Enable Mac link and pair the phone with Syncr on the Mac (phone Settings → Mac link, four-digit code).
-2. Open Tablet mode. The bubble's first chip switches **Pen / Trackpad**; Settings has the same choice.
+2. Open Tablet mode. The pad fills the whole screen, edge to edge; a floating column on the right shows the current tool and three buttons switch **Trackpad**, **Read** and open **More** (Whole view / Local, Settings, Leave). Tools are chosen on the Mac's tool bar. Settings also has the Pen / Trackpad choice.
 3. Settings → **Orientation** offers **Landscape**, **Portrait**, or **Auto**. Mode, orientation, trail length and the Pen view choice persist locally.
 
 The pad is black and immersive. Rotation cancels active gestures before remapping; no ongoing stroke or drag is stretched into a new orientation. Pen's Local frame now accepts portrait aspect ratios down to 0.25. Whole view continues to letterbox the Mac's landscape view instead of distorting it.
@@ -41,7 +41,7 @@ Every active contact gets an independent coloured fading trail and a contact dot
 
 ### Pointer and scroll response
 
-Tablet bubble → **Settings → Trackpad response** has four Syncr-drawn sliders (themed rail/fill/thumb, 48dp targets and accessibility adjustment), not native/Material sliders. They are also available in phone **Settings → Tablet mode**.
+Tablet mode → **More → Settings → Trackpad response** has four Syncr-drawn sliders (themed rail/fill/thumb, 48dp targets and accessibility adjustment), not native/Material sliders. They are also available in phone **Settings → Tablet mode**.
 
 | Control | Default | Range |
 |---|---|---|

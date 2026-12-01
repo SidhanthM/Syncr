@@ -26,11 +26,11 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import kotlin.math.roundToInt
 
-/** Everything the bubble, caption and setup sheet show; owned by the activity. */
+/** Everything the buttons, caption and setup sheet show; owned by the activity. */
 data class TabletUiState(
     /** The connected Mac's name; null when not connected. */
     val host: String? = null,
-    /** The active area in pad (window) pixels; the bubble docks to its right. */
+    /** The active area in the pad's pixels. */
     val area: PadRect? = null,
     val trailMs: Long = TabletSettings.TRAIL_DEFAULT_MS,
     /** Something the user must fix before the pad can write (shown amber); null when there is none. */
@@ -62,7 +62,7 @@ class TabletSetupActions(
     val macLinkSettings: () -> Unit,
 )
 
-/** Tablet settings, reached from the bubble. The same sheet and controls as the app's Settings. */
+/** Tablet settings, reached from More. The same sheet and controls as the app's Settings. */
 @Composable
 fun TabletSetupPanel(state: TabletUiState, actions: TabletSetupActions) {
     val c = Syncr.colors
