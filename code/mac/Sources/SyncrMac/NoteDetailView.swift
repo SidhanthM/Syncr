@@ -2,7 +2,7 @@ import AppKit
 import MetalKit
 import SyncrCore
 
-/// The note workspace: tab bar, the companion's two rows, and the full-width Metal canvas.
+/// The note workspace: tab bar and the full-width Metal canvas.
 /// Pan and zoom are gestures; Fit and zoom are commands.
 @MainActor package final class NoteDetailView: NSView, MTKViewDelegate, CAMetalDisplayLinkDelegate {
     let tabBar = TabBarView()
@@ -68,7 +68,6 @@ import SyncrCore
     /// A Canvas's saved views were changed in the panel: the window writes them to the note.
     var onCanvasWaypoints: (([Waypoint]) -> Void)?
     let documentEditor = DocumentEditor()
-    let companionStrip = CompanionStrip()
     /// The companion's cards beside and between the text (`CompanionCardLayer`).
     private let cards: CompanionCardLayer
     /// The ask thread whose answer is being written: its stored card waits until the pass ends.
@@ -200,17 +199,15 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [tabBar, companionStrip, strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
+        for view in [tabBar, strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            strip.topAnchor.constraint(equalTo: companionStrip.bottomAnchor), strip.leadingAnchor.constraint(equalTo: leadingAnchor), strip.bottomAnchor.constraint(equalTo: bottomAnchor),
+            strip.topAnchor.constraint(equalTo: tabBar.bottomAnchor), strip.leadingAnchor.constraint(equalTo: leadingAnchor), strip.bottomAnchor.constraint(equalTo: bottomAnchor),
             tabBar.topAnchor.constraint(equalTo: topAnchor), tabBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: trailingAnchor), tabBar.heightAnchor.constraint(equalToConstant: 32),
-            companionStrip.topAnchor.constraint(equalTo: tabBar.bottomAnchor), companionStrip.leadingAnchor.constraint(equalTo: leadingAnchor),
-            companionStrip.trailingAnchor.constraint(equalTo: trailingAnchor), companionStrip.height,
-            canvas.topAnchor.constraint(equalTo: companionStrip.bottomAnchor), stripToEdge,
+            canvas.topAnchor.constraint(equalTo: tabBar.bottomAnchor), stripToEdge,
             canvas.trailingAnchor.constraint(equalTo: trailingAnchor), canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
             textLayer.topAnchor.constraint(equalTo: canvas.topAnchor), textLayer.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             textLayer.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), textLayer.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
@@ -246,6 +243,7 @@ import SyncrCore
         emptyArt.isHidden = title != nil
         if title == nil && !wasEmpty { emptyArt.play(); emptyPlayed = true }
         canvas.isHidden = title == nil
+        if title == nil { padOutline.isHidden = true } else { positionPadFrame() }
         requestRedraw()
     }
 
@@ -315,7 +313,6 @@ import SyncrCore
             store.binding(for: command).map { "\($0.compact) \(title)" }
         }
         empty.stringValue = "No note open\n" + hints.joined(separator: "   ")
-        companionStrip.updateHotkeys(store)
     }
 
     /// Reading view for the open note: the text editors stop taking changes, the rest of the page is unchanged.
@@ -326,11 +323,13 @@ import SyncrCore
         freeEditors.forEach { $0.editor.reading = on }
     }
     package func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, opening: Bool = false) {
+        let wasVisible = documentVisible
         documentVisible = document != nil
         documentEditor.isHidden = document == nil
         if document == nil {
             cards.forgetNote()
-            mover.documentClosed()
+            // Only when a shown document goes away: paged notes have none and pass here on every change (each stroke).
+            if wasVisible { mover.documentClosed() }
         }
         if let document { documentEditor.show(document: document, title: title, width: width) }
         if opening && document != nil { documentView() } else { mover.recentre() }
@@ -545,7 +544,7 @@ import SyncrCore
 
     private func positionPadFrame() {
         let viewport = displayedViewport
-        guard let rect = padFrame, textLayer.bounds.width > 0 else { padOutline.isHidden = true; return }
+        guard !canvas.isHidden, let rect = padFrame, textLayer.bounds.width > 0 else { padOutline.isHidden = true; return }
         let scale = textLayer.bounds.width / CGFloat(viewport.visibleSize(textLayer.bounds.size).x)
         padOutline.frame = CGRect(x: (rect.minX - CGFloat(viewport.left)) * scale, y: (rect.minY - CGFloat(viewport.top)) * scale,
                                   width: rect.width * scale, height: rect.height * scale).insetBy(dx: -1, dy: -1)

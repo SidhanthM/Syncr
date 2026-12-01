@@ -90,20 +90,12 @@ import SyncrCompanion
         }
         voice.status = { [weak self] in self?.setStatus($0) }
         voice.install()
-        detail.companionStrip.voiceChanged = { [weak self] enabled in
-            guard let self, let id = self.noteID else { return }
-            if enabled { self.voiceNotes.insert(id) } else { self.voiceNotes.remove(id); self.voice.silence() }
-            CompanionLibraryFiles.save(voiceNotes: self.voiceNotes, in: self.model)
-        }
-        detail.companionStrip.ask = { [weak self] in self?.ask() }
-        detail.companionStrip.settings = { [weak self] in self?.showSettings() }
-        detail.companionStrip.askAll = { [weak self] in self?.ask(all: true) }
-        detail.companionStrip.draw = { [weak self] in self?.ask(draw: true) }
-        detail.companionStrip.lastRequest = { [weak self] in self?.lastRequest() }
-        detail.companionStrip.changed = { [weak self] in self?.stripChanged() }
         detail.onCompanionActivity = { [weak self] ink in self?.activity(ink: ink) }
         detail.documentEditor.textView.onImage = { [weak self] data, offset in self?.storeImage(data, at: offset) }
     }
+
+    /// The day's budget, for the window's status bar: text, tooltip, paused.
+    var onBudget: ((String, String, Bool) -> Void)?
 
     private func makeProvider() -> any CompanionProvider { debugProvider ?? preferences.makeProvider() }
     private var modelSettings: ModelSettings {
@@ -166,7 +158,6 @@ import SyncrCompanion
         closeEngines(except: Set(workspace.tabs).union(noteID.map { [$0] } ?? []))
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
             if noteID != nil { discardPass(); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1; Task { await inkSession.reset() } }
-            detail.companionStrip.isHidden = true
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)
             return
         }
@@ -203,17 +194,13 @@ import SyncrCompanion
     }
     private func showAll() {
         guard let s = snapshot else { return }
-        detail.showCompanion(items: s.companionItems, colour: CompanionStrip.colour(CompanionStore.settings(s).colour), controller: self,
+        detail.showCompanion(items: s.companionItems, colour: CompanionOverlay.colour(CompanionStore.settings(s).colour), controller: self,
                              drawings: preferences.drawings, images: s.images, warnings: pictureWarnings)
     }
 
     private func updateUI() {
         guard let s = snapshot, let id = noteID else { return }
         let settings = CompanionStore.settings(s)
-        let stripWasHidden = detail.companionStrip.isHidden
-        detail.companionStrip.isHidden = false; detail.companionStrip.show(settings,readers:readers,writable:true)
-        if stripWasHidden { Dither.reveal(detail.companionStrip, duration: Motion.dissolve) }
-        detail.companionStrip.voice.state = voiceNotes.contains(id) ? .on : .off
         let speak = voiceNotes.contains(id)
         for item in s.companionItems where !item.tombstone && !spoken.contains(item.id) {
             spoken.insert(item.id)
@@ -227,12 +214,11 @@ import SyncrCompanion
         for id in threads.keys where threads[id]?.window.isVisible == true { openThread(id) }
         run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
     }
-    private func stripChanged() {
+    private func saveNoteSettings(_ settings: CompanionSettings) {
         guard let s = snapshot, let id = noteID else { return }
-        let settings = detail.companionStrip.settings(readers: readers)
         requestGeneration += 1
         run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
-        edit(id) { try CompanionStore.saveSettings(settings,note:$0) }
+        edit(id) { try CompanionStore.saveSettings(settings, note: $0) }
     }
 
     // MARK: Activity and reading along
@@ -337,7 +323,6 @@ import SyncrCompanion
         }
         pass = state
         detail.onStreamingAskChanged = { [weak self] in self?.showAll() }
-        detail.companionStrip.thinking = true
         setStatus(reading ? "Deciding…" : "Thinking…"); state.step = reading ? "Deciding" : "Thinking"
         if askThread != nil { scheduleStreamRefresh(state) }
         let engine = self.engine(for: id), previous = previousPassText
@@ -473,7 +458,6 @@ import SyncrCompanion
         streamRefresh?.cancel(); streamRefresh = nil
         detail.clearStream(keepAnswer: commit)
         pass = nil
-        detail.companionStrip.thinking = false
         if cancelEngine, let engine = engines[state.noteID] { Task { await engine.cancel() } }
         let seconds = state.firstText.map { String(format: "%.2f", $0) } ?? "-", step = state.firstStep.map { String(format: "%.2f", $0) } ?? "-"
         lastTiming = "pass reading=\(state.reading) first-text=\(seconds) first-step=\(step) last=\(String(format: "%.2f", elapsed(state))) staged=\(state.staged.count) committed=\(commit)"
@@ -504,11 +488,11 @@ import SyncrCompanion
         if modelID.isEmpty && debugProvider == nil { setStatus("Choose a model in Companion Settings"); showSettings(); done?(); return }
         let provider = makeProvider(), session = inkSession, folder = model.folder, generation = requestGeneration
         var input = CompanionRequestBuilder.handwriting(settings: settings, reader: reader)
-        inkBusy = true; detail.companionStrip.thinking = true
+        inkBusy = true
         let model = debugProvider != nil ? "recorded" : modelID, clock = ProcessInfo.processInfo.systemUptime
         Task { [weak self] in
             guard let self else { return }
-            defer { self.inkBusy = false; self.detail.companionStrip.thinking = false }
+            defer { self.inkBusy = false }
             do {
                 let region = CompanionPage.region(snapshot:s,selection:nil)
                 input.pagePNG = await CompanionPage.image(snapshot:s,selection:nil,strokes:self.model.drawing?.strokes ?? [],region:region)
@@ -543,8 +527,9 @@ import SyncrCompanion
         updateStatus()
     }
     private func updateStatus() {
-        detail.companionStrip.show(meter: shownMeter, status: status)
-        if !busy { detail.companionStrip.thinking = false }
+        let share = Int((Double(shownMeter.tokens) / Double(max(1, shownMeter.tokenLimit)) * 100).rounded())
+        let budget = shownMeter.reached ? "Syncr paused: today's budget is used" : "Syncr \(share)% of today's budget"
+        onBudget?(budget, "\(shownMeter.tokens) of \(shownMeter.tokenLimit) tokens today\n\(shownMeter.unmeteredRequests) of \(shownMeter.requestLimit) unmetered requests", shownMeter.reached)
     }
     private func edit(_ id:String,work:@escaping @Sendable (Note) throws -> Void,done:(() -> Void)? = nil) {
         // Reading view: the companion changes nothing in the note, not even a pin or a reply.
@@ -717,7 +702,13 @@ import SyncrCompanion
 
     // MARK: Debug control (debug flag only)
 
-    package func debugMode(_ mode:Int) { detail.companionStrip.mode.selectItem(at:mode); stripChanged() }
+    package func debugMode(_ mode: Int) {
+        guard let s = snapshot else { return }
+        let modes: [SyncrCore.CompanionMode] = [.off, .whenAsked, .thinksWithYou]
+        var settings = CompanionStore.settings(s)
+        settings.mode = modes[max(0, min(2, mode))]
+        saveNoteSettings(settings)
+    }
     /// Replays recorded provider text, one pass per `-----` line, delivered in small chunks so streaming is visible.
     private var debugScriptSource: (script: String, chunk: Int, delayMs: Int)?
     private func scriptProvider(_ script: String, chunk: Int, delayMs: Int) -> RecordedStreamProvider {
@@ -746,11 +737,13 @@ import SyncrCompanion
         updateUI()
         if askNow { ask(draw: draw, all: all) }
     }
-    func debugStrip(web:Bool? = nil,preset:Int? = nil,reader:Int? = nil) {
-        if let web { detail.companionStrip.web.state = web ? .on : .off }
-        if let preset, Reader.tellPresets.indices.contains(preset) { detail.companionStrip.tell.stringValue = Reader.tellPresets[preset] }
-        if let reader, readers.indices.contains(reader) { detail.companionStrip.reader.selectItem(at:reader) }
-        stripChanged()
+    func debugStrip(web: Bool? = nil, preset: Int? = nil, reader: Int? = nil) {
+        guard let s = snapshot else { return }
+        var settings = CompanionStore.settings(s)
+        if let web { settings.web = web }
+        if let preset, Reader.tellPresets.indices.contains(preset) { settings.tell = Reader.tellPresets[preset] }
+        if let reader, readers.indices.contains(reader) { settings.activeReader = readers[reader].id }
+        saveNoteSettings(settings)
     }
     func debugRecord(at url: URL) async {
         guard let id = noteID, let engine = engines[id], let wire = await engine.lastRequest else { return }
