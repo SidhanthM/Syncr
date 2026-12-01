@@ -9,7 +9,7 @@ import SyncrMacKit
     try check(store.loadWarning == nil, "missing hotkey file starts with defaults")
     try check(store.binding(for: .toggleSidebar) == KeyBinding("\\"), "left sidebar default")
     try check(store.binding(for: .settings) == KeyBinding(","), "settings default")
-    try check(store.binding(for: .showLeftSidebar) == nil, "show left starts empty")
+    try check(store.binding(for: .browseTags) == nil, "browse tags starts empty")
     try check(!HotkeyStore.commands.contains(where: \.isDebug), "debug commands excluded")
     var defaults: Set<KeyBinding> = []
     for command in HotkeyStore.commands {
@@ -36,10 +36,10 @@ import SyncrMacKit
     try store.reset(.toggleSidebar)
     try check(store.binding(for: .toggleSidebar) == KeyBinding("\\") && !store.isCustomized(.toggleSidebar), "per-command default restored")
     try store.set(nil, for: .toggleSidebar)
-    try store.set(KeyBinding("\\"), for: .showLeftSidebar)
+    try store.set(KeyBinding("\\"), for: .browseTags)
     try expectError({ try store.reset(.toggleSidebar) }, "reset must not steal another command's binding")
     try store.resetAll()
-    try check(!store.isCustomized(.toggleSidebar) && !store.isCustomized(.showLeftSidebar), "restore all discards overrides atomically")
+    try check(!store.isCustomized(.toggleSidebar) && !store.isCustomized(.browseTags), "restore all discards overrides atomically")
     for binding in [KeyBinding("a", []), KeyBinding("m", .shift), KeyBinding("\t", []), KeyBinding("\u{1b}", .control), KeyBinding("q"), KeyBinding("c"), KeyBinding("m"), KeyBinding(" "), KeyBinding("4", [.command, .shift])] {
         try check(binding.validationError != nil, "reserved/typing key rejected: \(binding.display)")
     }
@@ -83,23 +83,24 @@ import SyncrMacKit
     try JSONEncoder().encode(duplicates).write(to: url)
     try check(HotkeyStore(url: url).loadWarning != nil, "hand-edited conflicting settings rejected")
 
-    let retired = ["toggleBacklinks", "showRightSidebar", "hideRightSidebar"]
-    try check(retired.allSatisfy { AppCommand(rawValue: $0) == nil }, "right sidebar commands removed from hotkey discovery")
+    let retired = ["toggleBacklinks", "showRightSidebar", "hideRightSidebar", "showLeftSidebar", "hideLeftSidebar"]
+    try check(retired.allSatisfy { AppCommand(rawValue: $0) == nil }, "retired sidebar commands removed from hotkey discovery")
     let legacyURL = temp.appendingPathComponent("legacy-hotkeys.json")
     let legacy = HotkeyStore.File(overrides: [
         "toggleBacklinks": [KeyBinding("b", [.command, .option])],
         "showRightSidebar": [custom], "hideRightSidebar": [],
+        "showLeftSidebar": [KeyBinding("l", [.control, .shift])], "hideLeftSidebar": [],
         AppCommand.bold.rawValue: [KeyBinding("b", [.control, .shift])]
     ])
     try JSONEncoder().encode(legacy).write(to: legacyURL)
     let upgraded = HotkeyStore(url: legacyURL)
     try check(upgraded.loadWarning == nil && upgraded.binding(for: .bold) == KeyBinding("b", [.control, .shift]),
-              "old right sidebar overrides do not invalidate other saved hotkeys")
+              "old sidebar overrides do not invalidate other saved hotkeys")
     let removedShortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
                                           windowNumber: 0, context: nil, characters: "b", charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11)!
     try check(upgraded.command(for: removedShortcut) == nil, "old right pane shortcut no longer dispatches")
-    try check(upgraded.conflict(for: custom, excluding: .showLeftSidebar) == nil, "retired commands do not reserve their bindings")
-    try upgraded.set(custom, for: .showLeftSidebar)
-    try check(HotkeyStore(url: legacyURL).binding(for: .showLeftSidebar) == custom, "retired binding can be reassigned and persisted")
+    try check(upgraded.conflict(for: custom, excluding: .browseTags) == nil, "retired commands do not reserve their bindings")
+    try upgraded.set(custom, for: .browseTags)
+    try check(HotkeyStore(url: legacyURL).binding(for: .browseTags) == custom, "retired binding can be reassigned and persisted")
     print("Hotkey checks: OK (defaults, keycaps, recording, dispatch, conflicts, reserved keys, clear/reset, persistence, failed saves, retired commands)")
 }

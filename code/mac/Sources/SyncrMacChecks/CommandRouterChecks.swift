@@ -67,7 +67,6 @@ import SyncrMacKit
 @MainActor private func routerDispatchChecks() throws {
     let want: [AppCommand: [String]] = [
         .settings: ["open settings"], .hotkeys: ["open hotkeys"], .commandPalette: ["open commandPalette"],
-        .showLeftSidebar: ["sidebar false"], .hideLeftSidebar: ["sidebar true"],
         .askSyncr: ["ask draw=false all=false"], .drawSelection: ["ask draw=true all=false"], .askAllReaders: ["ask draw=false all=true"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],

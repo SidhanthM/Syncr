@@ -343,6 +343,13 @@ import SyncrCore
         if [.undo, .redo].contains(command), let field = NSApplication.shared.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor {
             return command == .undo ? field.undoManager?.canUndo == true : field.undoManager?.canRedo == true
         }
+        switch command {
+        case .toggleSidebar: item.title = sidebarItem.isCollapsed ? "Show Left Sidebar" : "Hide Left Sidebar"
+        case .toggleThumbnails: item.title = detail.thumbnailsShown ? "Hide Page Thumbnails" : "Show Page Thumbnails"
+        case .toggleReading: item.title = workspace.activeIsReading ? "Switch to Editing" : "Switch to Reading"
+        case .toggleFlip: item.title = detail.pageView.flip ? "Pages: Switch to Scroll" : "Pages: Switch to Flip"
+        default: break
+        }
         if let link {
             if command == .phoneLink { item.state = link.enabled ? .on : .off }
             if command == .followPhone { item.state = link.follow ? .on : .off }

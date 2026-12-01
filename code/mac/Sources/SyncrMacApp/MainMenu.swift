@@ -35,7 +35,6 @@ import SyncrMacKit
         ])
         add("View", [
             command(.toggleSidebar), command(.commandPalette), .separator(),
-            command(.showLeftSidebar), command(.hideLeftSidebar), .separator(),
             command(.nextTab), command(.previousTab), .separator(),
             command(.zoomIn), command(.zoomOut), command(.fit), command(.fitPageWidth), command(.fitPageHeight), command(.documentView), .separator(),
             command(.toggleThumbnails), command(.layoutSingle), command(.layoutDouble), command(.layoutCover), command(.toggleFlip), command(.nextPage), command(.previousPage), command(.addPage)

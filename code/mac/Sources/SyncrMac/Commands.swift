@@ -4,7 +4,6 @@ import Foundation
 /// filtering live here so they can be checked without a window.
 package enum AppCommand: String, CaseIterable, Sendable {
     case settings, hotkeys, commandPalette
-    case showLeftSidebar, hideLeftSidebar
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
     case closeTab, nextTab, previousTab, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
@@ -28,8 +27,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .settings: "Settings…"
         case .hotkeys: "Hotkeys…"
         case .commandPalette: "Command Palette…"
-        case .showLeftSidebar: "Show Left Sidebar"
-        case .hideLeftSidebar: "Hide Left Sidebar"
         case .askSyncr: "Ask Syncr"
         case .drawSelection: "Draw This Selection (Experimental)"
         case .askAllReaders: "Ask All Readers"
@@ -129,10 +126,8 @@ package enum AppCommand: String, CaseIterable, Sendable {
     var category: String {
         switch self {
         case .settings, .hotkeys, .commandPalette: "Application"
-        case .showLeftSidebar, .hideLeftSidebar,
-             .toggleSidebar, .nextTab, .previousTab, .zoomIn, .zoomOut, .fit, .documentView,
+        case .toggleSidebar, .nextTab, .previousTab, .zoomIn, .zoomOut, .fit, .documentView,
              .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .nextPage, .previousPage: "Workspace"
-        case .askSyncr, .drawSelection, .askAllReaders, .companionSettings, .lastCompanionRequest, .undoCompanion, .redoCompanion: "Companion"
         case .pairPhone, .phoneLink, .followPhone, .forgetPhone, .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: "Phone"
         case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .toggleReading: "Editor"
         default: "Notes"

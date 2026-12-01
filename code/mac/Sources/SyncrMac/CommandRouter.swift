@@ -95,8 +95,6 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .settings: host.open(.settings)
         case .hotkeys: host.open(.hotkeys)
         case .commandPalette: host.open(.commandPalette)
-        case .showLeftSidebar: host.setSidebarCollapsed(false)
-        case .hideLeftSidebar: host.setSidebarCollapsed(true)
         case .askSyncr: host.companionCommands.ask(draw: false, all: false)
         case .drawSelection: host.companionCommands.ask(draw: true, all: false)
         case .askAllReaders: host.companionCommands.ask(draw: false, all: true)
