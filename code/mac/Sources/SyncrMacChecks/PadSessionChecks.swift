@@ -79,6 +79,15 @@ import SyncrMacKit
     try check(!link.padOn && !link.toolsOn && link.padFrame == nil && shownFrame == nil && target?.frameRect == nil && link.padMode?.aspect == 1.5, "pad: off takes the frame away")
     send(.pad(on: true))
     try check(link.padFrame != nil && abs(link.padFrame!.aspect - 1.5) < 0.001 && shownFrame != nil, "pad: on again brings the mode back")
+    // Closing the last note hides both the pen frame and the pad tool bar until a note is open again.
+    if let open = rig.workspace.active {
+        rig.workspace.closeTab(open)
+        link.stateChanged()
+        try check(!link.toolsOn && shownFrame == nil, "pad: closing the last note hides the tool bar and pen frame")
+        rig.workspace.open(open)
+        link.stateChanged()
+        try check(link.toolsOn && shownFrame != nil, "pad: opening a note brings the tool bar and pen frame back")
+    }
     // The last phone gone: nothing is left of its pad.
     link.handle(.closed(phone.session))
     try check(!link.padOn && link.padMode == nil && link.padFrame == nil && shownFrame == nil, "pad: with no phone nothing is left")

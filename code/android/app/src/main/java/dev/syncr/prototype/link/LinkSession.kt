@@ -155,7 +155,7 @@ class LinkSession internal constructor(
                     // Asked for again after a reconnect, so the pad resumes where it was.
                     frame?.let { wishes.macFrame(it) }
                     t.vp?.let { pump.notePlacement(t.rev, it) }
-                    events(LinkEvent.Target(StreamTarget(t.note, t.sheet, t.writable, t.rev, frame, t.view?.toCanvas(), t.pageHeight, t.vp)))
+                    events(LinkEvent.Target(StreamTarget(t.note, t.sheet, t.writable, t.rev, frame, t.view?.toCanvas(), t.pageHeight, t.vp, t.paper?.toCanvas())))
                 }
             }
             is LinkMessage.Layout -> if (phase == Phase.CONNECTED) events(LinkEvent.Layout(c))

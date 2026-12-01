@@ -8,6 +8,8 @@ import SyncrCore
     /// The lowest content of the note, in canvas units.
     var padPageBottom: CGFloat { get }
     var padNoteIsCanvas: Bool { get }
+    /// The shown note's pages' bounds in canvas units, which the pen frame stays inside; nil for a canvas or with no pages.
+    var padPaper: CGRect? { get }
     var padHasWritableNote: Bool { get }
     /// A connected phone speaks `tools`.
     var padPeersHaveTools: Bool { get }
@@ -28,6 +30,11 @@ import SyncrCore
     func padLog(_ line: String)
 }
 
+extension MacPadHost {
+    /// No paper known: the pen frame keeps the old 0...4800 across.
+    package var padPaper: CGRect? { nil }
+}
+
 /// The Mac's side of the phone's pad (rework-v1 §V, tablet-tools-v1): whether it is on, how it maps (the whole view, or a pen frame in
 /// Local mode, or Read), where the pen frame is, what its messages do to the view, and the tool it shares with the Mac.
 @MainActor package final class MacPadSession {
@@ -44,8 +51,8 @@ import SyncrCore
     private(set) var mode: (local: Bool, aspect: CGFloat, read: Bool)?
     /// The pen frame while the pad is in Local mode.
     package private(set) var frame: PadFrame?
-    /// The pad is on and both sides said `tools`: the Mac shows the phone's tool bar and listens for paths and history.
-    package var toolsOn: Bool { on && host?.padPeersHaveTools == true }
+    /// The pad is on, a writable note is open, and both sides said `tools`: the Mac shows the phone's tool bar and listens for paths and history.
+    package var toolsOn: Bool { on && host?.padPeersHaveTools == true && host?.padHasWritableNote == true }
 
     package init() {
         tools.onLocalChange = { [weak self] in self?.host?.padSendTool($0) }
@@ -78,6 +85,7 @@ import SyncrCore
             var next = frame ?? PadFrame(aspect: CGFloat(aspect))
             next.aspect = PadFrame.cleanAspect(CGFloat(aspect))
             next.unbounded = isCanvas
+            next.paper = paper
             frame = next
         } else { frame = nil }
         host?.padSetHoverCanvas(frame != nil)
@@ -91,9 +99,10 @@ import SyncrCore
     package func setFrame(_ wanted: CGRect) {
         guard on, var next = frame else { return }
         next.unbounded = isCanvas
+        next.paper = paper
         let before = visible
         let sized = next.sized(wanted, view: before)
-        let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: next.unbounded)
+        let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: next.unbounded, paper: next.paper)
         if abs(scroll.dx) > 0.5 || abs(scroll.dy) > 0.5 { host?.padScrollView(dx: scroll.dx, dy: scroll.dy) }
         // A canvas camera applies its scroll a moment later: place the frame in the view the scroll will make, not the one read back now.
         next.place(sized, view: isCanvas ? before.offsetBy(dx: scroll.dx, dy: scroll.dy) : visible)
@@ -120,19 +129,27 @@ import SyncrCore
     }
 
     /// The shown note may have become a canvas, or stopped being one.
-    package func noteKindChanged() { frame?.unbounded = isCanvas }
+    package func noteKindChanged() { frame?.unbounded = isCanvas; frame?.paper = paper }
 
-    /// The pen frame as the view `visible` shows it, while the pad is on.
-    package func shownFrame(in visible: CGRect) -> CGRect? { on ? frame?.rect(in: visible) : nil }
+    /// The pages the frame stays on, as the note has them now (a page may have been added or resized).
+    private var paper: CGRect? { isCanvas ? nil : host?.padPaper }
+
+    /// The pen frame as the view `visible` shows it, while the pad is on and a writable note is open.
+    package func shownFrame(in visible: CGRect) -> CGRect? {
+        guard on, host?.padHasWritableNote == true else { return nil }
+        frame?.paper = paper
+        return frame?.rect(in: visible)
+    }
 
     /// The pad's additions to what the phone is told about the view, for a pad that asked for them with `padmode`.
     package func add(to target: inout TargetSnapshot) {
         guard on, mode != nil else { return }
         let visible = visible
         target.visible = visible
+        frame?.paper = paper
         target.frame = frame?.rect(in: visible)
         // A canvas has no page: no `page` in the target is how the phone knows the frame has no edge to keep inside.
-        if !isCanvas { target.pageHeight = Double((host?.padPageBottom ?? 0) + visible.height) }
+        if !isCanvas { target.pageHeight = Double((host?.padPageBottom ?? 0) + visible.height); target.paper = paper }
     }
 
     /// The pad's mode and frame are forgotten.

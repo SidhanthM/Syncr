@@ -42,6 +42,15 @@ func padChecks() throws {
     frame.place(below, view: after)
     try check(abs(frame.rect(in: after).maxY - after.maxY) < 0.01, "after the scroll the frame sits at the bottom edge")
     try check(PadFrame.cleanAspect(CGFloat.nan) == 1.6 && PadFrame.cleanAspect(99) == 4 && PadFrame.cleanAspect(0.01) == 0.25, "aspect limits")
+    // On pages the frame keeps to the paper, not the old 4800-wide canvas: never past a page's right edge.
+    var paged = PadFrame(aspect: 1.6)
+    paged.paper = CGRect(x: 0, y: 0, width: 1700, height: 2200)
+    let wide = CGRect(x: -300, y: 0, width: 2400, height: 1500)
+    paged.place(CGRect(x: 9_999, y: 0, width: 600, height: 375), view: wide) // as far right as it may go
+    let right = paged.rect(in: wide)
+    try check(right.maxX <= 1700.5 && right.minX >= 0, "a frame at the right edge stays on the page (\(right))")
+    let pushed = paged.sized(CGRect(x: 1500, y: 100, width: 800, height: 500), view: wide)
+    try check(pushed.maxX <= 1700.5, "a request past the page's edge is pulled back onto it (\(pushed))")
 
     // Shared vectors (code/shared/link-v1): a page keeps its bounds, a canvas has none.
     let padVectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../shared/link-v1/pad-frame-vectors.json").standardizedFileURL

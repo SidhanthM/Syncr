@@ -96,8 +96,9 @@ extension CGRect {
 
 extension TargetInfo {
     /// A target in the Mac's own rectangles.
-    init(note: String, sheet: String, writable: Bool, rev: UInt32, frameRect: CGRect?, viewRect: CGRect?, pageHeight: Double?) {
-        self.init(note: note, sheet: sheet, writable: writable, rev: Int64(rev), frame: frameRect.map(WireRect.init), view: viewRect.map(WireRect.init), pageHeight: pageHeight, vp: nil)
+    init(note: String, sheet: String, writable: Bool, rev: UInt32, frameRect: CGRect?, viewRect: CGRect?, pageHeight: Double?, paperRect: CGRect? = nil) {
+        self.init(note: note, sheet: sheet, writable: writable, rev: Int64(rev), frame: frameRect.map(WireRect.init), view: viewRect.map(WireRect.init),
+                  pageHeight: pageHeight, vp: nil, paper: paperRect.map(WireRect.init))
     }
     package var frameRect: CGRect? { frame.map(CGRect.init) }
     package var viewRect: CGRect? { view.map(CGRect.init) }

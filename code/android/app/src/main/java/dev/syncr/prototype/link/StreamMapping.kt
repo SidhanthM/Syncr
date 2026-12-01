@@ -33,17 +33,22 @@ object FrameMapping {
      * [unbounded] is a canvas: it has no edges, so nothing holds the frame to 0..4800 across or 0 down (the Mac still
      * limits it to its view and the Mac's answer is the frame that counts).
      */
-    fun gesture(area: PadRect, start: CanvasRect, x0: Double, y0: Double, x: Double, y: Double, spanRatio: Double, view: CanvasRect?, unbounded: Boolean = false): CanvasRect {
+    fun gesture(area: PadRect, start: CanvasRect, x0: Double, y0: Double, x: Double, y: Double, spanRatio: Double, view: CanvasRect?, unbounded: Boolean = false,
+        paper: CanvasRect? = null): CanvasRect {
         val aspect = start.w / start.h
-        val wide = if (unbounded) Double.MAX_VALUE else CANVAS_WIDTH
-        val most = minOf(wide, view?.let { minOf(it.w, it.h * aspect) } ?: wide)
+        // The paper across (the pages' bounds, else the old 0..4800) and from its top down; a canvas has no edge.
+        val lo = paper?.x ?: 0.0
+        val hi = paper?.let { it.x + it.w } ?: CANVAS_WIDTH
+        val wide = if (unbounded) Double.MAX_VALUE else hi - lo
+        val across = view?.let { if (unbounded) it.w else (minOf(it.x + it.w, hi) - maxOf(it.x, lo)).coerceAtLeast(1.0) }
+        val most = minOf(wide, view?.let { minOf(across!!, it.h * aspect) } ?: wide)
         val ratio = if (spanRatio.isFinite() && spanRatio > 0) spanRatio else 1.0
         val w = (start.w / ratio).coerceIn(minOf(MIN_WIDTH, most), most)
         val h = w / aspect
         val px = start.x + (x0 - area.left) / area.width * start.w
         val py = start.y + (y0 - area.top) / area.height * start.h
-        val left = (px - (x - area.left) / area.width * w).let { if (unbounded) it else it.coerceIn(0.0, maxOf(0.0, CANVAS_WIDTH - w)) }
-        val top = (py - (y - area.top) / area.height * h).let { if (unbounded) it else maxOf(0.0, it) }
+        val left = (px - (x - area.left) / area.width * w).let { if (unbounded) it else it.coerceIn(lo, maxOf(lo, hi - w)) }
+        val top = (py - (y - area.top) / area.height * h).let { if (unbounded) it else maxOf(paper?.y ?: 0.0, it) }
         return CanvasRect(left, top, w, h)
     }
 }

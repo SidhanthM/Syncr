@@ -12,10 +12,12 @@ package struct TargetSnapshot: Equatable {
     var sheet: String?
     package var writable = false
     package var view = Viewport()
-    /// Pad additions, sent to a phone that asked for them (`padmode`): the pen frame, the visible canvas, the page's end.
+    /// Pad additions, sent to a phone that asked for them (`padmode`): the pen frame, the visible canvas, the page's end, and the
+    /// pages' bounds the pen frame keeps inside.
     package var frame: CGRect?
     package var visible: CGRect?
     package var pageHeight: Double?
+    package var paper: CGRect?
     package init(note: String? = nil, sheet: String? = nil, writable: Bool = false, view: Viewport = Viewport(), frame: CGRect? = nil, visible: CGRect? = nil, pageHeight: Double? = nil) {
         self.note = note; self.sheet = sheet; self.writable = writable; self.view = view
         self.frame = frame; self.visible = visible; self.pageHeight = pageHeight
@@ -68,7 +70,7 @@ package struct TargetSnapshot: Equatable {
         }
         sent = want; lastSentAt = now()
         send(.target(TargetInfo(note: note, sheet: sheet, writable: want.writable, rev: rev,
-                                frameRect: want.frame, viewRect: want.visible, pageHeight: want.pageHeight)))
+                                frameRect: want.frame, viewRect: want.visible, pageHeight: want.pageHeight, paperRect: want.paper)))
     }
 }
 
@@ -127,6 +129,10 @@ extension LinkController: MacPadHost {
     package var padVisibleRect: CGRect { live.visibleRect() }
     package var padPageBottom: CGFloat { live.pageBottom() }
     package var padNoteIsCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
+    package var padPaper: CGRect? {
+        guard let g = model.drawing?.geometry, !g.isCanvas, !g.pages.isEmpty, !g.hasLegacyPage else { return nil }
+        return g.bounds
+    }
     package var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
     package var padPeersHaveTools: Bool { registry.sessions.contains { $0.peerTools } }
     package func padOpenNewNote() throws { _ = try workspace.newNote() }
@@ -758,7 +764,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     // MARK: Tablet Stream
 
     /// Call when the active tab, its writability, the shown note or the viewport may have changed.
-    package func stateChanged() { pad.noteKindChanged(); live.syncTarget(); publishTarget() }
+    package func stateChanged() {
+        pad.noteKindChanged(); live.syncTarget(); publishTarget()
+        if padOn { onStatus?() }
+    }
 
     /// Only while a phone is connected: nothing is recorded or logged for an empty room.
     fileprivate func publishTarget() {

@@ -10,20 +10,22 @@ data class PadRect(val left: Double, val top: Double, val width: Double, val hei
 
 /**
  * Tablet mode: where the pad's active area sits. One scale for both axes, letterboxed in the part of the pad
- * [bounds] that is free, in the shape [aspectW] : [aspectH] (the Mac's view, or the pen frame). Pure Kotlin.
+ * [bounds] that is free, in the shape [aspectW] : [aspectH] (the Mac's view, or the pen frame). [startAligned]: the area hugs the
+ * left of [bounds] (spare width goes to the right) instead of being centred. Pure Kotlin.
  */
-class TabletMapper(val bounds: PadRect, aspectW: Double, aspectH: Double) {
+class TabletMapper(val bounds: PadRect, aspectW: Double, aspectH: Double, startAligned: Boolean = false) {
     init { require(aspectW > 0 && aspectH > 0 && aspectW.isFinite() && aspectH.isFinite()) }
 
-    val activeArea: PadRect = letterbox(bounds, aspectW, aspectH)
+    val activeArea: PadRect = letterbox(bounds, aspectW, aspectH, startAligned)
 
     companion object {
-        /** The largest rectangle of shape aspectW:aspectH centred in [bounds]. */
-        fun letterbox(bounds: PadRect, aspectW: Double, aspectH: Double): PadRect {
+        /** The largest rectangle of shape aspectW:aspectH in [bounds]: centred, or against its left edge when [startAligned]. */
+        fun letterbox(bounds: PadRect, aspectW: Double, aspectH: Double, startAligned: Boolean = false): PadRect {
             val scale = min(bounds.width / aspectW, bounds.height / aspectH)
             val w = aspectW * scale
             val h = aspectH * scale
-            return PadRect(bounds.left + (bounds.width - w) / 2, bounds.top + (bounds.height - h) / 2, w, h)
+            val left = if (startAligned) bounds.left else bounds.left + (bounds.width - w) / 2
+            return PadRect(left, bounds.top + (bounds.height - h) / 2, w, h)
         }
     }
 }

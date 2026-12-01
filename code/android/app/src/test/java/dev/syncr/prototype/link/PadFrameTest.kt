@@ -27,6 +27,19 @@ class PadFrameTest {
         assertEquals(Pair(600f, 200f), FrameMapping.toCanvas(area, frame, -5.0, -5.0))
     }
 
+    @Test fun onPagesTheFrameNeverGoesPastThePaper() {
+        val paper = CanvasRect(0.0, 0.0, 1700.0, 2200.0)
+        // Fingers far left: the page follows them, the frame goes right, and stops at the page's right edge (not 4800).
+        val pushed = FrameMapping.gesture(area, frame, 1000.0, 500.0, -90000.0, 500.0, 1.0, view, paper = paper)
+        assertEquals(1700.0, pushed.right, 1e-9)
+        // Pinched as wide as it goes: no wider than the page.
+        val wide = FrameMapping.gesture(area, frame, 1100.0, 550.0, 1100.0, 550.0, 0.01, view, paper = paper)
+        assertTrue(wide.w <= 1700.0 + 1e-9 && wide.x >= 0.0 && wide.right <= 1700.0 + 1e-9)
+        val t = (Messages.parse(byteArrayOf(Wire.KIND_CONTROL.toByte()) +
+            """{"t":"target","note":"N1","sheet":"S1","writable":true,"rev":3,"paper":{"x":0,"y":0,"w":1700,"h":2200}}""".toByteArray()) as LinkMessage.Target).info!!
+        assertEquals(paper.toWire(), t.paper)
+    }
+
     @Test fun twoFingerDragMovesThePageWithTheFingers() {
         // Fingers move 200 px right and 100 px down: the page follows, so the frame goes left and up by the same in canvas units.
         val moved = FrameMapping.gesture(area, frame, 1000.0, 500.0, 1200.0, 600.0, 1.0, view)
