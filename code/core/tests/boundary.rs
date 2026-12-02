@@ -61,8 +61,21 @@ fn manifest_and_sample_goldens() {
                             .unwrap()
                             .into();
                     assert_eq!(decode_samples(blob.clone()).unwrap(), channels);
-                    // Exact bytes include signed zero, endian order and absent channels.
-                    assert_eq!(encode_samples(channels).unwrap(), blob);
+                    // Re-encoding uses SYNS v2 (compact, idempotent, within quantization tolerance).
+                    let encoded = encode_samples(channels.clone()).unwrap();
+                    assert!(encoded.len() <= blob.len());
+                    let decoded = decode_samples(encoded.clone()).unwrap();
+                    assert_eq!(decoded.elapsed_ms, channels.elapsed_ms);
+                    for (a, b) in decoded.x.iter().zip(&channels.x) {
+                        assert!((a - b).abs() <= 1.0 / 128.0 + 1e-6);
+                    }
+                    for (a, b) in decoded.y.iter().zip(&channels.y) {
+                        assert!((a - b).abs() <= 1.0 / 128.0 + 1e-6);
+                    }
+                    for (a, b) in decoded.pressure.iter().zip(&channels.pressure) {
+                        assert!((a - b).abs() <= 1.0 / 131_072.0 + 1e-6);
+                    }
+                    assert_eq!(encode_samples(decoded).unwrap(), encoded);
                 }
             }
             "sample-layouts-invalid" => {
@@ -76,6 +89,17 @@ fn manifest_and_sample_goldens() {
                     let blob = STANDARD
                         .decode(input["blob_base64"].as_str().unwrap())
                         .unwrap();
+                    if input["name"] == "newer-version" {
+                        // offline-v1's newer-version fixture carries version 2 (now valid SYNS v2) with a v1 body.
+                        assert!(decode_samples(blob.clone()).is_err());
+                        let mut v3 = blob;
+                        v3[4] = 3;
+                        assert!(matches!(
+                            decode_samples(v3).unwrap_err(),
+                            CoreError::UnsupportedVersion { .. }
+                        ));
+                        continue;
+                    }
                     let error = decode_samples(blob).unwrap_err();
                     match expected["error"].as_str().unwrap() {
                         "InvalidInput" => assert!(matches!(error, CoreError::InvalidInput { .. })),
@@ -290,10 +314,16 @@ fn codec_negative_channels_and_exact_limits() {
     );
     let mut c = channels();
     c.orientation = Some(vec![0.0, 1.0]);
-    assert_eq!(
-        decode_samples(encode_samples(c.clone()).unwrap()).unwrap(),
-        c
-    );
+    let encoded = encode_samples(c.clone()).unwrap();
+    let decoded = decode_samples(encoded.clone()).unwrap();
+    assert_eq!(decoded.x, c.x);
+    assert_eq!(decoded.y, c.y);
+    assert_eq!(decoded.pressure, c.pressure);
+    assert_eq!(decoded.elapsed_ms, c.elapsed_ms);
+    let orient = decoded.orientation.as_ref().unwrap();
+    assert_eq!(orient[0], 0.0);
+    assert!((orient[1] - 1.0).abs() <= 1e-4);
+    assert_eq!(encode_samples(decoded).unwrap(), encoded);
     assert!(matches!(
         decode_samples(vec![0; 16 * 1024 * 1024 + 1]),
         Err(CoreError::ResourceLimit { .. })
@@ -308,8 +338,9 @@ fn codec_negative_channels_and_exact_limits() {
         orientation: None,
     };
     let blob = encode_samples(c).unwrap();
-    assert_eq!(blob.len(), 16 * 1024 * 1024 - 4);
-    assert!(decode_samples(blob).is_ok());
+    assert!(blob.len() <= 16 * 1024 * 1024);
+    assert!(blob.len() * 2 < 16 * 1024 * 1024);
+    assert_eq!(decode_samples(blob).unwrap().x.len(), n);
 }
 
 #[test]

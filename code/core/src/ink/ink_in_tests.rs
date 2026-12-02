@@ -398,7 +398,7 @@ impl OldBuilder {
         }
     }
     fn piece(&self, from: usize, to: usize) -> StrokeMesh {
-        let blob = encode_samples(SampleChannels {
+        let blob = crate::ink::samples::encode_samples_v1(&SampleChannels {
             x: self.x[from..to].to_vec(),
             y: self.y[from..to].to_vec(),
             pressure: self.pressure[from..to].to_vec(),

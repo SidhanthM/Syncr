@@ -321,7 +321,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(try rig.snapshot(first).strokes.filter { $0.id == later.strokeId }.count == 1, "it is in the note once")
 
     // A refused transfer is answered "later", not dropped: a second stroke's first chunk while another transfer is open.
-    let big = try rig.commit(first, firstSheet, line(5_000, x: 100, y: 100))
+    let big = try rig.commit(first, firstSheet, line(25_000, x: 100, y: 100))
     let small = try rig.commit(first, firstSheet, line(5, x: 900, y: 900))
     let bigFrames = try encodeStrokeCommit(commit: big)
     try check(bigFrames.count > 1, "the big stroke takes more than one chunk")
@@ -578,10 +578,10 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(abs(minX - expectedMin) < 80 && abs(maxX - expectedMax) < 80, "wet stroke uses the viewport frozen at Begin (\(minX)...\(maxX) vs \(expectedMin)...\(expectedMax))")
     try check(abs(minY - (500 + plan.channels.y.min()! / 2)) < 80, "wet y uses the frozen viewport")
 
-    // The commit is written with the same mapping, and equals tessellating the mapped samples directly.
+    // The commit is written with the same mapping, and equals tessellating the decoded commit's mapped samples directly.
     try rig.feed([commitStep(plan)])
     try pump("view-relative commit") { rig.engine.stats.commitsSaved == 1 }
-    var mapped = plan.channels
+    var mapped = try decodeSamples(blob: encodeSamples(channels: plan.channels))
     for i in 0..<mapped.x.count { mapped.x[i] = 1000 + mapped.x[i] / 2; mapped.y[i] = 500 + mapped.y[i] / 2 }
     let expected = try tessellateStroke(samples: encodeSamples(channels: mapped),
         style: defaultStrokeStyle(brush: Brush(family: .pen, size: .medium, colour: .green)), transform: identity)

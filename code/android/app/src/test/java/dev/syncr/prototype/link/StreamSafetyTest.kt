@@ -93,8 +93,8 @@ class StreamSafetyTest {
         assertEquals(listOf(0f, 1f, 2f, 3f, 4f), samples.x)
         assertEquals(listOf(0u, 4u, 8u, 12u, 16u), samples.elapsedMs)
         assertEquals(listOf(0f, .5f, 1f, 1f, 0f), samples.pressure)
-        assertEquals(listOf(.2f, .2f, .2f, .2f, .3f), samples.tilt)
-        assertEquals(listOf(-.4f, -.4f, -.4f, -.4f, .4f), samples.orientation)
+        listOf(.2f, .2f, .2f, .2f, .3f).zip(samples.tilt!!).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
+        listOf(-.4f, -.4f, -.4f, -.4f, .4f).zip(samples.orientation!!).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
         assertTrue(logs.any { it == "stream stroke begin id=12345678 note=note sheet=sheet rev=8" })
         assertTrue(logs.contains("stream stroke end id=12345678 samples=5"))
         assertTrue(logs.contains("stream stroke commit queued id=12345678"))

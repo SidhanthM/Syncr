@@ -32,7 +32,7 @@ fn sixteen_mib_stroke_round_trips() {
                 tilt: None,
                 orientation: None,
             };
-            encode_samples(c).unwrap()
+            crate::ink::samples::encode_samples_v1(&c).unwrap()
         },
     };
     assert!(big.samples.len() > 16 * 1024 * 1024 - 16);
@@ -82,7 +82,7 @@ fn strokes_above_16_mib_are_refused() {
 }
 
 fn multi_chunk() -> (StrokeCommit, Vec<Vec<u8>>) {
-    let c = commit_of(&MarkId::from(S1), 12_000); // ~288 KB: 5 chunks
+    let c = commit_of(&MarkId::from(S1), 50_000); // > 256 KB even in SYNS v2: >= 4 chunks
     let frames = encode_stroke_commit(c.clone()).unwrap();
     assert!(frames.len() >= 4);
     (c, frames)

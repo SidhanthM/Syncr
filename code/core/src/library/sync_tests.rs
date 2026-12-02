@@ -996,7 +996,7 @@ fn heads_read_from_closed_notes_and_name_each_author_once() {
 fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
     let (a, b, r) = pair();
     let big = |seed: f32| {
-        let n = 20_000usize;
+        let n = 60_000usize;
         encode_samples(SampleChannels {
             x: (0..n).map(|i| seed + i as f32 * 0.01).collect(),
             y: (0..n).map(|i| (i as f32 * 0.02).sin() * 50.0).collect(),
@@ -1043,7 +1043,7 @@ fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
 fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
     let (a, b, r) = pair();
     let big = |seed: f32| {
-        let n = 20_000usize;
+        let n = 60_000usize;
         encode_samples(SampleChannels {
             x: (0..n).map(|i| seed + i as f32 * 0.01).collect(),
             y: (0..n).map(|i| (i as f32 * 0.02).sin() * 50.0).collect(),

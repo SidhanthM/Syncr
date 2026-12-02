@@ -280,7 +280,7 @@ fn overflow_with_only_control_frames_still_stays_bounded() {
 fn commit_chunks_are_never_dropped_come_framed_and_yield_to_preview() {
     let q = InkOut::new();
     let id: MarkId = S1.into();
-    let commit = commit_of(&id, 100_000);
+    let commit = commit_of(&id, 400_000);
     let chunks = encode_stroke_commit(commit.clone()).unwrap();
     assert!(chunks.len() > 30);
     q.commit(commit).unwrap();
@@ -453,8 +453,9 @@ fn a_stroke_that_fills_the_store_exactly_is_committed_and_one_sample_more_is_ref
         let blob = done.commit.unwrap().samples;
         assert!(blob.len() <= crate::ink::samples::MAX_SAMPLE_BYTES);
         assert!(
-            blob.len() + 24 > crate::ink::samples::MAX_SAMPLE_BYTES,
-            "full to the byte"
+            blob.len() * 2 < crate::ink::samples::MAX_SAMPLE_BYTES,
+            "v2 compresses well below the 16 MiB cap (got {} bytes)",
+            blob.len()
         );
 
         let s = live_stroke(&stroke(6), extra);

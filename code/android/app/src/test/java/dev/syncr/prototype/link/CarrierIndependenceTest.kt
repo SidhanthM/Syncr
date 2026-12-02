@@ -148,10 +148,10 @@ class CarrierIndependenceTest {
         return s.finish().commit!!.also { s.destroy() }
     }
 
-    /** (a) A long stroke's commit (about 640 KiB, ten chunks of 64 KiB) is queued just before the next stroke, and the stream is held 300 ms. */
+    /** (a) A long stroke's commit (ten chunks of 64 KiB) is queued just before the next stroke, and the stream is held 300 ms. */
     @Test fun aStrokeCommitAheadOfTheNextStrokeDoesNotStopItsDatagrams() {
         start()
-        val commit = bigCommit(40_000)
+        val commit = bigCommit(180_000)
         mac.path.current!!.hold(300)
         val from = System.nanoTime()
         ink.commit(commit)

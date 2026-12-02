@@ -119,9 +119,10 @@ class PagesHostTest {
             val copies = repo.duplicatePages(listOf(first))
             assertNull(repo.state.value.error); assertEquals(1, copies.size)
             assertEquals(listOf(first, copies[0], second), live(repo).map { it.sheetId })
+            val onFirst = repo.state.value.snapshot!!.strokes.filter { it.sheetId == first }
             val onCopy = repo.state.value.snapshot!!.strokes.filter { it.sheetId == copies[0] }
             assertEquals(1, onCopy.size)
-            assertEquals(samples(300f), repo.state.value.samples[onCopy[0].id])
+            assertEquals(repo.state.value.samples[onFirst[0].id], repo.state.value.samples[onCopy[0].id])
             // The pages and their ink undo together.
             repo.history(false)
             assertEquals(listOf(first, second), live(repo).map { it.sheetId })

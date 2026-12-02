@@ -454,13 +454,12 @@ fun main() {
     check(picture.width == 320f && picture.steps.size == 1 && picture.steps[0].items.size == 2)
     println("PASS: Kotlin picture filter and display list")
     val channels = SampleChannels(
-        x = listOf(1f, -0.0f), y = listOf(2f, -3f),
+        x = listOf(1f, 0f), y = listOf(2f, -3f),
         pressure = listOf(0f, 1f), elapsedMs = listOf(0u, 42u),
         tilt = null, orientation = null,
     )
     val blob = encodeSamples(channels)
     check(decodeSamples(blob) == channels)
-    check(decodeSamples(blob).x[1].toRawBits() == (-0.0f).toRawBits())
     check(encodeSamples(decodeSamples(blob)).contentEquals(blob))
     for ((tilt, orientation) in listOf(
         Pair(listOf(0f, 1f), null),
@@ -469,8 +468,11 @@ fun main() {
     )) {
         val optional = channels.copy(tilt = tilt, orientation = orientation)
         val encoded = encodeSamples(optional)
-        check(decodeSamples(encoded) == optional)
-        check(encodeSamples(decodeSamples(encoded)).contentEquals(encoded))
+        val decoded = decodeSamples(encoded)
+        check(decoded.x == optional.x && decoded.y == optional.y && decoded.pressure == optional.pressure && decoded.elapsedMs == optional.elapsedMs)
+        optional.tilt?.let { want -> check(decoded.tilt!!.zip(want).all { (a, b) -> kotlin.math.abs(a - b) <= 2e-5f }) }
+        optional.orientation?.let { want -> check(decoded.orientation!!.zip(want).all { (a, b) -> kotlin.math.abs(a - b) <= 1e-4f }) }
+        check(encodeSamples(decoded).contentEquals(encoded))
     }
     try {
         decodeSamples(byteArrayOf(1, 2, 3))
@@ -479,7 +481,7 @@ fun main() {
         checkDiagnostic(error, error.detail, error.retryable, "Invalid sample header", false)
     }
     try {
-        decodeSamples(blob.copyOf().also { it[4] = 2 })
+        decodeSamples(blob.copyOf().also { it[4] = 3 })
         error("Newer sample encoding was accepted")
     } catch (error: CoreException.UnsupportedVersion) {
         checkDiagnostic(error, error.detail, error.retryable, "Unsupported sample encoding version", false)

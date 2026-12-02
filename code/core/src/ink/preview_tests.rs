@@ -164,7 +164,7 @@ fn golden_vectors_do_not_drift() {
         stroke_id: id.clone(),
         brush: blue_brush(),
         space: CoordinateSpace::Canvas,
-        samples: encode_samples(chans(0, 1, false)).unwrap(),
+        samples: crate::ink::samples::encode_samples_v1(&chans(0, 1, false)).unwrap(),
     };
     let chunks = encode_stroke_commit(commit).unwrap();
     assert_eq!(chunks.len(), 1);

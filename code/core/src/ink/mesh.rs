@@ -1109,14 +1109,23 @@ mod tests {
 
     #[test]
     fn deterministic_and_pinned() {
-        let samples = blob(&[
+        let points = [
             (10.0, 10.0, 0.2, 0),
             (14.0, 12.0, 0.4, 5),
             (20.0, 20.0, 0.6, 9),
             (21.0, 30.0, 0.8, 16),
             (15.0, 34.0, 0.5, 30),
             (15.0, 34.0, 0.5, 30),
-        ]);
+        ];
+        let samples = crate::ink::samples::encode_samples_v1(&crate::SampleChannels {
+            x: points.iter().map(|p| p.0).collect(),
+            y: points.iter().map(|p| p.1).collect(),
+            pressure: points.iter().map(|p| p.2).collect(),
+            elapsed_ms: points.iter().map(|p| p.3).collect(),
+            tilt: None,
+            orientation: None,
+        })
+        .unwrap();
         let first = tessellate_stroke(samples.clone(), pen(BrushSize::Medium), IDENTITY).unwrap();
         let second = tessellate_stroke(samples, pen(BrushSize::Medium), IDENTITY).unwrap();
         assert_eq!(first, second);

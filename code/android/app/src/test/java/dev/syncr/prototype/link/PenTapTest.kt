@@ -190,7 +190,7 @@ class PenTapTest {
         assertEquals(listOf(100f, 110f, 120f), whole.x)
         assertEquals(listOf(200f, 210f, 220f), whole.y)
         assertEquals(listOf(0u, 8u, 16u), whole.elapsedMs)
-        assertEquals(listOf(.3f, .5f, .7f), whole.pressure)
+        listOf(.3f, .5f, .7f).zip(whole.pressure).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
     }
 
     // Deepen-link S.2.2: a stroke that overflows the ring is no longer cancelled; the overflow is spilled and the whole stroke

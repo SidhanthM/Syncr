@@ -56,7 +56,9 @@ class HostCoreIntegrationTest {
                 repo.open(summary.id); assertNull(repo.state.value.error)
                 assertEquals(original.sheets, repo.state.value.snapshot!!.sheets)
                 assertEquals(original.strokes, repo.state.value.snapshot!!.strokes.filterNot { it.id == mark })
-                assertEquals(samples, repo.state.value.samples[mark])
+                val gotSamples = repo.state.value.samples[mark]!!
+                assertEquals(samples.x, gotSamples.x); assertEquals(samples.y, gotSamples.y); assertEquals(samples.elapsedMs, gotSamples.elapsedMs)
+                samples.pressure.zip(gotSamples.pressure).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
                 beforeSamples.forEach { (id, channels) -> assertEquals(channels, repo.state.value.samples[id]) }
                 assertEquals(original.localSequence + 1u, repo.state.value.snapshot!!.localSequence)
                 assertTrue(repo.leave())

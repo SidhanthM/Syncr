@@ -789,7 +789,7 @@ fn aggregate_sample_limit_rejects_whole_gesture() {
     .unwrap();
     let c = cmd(
         CommandBody::Marks {
-            mutations: (0..2)
+            mutations: (0..9)
                 .map(|_| MarkMutation::AddStroke {
                     mark_id: new_id().into(),
                     sheet_id: r.first_sheet_id.clone(),
