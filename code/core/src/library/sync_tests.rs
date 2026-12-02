@@ -270,6 +270,70 @@ fn sha256_known_vectors() {
 }
 
 #[test]
+fn a_full_identity_from_an_older_core_matches_its_seal() {
+    let (a, b, r) = pair();
+    let mark: MarkId = new_id().into();
+    let c = marks(
+        vec![add_stroke(mark, r.first_sheet_id.clone(), short(1.0))],
+        vec![r.operation_id.clone()],
+    );
+    a.note.submit(c.clone()).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("old.syncr");
+    a.note.export_copy(path(&copy)).unwrap();
+    let stored = |db: &rusqlite::Connection| -> Vec<u8> {
+        db.query_row(
+            "SELECT canonical FROM operations WHERE id=?1",
+            [&c.operation_id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    let full = crate::model::canonical::command(&c, &r.note_id, &a.lib.author_id()).unwrap();
+    {
+        // Rewrite the row the way a core before seals wrote it.
+        let db = rusqlite::Connection::open(&copy).unwrap();
+        assert_eq!(stored(&db).len(), 38);
+        db.execute(
+            "UPDATE operations SET canonical=?1 WHERE id=?2",
+            rusqlite::params![full, c.operation_id],
+        )
+        .unwrap();
+    }
+    let report = a.note.merge_copy(path(&copy)).unwrap();
+    assert_eq!(
+        (report.duplicates, report.rejected.len()),
+        (1, 0),
+        "{report:?}"
+    );
+    let report = b.note.merge_copy(path(&copy)).unwrap();
+    assert_eq!(
+        (report.applied, report.rejected.len()),
+        (1, 0),
+        "{report:?}"
+    );
+    // A retry against a row an older core wrote.
+    rusqlite::Connection::open(crate::files::doc_file(a.root.path(), &r.note_id))
+        .unwrap()
+        .execute(
+            "UPDATE operations SET canonical=?1 WHERE id=?2",
+            rusqlite::params![full, c.operation_id],
+        )
+        .unwrap();
+    assert!(a.note.submit(c.clone()).unwrap().duplicate);
+    let mut other = c.clone();
+    if let CommandBody::Marks { mutations } = &mut other.body
+        && let MarkMutation::AddStroke { samples, .. } = &mut mutations[0]
+    {
+        *samples = short(9.0);
+    }
+    assert!(matches!(
+        a.note.submit(other),
+        Err(CoreError::IdCollision { .. })
+    ));
+}
+
+#[test]
 fn digest_is_order_independent_cached_and_changes_on_commit() {
     let (a, b, r) = pair();
     let d0 = a.note.sync_digest().unwrap();
@@ -1007,7 +1071,7 @@ fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
         })
         .unwrap()
     };
-    for i in 0..16 {
+    for i in 0..32 {
         a.note
             .submit(marks(
                 vec![MarkMutation::AddStroke {

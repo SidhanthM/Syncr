@@ -458,6 +458,20 @@ pub(crate) fn creation_matches(
         _ => request.kind == NoteKind::Note && creation(request, author)? == stored,
     })
 }
+const SEALED: &[u8] = b"SYNH\x01\x00";
+/// What the log stores for a command: `SYNH` `u16 1` + SHA-256 of its canonical bytes, so a stroke's samples and a
+/// picture's bytes are not stored (or synced) a second time beside the `samples` and `images` tables.
+pub(crate) fn seal(bytes: &[u8]) -> Vec<u8> {
+    if bytes.starts_with(SEALED) {
+        return bytes.to_vec();
+    }
+    [SEALED, &crate::library::sync::sha256(bytes)].concat()
+}
+/// Whether two stored or received identities are the same operation. Rows written before 2026-12-01 hold the full
+/// canonical bytes, so a full and a sealed identity are compared sealed.
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
+    a == b || (a.starts_with(SEALED) != b.starts_with(SEALED) && seal(a) == seal(b))
+}
 /// A command's identity. Dependencies are sorted and deduplicated here, so their order
 /// and repetition never change identity.
 pub(crate) fn command(

@@ -72,6 +72,10 @@ fn compress(h: &mut [u32; 8], block: &[u8]) {
 }
 
 pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    hex(&sha256(data))
+}
+
+pub(crate) fn sha256(data: &[u8]) -> Vec<u8> {
     let mut h: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
         0x5be0cd19,
@@ -89,7 +93,7 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     for block in tail.chunks_exact(64) {
         compress(&mut h, block);
     }
-    h.iter().map(|v| format!("{v:08x}")).collect()
+    h.iter().flat_map(|v| v.to_be_bytes()).collect()
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {
@@ -303,7 +307,7 @@ pub(super) fn apply_row(
         store::lookup(r.db()?, &row.id)?
     };
     if let Some((stored, _)) = have {
-        if stored == row.canonical {
+        if canonical::same(&stored, &row.canonical) {
             report.duplicates += 1;
         } else {
             report.rejected.push(reject("id collision".into()));
@@ -317,7 +321,7 @@ pub(super) fn apply_row(
     fill_bytes(&mut command, fetch)?;
     let recomputed = validation::id(row.author.as_str())
         .and_then(|()| canonical::command(&command, note_id, &row.author));
-    if !matches!(&recomputed, Ok(c) if *c == row.canonical) {
+    if !matches!(&recomputed, Ok(c) if canonical::same(c, &row.canonical)) {
         report.rejected.push(reject("canonical mismatch".into()));
         return Ok(());
     }

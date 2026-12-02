@@ -462,11 +462,11 @@ pub(super) fn submit_checked(
     {
         return Err(invalid("Only the companion author may mark an image seen"));
     }
-    let canonical = canonical::command(&command, &r.state.note_id, author)?;
+    let canonical = canonical::seal(&canonical::command(&command, &r.state.note_id, author)?);
     // Idempotency comes before admission, so a committed command still retries as a
     // duplicate after the rules tighten (e.g. pre-canvas AddSheet).
     if let Some((stored, mut receipt)) = store::lookup(db, &command.operation_id)? {
-        if stored != canonical {
+        if !canonical::same(&stored, &canonical) {
             return Err(collision());
         }
         receipt.duplicate = true;

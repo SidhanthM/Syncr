@@ -378,7 +378,7 @@ pub struct ImageMarkView {
 pub enum ImageMutation {
     Add {
         image_id: MarkId,
-        /// Omitted from log JSON; carried in canonical bytes and the images table.
+        /// Omitted from log JSON; kept in the images table.
         #[serde(skip)]
         bytes: Vec<u8>,
         media_type: ImageMediaType,
