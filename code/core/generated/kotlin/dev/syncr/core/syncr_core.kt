@@ -15980,7 +15980,7 @@ sealed class ImageMutation {
     data class Add(
         val `imageId`: dev.syncr.core.MarkId, 
         /**
-         * Omitted from log JSON; carried in canonical bytes and the images table.
+         * Omitted from log JSON; kept in the images table.
          */
         val `bytes`: kotlin.ByteArray, 
         val `mediaType`: dev.syncr.core.ImageMediaType, 

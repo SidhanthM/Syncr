@@ -13405,7 +13405,7 @@ public enum ImageMutation: Equatable, Hashable {
     
     case add(imageId: MarkId, 
         /**
-         * Omitted from log JSON; carried in canonical bytes and the images table.
+         * Omitted from log JSON; kept in the images table.
          */bytes: Data, mediaType: ImageMediaType, pixelWidth: UInt32, pixelHeight: UInt32, placement: ImagePlacement
     )
     case delete(imageId: MarkId, base: Base
