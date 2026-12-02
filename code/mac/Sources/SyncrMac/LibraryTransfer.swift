@@ -30,9 +30,8 @@ import UniformTypeIdentifiers
             case .failure(let error): self?.fail(error)
             case .success(let mapped):
                 if let entry = mapped.entries.first, let note = self?.model.notes.first(where: { $0.title == entry.title && $0.notebook == entry.notebook }) { self?.workspace.open(note.id) }
-                let alert = NSAlert(); alert.messageText = "Imported \(mapped.entries.count) Markdown notes"
-                alert.informativeText = mapped.skipped.isEmpty ? "No files skipped." : "Skipped:\n" + mapped.skipped.joined(separator: "\n")
-                if let window = self?.window { alert.beginSheetModal(for: window) }
+                SheetDialog.notice(over: self?.window, title: "Imported \(mapped.entries.count) Markdown notes",
+                                   detail: mapped.skipped.isEmpty ? "No files skipped." : "Skipped:\n" + mapped.skipped.joined(separator: "\n"))
             }
         }
     }

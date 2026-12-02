@@ -330,7 +330,7 @@ import SyncrCore
 
     package func fail(_ error: Error) {
         if live?.debug == true { FileHandle.standardError.write(Data("link: error \(error.localizedDescription)\n".utf8)) }
-        window.presentError(error)
+        SheetDialog.error(error, over: window)
     }
     private func attempt(_ work: () throws -> Void) { do { try work() } catch { fail(error) } }
 
@@ -462,8 +462,9 @@ import SyncrCore
         case .rotate(let quarters): model.editPages(id: id, reloadInk: true, work: { note in for s in ids { try PageActions.rotate(note, sheet: s, quarters: quarters) } }, completion: done)
         case .delete: model.editPages(id: id, work: { try PageActions.delete($0, sheets: ids) }, completion: done)
         case .size:
-            guard let extent = askPageSize() else { return }
-            model.editPages(id: id, work: { note in for s in ids { try PageActions.resize(note, sheet: s, width: extent.0, height: extent.1) } }, completion: done)
+            askPageSize { [weak self] extent in
+                self?.model.editPages(id: id, work: { note in for s in ids { try PageActions.resize(note, sheet: s, width: extent.0, height: extent.1) } }, completion: done)
+            }
         }
     }
     func movePages(_ ids: [String], after: String?) {
@@ -474,32 +475,16 @@ import SyncrCore
         })
     }
 
-    /// "Page size…": a named size and orientation, or millimetres.
-    private func askPageSize() -> (Float, Float)? {
-        let alert = NSAlert()
-        alert.messageText = "Page size"
-        alert.informativeText = "The content is not scaled or moved."
-        alert.addButton(withTitle: "Set Size"); alert.addButton(withTitle: "Cancel")
-        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
-        let names = pageSizes().map(\.name) + ["Custom (mm)"]
-        popup.addItems(withTitles: names)
-        let orientation = NSSegmentedControl(labels: ["Portrait", "Landscape"], trackingMode: .selectOne, target: nil, action: nil)
-        orientation.selectedSegment = 0
-        let w = NSTextField(string: "210"), h = NSTextField(string: "297")
-        for f in [w, h] { f.alignment = .right; f.widthAnchor.constraint(equalToConstant: 60).isActive = true }
-        let custom = NSStackView(views: [NSTextField(labelWithString: "Width"), w, NSTextField(labelWithString: "Height"), h]); custom.spacing = 6
-        let stack = NSStackView(views: [popup, orientation, custom]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8
-        stack.frame = NSRect(x: 0, y: 0, width: 260, height: 100)
-        alert.accessoryView = stack
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        if popup.indexOfSelectedItem == names.count - 1 {
-            guard NewNoteOptions.customRange.contains(w.doubleValue), NewNoteOptions.customRange.contains(h.doubleValue) else {
-                fail(NSError(domain: "Syncr", code: 1, userInfo: [NSLocalizedDescriptionKey: "Each side between 10 and 2000 mm"])); return nil
-            }
-            return (Float(w.doubleValue) * NewNoteOptions.unitsPerMM, Float(h.doubleValue) * NewNoteOptions.unitsPerMM)
+    /// "Page size…": a named size and orientation, or millimetres, as a sheet; `done` gets the new extent in note units.
+    private var pageSizeSheet: PageSizeSheet?
+    private func askPageSize(_ done: @escaping ((Float, Float)) -> Void) {
+        guard pageSizeSheet == nil else { return }
+        let sheet = PageSizeSheet()
+        pageSizeSheet = sheet
+        sheet.present(over: window) { [weak self] extent in
+            self?.pageSizeSheet = nil
+            if let extent { done(extent) }
         }
-        let size = pageSizes()[popup.indexOfSelectedItem]
-        return orientation.selectedSegment == 1 ? (size.height, size.width) : (size.width, size.height)
     }
 
     #if SYNCR_DEBUG_CONTROL
@@ -559,8 +544,10 @@ import SyncrCore
 
     /// Shift-Cmd-N and the palette's "New canvas…": a name and nothing else, then the canvas opens in a new tab.
     private func newCanvas() {
-        guard let name = prompt("New canvas", initial: model.nextUntitledCanvas(), ok: "Create") else { return }
-        attempt { _ = try workspace.newCanvas(title: name) }
+        SheetDialog.prompt(over: window, title: "New canvas", initial: model.nextUntitledCanvas(), placeholder: "Canvas name", ok: "Create") { [weak self] name in
+            guard let self, let name else { return }
+            attempt { _ = try workspace.newCanvas(title: name) }
+        }
     }
 
     private func saveCanvasWaypoints(_ list: [Waypoint]) {
@@ -571,26 +558,17 @@ import SyncrCore
     }
 
     private func newNotebook() {
-        guard let name = prompt("New notebook", initial: "", ok: "Create") else { return }
-        attempt { try workspace.createNotebook(name) }
+        SheetDialog.prompt(over: window, title: "New notebook", initial: "", placeholder: "Notebook name", ok: "Create") { [weak self] name in
+            guard let self, let name else { return }
+            attempt { try workspace.createNotebook(name) }
+        }
     }
 
     private func rename(note id: String) {
         if !sidebarItem.isCollapsed, workspace.filter.isEmpty { sidebar.beginRename(note: id); return }
-        guard let title = prompt("Rename note", initial: workspace.title(of: id), ok: "Rename") else { return }
-        notebook.rename(id, to: title)
-    }
-
-    private func prompt(_ message: String, initial: String, ok: String) -> String? {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.addButton(withTitle: ok)
-        alert.addButton(withTitle: "Cancel")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = initial
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+        SheetDialog.prompt(over: window, title: "Rename note", initial: workspace.title(of: id), placeholder: "Untitled", ok: "Rename") { [weak self] title in
+            if let title { self?.notebook.rename(id, to: title) }
+        }
     }
 
     // MARK: Import and folder
@@ -625,25 +603,17 @@ import SyncrCore
     func sidebarMove(note id: String, to notebook: String?) { attempt { try workspace.move(id, to: notebook) } }
     func sidebarDelete(note id: String) { attempt { try workspace.delete(id) } }
     func sidebarDelete(notebook name: String) {
-        let alert = NSAlert()
-        alert.messageText = "Delete notebook “\(name)”?"
-        alert.informativeText = "Its notes move to the Inbox."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Delete Notebook")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        attempt { try workspace.deleteNotebook(name) }
+        SheetDialog.confirm(over: window, title: "Delete notebook “\(name)”?", detail: "Its notes move to the Inbox.", ok: "Delete Notebook", destructive: true) { [weak self] ok in
+            guard ok, let self else { return }
+            attempt { try workspace.deleteNotebook(name) }
+        }
     }
     func sidebarRestore(note id: String) { attempt { try workspace.restore(id) } }
     func sidebarPurge(note id: String) {
-        let alert = NSAlert()
-        alert.messageText = "Delete this note permanently?"
-        alert.informativeText = "This cannot be undone."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Delete Permanently")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        attempt { try workspace.purge(id) }
+        SheetDialog.confirm(over: window, title: "Delete this note permanently?", detail: "This cannot be undone.", ok: "Delete Permanently", destructive: true) { [weak self] ok in
+            guard ok, let self else { return }
+            attempt { try workspace.purge(id) }
+        }
     }
     func sidebarNotebookNames() -> [String] { model.notebooks.map(\.name) }
 }

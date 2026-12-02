@@ -57,6 +57,7 @@ import SyncrCheckKit
         Check("pad-session.session", "pad-session") { try padSessionChecks() },
     ],
     pairingSuite,
+    sheetSuite,
     pointerSuite,
     commandRouterSuite,
     companionRequestSuite,

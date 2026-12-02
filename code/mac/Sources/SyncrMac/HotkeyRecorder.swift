@@ -58,7 +58,7 @@ import AppKit
     private let command: AppCommand
     private let preview = BindingButton(binding: nil)
     private let message = NSTextField(wrappingLabelWithString: "Press a shortcut. Escape cancels.")
-    private let save = ActionButton("Save binding") {}
+    private let save = SheetButton("Save Binding", role: .primary)
     private var candidate: KeyBinding?
     private var monitor: Any?
     private var focusObserver: NSObjectProtocol?
@@ -70,6 +70,7 @@ import AppKit
         super.init()
         panel.title = "Record Hotkey"
         panel.isReleasedWhenClosed = false
+        panel.backgroundColor = Theme.panel
         panel.delegate = self
         let content = ThemedView(); content.fill = Theme.panel
         let title = NSTextField(labelWithString: command.title)
@@ -80,7 +81,7 @@ import AppKit
         message.font = Theme.font; message.textColor = Theme.muted
         save.isEnabled = false
         save.run = { [weak self] in self?.commit() }
-        let cancel = ActionButton("Cancel") { [weak self] in self?.finish() }
+        let cancel = SheetButton("Cancel") { [weak self] in self?.finish() }
         let buttons = NSStackView(views: [NSView(), cancel, save]); buttons.spacing = 10
         let stack = NSStackView(views: [title, hint, preview, message, buttons])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16

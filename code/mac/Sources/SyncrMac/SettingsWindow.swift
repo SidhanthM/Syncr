@@ -214,7 +214,7 @@ import AppKit
     }
     private func changePreference(_ change: (inout AppPreferenceValues) -> Void) {
         do { try preferences.update(change); preferences.applyAppearance() }
-        catch { renderContent(); window.presentError(error) }
+        catch { renderContent(); SheetDialog.error(error, over: window) }
     }
     private func activate(_ id: SettingItem.ID) {
         switch id {
@@ -355,14 +355,12 @@ import AppKit
     }
     private func change(_ action: () throws -> Void) {
         do { try action(); reload() }
-        catch { window.presentError(error) }
+        catch { SheetDialog.error(error, over: window) }
     }
     private func resetAll() {
-        let alert = NSAlert(); alert.messageText = "Restore all default hotkeys?"
-        alert.informativeText = "Your custom bindings and cleared shortcuts will be replaced with Syncr’s defaults."
-        alert.addButton(withTitle: "Restore defaults"); alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { self?.change { try self?.store.resetAll() } }
+        SheetDialog.confirm(over: window, title: "Restore all default hotkeys?",
+                            detail: "Your custom bindings and cleared shortcuts will be replaced with Syncr’s defaults.", ok: "Restore Defaults") { [weak self] ok in
+            if ok { self?.change { try self?.store.resetAll() } }
         }
     }
     @objc private func searchChanged() { reload() }
