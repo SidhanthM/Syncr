@@ -37,7 +37,8 @@ A push to `main` alone never releases. Re-running the workflow for the same tag 
 
 ## Current limits (phase 1)
 
-- **Unsigned.** The Mac app has an ad-hoc signature, so other Macs need right-click → Open. The Android APK is unsigned and **cannot be installed** until release signing is added.
+- **Mac: ad-hoc signed.** Other Macs block it on first open: System Settings → Privacy & Security → Open Anyway.
+- **Android: signed with the release key**, app ID `dev.syncr.app`, so it installs beside the debug build (`dev.syncr.prototype`) with notes of its own. The key is `~/.syncr-release/` on the owner's Mac (back it up: without it no update can be signed). CI reads it from the repository secrets `SYNCR_KEYSTORE_BASE64` (`base64 -i ~/.syncr-release/syncr-release.p12`) and `SYNCR_KEYSTORE_PASSWORD`; without them the Android job fails.
 - **No self-update yet.** Sparkle (Mac) and the Android update path come after signing.
 
 Build a release-config Mac bundle locally:

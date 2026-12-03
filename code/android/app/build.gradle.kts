@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.util.concurrent.Callable
 
 plugins {
@@ -13,6 +14,15 @@ val syncrVersionCode = run {
     requireNotNull(match) { "VERSION must be MAJOR.MINOR.PATCH, each below 1000, found '$syncrVersion'" }
     val (major, minor, patch) = match.destructured.toList().map { it.toInt() }
     (major * 1_000_000 + minor * 1_000 + patch).also { require(it >= 1) { "VERSION 0.0.0 cannot ship" } }
+}
+
+// Release signing: the keystore from CI secrets (SYNCR_KEYSTORE, SYNCR_KEYSTORE_PASSWORD) or ~/.syncr-release/release.properties.
+// With neither, the release APK is built unsigned. Every update must be signed with this same key.
+val releaseSigning = Properties().apply {
+    val local = File(System.getProperty("user.home"), ".syncr-release/release.properties")
+    if (local.isFile) local.inputStream().use(::load)
+    System.getenv("SYNCR_KEYSTORE")?.let { setProperty("storeFile", it) }
+    System.getenv("SYNCR_KEYSTORE_PASSWORD")?.let { setProperty("storePassword", it); setProperty("keyPassword", it) }
 }
 
 android {
@@ -41,6 +51,24 @@ android {
     // test compilation builds it, because the tests run the probe and use the fault path.
     sourceSets["test"].java.srcDir("src/linkProbe/java")
     packaging { jniLibs.useLegacyPackaging = false }
+    signingConfigs {
+        releaseSigning.getProperty("storeFile")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias", "syncr")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") }
+    }
+}
+
+// The public app has its own ID, so a phone can hold it beside the debug build (dev.syncr.prototype), each with its own notes.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { it.applicationId.set("dev.syncr.app") }
 }
 
 dependencies {

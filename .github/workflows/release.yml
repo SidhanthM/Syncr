@@ -2,7 +2,7 @@ name: Release
 
 # A v* tag builds both apps into a DRAFT GitHub Release; publishing it stays a human step.
 # Manual runs build the same artifacts as a dry run and never create a release.
-# Phase 1: artifacts are unsigned (Mac ad-hoc, Android unsigned). See runbooks/release.md.
+# The Mac app is ad-hoc signed; the APK is signed with the release key from secrets. See runbooks/release.md.
 on:
   push:
     tags: ["v*"]
@@ -68,11 +68,20 @@ jobs:
       # build-android.sh pins this exact NDK and refuses any other.
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
       - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" code/core/scripts/build-android.sh arm64-v8a
+      - name: Release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SYNCR_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::The SYNCR_KEYSTORE_BASE64 secret is not set"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/syncr-release.p12"
+          echo "SYNCR_KEYSTORE=$RUNNER_TEMP/syncr-release.p12" >> "$GITHUB_ENV"
       - working-directory: code/android
+        env:
+          SYNCR_KEYSTORE_PASSWORD: ${{ secrets.SYNCR_KEYSTORE_PASSWORD }}
         run: ./gradlew --no-daemon assembleRelease
       - run: |
           mkdir -p dist
-          cp code/android/app/build/outputs/apk/release/app-release-unsigned.apk "dist/Syncr-$VERSION-android-arm64-unsigned.apk"
+          cp code/android/app/build/outputs/apk/release/app-release.apk "dist/Syncr-$VERSION-android-arm64.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: android
