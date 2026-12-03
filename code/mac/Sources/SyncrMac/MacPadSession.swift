@@ -162,6 +162,7 @@ extension MacPadHost {
     /// No phone is connected any more.
     func disconnected() { on = false; clear() }
 
+    #if SYNCR_DEBUG_CONTROL
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
     func debug(local: Bool, aspect: Double, frame wanted: CGRect?, read: Bool = false) {
         on = true
@@ -169,4 +170,5 @@ extension MacPadHost {
         if let wanted { setFrame(wanted) }
         host?.padShowFrame(frame?.rect(in: visible))
     }
+    #endif
 }

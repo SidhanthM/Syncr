@@ -13,11 +13,15 @@ if [ "$profile" = release ]; then
 else
     lib="$core/host/libsyncr_core.dylib"
 fi
-for file in "$core/swift/syncr_core.swift" "$core/swift/syncr_coreFFI.h" "$lib"; do
+for file in "$core/swift/syncr_core.swift" "$core/swift/syncr_coreFFI.h" "$core/swift/syncr_coreFFI.modulemap" "$lib"; do
     test -f "$file" || { echo "Missing $file; generate core Swift host bindings first" >&2; exit 1; }
 done
+# Both folders hold only ignored copies, so a fresh clone has neither.
+mkdir -p Sources/SyncrCore Native/include
 cp "$core/swift/syncr_core.swift" Sources/SyncrCore/
 cp "$core/swift/syncr_coreFFI.h" Native/include/
+# SwiftPM reads a C target's module map only under this name.
+cp "$core/swift/syncr_coreFFI.modulemap" Native/include/module.modulemap
 # Remove first: overwriting a signed library in place keeps its inode, and macOS then kills
 # install_name_tool (and anything loading the copy) on the stale signature.
 rm -f Native/libsyncr_core.dylib

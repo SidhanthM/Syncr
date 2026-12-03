@@ -34,26 +34,4 @@ public struct OpenAIProvider: CompanionProvider {
         do { return ProviderSSE.stream(transport: transport, request: try request("responses", body: Self.streamingBody(r)), route: .openAI) }
         catch { return AsyncThrowingStream { $0.finish(throwing: error) } }
     }
-    public func wirePreview(_ r: CompanionRequest) throws -> String { try StreamRequest(model: r.model, input: r.input).wirePreview }
-    public func send(_ r: CompanionRequest) async throws -> ProviderResponse {
-        // Legacy callers use the same validated v2 stream, translated only for the v1-compatible items.
-        let request = try StreamRequest(model: r.model, input: r.input); var parser = ItemStreamParser(input: r.input); var tools: [ValidatedTool] = []; var usage = Usage(reported: false)
-        func take(_ event: ParsedStreamEvent) {
-            guard case .item(let item) = event else { return }
-            switch item {
-            case .quiet: tools.append(.stayQuiet)
-            case .margin(let quote, let kind, let text): tools.append(.marginNote(quote: quote, kind: kind, text: text, sources: []))
-            case .reply(let id, let text): tools.append(.reply(threadID: id, text: text, sources: []))
-            default: break
-            }
-        }
-        for try await event in stream(request) {
-            switch event {
-            case .usage(let value): usage = value
-            case .text(let text): try parser.append(text, emit: take)
-            }
-        }
-        try parser.finish(emit: take)
-        return ProviderResponse(tools: tools, usage: usage)
-    }
 }

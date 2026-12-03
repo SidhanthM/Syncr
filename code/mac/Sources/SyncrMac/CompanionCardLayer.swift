@@ -234,7 +234,7 @@ import SyncrCore
         }
         if drawings { for item in items where !item.tombstone {
             let embed = "![[syncr-drawing:\(item.id)]]"
-            if let range = text.range(of:embed), let drawing = CompanionStore.drawing(item.body) {
+            if let range = text.range(of:embed), let drawing = StoredDrawing(item.body) {
                 let card = DrawingCard(drawing), ratio = min(1,documentEditor.textWidth/max(1100,drawing.width))
                 card.bounds = CGRect(x:0,y:0,width:max(1100,drawing.width),height:drawing.height+180)
                 companionOverlay.addSubview(card); cardIDs[item.id] = card; companionCards.append((card,documentEditor.columnLeft + 70,y(text[..<range.lowerBound].utf16.count),max(1100,drawing.width)*ratio,(drawing.height+180)*ratio))

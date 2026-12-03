@@ -1,9 +1,11 @@
+#if SYNCR_DEBUG_CONTROL
 import Foundation
 import os
 import SyncrCore
 
 /// In-process stand-in for the phone: generates realistic pen strokes, encodes them with the core's
-/// frame codec and feeds the engine the bytes as a socket reader would. No network code.
+/// frame codec and feeds the engine the bytes as a socket reader would. No network code. Not in a plain release build
+/// (`SYNCR_DEBUG_CONTROL`).
 package enum ReplayKind: String, CaseIterable, Sendable {
     case pen, highlighter, cancelled, viewRelative
 }
@@ -132,3 +134,4 @@ package final class ReplayDriver: @unchecked Sendable {
         }
     }
 }
+#endif

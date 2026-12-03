@@ -36,6 +36,7 @@ import SyncrCheckKit
     Check("link.bulk-input", "link") { try bulkInputChecks() },
     Check("link.mirror", "link") { try mirrorChecks() },
     Check("link.target", "link") { try targetChecks() },
+    Check("link.coalescer", "link") { try coalescerChecks() },
     Check("link.layout-publisher", "link") { try layoutPublisherChecks() },
     Check("link.pad", "link") { try padChecks() },
     Check("link.tools", "link") { try toolsChecks() },

@@ -39,3 +39,17 @@ Streaming pictures are not enabled for storage without a production inspector. A
 ## Check registry moved (structure-latency-v1, 2026-11-30)
 
 - This package no longer exports the `SyncrCheckKit` library product (the check registry). It is a package of its own in `code/shared/SyncrCheckKit`, with the same product and module name; depend on it there. `SyncrCompanion`'s API is unchanged.
+
+## v1 removed (cleanup-v2, 2026-12-02)
+
+The Mac now asks about handwriting through `CompanionEngine`, so the one-shot v1 path is gone. Everything above that names it is history.
+
+- Removed: `CompanionSession`, `RequestRecord`, `CompanionRequest`, `ProviderResponse`, `ValidatedTool`, `ToolValidator`, `ToolSchemas`, `Drawing`, `DrawingStep`, `Primitive`, `Point`, `SketchRenderer` (with it the package's last AppKit import), `RecordedProvider`, `MarginLayout`, `MarginLine`, `MarginPosition`, `ClaudeProvider.askingDefault`.
+- Removed from `CompanionProvider` and its implementations: `send(_:)`, `wirePreview(_:)`, and with them `ClaudeProvider.body`/`decode`, `CodexCLIProvider.decode`. `stream(_:)` no longer has a default: every provider implements it. `CodexProvider.command(_:_:timeout:)` loses its `input` and `cwd` parameters.
+- `CompanionRequest.validate(_:)` is now `RequestInput.validate()`.
+- `RequestInput.isInkOnly`: empty `markdown` with a `pagePNG`. Such a request uses `StreamRequest.inkInstructions` (no examples), and its margin headers carry `region` in place of `quote`, parsed to the new `StreamItem.canvasMargin(region:kind:text:)`. `StreamItem.isMargin` covers both margin cases.
+- `ResponsePlan.additions(_:markdown:threadIDs:readingAlong:unpinnedNotes:pageRegion:)` takes the engine's `[StreamItem]` (attaching each `.sources` to the note or reply before it). `PlannedAddition.drawing` is gone and `.picture(span:title:svg:)` is new; filtering the SVG and the pictures preference stay with the host.
+- `CanvasRegion` keeps its shape (moved to `Models.swift`).
+- `JudgmentCase`, `JudgmentObservation`, `JudgmentMeasure`, `JudgmentResult` and `JudgmentRunner` moved to the `SyncrJudgment` target (not a product): `SyncrJudge` and the checks import it.
+- `PictureCheck.glyphWidth` (0.55) is the one estimate of a label's width, used by the check without bounds (was 0.6) and named in the answer prompt.
+

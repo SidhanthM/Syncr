@@ -1,5 +1,6 @@
 import Foundation
 import SyncrCompanion
+import SyncrJudgment
 import SyncrReferenceInspector
 import SyncrCheckKit
 
@@ -88,6 +89,7 @@ private func patternBookChecks(tmp: URL) async throws {
         ("truth", list([label,line], caption: "The shaded mark.")),
         ("crowding", list((0..<17).map { PictureDrawItem(id: "dot\($0)", points: [PicturePoint(Double(10+$0),70)], fill: "ink") }))]
     for (rule, seed) in seeds { try check(PictureCheck.inspect(seed).contains { $0.rule == rule }, "seed caught: \(rule)") }
+    try await expectError("the reference filter accepted stroke-dasharray") { _ = try inspector.filter(svg: PatternBook.all[0].svg.replacingOccurrences(of: "<svg ", with: "<svg stroke-dasharray=\"2\" ")) }
     try check(PictureCheck.inspect(list([label,line], caption: "Find ‘Missing’. ")).contains { $0.rule == "truth" }, "named label truth")
     try check(PictureCheck.inspect(list([label,PictureDrawItem(id: "through", points: [PicturePoint(0,25),PicturePoint(100,25)],stroke:"ink")])).contains { $0.rule == "overlap" }, "line-label overlap")
     try check(!PictureCheck.acceptable([PictureFinding(rule:"bounds",step:1,items:[],detail:"outside")]), "major findings rejected")
@@ -128,10 +130,9 @@ private func imagePreviewChecks() async throws {
     let imageRequest = try StreamRequest(model:"test",input:imageInput)
     let imagePreview = try ClaudeProvider(key:{nil}).streamPreview(imageRequest)
     try check(imagePreview.contains("sha256=") && !imagePreview.contains("AQID"), "image preview hash without bytes")
-    imageInput.pagePNG=Data([1,2,3]); let legacyImage=try CompanionRequest(model:"test",input:imageInput)
-    try check(!(try ClaudeProvider(key:{nil}).wirePreview(legacyImage)).contains("AQID"),"legacy Claude preview omits image bytes")
-    try check(!(try CodexProvider().wirePreview(legacyImage)).contains("AQID"),"legacy pi preview omits image bytes")
-    try check(!(try CodexCLIProvider().wirePreview(legacyImage)).contains("AQID"),"legacy native Codex preview omits image bytes")
+    try check(!(try OpenAIProvider(key:{nil}).streamPreview(imageRequest)).contains("AQID"),"OpenAI preview omits image bytes")
+    try check(!(try CodexProvider().streamPreview(imageRequest)).contains("AQID"),"pi preview omits image bytes")
+    try check(!(try CodexCLIProvider().streamPreview(imageRequest)).contains("AQID"),"native Codex preview omits image bytes")
 }
 
 private func engineDeathAndCancelChecks(tmp: URL) async throws {

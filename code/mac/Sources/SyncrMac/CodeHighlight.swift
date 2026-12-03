@@ -54,11 +54,16 @@ import SyncrCore
         while order.count > capacity { cache[order.removeFirst()] = nil }
     }
 
-    /// Follows the system appearance like `Theme`'s colours, so a light/dark switch needs no restyle.
+    private static var colours: [CodeToken: NSColor] = [:]
+    /// Follows the system appearance like `Theme`'s colours, so a light/dark switch needs no restyle. One object per token: a
+    /// restyle compares the colours it holds with the ones it wants, and two dynamic colours are never equal.
     static func colour(_ token: CodeToken) -> NSColor {
-        NSColor(name: nil) { appearance in
+        if let made = colours[token] { return made }
+        let made = NSColor(name: nil) { appearance in
             NSColor(argb: CodeColours.colour(token, appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua))
         }
+        colours[token] = made
+        return made
     }
 
     /// Variables, operators and punctuation draw in the plain code colour.

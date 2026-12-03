@@ -1,6 +1,5 @@
 import Foundation
 import SyncrCore
-import Darwin
 
 /// Which mesh a `DrawStroke` holds. It is made with the mesh and copied with the stroke, so two strokes share one only when they hold the
 /// very same mesh: the renderer keeps a mesh's GPU buffers by it, from one drawing to the next.
@@ -95,13 +94,6 @@ package final class Drawing {
     }
 }
 
-private final class LoadToken: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stopped = false
-    func cancel() { lock.lock(); stopped = true; lock.unlock() }
-    var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
-}
-
 /// What storing a live stroke came to. `saved`: the note holds it now; the mesh is nil, with the reason, when it could not be made.
 /// `alreadyInNote`: an earlier write stored it (or it was deleted there on purpose); this one changed nothing.
 package enum LiveWrite {
@@ -122,10 +114,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package private(set) var owned: Set<String> = []
     /// Every live note, archived ones included (`notes` leaves archived ones out). Sync and writability use this.
     private(set) var liveIds: Set<String> = []
-    /// A note was committed on this Mac (typing, ink, companion, pad, rename, merge). Main thread.
+    /// A note was committed on this Mac (typing, ink, companion, pad, rename, menu import). Main thread. Operations merged from a
+    /// phone are not reported here: the phone already holds them, so nothing is announced back.
     var onCommit: ((String) -> Void)?
-    /// Operations from the phone were merged into this note (the phone already holds them, so nothing is announced back).
-    var onPeerMerge: ((String) -> Void)?
     package private(set) var drawing: Drawing?
     /// The snapshot `openAsync` or `reloadInPlace` just loaded for `shownNote`, so observers do not reopen the same file.
     package private(set) var shownSnapshot: NoteSnapshot?
@@ -146,6 +137,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package let worker = DispatchQueue(label: "dev.syncr.mac.tessellation", qos: .userInitiated)
     /// Heavy import work (copy and validate a note) that must not wait behind, or hold up, live ink.
     let importQueue = DispatchQueue(label: "dev.syncr.mac.import", qos: .utility)
+    /// The last pass over many notes asked for; the next starts when it ends (`inTurn`, in `LibraryModel+Sync`).
+    var lastPass: Task<Void, Never>?
     private var loadToken: LoadToken?
     /// The step of a live stroke's write that follows the durable one: read it back and make its mesh. A property so the checks can make it
     /// fail after the stroke is stored, which the core's own failures cannot be made to do on demand.
@@ -423,143 +416,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Stop showing the current note (last tab closed).
     package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; error = nil; onChange?() }
 
-    /// Validate a standalone export in an isolated library. Handles/SQLite WAL are closed
-    /// before publication; unsupported/invalid input never replaces a visible note.
-    nonisolated private static func validate(_ file: URL) throws -> NoteSummary {
-        let staging = try openLibrary(rootPath: file.deletingLastPathComponent().path)
-        let summaries = try staging.listNotes()
-        guard summaries.count == 1, let summary = summaries.first else { throw ViewerError.invalidSource }
-        let note = try staging.openNote(noteId: summary.id)
-        do {
-            let snapshot = try note.snapshot()
-            for mark in snapshot.strokes { _ = try decodeSamples(blob: note.getSamples(markId: mark.id)) }
-            try note.closeNote()
-        } catch { try? note.closeNote(); throw error }
-        return summary
-    }
-
-    /// A copy staged in its own hidden folder and validated there. Touches nothing visible.
-    struct PreparedImport: Sendable {
-        let staging: URL
-        let file: URL
-        let summary: NoteSummary
-    }
-
-    /// The heavy part of an import (copy, open in an isolated library, decode every stroke). Touches no
-    /// model state, so it can run on any thread, and it never opens the library the user is looking at.
-    nonisolated private static func prepareImport(from source: URL, in folder: URL) throws -> PreparedImport {
-        let fm = FileManager.default
-        let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true,
-              DocumentFiles.isDocument(source) else { throw ViewerError.invalidSource }
-        for suffix in ["-wal", "-journal"] {
-            let sidecar = URL(fileURLWithPath: source.path + suffix)
-            if fm.fileExists(atPath: sidecar.path), (try sidecar.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) > 0 {
-                throw ViewerError.invalidSource // an active SQLite main file alone is not an export
-            }
-        }
-        let staging = folder.appendingPathComponent(".incoming-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        do {
-            let file = staging.appendingPathComponent("note.syncr")
-            try fm.copyItem(at: source, to: file)
-            return PreparedImport(staging: staging, file: file, summary: try validate(file))
-        } catch { try? fm.removeItem(at: staging); throw error }
-    }
-
-    /// Main thread: may this copy replace what the library holds? Returns the held note it would replace.
-    private func admit(_ prepared: PreparedImport) throws -> NoteSummary? {
-        guard let library else { throw ViewerError.unavailable }
-        if owned.contains(prepared.summary.id) { throw ViewerError.macNote }
-        let existing = try library.listNotes().first { $0.id == prepared.summary.id }
-        if let existing, prepared.summary.localSequence <= existing.localSequence { throw ViewerError.notNewer }
-        return existing
-    }
-
-    /// The file operations of an import: backups, then one atomic rename. Every note handle must be closed
-    /// first (the caller has drained the worker queue). Returns the previous copy's backup.
-    nonisolated private static func publish(_ prepared: PreparedImport, in folder: URL, replacing existing: NoteSummary?) throws -> URL? {
-        let fm = FileManager.default
-        let incoming = prepared.summary
-        // A held document keeps the file it is in, whatever its extension; a new one is named by its kind.
-        let destination = DocumentFiles.file(id: incoming.id, kind: incoming.kind, in: folder)
-        if existing != nil && !fm.fileExists(atPath: destination.path) {
-            // Never overwrite an unmanaged filename merely because its internal ID matches.
-            throw ViewerError.unmanagedDestination
-        }
-        // Preserve migration backups *before* publishing, so a backup-copy failure
-        // cannot report failure after replacing the visible note.
-        let upgrades = prepared.staging.appendingPathComponent(".backups")
-        if fm.fileExists(atPath: upgrades.path) {
-            let keep = folder.appendingPathComponent(".backups", isDirectory: true)
-            try fm.createDirectory(at: keep, withIntermediateDirectories: true)
-            for item in try fm.contentsOfDirectory(at: upgrades, includingPropertiesForKeys: nil) {
-                try fm.copyItem(at: item, to: keep.appendingPathComponent("\(UUID().uuidString)-\(item.lastPathComponent)"))
-            }
-        }
-        // Every note handle is closed. A nonempty destination WAL means this is not
-        // standalone and must not be replaced; never discard journalled source data.
-        let wal = URL(fileURLWithPath: destination.path + "-wal")
-        if fm.fileExists(atPath: wal.path), (try wal.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) > 0 {
-            throw ViewerError.unmanagedDestination
-        }
-        for suffix in ["-wal", "-shm"] {
-            let sidecar = URL(fileURLWithPath: destination.path + suffix)
-            if fm.fileExists(atPath: sidecar.path) { try fm.removeItem(at: sidecar) }
-        }
-        var backup: URL?
-        if let existing {
-            let archive = folder.appendingPathComponent(".replaced", isDirectory: true)
-            try fm.createDirectory(at: archive, withIntermediateDirectories: true)
-            backup = archive.appendingPathComponent("\(incoming.id).\(existing.localSequence).\(UUID().uuidString).\(destination.pathExtension)")
-            try fm.copyItem(at: destination, to: backup!)
-        }
-        // rename(2) on the same filesystem atomically replaces an existing pathname.
-        // Keep the previous standalone note under .replaced for explicit recovery.
-        guard Darwin.rename(prepared.file.path, destination.path) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        return backup
-    }
-
-    /// Main thread, after `publish`: reads the library again; if that fails the previous copy is put back.
-    private func finishImport(_ summary: NoteSummary, backup: URL?) throws {
-        do { try refresh() } catch {
-            let destination = DocumentFiles.file(id: summary.id, kind: summary.kind, in: folder)
-            if let backup { _ = Darwin.rename(backup.path, destination.path) }
-            else { try? FileManager.default.removeItem(at: destination) }
-            try? refresh()
-            throw error
-        }
-    }
-
-    @discardableResult package func importCopy(from source: URL) throws -> NoteSummary {
-        guard library != nil else { throw ViewerError.unavailable }
-        let prepared = try Self.prepareImport(from: source, in: folder)
-        defer { try? FileManager.default.removeItem(at: prepared.staging) }
-        // A copy of a note the Mac already holds is merged into it by operations, never put over it.
-        if liveIds.contains(prepared.summary.id) {
-            try mergeSynchronously(copy: prepared.file, noteId: prepared.summary.id)
-            return notes.first { $0.id == prepared.summary.id } ?? prepared.summary
-        }
-        let existing = try admit(prepared)
-        // Stop reads of the destination and close all handles before replacing its inode.
-        cancelLoad(); worker.sync {}
-        let backup = try Self.publish(prepared, in: folder, replacing: existing)
-        try finishImport(prepared.summary, backup: backup)
-        return prepared.summary
-    }
-
     func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false }
-
-    nonisolated private static func stroke(_ mark: StrokeView, note: Note, sheets: [String: SheetView]) throws -> DrawStroke {
-        guard let sheet = sheets[mark.sheetId] else { throw ViewerError.invalidSource }
-        let blob = try note.getSamples(markId: mark.id)
-        let mesh = try tessellateStroke(samples: blob, style: defaultStrokeStyle(brush: mark.brush), transform: mark.transform)
-        guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
-        return DrawStroke(mesh: mesh, originX: sheet.originX, originY: sheet.originY,
-                          colour: mark.brush.colour, highlighter: mesh.discardSelfOverlap, custom: mark.brush.customInk,
-                          markId: mark.id, head: mark.head.operationId, sheetId: mark.sheetId,
-                          samples: (try? decodeSamples(blob: blob)).map(InkSamples.init), transform: mark.transform, brush: mark.brush)
-    }
 
     /// Synchronous path for disposable fixture checks only; the GUI uses openAsync.
     package func open(id: String) throws {
@@ -616,17 +473,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                     self.shownSnapshot = snapshot
                     self.onChange?()
                 }
-                var batch: [DrawStroke] = []
-                var lastDelivery = Date()
-                for mark in snapshot.strokes where !mark.tombstone {
-                    if token.cancelled { return }
-                    batch.append(try Self.stroke(mark, note: note, sheets: sheets))
-                    if batch.count >= 32 || Date().timeIntervalSince(lastDelivery) >= 0.025 {
-                        let completed = batch; batch = []; lastDelivery = Date()
-                        DispatchQueue.main.async { [weak self] in self?.append(completed, token: token) }
-                    }
-                }
-                let completed = batch
+                guard let completed = try Self.tessellate(snapshot, of: note, sheets: sheets, token: token, deliver: { batch in
+                    DispatchQueue.main.async { [weak self] in self?.append(batch, token: token) }
+                }) else { return }
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !token.cancelled else { return }
                     self.append(completed, token: token); self.loading = false
@@ -687,13 +536,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 defer { try? note.closeNote() }
                 let snapshot = try note.snapshot()
                 let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
-                let marks = snapshot.strokes.filter { !$0.tombstone }
                 // Every stroke the copy knows, deleted ones included: a stroke the phone wrote and then erased
                 // before this copy is tombstoned here, and its live preview must go too.
-                return (try marks.map { mark in
-                    if let old = kept[mark.id], old.head == mark.head.operationId { return old }
-                    return try Self.stroke(mark, note: note, sheets: sheets)
-                }, snapshot.title,
+                return (try Self.rebuild(snapshot, of: note, sheets: sheets, keeping: kept, token: token), snapshot.title,
                         snapshot.sheets.first?.id, Set(snapshot.strokes.map(\.id)), snapshot.textBlocks, snapshot)
             }
             DispatchQueue.main.async { MainActor.assumeIsolated {
@@ -715,12 +560,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     // MARK: Notebook text work
-
-    /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
-    /// Opens a handle on the worker and closes it again; the library and the note are not changed.
-    package func exportCopy(id: String, to destination: URL, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
-        readNote(id: id, work: { _ = try $0.exportCopy(destinationPath: destination.path) }, completion: completion)
-    }
 
     /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
     /// A save is queued immediately; tab changes queue their load behind it. Failures return to the
@@ -836,16 +675,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             made.head = operation   // what the stroke was stored at, so a reload keeps this mesh while nothing has edited the stroke
             return .saved(made, renderError: nil)
         } catch { return .saved(nil, renderError: error.localizedDescription) }
-    }
-
-    /// What a live stroke is made into once it is stored: read back and tessellated exactly as a reopen would.
-    nonisolated static func readBackStroke(_ note: Note, _ commit: StrokeCommit, _ sheet: SheetView, _ channels: SampleChannels) throws -> DrawStroke {
-        let mesh = try tessellateStroke(samples: note.getSamples(markId: commit.strokeId),
-            style: defaultStrokeStyle(brush: commit.brush), transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
-        guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
-        return DrawStroke(mesh: mesh, originX: sheet.originX, originY: sheet.originY,
-                          colour: commit.brush.colour, highlighter: mesh.discardSelfOverlap, custom: commit.brush.customInk,
-                          markId: commit.strokeId, sheetId: sheet.id, samples: InkSamples(channels), brush: commit.brush)
     }
 
     /// Adds a freshly written stroke to the shown note (main thread, same block as removing its preview).

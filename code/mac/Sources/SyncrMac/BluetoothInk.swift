@@ -1,5 +1,6 @@
 import CoreBluetooth
 import Foundation
+import SyncrCore
 
 /// Bluetooth ink v1 B.3: the Mac's Bluetooth LE receiver for live ink, the third path beside the connection and the datagrams.
 ///
@@ -13,8 +14,10 @@ import Foundation
 /// test never touch the radio or raise the macOS prompt.
 final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Sendable {
     static let shared = BluetoothInk()
-    /// The characteristic inside each connection's service. Same in both apps (`BLUETOOTH_INK_CHARACTERISTIC` on the phone).
-    static var characteristic: CBUUID { CBUUID(string: "53796E63-0001-4B8A-9C1E-6C6976652D69") }
+    /// The characteristic inside each connection's service, the same in both apps: the core's `bluetooth_ink_layout`, asked once
+    /// (every write is compared with it).
+    private static let characteristicID = bluetoothInkLayout().characteristic
+    static var characteristic: CBUUID { CBUUID(string: characteristicID) }
 
     /// This process may use Bluetooth: it runs from a bundle whose Info.plist has the usage description (or the joined test's fake).
     static var allowedHere: Bool {
@@ -46,6 +49,7 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
     private var manager: CBPeripheralManager?
     private var offer: Offer?
     private var added = false
+    private var watching = false
     private var lastWriteNs: UInt64 = 0
     private var lowLatency: Set<UUID> = []
     private var writes = 0
@@ -68,7 +72,8 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
             if let fake = FakeRadio.shared { fake.route = { [weak self] payload, ns in self?.queue.async { self?.fakeWrite(payload, ns) } }; return }
             #endif
             if let manager { if manager.state == .poweredOn { publish() } }
-            else { manager = CBPeripheralManager(delegate: self, queue: queue); watch() }
+            else { manager = CBPeripheralManager(delegate: self, queue: queue) }
+            watch()
         }
         return true
     }
@@ -102,11 +107,14 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
     }
 
     /// While the phone writes, advertising stops (it only costs air time then); after 2 s with no write it starts again, so a phone
-    /// that dropped (or has not found the Mac yet) can find it.
+    /// that dropped (or has not found the Mac yet) can find it. Looks once a second while a connection's offer is up, not otherwise.
     private func watch() {
+        guard !watching, manager != nil, offer != nil else { return }
+        watching = true
         queue.asyncAfter(deadline: .now() + 1) { [self] in
+            watching = false
             if let manager, manager.state == .poweredOn, offer != nil, monotonicNs() &- lastWriteNs > 2_000_000_000 { advertise() }
-            if manager != nil { watch() }
+            watch()
         }
     }
 

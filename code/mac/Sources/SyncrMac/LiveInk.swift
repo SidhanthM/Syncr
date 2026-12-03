@@ -26,8 +26,6 @@ struct LiveTarget: Equatable, Sendable {
 }
 
 package enum PresentMode: String {
-    /// CAMetalDisplayLink, one callback per refresh.
-    case link
     /// Draw when a wet frame is published; no vsync wait on the layer.
     case arrival
     case arrivalSync = "arrival-sync"
@@ -37,9 +35,12 @@ package enum PresentMode: String {
     case arrivalAdaptive = "arrival-adaptive"
     package static var current: PresentMode {
         // The editor combines AppKit text with Metal ink. Transaction presentation keeps both on the same viewport
-        // during rapid pan/zoom direction changes; it costs about 20 ms, so the default pays it only while moving.
-        // `SYNCR_MAC_PRESENT_MODE=arrival-transaction` restores transaction presentation for every frame.
-        ProcessInfo.processInfo.environment["SYNCR_MAC_PRESENT_MODE"].flatMap(PresentMode.init(rawValue:)) ?? .arrivalAdaptive
+        // during rapid pan/zoom direction changes; it costs about 20 ms, so the app pays it only while moving. The other
+        // modes are for A/B runs: a build with the debug control takes one from `SYNCR_MAC_PRESENT_MODE`.
+        #if SYNCR_DEBUG_CONTROL
+        if let named = ProcessInfo.processInfo.environment["SYNCR_MAC_PRESENT_MODE"].flatMap(PresentMode.init(rawValue:)) { return named }
+        #endif
+        return .arrivalAdaptive
     }
 }
 
@@ -57,11 +58,14 @@ package struct PresentPolicy {
     private var last: Viewport?
     private var lastSize = CGSize.zero
     private var settling = false
+    /// The frame last judged moved the view, or was the first after one that did, with fresh ink or without.
+    package private(set) var inMotion = false
     package init() {}
     package mutating func transaction(viewport: Viewport, size: CGSize, animating: Bool, ink: Bool = false) -> Bool {
         let moving = animating || (last.map { $0 != viewport } ?? false) || (lastSize != .zero && lastSize != size)
-        defer { last = viewport; lastSize = size; settling = moving }
-        return (moving || settling) && !ink
+        inMotion = moving || settling
+        last = viewport; lastSize = size; settling = moving
+        return inMotion && !ink
     }
 }
 
@@ -79,7 +83,9 @@ package struct LiveStats: Equatable, Sendable {
     var lastError: String?
 }
 
-/// Rolling window of frame-received to presented times. Software side only.
+#if SYNCR_DEBUG_CONTROL
+/// Rolling window of frame-received to presented times. Software side only. Only in builds that can report it (debug builds, and the
+/// latency harness's release build): a plain release build keeps no times and attaches no handler for them.
 package final class LatencyStats: @unchecked Sendable {
     package struct Summary: Equatable, Sendable { package var count = 0, p50 = 0.0, p95 = 0.0, max = 0.0 }
     static let scope = "software side only: frame received to drawable presented; excludes pen, Wi-Fi and display scan-out"
@@ -105,6 +111,7 @@ package final class LatencyStats: @unchecked Sendable {
         return String(format: "p50 %.1f / p95 %.1f / max %.1f ms over %d frames (%@)", s.p50, s.p95, s.max, s.count, Self.scope)
     }
 }
+#endif
 
 /// One immutable chunk of a live stroke, already in GPU buffers (built off the main thread).
 package final class WetPiece: @unchecked Sendable {
@@ -196,6 +203,7 @@ package final class LiveInk: @unchecked Sendable {
     static let hoverIdleNs: UInt64 = 1_000_000_000
     static let tickNs: Double = 0.1
     let device: MTLDevice
+    #if SYNCR_DEBUG_CONTROL
     package let latency = LatencyStats()
     /// Per-stage times, each measured from the frame's receive time. Names in `stageOrder`.
     static let stageOrder = ["ingest start", "accepted", "meshed", "buffered", "published", "draw start", "encoded", "scheduled", "gpu done",
@@ -204,6 +212,14 @@ package final class LiveInk: @unchecked Sendable {
     /// accept calls for every frame taken), "meshed" (the core's `wetTake`) and "buffered" (the meshes copied into Metal buffers).
     static let traceStages: Bool = ProcessInfo.processInfo.environment["SYNCR_PEN_TRACE"] == "1"
     let stages: [String: LatencyStats] = Dictionary(uniqueKeysWithValues: LiveInk.stageOrder.map { ($0, LatencyStats()) })
+    /// Phone socket write to Mac presented, when a clock offset is known (software and Wi-Fi side only).
+    package let phoneLatency = LatencyStats()
+    /// What `phoneLatency` measures (improve-v1 C2): it starts at the frame's `sent_ms`, which the phone stamps when its link thread takes
+    /// the pen's batch from the ring (the pump), not at the pen event; the phone logs pen event to pump beside it.
+    static let phoneScope = "phone pump (the frame's sent_ms) to Mac drawable presented, clock offset from the lowest-round-trip ping; includes the phone's send queue, stream writer, socket and whichever carrier came first; excludes pen event to pump (the phone logs it), the digitiser and display scan-out"
+    /// A stroke's End arrived (ingest queue). For the debug latency log.
+    var onStrokeEnded: (@Sendable () -> Void)?
+    #endif
     /// Set before the first frame. Called on the ingest queue after a new frame is published.
     var onWake: (@Sendable () -> Void)?
     /// A complete stroke commit for the active writable note, with the viewport frozen at its Begin.
@@ -213,7 +229,8 @@ package final class LiveInk: @unchecked Sendable {
     /// A commit the engine will not hand on: it was sent again with no view to place it by (`unplaceable`), or its transfer was refused
     /// because another stroke's was open (`later`). The stroke ID and why; the phone is told either way. Called on the ingest queue.
     var onCommitDropped: (@Sendable (String, String) -> Void)?
-    /// A commit whose stroke ID was already taken (the phone sent it again). The coordinator says whether it was saved. Ingest queue.
+    /// The phone sent again a stroke the note already holds (it lost the answer). One still being written says nothing: its own
+    /// answer is coming. Called on the ingest queue.
     var onCommitDuplicate: (@Sendable (String) -> Void)?
 
     private struct Item { let bytes: Data; let ns: UInt64; let view: Viewport; var path: InkPath = .stream }
@@ -246,6 +263,8 @@ package final class LiveInk: @unchecked Sendable {
     private var frame = WetFrame()
     private var times: [UInt64] = []
     private var removed = RemovedStrokes()
+    /// The last commits handed on, by stroke ID: true once the note holds the stroke (`commitStored`), false while it is being written.
+    private var commits: [String: Bool] = [:]
     private var epochValue: UInt32 = 1
     /// The connection's key, for the development recorder's Bluetooth arrivals only (the core checks every payload itself).
     nonisolated(unsafe) private var keyValue: UInt64 = 0
@@ -260,20 +279,12 @@ package final class LiveInk: @unchecked Sendable {
     private var hover: (x: Float, y: Float, ns: UInt64)?
     private var begunViews: [String: Viewport] = [:]
     private var begunOrder: [String] = []
-    private var commitSeen: Set<String> = []
     private var commitOrder: [String] = []
     /// The stroke last answered "later" for a refused chunk, so its other chunks do not each get an answer. Cleared when a commit completes.
     private var laterAnswered: String?
     private var tickScheduled = false
     private var pendingSent: [UInt64] = []
 
-    /// Phone socket write to Mac presented, when a clock offset is known (software and Wi-Fi side only).
-    package let phoneLatency = LatencyStats()
-    /// What `phoneLatency` measures (improve-v1 C2): it starts at the frame's `sent_ms`, which the phone stamps when its link thread takes
-    /// the pen's batch from the ring (the pump), not at the pen event; the phone logs pen event to pump beside it.
-    static let phoneScope = "phone pump (the frame's sent_ms) to Mac drawable presented, clock offset from the lowest-round-trip ping; includes the phone's send queue, stream writer, socket and whichever carrier came first; excludes pen event to pump (the phone logs it), the digitiser and display scan-out"
-    /// A stroke's End arrived (ingest queue). For the debug latency log.
-    var onStrokeEnded: (@Sendable () -> Void)?
     /// A stroke began with this brush (ingest queue): the pen the phone is writing with now. For the status bar's pen glyph.
     var onPenSeen: (@Sendable (Brush) -> Void)?
 
@@ -413,8 +424,8 @@ package final class LiveInk: @unchecked Sendable {
             if let only = onlyIfEpoch, epochValue != only { lock.unlock(); return }
             datagramCounts[epochValue] = Int(leaving)
             while datagramCounts.count > 8, let oldest = datagramCounts.keys.min() { datagramCounts[oldest] = nil }
-            epochValue = epoch ?? epochValue &+ 1; let next = epochValue; removed.removeAll(); statsValue.resets += 1; lock.unlock()
-            lock.lock(); keyValue = key; lock.unlock()
+            epochValue = epoch ?? epochValue &+ 1; let next = epochValue; removed.removeAll(); statsValue.resets += 1; keyValue = key
+            lock.unlock()
             _ = ink.reset(epoch: next, key: key)
             PenProbe.connectionReset()
             wet.removeAll(); order.removeAll(); hover = nil
@@ -433,15 +444,21 @@ package final class LiveInk: @unchecked Sendable {
 
     /// The newest frame and the receive times of every frame it merges. Never blocks on tessellation.
     package func take() -> (frame: WetFrame, times: [UInt64], sent: [UInt64]) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         let t = times; times = []
         let sent = sentTimes; sentTimes = []
+        let newest = frame
         let now = monotonicNs()
-        for r in t where now >= r { stages["draw start"]!.record(ms: Double(now - r) / 1e6) }
+        lock.unlock()
+        // Recorded with `lock` free: the recorders have locks of their own.
+        #if SYNCR_DEBUG_CONTROL
+        recordStage("draw start", t, at: now)
+        #endif
         PenProbe.drawStart(ns: now)
-        return (frame, t, sent)
+        return (newest, t, sent)
     }
 
+    #if SYNCR_DEBUG_CONTROL
     func recordPresented(_ receiveTimes: [UInt64], at ns: UInt64) {
         for t in receiveTimes where ns >= t { latency.record(ms: Double(ns - t) / 1e6) }
     }
@@ -451,10 +468,22 @@ package final class LiveInk: @unchecked Sendable {
         for t in receiveTimes where ns >= t { stat.record(ms: Double(ns - t) / 1e6) }
     }
 
+    package func resetLatency() { latency.reset(); phoneLatency.reset(); stages.values.forEach { $0.reset() } }
+
+    package func describeStages() -> String {
+        Self.stageOrder.compactMap { name -> String? in
+            let s = stages[name]!.summary()
+            return s.count == 0 ? nil : String(format: "  %-34@ p50 %6.1f  p95 %6.1f  max %6.1f ms  (n=%d)", name as NSString, s.p50, s.p95, s.max, s.count)
+        }.joined(separator: "\n")
+    }
+    #endif
+
     /// A renderer stage callback for one drawn frame: records every stage, and the presented ones as the
-    /// headline latency. `cold`: the frame had to wake an idle display link.
-    package func stageSink(_ receiveTimes: [UInt64], cold: Bool = false, sent: [UInt64] = []) -> @Sendable (String, UInt64) -> Void {
-        { [self] name, ns in
+    /// headline latency. `cold`: the frame had to wake an idle view. nil in a plain release build, so the
+    /// renderer attaches no handler.
+    package func stageSink(_ receiveTimes: [UInt64], cold: Bool = false, sent: [UInt64] = []) -> (@Sendable (String, UInt64) -> Void)? {
+        #if SYNCR_DEBUG_CONTROL
+        return { [self] name, ns in
             recordStage(name, receiveTimes, at: ns)
             if name.hasPrefix("presented") {
                 recordPresented(receiveTimes, at: ns)
@@ -462,9 +491,10 @@ package final class LiveInk: @unchecked Sendable {
                 if cold { recordStage("first frame after idle: presented", receiveTimes, at: ns) }
             }
         }
+        #else
+        return nil
+        #endif
     }
-
-    package func resetLatency() { latency.reset(); phoneLatency.reset(); stages.values.forEach { $0.reset() } }
 
     /// Drops previews whose strokes are now part of the shown note, because its newer copy was just swapped
     /// in. Call in the same main-thread block that swaps the drawing, so no draw sees a stroke twice or
@@ -487,13 +517,6 @@ package final class LiveInk: @unchecked Sendable {
         }
     }
 
-    package func describeStages() -> String {
-        Self.stageOrder.compactMap { name -> String? in
-            let s = stages[name]!.summary()
-            return s.count == 0 ? nil : String(format: "  %-34@ p50 %6.1f  p95 %6.1f  max %6.1f ms  (n=%d)", name as NSString, s.p50, s.p95, s.max, s.count)
-        }.joined(separator: "\n")
-    }
-
     package enum CommitOutcome: Equatable, Sendable { case saved, failed(String), refused }
 
     /// The Mac wrote, failed to write or refused a committed stroke. Removes its preview from the
@@ -511,13 +534,21 @@ package final class LiveInk: @unchecked Sendable {
         case .failed(let message): statsValue.commitsFailed += 1; statsValue.lastError = message
         case .refused: statsValue.commitsRefused += 1
         }
+        // Nothing was written: the phone's resend is judged again, not swallowed as a duplicate.
+        if outcome != .saved { commits[strokeId] = nil }
         lock.unlock()
         notifyStatus()
         ingest.async { [self] in
             if wet.removeValue(forKey: strokeId) != nil { order.removeAll { $0 == strokeId } }
-            if outcome != .saved { commitSeen.remove(strokeId) }
             _ = ink.commit(strokeId: strokeId)
         }
+    }
+
+    /// The note holds this stroke now: a resend of it is answered at once. Apart from `finishCommit`, whose preview may wait
+    /// for the note to be read again.
+    func commitStored(strokeId: String) {
+        lock.lock(); defer { lock.unlock() }
+        if commits[strokeId] != nil { commits[strokeId] = true }
     }
 
     // MARK: Ingest queue
@@ -574,11 +605,15 @@ package final class LiveInk: @unchecked Sendable {
             probe.drainBegan(ns: started)
             var dirty: [String] = [], changed = false, visible: [UInt64] = []
             for item in items { process(item, dirty: &dirty, changed: &changed, visible: &visible) }
+            #if SYNCR_DEBUG_CONTROL
             let accepted = Self.traceStages ? monotonicNs() : 0
+            #endif
             var rebuilt = false
             // One call for every stroke that changed: its newly frozen pieces and its tail, built by the core.
             let updates = dirty.isEmpty ? [] : ink.wetTake()
+            #if SYNCR_DEBUG_CONTROL
             let meshed = Self.traceStages ? monotonicNs() : 0
+            #endif
             for update in updates {
                 guard let entry = wet[update.strokeId] else { continue }
                 if let error = update.error {
@@ -592,16 +627,18 @@ package final class LiveInk: @unchecked Sendable {
                 lock.lock(); workValue.last = work; workValue.max = max(workValue.max, work); lock.unlock()
             }
             if rebuilt || changed {
-                for t in visible where started >= t { stages["ingest start"]!.record(ms: Double(started - t) / 1e6) }
+                #if SYNCR_DEBUG_CONTROL
+                recordStage("ingest start", visible, at: started)
                 if Self.traceStages {
                     let buffered = monotonicNs()
-                    for (name, at) in [("accepted", accepted), ("meshed", meshed), ("buffered", buffered)] {
-                        for t in visible where at >= t { stages[name]!.record(ms: Double(at - t) / 1e6) }
-                    }
+                    for (name, at) in [("accepted", accepted), ("meshed", meshed), ("buffered", buffered)] { recordStage(name, visible, at: at) }
                 }
+                #endif
                 publish(times: visible)
                 let now = monotonicNs()
-                for t in visible where now >= t { stages["published"]!.record(ms: Double(now - t) / 1e6) }
+                #if SYNCR_DEBUG_CONTROL
+                recordStage("published", visible, at: now)
+                #endif
                 PenProbe.published(ns: now, wet: wet)
             } else { syncOpen() }
             scheduleTick()
@@ -651,15 +688,21 @@ package final class LiveInk: @unchecked Sendable {
                 order.append(id)
                 onPenSeen?(brush)
                 PenProbe.strokeStarted(id, readNs: item.ns)
-            case .samplesAppended(let id, _, _, let sentMs, _, _):
+            case .samplesAppended(let id, _, _, _, _, _):
                 guard wet[id] != nil else { continue }
                 dirty.append(id); visible.append(item.ns)
-                lock.lock(); let offset = clockOffsetMs; lock.unlock()
-                if let offset, sentMs > 0 { pendingSent.append(UInt64(max(0, (Double(sentMs) - offset) * 1e6))) }
+                #if SYNCR_DEBUG_CONTROL
+                if case .samplesAppended(_, _, _, let sentMs, _, _) = event, sentMs > 0 {
+                    lock.lock(); let offset = clockOffsetMs; lock.unlock()
+                    if let offset { pendingSent.append(UInt64(max(0, (Double(sentMs) - offset) * 1e6))) }
+                }
+                #endif
                 probe.samples(event, stroke: id, readNs: item.ns)
             case .strokeEnded(let id, _):
                 wet[id]?.ended = true
+                #if SYNCR_DEBUG_CONTROL
                 if wet[id] != nil { onStrokeEnded?() }
+                #endif
                 PenProbe.strokeEnded(id, endedStroke(id))
             case .dropped(let id, let reason):
                 bump {
@@ -686,14 +729,22 @@ package final class LiveInk: @unchecked Sendable {
     private func handle(_ commit: StrokeCommit, _ item: Item) {
         bump { $0.commitsReassembled += 1 }
         let resend = takeResend(commit.strokeId)
-        if commitSeen.contains(commit.strokeId) { bump { $0.duplicateCommits += 1 }; notifyStatus(); onCommitDuplicate?(commit.strokeId); return }
+        lock.lock(); let known = commits[commit.strokeId]; lock.unlock()
+        if let stored = known {
+            bump { $0.duplicateCommits += 1 }; notifyStatus()
+            if stored { onCommitDuplicate?(commit.strokeId) }
+            return
+        }
         // A stroke in the phone's own view units is placed by the view frozen at its Begin on this run, else the one the phone echoed back,
         // else the one remembered for its revision. With none of them it cannot be placed.
         if resend.known, commit.space == .viewRelative, resend.view == nil, begunViews[commit.strokeId] == nil {
             bump { $0.commitsRefused += 1 }; notifyStatus(); onCommitDropped?(commit.strokeId, "unplaceable"); return
         }
-        commitSeen.insert(commit.strokeId); commitOrder.append(commit.strokeId)
-        while commitOrder.count > 1024 { commitSeen.remove(commitOrder.removeFirst()) }
+        commitOrder.append(commit.strokeId)
+        lock.lock()
+        commits[commit.strokeId] = false
+        while commitOrder.count > 1024 { commits[commitOrder.removeFirst()] = nil }
+        lock.unlock()
         onCommit?(commit, begunViews[commit.strokeId] ?? resend.view ?? item.view)
     }
 

@@ -8,6 +8,7 @@ import SyncrMacKit
     Check("companion-request.text", "companion-request") { try companionRequestTextChecks() },
     Check("companion-request.inputs", "companion-request") { try companionRequestInputChecks() },
     Check("companion-request.threads", "companion-request") { try companionRequestThreadChecks() },
+    Check("companion-request.ink-ask", "companion-request") { try companionInkAskChecks() },
 ]
 
 private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.start == start && span?.end == end }
@@ -59,6 +60,9 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     let ink = CompanionRequestBuilder.handwriting(settings: settings, reader: readers[0])
     try check(ink.tell == "Be brutal" && ink.web && ink.markdown.isEmpty && ink.selection == nil && ink.threads.isEmpty && ink.askThreadID == nil
               && ink.pictures && ink.instruction == "Respond to the handwriting with one margin note.", "handwriting asks about the page alone")
+    var pictured = ink; pictured.pagePNG = Data([1])
+    try check(!CompanionRequestBuilder.hasSubject(ink), "handwriting with no page picture has nothing to ask about, so nothing is sent")
+    try check(CompanionRequestBuilder.hasSubject(pictured) && CompanionRequestBuilder.hasSubject(input), "a page picture or typed text does")
     let pause = CompanionRequestBuilder.scriptedPause(text: "words", changed: ByteSpan(start: 1, end: 2))
     try check(pause.markdown == "words" && same(pause.changed, 1, 2) && pause.selection == nil && pause.instruction == "Read along quietly.", "the scripted pause")
 }
@@ -87,4 +91,34 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try check(CompanionRequestBuilder.quote(of: anchor, in: snapshot, text: text) == thread.quote, "an anchor quotes its passage")
     try check(CompanionRequestBuilder.quote(of: anchor, in: snapshot, text: "short") == "" && CompanionRequestBuilder.quote(of: margin, in: snapshot, text: text) == "",
               "past the text, or not an anchor, quotes nothing")
+}
+
+/// A note with ink and no text: the ask goes through the engine, and the note it answers with lands on that part of the page.
+@MainActor private func companionInkAskChecks() throws {
+    let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
+    let view = NoteDetailView(model: rig.model)
+    let notebook = NotebookController(model: rig.model, workspace: rig.workspace)
+    let companion = CompanionController(model: rig.model, workspace: rig.workspace, notebook: notebook, detail: view)
+    let line = "{\"type\":\"margin\",\"region\":{\"x\":0.25,\"y\":0.25,\"width\":0.5,\"height\":0.5},\"kind\":\"question\",\"text\":\"What joins these?\"}\n"
+    let provider = RecordedStreamProvider(passes: [RecordedStreamPass(text: line)])
+    companion.debugProvider = provider
+    let id = try rig.workspace.newNote()
+    try rig.model.open(id: id)
+    try spinMainLoop("the note is shown", timeout: 10) { rig.model.drawing?.sheetId != nil }
+    rig.live.syncTarget(); rig.live.viewChanged(rig.viewport); rig.engine.waitIdle()
+    let samples = try encodeSamples(channels: SampleChannels(x: [100, 140, 180], y: [400, 405, 410], pressure: [0.5, 0.5, 0.5], elapsedMs: [0, 8, 16], tilt: nil, orientation: nil))
+    let commit = StrokeCommit(noteId: id, sheetId: rig.model.drawing!.sheetId!, strokeId: newId(),
+                              brush: Brush(family: .pen, size: .medium, colour: .blue), space: .canvas, samples: samples)
+    for frame in try encodeStrokeCommit(commit: commit) { rig.engine.receive(frame, at: monotonicNs()) }
+    rig.engine.waitIdle()
+    try spinMainLoop("the stroke is saved", timeout: 10) { rig.model.drawing?.strokes.count == 1 }
+    // The stroke is stored before the companion first reads the note.
+    companion.observe()
+    try spinMainLoop("the companion is on", timeout: 10) { companion.engineCount == 1 }
+    companion.ask()
+    try spinMainLoop("the ink ask reaches the provider", timeout: 15) { provider.attempts == 1 }
+    try spinMainLoop("the pass ends", timeout: 10) { !companion.passInFlight }
+    let stored = try editAndWait(rig.model, id) { _ in }
+    try check(stored.companionItems.contains { if case .anchor(let target) = $0.body, case .canvas = target { return true }; return false }, "the answer is anchored on the canvas")
+    try check(stored.companionItems.contains { if case .marginNote(_, _, "What joins these?", _, _, _) = $0.body { return true }; return false }, "with its margin note")
 }

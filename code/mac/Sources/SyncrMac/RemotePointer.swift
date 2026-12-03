@@ -115,17 +115,25 @@ package struct PointerResume {
                                       ok: "Allow", cancel: "Not now", done: finish)
     }
 
+    #if SYNCR_DEBUG_CONTROL
     /// Debug only: arms this phone's session without the consent sheet, with the recorder in place of the final post. False when a
     /// phone already has control.
     func debugArm(_ session: LinkSession) -> Bool {
         guard PointerTrace.enabled, owner == nil, pending == nil else { return false }
         PointerTrace.recorder.reset()
-        grant(session, recording: true)
+        injector.armRecording(session)
+        granted(session)
         return true
     }
+    #endif
 
-    private func grant(_ session: LinkSession, recording: Bool = false) {
-        injector.arm(session, recording: recording)
+    private func grant(_ session: LinkSession) {
+        injector.arm(session)
+        granted(session)
+    }
+
+    /// The injector is armed for `session`: the phone is told and the lease timer starts.
+    private func granted(_ session: LinkSession) {
         report(session, true, "Trackpad connected")
         timer?.invalidate()
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in

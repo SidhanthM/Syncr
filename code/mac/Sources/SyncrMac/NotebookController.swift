@@ -58,7 +58,7 @@ import SyncrCore
         session.save = { [weak self] value, done in
             guard let self else { done(.failure(ViewerError.unavailable)); return }
             let wantedBlock = self.blockIDs[key], free = block?.role == .free
-            let made = Flag()
+            let made = WorkerBox<[String]>([])
             self.model.editNote(id: note, work: { handle in
                 var snapshot = try handle.snapshot()
                 var mark: TextBlockView?
@@ -76,17 +76,17 @@ import SyncrCore
                 guard let mark else { throw ViewerError.unavailable }
                 if free && value.isEmpty {
                     let command = Self.command(mark.head, .deleteText(markId: mark.id, base: Self.base(mark.head)))
-                    made.ids.append(command.operationId)
+                    made.set([command.operationId])
                     _ = try handle.submit(command: command)
                 } else if let splice = TextSplice.between(mark.text, value) {
                     let command = Self.command(mark.head, .spliceText(markId: mark.id, base: Self.base(mark.head), offset: UInt32(splice.offset), delete: UInt32(splice.delete), insert: splice.insert))
-                    made.ids.append(command.operationId)
+                    made.set([command.operationId])
                     _ = try handle.submit(command: command)
                 }
             }, completion: { [weak self] result in
                 switch result {
                 case .success(let snapshot):
-                    for id in made.ids { self?.sessions[key]?.recordCommit(id) }
+                    for id in made.get() { self?.sessions[key]?.recordCommit(id) }
                     self?.model.publishText(snapshot); self?.refreshIndex()
                     done(.success(()))
                 case .failure(let error): done(.failure(error))
@@ -96,8 +96,6 @@ import SyncrCore
         session.undo = { [weak self] redo, group, done in self?.history(note: note, redo: redo, group: group, done: done) }
         return session
     }
-    /// Written on the worker queue, read after it finished.
-    private final class Flag: @unchecked Sendable { var value = false; var ids: [String] = [] }
     package nonisolated static func base(_ head: EntityHead) -> Base { head.confirmedRevision.map { .confirmed(revision: $0) } ?? .operation(operationId: head.operationId) }
     package nonisolated static func command(_ head: EntityHead, _ mutation: MarkMutation) -> Command {
         Command(operationId: newId(), dependencies: [head.operationId], body: .marks(mutations: [mutation]))
@@ -124,14 +122,14 @@ import SyncrCore
     /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one; a target
     /// that went in as part of a gesture (`groupHistory`) takes the rest of that gesture with it.
     package func history(note: String, redo: Bool, group: Set<String> = [], done: (@MainActor (Bool) -> Void)? = nil) {
-        let matched = Flag()
+        let matched = WorkerBox(false)
         let gestures = gestures
         model.editNote(id: note, work: { handle in
             var snapshot = try handle.snapshot()
             var first = true
             var run: Set<String> = []
             while let target = redo ? snapshot.redoTarget : snapshot.undoTarget {
-                if first { matched.value = group.contains(target); run = matched.value ? group : gestures[target] ?? [] }
+                if first { let grouped = group.contains(target); matched.set(grouped); run = grouped ? group : gestures[target] ?? [] }
                 else if !run.contains(target) { return }
                 _ = try handle.submit(command: Command(operationId: newId(), dependencies: redo ? snapshot.redoDependencies : snapshot.undoDependencies,
                                                         body: redo ? .redo(targetOperationId: target) : .undo(targetOperationId: target)))
@@ -146,7 +144,7 @@ import SyncrCore
                 for block in snapshot.textBlocks where !block.tombstone { self.sessions[self.key(note, block)]?.adopt(block.text) }
                 if !snapshot.textBlocks.contains(where: { $0.role == .document && !$0.tombstone }) { self.sessions[note + ":document"]?.adopt("") }
                 self.model.reloadInPlace(id: note); self.refreshIndex(); self.onHistory?()
-                done?(matched.value)
+                done?(matched.get())
             case .failure(let error): self.onError?(error); done?(false)
             }
         })

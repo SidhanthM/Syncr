@@ -64,7 +64,7 @@ private let pictureSVG = """
             _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [.addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: original, style: TextStyle(size: .medium, colour: .ink))])))
         }
         var s = try editAndWait(model, id) { note in
-            try CompanionStore.apply([], note: note, reader: "Editor", expectedText: original, drawings: false, pictures: [CompanionStore.PictureAddition(quote: "A passage to explain.", title: "Two steps", svg: clean)])
+            try CompanionStore.apply([.picture(id: "p", quote: "A passage to explain.", title: "Two steps", svg: clean)], note: note, reader: "Editor", expectedText: original)
         }
         let pictures = s.companionItems.filter { if case .picture = $0.body { return true }; return false }
         try check(pictures.count == 1, "picture stored as CompanionBody.picture")

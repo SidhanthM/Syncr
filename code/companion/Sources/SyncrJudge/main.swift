@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import SyncrCompanion
+import SyncrJudgment
 
 struct RecordedJudgmentReply: Decodable {
     var id: String; var decision: String; var kind: String; var text: String?; var pattern: String?

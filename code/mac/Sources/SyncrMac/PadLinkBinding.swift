@@ -27,7 +27,6 @@ import SyncrCore
         guard let device = detail.device else { return }
         let live = LiveInkCoordinator(model: model, workspace: workspace, device: device)
         self.live = live
-        Dither.attach(pen: live.engine)
         detail.attach(live)
         let link = LinkController(model: model, workspace: workspace, live: live)
         self.link = link

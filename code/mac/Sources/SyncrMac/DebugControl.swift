@@ -335,7 +335,10 @@ import SyncrCore
         case "free-edit":
             if words.count == 3, let index = Int(words[1]), let text = try? String(contentsOfFile: words[2], encoding: .utf8) { detail.debug.editFree(index, text: text); say("ack free-edit") }
         case "free-move":
-            if words.count == 4, let index = Int(words[1]), let x = Double(words[2]), let y = Double(words[3]) { detail.onFreeMove?(index, x, y); say("ack free-move") }
+            if words.count == 4, let index = Int(words[1]), let x = Double(words[2]), let y = Double(words[3]) {
+                if let blocks = model.drawing?.shownFreeBlocks, blocks.indices.contains(index) { detail.onFreeMove?(blocks[index].id, x, y) }
+                say("ack free-move")
+            }
         case "page-image":
             if let id = workspace.active, words.count == 2 {
                 model.readSnapshot(id: id) { result in

@@ -120,13 +120,13 @@ extension PointerPacket {
 
 package struct PointerPacket: Equatable, Sendable {
     package let seq: UInt64
-    package let dx: Double
-    package let dy: Double
-    package let sx: Double
-    package let sy: Double
-    package let buttons: Int
+    package private(set) var dx: Double
+    package private(set) var dy: Double
+    package private(set) var sx: Double
+    package private(set) var sy: Double
+    package private(set) var buttons: Int
     /// 0: none, 1: left, 2: right, 3: double-left.
-    package let click: Int
+    package private(set) var click: Int
     /// Closes a two-finger scroll (the "ended" phase). Optional `se` on the wire; older phones never send it.
     package var scrollEnd = false
     /// The phone's clock when it sent the packet (`ts` on the wire, only with a negotiated `ptime`); nil from an older phone.
@@ -137,14 +137,16 @@ package struct PointerPacket: Equatable, Sendable {
     package var sentOnMacMs: Double? = nil
     /// Set by the injector, not the wire: the packet was late when it got there (`late(atNs:)`).
     package var stale = false
+    #if SYNCR_DEBUG_CONTROL
     /// Debug only (`PointerTrace`): when the Mac read and decoded the packet. Nil in a normal run.
     package var trace: PointerTrace.Stamps? = nil
+    #endif
 
     package init(seq: UInt64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int, click: Int, scrollEnd: Bool = false, sentMs: UInt64? = nil,
-                 readNs: UInt64 = 0, sentOnMacMs: Double? = nil, stale: Bool = false, trace: PointerTrace.Stamps? = nil) {
+                 readNs: UInt64 = 0, sentOnMacMs: Double? = nil, stale: Bool = false) {
         self.seq = seq; self.dx = dx; self.dy = dy; self.sx = sx; self.sy = sy
         self.buttons = buttons; self.click = click; self.scrollEnd = scrollEnd; self.sentMs = sentMs
-        self.readNs = readNs; self.sentOnMacMs = sentOnMacMs; self.stale = stale; self.trace = trace
+        self.readNs = readNs; self.sentOnMacMs = sentOnMacMs; self.stale = stale
     }
 
     /// The one lateness rule on the Mac (deepen-link-v2 T.1.5): older than `LinkLimits.pointerMaxAgeMs` at [now] by the Mac's own clock
@@ -160,8 +162,10 @@ package struct PointerPacket: Equatable, Sendable {
     /// that still holds the button keeps it as it is.
     package func droppingLateMotion(buttonDown: Bool) -> PointerPacket {
         guard stale else { return self }
-        return PointerPacket(seq: seq, dx: 0, dy: 0, sx: 0, sy: 0, buttons: buttons == 0 ? 0 : (buttonDown ? 1 : 0), click: 0,
-                             scrollEnd: scrollEnd, sentMs: sentMs, readNs: readNs, sentOnMacMs: sentOnMacMs, stale: true, trace: trace)
+        var kept = self
+        kept.dx = 0; kept.dy = 0; kept.sx = 0; kept.sy = 0; kept.click = 0
+        kept.buttons = buttons == 0 ? 0 : (buttonDown ? 1 : 0)
+        return kept
     }
 }
 

@@ -55,13 +55,48 @@ extension LibraryModel {
             .filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
     }
 
+    // MARK: Passes over many notes
+    //
+    // They run on the worker in jobs of a few milliseconds, each queued from the main thread: what the main thread drains the
+    // worker for waits behind one job, never a pass over the library, and then has the notes to itself. Passes run one at a time
+    // in the order asked, so their answers do too.
+
+    private func inTurn(_ pass: @escaping @MainActor () async -> Void) {
+        let before = lastPass
+        lastPass = Task { await before?.value; await pass() }
+    }
+
+    /// One worker job; nil without a library.
+    private func onWorker<T: Sendable>(_ work: @escaping @Sendable (SyncrLibrary) -> T) async -> T? {
+        await withCheckedContinuation { (done: CheckedContinuation<T?, Never>) in
+            guard let library else { done.resume(returning: nil); return }
+            worker.async { done.resume(returning: work(library)) }
+        }
+    }
+
+    /// `read` of each item, those answering nil left out. A change of library folder ends it with what it has.
+    private func readEach<Item: Sendable, T: Sendable>(_ items: [Item], _ read: @escaping @Sendable (SyncrLibrary, Item) -> T?) async -> [T] {
+        let asked = folder
+        var found: [T] = [], start = 0
+        while start < items.count, folder == asked {
+            let from = start
+            let job = await onWorker { library -> ([T], Int) in
+                var made: [T] = [], next = from
+                let until = DispatchTime.now() + .milliseconds(8)
+                repeat { if let value = read(library, items[next]) { made.append(value) }; next += 1 } while next < items.count && DispatchTime.now() < until
+                return (made, next)
+            }
+            guard let job else { break }
+            found += job.0; start = job.1
+        }
+        return found
+    }
+
     /// Operation-set digests of the given notes, read on the worker queue (closed notes are read-only).
     func syncDigests(_ ids: [String], completion: @escaping @MainActor ([String: SyncDigest]) -> Void) {
-        guard let library else { completion([:]); return }
-        worker.async {
-            var out: [String: SyncDigest] = [:]
-            for id in ids { if let d = try? library.noteSyncDigest(noteId: id) { out[id] = d } }
-            DispatchQueue.main.async { MainActor.assumeIsolated { completion(out) } }
+        inTurn { [self] in
+            let found = await readEach(ids) { library, id -> (String, SyncDigest)? in (try? library.noteSyncDigest(noteId: id)).map { (id, $0) } }
+            completion(Dictionary(found, uniquingKeysWith: { _, later in later }))
         }
     }
 
@@ -77,15 +112,15 @@ extension LibraryModel {
 
     /// Every live note (archived included) as the Mac announces it to a v1 phone, minus `excluding`.
     func syncAnnouncements(only: Set<String>? = nil, excluding: Set<String>, completion: @escaping @MainActor ([NoteAnnounce]) -> Void) {
-        guard let library else { completion([]); return }
-        worker.async {
-            let listed = (try? library.listNotes()) ?? []
-            let out: [NoteAnnounce] = listed.compactMap { n in
-                guard !excluding.contains(n.id), only.map({ $0.contains(n.id) }) ?? true,
-                      let d = try? library.noteSyncDigest(noteId: n.id) else { return nil }
+        inTurn { [self] in
+            let wanted = await onWorker { library -> [NoteSummary] in
+                ((try? library.listNotes()) ?? []).filter { !excluding.contains($0.id) && only?.contains($0.id) != false }
+            } ?? []
+            let out = await readEach(wanted) { library, n -> NoteAnnounce? in
+                guard let d = try? library.noteSyncDigest(noteId: n.id) else { return nil }
                 return NoteAnnounce(id: n.id, seq: Int64(clamping: n.localSequence), title: String(n.title.prefix(100)), digest: d.digest, ops: Int64(clamping: d.operationCount))
             }
-            DispatchQueue.main.async { MainActor.assumeIsolated { completion(out) } }
+            completion(out)
         }
     }
 
@@ -148,10 +183,7 @@ extension LibraryModel {
                 guard let self else { return }
                 if case .success(let r) = result {
                     if let listing { self.adopt(listing) }
-                    if r.installed || r.applied > 0 {
-                        self.invalidateDrawingCache(noteId)
-                        (self.onPeerMerge ?? self.onCommit)?(noteId)
-                    }
+                    if r.installed || r.applied > 0 { self.invalidateDrawingCache(noteId) }
                 }
                 completion(result)
             } }

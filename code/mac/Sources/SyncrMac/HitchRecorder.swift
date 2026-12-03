@@ -141,7 +141,7 @@ package final class HitchRecorder: @unchecked Sendable {
         unpublished.removeAll(keepingCapacity: true)
     }
 
-    /// Called by `LiveInk.take()` under its lock: the main thread takes every published frame for one drawn frame.
+    /// Called by `LiveInk.take()`: the main thread takes every published frame for one drawn frame.
     func drawStart(atNs ns: UInt64) {
         lock.lock(); defer { lock.unlock() }
         guard !undrawn.isEmpty else { currentTake = nil; return }

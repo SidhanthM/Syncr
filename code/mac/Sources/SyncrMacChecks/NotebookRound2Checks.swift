@@ -123,7 +123,7 @@ private let rotatedSVG = """
     try check(askItem.map(CompanionStore.isAsk) == true, "the ask is a question thread by You")
     let first = s.companionItems.first { if case .threadMessage(thread, 0, .you, "Run me through two sum.", _) = $0.body { return true }; return false }
     try check(first != nil, "the owner's ask is message 0 from You")
-    s = try edit { note in try CompanionStore.apply([.reply(threadID: thread, text: "Use a hash map.\n\n```python\nprint(1)\n```", sources: [])], note: note, reader: "Editor", expectedText: text, drawings: false) }
+    s = try edit { note in try CompanionStore.apply([.reply(threadID: thread, text: "Use a hash map.\n\n```python\nprint(1)\n```")], note: note, reader: "Editor", expectedText: text) }
     let answers = s.companionItems.compactMap { v -> String? in if case .threadMessage(thread, _, .companion, let t, _) = v.body { return t }; return nil }
     try check(answers.count == 1 && answers[0].contains("```python"), "the answer is a Companion message on the thread")
     try check(s.textBlocks.first { $0.role == .document }?.text == text, "the note's own text is untouched by the ask and the answer")

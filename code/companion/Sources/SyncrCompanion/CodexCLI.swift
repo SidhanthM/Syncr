@@ -16,16 +16,12 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
         for feature in Self.disabled { args += ["--disable", feature] }
         return args
     }
-    private func prompt(_ r: CompanionRequest) -> String { r.system + "\n" + ToolSchemas.strictJSONInstruction + "\n\n" + r.user }
     /// Writes the images into the child's temporary folder and returns the arguments that attach them.
     private static func imageArguments(_ images: [NoteImage], in folder: URL) throws -> [String] {
         try images.enumerated().flatMap { i, image in
             let file = folder.appendingPathComponent("image-\(i)." + (image.mimeType == "image/png" ? "png" : "jpg"))
             try image.data.write(to: file); return ["--image", file.path]
         }
-    }
-    public func wirePreview(_ r: CompanionRequest) throws -> String {
-        String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(model: r.model, web: r.input.web) + ["-"], "stdin": prompt(r), "images": r.input.attachments.map(\.summary)], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
     }
     public func streamPreview(_ r: StreamRequest) throws -> String {
         String(decoding: try JSONSerialization.data(withJSONObject: ["executable": executable, "arguments": arguments(model: r.model, web: r.input.web) + ["-"], "stdin": r.system + "\n\n" + r.prompt, "images": r.images.map(\.summary), "route": "native Codex Web fallback; item-level streaming, not pi token deltas"], options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
@@ -73,33 +69,6 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
                 } catch { continuation.finish(throwing:error) }
             }
         }
-    }
-    public func send(_ r: CompanionRequest) async throws -> ProviderResponse {
-        let cwd = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-codex-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: cwd) }
-        let args = try arguments(model: r.model, web: r.input.web) + Self.imageArguments(r.input.attachments, in: cwd) + ["-"]
-        let data = try await CodexProvider.command(executable, args, timeout: 180, input: Data(prompt(r).utf8), cwd: cwd)
-        return try Self.decode(data, web: r.input.web)
-    }
-    public static func decode(_ data: Data, web: Bool) throws -> ProviderResponse {
-        guard data.count <= 16 * 1024 * 1024 else { throw CompanionError.invalid("Codex output limit") }
-        var final = ""; var usage = Usage(reported: false); var completed = false
-        for line in data.split(separator: 10) {
-            try StrictJSON.check(Data(line))
-            guard let root = try JSONSerialization.jsonObject(with: line) as? [String: Any], let type = root["type"] as? String else { throw CompanionError.invalid("Codex event") }
-            if type == "turn.failed" || type == "error" { throw CompanionError.unavailable("Codex CLI request failed.") }
-            if type == "item.completed", let item = root["item"] as? [String: Any], item["type"] as? String == "agent_message" { final = item["text"] as? String ?? "" }
-            if type == "turn.completed" {
-                completed = true
-                if let u = root["usage"] as? [String: Any] {
-                    let cached = u["cached_input_tokens"] as? Int ?? 0
-                    usage = Usage(input: max(0, (u["input_tokens"] as? Int ?? 0) - cached), output: u["output_tokens"] as? Int ?? 0, cacheRead: cached)
-                }
-            }
-        }
-        guard completed else { throw CompanionError.invalid("incomplete Codex turn") }
-        return ProviderResponse(tools: try ToolValidator.validate(Data(final.utf8), web: web), usage: usage)
     }
     public func models() async throws -> [ProviderModel] {
         let executable = self.executable

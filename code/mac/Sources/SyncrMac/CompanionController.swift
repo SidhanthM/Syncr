@@ -8,6 +8,8 @@ import SyncrCompanion
     var staged: [StreamItem] = []
     var preview: StreamTextPreview?
     var picture: MacPicture?
+    /// The part of the canvas the page picture showed: where a note on handwriting is placed within.
+    var pageRegion: CanvasRegion?
     var warning: String?
     var imageIDs: [String] = []
     var start = 0.0
@@ -34,8 +36,8 @@ import SyncrCompanion
     /// note's companion is turned off.
     private var engines: [String: CompanionEngine] = [:]
     private var pass: CompanionPass?
-    /// Ink-only notes have no text to quote, so the engine (quotes only) cannot answer them: the one-shot session path stays for those.
-    private var inkSession: CompanionSession
+    /// The last of the calls that change an engine, which run one at a time (`inOrder`).
+    private var engineCalls: Task<Void, Never>?
     private var revision = ""; private var noteID: String?; private var requestGeneration = 0
     /// Reading along looks every half second, while the shown note's companion is on.
     private var timer: Timer?
@@ -61,12 +63,19 @@ import SyncrCompanion
     private var pictureWarnings: [String: String] = [:]
     private var savedBudget: Data?
     private var shownMeter = BudgetMeter(day: BudgetMeter.dayKey())
-    private var busy: Bool { pass != nil || inkBusy }
-    private var inkBusy = false
-    private var streamRefresh: DispatchWorkItem?
+    private let streamRefresh = Coalescer()
     private(set) var status = "Ready"; private var lastWireWindow: NSWindow?
     private(set) var lastTiming = "none"
+    #if SYNCR_DEBUG_CONTROL
+    /// A recorded provider in place of the settings' one: the debug control and the checks.
     package var debugProvider: (any CompanionProvider)?
+    private var recordedProvider: (any CompanionProvider)? { debugProvider }
+    private var debugScriptSource: (script: String, chunk: Int, delayMs: Int)?
+    /// Debug control only: one line per engine output with its time since the pass began.
+    var trace: ((String) -> Void)?
+    #else
+    private var recordedProvider: (any CompanionProvider)? { nil }
+    #endif
     private var stateFolder: URL { model.folder.appendingPathComponent(".mac", isDirectory: true) }
     private var decisions: LocalDecisionLog { LocalDecisionLog(stateFolder: stateFolder) }
 
@@ -81,7 +90,6 @@ import SyncrCompanion
         readers = state.readers
         PictureRenderer.handDrawn = state.preferences.handDrawn
         shownMeter = state.meter
-        inkSession = CompanionSession(budget: state.meter)
         loadVoice()
         voice.target = { [weak self, weak detail] in
             if let thread = self?.threads.values.first(where: { $0.window.firstResponder === $0.composer && $0.window.isKeyWindow }) { return thread.composer }
@@ -97,9 +105,9 @@ import SyncrCompanion
     /// The day's budget, for the window's status bar: text, tooltip, paused.
     var onBudget: ((String, String, Bool) -> Void)?
 
-    private func makeProvider() -> any CompanionProvider { debugProvider ?? preferences.makeProvider() }
+    private func makeProvider() -> any CompanionProvider { recordedProvider ?? preferences.makeProvider() }
     private var modelSettings: ModelSettings {
-        debugProvider != nil ? ModelSettings(gate: "recorded", answer: "recorded") : preferences.models
+        recordedProvider != nil ? ModelSettings(gate: "recorded", answer: "recorded") : preferences.models
     }
     private func engine(for id: String) -> CompanionEngine {
         if let engine = engines[id] { return engine }
@@ -108,7 +116,20 @@ import SyncrCompanion
         return engine
     }
     private func closeEngines(except keep: Set<String> = []) {
-        for (id, engine) in engines where !keep.contains(id) { engines[id] = nil; Task { await engine.shutdown() } }
+        for (id, engine) in engines where !keep.contains(id) { engines[id] = nil; inOrder { await engine.shutdown() } }
+    }
+    /// Runs `call` after every call made here before it. Loose tasks could let an idle tick overtake the typing it followed, or a
+    /// configure arrive after the shutdown. Only calls that return at once belong here, never the reading of a pass's stream.
+    @discardableResult private func inOrder<T: Sendable>(_ call: @escaping @MainActor () async -> T) -> Task<T, Never> {
+        let before = engineCalls
+        let next = Task { () -> T in await before?.value; return await call() }
+        engineCalls = Task { _ = await next.value }
+        return next
+    }
+    /// Tells the engine what the owner did since it last heard: typing, or only movement.
+    private func reportActivity(to engine: CompanionEngine) {
+        let time = lastActivity, dirty = pendingChange; pendingChange = false
+        inOrder { if dirty { await engine.activity(at: time) } else { await engine.idleActivity(at: time) } }
     }
     private func setReadingAlong(_ on: Bool) {
         if !on { timer?.invalidate(); timer = nil }
@@ -121,9 +142,8 @@ import SyncrCompanion
         setReadingAlong(mode != .off)
         guard mode != .off else {
             discardPass()
-            Task { await inkSession.configure(mode: mode, notes: unpinned) }
             if let engine = engines.removeValue(forKey: id) {
-                Task { await engine.configure(mode: mode, unpinnedNotes: unpinned); keep(await engine.meter()); await engine.shutdown() }
+                inOrder { [self] in await engine.configure(mode: mode, unpinnedNotes: unpinned); keep(await engine.meter()); await engine.shutdown() }
             }
             shownMeter.rollover(day: BudgetMeter.dayKey())
             settingsView?.updateUsage()
@@ -131,9 +151,8 @@ import SyncrCompanion
             return
         }
         let engine = self.engine(for: id)
-        Task {
+        inOrder { [self] in
             await engine.configure(mode: mode, unpinnedNotes: unpinned)
-            await inkSession.configure(mode: mode, notes: unpinned)
             await updateMeter()
         }
     }
@@ -147,17 +166,19 @@ import SyncrCompanion
             preferences = state.preferences
             PictureRenderer.handDrawn = preferences.handDrawn
             readers = state.readers; shownMeter = state.meter
-            inkSession = CompanionSession(budget: state.meter)
             loadVoice(); images.forget(); pictureWarnings = [:]
             savedBudget = nil; renderColour = nil
-            catalog.reset(); debugProvider = nil
+            catalog.reset()
+            #if SYNCR_DEBUG_CONTROL
+            debugProvider = nil
+            #endif
             settingsView?.reloadFromSource()
             if settingsView?.window?.isVisible == true { refreshModels() }
         }
         // A closed tab takes its engine (and its pi child) with it.
         closeEngines(except: Set(workspace.tabs).union(noteID.map { [$0] } ?? []))
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
-            if noteID != nil { discardPass(); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1; Task { await inkSession.reset() } }
+            if noteID != nil { discardPass(); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1 }
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)
             return
         }
@@ -169,7 +190,6 @@ import SyncrCompanion
             previousPassText = detail.documentEditor.textView.string; pendingChange = false; changedSincePause = false
             renderText = ""; renderItems = []; renderImages = []; renderColour = nil; pictureWarnings = [:]
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)
-            Task { await inkSession.reset() }
         }
         let key = model.folder.path + id + String(model.notes.first { $0.id == id }?.localSequence ?? 0)
         guard key != revision else { return }; revision = key
@@ -231,7 +251,7 @@ import SyncrCompanion
             pendingChange = true; changedSincePause = true; requestGeneration += 1
             // Typing drops the pass in flight now; the engine confirms with `.cancelled`, nothing is written.
             if let pass, !pass.ended, let id = noteID, let engine = engines[id] {
-                discardPass(); let time = lastActivity; Task { await engine.activity(at: time) }
+                discardPass(); let time = lastActivity; inOrder { await engine.activity(at: time) }
             }
         }
     }
@@ -241,11 +261,10 @@ import SyncrCompanion
     }
     private func readAlong() {
         guard let id = noteID, let s = snapshot, let engine = engines[id] else { return }
-        let time = lastActivity, dirty = pendingChange; pendingChange = false
-        Task { if dirty { await engine.activity(at: time) } else { await engine.idleActivity(at: time) } }
+        reportActivity(to: engine)
         let now = ProcessInfo.processInfo.systemUptime
         let mode = CompanionStore.mode(CompanionStore.settings(s).mode)
-        guard !busy, Self.pauseDue(now: now, lastActivity: lastActivity, lastPause: lastPause, changed: changedSincePause, mode: mode), CompanionStore.unpinned(s) < 3 else { return }
+        guard pass == nil, Self.pauseDue(now: now, lastActivity: lastActivity, lastPause: lastPause, changed: changedSincePause, mode: mode), CompanionStore.unpinned(s) < 3 else { return }
         lastPause = now; changedSincePause = false
         startPass(.pause)
     }
@@ -281,40 +300,40 @@ import SyncrCompanion
     }
 
     /// ⌘J: the owner's passage becomes a thread (the ask is its first message), then the model answers on it and the
-    /// answer appears directly under the passage. Without text to quote, or without a model chosen, the old path runs.
+    /// answer appears directly under the passage. Without text to quote, or without a model chosen, a plain ask runs.
     private func startDirectAsk() {
         let text = detail.documentEditor.textView.string
-        guard pass == nil, !inkBusy, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text),
-              debugProvider != nil || preferences.hasBothModels else { startPass(.ask); return }
+        guard pass == nil, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text),
+              recordedProvider != nil || preferences.hasBothModels else { startPass(.ask); return }
         let ask = CompanionRequestBuilder.passage(span, in: text)
         let thread = newId()
         edit(id, work: { try CompanionStore.addAsk(threadID: thread, span: span, ask: ask, note: $0) }, done: { [weak self] in
+            #if SYNCR_DEBUG_CONTROL
             self?.bindScript(thread: thread)
+            #endif
             self?.startPass(.ask, passage: span, askThread: thread)
         })
     }
 
     private func startPass(_ kind: CompanionPassKind, draw: Bool = false, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, done: (() -> Void)? = nil) {
-        guard pass == nil, !inkBusy, let s = snapshot, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { done?(); return }
+        guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { done?(); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(); return }
         var reading = false; if case .pause = kind { reading = true }
         let text = detail.documentEditor.textView.string
         let stored = s.textBlocks.first(where:{$0.role == .document && !$0.tombstone})?.text ?? ""
-        if text.isEmpty {
-            // Nothing to quote: only the ink page can be read, by the one-shot path with its region notes.
-            if !reading, s.strokes.contains(where:{!$0.tombstone}) { sendInk(explicit: explicit, confirmed: confirmed, done: done) } else { done?() }
-            return
-        }
+        // With nothing to quote only the ink page can be read, and only when asked; its notes point at regions of the page.
+        if text.isEmpty { guard !reading, s.strokes.contains(where: { !$0.tombstone }) else { done?(); return } }
         guard !reading || text == stored else { done?(); return }
         let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
-        if debugProvider == nil, !preferences.hasBothModels {
+        if recordedProvider == nil, !preferences.hasBothModels {
             guard !reading else { done?(); return }
             setStatus("Choose a model in Companion Settings"); showSettings(); done?(); return
         }
-        var input = CompanionRequestBuilder.pass(kind, text: text, selection: passage ?? selection(in: text), settings: settings, reader: reader,
-                                                 threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread, draw: draw,
-                                                 namedReader: explicit != nil, pictures: preferences.drawings)
+        var input = text.isEmpty ? CompanionRequestBuilder.handwriting(settings: settings, reader: reader)
+            : CompanionRequestBuilder.pass(kind, text: text, selection: passage ?? selection(in: text), settings: settings, reader: reader,
+                                           threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread, draw: draw,
+                                           namedReader: explicit != nil, pictures: preferences.drawings)
         let state = CompanionPass(noteID: id, reader: reader, text: text, generation: requestGeneration, reading: reading)
         state.done = done
         if let askThread, let span = input.selection {
@@ -329,15 +348,17 @@ import SyncrCompanion
         let event: (RequestInput) -> EngineEvent = { value in
             switch kind { case .ask: .ask(value); case .reply: .reply(value); case .pause: .pause(value) }
         }
+        reportActivity(to: engine)
         Task { [weak self] in
-            guard let self else { return }
-            let time = self.lastActivity, dirty = self.pendingChange; self.pendingChange = false
-            if dirty { await engine.activity(at: time) } else { await engine.idleActivity(at: time) }
-            guard self.pass === state else { return }
+            guard let self, self.pass === state else { return }
             if !s.strokes.allSatisfy(\.tombstone) {
                 let region = CompanionPage.region(snapshot:s,selection:input.selection)
                 input.pagePNG = await CompanionPage.image(snapshot:s,selection:input.selection,strokes:self.model.drawing?.strokes ?? [],region:region)
-                if input.pagePNG != nil { input.pageRegion = region }
+                if input.pagePNG != nil { input.pageRegion = region; state.pageRegion = region }
+            }
+            guard CompanionRequestBuilder.hasSubject(input) else {
+                if self.pass === state { self.setStatus("The page could not be read"); self.end(state, commit: false) }
+                return
             }
             // Stored images near the passage, scaled to 1280 on the worker; "seen" is set after the pass finishes.
             let near = reading ? [] : NoteImagesNear.ids(s, text: text, passage: input.selection)
@@ -346,17 +367,27 @@ import SyncrCompanion
             state.imageIDs = copies.map(\.id)
             guard self.pass === state else { return }
             let capture = input
-            input.changed = await Task.detached(priority:.utility) {
-                CompanionRequestBuilder.changedSpan(from: previous, to: text) ?? capture.changed
-            }.value
+            if !text.isEmpty {
+                input.changed = await Task.detached(priority:.utility) {
+                    CompanionRequestBuilder.changedSpan(from: previous, to: text) ?? capture.changed
+                }.value
+            }
             guard self.pass === state else { return }
             state.start = ProcessInfo.processInfo.systemUptime
-            do {
-                let stream = try await engine.events(for: event(input), at: state.start, confirmedBudget: confirmed)
+            let request = event(input)
+            // In line with the other engine calls, so that typing or Off from here on cancels the pass this starts.
+            let started = await self.inOrder { [self] () -> Result<AsyncStream<EngineOutput>, any Error>? in
+                guard pass === state else { return nil }
+                do { return .success(try await engine.events(for: request, at: state.start, confirmedBudget: confirmed)) }
+                catch { return .failure(error) }
+            }.value
+            switch started {
+            case nil: return
+            case .success(let stream)?:
                 for await output in stream { self.handle(output, state) }
                 // An ineligible pause (or a stream that ended without a terminal event) leaves nothing to write.
                 self.end(state, commit: false)
-            } catch {
+            case .failure(let error)?:
                 self.end(state, commit: false)
                 if case CompanionError.budget = error, !reading {
                     SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Daily companion budget reached",
@@ -370,9 +401,8 @@ import SyncrCompanion
 
     private func elapsed(_ state: CompanionPass) -> Double { ProcessInfo.processInfo.systemUptime - state.start }
 
-    /// Debug control only: one line per engine output with its time since the pass began.
-    var trace: ((String) -> Void)?
     private func handle(_ output: EngineOutput, _ state: CompanionPass) {
+        #if SYNCR_DEBUG_CONTROL
         if let trace {
             let name: String
             switch output {
@@ -385,6 +415,7 @@ import SyncrCompanion
             }
             trace(String(format: "t=%.2f %@", elapsed(state), name))
         }
+        #endif
         guard pass === state, !state.ended else { return }
         switch output {
         case .step(let step):
@@ -397,7 +428,7 @@ import SyncrCompanion
             state.preview = nil
             if case .quiet = item { break }
             state.staged.append(item); scheduleStreamRefresh(state)
-            if state.firstText == nil, case .margin = item { state.firstText = elapsed(state) }
+            if state.firstText == nil, item.isMargin { state.firstText = elapsed(state) }
         case .pictureStep(_, let svg, let step):
             guard let picture = try? CorePictureInspector.mac(svg: svg) else { break }
             if state.firstStep == nil { state.firstStep = elapsed(state) }
@@ -418,31 +449,24 @@ import SyncrCompanion
     /// Provisional words (staged complete items first, then the text still arriving) as one quiet block at the margin; replies go
     /// to their thread window. Coalesced so token-rate updates do not rebuild a view each time.
     private func scheduleStreamRefresh(_ state: CompanionPass) {
-        guard streamRefresh == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.streamRefresh = nil
-                guard let state = self.pass, !state.ended else { return }
-                var margin: [String] = [], answer: [String] = []
-                for item in state.staged {
-                    switch item {
-                    case .margin(_, _, let text): margin.append(text)
-                    case .reply(let id, let text):
-                        if id == state.askThread { answer.append(text) } else { self.openThread(id, provisional: text) }
-                    default: break
-                    }
+        streamRefresh.request(afterMs: 66) { [weak self] in
+            guard let self, let state = self.pass, !state.ended else { return }
+            var margin: [String] = [], answer: [String] = []
+            for item in state.staged {
+                switch item {
+                case .margin(_, _, let text), .canvasMargin(_, _, let text): margin.append(text)
+                case .reply(let id, let text):
+                    if id == state.askThread { answer.append(text) } else { self.openThread(id, provisional: text) }
+                default: break
                 }
-                if let preview = state.preview {
-                    if let id = preview.threadID, id == state.askThread { answer.append(preview.text) }
-                    else if let id = preview.threadID { self.openThread(id, provisional: preview.text) } else { margin.append(preview.text) }
-                }
-                if state.askThread != nil { self.detail.showStreamAnswer(passageEnd: state.passageEnd, text: answer.joined(separator: "\n\n"), step: state.step, thread: state.askThread) }
-                self.detail.showStreamText(margin.isEmpty ? nil : margin.joined(separator: "\n\n"))
             }
+            if let preview = state.preview {
+                if let id = preview.threadID, id == state.askThread { answer.append(preview.text) }
+                else if let id = preview.threadID { self.openThread(id, provisional: preview.text) } else { margin.append(preview.text) }
+            }
+            if state.askThread != nil { self.detail.showStreamAnswer(passageEnd: state.passageEnd, text: answer.joined(separator: "\n\n"), step: state.step, thread: state.askThread) }
+            self.detail.showStreamText(margin.isEmpty ? nil : margin.joined(separator: "\n\n"))
         }
-        streamRefresh = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.066, execute: work)
     }
     /// Drops everything provisional. Used on typing, Off and note switches; the engine is told separately.
     private func discardPass() {
@@ -453,22 +477,22 @@ import SyncrCompanion
         guard pass === state, !state.ended else { return }
         state.ended = true
         if status.hasSuffix("…") { setStatus("Ready") }
-        streamRefresh?.cancel(); streamRefresh = nil
+        streamRefresh.cancel()
         detail.clearStream(keepAnswer: commit)
         pass = nil
-        if cancelEngine, let engine = engines[state.noteID] { Task { await engine.cancel() } }
+        if cancelEngine, let engine = engines[state.noteID] { inOrder { await engine.cancel() } }
         let seconds = state.firstText.map { String(format: "%.2f", $0) } ?? "-", step = state.firstStep.map { String(format: "%.2f", $0) } ?? "-"
         lastTiming = "pass reading=\(state.reading) first-text=\(seconds) first-step=\(step) last=\(String(format: "%.2f", elapsed(state))) staged=\(state.staged.count) committed=\(commit)"
-        Task { await updateMeter() }
+        inOrder { [self] in await updateMeter() }
         guard commit, noteID == state.noteID, requestGeneration == state.generation, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { state.done?(); return }
-        let (tools, pictures) = CompanionStore.additions(state.staged)
+        let items = state.staged, region = state.pageRegion
         let reader = state.reader, text = state.text, reading = state.reading, enabled = preferences.drawings
         let seen = state.imageIDs, before = Set(snapshot?.companionItems.map(\.id) ?? [])
-        guard !(tools.isEmpty && pictures.isEmpty && seen.isEmpty) else { setStatus(state.reading ? "Syncr stayed quiet" : status); state.done?(); return }
+        guard !(items.isEmpty && seen.isEmpty) else { setStatus(state.reading ? "Syncr stayed quiet" : status); state.done?(); return }
         previousPassText = text
-        if !tools.isEmpty || !pictures.isEmpty { setStatus("Response received") }
+        if !items.isEmpty { setStatus("Response received") }
         edit(state.noteID, work: {
-            try CompanionStore.apply(tools, note: $0, reader: reader.name, expectedText: text, drawings: false, readingAlong: reading, pictures: enabled ? pictures : [])
+            try CompanionStore.apply(items, note: $0, reader: reader.name, expectedText: text, readingAlong: reading, pageRegion: region, pictures: enabled)
             try NoteImageStore.markSeen(seen, in: $0)
         }, done: { [weak self] in
             guard let self else { return }
@@ -478,33 +502,6 @@ import SyncrCompanion
             state.done?()
         })
     }
-    private func sendInk(explicit: Reader?, confirmed: Bool, done: (() -> Void)?) {
-        guard let s = snapshot, let id = noteID else { done?(); return }
-        let settings = CompanionStore.settings(s)
-        let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
-        let modelID = preferences.askingModel
-        if modelID.isEmpty && debugProvider == nil { setStatus("Choose a model in Companion Settings"); showSettings(); done?(); return }
-        let provider = makeProvider(), session = inkSession, folder = model.folder, generation = requestGeneration
-        var input = CompanionRequestBuilder.handwriting(settings: settings, reader: reader)
-        inkBusy = true
-        let model = debugProvider != nil ? "recorded" : modelID, clock = ProcessInfo.processInfo.systemUptime
-        Task { [weak self] in
-            guard let self else { return }
-            defer { self.inkBusy = false }
-            do {
-                let region = CompanionPage.region(snapshot:s,selection:nil)
-                input.pagePNG = await CompanionPage.image(snapshot:s,selection:nil,strokes:self.model.drawing?.strokes ?? [],region:region)
-                if input.pagePNG != nil { input.pageRegion = region }
-                let captured = input
-                let response = try await Task.detached(priority:.utility) {
-                    try await session.send(provider:provider,request:try CompanionRequest(model:model,input:captured),at:clock,readingAlong:false,confirmedBudget:confirmed)
-                }.value
-                guard let response, self.model.folder == folder, self.noteID == id, self.requestGeneration == generation else { done?(); return }
-                self.edit(id, work: { try CompanionStore.apply(response.tools, note: $0, reader: reader.name, expectedText: "", drawings: false, pageRegion: captured.pageRegion) }, done: done)
-            } catch { self.setStatus(error.localizedDescription); done?() }
-        }
-    }
-
     private func updateMeter() async {
         guard let id = noteID, let engine = engines[id] else { return }
         keep(await engine.meter())
@@ -646,7 +643,6 @@ import SyncrCompanion
         Task {
             var wire = "No request has been sent."
             if let id = noteID, let engine = engines[id], let last = await engine.lastRequest { wire = last }
-            else if let record = await inkSession.lastRequest { wire = record.wire }
             let scroll = NSTextView.scrollableTextView()
             let text = scroll.documentView as! NSTextView
             text.isEditable = false
@@ -681,12 +677,11 @@ import SyncrCompanion
         preferences = value
         PictureRenderer.handDrawn = value.handDrawn
         if change.provider { preferences.forgetModels(); catalog.clear(); discardPass(); closeEngines() }
-        else if change.models { let models = modelSettings; discardPass(); for engine in engines.values { Task { await engine.setModels(models) } } }
+        else if change.models { let models = modelSettings; discardPass(); for engine in engines.values { inOrder { await engine.setModels(models) } } }
         requestGeneration += 1
         let limits = (preferences.tokenLimit, preferences.requestLimit)
-        Task {
+        inOrder { [self] in
             for engine in engines.values { await engine.setLimits(tokens: limits.0, requests: limits.1) }
-            await inkSession.setLimits(tokens: limits.0, requests: limits.1)
             await updateMeter()
         }
         persistPreferences()
@@ -700,6 +695,7 @@ import SyncrCompanion
 
     // MARK: Debug control (debug flag only)
 
+    #if SYNCR_DEBUG_CONTROL
     package func debugMode(_ mode: Int) {
         guard let s = snapshot else { return }
         let modes: [SyncrCore.CompanionMode] = [.off, .whenAsked, .thinksWithYou]
@@ -708,7 +704,6 @@ import SyncrCompanion
         saveNoteSettings(settings)
     }
     /// Replays recorded provider text, one pass per `-----` line, delivered in small chunks so streaming is visible.
-    private var debugScriptSource: (script: String, chunk: Int, delayMs: Int)?
     private func scriptProvider(_ script: String, chunk: Int, delayMs: Int) -> RecordedStreamProvider {
         let passes = script.components(separatedBy: "\n-----\n").map { text -> RecordedStreamPass in
             let characters = Array(text.hasSuffix("\n") ? text : text + "\n")
@@ -752,7 +747,7 @@ import SyncrCompanion
     func debugCanvasCard(x: Double, y: Double, width: Double, height: Double, kind: String, text: String) {
         guard let id = noteID else { return }
         let region = CanvasRegion(x: x, y: y, width: width, height: height)
-        edit(id, work: { try CompanionStore.apply([.canvasNote(region: CanvasRegion(x: 0, y: 0, width: 1, height: 1), kind: kind, text: text, sources: [])], note: $0, reader: "Editor", expectedText: "", drawings: false, pageRegion: region) })
+        edit(id, work: { try CompanionStore.apply([.canvasMargin(region: CanvasRegion(x: 0, y: 0, width: 1, height: 1), kind: kind, text: text)], note: $0, reader: "Editor", expectedText: "", pageRegion: region) })
     }
     /// Acceptance 3: a scripted hour of typing, with the host's own pause rule and the engine's, at simulated times.
     func debugHour(script: String) async -> String {
@@ -795,6 +790,7 @@ import SyncrCompanion
         let imageMarks = snapshot?.images.filter { !$0.tombstone }.map { "\($0.id):\($0.pixelWidth)x\($0.pixelHeight):seen=\($0.seenByCompanion)" }.joined(separator: ",") ?? ""
         return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) pictures=[\(pictures)] images=[\(imageMarks)] drawings=\(preferences.drawings) hand=\(preferences.handDrawn) margins=\(margins) anchors=\(anchors) timing=(\(lastTiming)) status=\(status)"
     }
+    #endif
 }
 
 extension CompanionController: CompanionCardActions {

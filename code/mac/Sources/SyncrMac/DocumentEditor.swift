@@ -51,6 +51,10 @@ import AppKit
     private var document: (any TextDocument)?
     private var quiet = false
     private var styling = false
+    /// What the storage was last styled as: the parse of the text, and which lines showed their syntax.
+    private var styledAs: (parse: Int, active: Set<Int>)?
+    /// Checks only: how many times the whole text was styled.
+    package private(set) var styles = 0
     private var pending: DispatchWorkItem?
     /// When the oldest keystroke not yet committed arrived, and when the text was last committed (seconds, `uptime`); 0 for none.
     private var dirtySince = 0.0, lastCommit = 0.0
@@ -146,8 +150,10 @@ import AppKit
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    #if SYNCR_DEBUG_CONTROL
     /// Debug control only: told (with the new UTF-16 length) whenever the shown text is replaced from outside the field.
     nonisolated(unsafe) static var onTextReplaced: ((Int) -> Void)?
+    #endif
 
     package func show(document: any TextDocument, title name: String, width: CGFloat) {
         let changedDocument = self.document !== document
@@ -163,7 +169,9 @@ import AppKit
         if !textView.string.utf8.elementsEqual(document.text.utf8) {
             let old = textView.string, was = textView.selectedRange()
             quiet = true; textView.string = document.text; quiet = false
+            #if SYNCR_DEBUG_CONTROL
             Self.onTextReplaced?(textView.string.utf16.count)
+            #endif
             if textView.window?.firstResponder === textView || !old.isEmpty { textView.setSelectedRange(Self.carry(old, document.text, was)) }
             style(); styled = true
         } else if changedDocument || permissionChanged || textView.textStorage?.length == 0 {
@@ -172,6 +180,7 @@ import AppKit
         // `style()` already calls `resizeText()`. Skip redundant full TextKit layout passes when nothing changed.
         if !styled && (textWidth != oldWidth || textWidth != lastLayoutWidth) { resizeText() }
     }
+    #if SYNCR_DEBUG_CONTROL
     /// Drags a border to canvas x `edge` the way the mouse would.
     package func debugDragWidth(_ edge: CGFloat, left: Bool = false) {
         guard let window else { return }
@@ -192,6 +201,14 @@ import AppKit
         if let e = event(.leftMouseDragged, x: 20 + dx, y: 20 + dy) { title.mouseDragged(with: e) }
         if let e = event(.leftMouseUp, x: 20 + dx, y: 20 + dy) { title.mouseUp(with: e) }
     }
+    package func debugSetText(_ text: String) {
+        guard canEdit else { return }
+        textView.string = text; textView.setSelectedRange(NSRange(location: text.utf16.count, length: 0)); changed()
+    }
+    /// Debug and checks: what the panel lists right now.
+    package func debugMenu() -> [String] { menuOpen ? panel.debugRowTitles() : [] }
+    package var debugPanel: CommandPanel { panel }
+    #endif
     /// Where a selection goes when the text under it is replaced from outside (undo, sync): left alone before the
     /// change, shifted after it, at the end of the new words when it was inside them.
     package static func carry(_ old: String, _ new: String, _ selection: NSRange) -> NSRange {
@@ -208,10 +225,6 @@ import AppKit
     func represents(_ document: any TextDocument) -> Bool { self.document === document }
     package func flush() { pending?.cancel(); pending = nil; if dirtySince != 0 { dirtySince = 0; lastCommit = Self.uptime() }; document?.replace(with: textView.string); document?.flush() }
     private static func uptime() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
-    package func debugSetText(_ text: String) {
-        guard canEdit else { return }
-        textView.string = text; textView.setSelectedRange(NSRange(location: text.utf16.count, length: 0)); changed()
-    }
     func reveal(_ offset: Int) {
         let range = NSRange(location: min(offset, textView.string.utf16.count), length: 0)
         textView.setSelectedRange(range); window?.makeFirstResponder(textView); style()
@@ -231,13 +244,42 @@ import AppKit
     }
     private func style() {
         guard !styling, !textView.hasMarkedText() else { return }
-        styling = true
-        let selection = textView.selectedRange()
-        textView.textStorage?.setAttributedString(DocumentLayout.attributed(textView.string, lines: textView.markdownLines, selection: canEdit ? selection : nil, resolving: resolve, drawingHeights: drawingHeights, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
+        styling = true; styles += 1
+        let selection = textView.selectedRange(), shown = canEdit ? selection : nil, lines = textView.markdownLines
+        if let storage = textView.textStorage {
+            Self.restyle(storage, as: DocumentLayout.attributed(textView.string, lines: lines, selection: shown, resolving: resolve, drawingHeights: drawingHeights, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
+        }
+        styledAs = (textView.parses, DocumentLayout.activeLines(lines, selection: shown))
         textView.setSelectedRange(selection)
-        textView.typingAttributes = [.font: NSFont.systemFont(ofSize: DocumentLayout.bodySize), .foregroundColor: Theme.ink]
+        setTypingAttributes()
         styling = false
         resizeText()
+    }
+    private func setTypingAttributes() { textView.typingAttributes = [.font: NSFont.systemFont(ofSize: DocumentLayout.bodySize), .foregroundColor: Theme.ink] }
+    /// The storage is already styled for this text and selection: a caret move that shows and hides the same lines, or the second
+    /// of the two notices TextKit sends for one keystroke. Styling and layout are then left as they are.
+    private func alreadyStyled() -> Bool {
+        let lines = textView.markdownLines  // parses again, and counts it, only when the text changed
+        guard let styledAs, styledAs.parse == textView.parses else { return false }
+        return DocumentLayout.activeLines(lines, selection: canEdit ? textView.selectedRange() : nil) == styledAs.active
+    }
+    /// Gives `storage`, which holds the same characters as `styled`, its attributes, touching only the runs that differ, so TextKit
+    /// lays out again only what changed.
+    private static func restyle(_ storage: NSTextStorage, as styled: NSAttributedString) {
+        guard (storage.string as NSString).isEqual(to: styled.string) else { storage.setAttributedString(styled); return }
+        let wanted = NSMutableAttributedString(attributedString: styled)
+        // As the storage will hold them (substituted fonts, one paragraph style a paragraph), or those runs would differ every time.
+        wanted.fixAttributes(in: NSRange(location: 0, length: wanted.length))
+        storage.beginEditing()
+        var at = 0
+        while at < wanted.length {
+            var held = NSRange(), next = NSRange()
+            let old = storage.attributes(at: at, effectiveRange: &held), new = wanted.attributes(at: at, effectiveRange: &next)
+            let end = min(NSMaxRange(held), NSMaxRange(next))
+            if !(old as NSDictionary).isEqual(to: new) { storage.setAttributes(new, range: NSRange(location: at, length: end - at)) }
+            at = end
+        }
+        storage.endEditing()
     }
     package func textDidEndEditing(_ notification: Notification) { closeMenu(); flush(); onEndEditing?() }
     package func textDidChange(_ notification: Notification) {
@@ -261,9 +303,15 @@ import AppKit
             pending = work
             StrictTimer.run(after: TypingThrottle.delay(now: now, dirtySince: dirtySince, lastCommit: lastCommit), work)
         }
-        style(); updateMenu(typing: true)
+        if !alreadyStyled() { style() }
+        updateMenu(typing: true)
     }
-    package func textViewDidChangeSelection(_ notification: Notification) { if !styling && !quiet { style(); updateMenu(typing: false) } }
+    package func textViewDidChangeSelection(_ notification: Notification) {
+        guard !styling && !quiet else { return }
+        // TextKit has just taken the typing attributes from beside the caret, which may be hidden syntax.
+        if alreadyStyled() { setTypingAttributes() } else { style() }
+        updateMenu(typing: false)
+    }
     package func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
     package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         followLink(link, newTab: NSEvent.modifierFlags.contains(.command))
@@ -424,9 +472,6 @@ import AppKit
         case nil: break
         }
     }
-    /// Debug and checks: what the panel lists right now.
-    package func debugMenu() -> [String] { menuOpen ? panel.debugRowTitles() : [] }
-    package var debugPanel: CommandPanel { panel }
     package override func draw(_ dirtyRect: NSRect) {
         guard !isFree else { return }
         NSColor.separatorColor.setStroke()
@@ -489,7 +534,7 @@ import AppKit
         return lines
     }
     private var parsed: (text: String, lines: [MarkdownLine])?
-    /// Checks only: how many times the shown text has been parsed.
+    /// How many times the shown text has been parsed: it rises exactly when `markdownLines` sees new text.
     package private(set) var parses = 0
     var onImage: ((Data, Int) -> Void)?
     var onPasteLink: ((String) -> Bool)?
@@ -522,12 +567,14 @@ import AppKit
     package var onHistory: ((Bool) -> Void)?
     package var onTask: ((Int) -> Void)?
     var onLinkClick: ((Any, Bool) -> Bool)?
+    #if SYNCR_DEBUG_CONTROL
     func debugClick(_ offset: Int, newTab: Bool) {
         guard offset < string.utf16.count, let manager = layoutManager, let container = textContainer, let window else { return }
         let glyph = manager.glyphIndexForCharacter(at: offset)
         let rect = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
         if let event = NSEvent.mouseEvent(with: .leftMouseDown, location: convert(CGPoint(x: rect.midX, y: rect.midY), to: nil), modifierFlags: newTab ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) { mouseDown(with: event) }
     }
+    #endif
     var onReveal: ((Int) -> Void)?
     package override func scrollRangeToVisible(_ range: NSRange) { onReveal?(range.location) }
     package override func scrollWheel(with event: NSEvent) {

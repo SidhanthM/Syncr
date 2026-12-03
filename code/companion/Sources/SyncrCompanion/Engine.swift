@@ -73,7 +73,7 @@ public actor CompanionEngine {
         try alive(id)
         switch event {
         case .textPreview(let preview?) where !preview.text.isEmpty: pass?.mark(.textShown)
-        case .item(.margin), .item(.reply): pass?.mark(.textShown)
+        case .item(.margin), .item(.canvasMargin), .item(.reply): pass?.mark(.textShown)
         case .pictureStep: pass?.mark(.pictureStepShown)
         default: break
         }
@@ -105,7 +105,7 @@ public actor CompanionEngine {
             } else {
                 input.instruction = "Asked directly: answer in margin items of at most 150 words each, kind explanation; split a longer walkthrough into several in order. " + input.instruction
             }
-            let patterns = input.pictures ? PatternBook.closest(to: input.instruction, additional: try pinnedPatterns()) : []
+            let patterns = input.pictures && !input.isInkOnly ? PatternBook.closest(to: input.instruction, additional: try pinnedPatterns()) : []
             var request = try StreamRequest(model: models.answer, input: input, patterns: patterns)
             request.trace = pass?.leg("answer"); request.trace?.mark(.requestBuilt)
             var parser = ItemStreamParser(input: input, marginWords: reading || input.askThreadID != nil ? 60 : 150); var pending: [StreamItem] = []; var deferred = false; var marginCount = 0
@@ -143,7 +143,7 @@ public actor CompanionEngine {
                     if try await finishPicture(id: id, pictureID: pictureID, quote: quote, title: title, svg: svg, commentary: commentary, input: input, allowFallbackMargin: !reading || marginCount < 1) { marginCount += 1 }
                 } else if !reading || marginCount < 1 {
                     try emit(.item(item), id: id)
-                    if case .margin = item { marginCount += 1 }
+                    if item.isMargin { marginCount += 1 }
                 }
             }
             await flushLog(); finish(id)
@@ -179,12 +179,12 @@ public actor CompanionEngine {
                     if !ok { await self?.withdraw(pictureID, pass: id) }
                 }
             case .item(let item):
-                switch item { case .margin, .reply: try step(.writing, id: id); default: break }
+                switch item { case .margin, .canvasMargin, .reply: try step(.writing, id: id); default: break }
                 if case .picture = item { deferred = true }
                 if deferred { pending.append(item) }
                 else if !reading || marginCount < 1 {
                     try emit(.item(item), id: id)
-                    if case .margin = item { marginCount += 1 }
+                    if item.isMargin { marginCount += 1 }
                 }
             }
         }

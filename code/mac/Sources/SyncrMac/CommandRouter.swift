@@ -152,11 +152,15 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .importExport: host.open(.importCopy)
         case .exportCopy: host.open(.exportCopy)
         case .chooseFolder: host.open(.chooseFolder)
+        #if SYNCR_DEBUG_CONTROL
         case .replayTestStroke: host.live?.replay(.pen)
         case .replayHighlighter: host.live?.replay(.highlighter)
         case .replayCancelled: host.live?.replay(.cancelled)
         case .replayViewRelative: host.live?.replay(.viewRelative)
         case .simulateDisconnect: host.live?.disconnect()
+        #else
+        case .replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect: break  // never listed here
+        #endif
         }
     }
 

@@ -35,14 +35,10 @@ package struct TargetSnapshot: Equatable {
     package var send: (LinkControl) -> Void = { _ in }
     package var recordView: (UInt32, Viewport) -> Void = { _, _ in }
     package var now: () -> Double = { Double(monotonicNs()) / 1e6 }
-    /// Runs the block after the given milliseconds.
-    package var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
-        DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { MainActor.assumeIsolated(block) }
-    }
+    package let timer = Coalescer()
     package private(set) var rev: UInt32 = 0
     package private(set) var sent: TargetSnapshot?
     private var lastSentAt: Double?
-    private var waiting = false
     package init() {}
 
     /// A new connection: the phone knows nothing yet. (`rev` keeps counting so a stale stroke never matches.)
@@ -53,9 +49,7 @@ package struct TargetSnapshot: Equatable {
         guard want != sent else { return }
         let elapsed = lastSentAt.map { now() - $0 } ?? .infinity
         if elapsed >= minIntervalMs { flush(); return }
-        guard !waiting else { return }
-        waiting = true
-        schedule(minIntervalMs - elapsed) { [self] in waiting = false; flush() }
+        timer.request(afterMs: minIntervalMs - elapsed) { [weak self] in self?.flush() }
     }
 
     private func flush() {
@@ -84,22 +78,16 @@ package struct TargetSnapshot: Equatable {
     package var current: () -> LinkControl? = { nil }
     package var send: (LinkControl) -> Void = { _ in }
     package var now: () -> Double = { Double(monotonicNs()) / 1e6 }
-    /// Runs the block after the given milliseconds (on the main queue, never before the current turn is over).
-    package var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
-        DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { MainActor.assumeIsolated(block) }
-    }
+    package let timer = Coalescer()
     private(set) var sent: LinkControl?
     private var lastSentAt: Double?
-    private var waiting = false
     package init() {}
 
     package func reset() { sent = nil; lastSentAt = nil }
 
     package func changed() {
-        guard !waiting else { return }
-        waiting = true
         let elapsed = lastSentAt.map { now() - $0 } ?? .infinity
-        schedule(max(0, minIntervalMs - elapsed)) { [self] in waiting = false; flush() }
+        timer.request(afterMs: max(0, minIntervalMs - elapsed)) { [weak self] in self?.flush() }
     }
 
     private func flush() {
@@ -237,12 +225,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         guard registry.phoneId(of: session) != nil else { return }
         remotePointer.request(session, version: version, on: on)
     }
+    #if SYNCR_DEBUG_CONTROL
     /// Debug only (`pointer-arm`): the connected phone's pointer session starts at once with the recorder in place of posting.
     func debugArmPointer() -> Bool {
         guard let session = registry.sessions.first else { return false }
         return remotePointer.debugArm(session)
     }
     func debugDisarmPointer() { remotePointer.stopAll() }
+    #endif
     private var server: LinkServer?
     private var pairingSession: LinkSession?
     private var pendingFollow: String?
@@ -251,13 +241,15 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private var lastPhoneId: String?
     /// The pen the last phone wrote with: it shows again at once when that phone comes back after a drop.
     private var lastPenBrush: Brush?
+    #if SYNCR_DEBUG_CONTROL
     private var latencyLog: DispatchWorkItem?
+    #endif
     /// Link v1: the sessions the Mac already sent its full notes list to. What each phone has been told is the session's plan's.
     private var announced: [ObjectIdentifier: Bool] = [:]
     /// What note sync remembers across connections: operation sets whose copy gained nothing (shared by every session's plan).
     private let syncMemory = SyncMemory()
     private var dirty: Set<String> = []
-    private var announceWork: DispatchWorkItem?
+    private let announceTimer = Coalescer()
     /// v0 phones: per phone, the last sequence of each note the Mac merged (they announce no digests).
     private var seen: [String: [String: UInt64]] = [:]
     static let seenFile = "link-seen.json"
@@ -281,15 +273,15 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         bridge.controller = self
         pad.host = self
         pointDisconnectLog()
-        publisher.current = { [unowned self] in desiredTarget() }
-        publisher.send = { [unowned self] in sendTarget($0) }
+        publisher.current = { [weak self] in self?.desiredTarget() ?? TargetSnapshot() }
+        publisher.send = { [weak self] in self?.sendTarget($0) }
         publisher.recordView = { [engine = live.engine] rev, view in engine.recordView(view, rev: rev) }
-        layoutOut.current = { [unowned self] in desiredLayout() }
-        layoutOut.send = { [unowned self] in sendLayout($0) }
+        layoutOut.current = { [weak self] in self?.desiredLayout() }
+        layoutOut.send = { [weak self] in self?.sendLayout($0) }
+        // An announcement is felt on the phone as typing lag, so its timer is one the system does not stretch.
+        announceTimer.schedule = { ms, block in StrictTimer.run(after: ms / 1000, DispatchWorkItem { MainActor.assumeIsolated(block) }) }
         live.onViewport = { [weak self] _ in self?.publishTarget() }
         model.onCommit = { [weak self] id in self?.noteCommitted(id) }
-        // Operations merged from the phone are not announced back (it already holds them): setting this keeps `onCommit` off for them.
-        model.onPeerMerge = { _ in }
         if let data = model.readState(Self.seenFile), let loaded = try? JSONDecoder().decode([String: [String: UInt64]].self, from: data) { seen = loaded }
         live.onStrokeResolved = { [weak self] stroke, answer in self?.ackStroke(stroke, answer) }
         live.onStrokeSaved = { [weak self] note, stroke in
@@ -298,9 +290,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         live.onStrokeNotDrawn = { [weak self] note, stroke, why in
             self?.log("link: stroke-saved-undrawn note=\(note) stroke=\(stroke) why=\(why)")
         }
+        #if SYNCR_DEBUG_CONTROL
         live.engine.onStrokeEnded = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.scheduleLatencyLog() } }
         }
+        #endif
         live.engine.onPenSeen = { [weak self] brush in
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self, !self.registry.isEmpty, self.penBrush != brush else { return }
@@ -569,7 +563,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         log("link: disconnected phone=\"\(session.phoneName)\"")
         log("link: second-path frames=\(live.engine.datagramFrames(epoch: session.config.epoch))")
         if let service = session.bluetoothService { BluetoothInk.shared.close(service: service) }
+        #if SYNCR_DEBUG_CONTROL
         logLatency("session end")
+        #endif
         if registry.isEmpty { endMirror(closing: session.config.epoch) }
         onStatus?()
     }
@@ -684,17 +680,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    /// A commit on the Mac (typing, ink, companion, pad strokes, renames, merges): tell v1 phones within `announceCoalesceMs`.
+    /// A commit on the Mac (typing, ink, companion, pad strokes, renames, menu imports): tell v1 phones within `announceCoalesceMs`.
     /// Commits inside that window ride along, and none pushes it back, so continuous typing is announced as often as it commits.
     static let announceCoalesceMs = 10.0
 
     private func noteCommitted(_ id: String) {
         guard !announced.isEmpty else { return }
         dirty.insert(id)
-        guard announceWork == nil else { return }
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.flushAnnouncements() } }
-        announceWork = work
-        StrictTimer.run(after: Self.announceCoalesceMs / 1000, work)
+        announceTimer.request(afterMs: Self.announceCoalesceMs) { [weak self] in self?.flushAnnouncements() }
     }
 
     /// Tells each v1 phone what changed. A phone known to hold everything older gets just the new operations pushed (small ones
@@ -702,7 +695,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// and the phone asks for it.
     private func flushAnnouncements() {
         let ids = dirty
-        dirty = []; announceWork = nil
+        dirty = []
         guard !ids.isEmpty else { return }
         let targets = registry.sessions.filter { $0.peerVersion >= 1 && announced[ObjectIdentifier($0)] != nil }
         guard !targets.isEmpty else { return }
@@ -805,11 +798,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         for s in registry.sessions { let s = s; s.onExecutor { s.send(message) } }
     }
 
+    #if SYNCR_DEBUG_CONTROL
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
     package func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) { pad.debug(local: local, aspect: aspect, frame: frame, read: read) }
 
     /// For the debug control: what a `scroll` from the phone does.
     package func debugScroll(dx: Double, dy: Double, zoom: Double) { pad.scroll(dx: dx, dy: dy, zoom: zoom) }
+    #endif
 
     private func sendTarget(_ control: LinkControl) {
         if case .target(let info) = control {
@@ -825,6 +820,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         for s in registry.sessions { let s = s; s.onExecutor { s.send(message) } }
     }
 
+    #if SYNCR_DEBUG_CONTROL
     // MARK: Latency log (debug flag)
 
     private func scheduleLatencyLog() {
@@ -845,6 +841,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         log(String(format: "link: latency [%@] phone-pump-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d rtt-last=%@ ms rtt-best=%@ ms (%@)",
                    when, s.p50, s.p95, s.max, s.count, rtt, best, LiveInk.phoneScope))
     }
+    #endif
 
     // MARK: Disconnect record (K.7)
 

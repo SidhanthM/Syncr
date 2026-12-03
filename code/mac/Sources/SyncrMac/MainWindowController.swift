@@ -150,6 +150,7 @@ import SyncrCore
         }
         model.onChange = { [weak self] in
             guard let self else { return }
+            self.notebook.refreshIndex()
             self.syncNotebook()
             self.detail.noteChanged()
             self.link?.stateChanged()
@@ -187,19 +188,18 @@ import SyncrCore
                 self.notebook.addFree(note: id, x: x - page.rect.minX, y: y - page.rect.minY, sheet: page.sheetId)
             } else { self.notebook.addFree(note: id, x: x, y: y) }
         }
-        detail.onFreeMove = { [weak self] index, x, y in
-            guard let self, !self.reading, let id = self.workspace.active, let drawing = self.model.drawing else { return }
-            let blocks = drawing.shownFreeBlocks
-            if index < blocks.count {
-                let o = drawing.geometry.origin(ofSheet: blocks[index].sheetId)
-                self.notebook.moveFree(note: id, block: blocks[index], x: x - o.x, y: y - o.y)
-            }
+        detail.onFreeMove = { [weak self] block, x, y in
+            guard let self, !self.reading, let id = self.workspace.active, let drawing = self.model.drawing,
+                  let mark = drawing.shownFreeBlocks.first(where: { $0.id == block }) else { return }
+            let o = drawing.geometry.origin(ofSheet: mark.sheetId)
+            self.notebook.moveFree(note: id, block: mark, x: x - o.x, y: y - o.y)
         }
         companion.onShowSettings = { [weak self] in self?.settingsWindow.show(page: .companion) }
     }
 
+    /// Matches the editors to the shown note. The derived index is refreshed by what changed the library, not here: this also runs
+    /// when a new index is published.
     private func syncNotebook() {
-        notebook.refreshIndex()
         guard let id = workspace.active, model.shownNote == id, let drawing = model.drawing else { companion.observe(); return }
         let block = drawing.textBlocks.first { $0.role == .document && !$0.tombstone }
         let debugNoDocument = LiveInkCoordinator.debugRequested && ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_NO_DOCUMENT"] == "1"
@@ -223,10 +223,10 @@ import SyncrCore
             freeRevision = revision
             detail.showFree(free.map { b in
                 let o = g.origin(ofSheet: b.sheetId)
-                return (CGFloat(b.originX) + CGFloat(b.transform.tx) + o.x, CGFloat(b.originY) + CGFloat(b.transform.ty) + o.y, CGFloat(b.width), notebook.document(note: id, block: b))
+                return (b.id, CGFloat(b.originX) + CGFloat(b.transform.tx) + o.x, CGFloat(b.originY) + CGFloat(b.transform.ty) + o.y, CGFloat(b.width), notebook.document(note: id, block: b))
             })
-            detail.onFreeEnd = { [weak self] index in
-                if index < free.count { self?.notebook.deleteEmptyFree(note: id, block: free[index]) }
+            detail.onFreeEnd = { [weak self] block in
+                if let mark = free.first(where: { $0.id == block }) { self?.notebook.deleteEmptyFree(note: id, block: mark) }
             }
         }
         if let reveal = pendingReveal, reveal.0 == id { pendingReveal = nil; detail.revealText(reveal.1) }
@@ -434,17 +434,15 @@ import SyncrCore
 
     // MARK: Pages
 
-    private final class Box<T>: @unchecked Sendable { var value: T? }
-
     /// Adds a page after `sheet` (the page in view when nil) and goes to it.
     func addPage(after sheet: String?) {
         guard let id = workspace.active, model.isWritable(id) else { return }
         flushText()
         let after = sheet ?? detail.currentSheet
-        let made = Box<String>()
-        model.editPages(id: id, work: { note in made.value = try PageActions.add(note, after: after) }, completion: { [weak self] result in
+        let made = WorkerBox<String?>(nil)
+        model.editPages(id: id, work: { note in made.set(try PageActions.add(note, after: after)) }, completion: { [weak self] result in
             switch result {
-            case .success: if let new = made.value { DispatchQueue.main.async { MainActor.assumeIsolated { self?.detail.goToPage(new) } } }
+            case .success: if let new = made.get() { DispatchQueue.main.async { MainActor.assumeIsolated { self?.detail.goToPage(new) } } }
             case .failure(let error): self?.fail(error)
             }
         })
@@ -459,7 +457,12 @@ import SyncrCore
         switch action {
         case .add: addPage(after: ids.last)
         case .duplicate: model.editPages(id: id, reloadInk: true, work: { try PageActions.duplicate($0, sheets: ids) }, completion: done)
-        case .rotate(let quarters): model.editPages(id: id, reloadInk: true, work: { note in for s in ids { try PageActions.rotate(note, sheet: s, quarters: quarters) } }, completion: done)
+        case .rotate(let quarters):
+            let turned = WorkerBox<[[String]]>([])
+            model.editPages(id: id, reloadInk: true, work: { note in turned.set(try ids.map { try PageActions.rotate(note, sheet: $0, quarters: quarters) }) }, completion: { [weak self] result in
+                turned.get().forEach { self?.notebook.groupHistory($0) }
+                done(result)
+            })
         case .delete: model.editPages(id: id, work: { try PageActions.delete($0, sheets: ids) }, completion: done)
         case .size:
             askPageSize { [weak self] extent in

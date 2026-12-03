@@ -61,7 +61,7 @@ struct PenProbe {
         HitchStall.dispatchMain()
     }
 
-    // MARK: Drawing (main thread, except `drawStart`: under the engine's lock)
+    // MARK: Drawing (main thread)
 
     static func drawStart(ns: UInt64) { HitchRecorder.shared.drawStart(atNs: ns) }
 

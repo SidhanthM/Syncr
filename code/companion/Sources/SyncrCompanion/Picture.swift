@@ -45,6 +45,8 @@ private struct LabelBox {
     func overlap(_ b: LabelBox) -> Double { max(0, min(right, b.right) - max(x, b.x)) * max(0, min(bottom, b.bottom) - max(y, b.y)) }
 }
 public enum PictureCheck {
+    /// A label's estimated width per character, in units of its font size, where the host gives no measured bounds. The prompt names the same figure.
+    public static let glyphWidth = 0.55
     public static func acceptable(_ findings: [PictureFinding]) -> Bool { findings.allSatisfy(\.minor) && findings.count <= 2 }
     public static func inspect(_ picture: PictureDisplayList, commentary: String = "") -> [PictureFinding] {
         guard picture.width.isFinite, picture.height.isFinite, picture.width > 0, picture.height > 0, picture.width <= 1e9, picture.height <= 1e9 else { return [PictureFinding(rule: "bounds", step: 0, items: [], detail: "Invalid canvas geometry.")] }
@@ -61,7 +63,7 @@ public enum PictureCheck {
         }
         func box(_ item: PictureDrawItem) -> LabelBox {
             if let b = item.bounds { return LabelBox(x: b.minX, y: b.minY, w: b.maxX-b.minX, h: b.maxY-b.minY) }
-            let w = Double(item.text?.count ?? 0) * item.fontSize * 0.6
+            let w = Double(item.text?.count ?? 0) * item.fontSize * glyphWidth
             let x = item.x - (item.anchor == "middle" ? w / 2 : item.anchor == "end" ? w : 0)
             let y = item.y - item.fontSize * 0.85 + (["middle", "central"].contains(item.baseline ?? "") ? item.fontSize * 0.35 : ["hanging", "text-before-edge"].contains(item.baseline ?? "") ? item.fontSize * 0.85 : 0)
             if let t = item.transform {

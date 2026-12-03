@@ -83,6 +83,10 @@ package enum CompanionRequestBuilder {
                      instruction: "Respond to the handwriting with one margin note.", web: settings.web, pagePNG: nil)
     }
 
+    /// Whether there is anything to ask about: typed text, or the picture of the page. Handwriting whose picture could not be made
+    /// has neither, and nothing is sent.
+    package static func hasSubject(_ input: RequestInput) -> Bool { !input.markdown.isEmpty || input.pagePNG != nil }
+
     /// The scripted hour's pause (debug control): text and a changed span only.
     package static func scriptedPause(text: String, changed: ByteSpan) -> RequestInput {
         RequestInput(markdown: text, changed: changed, instruction: "Read along quietly.")

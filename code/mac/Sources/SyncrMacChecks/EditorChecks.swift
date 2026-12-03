@@ -287,17 +287,19 @@ private func sharedNumberChecks() throws {
     try check(!panel.isHidden && panel.layer?.animationKeys() == nil, "Reduce motion: the menu appears without a fade")
 }
 
+/// Stands for the note view, which says whether the pen is writing on it.
+private final class PenPage: NSView, PenHost { var penBusy = false }
+
 /// §8: nothing dissolves on the page while the pen is down or was active in the last 150 ms.
 @MainActor private func penRuleChecks() throws {
     try check(Dither.pen(strokeOpen: true, idleNs: nil) && Dither.pen(strokeOpen: false, idleNs: 100_000_000)
               && !Dither.pen(strokeOpen: false, idleNs: 200_000_000) && !Dither.pen(strokeOpen: false, idleNs: nil), "pen rule: open stroke, or active within 150 ms")
     let view = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)); view.wantsLayer = true
-    Dither.penBusy = { false }
+    let page = PenPage(frame: view.frame); page.addSubview(view)
     Dither.reveal(view)
     try check(view.layer?.mask != nil, "pen rule: with the pen up a card dissolves in (mask on)")
     view.layer?.mask = nil; view.layer?.removeAllAnimations()
-    Dither.penBusy = { true }
-    defer { Dither.penBusy = { false } }
+    page.penBusy = true
     Dither.reveal(view)
     try check(view.layer?.mask == nil && view.layer?.animationKeys() == nil, "pen rule: with the pen down a card lands finished")
     var done = false
@@ -308,12 +310,11 @@ private func sharedNumberChecks() throws {
     // The real wiring: a frame from the phone makes the pen busy, and it quiets again.
     if let device = MTLCreateSystemDefaultDevice() {
         let engine = LiveInk(device: device)
-        Dither.attach(pen: engine)
-        try check(!Dither.penBusy(), "pen rule: idle engine is not busy")
+        try check(!Dither.busy(engine), "pen rule: idle engine is not busy")
         engine.receive(Data([0]), at: monotonicNs())
-        try check(Dither.penBusy(), "pen rule: a live frame just arrived is busy")
+        try check(Dither.busy(engine), "pen rule: a live frame just arrived is busy")
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
-        try check(!Dither.penBusy(), "pen rule: quiet again after 150 ms")
+        try check(!Dither.busy(engine), "pen rule: quiet again after 150 ms")
     }
 }
 
@@ -443,7 +444,9 @@ private func sharedNumberChecks() throws {
     try draw()
     let compiled = Markdown.compilations, parsed = view.parses
     try check(compiled > 0 && compiled <= 20, "a 200-line note compiles at most one regex per pattern (\(compiled))")
+    let styled = editor.styles
     view.insertText("a", replacementRange: view.selectedRange()); try draw()
+    try check(editor.styles == styled + 1, "one keystroke styles the text once (\(editor.styles - styled))")
     let afterOne = Markdown.compilations
     view.insertText("b", replacementRange: view.selectedRange()); try draw()
     try check(view.string.hasSuffix("lastab"), "both keys typed")
@@ -451,6 +454,10 @@ private func sharedNumberChecks() throws {
     try check(view.parses == parsed + 2, "each keystroke parses the text once, for styling and drawing together (\(view.parses - parsed))")
     view.setSelectedRange(NSRange(location: 0, length: 0)); try draw()
     try check(view.parses == parsed + 2, "a caret move parses nothing")
+    view.setSelectedRange(NSRange(location: 9, length: 0))  // the end of "# Heading"
+    view.insertText("x", replacementRange: view.selectedRange())
+    let sizes = [2, 9].map { (view.textStorage?.attribute(.font, at: $0, effectiveRange: nil) as? NSFont)?.pointSize }
+    try check(sizes[0] != nil && sizes[0] == sizes[1], "a character typed into a heading takes its type (\(sizes))")
     // Canonically equal text with other UTF-16 offsets is another revision.
     view.string = "\u{e9}"; _ = view.markdownLines
     view.string = "e\u{301}"

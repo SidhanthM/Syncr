@@ -16,7 +16,6 @@ public final class RecordedStreamProvider: CompanionProvider, @unchecked Sendabl
     public var requestedModels: [String] { lock.lock(); defer { lock.unlock() }; return requests.map(\.model) }
     public func signInState() async -> String { "Recorded streaming (offline)" }
     public func models() async throws -> [ProviderModel] { [ProviderModel(id: "recorded", name: "Recorded streaming")] }
-    public func send(_ request: CompanionRequest) async throws -> ProviderResponse { throw CompanionError.unavailable("Use stream for recorded v2 fixtures.") }
     public func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
         lock.lock(); requests.append(request); let pass = passes.isEmpty ? nil : passes.removeFirst(); lock.unlock()
         return AsyncThrowingStream { continuation in

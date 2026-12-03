@@ -25,7 +25,9 @@ package enum StrokeAnswer: Equatable, Sendable {
     let debug: Bool
     private let model: LibraryModel
     private let workspace: Workspace
+    #if SYNCR_DEBUG_CONTROL
     private let driver: ReplayDriver
+    #endif
     private let wakePending = OSAllocatedUnfairLock(initialState: false)
     /// The current viewport of the note view (it owns scrolling and zoom).
     package var viewport: () -> Viewport = { Viewport() }
@@ -42,9 +44,6 @@ package enum StrokeAnswer: Equatable, Sendable {
     var onStrokeNotDrawn: ((_ noteId: String, _ strokeId: String, _ why: String) -> Void)?
     /// The Mac's answer to a pad stroke (link K.4, deepen-link S.3.3): exactly one per reassembled commit, sent once the outcome is known.
     package var onStrokeResolved: ((_ strokeId: String, _ answer: StrokeAnswer) -> Void)?
-    /// Pad strokes known to be in a note, newest last, so a stroke sent again is confirmed without a read.
-    private var saved: [String] = []
-    private var savedSet: Set<String> = []
     /// The pad (rework-v1 §V): what the note view shows in canvas units, scrolling it by canvas units, the pen frame's
     /// outline (nil hides it) and the page's lowest content.
     package var visibleRect: () -> CGRect = { .zero }
@@ -56,15 +55,21 @@ package enum StrokeAnswer: Equatable, Sendable {
     /// A phone is connected: previews for the shown read-only phone copy are drawn (mirror mode).
     package var mirrorEnabled = false { didSet { if mirrorEnabled != oldValue { syncTarget() } } }
 
-    /// `SYNCR_MAC_DEBUG_REPLAY=1` or `--debug-replay` on the command line.
+    /// `SYNCR_MAC_DEBUG_REPLAY=1` or `--debug-replay` on the command line. Never in a plain release build.
     static var debugRequested: Bool {
-        ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_REPLAY"] == "1" || CommandLine.arguments.contains("--debug-replay")
+        #if SYNCR_DEBUG_CONTROL
+        return ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_REPLAY"] == "1" || CommandLine.arguments.contains("--debug-replay")
+        #else
+        return false
+        #endif
     }
 
     package init(model: LibraryModel, workspace: Workspace, device: MTLDevice, debug: Bool = LiveInkCoordinator.debugRequested) {
         self.model = model; self.workspace = workspace; self.debug = debug
         engine = LiveInk(device: device)
+        #if SYNCR_DEBUG_CONTROL
         driver = ReplayDriver(engine: engine)
+        #endif
         engine.onWake = { [weak self] in
             guard let self, !self.wakePending.withLock({ let was = $0; $0 = true; return was }) else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.wakePending.withLock { $0 = false }; self.onWake?() } }
@@ -79,8 +84,8 @@ package enum StrokeAnswer: Equatable, Sendable {
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.onStrokeResolved?(id, why == "later" ? .later : .refused(why)) } }
         }
         engine.onCommitDuplicate = { [weak self] id in
-            // Saved before: the phone lost the answer, say it again. Still being written: its own answer is coming.
-            DispatchQueue.main.async { MainActor.assumeIsolated { if let self, self.savedSet.contains(id) { self.onStrokeResolved?(id, .saved) } } }
+            // Saved before: the phone lost the answer, say it again.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.onStrokeResolved?(id, .saved) } }
         }
         workspace.debugCommands = debug
         syncTarget()
@@ -127,14 +132,13 @@ package enum StrokeAnswer: Equatable, Sendable {
                 } else {
                     self.engine.finishCommit(strokeId: commit.strokeId, .saved)
                 }
-                self.remember(commit.strokeId)
+                self.engine.commitStored(strokeId: commit.strokeId)
                 if case .saved = write { self.onStrokeSaved?(commit.noteId, commit.strokeId) }
                 self.onStrokeResolved?(commit.strokeId, .saved)
             case .failure(let error):
-                // Nothing was written. Failed or refused: forget the shortcut, so the phone's resend is judged again, not swallowed as a duplicate.
+                // Nothing was written, failed or refused: `finishCommit` forgets the stroke, so the phone's resend is judged again.
                 let answer = self.answer(for: error, noteId: commit.noteId)
                 self.engine.finishCommit(strokeId: commit.strokeId, answer == .later ? .failed(error.localizedDescription) : .refused)
-                self.forget(commit.strokeId)
                 self.onStrokeResolved?(commit.strokeId, answer)
             }
             self.onWake?()
@@ -170,17 +174,6 @@ package enum StrokeAnswer: Equatable, Sendable {
         return .later
     }
 
-    private func forget(_ strokeId: String) {
-        guard savedSet.remove(strokeId) != nil else { return }
-        saved.removeAll { $0 == strokeId }
-    }
-
-    private func remember(_ strokeId: String) {
-        guard savedSet.insert(strokeId).inserted else { return }
-        saved.append(strokeId)
-        while saved.count > 1024 { savedSet.remove(saved.removeFirst()) }
-    }
-
     // MARK: Status
 
     package func statusText() -> String? {
@@ -193,11 +186,15 @@ package enum StrokeAnswer: Equatable, Sendable {
             case .wrongNote: return "Live ink ignored: it is for a different note (\(s.refusedWrongNote))"
             }
         }
+        #if SYNCR_DEBUG_CONTROL
         guard debug else { return nil }
         let latency = engine.latency.summary()
         guard latency.count > 0 else { return "Live ink debug: ready" }
         return String(format: "Live ink debug: p50 %.1f / p95 %.1f / max %.1f ms, software side (received to presented), %d frames",
                       latency.p50, latency.p95, latency.max, latency.count)
+        #else
+        return nil
+        #endif
     }
 
     func statusChanged() {
@@ -210,6 +207,7 @@ package enum StrokeAnswer: Equatable, Sendable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8.2, execute: work)
     }
 
+    #if SYNCR_DEBUG_CONTROL
     // MARK: Debug replay
 
     func replay(_ kind: ReplayKind) {
@@ -236,4 +234,5 @@ package enum StrokeAnswer: Equatable, Sendable {
 
     /// Simulated disconnect.
     func disconnect() { engine.reset() }
+    #endif
 }

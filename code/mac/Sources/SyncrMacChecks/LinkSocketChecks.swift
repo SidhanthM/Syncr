@@ -107,6 +107,23 @@ import SyncrMacKit
     try check(rig.engine.currentFrame.strokes.isEmpty, "mirror: no copy within the hold, the preview expires")
 }
 
+// MARK: - Coalescer
+
+/// One waiting run however often it is asked for; `cancel` drops it and `restart` waits again, so only the last wait runs.
+@MainActor func coalescerChecks() throws {
+    var scheduled: [@MainActor () -> Void] = [], ran: [Int] = []
+    let c = Coalescer()
+    c.schedule = { _, block in scheduled.append(block) }
+    func fire() { let due = scheduled; scheduled = []; due.forEach { $0() } }
+    c.request(afterMs: 5) { ran.append(1) }; c.request(afterMs: 5) { ran.append(2) }
+    try check(scheduled.count == 1, "coalescer: one wait for many requests")
+    fire(); try check(ran == [1], "coalescer: the waiting run is the one that happens (\(ran))")
+    c.request(afterMs: 5) { ran.append(3) }; c.cancel(); fire()
+    try check(ran == [1], "coalescer: a cancelled run does nothing (\(ran))")
+    c.request(afterMs: 5) { ran.append(4) }; c.restart(afterMs: 5) { ran.append(5) }; fire()
+    try check(ran == [1, 5], "coalescer: after restart only the new wait runs (\(ran))")
+}
+
 // MARK: - Layout publisher (native pad v1 N.3)
 
 @MainActor func layoutPublisherChecks() throws {
@@ -118,7 +135,7 @@ import SyncrMacKit
     }
     let p = LayoutPublisher()
     p.current = { message() }; p.send = { sent.append($0) }
-    p.now = { clock }; p.schedule = { ms, block in scheduled.append((clock + ms, block)) }
+    p.now = { clock }; p.timer.schedule = { ms, block in scheduled.append((clock + ms, block)) }
     func advance(_ ms: Double) { clock += ms; let due = scheduled.filter { $0.due <= clock }; scheduled.removeAll { $0.due <= clock }; due.forEach { $0.block() } }
 
     p.changed()
@@ -150,7 +167,7 @@ import SyncrMacKit
     var state = TargetSnapshot(note: "N", sheet: "S", writable: true, view: Viewport())
     let p = TargetPublisher()
     p.current = { state }; p.send = { sent.append($0) }; p.recordView = { recorded.append(($0, $1)) }
-    p.now = { clock }; p.schedule = { ms, block in scheduled.append((clock + ms, block)) }
+    p.now = { clock }; p.timer.schedule = { ms, block in scheduled.append((clock + ms, block)) }
     func advance(_ ms: Double) { clock += ms; let due = scheduled.filter { $0.due <= clock }; scheduled.removeAll { $0.due <= clock }; due.forEach { $0.block() } }
 
     p.changed()

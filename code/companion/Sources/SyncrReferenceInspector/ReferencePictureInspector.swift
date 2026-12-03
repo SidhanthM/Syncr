@@ -5,7 +5,7 @@ import SyncrCompanion
 package struct ReferencePictureInspector: PictureInspector {
     package init() {}
     package func filter(svg: String) throws -> String {
-        guard svg.count <= 24000, !svg.contains("<!"), !svg.contains("script"), !svg.contains("http"), !svg.contains("style="), !svg.contains("onload"), svg.hasPrefix("<svg"), svg.hasSuffix("</svg>") else { throw CompanionError.invalid("reference filter") }
+        guard svg.count <= 24000, !svg.contains("<!"), !svg.contains("script"), !svg.contains("http"), !svg.contains("style="), !svg.contains("stroke-dasharray"), !svg.contains("onload"), svg.hasPrefix("<svg"), svg.hasSuffix("</svg>") else { throw CompanionError.invalid("reference filter") }
         let root = try tree(svg)
         guard root.tag == "svg", root.attrs["viewBox"]?.hasPrefix("0 0 320 ") == true else { throw CompanionError.invalid("reference root") }
         let list = try displayList(svg: svg)
@@ -43,7 +43,31 @@ package struct ReferencePictureInspector: PictureInspector {
             }
             serial += 1
             func token(_ key: String, _ fallback: String) -> String { (a[key] ?? fallback).replacingOccurrences(of: "var(--", with: "").replacingOccurrences(of: ")", with: "") }
-            return [PictureDrawItem(id: "i\(serial)", points: points, text: text, x: n("x") + dx, y: n("y") + dy, fontSize: n("font-size",12), anchor: a["text-anchor"] ?? "start", stroke: token("stroke", "none"), fill: token("fill", "none"), dashed: a["stroke-dasharray"] != nil, arrow: a["marker-end"] != nil || a["marker-start"] != nil)]
+            var drawn = [PictureDrawItem(id: "i\(serial)", points: points, text: text, x: n("x") + dx, y: n("y") + dy, fontSize: n("font-size",12), anchor: a["text-anchor"] ?? "start", stroke: token("stroke", "none"), fill: token("fill", "none"))]
+            // As the core does, a marker becomes its own geometry at that end of the outline; no item carries an arrow flag.
+            guard text == nil, points.count >= 2 else { return drawn }
+            for (key, atStart) in [("marker-start", true), ("marker-end", false)] {
+                guard let value = a[key], value.hasPrefix("url(#"), value.hasSuffix(")"), let marker = defs[String(value.dropFirst(5).dropLast())], marker.tag == "marker" else { continue }
+                let end = atStart ? 0 : points.count - 1, from = points[atStart ? 0 : end - 1], to = points[atStart ? 1 : end]
+                func m(_ key: String, _ fallback: Double = 0) -> Double { Double(marker.attrs[key] ?? "") ?? fallback }
+                let orient = marker.attrs["orient"] ?? ""
+                var angle = orient.hasPrefix("auto") ? atan2(to.y - from.y, to.x - from.x) : m("orient") * .pi / 180
+                if atStart && orient == "auto-start-reverse" { angle += .pi }
+                let scale = marker.attrs["markerUnits"] == "userSpaceOnUse" ? 1 : n("stroke-width", 1), box = numbers(marker.attrs["viewBox"] ?? "")
+                func place(_ point: PicturePoint) -> PicturePoint {
+                    var x = point.x, y = point.y
+                    x -= m("refX"); y -= m("refY")
+                    if box.count == 4, box[2] > 0, box[3] > 0 {
+                        let w = m("markerWidth", 3), h = m("markerHeight", 3), fit = min(w / box[2], h / box[3])
+                        x = (x - box[0]) * fit + (w - box[2] * fit) / 2; y = (y - box[1]) * fit + (h - box[3] * fit) / 2
+                    }
+                    x *= scale; y *= scale
+                    return PicturePoint(points[end].x + x * cos(angle) - y * sin(angle), points[end].y + x * sin(angle) + y * cos(angle))
+                }
+                let style = a.filter { ["stroke", "fill", "stroke-width"].contains($0.key) }
+                drawn += marker.children.flatMap { draw($0, inherited: style, depth: depth + 1) }.map { (item: PictureDrawItem) -> PictureDrawItem in var placed = item; placed.points = item.points.map(place); return placed }
+            }
+            return drawn
         }
         for node in root.children {
             if let step = node.attrs["data-step"].flatMap(Int.init) {

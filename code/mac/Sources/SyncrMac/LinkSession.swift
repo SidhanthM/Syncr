@@ -7,7 +7,7 @@ import SyncrCore
 // (3.3) and the pass-through of live frames, viewing and pad messages. No sockets and no UI: bytes
 // arrive as decoded frames, replies leave through `IO`, and anything that needs the library or the
 // window goes up as a `LinkEvent` through one sink. All of it runs on one serial executor (the connection's
-// queue in the app, the caller's thread in checks), so none of this state is locked.
+// queue in the app, the caller's thread in checks), so its state is not locked; what other threads read (`Peer`) is.
 
 package enum InstallOutcome: Equatable, Sendable {
     /// A delta merged but left the note short of the phone's (rejected operations, or fewer from some author): ask for the whole note.
@@ -147,7 +147,8 @@ package final class LinkSession: @unchecked Sendable {
         let handle: FileHandle
     }
 
-    /// An incoming file. The plan judges its chunks and end; `hasher`, `handle` writes and `failed` belong to `IO.files`.
+    /// An incoming file. The plan judges its chunks and end. `hasher`, `failed` and the handle's writes are touched only inside
+    /// `onFiles` blocks; `reported` and `received` only on the executor.
     private final class Transfer: @unchecked Sendable {
         let offer: FileOffer
         let file: URL
@@ -180,9 +181,25 @@ package final class LinkSession: @unchecked Sendable {
     /// Where every event goes (deepen-link-v2 R.1). nil: nothing listens, and a request gets its fallback answer.
     package var events: (@Sendable (LinkEvent) -> Void)?
 
+    /// What other threads read of a session (the app reads it on the main thread). Written on the executor.
+    private struct Peer: Sendable {
+        var phoneId: String?
+        var name = "Phone"
+        var features: LinkFeatures?
+        var trash: Set<String> = []
+        var bluetoothService: UUID?
+    }
+    private let peer = OSAllocatedUnfairLock(initialState: Peer())
+
     private(set) var phase: Phase = .awaitingHello
-    private(set) var phoneId: String?
-    private(set) var phoneName = "Phone"
+    private(set) var phoneId: String? {
+        get { peer.withLock { $0.phoneId } }
+        set { peer.withLock { $0.phoneId = newValue } }
+    }
+    private(set) var phoneName: String {
+        get { peer.withLock { $0.name } }
+        set { peer.withLock { $0.name = newValue } }
+    }
     /// The clock offset as of the last pong (the samples live in `watch`).
     private(set) var clock = ClockSync()
     private var pairing: Pairing?
@@ -197,7 +214,10 @@ package final class LinkSession: @unchecked Sendable {
     private var transfer: Transfer?
     private var verifying: Transfer?
     /// What this connection carries, as the core judged it from the phone's hello (`negotiate`); nil before one.
-    private(set) var features: LinkFeatures?
+    private(set) var features: LinkFeatures? {
+        get { peer.withLock { $0.features } }
+        set { peer.withLock { $0.features = newValue } }
+    }
     package var peerVersion: Int { Int(features?.version ?? 0) }
     /// The phone can send and merge deltas.
     package var peerDelta: Bool { features?.delta == true }
@@ -215,7 +235,10 @@ package final class LinkSession: @unchecked Sendable {
     private var padOpen = false
     private var pointerOpen = false
     /// The phone's Recently deleted, from its last `notes` message (v1).
-    private(set) var peerTrash: Set<String> = []
+    private(set) var peerTrash: Set<String> {
+        get { peer.withLock { $0.trash } }
+        set { peer.withLock { $0.trash = newValue } }
+    }
     private var outgoing: Outgoing?
     private var staged: [UInt64: Staged] = [:]
     private var chunkInFlight = false
@@ -387,15 +410,17 @@ package final class LinkSession: @unchecked Sendable {
     package var pointerReadNs: UInt64 = 0
 
     /// What the injector needs to judge a packet's age, with no core call: the read time, and the phone's `ts` on the Mac's clock from
-    /// the offset the last pong left (`clock`), only when the phone said `ptime`. Debug only: the `PointerTrace` stamps.
+    /// the offset the last pong left (`clock`), only when the phone said `ptime`. Debug builds add the `PointerTrace` stamps.
     func placed(_ incoming: PointerPacket, decodedNs: UInt64) -> PointerPacket {
         var packet = incoming
         packet.readNs = pointerReadNs == 0 ? decodedNs : pointerReadNs
         if peerPointerTime, let sent = packet.sentMs { packet.sentOnMacMs = clock.macMs(fromPhoneMs: Double(sent)) }
+        #if SYNCR_DEBUG_CONTROL
         if PointerTrace.enabled {
             packet.trace = PointerTrace.Stamps(read: packet.readNs, decoded: decodedNs, sentOnMacMs: packet.sentOnMacMs,
                                                offsetMs: packet.sentOnMacMs.map { $0 - Double(packet.sentMs ?? 0) }, sentMs: packet.sentMs.map { Double($0) })
         }
+        #endif
         return packet
     }
 
@@ -474,7 +499,7 @@ package final class LinkSession: @unchecked Sendable {
         case .send(let message): send(message)
         case .log(let line): log(line)
         // The Mac's listings carry their digests already.
-        case .readDigests(let ticket, _, _): run(plan.digestsRead(ticket: ticket, digests: [], trash: nil, nowMs: nowMs))
+        case .readDigests(let ticket, _, _): run(plan.digestsRead(ticket: ticket, digests: [], trash: nil))
         case .compare(let ticket, let notes, let fromHave): compare(ticket, notes, fromHave: fromHave)
         case .readHeads(let ticket, let id): readHeads(ticket, id: id)
         case .export(let ticket, let id, let base, _): export(ticket, id: id, base: base)
@@ -494,7 +519,7 @@ package final class LinkSession: @unchecked Sendable {
         if peerVersion >= 1, let trash { peerTrash = Set(trash) }
         guard !list.isEmpty || peerVersion >= 1 else { return }
         if peerVersion >= 1 {
-            run(plan.peerNotes(notes: list, trash: trash, nowMs: nowMs))
+            run(plan.peerNotes(notes: list, trash: trash))
         } else {
             // A link v0 phone announces sequences only: the app works out which differ, and the plan asks.
             emit(.notes(self, list, reply: { [self] ids in
@@ -538,7 +563,7 @@ package final class LinkSession: @unchecked Sendable {
     /// The plan tells the phone the notes it has not been told about. Call on the executor.
     func announce(_ list: [NoteAnnounce], all: Bool = false) {
         guard phase == .ready, peerVersion >= 1 else { return }
-        run(plan.localNotes(notes: list, replace: false, first: all, nowMs: nowMs))
+        run(plan.localNotes(notes: list, replace: false, first: all))
     }
 
     // MARK: Mac to phone transfers (link v1)
@@ -548,14 +573,14 @@ package final class LinkSession: @unchecked Sendable {
     /// Call on the executor.
     package func push(_ id: String) -> Bool {
         guard phase == .ready, peerPush else { return false }
-        let outcome = plan.tryPush(id: id, nowMs: nowMs)
+        let outcome = plan.tryPush(id: id)
         run(outcome.actions)
         return outcome.pushed
     }
 
     private func receiveWant(_ ids: [String], base: [String: [String: String]]?) {
         guard peerVersion >= 1 else { return }
-        run(plan.peerWant(ids: ids, base: base, nowMs: nowMs))
+        run(plan.peerWant(ids: ids, base: base))
     }
 
     /// Stages a copy of the note, or just the operations newer than `base`, through the app.
@@ -613,7 +638,7 @@ package final class LinkSession: @unchecked Sendable {
             }
             guard let data = try? out.handle.read(upToCount: LinkLimits.maxFileChunk), !data.isEmpty else {
                 log("out-read-failed id=\(out.offer.id)")
-                run(plan.outgoingFailed(xfer: out.offer.xfer, nowMs: nowMs)); return
+                run(plan.outgoingFailed(xfer: out.offer.xfer)); return
             }
             let framed = LinkFrameDecoder.fileChunk(xfer: UInt32(truncatingIfNeeded: out.offer.xfer), index: UInt32(truncatingIfNeeded: out.nextIndex), data: data)
             out.nextIndex += 1; outgoing = out
@@ -636,19 +661,19 @@ package final class LinkSession: @unchecked Sendable {
     private func receiveHave(id: String, seq: Int64, digest: String?) {
         guard peerVersion >= 1 else { return }
         log("have-in id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
-        run(plan.peerHave(id: id, seq: seq, digest: digest, nowMs: nowMs))
+        run(plan.peerHave(id: id, seq: seq, digest: digest))
     }
 
     private func receiveFileError(xfer: Int64, id: String, reason: String) {
         guard peerVersion >= 1 else { return }
         if outgoing?.offer.xfer == xfer { log("out-file-error id=\(id) reason=\(reason)") }
-        run(plan.peerFileError(xfer: xfer, id: id, reason: reason, nowMs: nowMs))
+        run(plan.peerFileError(xfer: xfer, id: id, reason: reason))
     }
 
     // MARK: Phone to Mac transfers
 
     private func receiveFile(_ offer: FileOffer) {
-        run(plan.peerFile(offer: offer, nowMs: nowMs))
+        run(plan.peerFile(offer: offer))
     }
 
     /// The plan accepted the offer: stage the file; chunks follow.
@@ -783,7 +808,10 @@ package final class LinkSession: @unchecked Sendable {
     package func receiveDatagram(_ datagram: Data, at ns: UInt64) { io.liveDatagram(datagram, ns) }
 
     /// Bluetooth ink v1: the service this connection advertised after welcome, if any (closed with the connection).
-    package private(set) var bluetoothService: UUID?
+    package private(set) var bluetoothService: UUID? {
+        get { peer.withLock { $0.bluetoothService } }
+        set { peer.withLock { $0.bluetoothService = newValue } }
+    }
 
     // MARK: Output and teardown
 
@@ -822,9 +850,10 @@ package final class LinkSession: @unchecked Sendable {
         let events = events  // `.log` is safe from any thread (the sink does not hop for it)
         for t in [transfer, verifying].compactMap({ $0 }) {
             // The partial file goes after any write of it still queued; the line says so once it is gone.
+            let received = t.received  // the executor's: read here, not on the files queue
             onFiles {
                 t.failed = true; try? t.handle.close(); try? FileManager.default.removeItem(at: t.file)
-                events?(.log("link: transfer-aborted id=\(t.offer.id) received=\(t.received) of=\(t.offer.size) partial-file-removed=\(!FileManager.default.fileExists(atPath: t.file.path))"))
+                events?(.log("link: transfer-aborted id=\(t.offer.id) received=\(received) of=\(t.offer.size) partial-file-removed=\(!FileManager.default.fileExists(atPath: t.file.path))"))
             }
         }
         transfer = nil; verifying = nil

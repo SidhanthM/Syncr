@@ -76,7 +76,7 @@ fragment float4 dry_fragment(VertexOut v [[stage_in]], texture2d<float, access::
 """
 
 /// Owned by the UI thread. Buffers are immutable after upload and command buffers retain
-/// their resources until GPU completion. Only the offscreen checks ever synchronously wait.
+/// their resources until GPU completion. Only the checks and the debug control ever synchronously wait.
 package final class MeshRenderer {
     package let device: MTLDevice
     private let queue: MTLCommandQueue
@@ -136,8 +136,10 @@ package final class MeshRenderer {
     private var dryKey: DryKey?
     package private(set) var dryCacheBuilds = 0
     package private(set) var dryCacheHits = 0
+    #if SYNCR_DEBUG_CONTROL
     /// Per frame, off the main thread at GPU completion: CPU encode time, GPU time (both ms), whether the frame rebuilt the cache.
     package var frameTimes: (@Sendable (Double, Double, Bool) -> Void)?
+    #endif
 
     package init(device: MTLDevice, dryCache: Bool? = nil) throws {
         self.device = device
@@ -282,8 +284,8 @@ package final class MeshRenderer {
         return made
     }
 
-    /// A single 4x MSAA pass for either output. Pass a drawable to present without blocking;
-    /// without one, wait for offscreen pixel inspection. No per-stroke render passes.
+    /// A single 4x MSAA pass for either output. Pass a drawable to present without blocking, or `completion` alone to draw
+    /// offscreen without blocking; with neither, wait for offscreen pixel inspection. No per-stroke render passes.
     /// `wet` is the live-ink layer: drawn after the committed strokes in this same pass, continuing
     /// the same stencil references, so a live highlighter stroke is one coverage like a committed one.
     /// `stage` gets (name, monotonic ns) as the frame goes through: "encoded", "scheduled", "gpu done",
@@ -296,7 +298,9 @@ package final class MeshRenderer {
                 completion: (@Sendable (String?) -> Void)? = nil,
                 stage: (@Sendable (String, UInt64) -> Void)? = nil,
                 afterScheduled: Bool = false, cacheDry: Bool = false, paperless: Bool = false) throws {
-        let started = monotonicNs()
+        #if SYNCR_DEBUG_CONTROL
+        let started = monotonicNs(), builds = dryCacheBuilds
+        #endif
         try prepare(drawing, width: target.width, height: target.height)
         guard let buffer = queue.makeCommandBuffer() else { throw RendererError.unavailable }
         let visible = viewport.visibleSize(CGSize(width: target.width, height: target.height))
@@ -470,7 +474,6 @@ package final class MeshRenderer {
             }
         }
         lastPassCount = 1; lastStencilResetCount = 0
-        var rebuilt = false
         if cacheDry && dryCacheEnabled {
             // Still view: the committed ink comes from the cache, rebuilt (in this same command buffer) only when the
             // drawing, viewport, size or theme changed. The wet pass starts by copying the cache into its 4x target.
@@ -486,7 +489,7 @@ package final class MeshRenderer {
                       let build = buffer.makeRenderCommandEncoder(descriptor: passDescriptor(resolving: cache, clearing: true)) else { throw RendererError.unavailable }
                 encode(build, committed: true, wetLayer: false)
                 build.endEncoding()
-                dryKey = key; dryCacheBuilds += 1; rebuilt = true
+                dryKey = key; dryCacheBuilds += 1
             } else { dryCacheHits += 1 }
             guard let cache = dryTexture,
                   let encoder = buffer.makeRenderCommandEncoder(descriptor: passDescriptor(resolving: target, clearing: false)) else { throw RendererError.unavailable }
@@ -503,10 +506,12 @@ package final class MeshRenderer {
             encode(encoder, committed: true, wetLayer: true)
             encoder.endEncoding()
         }
-        let encodeMs = Double(monotonicNs() - started) / 1e6
+        #if SYNCR_DEBUG_CONTROL
         if let frameTimes {
+            let encodeMs = Double(monotonicNs() - started) / 1e6, rebuilt = dryCacheBuilds != builds
             buffer.addCompletedHandler { b in frameTimes(encodeMs, (b.gpuEndTime - b.gpuStartTime) * 1000, rebuilt) }
         }
+        #endif
         stage?("encoded", monotonicNs())
         if let stage {
             buffer.addScheduledHandler { _ in stage("scheduled", monotonicNs()) }
@@ -525,6 +530,12 @@ package final class MeshRenderer {
             } else {
                 buffer.present(drawable); buffer.commit()
             }
+        } else if let completion {
+            buffer.addCompletedHandler { b in
+                stage?("presented", monotonicNs())
+                completion(b.error?.localizedDescription)
+            }
+            buffer.commit()
         } else {
             buffer.commit(); buffer.waitUntilCompleted()
             if buffer.status == .error { throw buffer.error ?? RendererError.unavailable }

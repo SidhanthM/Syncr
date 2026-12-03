@@ -13,6 +13,8 @@ let package = Package(
     targets: [.target(name: "SyncrCompanion", resources: [.copy("Resources/patterns")]),
               // The fixtures' stand-in for the core's picture filter, for the checks and the replay. No product: the app cannot link it.
               .target(name: "SyncrReferenceInspector", dependencies: ["SyncrCompanion"]),
-              .executableTarget(name: "SyncrCompanionChecks", dependencies: ["SyncrCompanion", .product(name: "SyncrCheckKit", package: "SyncrCheckKit"), "SyncrReferenceInspector"], resources: [.copy("Fixtures")]),
-              .executableTarget(name: "SyncrJudge", dependencies: ["SyncrCompanion"]),
+              // The judgment set's runner and scorer, for the judge and the checks. No product either.
+              .target(name: "SyncrJudgment", dependencies: ["SyncrCompanion"]),
+              .executableTarget(name: "SyncrCompanionChecks", dependencies: ["SyncrCompanion", .product(name: "SyncrCheckKit", package: "SyncrCheckKit"), "SyncrReferenceInspector", "SyncrJudgment"], resources: [.copy("Fixtures")]),
+              .executableTarget(name: "SyncrJudge", dependencies: ["SyncrCompanion", "SyncrJudgment"]),
               .executableTarget(name: "SyncrCompanionReplay", dependencies: ["SyncrCompanion", "SyncrReferenceInspector"], resources: [.copy("Fixtures")])])

@@ -1,4 +1,5 @@
 import Foundation
+import SyncrCompanion
 
 public struct JudgmentCase: Codable, Sendable {
     public var id: String; public var domain: String; public var markdown: String; public var passage: String; public var expected: String; public var tell: String

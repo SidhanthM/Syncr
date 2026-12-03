@@ -1002,7 +1002,7 @@ func pairingChecks() throws {
     for (i, part) in parts.enumerated() { odd.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
     odd.feed(.fileEnd(xfer: 4))
     odd.session.plan.closed(); odd.session.plan.connected(version: 1, delta: false, push: false)
-    _ = odd.session.plan.peerFile(offer: offer, nowMs: 0)
+    _ = odd.session.plan.peerFile(offer: offer)
     while !later.blocks.isEmpty { later.blocks.removeFirst()() }
     try check(odd.controls == [.fileError(xfer: 4, id: "A1", reason: "order")] && odd.installed.isEmpty && odd.stagingFiles.isEmpty && !odd.session.transferInProgress,
               "a hash out of order is caught and refuses the file (\(odd.controls))")

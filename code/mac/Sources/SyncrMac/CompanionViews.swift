@@ -1,6 +1,5 @@
 import AppKit
 import SyncrCore
-import SyncrCompanion
 
 /// Canvas-space layer for margin notes and drawings. Clicks that miss them fall through to the canvas.
 @MainActor package final class CompanionOverlay: NSView {
@@ -113,10 +112,68 @@ import SyncrCompanion
     @objc func fire() { run() }
 }
 
+/// A drawing stored by the first companion. Read-only: nothing writes one any more, and the core checked its bounds when it was
+/// stored.
+package struct StoredDrawing {
+    package let title: String
+    package let width: Double, height: Double
+    package let steps: [CompanionDrawingStep]
+    package init?(_ body: CompanionBody) {
+        guard case .drawing(_, let title, let width, let height, let steps) = body else { return nil }
+        self.title = title; self.width = width; self.height = height; self.steps = steps
+    }
+    /// The first `step` steps at `scale` pixels to a unit: thin lines, serif labels from 13 units up and quieter small ones.
+    @MainActor package func image(through step: Int, scale: Double = 2, ink: CGColor, secondary: CGColor) -> CGImage? {
+        let pixelWidth = Int(width * scale), pixelHeight = Int(height * scale)
+        guard pixelWidth > 0, pixelHeight > 0, pixelWidth <= 3200, pixelHeight <= 3200,
+              let context = CGContext(data: nil, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.translateBy(x: 0, y: CGFloat(pixelHeight)); context.scaleBy(x: scale, y: -scale)
+        context.setStrokeColor(ink); context.setFillColor(ink)
+        context.setLineCap(.round); context.setLineJoin(.round)
+        var index = 0
+        /// A line through the points, with a small deterministic wobble that never changes the stored geometry.
+        func trace(_ points: [DrawingPoint]) {
+            guard let first = points.first else { return }
+            context.beginPath(); context.move(to: CGPoint(x: first.x, y: first.y))
+            for (i, point) in points.dropFirst().enumerated() {
+                let previous = points[i]
+                context.addQuadCurve(to: CGPoint(x: point.x, y: point.y), control: CGPoint(x: (previous.x + point.x) / 2 + sin(Double(index + i)) * 0.7, y: (previous.y + point.y) / 2 + cos(Double(index + i)) * 0.7))
+            }
+        }
+        for shown in steps.prefix(max(0, min(step, steps.count))) {
+            for primitive in shown.primitives {
+                index += 1; context.setLineWidth(1.1 + Double(index % 4) * 1.1 / 15)
+                switch primitive {
+                case .line(let from, let to): trace([from, to]); context.strokePath()
+                case .polyline(let points): trace(points); context.strokePath()
+                case .shadedRegion(let points):
+                    trace(points); context.closePath(); context.saveGState(); context.setAlpha(0.14); context.drawPath(using: .fillStroke); context.restoreGState()
+                case .arrow(let from, let to):
+                    trace([from, to]); context.strokePath()
+                    let a = atan2(to.y - from.y, to.x - from.x)
+                    context.move(to: CGPoint(x: to.x - 10 * cos(a - 0.4), y: to.y - 10 * sin(a - 0.4)))
+                    context.addLine(to: CGPoint(x: to.x, y: to.y)); context.addLine(to: CGPoint(x: to.x - 10 * cos(a + 0.4), y: to.y - 10 * sin(a + 0.4))); context.strokePath()
+                case .rectangle(let x, let y, let w, let h): context.stroke(CGRect(x: x, y: y, width: w, height: h))
+                case .ellipse(let x, let y, let w, let h): context.strokeEllipse(in: CGRect(x: x, y: y, width: w, height: h))
+                case .dot(let x, let y, let size): context.fillEllipse(in: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size))
+                case .label(let x, let y, let text, let size):
+                    let primary = size >= 13
+                    let attributes: [NSAttributedString.Key: Any] = [.font: primary ? Theme.serif(size) : NSFont.systemFont(ofSize: size),
+                                                                     .foregroundColor: NSColor(cgColor: primary ? ink : secondary) ?? .black]
+                    NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+                    text.draw(in: CGRect(x: x, y: y, width: max(0, width - x), height: max(0, height - y)), withAttributes: attributes)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+            }
+        }
+        return context.makeImage()
+    }
+}
+
 /// A step-by-step companion drawing set on the page under its passage, in canvas units: thin ink lines,
 /// serif labels, a serif caption for the current step left of a quiet stepper, "See it larger" beneath.
 @MainActor final class DrawingCard: NSView {
-    let drawing: SyncrCompanion.Drawing
+    let drawing: StoredDrawing
     private let image = NSImageView()
     private let caption = NSTextField(labelWithString: "")
     private let counter = NSTextField(labelWithString: "")
@@ -127,7 +184,7 @@ import SyncrCompanion
     /// Extra height under the picture for the caption, stepper and "See it larger".
     static let chrome: CGFloat = 180
 
-    init(_ drawing: SyncrCompanion.Drawing) {
+    init(_ drawing: StoredDrawing) {
         self.drawing = drawing
         super.init(frame: .zero)
         caption.font = Theme.serif(38)
@@ -180,15 +237,11 @@ import SyncrCompanion
         step = max(0, min(drawing.steps.count, step + n))
         render()
     }
-    /// Thinner than handwriting, in the Ink token on the page itself.
-    private var style: SketchRenderer.Style {
+    /// In the Ink token on the page itself.
+    private func render() {
         var ink = Theme.ink.cgColor, muted = Theme.muted.cgColor
         effectiveAppearance.performAsCurrentDrawingAppearance { ink = Theme.ink.cgColor; muted = Theme.muted.cgColor }
-        return SketchRenderer.Style(background: nil, ink: ink, secondary: muted, lineWidth: 1.1,
-                                    labelFont: { Theme.serif($0) }, serifLabelSize: 13)
-    }
-    private func render() {
-        if let cg = SketchRenderer.image(drawing, through: step, scale: 2, style: style) {
+        if let cg = drawing.image(through: step, ink: ink, secondary: muted) {
             image.image = NSImage(cgImage: cg, size: NSSize(width: drawing.width, height: drawing.height))
         }
         counter.stringValue = "\(step)/\(drawing.steps.count)"

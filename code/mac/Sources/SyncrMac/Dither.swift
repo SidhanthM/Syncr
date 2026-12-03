@@ -38,6 +38,9 @@ package enum Motion {
     static let penQuietNs: UInt64 = 150_000_000
 }
 
+/// A view that knows whether the phone's pen is writing on it: the note view. No dissolve starts on it or inside it meanwhile.
+@MainActor package protocol PenHost: NSView { var penBusy: Bool { get } }
+
 /// Ordered-dither stipple: the one motion the companion uses. Something new arrives by dissolving in through a 4 x 4
 /// Bayer pattern from its top edge down, and waiting is a denser band of stipple drifting across placeholder lines.
 /// Each is a layer mask stepping through a few tiny images (one pixel per stipple cell, scaled up unsmoothed), so the
@@ -48,24 +51,46 @@ package enum Motion {
     /// The pattern's threshold at a cell, in 0..<1.
     static func threshold(_ x: Int, _ y: Int) -> Double { (Double(bayer[(y & 3) * 4 + (x & 3)]) + 0.5) / 16 }
 
-    /// Whether the phone's pen is writing now. Set once by the window (`attach(pen:)`); a dissolve that would start
-    /// while it is true does not: the content lands finished, so nothing animates on the page under a stroke.
-    package static var penBusy: () -> Bool = { false }
     package static func pen(strokeOpen: Bool, idleNs: UInt64?) -> Bool { strokeOpen || (idleNs.map { $0 < Motion.penQuietNs } ?? false) }
-    package static func attach(pen engine: LiveInk) { penBusy = { engine.strokeOpen || engine.penActive(within: Motion.penQuietNs) } }
-    private static var penDown: Bool { freeze == nil && penBusy() }
+    /// Whether the phone's pen is writing through `engine` now.
+    package static func busy(_ engine: LiveInk) -> Bool { engine.strokeOpen || engine.penActive(within: Motion.penQuietNs) }
+    /// A dissolve that would start under a busy pen does not: the content lands finished, so nothing animates on the page under a
+    /// stroke. The nearest `PenHost` around `view` says; a view outside one has no pen.
+    private static func penDown(on view: NSView) -> Bool {
+        guard freeze == nil else { return false }
+        var around: NSView? = view
+        while let here = around {
+            if let host = here as? any PenHost { return host.penBusy }
+            around = here.superview
+        }
+        return false
+    }
 
     /// `SYNCR_MAC_DITHER_FREEZE=<0...1>` (checks and screenshots): every dissolve stops at that point and stays.
     static let freeze: Double? = ProcessInfo.processInfo.environment["SYNCR_MAC_DITHER_FREEZE"].flatMap(Double.init).map { min(1, max(0, $0)) }
 
-    /// An alpha mask of `columns` x `rows` cells, row 0 at the top; `on` says which cells show.
-    static func mask(columns: Int, rows: Int, on: (Int, Int) -> Bool) -> CGImage? {
+    /// An alpha mask of `columns` x `rows` cells, row 0 at the top; `on` says which cells show. `period`: `on` repeats along a row
+    /// every that many cells, so only the first of them are asked.
+    static func mask(columns: Int, rows: Int, period: Int? = nil, on: (Int, Int) -> Bool) -> CGImage? {
         var bytes = [UInt8](repeating: 0, count: columns * rows * 4)
-        for y in 0..<rows { for x in 0..<columns where on(x, y) { bytes[(y * columns + x) * 4 + 3] = 255 } }
+        let asked = max(1, min(columns, period ?? columns))
+        for y in 0..<rows { for x in 0..<asked where on(x, y) { for at in stride(from: x, to: columns, by: asked) { bytes[(y * columns + at) * 4 + 3] = 255 } } }
         return bytes.withUnsafeMutableBytes { raw in
             CGContext(data: raw.baseAddress, width: columns, height: rows, bitsPerComponent: 8, bytesPerRow: columns * 4,
                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
         }
+    }
+
+    private final class Frames { let images: [CGImage]; init(_ images: [CGImage]) { self.images = images } }
+    /// Masks already made, up to 32 MB of them: cards of one size arrive and leave again and again.
+    private static let kept: NSCache<NSString, Frames> = { let cache = NSCache<NSString, Frames>(); cache.totalCostLimit = 32 << 20; return cache }()
+    /// `count` masks of one size, made on first asking. `name` holds everything but the size that `make` depends on.
+    static func frames(_ name: String, columns: Int, rows: Int, count: Int, make: (Int) -> CGImage?) -> [CGImage] {
+        let key = "\(name) \(columns)x\(rows)x\(count)" as NSString
+        if let found = kept.object(forKey: key) { return found.images }
+        let images = (0..<count).compactMap { make($0) }
+        kept.setObject(Frames(images), forKey: key, cost: columns * rows * 4 * images.count)
+        return images
     }
 
     /// Stipple cells are about three screen points whatever the view's own scale is (the page is in canvas units).
@@ -80,9 +105,10 @@ package enum Motion {
     /// The masks of a dissolve over a view of this size, from nothing to everything.
     static func revealFrames(size: CGSize, cell: CGFloat, count: Int = 14) -> [CGImage] {
         let columns = max(4, min(512, Int((size.width / cell).rounded(.up)))), rows = max(4, min(512, Int((size.height / cell).rounded(.up))))
-        return (0...count).compactMap { k in
+        return frames("reveal", columns: columns, rows: rows, count: count + 1) { k in
             let passed = Double(k) / Double(count)
-            return mask(columns: columns, rows: rows) { x, y in k == count || arrival(x, y, rows: rows) < passed }
+            // The Bayer pattern is four cells wide.
+            return mask(columns: columns, rows: rows, period: 4) { x, y in k == count || arrival(x, y, rows: rows) < passed }
         }
     }
 
@@ -92,7 +118,7 @@ package enum Motion {
     /// long ago on a view this one replaces (a card rebuilt as its text grows), and carries on from there.
     package static func reveal(_ view: NSView, duration: CFTimeInterval = revealSeconds, elapsed: CFTimeInterval = 0) {
         guard freeze != nil || (!AppPreferences.shared.reducedMotion && elapsed < duration) else { return }
-        guard !penDown else { return }
+        guard !penDown(on: view) else { return }
         view.wantsLayer = true
         guard let layer = view.layer, layer.bounds.width > 1, layer.bounds.height > 1 else { return }
         let frames = revealFrames(size: layer.bounds.size, cell: cell(for: view))
@@ -125,7 +151,7 @@ package enum Motion {
     /// (at once with Reduce motion). The view is left as it is: the caller removes it.
     package static func dissolveOut(_ view: NSView, duration: CFTimeInterval = Motion.leave, done: @escaping @MainActor () -> Void) {
         view.wantsLayer = true
-        guard freeze != nil || !AppPreferences.shared.reducedMotion, !penDown, let layer = view.layer, layer.bounds.width > 1, layer.bounds.height > 1 else { done(); return }
+        guard freeze != nil || !AppPreferences.shared.reducedMotion, !penDown(on: view), let layer = view.layer, layer.bounds.width > 1, layer.bounds.height > 1 else { done(); return }
         let frames = revealFrames(size: layer.bounds.size, cell: cell(for: view))
         guard frames.count > 1 else { done(); return }
         let mask = CALayer()
@@ -152,7 +178,7 @@ package enum Motion {
 
     /// Fades `view` in: for a line of text that changed, where a stipple would be noise.
     package static func fade(_ view: NSView, duration: CFTimeInterval = Motion.textFade) {
-        guard !AppPreferences.shared.reducedMotion, !penDown else { return }
+        guard !AppPreferences.shared.reducedMotion, !penDown(on: view) else { return }
         view.wantsLayer = true
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0; fade.toValue = 1; fade.duration = duration
@@ -203,7 +229,7 @@ package enum Motion {
         let cell = Dither.cell(for: self, points: cellPoints)
         let columns = max(8, min(512, Int((bounds.width / cell).rounded(.up)))), rows = max(2, min(256, Int((bounds.height / cell).rounded(.up))))
         let pitch = (lineHeight + gap) / cell, thick = lineHeight / cell
-        return (0..<count).compactMap { k in
+        return Dither.frames("drift \(lines) \(pitch) \(thick)", columns: columns, rows: rows, count: count) { k in
             // The band enters from before the left edge and leaves past the right one, so the loop has no jump.
             let middle = -0.35 + 1.7 * Double(k) / Double(count)
             return Dither.mask(columns: columns, rows: rows) { x, y in

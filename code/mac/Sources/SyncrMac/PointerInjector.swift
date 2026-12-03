@@ -28,8 +28,13 @@ package final class PointerInjector: @unchecked Sendable {
     private var source: CGEventSource?
     private var displays: [CGRect]?
     private var trusted = true
+    #if SYNCR_DEBUG_CONTROL
+    /// Debug only (`armRecording`): events are counted instead of posted.
     private var recording = false
     private var recorded = 0
+    #else
+    private var recording: Bool { false }
+    #endif
     private var watchingDisplays = false
     private lazy var scroll = ScrollEmitter(natural: ScrollEmitter.systemNatural) { [unowned self] frame in
         if let event = RemotePointer.scrollEvent(frame, at: self.cursor(), source: self.source) { self.deliver(event) }
@@ -58,19 +63,26 @@ package final class PointerInjector: @unchecked Sendable {
     /// A drag is held right now (checks).
     package var buttonHeld: Bool { lock.withLock { leftDown } }
 
-    /// Main: [session] may inject from now on. `recording` (debug only) counts events instead of posting them.
-    package func arm(_ session: LinkSession, recording: Bool = false) {
-        lock.withLock {
-            if !watchingDisplays {
-                watchingDisplays = true
-                CGDisplayRegisterReconfigurationCallback(Self.displaysChanged, Unmanaged.passUnretained(self).toOpaque())
-            }
-            releaseLocked()
-            armed = session; sequence = 0; lastInput = nowSeconds(); trusted = true
-            self.recording = recording; recorded = 0
-            source = CGEventSource(stateID: .hidSystemState)
-            displays = nil
+    /// Main: [session] may inject from now on.
+    package func arm(_ session: LinkSession) { lock.withLock { armLocked(session) } }
+
+    #if SYNCR_DEBUG_CONTROL
+    /// Main, debug only: as `arm`, with the events counted instead of posted.
+    func armRecording(_ session: LinkSession) { lock.withLock { armLocked(session); recording = true; recorded = 0 } }
+    #endif
+
+    private func armLocked(_ session: LinkSession) {
+        if !watchingDisplays {
+            watchingDisplays = true
+            CGDisplayRegisterReconfigurationCallback(Self.displaysChanged, Unmanaged.passUnretained(self).toOpaque())
         }
+        releaseLocked()
+        armed = session; sequence = 0; lastInput = nowSeconds(); trusted = true
+        #if SYNCR_DEBUG_CONTROL
+        recording = false
+        #endif
+        source = CGEventSource(stateID: .hidSystemState)
+        displays = nil
     }
 
     /// Main: ends [session]'s control and releases every button and scroll. False when it was not the armed one.
@@ -78,7 +90,10 @@ package final class PointerInjector: @unchecked Sendable {
         lock.withLock {
             guard armed === session else { return false }
             releaseLocked()
-            armed = nil; recording = false; source = nil
+            armed = nil; source = nil
+            #if SYNCR_DEBUG_CONTROL
+            recording = false
+            #endif
             return true
         }
     }
@@ -108,7 +123,9 @@ package final class PointerInjector: @unchecked Sendable {
         let now = nowNs()
         lock.lock(); defer { lock.unlock() }
         guard armed === session, incoming.seq > sequence, trusted || recording else {
+            #if SYNCR_DEBUG_CONTROL
             if PointerTrace.enabled, recording { PointerTrace.recorder.dropped(incoming, late: false) }
+            #endif
             return
         }
         var marked = incoming
@@ -139,10 +156,12 @@ package final class PointerInjector: @unchecked Sendable {
         }
         if packet.sx != 0 || packet.sy != 0 { scroll.add(sx: packet.sx, sy: packet.sy, now: lastInput) }
         if packet.scrollEnd { scroll.end() }
+        #if SYNCR_DEBUG_CONTROL
         if recording, PointerTrace.enabled {
             PointerTrace.recorder.built(packet, injector: now, built: monotonicNs(), events: recorded)
             recorded = 0
         }
+        #endif
     }
 
     // MARK: Lock held
@@ -156,7 +175,9 @@ package final class PointerInjector: @unchecked Sendable {
     /// The one place an event leaves: posted to the system, counted (debug recorder) or handed to a check.
     private func deliver(_ event: CGEvent) {
         if let sink { sink(event); return }
+        #if SYNCR_DEBUG_CONTROL
         if recording { recorded += 1; return }
+        #endif
         event.post(tap: .cghidEventTap)
     }
 

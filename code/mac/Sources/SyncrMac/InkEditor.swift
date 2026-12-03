@@ -94,7 +94,10 @@ package struct ThicknessPreview {
     private var shownNote: String?
     /// An edit is saving and the note is being read again: a new gesture waits for it, as on the phone.
     private var busy = false
-    private var keyMonitor: Any?, mouseMonitor: Any?
+    /// Rises with each edit that reads the note again.
+    private var reads = 0
+    /// Up while there is a selection. Changed only on the main actor; `deinit` takes off what is still up.
+    private nonisolated(unsafe) var keyMonitor: Any?, mouseMonitor: Any?
     /// Set by the overlay: whether a point in the window (the pill, the Style panel) belongs to the selection's own controls.
     var ownsWindowPoint: (NSEvent) -> Bool = { _ in false }
 
@@ -120,6 +123,9 @@ package struct ThicknessPreview {
     private struct EraseTarget { let id: String; let samples: InkSamples; let affine: Affine; let reach: Float; let box: InkBounds }
 
     package init(model: LibraryModel? = nil) { self.model = model }
+    deinit {
+        for monitor in [keyMonitor, mouseMonitor] { if let monitor { NSEvent.removeMonitor(monitor) } }
+    }
 
     private var drawing: Drawing? { model?.drawing }
 
@@ -533,42 +539,45 @@ package struct ThicknessPreview {
 
     // MARK: Commands (each one a single command, so one undo step)
 
-    private final class Box<T>: @unchecked Sendable { var value: T; init(_ value: T) { self.value = value } }
-
     /// Runs `work` on the library's worker against the note's fresh snapshot and submits the commands it makes (one gesture: more than
     /// one is grouped as one undo step), then publishes the snapshot (text) and, with `reload`, reads the note again so the view shows
     /// the saved state. A new gesture waits for that read.
     private func submit(note: String, reload: Bool, work: @escaping @Sendable (Note, NoteSnapshot) throws -> [Command],
                         failed: @escaping @MainActor () -> Void = {}, done: @escaping @MainActor () -> Void = {}) {
         guard let model else { failed(); return }
-        if reload { busy = true }
-        let made = Box<[String]>([])
+        if reload { busy = true; reads += 1 }
+        let read = reads
+        let made = WorkerBox<[String]>([])
         model.editNote(id: note, work: { handle in
+            var submitted: [String] = []
             for command in try work(handle, try handle.snapshot()) {
                 _ = try handle.submit(command: command)
-                made.value.append(command.operationId)
+                submitted.append(command.operationId)
             }
+            made.set(submitted)
         }, completion: { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let snapshot):
-                if made.value.count > 1 { groupHistory(made.value) }
+                if made.get().count > 1 { groupHistory(made.get()) }
                 model.publishText(snapshot)
                 if reload {
                     model.reloadInPlace(id: note) { [weak self] _ in
                         guard let self else { return }
-                        busy = false; thicknessPreview = [:]
+                        // An overdue read leaves a newer edit waiting for its own.
+                        if reads == read { busy = false; thicknessPreview = [:] }
                         drawingChanged(); changed()
                     }
                 }
                 done()
             case .failure(let error):
-                self.busy = false
+                if self.reads == read { self.busy = false }
                 failed()
                 self.onError(error)
             }
         })
-        if reload { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in MainActor.assumeIsolated { self?.busy = false } } }
+        // A read that never answers must not hold the pen off for good. A newer edit has its own wait, which this one leaves alone.
+        if reload { DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in MainActor.assumeIsolated { if self?.reads == read { self?.busy = false } } } }
     }
 
     private func placement(_ drawing: Drawing) -> [String: CGPoint] {
@@ -688,11 +697,11 @@ package struct ThicknessPreview {
         let strokeIds = Set(ids.filter { id in drawing?.strokes.contains { $0.markId == id } == true })
         if !alreadyHidden && !strokeIds.isEmpty { drawing?.setOverlay { $0.hidden.formUnion(strokeIds) }; redraw() }
         let place = drawing.map(placement) ?? [:]
-        let clip = Box<Clip?>(nil)
+        let clip = WorkerBox<Clip?>(nil)
         submit(note: note, reload: true, work: { handle, snapshot in
             if let textRects {
-                clip.value = try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, textRects: textRects,
-                                                        samples: { try decodeSamples(blob: handle.getSamples(markId: $0)) })
+                clip.set(try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, textRects: textRects,
+                                                    samples: { try decodeSamples(blob: handle.getSamples(markId: $0)) }))
             }
             var mutations: [MarkMutation] = [], deps = Set<String>()
             for stroke in snapshot.strokes where ids.contains(stroke.id) && !stroke.tombstone {
@@ -709,7 +718,7 @@ package struct ThicknessPreview {
             self?.drawing?.setOverlay { $0.hidden.subtract(strokeIds) }
             self?.redraw()
         }, done: {
-            if let c = clip.value, !c.isEmpty { InkClipboard.clip = c }
+            if let c = clip.get(), !c.isEmpty { InkClipboard.clip = c }
         })
     }
 
@@ -774,16 +783,17 @@ package struct ThicknessPreview {
         if clip.items.count > InkGeometry.maxItemsPerGesture { banner(InkEditError.tooMany.localizedDescription); return }
         let ids = clip.items.map { _ in newId() }
         let place = placement(drawing)
-        let skipped = Box(0)
+        let skipped = WorkerBox(0)
         waiting = Set(ids)
         submit(note: note, reload: true, work: { _, snapshot in
             let plan = try SelectionCommands.add(note: snapshot, clip: clip, shift: shift, sheetOf: { item in
                 sheet ?? (snapshot.sheets.contains { $0.id == item.sheetId } ? item.sheetId : snapshot.sheets.first?.id)
             }, placement: { place[$0] ?? .zero }, ids: ids, operation: { newId() }, encode: { try encodeSamples(channels: $0) })
-            skipped.value = plan.skipped
+            skipped.set(plan.skipped)
             return plan.commands
         }, failed: { [weak self] in self?.waiting = [] }, done: { [weak self] in
-            if skipped.value > 0 { self?.banner(skipped.value == 1 ? "One item could not be placed here and was left out." : "\(skipped.value) items could not be placed here and were left out.") }
+            let left = skipped.get()
+            if left > 0 { self?.banner(left == 1 ? "One item could not be placed here and was left out." : "\(left) items could not be placed here and were left out.") }
         })
         clearSelectionKeepingWaiting()
     }

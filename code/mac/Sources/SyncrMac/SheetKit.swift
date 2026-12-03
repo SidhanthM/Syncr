@@ -64,6 +64,7 @@ import AppKit
         panel.backgroundColor = Theme.panel
         panel.isReleasedWhenClosed = false
         panel.contentView = content
+        panel.autorecalculatesKeyViewLoop = true
         panel.setContentSize(content.fittingSize)
         return panel
     }
@@ -240,16 +241,36 @@ import AppKit
 
 // MARK: Choices
 
+/// What the sheets' drawn controls share. Tab reaches them and keys work them; a click leaves the focus where it was, so picking a
+/// colour keeps the caret in the name field. Each draws the rose ring while it is focused.
+@MainActor class SheetControl: NSView {
+    var takesFocus: Bool { true }
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { takesFocus && NSApp?.currentEvent?.type != .leftMouseDown }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override func keyDown(with event: NSEvent) { if !press(key: event.keyCode) { super.keyDown(with: event) } }
+    /// Whether the control used the key: space 49, left 123, right 124, down 125.
+    func press(key: UInt16) -> Bool { false }
+    func drawFocusRing(_ shape: NSBezierPath) {
+        guard window?.firstResponder === self else { return }
+        Theme.accent.setStroke(); shape.lineWidth = 2; shape.stroke()
+    }
+}
+
 /// Two to five choices side by side with one chosen, in place of NSSegmentedControl. The chosen one is lifted out of the
 /// well with a hairline; a choice is words or a small drawing.
-@MainActor final class ChoiceStrip: NSView {
+@MainActor final class ChoiceStrip: SheetControl {
     struct Choice {
         var title: String
         /// A drawing in place of the words, stroked in the words' colour inside the given rect.
         var glyph: ((NSRect) -> NSBezierPath)? = nil
     }
     let choices: [Choice]
-    var selected: Int { didSet { needsDisplay = true; setAccessibilityValue(choices[selected].title) } }
+    var selected: Int { didSet { selected = max(0, min(selected, choices.count - 1)); needsDisplay = true; setAccessibilityValue(chosenTitle) } }
+    /// nil with no choices.
+    private var chosenTitle: String? { choices.indices.contains(selected) ? choices[selected].title : nil }
     var onChange: ((Int) -> Void)?
     var isEnabled = true { didSet { needsDisplay = true } }
     private var hover: Int? { didSet { if hover != oldValue { needsDisplay = true } } }
@@ -257,17 +278,28 @@ import AppKit
     private static let font = NSFont.systemFont(ofSize: 12.5), chosenFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
 
     init(_ choices: [Choice], selected: Int = 0, segmentWidth: CGFloat? = nil, label: String) {
-        self.choices = choices; self.selected = selected
+        self.choices = choices; self.selected = max(0, min(selected, choices.count - 1))
         segment = segmentWidth ?? (choices.map { ceil(($0.title as NSString).size(withAttributes: [.font: Self.chosenFont]).width) + 26 }.max() ?? 60)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true); setAccessibilityRole(.radioGroup); setAccessibilityLabel(label)
-        setAccessibilityValue(choices[selected].title)
+        setAccessibilityValue(chosenTitle)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override var intrinsicContentSize: NSSize { NSSize(width: segment * CGFloat(choices.count) + 4, height: SheetKit.controlHeight) }
-    override var isFlipped: Bool { true }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override var takesFocus: Bool { isEnabled }
+    override func press(key: UInt16) -> Bool {
+        switch key {
+        case 49: _ = accessibilityPerformPress()
+        case 123, 124: choose(selected + (key == 124 ? 1 : -1))
+        default: return false
+        }
+        return true
+    }
+    private func choose(_ index: Int) {
+        guard isEnabled, choices.indices.contains(index), index != selected else { return }
+        selected = index; onChange?(index)
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -282,12 +314,11 @@ import AppKit
     override func mouseExited(with event: NSEvent) { hover = nil }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
-        guard isEnabled, let i = index(at: event) else { return }
-        if i != selected { selected = i; onChange?(i) }
+        if let i = index(at: event) { choose(i) }
     }
     override func accessibilityPerformPress() -> Bool {
-        guard isEnabled else { return false }
-        selected = (selected + 1) % choices.count; onChange?(selected); return true
+        guard isEnabled, !choices.isEmpty else { return false }
+        choose((selected + 1) % choices.count); return true
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -313,6 +344,7 @@ import AppKit
                     (choice.title as NSString).draw(at: NSPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: attrs)
                 }
             }
+            drawFocusRing(NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: SheetKit.radius, yRadius: SheetKit.radius))
         }
     }
 
@@ -326,7 +358,7 @@ import AppKit
 }
 
 /// A round colour to pick, or the theme's own paper (split light and dark). The chosen one wears the rose ring.
-@MainActor final class ColourSwatch: NSView {
+@MainActor final class ColourSwatch: SheetControl {
     enum Fill { case colour([UInt8]), themePaper }
     let fill: Fill
     var selected = false { didSet { if selected != oldValue { needsDisplay = true; setAccessibilityValue(selected ? "Selected" : nil) } } }
@@ -346,9 +378,9 @@ import AppKit
         toolTip = label
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    override var isFlipped: Bool { true }
+    override var takesFocus: Bool { isEnabled }
+    override func press(key: UInt16) -> Bool { key == 49 && accessibilityPerformPress() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -382,12 +414,13 @@ import AppKit
                 let ring = NSBezierPath(ovalIn: NSRect(x: c.x - 13.5, y: c.y - 13.5, width: 27, height: 27))
                 (selected ? Theme.accent : Theme.hairlineStrong).setStroke(); ring.lineWidth = 1.5; ring.stroke()
             }
+            drawFocusRing(NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)))
         }
     }
 }
 
 /// A tiny sheet of paper with a pattern on it (blank, lined, dotted, grid) and its name below. The chosen one wears the rose ring.
-@MainActor final class PatternTile: NSView {
+@MainActor final class PatternTile: SheetControl {
     let pattern: String, title: String
     var selected = false { didSet { if selected != oldValue { needsDisplay = true; setAccessibilityValue(selected ? "Selected" : nil) } } }
     var onPick: (() -> Void)?
@@ -404,9 +437,8 @@ import AppKit
         setAccessibilityElement(true); setAccessibilityRole(.radioButton); setAccessibilityLabel(title)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    override var isFlipped: Bool { true }
+    override func press(key: UInt16) -> Bool { key == 49 && accessibilityPerformPress() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -441,6 +473,7 @@ import AppKit
             NSGraphicsContext.restoreGraphicsState()
             (selected ? Theme.accent : hovering ? Theme.muted : Theme.hairlineStrong).setStroke()
             shape.lineWidth = selected ? 1.5 : 1; shape.stroke()
+            drawFocusRing(NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6))
             let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11.5, weight: selected ? .medium : .regular),
                                                         .foregroundColor: selected ? Theme.ink : Theme.soft]
             let size = (title as NSString).size(withAttributes: attrs)
@@ -480,24 +513,28 @@ import AppKit
 }
 
 /// A choice from a list that opens as a menu, drawn like a `SheetField`, in place of NSPopUpButton.
-@MainActor final class MenuField: NSView {
+@MainActor final class MenuField: SheetControl {
     struct Item { var title: String; var detail: String? = nil }
     let items: [Item]
-    var selected: Int { didSet { needsDisplay = true; setAccessibilityValue(items[selected].title) } }
+    var selected: Int { didSet { selected = max(0, min(selected, items.count - 1)); needsDisplay = true; setAccessibilityValue(chosenTitle) } }
+    /// nil with no items.
+    private var chosenTitle: String? { items.indices.contains(selected) ? items[selected].title : nil }
     var onChange: ((Int) -> Void)?
     private var hovering = false { didSet { needsDisplay = true } }
 
     init(_ items: [Item], selected: Int = 0, label: String) {
-        self.items = items; self.selected = selected
+        self.items = items; self.selected = max(0, min(selected, items.count - 1))
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: SheetKit.controlHeight).isActive = true
         setAccessibilityElement(true); setAccessibilityRole(.popUpButton); setAccessibilityLabel(label)
-        setAccessibilityValue(items[selected].title)
+        setAccessibilityValue(chosenTitle)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    override var isFlipped: Bool { true }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override func press(key: UInt16) -> Bool {
+        guard key == 49 || key == 125 else { return false }
+        return accessibilityPerformPress()
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -506,9 +543,10 @@ import AppKit
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) { openMenu() }
-    override func accessibilityPerformPress() -> Bool { openMenu(); return true }
+    override func accessibilityPerformPress() -> Bool { openMenu(); return !items.isEmpty }
 
     private func openMenu() {
+        guard !items.isEmpty else { return }
         let menu = NSMenu()
         menu.font = SheetKit.font
         for (i, item) in items.enumerated() {
@@ -534,7 +572,7 @@ import AppKit
             (hovering ? SheetKit.chosen : Theme.well).setFill(); shape.fill()
             Theme.hairlineStrong.setStroke(); shape.lineWidth = 1; shape.stroke()
             let attrs: [NSAttributedString.Key: Any] = [.font: SheetKit.font, .foregroundColor: Theme.ink]
-            let title = items[selected].title as NSString
+            let title = (chosenTitle ?? "") as NSString
             let size = title.size(withAttributes: attrs)
             title.draw(at: NSPoint(x: 10, y: (bounds.height - size.height) / 2), withAttributes: attrs)
             if let chevron = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)?
@@ -542,6 +580,7 @@ import AppKit
                 let s = chevron.size
                 chevron.draw(in: NSRect(x: bounds.width - 10 - s.width, y: (bounds.height - s.height) / 2, width: s.width, height: s.height))
             }
+            drawFocusRing(NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: SheetKit.radius, yRadius: SheetKit.radius))
         }
     }
 }
@@ -616,9 +655,8 @@ import AppKit
 // MARK: Dialogs
 
 /// A themed sheet in place of NSAlert: a heading, a line of explanation, an optional text field, and its buttons. Shown on
-/// `window` as a sheet, or app-modal when there is none. It keeps itself alive until answered.
+/// `window` as a sheet, or app-modal when there is none. The sheet keeps it alive until it ends.
 @MainActor package final class SheetDialog: NSObject, NSTextFieldDelegate {
-    private static var open: [SheetDialog] = []
     let panel: NSPanel
     private let field: SheetField?
     private let ok: SheetButton
@@ -683,9 +721,9 @@ import AppKit
 
     private func show(over window: NSWindow?, answer: @escaping (String?) -> Void) {
         self.answer = answer
-        Self.open.append(self)
         if let window {
-            window.beginSheet(panel)
+            // AppKit holds this handler, and with it the dialog, for as long as the sheet is up or waiting its turn.
+            window.beginSheet(panel) { [self] _ in _ = self }
             focus()
         } else {
             panel.center()
@@ -713,7 +751,6 @@ import AppKit
         self.answer = nil
         if modal { if fromEvent { NSApp.stopModal() } else { NSApp.abortModal() }; panel.orderOut(nil) }
         else { panel.sheetParent?.endSheet(panel) }
-        Self.open.removeAll { $0 === self }
         answer(result)
     }
 

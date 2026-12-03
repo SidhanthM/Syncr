@@ -16,8 +16,10 @@ import SyncrCore
     var onSelect: ((String) -> Void)?
     var onMenu: ((PageStripAction, [String]) -> Void)?
     var onMove: (([String], String?) -> Void)?
-    /// Draws a page's picture at this pixel size; nil when it cannot be drawn.
-    var picture: ((String, CGSize) -> CGImage?)?
+    /// Draws a page's picture at this pixel size and answers on the main thread, with nil when it cannot be drawn.
+    var picture: ((String, CGSize, @escaping @MainActor (CGImage?) -> Void) -> Void)?
+    /// A picture is being drawn; the next is asked for when it answers.
+    private var drawingPicture = false
 
     private let scroll = NSScrollView()
     private let content = StripContent()
@@ -87,7 +89,7 @@ import SyncrCore
         for (i, item) in new.enumerated() {
             seen.insert(item.sheetId)
             let cell = cells[item.sheetId] ?? { let c = ThumbCell(); c.strip = self; content.addSubview(c); cells[item.sheetId] = c; return c }()
-            cell.configure(item: item, number: i + 1, picture: cell.item?.signature == item.signature ? cell.image : nil, height: thumbHeight(item))
+            cell.configure(item: item, number: i + 1, height: thumbHeight(item))
             cell.frame = NSRect(x: (Self.width - Self.thumbWidth) / 2, y: y, width: Self.thumbWidth, height: cellHeight(item))
             y += cellHeight(item) + Self.gap
         }
@@ -98,19 +100,23 @@ import SyncrCore
         drawPictures()
     }
 
-    /// Draws the thumbnails of the cells in view that have none (or a stale one), a few per turn so the strip never stalls.
+    /// Draws the thumbnails of the cells in view that have none (or a stale one, which stays up meanwhile), one at a time, so the
+    /// strip never stalls and the GPU has one offscreen picture in flight.
     func drawPictures() {
+        guard !drawingPicture, let picture else { return }
         let visible = scroll.contentView.bounds.insetBy(dx: 0, dy: -300)
-        var drawn = 0
-        for cell in cells.values where cell.image == nil && cell.frame.intersects(visible) {
-            guard let item = cell.item else { continue }
-            let scale = window?.backingScaleFactor ?? 2
-            let size = CGSize(width: Self.thumbWidth * scale, height: cell.thumbHeight * scale)
-            cell.image = picture?(item.sheetId, size)
-            cell.needsDisplay = true
-            drawn += 1
-            // One offscreen GPU render per turn keeps tab switches and scrolling responsive.
-            if drawn >= 1 { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.drawPictures() } }; break }
+        guard let cell = cells.values.first(where: { $0.drawn != $0.item?.signature && $0.frame.intersects(visible) }), let item = cell.item else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        drawingPicture = true
+        picture(item.sheetId, CGSize(width: Self.thumbWidth * scale, height: cell.thumbHeight * scale)) { [weak self, weak cell] image in
+            guard let self else { return }
+            drawingPicture = false
+            if let cell {
+                // A page that cannot be drawn is not asked for again until something else asks for pictures.
+                guard let image else { return }
+                cell.image = image; cell.drawn = item.signature
+            }
+            drawPictures()
         }
     }
 
@@ -239,6 +245,8 @@ private final class ThumbCell: NSView {
     weak var strip: PageStrip?
     private(set) var item: PageStrip.Item?
     var image: CGImage? { didSet { needsDisplay = true } }
+    /// The item signature `image` was drawn for.
+    var drawn: Int?
     var selected = false { didSet { needsDisplay = true } }
     var isCurrent = false { didSet { needsDisplay = true } }
     private var number = 1
@@ -246,8 +254,7 @@ private final class ThumbCell: NSView {
     private var downAt: NSPoint?
     private var dragStarted = false
     override var isFlipped: Bool { true }
-    func configure(item: PageStrip.Item, number: Int, picture: CGImage?, height: CGFloat) {
-        if self.item?.signature != item.signature { image = picture }
+    func configure(item: PageStrip.Item, number: Int, height: CGFloat) {
         self.item = item; self.number = number; thumbHeight = height; needsDisplay = true
     }
     override func draw(_ dirtyRect: NSRect) {

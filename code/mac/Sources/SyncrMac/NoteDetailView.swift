@@ -4,7 +4,7 @@ import SyncrCore
 
 /// The note workspace: tab bar and the full-width Metal canvas.
 /// Pan and zoom are gestures; Fit and zoom are commands.
-@MainActor package final class NoteDetailView: NSView, MTKViewDelegate, CAMetalDisplayLinkDelegate {
+@MainActor package final class NoteDetailView: NSView, MTKViewDelegate {
     let tabBar = TabBarView()
     private let model: LibraryModel
     private let canvas: CanvasView
@@ -16,8 +16,8 @@ import SyncrCore
     /// Something other than the viewport may have moved the text or the cards since they were last placed: every redraw but a
     /// pen frame's, and an editor that laid its text out again. A frame at the same viewport places nothing unless this is set.
     private var textPositionsDirty = true
-    /// Checks only: how many times the text was placed, and how many sticky-title timers were made.
-    package private(set) var textPositionings = 0, stickyTimersMade = 0
+    /// Checks only: how many times the text was placed.
+    package private(set) var textPositionings = 0
     /// Where the view is and how it moves (`NoteViewportController`).
     private let mover: NoteViewportController
     private var viewport: Viewport {
@@ -34,22 +34,16 @@ import SyncrCore
         return made
     }
     #endif
-    // The sticky title (look-and-ink v1 §4.2): shows once the page's own title has scrolled off, steps aside for typing
-    // and pad ink, and returns on mouse movement or a quiet moment.
-    private let stickyTitle = StickyTitleView()
-    private var sticky = StickyTitleState() { didSet { stickyTitle.setShown(sticky.visible) } }
-    private var stickyTimer: Timer?
+    private let sticky = StickyTitleCoordinator()
     private var stickyTracking: NSTrackingArea?
+    /// Checks only: how many sticky-title timers were made.
+    package var stickyTimersMade: Int { sticky.timersMade }
     /// Where the paper is: the pages of a Note, or nothing for a Canvas.
     package var geometry: NoteGeometry { model.drawing?.geometry ?? .legacy }
-    /// The thumbnail sidebar and the renderer that draws its pictures (apart from the window's, so neither rebuilds the other's targets).
-    private let strip = PageStrip()
+    private let thumbnails: PageThumbnails
     /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on (tablet-tools-v1 B).
     let padBar = PadToolBarView()
-    private var stripShown = false
     private var stripToEdge: NSLayoutConstraint!, stripToStrip: NSLayoutConstraint!
-    private var thumbRenderer: MeshRenderer?
-    private var stripTimer: Timer?
     /// Add a page after the last one (the pull past the end), and the thumbnail sidebar's actions.
     package var onAddPageAtEnd: (() -> Void)? {
         get { mover.onAddPageAtEnd }
@@ -92,22 +86,20 @@ import SyncrCore
     private var documentVisible = false
     private var freeEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] = []
     var onFreeText: ((CGFloat, CGFloat) -> Void)?
-    var onFreeMove: ((Int, CGFloat, CGFloat) -> Void)?
-    var onFreeEnd: ((Int) -> Void)?
+    /// A free text box was moved or left, named by its block's ID.
+    var onFreeMove: ((String, CGFloat, CGFloat) -> Void)?
+    var onFreeEnd: ((String) -> Void)?
     private weak var live: LiveInkCoordinator?
     /// Live-ink status for the window's status bar.
     var onLiveStatus: ((String?) -> Void)?
-    /// Runs only while live ink is on screen: on the main run loop, one callback per display refresh.
-    private var link: CAMetalDisplayLink?
+    /// Takes an ink edit's message off the status bar again.
+    private let bannerClear = Coalescer()
     private var lastVersion: UInt64 = .max
-    private var linkDirty = true
-    private var linkCallbacks = 0
+    private var redrawWanted = true
     private let empty = NSTextField(labelWithString: "")
     private let emptyArt = EmptyArtView(EmptyArtData.notebook)
     private var emptyPlayed = false
-    private let pairingCard = ThemedView()
-    private let pairingCaption = NSTextField(wrappingLabelWithString: "")
-    private let pairingDigits = NSTextField(labelWithString: "")
+    private let pairingCard = PairingCard()
     var onError: ((Error) -> Void)?
 
     package init(model: LibraryModel) {
@@ -120,8 +112,10 @@ import SyncrCore
         cards = CompanionCardLayer(editor: documentEditor)
         inkEdit = InkEditSession(model: model)
         inkOverlay = InkSelectionOverlay(session: inkEdit)
+        thumbnails = PageThumbnails(model: model, device: device)
         super.init(frame: .zero)
         mover.host = self
+        thumbnails.currentSheet = { [weak self] in self?.currentSheet }
         canvas.colorPixelFormat = .bgra8Unorm
         // Nothing reads or blits from the drawable: each frame resolves into it, and thumbnails, the pixel checks and the debug
         // ink count draw into textures of their own.
@@ -154,7 +148,7 @@ import SyncrCore
         cards.onItemsChanged = { [weak self] in self?.refreshCanvasItems() }
         padOutline.isHidden = true
         textLayer.addSubview(padOutline)
-        documentEditor.onActivity = { [weak self] in self?.onCompanionActivity?(false); self?.stickyActivity() }
+        documentEditor.onActivity = { [weak self] in self?.onCompanionActivity?(false); self?.sticky.activity() }
         documentEditor.isHidden = true
 
         empty.font = .systemFont(ofSize: 14)
@@ -163,43 +157,18 @@ import SyncrCore
         empty.alignment = .center
         empty.stringValue = "No note open\n⌘N new note   ⌘O open note   ⌘P commands"
         empty.maximumNumberOfLines = 3
-        pairingCard.fill = Theme.panel
-        pairingCard.radius = 12
-        pairingCard.wantsLayer = true
-        pairingCard.shadow = NSShadow()
-        pairingCard.layer?.shadowOpacity = 0.25
-        pairingCard.layer?.shadowRadius = 12
-        pairingCard.layer?.shadowOffset = CGSize(width: 0, height: -3)
-        pairingCard.isHidden = true
-        pairingCaption.font = .systemFont(ofSize: 13)
-        pairingCaption.textColor = Theme.muted
-        pairingCaption.alignment = .center
-        pairingDigits.font = .monospacedDigitSystemFont(ofSize: 54, weight: .semibold)
-        pairingDigits.textColor = Theme.ink
-        pairingDigits.alignment = .center
-        let cardStack = NSStackView(views: [pairingDigits, pairingCaption])
-        cardStack.orientation = .vertical
-        cardStack.spacing = 6
-        cardStack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
-        cardStack.translatesAutoresizingMaskIntoConstraints = false
-        pairingCard.addSubview(cardStack)
-        NSLayoutConstraint.activate([
-            cardStack.leadingAnchor.constraint(equalTo: pairingCard.leadingAnchor), cardStack.trailingAnchor.constraint(equalTo: pairingCard.trailingAnchor),
-            cardStack.topAnchor.constraint(equalTo: pairingCard.topAnchor), cardStack.bottomAnchor.constraint(equalTo: pairingCard.bottomAnchor)
-        ])
         stripToEdge = canvas.leadingAnchor.constraint(equalTo: leadingAnchor)
+        let strip = thumbnails.strip
         stripToStrip = canvas.leadingAnchor.constraint(equalTo: strip.trailingAnchor)
-        strip.isHidden = true
         strip.onSelect = { [weak self] in self?.goToPage($0) }
         strip.onMenu = { [weak self] in self?.onPageAction?($0, $1) }
         strip.onMove = { [weak self] in self?.onMovePages?($0, $1) }
-        strip.picture = { [weak self] id, size in self?.thumbnail(sheet: id, pixels: size) }
         canvasSession.onCamera = { [weak self] camera in self?.mover.apply(camera) }
         canvasSession.onWaypoints = { [weak self] in self?.onCanvasWaypoints?($0) }
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [tabBar, strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, stickyTitle, emptyArt, empty, pairingCard] as [NSView] {
+        for view in [tabBar, strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, emptyArt, empty, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -221,8 +190,8 @@ import SyncrCore
             canvasSession.minimap.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -CanvasMinimapMap.margin),
             canvasSession.minimap.widthAnchor.constraint(equalToConstant: CanvasMinimapMap.size.width),
             canvasSession.minimap.heightAnchor.constraint(equalToConstant: CanvasMinimapMap.size.height),
-            stickyTitle.topAnchor.constraint(equalTo: canvas.topAnchor), stickyTitle.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
-            stickyTitle.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), stickyTitle.heightAnchor.constraint(equalToConstant: StickyTitleView.height),
+            sticky.view.topAnchor.constraint(equalTo: canvas.topAnchor), sticky.view.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
+            sticky.view.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), sticky.view.heightAnchor.constraint(equalToConstant: StickyTitleView.height),
             empty.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), empty.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 40),
             emptyArt.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), emptyArt.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -14),
             emptyArt.widthAnchor.constraint(equalToConstant: EmptyArtData.size.width), emptyArt.heightAnchor.constraint(equalToConstant: EmptyArtData.size.height),
@@ -248,12 +217,7 @@ import SyncrCore
     }
 
     /// The four digits a phone must type to pair, or nil to hide them.
-    func showPairing(_ info: (phone: String, code: String)?) {
-        pairingCard.isHidden = info == nil
-        guard let info else { return }
-        pairingDigits.stringValue = info.code
-        pairingCaption.stringValue = "“\(info.phone)” wants to pair.\nType this code on the phone within 2 minutes."
-    }
+    func showPairing(_ info: (phone: String, code: String)?) { pairingCard.show(info) }
 
     package func noteChanged() {
         inkEdit.drawingChanged()
@@ -261,7 +225,7 @@ import SyncrCore
         updateLegacyHeight()
         if let drawing = model.drawing { mover.pagesKnown(drawing.geometry) }
         live?.sheetsChanged(first: model.drawing?.sheetId, geometry: model.drawing?.geometry ?? .legacy)
-        if stripShown && !model.loading { scheduleStrip() }
+        if thumbnails.shown && !model.loading { thumbnails.scheduleRefresh() }
         mover.notePage()
         requestRedraw()
     }
@@ -336,27 +300,27 @@ import SyncrCore
         positionText()
         stickyScrolled()
     }
-    func showFree(_ blocks: [(CGFloat, CGFloat, CGFloat, any TextDocument)]) {
+    func showFree(_ blocks: [(id: String, x: CGFloat, y: CGFloat, width: CGFloat, document: any TextDocument)]) {
         let previous = freeEditors
-        freeEditors = blocks.enumerated().map { index, block in
-            let editor = previous.first { $0.editor.represents(block.3) }?.editor ?? DocumentEditor()
+        freeEditors = blocks.map { block in
+            let editor = previous.first { $0.editor.represents(block.document) }?.editor ?? DocumentEditor()
             editor.isFree = true
             editor.onLayout = { [weak self] in self?.textLaidOut() }
             editor.reading = reading
-            editor.show(document: block.3, title: "⋮⋮", width: block.2)
+            editor.show(document: block.document, title: "⋮⋮", width: block.width)
             editor.title.isEditable = false
             editor.onScroll = canvas.onScroll
             editor.onFind = documentEditor.onFind; editor.slashCommands = documentEditor.slashCommands; editor.onAsk = documentEditor.onAsk
             editor.onLink = documentEditor.onLink; editor.resolve = documentEditor.resolve; editor.complete = documentEditor.complete
-            editor.onMove = { [weak self] dx, dy in self?.onFreeMove?(index, block.0 + dx, block.1 + dy) }
-            editor.onEndEditing = { [weak self] in self?.onFreeEnd?(index) }
+            editor.onMove = { [weak self] dx, dy in self?.onFreeMove?(block.id, block.x + dx, block.y + dy) }
+            editor.onEndEditing = { [weak self] in self?.onFreeEnd?(block.id) }
             if editor.superview == nil { textLayer.addSubview(editor) }
-            return (block.0, block.1, block.2, editor)
+            return (block.x, block.y, block.width, editor)
         }
         for old in previous where !freeEditors.contains(where: { $0.editor === old.editor }) { old.editor.flush(); old.editor.removeFromSuperview() }
         positionText()
         refreshCanvasItems()
-        if let last = freeEditors.last, !previous.contains(where: { $0.editor === last.editor }), blocks.last?.3.writable == true, blocks.last?.3.text.isEmpty == true {
+        if let last = freeEditors.last, !previous.contains(where: { $0.editor === last.editor }), blocks.last?.document.writable == true, blocks.last?.document.text.isEmpty == true {
             window?.makeFirstResponder(last.editor.textView)
         }
     }
@@ -391,25 +355,7 @@ import SyncrCore
     private func stickyScrolled() {
         // The page's own title sits at canvas y 70 and is about one line tall; it is gone once the view's top passes it.
         let gone = documentVisible && CGFloat(viewport.top) > 70 + 90 * AppPreferences.shared.textScale
-        stickyTitle.set(title: documentEditor.title.stringValue)
-        if sticky.titleOnScreen == gone { sticky.masthead(onScreen: !gone) }
-    }
-    private func stickyActivity() {
-        sticky.activity(at: CACurrentMediaTime())
-        scheduleStickyReturn()
-    }
-    /// A waiting timer is left alone: activity only moves the return later, so it fires early at worst and waits again for what is
-    /// left. This runs at every pen frame.
-    private func scheduleStickyReturn() {
-        guard stickyTimer == nil, let wait = sticky.wake(at: CACurrentMediaTime()) else { return }
-        let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.stickyTimer = nil
-                self.sticky.tick(at: CACurrentMediaTime()); self.scheduleStickyReturn()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common); stickyTimer = timer; stickyTimersMade += 1
+        sticky.scrolled(gone: gone, title: documentEditor.title.stringValue)
     }
     package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow(); window?.acceptsMouseMovedEvents = true
@@ -423,8 +369,7 @@ import SyncrCore
     }
     package override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        guard sticky.hidden else { return }
-        sticky.mouseMoved(at: CACurrentMediaTime()); scheduleStickyReturn()
+        sticky.mouseMoved()
     }
     package override func layout() { super.layout(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
     private func textLaidOut() {
@@ -484,10 +429,14 @@ import SyncrCore
         inkEdit.typeAt = { [weak self] in self?.padTypeAt($0) }
         inkEdit.onError = { [weak self] in self?.onError?($0) }
         inkEdit.banner = { [weak self] text in
-            self?.onLiveStatus?(text)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { self?.onLiveStatus?(nil) } }
+            guard let self else { return }
+            self.showStatus(text)
+            self.bannerClear.restart(afterMs: 4000) { [weak self] in self?.onLiveStatus?(nil) }
         }
     }
+
+    /// A newer status takes the bar and stays: an older ink message's wait no longer clears it.
+    private func showStatus(_ text: String?) { bannerClear.cancel(); onLiveStatus?(text) }
 
     /// The free text boxes on screen by block id, in canvas units: the live ones of the shown pages, in the order the editors were made.
     private func freeTextRects() -> [String: InkBounds] {
@@ -599,15 +548,13 @@ import SyncrCore
 
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
     package func resetViewport(opening: Bool = false) { mover.reset(opening: opening) }
-    /// With live ink wired, every draw goes through the display link: a layer driven by a
-    /// CAMetalDisplayLink must not have `nextDrawable` called by anyone else (MTKView would trap). The
-    /// link is unpaused for a redraw and pauses itself again when nothing is live, so an idle view
-    /// does not redraw. Without it (no GPU or no live layer) MTKView draws on demand as before.
-    private var linkDriven: Bool { live != nil && renderer != nil && canvas.layer is CAMetalLayer }
+    /// With live ink wired, every draw goes through `wake()`, which takes its own drawable. Without it (no GPU or no live layer)
+    /// MTKView draws on demand.
+    private var liveDriven: Bool { live != nil && renderer != nil && canvas.layer is CAMetalLayer }
     package func requestRedraw() {
         textPositionsDirty = true
-        guard linkDriven else { canvas.setNeedsDisplay(canvas.bounds); return }
-        linkDirty = true
+        guard liveDriven else { canvas.setNeedsDisplay(canvas.bounds); return }
+        redrawWanted = true
         wake()
     }
 
@@ -619,9 +566,9 @@ import SyncrCore
             // The frame first: the companion and the title can wait for it.
             PenProbe.span("draw") { self?.wake() }
             PenProbe.span("companion activity") { self?.onCompanionActivity?(true) }
-            PenProbe.span("sticky title") { self?.stickyActivity() }
+            PenProbe.span("sticky title") { self?.sticky.activity() }
         }
-        live.onStatus = { [weak self] text in self?.onLiveStatus?(text) }
+        live.onStatus = { [weak self] text in self?.showStatus(text) }
         live.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
         live.scrollBy = { [weak self] dx, dy in self?.padScroll(dx: dx, dy: dy) }
         live.zoomBy = { [weak self] factor in self?.padZoom(factor) }
@@ -635,59 +582,38 @@ import SyncrCore
         inkEdit.viewForRev = { [weak live, weak self] rev in rev.flatMap { live?.engine.recordedView(rev: $0) } ?? self?.viewport ?? Viewport() }
     }
 
-    /// Presentation modes, selected with `SYNCR_MAC_PRESENT_MODE` (see README for the measurements).
-    /// `SYNCR_MAC_DRAWABLES` (2 or 3) and `SYNCR_MAC_FRAME_LATENCY` (link only) tune them.
+    /// `arrival-adaptive`, unless a build with the debug control names another (`PresentMode`; the README has the measurements).
     private let mode = PresentMode.current
-    private var presentPolicy = PresentPolicy()
-    /// Same rule as `presentPolicy`, kept for every mode: the dry-ink cache is used only on frames where the view is still.
-    private var motionPolicy = PresentPolicy()
+    /// Judges every frame's motion, in every mode: adaptive picks its presentation by it, and the dry-ink cache is used only on
+    /// frames where the view is still.
+    private var motion = PresentPolicy()
     private var inFlight = false
     private var again = false
-    private var cold = false
     private var lastDrawnEmpty = true
+    private var configured = false
 
     private func configure(_ layer: CAMetalLayer) {
-        let env = ProcessInfo.processInfo.environment
-        layer.maximumDrawableCount = Int(env["SYNCR_MAC_DRAWABLES"] ?? "") .map { min(3, max(2, $0)) } ?? 2
+        layer.maximumDrawableCount = 2
         // Adaptive starts as `arrival`; present() switches both per frame.
         layer.displaySyncEnabled = mode != .arrival && mode != .arrivalAdaptive
         layer.presentsWithTransaction = mode == .arrivalTransaction
-        if env["SYNCR_MAC_OPAQUE"] == "1" { layer.isOpaque = true }
+        configured = true
     }
 
-    /// New wet frame or redraw request. Link mode: unpause the display link, which draws on its next
-    /// refresh. Arrival modes: draw now, with at most one frame in flight.
-    private func wake() {
-        guard let layer = canvas.layer as? CAMetalLayer, renderer != nil else { return }
-        if !configured { configure(layer); configured = true }
-        if mode == .link { wakeLink(layer) } else { arrive(layer) }
-    }
-    private var configured = false
-
-    private func wakeLink(_ layer: CAMetalLayer) {
-        if link == nil {
-            let new = CAMetalDisplayLink(metalLayer: layer)
-            new.delegate = self
-            new.preferredFrameLatency = Float(ProcessInfo.processInfo.environment["SYNCR_MAC_FRAME_LATENCY"] ?? "") ?? 1
-            new.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-            new.add(to: .main, forMode: .common)
-            link = new
-        }
-        if link?.isPaused != false { cold = true }
-        link?.isPaused = false
-    }
-
+    /// New wet frame or redraw request: draw now, with at most one frame in flight.
     /// `nextDrawable` may wait for the compositor to release one. Prefetching it on another queue was
     /// tried and measured no better (the frame then waits for the drawable instead), so it is taken here.
-    private func arrive(_ layer: CAMetalLayer) {
+    private func wake() {
+        guard let layer = canvas.layer as? CAMetalLayer, renderer != nil else { return }
+        if !configured { configure(layer) }
         guard let live else { return }
         if inFlight { again = true; return }
         let taken = live.engine.take()
-        guard taken.frame.version != lastVersion || linkDirty || !taken.times.isEmpty else { return }
+        guard taken.frame.version != lastVersion || redrawWanted || !taken.times.isEmpty else { return }
         let waiting = PenProbe.begin()
-        guard let drawable = layer.nextDrawable() else { linkDirty = true; return }
+        guard let drawable = layer.nextDrawable() else { redrawWanted = true; return }
         PenProbe.end("waiting for a drawable", waiting)
-        lastVersion = taken.frame.version; linkDirty = false; inFlight = true
+        lastVersion = taken.frame.version; redrawWanted = false; inFlight = true
         let wasIdle = lastDrawnEmpty
         lastDrawnEmpty = taken.frame.isEmpty
         present(drawable, wet: taken.frame, times: taken.times, sent: taken.sent, cold: wasIdle && !taken.times.isEmpty) { [weak self] in
@@ -699,28 +625,9 @@ import SyncrCore
         }
     }
 
-    package nonisolated func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-        nonisolated(unsafe) let drawable = update.drawable  // delivered on the main run loop
-        MainActor.assumeIsolated { linkFired(drawable) }
-    }
-
-    private func linkFired(_ drawable: CAMetalDrawable) {
-        guard let live else { link?.isPaused = true; return }
-        let taken = live.engine.take()
-        if taken.frame.version != lastVersion || linkDirty || !taken.times.isEmpty {
-            lastVersion = taken.frame.version; linkDirty = false
-            present(drawable, wet: taken.frame, times: taken.times, sent: taken.sent, cold: cold && !taken.times.isEmpty)
-            cold = false
-        }
-        linkCallbacks += 1
-        if live.debug && linkCallbacks % 30 == 0 { live.statusChanged() }
-        // Nothing live any more (that last draw showed the committed ink): back to on-demand drawing.
-        if taken.frame.isEmpty { link?.isPaused = true }
-    }
-
     private func present(_ drawable: CAMetalDrawable, wet: WetFrame?, times: [UInt64], sent: [UInt64] = [], cold: Bool, done: (@Sendable () -> Void)? = nil) {
         guard let renderer else { return }
-        if !configured, let layer = canvas.layer as? CAMetalLayer { configure(layer); configured = true }
+        if !configured, let layer = canvas.layer as? CAMetalLayer { configure(layer) }
         let frameViewport = viewport
         var transaction = mode == .arrivalTransaction
         // The hitch hunt's switch (false in the shipped app): plain arrival, never the window's transaction.
@@ -729,13 +636,13 @@ import SyncrCore
             layer.presentsWithTransaction = false; layer.displaySyncEnabled = false; transaction = false
         }
         let wet = PenProbe.overlay(wet, note: model.shownNote, device: device)
+        let adaptive = motion.transaction(viewport: frameViewport, size: canvas.bounds.size,
+                                          animating: mover.animating || canvas.inLiveResize, ink: !times.isEmpty)
         if mode == .arrivalAdaptive, !arrivalOnly, let layer = canvas.layer as? CAMetalLayer {
-            transaction = presentPolicy.transaction(viewport: frameViewport, size: canvas.bounds.size,
-                                                    animating: mover.animating || canvas.inLiveResize, ink: !times.isEmpty)
+            transaction = adaptive
             // Same settings as the fixed modes, chosen for this frame only.
             if layer.presentsWithTransaction != transaction { layer.presentsWithTransaction = transaction; layer.displaySyncEnabled = transaction }
         }
-        let moving = motionPolicy.transaction(viewport: frameViewport, size: canvas.bounds.size, animating: mover.animating || canvas.inLiveResize)
         // Present the drawable and move the AppKit overlays in one CA commit.
         // In particular, never show new text coordinates over an older ink frame.
         CATransaction.begin()
@@ -759,7 +666,7 @@ import SyncrCore
         do {
             try renderer.render(model.drawing, wet: wet, viewport: frameViewport, dark: dark, target: drawable.texture,
                                 presenting: drawable, completion: failed, stage: stage,
-                                afterScheduled: transaction, cacheDry: !moving)
+                                afterScheduled: transaction, cacheDry: !motion.inMotion)
             recorded.rendered(cacheBuilds: renderer.dryCacheBuilds)
             let moved = frameViewport != displayedViewport
             displayedViewport = frameViewport
@@ -802,56 +709,13 @@ import SyncrCore
 
     // MARK: Thumbnail sidebar
 
-    package var thumbnailsShown: Bool { stripShown }
+    package var thumbnailsShown: Bool { thumbnails.shown }
     package func setThumbnails(_ on: Bool) {
-        guard on != stripShown else { return }
-        stripShown = on
-        strip.isHidden = !on
+        guard on != thumbnails.shown else { return }
         stripToEdge.isActive = !on; stripToStrip.isActive = on
-        if on { refreshStrip(); if let current = currentSheet { strip.reveal(current) } }
+        thumbnails.setShown(on)
         needsLayout = true
         requestRedraw()
-    }
-    private func scheduleStrip() {
-        stripTimer?.invalidate()
-        let timer = Timer(timeInterval: 0.25, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.refreshStrip() } }
-        RunLoop.main.add(timer, forMode: .common); stripTimer = timer
-    }
-    private func refreshStrip() {
-        guard stripShown else { return }
-        let g = geometry
-        guard !g.isCanvas, let drawing = model.drawing else { strip.reload(items: [], current: nil); return }
-        var counts: [String: Int] = [:]
-        for stroke in drawing.strokes { counts[stroke.sheetId, default: 0] += 1 }
-        let items = g.pages.map { page -> PageStrip.Item in
-            var h = Hasher()
-            h.combine(counts[page.sheetId] ?? 0); h.combine(Int(page.rect.width)); h.combine(Int(page.rect.height))
-            h.combine(page.style.pattern); h.combine(page.style.spacing); h.combine(page.style.paper.map { Int($0.x) << 16 | Int($0.y) << 8 | Int($0.z) } ?? -1)
-            h.combine(page.style.patternColour.x); h.combine(page.style.patternColour.w)
-            h.combine(drawing.id)
-            return PageStrip.Item(sheetId: page.sheetId, width: page.rect.width, height: page.rect.height, signature: h.finalize())
-        }
-        strip.reload(items: items, current: currentSheet)
-    }
-    /// A page of the note drawn small: paper, ruling and ink (the typed text is not part of it).
-    private func thumbnail(sheet: String, pixels: CGSize) -> CGImage? {
-        guard let device, let drawing = model.drawing, let page = drawing.geometry.page(forSheet: sheet) else { return nil }
-        if thumbRenderer == nil { thumbRenderer = try? MeshRenderer(device: device, dryCache: false) }
-        guard let renderer = thumbRenderer else { return nil }
-        let w = max(16, Int(pixels.width)), h = max(16, Int((CGFloat(w) * page.rect.height / page.rect.width).rounded()))
-        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
-        desc.usage = [.renderTarget, .shaderRead]; desc.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: desc),
-              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-              let bytes = ctx.data else { return nil }
-        let reference = referenceCanvas
-        let fit = min(Float(w) / reference.width, Float(h) / reference.viewHeight)
-        let view = Viewport(left: Float(page.rect.minX), top: Float(page.rect.minY), zoom: Float(w) / (fit * Float(page.rect.width)))
-        let dark = canvas.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        do { try renderer.render(drawing, wet: nil, viewport: view, dark: dark, target: texture) } catch { return nil }
-        texture.getBytes(bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        return ctx.makeImage()
     }
 
     package func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
@@ -859,7 +723,7 @@ import SyncrCore
         requestRedraw()
     }
     package func draw(in view: MTKView) {
-        guard !linkDriven else { requestRedraw(); return }  // the link owns the drawables
+        guard !liveDriven else { requestRedraw(); return }  // `wake()` takes the drawables
         guard let drawable = view.currentDrawable else { return }
         let taken = live?.engine.take()
         present(drawable, wet: taken?.frame, times: taken?.times ?? [], sent: taken?.sent ?? [], cold: false)
@@ -896,7 +760,11 @@ extension NoteDetailView: NoteViewportHost {
         if renderer == nil { displayedViewport = viewport; positionText() }
         stickyScrolled()
     }
-    package func currentSheetChanged() { strip.reload(items: strip.items, current: currentSheet) }
+    package func currentSheetChanged() { thumbnails.currentSheetChanged() }
+}
+
+extension NoteDetailView: PenHost {
+    package var penBusy: Bool { live.map { Dither.busy($0.engine) } ?? false }
 }
 
 /// Gives a view a frame and bounds, touching only what differs.
