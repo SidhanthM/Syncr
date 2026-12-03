@@ -75,7 +75,7 @@ import SyncrMacKit
             expected = Theme.panel.cgColor
         }
         try ok(surface != nil && surface == expected, "the options are the app's panel colour in \(name)")
-        let luminance = NSColor(cgColor: surface!)?.usingColorSpace(.sRGB).map { 0.2126 * $0.redComponent + 0.7152 * $0.greenComponent + 0.0722 * $0.blueComponent } ?? -1
+        let luminance: CGFloat = NSColor(cgColor: surface!)?.usingColorSpace(.sRGB).map { (c: NSColor) -> CGFloat in 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent } ?? -1
         try ok(dark ? luminance < 0.3 : luminance > 0.7, "and read as \(dark ? "dark" : "light") (\(luminance))")
     }
     _ = named("Pen")?.accessibilityPerformPress()

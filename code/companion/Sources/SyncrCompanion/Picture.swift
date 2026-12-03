@@ -155,7 +155,12 @@ public enum PictureCheck {
         for a in segments {
             let p=a.points[0], q=a.points[1]; let length=hypot(q.x-p.x,q.y-p.y)
             guard length > 1 else { continue }
-            let aligned=segments.filter { b in b.points.allSatisfy { abs((q.x-p.x)*($0.y-p.y)-(q.y-p.y)*($0.x-p.x))/length <= 1 } }
+            // Typed and split: an older Swift compiler gives up on this as one expression.
+            let dx: Double=q.x-p.x, dy: Double=q.y-p.y
+            let aligned=segments.filter { b in b.points.allSatisfy { (point: PicturePoint) -> Bool in
+                let cross: Double=dx*(point.y-p.y)-dy*(point.x-p.x)
+                return abs(cross)/length <= 1
+            } }
             if aligned.count >= 3 { return true }
         }
         return false

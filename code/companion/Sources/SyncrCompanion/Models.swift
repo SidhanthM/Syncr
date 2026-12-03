@@ -120,7 +120,7 @@ public struct RequestInput: Codable, Sendable {
         let sent = attachments
         guard sent.count <= 4, sent.reduce(0, { $0 + $1.data.count }) <= 12 * 1024 * 1024,
               sent.allSatisfy({ ["image/png", "image/jpeg"].contains($0.mimeType) && !$0.data.isEmpty && $0.id.utf8.count <= 128 }) else { throw CompanionError.invalid("request images") }
-        let size = markdown.utf8.count + tell.utf8.count + instruction.utf8.count + reader.description.utf8.count + threads.reduce(0) { $0 + $1.id.utf8.count + $1.quote.utf8.count + $1.text.utf8.count + $1.messages.reduce(0) { $0 + $1.text.utf8.count + 32 } + 64 }
+        let size: Int = markdown.utf8.count + tell.utf8.count + instruction.utf8.count + reader.description.utf8.count + threads.reduce(0) { $0 + $1.id.utf8.count + $1.quote.utf8.count + $1.text.utf8.count + $1.messages.reduce(0) { $0 + $1.text.utf8.count + 32 } + 64 }
         guard size <= 2 * 1024 * 1024 else { throw CompanionError.invalid("request context limit") }
     }
 }
