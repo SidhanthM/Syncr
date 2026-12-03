@@ -39,10 +39,6 @@ impl Brush {
     pub fn pen_look(&self) -> PenLook {
         self.look.unwrap_or(PenLook::Fountain)
     }
-    /// True when this brush needs more than the original three bytes.
-    pub(crate) fn is_extended(&self) -> bool {
-        self.pen_look() != PenLook::Fountain || self.custom_ink.is_some() || self.feel.is_some()
-    }
 }
 
 pub(crate) fn validate(b: &Brush) -> CoreResult<()> {

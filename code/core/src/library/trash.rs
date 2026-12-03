@@ -144,8 +144,12 @@ impl SyncrLibrary {
     /// Permanently removes one trash entry. The purge is recorded first, so a crash leaves
     /// at worst a recorded purge whose file is still listed (purging again finishes it).
     fn purge_entry(&self, catalog: &Catalog, entry: &Trashed) -> CoreResult<()> {
-        // An unreadable file is still purgeable; it just records no creation ID.
-        let creation = entry.read(|_, state| Ok(state.creation)).ok();
+        let creation = match entry.read(|_, state| Ok(state.creation)) {
+            // A note of another schema version is never removed.
+            Err(e @ CoreError::UnsupportedVersion { .. }) => return Err(e),
+            // Any other unreadable file is still purgeable; it just records no creation ID.
+            read => read.ok(),
+        };
         catalog.record_purge(&entry.note_id, creation)?;
         crash_point("purge_after_record");
         files::remove_with_sidecars(&entry.path)?;
@@ -267,6 +271,8 @@ pub(super) fn restore_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResul
         [entry] if !in_library => entry,
         _ => return Err(collision()),
     };
+    // A file that cannot be read is not moved: in the library it would fail every scan.
+    entry.read(|_, _| Ok(()))?;
     // The file comes back under the extension it was deleted with.
     let destination = library
         .root
@@ -305,8 +311,11 @@ pub(super) fn purge_deleted_older_than(library: &SyncrLibrary, cutoff_ms: i64) -
     let mut count = 0u32;
     for entry in library.scan_trash()? {
         if entry.deleted_at_ms < cutoff_ms {
-            library.purge_entry(&catalog, &entry)?;
-            count = count.saturating_add(1);
+            match library.purge_entry(&catalog, &entry) {
+                Ok(()) => count = count.saturating_add(1),
+                Err(CoreError::UnsupportedVersion { .. }) => {}
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(count)

@@ -206,12 +206,9 @@ fn creation_fixture_reopens_and_recovers_lost_reply() {
         vec![SheetView {
             id: request.first_sheet_id,
             creation_operation_id: request.operation_id.clone(),
-            origin_x: 0.0,
-            origin_y: 0.0,
         }]
     );
     assert_eq!(snapshot.metadata_head.operation_id, request.operation_id);
-    assert_eq!(snapshot.structure_head, snapshot.metadata_head);
     assert!(snapshot.undo_dependencies.is_empty());
     assert!(snapshot.redo_dependencies.is_empty());
     assert_eq!(snapshot.metadata_head.confirmed_revision, None);

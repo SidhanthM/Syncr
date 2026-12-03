@@ -157,14 +157,13 @@ fn image_add_move_delete_restore_undo_redo_seen_reopen_and_export() {
         assert!(note.snapshot().unwrap().images[0].seen_by_companion);
     }
     let export_root = tempfile::tempdir().unwrap();
-    let exported = export_root.path().join("export.syncr");
+    let exported = export_root.path().join("export.snote");
     note.export_copy(exported.to_str().unwrap().into()).unwrap();
     note.close_note().unwrap();
     let reopened = lib.open_note(r.note_id.clone()).unwrap();
     assert_eq!(reopened.get_image_bytes(id.clone()).unwrap(), png());
     assert!(reopened.snapshot().unwrap().images[0].seen_by_companion);
     let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
-    assert_eq!(crate::store::check_version(&db).unwrap(), 7);
     let payload: String = db
         .query_row(
             "SELECT payload FROM operations WHERE id=?1",
@@ -176,7 +175,7 @@ fn image_add_move_delete_restore_undo_redo_seen_reopen_and_export() {
     let replay = crate::store::replay(&db).unwrap();
     assert_eq!(*replay.images, reopened.snapshot().unwrap().images);
     let imported_root = tempfile::tempdir().unwrap();
-    std::fs::copy(&exported, imported_root.path().join("imported.syncr")).unwrap();
+    std::fs::copy(&exported, imported_root.path().join("imported.snote")).unwrap();
     let imported = open_library(imported_root.path().to_str().unwrap().into()).unwrap();
     let imported_note = imported.open_note(r.note_id).unwrap();
     assert_eq!(imported_note.get_image_bytes(id).unwrap(), png());
@@ -315,10 +314,8 @@ fn image_independent_canonical_vectors() {
 }
 
 #[test]
-fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
-    let (root, _lib, note, r) = setup();
-    let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
-    assert_eq!(crate::store::check_version(&db).unwrap(), 3);
+fn text_image_anchor_follows_edits() {
+    let (_root, _lib, note, r) = setup();
     assert!(
         note.submit(command(
             vec![add(&new_id().into(), &new_id().into())],
@@ -326,7 +323,6 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
         ))
         .is_err()
     );
-    assert_eq!(crate::store::check_version(&db).unwrap(), 3);
     let block: MarkId = new_id().into();
     let text_op: OperationId = new_id().into();
     note.submit(Command {
@@ -440,5 +436,4 @@ fn text_image_anchor_follows_edits_and_versions_never_downgrade() {
         },
     })
     .unwrap();
-    assert_eq!(crate::store::check_version(&db).unwrap(), 7);
 }

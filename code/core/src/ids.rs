@@ -2,8 +2,7 @@
 //!
 //! Each is a transparent wrapper of the text: the same canonical bytes, JSON (as a value and as a map key), SQLite TEXT
 //! and wire. UniFFI sees a custom type over `String`, so Kotlin and Swift get a type alias of their own `String`; the
-//! guarantee is the core's only. Nothing here validates: stored notes hold IDs older than today's format, and
-//! `validation::id` still checks where a command is admitted.
+//! guarantee is the core's only. Nothing here validates: `validation::id` checks where a command is admitted.
 //!
 //! What holds: no kind turns into another by itself. There is no `Deref`, `AsRef` or `Borrow` (any of them would let an
 //! ID pass as plain text), no comparison across kinds, and no default. Text becomes an ID only where `From` is written

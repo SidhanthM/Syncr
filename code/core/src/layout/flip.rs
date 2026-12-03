@@ -63,12 +63,12 @@ pub struct PageRules {
     /// Page paper: how thick a ruled line is, and a dot's radius, in note units.
     pub ruling_width: f32,
     pub dot_radius: f32,
-    /// A note written before pages: one column this wide, this tall to start with, the phone showing
+    /// The auto-height page: one column this wide, this tall to start with, the phone showing
     /// `legacy_phone_column` of it.
     pub legacy_width: f32,
     pub legacy_view_height: f32,
     pub legacy_phone_column: f32,
-    /// The size of a page added after the legacy page (A4, portrait).
+    /// The size of a page added after the auto-height page (A4, portrait).
     pub new_page_width: f32,
     pub new_page_height: f32,
     /// Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
@@ -275,7 +275,7 @@ pub(crate) fn layout_strip(rects: Vec<PageRect>, gap: f32) -> Vec<PageRect> {
         .collect()
 }
 
-/// A live page's size and whether it is the old auto-height page.
+/// A live page's size and whether it is the auto-height page.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct NotePageExtent {
     pub sheet_id: String,
@@ -304,7 +304,7 @@ pub fn layout_note_pages(pages: Vec<NotePageExtent>, mode: PageMode, flip: bool)
         })
         .collect();
     // Placed by the column, then sized by the paper: the strip's pitch is the widest real page, so the next row
-    // never lands on the old page's 4800 units.
+    // never lands on the auto-height page's 4800 units.
     let sized: Vec<PageRect> = layout_pages(extents, mode, DEFAULT_PAGE_GAP)
         .into_iter()
         .zip(&pages)

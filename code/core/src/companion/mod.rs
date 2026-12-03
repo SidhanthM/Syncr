@@ -119,94 +119,6 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
                 return Err(invalid("Picture SVG must be filtered before submission"));
             }
         }
-        CompanionBody::Drawing {
-            anchor_id,
-            title,
-            width,
-            height,
-            steps,
-        } => {
-            crate::model::validation::id(anchor_id.as_str())?;
-            bounded(title, 256, false)?;
-            finite(&[*width, *height])?;
-            if !(100.0..=1600.0).contains(width)
-                || !(100.0..=1600.0).contains(height)
-                || steps.is_empty()
-                || steps.len() > 12
-            {
-                return Err(invalid("Invalid drawing box or steps"));
-            }
-            if steps.iter().map(|s| s.primitives.len()).sum::<usize>() > 400 {
-                return Err(limit("Drawing exceeds 400 primitives"));
-            }
-            let point = |x: f64, y: f64| -> CoreResult<()> {
-                finite(&[x, y])?;
-                if x < 0.0 || y < 0.0 || x > *width || y > *height {
-                    return Err(invalid("Drawing point outside box"));
-                }
-                Ok(())
-            };
-            for step in steps {
-                bounded(&step.caption, 512, true)?;
-                for p in &step.primitives {
-                    match p {
-                        DrawingPrimitive::Line { from, to }
-                        | DrawingPrimitive::Arrow { from, to } => {
-                            point(from.x, from.y)?;
-                            point(to.x, to.y)?;
-                        }
-                        DrawingPrimitive::Polyline { points }
-                        | DrawingPrimitive::ShadedRegion { points } => {
-                            let min = if matches!(p, DrawingPrimitive::ShadedRegion { .. }) {
-                                3
-                            } else {
-                                2
-                            };
-                            if points.len() < min || points.len() > 128 {
-                                return Err(limit("Invalid drawing point count"));
-                            }
-                            for p in points {
-                                point(p.x, p.y)?;
-                            }
-                        }
-                        DrawingPrimitive::Rectangle {
-                            x,
-                            y,
-                            width: w,
-                            height: h,
-                        }
-                        | DrawingPrimitive::Ellipse {
-                            x,
-                            y,
-                            width: w,
-                            height: h,
-                        } => {
-                            point(*x, *y)?;
-                            finite(&[*w, *h])?;
-                            if *w < 0.0 || *h < 0.0 {
-                                return Err(invalid("Invalid drawing shape"));
-                            }
-                            point(x + w, y + h)?;
-                        }
-                        DrawingPrimitive::Dot { x, y, size } => {
-                            point(*x, *y)?;
-                            finite(&[*size])?;
-                            if !(1.0..=24.0).contains(size) {
-                                return Err(invalid("Invalid dot size"));
-                            }
-                        }
-                        DrawingPrimitive::Label { x, y, text, size } => {
-                            point(*x, *y)?;
-                            bounded(text, 256, false)?;
-                            finite(&[*size])?;
-                            if !(10.0..=40.0).contains(size) {
-                                return Err(invalid("Invalid label size"));
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
     Ok(())
 }
@@ -398,7 +310,6 @@ impl State {
                 }
             },
             CompanionBody::MarginNote { anchor_id, .. }
-            | CompanionBody::Drawing { anchor_id, .. }
             | CompanionBody::Picture { anchor_id, .. } => {
                 let anchor = self
                     .companion_items
@@ -546,56 +457,6 @@ pub enum AnchorTarget {
         height: f64,
     },
 }
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-pub struct DrawingPoint {
-    pub x: f64,
-    pub y: f64,
-}
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
-pub enum DrawingPrimitive {
-    Line {
-        from: DrawingPoint,
-        to: DrawingPoint,
-    },
-    Polyline {
-        points: Vec<DrawingPoint>,
-    },
-    Arrow {
-        from: DrawingPoint,
-        to: DrawingPoint,
-    },
-    Rectangle {
-        x: f64,
-        y: f64,
-        width: f64,
-        height: f64,
-    },
-    Ellipse {
-        x: f64,
-        y: f64,
-        width: f64,
-        height: f64,
-    },
-    Dot {
-        x: f64,
-        y: f64,
-        size: f64,
-    },
-    ShadedRegion {
-        points: Vec<DrawingPoint>,
-    },
-    Label {
-        x: f64,
-        y: f64,
-        text: String,
-        size: f64,
-    },
-}
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-pub struct CompanionDrawingStep {
-    pub caption: String,
-    pub primitives: Vec<DrawingPrimitive>,
-}
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum CompanionBody {
     Anchor {
@@ -620,13 +481,6 @@ pub enum CompanionBody {
         anchor_id: MarkId,
         title: String,
         svg: String,
-    },
-    Drawing {
-        anchor_id: MarkId,
-        title: String,
-        width: f64,
-        height: f64,
-        steps: Vec<CompanionDrawingStep>,
     },
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]

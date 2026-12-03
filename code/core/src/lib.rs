@@ -26,9 +26,8 @@ mod test_support;
 mod types;
 
 pub use companion::{
-    AnchorTarget, CompanionBody, CompanionDrawingStep, CompanionItemView, CompanionMode,
-    CompanionMutation, CompanionSettings, CompanionSettingsView, CompanionSource, DrawingPoint,
-    DrawingPrimitive, MarginKind, MarginState, MessageWho,
+    AnchorTarget, CompanionBody, CompanionItemView, CompanionMode, CompanionMutation,
+    CompanionSettings, CompanionSettingsView, CompanionSource, MarginKind, MarginState, MessageWho,
 };
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
@@ -61,7 +60,6 @@ pub use library::{Note, SyncrLibrary, open_library};
 pub use link::link_policy::{
     LinkRole, LinkTimings, LinkWatch, WatchAction, WatchClose, WatchPass, link_timings,
 };
-pub use link::negotiate::{LinkFeatures, LinkOffer, link_offer, negotiate};
 pub use link::outbox::{
     KeptStroke, OutboxCounts, OutboxReport, PersistReport, StrokeOutbox, StrokeVerdict,
 };
@@ -78,9 +76,9 @@ pub use link::wire::{
 };
 pub use pages::plan::*;
 pub use pages::{
-    CanvasBackgroundView, DEFAULT_CANVAS_PATTERN_COLOUR, DEFAULT_PAGE_GAP,
-    DEFAULT_PAGE_PATTERN_COLOUR, DEFAULT_PAGE_SPACING, LEGACY_PAGE_MIN_HEIGHT, LEGACY_PAGE_PADDING,
-    LEGACY_PAGE_WIDTH, MAX_PAGES, MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS,
+    AUTO_PAGE_MIN_HEIGHT, AUTO_PAGE_PADDING, AUTO_PAGE_WIDTH, CanvasBackgroundView,
+    DEFAULT_CANVAS_PATTERN_COLOUR, DEFAULT_PAGE_GAP, DEFAULT_PAGE_PATTERN_COLOUR,
+    DEFAULT_PAGE_SPACING, MAX_PAGES, MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS,
     MIN_PATTERN_SPACING, NoteKind, PAGE_MAX_SIDE, PAGE_MIN_SIDE, PagePattern, PageSize, PageStyle,
     PageStyleView, PageView, ResolvedPageStyle, Rgba, UNITS_PER_MM, Waypoint, WaypointsView,
     match_size, page_sizes,

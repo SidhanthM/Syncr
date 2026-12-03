@@ -1,13 +1,12 @@
-//! Notes and canvases v1: kinds, pages, styles, waypoints, read-time legacy presentation, sync.
+//! Notes and canvases v1: kinds, pages, styles, waypoints, the auto-height page, sync.
 use crate::{
-    library::sync::sha256_hex,
     test_support::{
         ink::{blob, brush},
         *,
     },
     *,
 };
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 fn cmd(body: CommandBody, deps: &[&OperationId]) -> Command {
     command(body, deps.iter().map(|d| (*d).clone()).collect())
@@ -35,7 +34,7 @@ fn create(kind: NoteKind) -> Device {
 }
 fn peer_of(d: &Device) -> Device {
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("c.syncr");
+    let copy = tmp.path().join("c.snote");
     d.note.export_copy(path(&copy)).unwrap();
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();
@@ -47,15 +46,6 @@ fn peer_of(d: &Device) -> Device {
         note,
         request: d.request.clone(),
     }
-}
-fn version(d: &Device) -> u32 {
-    let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("v.syncr");
-    d.note.export_copy(path(&copy)).unwrap();
-    rusqlite::Connection::open(copy)
-        .unwrap()
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap()
 }
 fn live(snap: &NoteSnapshot) -> Vec<(SheetId, f32, f32)> {
     snap.pages
@@ -140,55 +130,10 @@ fn norm(d: &Device) -> NoteSnapshot {
     shared_snapshot(&d.note)
 }
 
-// ---- K4: a note written before pages -----------------------------------------------------
+// ---- K4: the auto-height page ------------------------------------------------------------
 
 #[test]
-fn a_v8_note_reads_as_one_auto_height_page_and_nothing_is_rewritten() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/pages-v1/legacy-v8.syncr");
-    let root = tempfile::tempdir().unwrap();
-    let file = root.path().join("01M76000000000000000000002.syncr");
-    std::fs::copy(&fixture, &file).unwrap();
-    let before = std::fs::read(&file).unwrap();
-    let digest = sha256_hex(&before);
-    let conn =
-        rusqlite::Connection::open_with_flags(&file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .unwrap();
-    assert_eq!(
-        conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
-            .unwrap(),
-        8
-    );
-    drop(conn);
-    {
-        let lib = open_library(path(root.path())).unwrap();
-        let summary = lib.list_notes().unwrap();
-        assert_eq!(summary[0].kind, NoteKind::Note);
-        let note = lib.open_note("01M76000000000000000000002".into()).unwrap();
-        let snap = note.snapshot().unwrap();
-        assert_eq!(snap.kind, NoteKind::Note);
-        assert_eq!(snap.pages.len(), 1);
-        let page = &snap.pages[0];
-        assert_eq!(page.sheet_id, snap.sheets[0].id);
-        assert_eq!(
-            (page.width, page.auto_height, page.tombstone),
-            (4800.0, true, false)
-        );
-        // Lowest ink: a medium stroke's last sample at y = 3601 plus half the 4-unit width.
-        assert_eq!(page.height, 3600.0 + 2.0 + 1000.0);
-        assert!(snap.canvas_background.is_none() && snap.waypoints.is_none());
-        assert!(snap.page_style.as_ref().unwrap().style.is_none());
-        note.close_note().unwrap();
-    }
-    assert_eq!(
-        sha256_hex(&std::fs::read(&file).unwrap()),
-        digest,
-        "bytes on disk changed"
-    );
-    assert!(!root.path().join(".backups").exists());
-}
-
-#[test]
-fn an_empty_legacy_note_is_3000_tall_and_a_low_stroke_grows_it() {
+fn an_empty_note_is_3000_tall_and_a_low_stroke_grows_it() {
     let d = create(NoteKind::Note);
     let p = &d.note.snapshot().unwrap().pages[0];
     assert_eq!((p.width, p.height, p.auto_height), (4800.0, 3000.0, true));
@@ -208,10 +153,8 @@ fn an_empty_legacy_note_is_3000_tall_and_a_low_stroke_grows_it() {
         d.note.snapshot().unwrap().pages[0].height,
         5001.0 + 2.0 + 1000.0
     );
-    // The first page command writes the list; page 1 keeps its auto height and width.
-    assert_eq!(version(&d), 3);
+    // Adding a page leaves page 1's auto height and width alone.
     let (second, _) = add_page(&d, Some(&d.request.first_sheet_id), a4().0, a4().1);
-    assert_eq!(version(&d), 9);
     let snap = d.note.snapshot().unwrap();
     assert_eq!(snap.pages.len(), 2);
     assert!(snap.pages[0].auto_height && snap.pages[0].width == 4800.0);
@@ -223,9 +166,8 @@ fn an_empty_legacy_note_is_3000_tall_and_a_low_stroke_grows_it() {
 // ---- K1: kinds ---------------------------------------------------------------------------
 
 #[test]
-fn a_canvas_is_created_at_v9_and_keeps_its_kind_across_retry_and_reopen() {
+fn a_canvas_keeps_its_kind_across_retry_and_reopen() {
     let d = create(NoteKind::Canvas);
-    assert_eq!(version(&d), 9);
     let snap = d.note.snapshot().unwrap();
     assert_eq!(snap.kind, NoteKind::Canvas);
     assert!(snap.pages.is_empty() && snap.page_style.is_none());
@@ -300,18 +242,6 @@ fn canvas_and_note_commands_are_kept_apart() {
     );
     assert!(matches!(
         n.note.submit(bg),
-        Err(CoreError::InvalidInput { .. })
-    ));
-    // Sheets still cannot be added by the old command.
-    let sheet = cmd(
-        CommandBody::AddSheet {
-            sheet_id: new_id().into(),
-            base: base(&n.request.operation_id),
-        },
-        &[&n.request.operation_id],
-    );
-    assert!(matches!(
-        n.note.submit(sheet),
         Err(CoreError::InvalidInput { .. })
     ));
 }
@@ -412,7 +342,7 @@ fn a_new_page_and_a_new_mark_never_share_an_id_in_either_order() {
             Err(CoreError::IdCollision { .. })
         ));
     }
-    // A log written before may hold such a mark, and replays.
+    // Replay does not repeat the admission check.
     let mut state = crate::model::reducer::State::new(&d.request);
     let author: AuthorId = new_id().into();
     state.apply_logged(&added, &author).unwrap();
@@ -429,37 +359,6 @@ fn a_new_page_and_a_new_mark_never_share_an_id_in_either_order() {
             Err(CoreError::IdCollision { .. })
         ));
     }
-}
-
-#[test]
-fn ink_on_a_later_pre_canvas_sheet_counts_before_the_first_page_command() {
-    let d = create(NoteKind::Note);
-    // Only an old log makes a second sheet.
-    let mut state = crate::model::reducer::State::new(&d.request);
-    let author: AuthorId = new_id().into();
-    let creation = d.request.operation_id.clone();
-    let second: SheetId = new_id().into();
-    let add_sheet = cmd(
-        CommandBody::AddSheet {
-            sheet_id: second.clone(),
-            base: base(&creation),
-        },
-        &[&creation],
-    );
-    state.apply_logged(&add_sheet, &author).unwrap();
-    state.place_sheets(None);
-    let stroke = marks(
-        vec![MarkMutation::AddStroke {
-            mark_id: new_id().into(),
-            sheet_id: second,
-            samples: vec![],
-            brush: brush(),
-        }],
-        vec![add_sheet.operation_id.clone()],
-    );
-    state.apply_logged(&stroke, &author).unwrap();
-    // The second sheet starts 1000 units down.
-    assert!(state.content_bottom(&mut |_| Some([0.0, 0.0, 10.0, 50.0])) > 1050.0);
 }
 
 // ---- K2: pages ---------------------------------------------------------------------------
@@ -484,7 +383,7 @@ fn pages_add_resize_move_delete_restore_and_undo() {
         order(&d),
         [p0.clone(), first.clone(), p2.clone(), p3.clone()]
     );
-    // Resize clears the legacy page's auto height and applies the size limits.
+    // Resize clears the first page's auto height and applies the size limits.
     let too_small = page_cmd(&d, &first, |b| MarkMutation::ResizePage {
         sheet_id: first.clone(),
         base: b,
@@ -841,7 +740,6 @@ fn page_styles_resolve_page_then_note_then_default() {
         d.note.submit(stale),
         Err(CoreError::StaleBase { .. })
     ));
-    assert_eq!(version(&d), 9);
 }
 
 // ---- K3: canvas --------------------------------------------------------------------------
@@ -1100,7 +998,6 @@ fn every_new_command_travels_by_copy_and_by_delta_and_the_peers_converge() {
     assert_eq!(a.note.sync_digest().unwrap(), b.note.sync_digest().unwrap());
     assert_eq!(norm(&a), norm(&b));
     assert_eq!(norm(&b).pages.len(), 3);
-    assert_eq!(version(&b), 9);
     assert!(merge(&b, &a).rejected.is_empty());
 
     // A canvas: background and waypoints cross too.
@@ -1175,7 +1072,7 @@ fn a_concurrent_move_of_one_page_is_rejected_on_the_merger_and_the_mac_wins() {
     assert_eq!(order(&mac), [p3.clone(), first.clone(), p2.clone()]);
     // The phone takes the Mac's copy and keeps what still applies.
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("mac.syncr");
+    let copy = tmp.path().join("mac.snote");
     mac.note.export_copy(path(&copy)).unwrap();
     phone.note.close_note().unwrap();
     let rebased = phone

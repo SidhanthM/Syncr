@@ -1,7 +1,6 @@
 //! Public snapshot dependency regressions. No caller-side history or sheet index.
 mod common;
 use common::{NewNote, base, brush, new_note, path};
-use std::path::Path;
 use syncr_core::*;
 
 fn setup() -> NewNote {
@@ -65,106 +64,6 @@ fn rejected(note: &Note, c: &Command, stale: bool) {
     assert_eq!(
         note.lookup_operation(c.operation_id.clone()).unwrap(),
         OperationLookup::NotRecorded
-    );
-}
-
-/// Multi-sheet notes now exist only as notes written before the canvas amendment. The
-/// real v2 Phone fixture (three sheets, a reorder in its log) upgrades on open.
-#[test]
-fn every_legacy_sheet_retains_exact_creator_after_upgrade_rename_and_full_restart() {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/canvas-v2");
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(fixtures.join("expected.json")).unwrap()).unwrap();
-    let fixture = &manifest["notes"][0];
-    let root = tempfile::tempdir().unwrap();
-    for file in [fixture["file"].as_str().unwrap(), "library.sqlite3"] {
-        std::fs::copy(fixtures.join(file), root.path().join(file)).unwrap();
-    }
-    let note_id: NoteId = fixture["creation_request"]["note_id"]
-        .as_str()
-        .unwrap()
-        .into();
-    let expected: Vec<(SheetId, OperationId)> = fixture["sheets_in_order"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|s| {
-            (
-                s["id"].as_str().unwrap().into(),
-                s["creation_operation_id"].as_str().unwrap().into(),
-            )
-        })
-        .collect();
-    let lib = open_library(path(root.path())).unwrap();
-    let note = lib.open_note(note_id.clone()).unwrap();
-    let before = note.snapshot().unwrap();
-    let strokes_before = before.strokes.len();
-    note.submit(command(
-        CommandBody::RenameNote {
-            title: "Renamed".into(),
-            base: base(&before.metadata_head.operation_id),
-        },
-        vec![before.metadata_head.operation_id.clone()],
-    ))
-    .unwrap();
-    note.close_note().unwrap();
-    drop(note);
-    drop(lib);
-    let lib = open_library(path(root.path())).unwrap();
-    let note = lib.open_note(note_id.clone()).unwrap();
-    let s = note.snapshot().unwrap();
-    assert_eq!(s.title, "Renamed");
-    assert_eq!(
-        s.structure_head.operation_id.as_str(),
-        fixture["reorder_operation_id"].as_str().unwrap()
-    );
-    assert_eq!(
-        s.sheets
-            .iter()
-            .map(|s| (s.id.clone(), s.creation_operation_id.clone()))
-            .collect::<Vec<_>>(),
-        expected
-    );
-    // The fixture author's ink history survives the upgrade.
-    assert_eq!(s.undo_target, before.undo_target);
-    assert!(s.undo_target.is_some() && !s.undo_dependencies.is_empty());
-    for sheet in &s.sheets {
-        let body = CommandBody::Marks {
-            mutations: vec![add(new_id().into(), sheet)],
-        };
-        // Neither absence, latest structure head, nor another sheet's creator is valid.
-        for deps in [
-            vec![],
-            vec![s.structure_head.operation_id.clone()],
-            vec![
-                s.sheets
-                    .iter()
-                    .find(|other| other.id != sheet.id)
-                    .unwrap()
-                    .creation_operation_id
-                    .clone(),
-            ],
-        ] {
-            rejected(&note, &command(body.clone(), deps), false);
-        }
-        let c = command(body, vec![sheet.creation_operation_id.clone()]);
-        note.submit(c.clone()).unwrap();
-        assert!(note.submit(c).unwrap().duplicate);
-    }
-    note.close_note().unwrap();
-    drop(note);
-    drop(lib);
-    let lib = open_library(path(root.path())).unwrap();
-    let note = lib.open_note(note_id.clone()).unwrap();
-    assert_eq!(
-        note.snapshot().unwrap().strokes.len(),
-        strokes_before + expected.len()
-    );
-    let db = rusqlite::Connection::open(common::doc_file(root.path(), &note_id)).unwrap();
-    assert_eq!(
-        db.pragma_query_value::<u32, _>(None, "user_version", |r| r.get(0))
-            .unwrap(),
-        3
     );
 }
 
@@ -273,7 +172,7 @@ fn exact_history_dependencies_ignore_unrelated_marks_and_survive_restart_branche
     assert_eq!(s.redo_target, before_restart.redo_target);
     assert_eq!(s.undo_dependencies, before_restart.undo_dependencies);
     assert_eq!(s.redo_dependencies, before_restart.redo_dependencies);
-    // Renaming (and a rejected reorder) changes no history witness, even across restart.
+    // Renaming changes no history witness, even across restart.
     note.submit(command(
         CommandBody::RenameNote {
             title: "Still redoable".into(),
@@ -282,16 +181,6 @@ fn exact_history_dependencies_ignore_unrelated_marks_and_survive_restart_branche
         vec![s.metadata_head.operation_id.clone()],
     ))
     .unwrap();
-    assert!(matches!(
-        note.submit(command(
-            CommandBody::ReorderSheets {
-                sheet_ids: vec![sheet.id.clone()],
-                base: base(&s.structure_head.operation_id),
-            },
-            vec![s.structure_head.operation_id.clone()],
-        )),
-        Err(CoreError::InvalidInput { .. })
-    ));
     assert_eq!(
         note.snapshot().unwrap().redo_dependencies,
         s.redo_dependencies

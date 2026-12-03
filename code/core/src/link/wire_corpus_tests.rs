@@ -340,31 +340,21 @@ fn entry(digest: Option<&str>, ops: Option<i64>) -> NoteEntry {
     }
 }
 
-fn hello(token: Option<&str>, on: bool) -> LinkMessage {
+fn hello(token: Option<&str>) -> LinkMessage {
     LinkMessage::Hello {
         device: s("Galaxy"),
         phone_id: s(HEX32),
         token: token.map(s),
         v: 1,
-        delta: on,
-        push: on,
-        keep: on,
-        ptime: on,
-        tools: on,
     }
 }
 
-fn welcome(on: bool) -> LinkMessage {
+fn welcome() -> LinkMessage {
     LinkMessage::Welcome {
         v: 1,
         mac: s("MacBook"),
         mac_id: s("mac-1"),
         epoch: 7,
-        delta: on,
-        push: on,
-        keep: on,
-        ptime: on,
-        tools: on,
     }
 }
 
@@ -410,9 +400,9 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
     };
     let scroll = |dx, dy, zoom| M::Scroll { dx, dy, zoom };
     vec![
-        ("hello.full", hello(Some("tok"), true)),
-        ("hello.bare", hello(None, false)),
-        ("hello.empty_token", hello(Some(""), false)),
+        ("hello.full", hello(Some("tok"))),
+        ("hello.bare", hello(None)),
+        ("hello.empty_token", hello(Some(""))),
         (
             "hello.permissive",
             M::Hello {
@@ -420,15 +410,9 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
                 phone_id: s("NOT HEX"),
                 token: None,
                 v: i32::MIN,
-                delta: false,
-                push: true,
-                keep: false,
-                ptime: true,
-                tools: false,
             },
         ),
-        ("welcome.full", welcome(true)),
-        ("welcome.bare", welcome(false)),
+        ("welcome", welcome()),
         ("pair", M::PairRequest),
         ("code", M::Code { code: s("123456") }),
         ("paired", M::Paired { token: s("") }),
@@ -931,8 +915,8 @@ fn wire_corpus_every_message_is_written_and_read_back_as_recorded() {
 fn bases() -> Vec<Value> {
     let rect = json!({"x": 1.0, "y": 2.0, "w": 3.0, "h": 4.0});
     vec![
-        json!({"t":"hello","v":1,"device":"Galaxy","phone_id":HEX32,"token":"tok","delta":true,"push":true,"keep":true,"ptime":true,"tools":true}),
-        json!({"t":"welcome","v":1,"mac":"MacBook","mac_id":"mac-1","epoch":7,"delta":true,"push":true,"keep":true,"ptime":true,"tools":true}),
+        json!({"t":"hello","v":1,"device":"Galaxy","phone_id":HEX32,"token":"tok"}),
+        json!({"t":"welcome","v":1,"mac":"MacBook","mac_id":"mac-1","epoch":7}),
         json!({"t":"pair"}),
         json!({"t":"code","code":"123456"}),
         json!({"t":"paired","token":"tok"}),
@@ -950,7 +934,7 @@ fn bases() -> Vec<Value> {
         json!({"t":"pad","on":true}),
         json!({"t":"target","note":"N1","sheet":"S1","writable":true,"rev":9,"frame":rect,"view":rect,"page":{"w":4800,"h":3000.5},"vp":[1,2,3,4]}),
         json!({"t":"layout","note":"N1","sheet":"S1","scale":1.5,"blocks":[{"id":"B1","stamp":HEX16,"x":100.0,"w":1400.0,"l":[0,2600,10,500]}],"cards":[["C1",1.0,2.0,3.0,4.0]]}),
-        json!({"t":"padmode","local":true,"pics":true,"aspect":2.0,"mode":"read"}),
+        json!({"t":"padmode","local":true,"aspect":2.0,"mode":"read"}),
         json!({"t":"scroll","dx":1.0,"dy":2.0,"zoom":1.5}),
         json!({"t":"frame","x":1.0,"y":2.0,"w":3.0,"h":4.0}),
         json!({"t":"udp","port":5000,"key":HEX16}),

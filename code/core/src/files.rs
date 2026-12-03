@@ -189,7 +189,7 @@ fn is_unsupported(_: &std::io::Error) -> bool {
 /// Test helper: the file of document `id` in `root`, whatever its extension.
 #[cfg(test)]
 pub(crate) fn doc_file(root: &Path, id: &crate::NoteId) -> PathBuf {
-    [EXT_LEGACY, EXT_NOTE, EXT_CANVAS]
+    [EXT_NOTE, EXT_CANVAS]
         .into_iter()
         .map(|e| root.join(format!("{id}.{e}")))
         .find(|p| p.is_file())
@@ -198,11 +198,9 @@ pub(crate) fn doc_file(root: &Path, id: &crate::NoteId) -> PathBuf {
 
 // ---- document file types -------------------------------------------------------------------
 
-/// Extension of a note written by this version, of a canvas written by this version, and of
-/// every document written before file types existed (kept in place, never renamed).
+/// Extensions of a note and of a canvas file. Anything else in a library is not a document.
 pub(crate) const EXT_NOTE: &str = "snote";
 pub(crate) const EXT_CANVAS: &str = "scanvas";
-pub(crate) const EXT_LEGACY: &str = "syncr";
 
 /// The extension for a newly created or imported document of `kind`.
 pub(crate) fn extension_for(kind: NoteKind) -> &'static str {
@@ -212,30 +210,28 @@ pub(crate) fn extension_for(kind: NoteKind) -> &'static str {
     }
 }
 
-/// Whether `path` has one of the three document extensions.
+/// Whether `path` has a document extension.
 pub(crate) fn is_document(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| rank(e).is_some())
 }
 
-/// Which file wins when one note ID exists under two extensions: the legacy file first (it
-/// is the one that has been written so far), then notes, then canvases. Lower wins.
+/// Which file wins when one note ID exists under both extensions: the note's, then the
+/// canvas's. Lower wins.
 pub(crate) fn rank(extension: &str) -> Option<u8> {
     match extension {
-        EXT_LEGACY => Some(0),
-        EXT_NOTE => Some(1),
-        EXT_CANVAS => Some(2),
+        EXT_NOTE => Some(0),
+        EXT_CANVAS => Some(1),
         _ => None,
     }
 }
 
-/// `path`'s extension if it is a document extension, else the legacy one.
+/// The extension of a document's path.
 pub(crate) fn extension_of(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
-        Some(EXT_NOTE) => EXT_NOTE,
         Some(EXT_CANVAS) => EXT_CANVAS,
-        _ => EXT_LEGACY,
+        _ => EXT_NOTE,
     }
 }
 
@@ -268,7 +264,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let temp = temporary(dir.path(), ".syncr-create-").unwrap();
         std::fs::write(&temp, b"new note").unwrap();
-        let destination = dir.path().join("note.syncr");
+        let destination = dir.path().join("note.snote");
         publish(&temp, &destination).unwrap();
         assert_eq!(std::fs::read(&destination).unwrap(), b"new note");
         assert!(!temp.exists());
@@ -277,7 +273,7 @@ mod tests {
     #[test]
     fn publish_onto_existing_destination_is_a_collision_and_preserves_it() {
         let dir = tempfile::tempdir().unwrap();
-        let destination = dir.path().join("note.syncr");
+        let destination = dir.path().join("note.snote");
         std::fs::write(&destination, b"existing note").unwrap();
         let temp = temporary(dir.path(), ".syncr-create-").unwrap();
         std::fs::write(&temp, b"replacement").unwrap();

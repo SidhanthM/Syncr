@@ -54,7 +54,7 @@ fn near(a: f64, b: f64) -> bool {
 }
 
 #[test]
-fn a_page_after_the_old_page_is_a4_and_after_a_sized_page_is_its_size() {
+fn a_page_after_the_auto_page_is_a4_and_after_a_sized_page_is_its_size() {
     let d = create();
     let rules = page_rules();
     let second = add(
@@ -488,7 +488,7 @@ fn a_turn_moves_the_pictures_and_anchors_of_a_page_in_commands_of_their_own() {
 }
 
 #[test]
-fn turning_the_old_page_goes_by_the_height_its_content_gives_it() {
+fn turning_the_auto_page_goes_by_the_height_its_content_gives_it() {
     let d = create();
     d.note
         .submit(marks(

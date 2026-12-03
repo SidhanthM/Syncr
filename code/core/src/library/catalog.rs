@@ -164,10 +164,10 @@ fn live_reading(note: &Note, path: &Path) -> CoreResult<Live> {
 
 impl SyncrLibrary {
     /// The one place a document's path is decided. An existing file is found by id under
-    /// any of the three extensions (the legacy one first) and returned as it is; a document
-    /// that does not exist yet gets its kind's extension.
+    /// either extension and returned as it is; a document that does not exist yet gets its
+    /// kind's extension.
     pub(super) fn note_path(&self, note_id: &NoteId, kind: NoteKind) -> PathBuf {
-        [files::EXT_LEGACY, files::EXT_NOTE, files::EXT_CANVAS]
+        [files::EXT_NOTE, files::EXT_CANVAS]
             .into_iter()
             .map(|e| self.root.join(format!("{note_id}.{e}")))
             .find(|p| p.is_file())
@@ -177,11 +177,11 @@ impl SyncrLibrary {
             })
     }
 
-    /// Lists every published note: regular `*.syncr`, `*.snote` and `*.scanvas` files
-    /// directly in the root, under any name (exports included). Two files with one note ID
-    /// and the same extension are an `IdCollision`, never a silent pick. One ID under two
-    /// extensions uses the file ranked first by [files::rank] (legacy, note, canvas), leaves
-    /// the other untouched and logs it.
+    /// Lists every published note: regular `*.snote` and `*.scanvas` files directly in the
+    /// root, under any name (exports included). Two files with one note ID and the same
+    /// extension are an `IdCollision`, never a silent pick. One ID under both extensions
+    /// uses the file ranked first by [files::rank] (note, canvas), leaves the other
+    /// untouched and logs it.
     ///
     /// A note open in this process is answered by its live handle, or by its file while the handle
     /// is busy: a scan never waits for a note's writer. A closed file is opened only when it may
@@ -322,7 +322,7 @@ pub(super) fn creation_retry(
     author: &AuthorId,
 ) -> CoreResult<Receipt> {
     let (canonical, mut receipt) = stored.ok_or_else(internal)?;
-    if !canonical::creation_matches(&canonical, request, author)? {
+    if canonical::creation(request, author)? != canonical {
         return Err(collision());
     }
     receipt.duplicate = true;
@@ -399,13 +399,10 @@ pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: NoteId) -> CoreRes
     catalog.read.remove(&path);
     let db = store::open(&path, true)?;
     let inode = std::fs::metadata(&path).map_err(io)?.ino();
-    // A note written before the canvas amendment becomes a canvas here, after a backup
-    // copy; failure leaves it unchanged and unopened.
-    let upgraded = store::upgrade(&db, &library.root.join(store::BACKUP_DIR))?.is_some();
     // A projection behind the log (a close that was not due, or a kill between stores) is caught up in memory. Opening stores nothing:
     // it is stored when it is due, as after any commit. What the scan has just read is not parsed again.
     let (state, lag) = match loaded {
-        Some((at, state, lag)) if at == path && !upgraded => (state, lag),
+        Some((at, state, lag)) if at == path => (state, lag),
         _ => store::load_counting(&db)?,
     };
     let note = Note::new(library.clone(), path, db, state, lag);

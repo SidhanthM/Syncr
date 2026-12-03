@@ -1,7 +1,7 @@
 //! The link's control messages (`0x4A` + JSON) in one place: the message type, the writer, the reader and the limits both
 //! sides use (deepen-link C). Before this each side defined, wrote and parsed every message itself.
 //!
-//! Writing: key order as the phone always wrote it, so a vector's `framed_hex` is reproduced byte for byte; capabilities only
+//! Writing: key order as the phone always wrote it, so a vector's `framed_hex` is reproduced byte for byte; flags only
 //! when true; rects, `frame`, `scroll.dx/dy` and the page height rounded to 0.1. Reading treats its input as hostile: depth,
 //! node count, list sizes and string lengths are bounded; the rules for bad input are the table in the contract (C.2):
 //! an unknown `t` is ignored, a required field of a known message that is missing or wrong is an error, an optional one that is
@@ -270,8 +270,8 @@ pub struct WireRect {
     pub h: f64,
 }
 
-/// One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are link v1; a note announced
-/// without them is wanted by sequence only.
+/// One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are absent only when the
+/// sender could not read them.
 #[derive(Clone, Debug, PartialEq, uniffi::Record, Serialize)]
 pub struct NoteEntry {
     pub id: String,
@@ -286,7 +286,7 @@ pub struct NoteEntry {
 }
 
 /// A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
-/// the sender held when it made the file (an optional addition).
+/// the sender held when it made the file, absent when it could not read them.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct FileOffer {
     pub xfer: i64,
@@ -375,41 +375,21 @@ pub struct PadPath {
     pub phase: PadPathPhase,
 }
 
-/// A control message either side sends. Absent optional fields and false capabilities are written as nothing.
+/// A control message either side sends. Absent optional fields and false flags are written as nothing.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum LinkMessage {
-    /// `delta`/`push`/`keep`/`ptime`/`tools`: capabilities, written only when true.
+    /// `v`: the link version the sender speaks. Each side refuses any but its own.
     Hello {
         device: String,
         phone_id: String,
         token: Option<String>,
         v: i32,
-        #[uniffi(default = false)]
-        delta: bool,
-        #[uniffi(default = false)]
-        push: bool,
-        #[uniffi(default = false)]
-        keep: bool,
-        #[uniffi(default = false)]
-        ptime: bool,
-        #[uniffi(default = false)]
-        tools: bool,
     },
     Welcome {
         v: i32,
         mac: String,
         mac_id: String,
         epoch: i64,
-        #[uniffi(default = false)]
-        delta: bool,
-        #[uniffi(default = false)]
-        push: bool,
-        #[uniffi(default = false)]
-        keep: bool,
-        #[uniffi(default = false)]
-        ptime: bool,
-        #[uniffi(default = false)]
-        tools: bool,
     },
     PairRequest,
     Code {
@@ -428,9 +408,8 @@ pub enum LinkMessage {
         id: i64,
         at: i64,
     },
-    /// `got_us`/`now_us` (optional, the phone since deepen link v2): the answerer's clock in microseconds when the ping was read and
-    /// when this pong was written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`;
-    /// an older asker ignores them, an older answerer leaves them out.
+    /// `got_us`/`now_us` (optional): the answerer's clock in microseconds when the ping was read and when this pong was
+    /// written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`.
     Pong {
         id: i64,
         at: i64,
@@ -446,7 +425,7 @@ pub enum LinkMessage {
         #[uniffi(default = None)]
         trash: Option<Vec<String>>,
     },
-    /// `base` (delta peers): per wanted note, the newest operation ID the asker holds from each author.
+    /// `base`: per wanted note, the newest operation ID the asker holds from each author.
     Want {
         ids: Vec<String>,
         #[uniffi(default = None)]
@@ -490,9 +469,7 @@ pub enum LinkMessage {
         blocks: Vec<LayoutBlock>,
         cards: Vec<LayoutCard>,
     },
-    /// Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
-    /// `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
-    /// read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
+    /// Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode.
     PadMode {
         local: bool,
         aspect: f64,
@@ -530,7 +507,7 @@ pub enum LinkMessage {
         ready: bool,
         message: String,
     },
-    /// `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made (only once the Mac said `ptime`).
+    /// `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made.
     Pointer {
         seq: i64,
         dx: f64,
@@ -690,7 +667,7 @@ impl Serialize for LayoutCard {
 }
 
 /// The message's JSON: `t` first, then the keys in the order the phone has always written them. Absent optional fields and false
-/// capabilities are left out.
+/// flags are left out.
 impl Serialize for LinkMessage {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use LinkMessage as M;
@@ -703,7 +680,7 @@ impl Serialize for LinkMessage {
         macro_rules! some {
             ($($key:literal: $value:expr),+) => {{ $(if let Some(v) = $value { m.serialize_entry($key, &v)?; })+ }};
         }
-        // Capabilities, written only when true: an older peer has never seen them.
+        // Flags, written only when true.
         macro_rules! flags {
             ($($key:literal: $on:expr),+) => {{ $(if *$on { m.serialize_entry($key, &true)?; })+ }};
         }
@@ -713,29 +690,15 @@ impl Serialize for LinkMessage {
                 phone_id,
                 token,
                 v,
-                delta,
-                push,
-                keep,
-                ptime,
-                tools,
             } => {
-                put!("t": "hello", "v": v, "device": device, "phone_id": phone_id, "token": token);
-                flags!("delta": delta, "push": push, "keep": keep, "ptime": ptime, "tools": tools);
+                put!("t": "hello", "v": v, "device": device, "phone_id": phone_id, "token": token)
             }
             M::Welcome {
                 v,
                 mac,
                 mac_id,
                 epoch,
-                delta,
-                push,
-                keep,
-                ptime,
-                tools,
-            } => {
-                put!("t": "welcome", "v": v, "mac": mac, "mac_id": mac_id, "epoch": epoch);
-                flags!("delta": delta, "push": push, "keep": keep, "ptime": ptime, "tools": tools);
-            }
+            } => put!("t": "welcome", "v": v, "mac": mac, "mac_id": mac_id, "epoch": epoch),
             M::PairRequest => put!("t": "pair"),
             M::Code { code } => put!("t": "code", "code": code),
             M::Paired { token } => put!("t": "paired", "token": token),
@@ -813,8 +776,7 @@ impl Serialize for LinkMessage {
                 read,
             } => {
                 let mode = if *read { "read" } else { "edit" };
-                // `pics` (the removed picture of the pad): an older Mac requires the field, and false asks it for none.
-                put!("t": "padmode", "local": local, "pics": false);
+                put!("t": "padmode", "local": local);
                 put!("aspect": Num(*aspect), "mode": mode);
             }
             M::Scroll { dx, dy, zoom } => {
@@ -1174,7 +1136,7 @@ impl Obj<'_> {
         }
     }
 
-    /// A capability: true only when the field is the boolean true.
+    /// A flag: true only when the field is the boolean true.
     fn flag(&self, key: &str) -> bool {
         matches!(self.get(key), Some(Value::Bool(true)))
     }
@@ -1331,24 +1293,12 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             device: m.string_or_empty("device", MAX_DEVICE)?,
             phone_id: m.hex("phone_id", 32)?,
             token: m.opt_string("token", MAX_TOKEN)?,
-            delta: m.flag("delta"),
-            push: m.flag("push"),
-            keep: m.flag("keep"),
-            ptime: m.flag("ptime"),
-            tools: m.flag("tools"),
         },
         "welcome" => M::Welcome {
-            v: m.opt_uint("v")
-                .and_then(|v| i32::try_from(v).ok())
-                .unwrap_or(0),
+            v: m.small("v", i32::MAX)?,
             mac: m.string("mac", MAX_DEVICE)?,
             mac_id: m.id("mac_id")?,
             epoch: m.u32("epoch")?,
-            delta: m.flag("delta"),
-            push: m.flag("push"),
-            keep: m.flag("keep"),
-            ptime: m.flag("ptime"),
-            tools: m.flag("tools"),
         },
         "pair" => M::PairRequest,
         "code" => M::Code {

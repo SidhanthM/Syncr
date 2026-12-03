@@ -96,7 +96,7 @@ pub(crate) fn plan_add_page(
     operation_id: OperationId,
     sheet_id: SheetId,
 ) -> CoreResult<AddPagePlan> {
-    // No page's height is read: after the old auto-height page the size is A4's, whatever that page's is.
+    // No page's height is read: after the auto-height page the size is A4's, whatever that page's is.
     let pages = note.page_views(0.0);
     let after: Option<SheetId> = match slot {
         PageSlot::First => None,

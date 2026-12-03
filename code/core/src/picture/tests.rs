@@ -320,8 +320,6 @@ fn picture_storage_admission_history_reopen_and_vector() {
     note.close_note().unwrap();
     let reopened = lib.open_note(r.note_id.clone()).unwrap();
     assert_eq!(reopened.snapshot().unwrap().companion_items[1].body, body);
-    let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
-    assert_eq!(crate::store::check_version(&db).unwrap(), 6);
     fn numbered<T: From<String>>(n: u32) -> T {
         T::from(format!("{n:026}"))
     }

@@ -880,11 +880,6 @@ uint64_t uniffi_syncr_core_fn_constructor_syncplan_with_timings(RustBuffer role,
 RustBuffer uniffi_syncr_core_fn_method_syncplan_applied(uint64_t ptr, uint64_t ticket, RustBuffer result, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_ASK_FOR
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_ASK_FOR
-RustBuffer uniffi_syncr_core_fn_method_syncplan_ask_for(uint64_t ptr, RustBuffer notes, uint64_t now_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CHUNKS_EXPECTED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CHUNKS_EXPECTED
 int8_t uniffi_syncr_core_fn_method_syncplan_chunks_expected(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -902,7 +897,7 @@ RustBuffer uniffi_syncr_core_fn_method_syncplan_compared(uint64_t ptr, uint64_t 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CONNECTED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CONNECTED
-void uniffi_syncr_core_fn_method_syncplan_connected(uint64_t ptr, int32_t version, int8_t delta, int8_t push, RustCallStatus *_Nonnull out_status
+void uniffi_syncr_core_fn_method_syncplan_connected(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_DIGESTS_READ
@@ -1192,16 +1187,6 @@ uint64_t uniffi_syncr_core_fn_func_open_library(RustBuffer root_path, RustCallSt
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_TIMINGS
 RustBuffer uniffi_syncr_core_fn_func_link_timings(RustCallStatus *_Nonnull out_status
     
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_OFFER
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LINK_OFFER
-RustBuffer uniffi_syncr_core_fn_func_link_offer(int32_t version, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEGOTIATE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEGOTIATE
-RustBuffer uniffi_syncr_core_fn_func_negotiate(RustBuffer mine, RustBuffer theirs, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAIR_HOST_ALLOWED
@@ -1727,18 +1712,6 @@ uint16_t uniffi_syncr_core_checksum_func_open_library(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_TIMINGS
 uint16_t uniffi_syncr_core_checksum_func_link_timings(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_OFFER
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LINK_OFFER
-uint16_t uniffi_syncr_core_checksum_func_link_offer(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_NEGOTIATE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_NEGOTIATE
-uint16_t uniffi_syncr_core_checksum_func_negotiate(void
     
 );
 #endif
@@ -2411,12 +2384,6 @@ uint16_t uniffi_syncr_core_checksum_method_syncmemory_fruitless_count(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_APPLIED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_APPLIED
 uint16_t uniffi_syncr_core_checksum_method_syncplan_applied(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_ASK_FOR
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_ASK_FOR
-uint16_t uniffi_syncr_core_checksum_method_syncplan_ask_for(void
     
 );
 #endif

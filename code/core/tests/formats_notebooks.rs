@@ -1,8 +1,6 @@
-//! The canvas size, flat notebooks, display timestamps and the v1 -> v3 upgrade.
+//! The canvas size, flat notebooks and display timestamps.
 mod common;
 use common::{base, blob, brush, path, request};
-use rusqlite::Connection;
-use std::{path::Path, sync::Arc};
 use syncr_core::*;
 
 fn set_notebook(note: &Note, notebook: Option<&str>) -> Command {
@@ -45,12 +43,9 @@ fn invalid<T: std::fmt::Debug>(result: CoreResult<T>) {
         "{result:?}"
     );
 }
-fn ulid_ms(id: &str) -> i64 {
-    id.parse::<ulid::Ulid>().unwrap().timestamp_ms() as i64
-}
 
 #[test]
-fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
+fn a_new_note_has_one_sheet_that_takes_ink_anywhere() {
     assert_eq!(
         canvas_size(),
         CanvasSize {
@@ -77,7 +72,6 @@ fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
         let note = lib.open_note(r.note_id.clone()).unwrap();
         let s = note.snapshot().unwrap();
         assert_eq!(s.sheets.len(), 1);
-        assert_eq!((s.sheets[0].origin_x, s.sheets[0].origin_y), (0.0, 0.0));
         // Anywhere on the canvas, in canvas coordinates, on the first sheet. No clamping.
         note.submit(Command {
             operation_id: new_id().into(),
@@ -92,15 +86,6 @@ fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
             },
         })
         .unwrap();
-        let head = s.structure_head.operation_id;
-        invalid(note.submit(Command {
-            operation_id: new_id().into(),
-            dependencies: vec![head.clone()],
-            body: CommandBody::AddSheet {
-                sheet_id: new_id().into(),
-                base: base(&head),
-            },
-        }));
         note.close_note().unwrap();
     }
     let lib = open_library(path(root.path())).unwrap();
@@ -111,12 +96,10 @@ fn a_note_is_one_canvas_with_one_sheet_at_the_origin() {
         (1, 1, 2)
     );
     assert_eq!(note.get_samples(mark).unwrap(), far);
-    // No backup for a note that was created as a canvas.
-    assert!(!root.path().join(".backups").exists());
 }
 
 #[test]
-fn creation_identity_includes_notebook_but_no_format() {
+fn creation_identity_includes_notebook() {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();
     let r = request(Some("Physics"));
@@ -368,143 +351,4 @@ fn timestamps_are_wall_clock_display_only_and_ignore_duplicates() {
     drop(lib);
     let lib = open_library(path(root.path())).unwrap();
     assert_eq!(summary(&lib, &r.note_id), edited);
-}
-
-const LEGACY_NOTE: &str = "01M759CD8RBPHQNP94FKX26ZHT";
-const LEGACY_CREATION: &str = "01M759CD8RQRA0W9ZTDSMMXPQ3";
-const LEGACY_SHEET: &str = "01M759CD8SF4N6SEX2X6821WFC";
-const LEGACY_LAST_OP: &str = "01M759G4MPZQG6ASW3FT8QHVAH";
-
-/// Copies the v1 note and v1 library written by the pre-format core (sequence 6).
-fn legacy_root() -> tempfile::TempDir {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/legacy-v1");
-    let root = tempfile::tempdir().unwrap();
-    std::fs::copy(
-        fixtures.join("note-v1.syncr"),
-        root.path().join(format!("{LEGACY_NOTE}.syncr")),
-    )
-    .unwrap();
-    std::fs::copy(
-        fixtures.join("library-v1.sqlite3"),
-        root.path().join("library.sqlite3"),
-    )
-    .unwrap();
-    root
-}
-fn version(file: &Path) -> u32 {
-    Connection::open(file)
-        .unwrap()
-        .pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap()
-}
-
-#[test]
-fn legacy_v1_note_reads_as_inbox_upgrades_to_canvas_with_backup_and_accepts_new_operations() {
-    let root = legacy_root();
-    let note_file = root.path().join(format!("{LEGACY_NOTE}.syncr"));
-    assert_eq!(version(&note_file), 1);
-    assert_eq!(version(&root.path().join("library.sqlite3")), 1);
-    let lib: Arc<SyncrLibrary> = open_library(path(root.path())).unwrap();
-    assert_eq!(version(&root.path().join("library.sqlite3")), 3);
-
-    // Listing reads v1 read-only: no migration, fallback ULID display times.
-    let s = summary(&lib, &LEGACY_NOTE.into());
-    assert_eq!(s.notebook, None);
-    assert_eq!(s.local_sequence, 6);
-    assert_eq!(s.created_at_ms, ulid_ms(LEGACY_NOTE));
-    assert_eq!(s.modified_at_ms, ulid_ms(LEGACY_LAST_OP));
-    assert_eq!(version(&note_file), 1);
-    assert!(lib.list_notebooks().unwrap().is_empty());
-
-    // Canonical retry of the original tag-0 creation still verifies.
-    let original = CreateNoteRequest {
-        operation_id: LEGACY_CREATION.into(),
-        note_id: LEGACY_NOTE.into(),
-        first_sheet_id: LEGACY_SHEET.into(),
-        title: "Example".into(),
-        notebook: None,
-        kind: NoteKind::Note,
-    };
-    let retry = lib.create_note(original.clone()).unwrap();
-    assert!(retry.duplicate);
-    assert_eq!(retry.local_sequence, 1);
-    for changed in [
-        CreateNoteRequest {
-            title: "Other".into(),
-            ..original.clone()
-        },
-        CreateNoteRequest {
-            notebook: Some("Physics".into()),
-            ..original.clone()
-        },
-    ] {
-        assert!(matches!(
-            lib.create_note(changed),
-            Err(CoreError::IdCollision { .. })
-        ));
-    }
-
-    // Opening for write backs the v1 file up, then upgrades v1 -> v3 in place in one
-    // transaction, preserving all operations.
-    let note = lib.open_note(LEGACY_NOTE.into()).unwrap();
-    assert_eq!(version(&note_file), 3);
-    let backups: Vec<_> = std::fs::read_dir(root.path().join(".backups"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
-    assert_eq!(backups.len(), 1);
-    let name = backups[0]
-        .file_name()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    assert!(name.starts_with(&format!("{LEGACY_NOTE}.v1.")) && name.ends_with(".syncr"));
-    assert_eq!(version(&backups[0]), 1);
-    let snap = note.snapshot().unwrap();
-    assert_eq!(snap.sheets.len(), 1);
-    assert_eq!(
-        (snap.sheets[0].origin_x, snap.sheets[0].origin_y),
-        (0.0, 0.0)
-    );
-    assert_eq!(snap.notebook, None);
-    assert_eq!(snap.local_sequence, 6);
-    assert_eq!(
-        snap.sheets[0].creation_operation_id.as_str(),
-        LEGACY_CREATION
-    );
-    let ink = add_stroke(&note, &snap.sheets[0]);
-    assert!(note.submit(ink.clone()).unwrap().duplicate);
-    note.submit(set_notebook(&note, Some("Physics"))).unwrap();
-    let after = note.snapshot().unwrap();
-    assert_eq!(after.local_sequence, 8);
-    assert_eq!(
-        after.undo_target.as_ref().map(OperationId::as_str),
-        Some(ink.operation_id.as_str())
-    );
-    let s = summary(&lib, &LEGACY_NOTE.into());
-    assert_eq!(s.created_at_ms, ulid_ms(LEGACY_NOTE));
-    assert!(s.modified_at_ms > ulid_ms(LEGACY_LAST_OP));
-    assert_eq!(s.notebook.as_deref(), Some("Physics"));
-    note.close_note().unwrap();
-    drop(note);
-    drop(lib);
-
-    let db = Connection::open(&note_file).unwrap();
-    let (old_null, new_set): (u32, u32) = db
-        .query_row(
-            "SELECT SUM(committed_at_ms IS NULL), SUM(committed_at_ms IS NOT NULL) FROM operations",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
-    assert_eq!((old_null, new_set), (6, 2));
-    drop(db);
-    let lib = open_library(path(root.path())).unwrap();
-    let note = lib.open_note(LEGACY_NOTE.into()).unwrap();
-    assert_eq!(note.snapshot().unwrap(), {
-        let mut a = after;
-        a.cursor = note.snapshot().unwrap().cursor;
-        a
-    });
-    assert!(lib.create_note(original).unwrap().duplicate);
 }

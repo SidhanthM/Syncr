@@ -22,7 +22,6 @@ fun createAddSnapshotReopen(root: String): NoteSnapshot {
         try {
             val initial = note.snapshot()
             check(initial.sheets.single().creationOperationId == request.operationId)
-            check(initial.sheets.single().originX == 0f && initial.sheets.single().originY == 0f)
             check(initial.undoDependencies.isEmpty() && initial.redoDependencies.isEmpty())
             val markId = newId()
             val command = Command(
@@ -73,7 +72,7 @@ fun createAddSnapshotReopen(root: String): NoteSnapshot {
             check(note.snapshot().strokes.single().tombstone)
             val export = Files.createTempDirectory("syncr-export-smoke-")
             try {
-                val backupPath = export.resolve("backup.syncr")
+                val backupPath = export.resolve("backup.snote")
                 check(note.exportCopy(backupPath.toString()).exportedLocalSequence == 5uL)
                 val backupLibrary = openLibrary(export.toString())
                 try {
@@ -121,7 +120,7 @@ private fun typedText() {
             library.openNote(r.noteId).use { note ->
                 val initial = note.snapshot()
                 val oldShape = NoteSnapshot(initial.noteId, initial.title, initial.notebook, initial.metadataHead,
-                    initial.structureHead, initial.sheets, initial.strokes, initial.localSequence, initial.cursor,
+                    initial.sheets, initial.strokes, initial.localSequence, initial.cursor,
                     null, null, emptyList(), emptyList(), kind = NoteKind.NOTE)
                 check(oldShape.textBlocks.isEmpty())
                 val block = newId()
@@ -160,99 +159,6 @@ private fun checkDiagnostic(
     check(retryable == expectedRetryable)
     check(error.message == "detail=$expectedDetail, retryable=$expectedRetryable")
     println("PASS: ${error.javaClass.simpleName}: detail=$detail, retryable=$retryable; message=${error.message}")
-}
-
-private fun copyFixture(root: java.nio.file.Path, name: String) =
-    Files.copy(java.nio.file.Paths.get("fixtures/canvas-v2", name), root.resolve(name))
-
-/**
- * Canvas amendment through the generated API on a real v2 note written by the pre-canvas core
- * (Phone pages, three sheets, a reorder in its log): it upgrades on open after a backup, each
- * sheet gets its fixed origin with the gaps closed, per-sheet creation provenance survives,
- * sheets can no longer be added or reordered, and history persists across full restarts.
- */
-private fun legacyMultiSheetCanvas() {
-    val root = Files.createTempDirectory("syncr-canvas-smoke-")
-    try {
-        val noteFiles = Files.list(java.nio.file.Paths.get("fixtures/canvas-v2")).use { files ->
-            files.map { it.fileName.toString() }.filter { it.endsWith(".syncr") }.sorted().toList()
-        }
-        for (file in noteFiles) copyFixture(root, file)
-        copyFixture(root, "library.sqlite3")
-        var lastAdd: Command? = null
-        var phoneId = ""
-        openLibrary(root.toString()).use { library ->
-            val notes = library.listNotes()
-            check(notes.size == 2)
-            check(!root.resolve(".backups").toFile().exists()) // Listing never upgrades.
-            val phone = notes.single { it.notebook == "Fixtures" }
-            phoneId = phone.id
-            library.openNote(phone.id).use { note ->
-                val s = note.snapshot()
-                check(s.sheets.size == 3)
-                check(s.sheets.map { it.originX } == listOf(0f, 0f, 0f))
-                check(s.sheets.map { it.originY } == listOf(0f, 3200f, 6400f)) // Phone pages, no gap.
-                val backups = root.resolve(".backups").toFile().listFiles()!!.map { it.name }
-                check(backups.size == 1 && backups.single().startsWith("${phone.id}.v2.") && backups.single().endsWith(".syncr"))
-                val head = s.structureHead.operationId
-                for (body in listOf(
-                    CommandBody.AddSheet(newId(), Base.Operation(head)),
-                    CommandBody.ReorderSheets(s.sheets.reversed().map { it.id }, Base.Operation(head)),
-                )) {
-                    val c = Command(newId(), listOf(head), body)
-                    try { note.submit(c); error("Sheet structure changed on a canvas note") }
-                    catch (error: CoreException.InvalidInput) {
-                        checkDiagnostic(error, error.detail, error.retryable, "A note is one canvas: sheets can no longer be added or reordered", false)
-                    }
-                    check(note.lookupOperation(c.operationId) is OperationLookup.NotRecorded)
-                    check(note.snapshot() == s)
-                }
-                for (sheet in s.sheets) {
-                    val c = Command(newId(), listOf(sheet.creationOperationId), CommandBody.Marks(listOf(
-                        MarkMutation.AddStroke(newId(), sheet.id, encodeSamples(SampleChannels(listOf(1f), listOf(2f), listOf(0.5f), listOf(0u), null, null)), Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK)),
-                    )))
-                    val wrong = c.copy(operationId = newId(), dependencies = listOf(s.structureHead.operationId))
-                    if (wrong.dependencies != c.dependencies) {
-                        try { note.submit(wrong); error("Structure head replaced sheet creator") }
-                        catch (_: CoreException.MissingDependency) { check(note.lookupOperation(wrong.operationId) is OperationLookup.NotRecorded) }
-                    }
-                    note.submit(c)
-                    check(note.submit(c).duplicate)
-                    check(note.snapshot().undoDependencies == listOf(c.operationId))
-                    lastAdd = c
-                }
-                // New ink goes to the first sheet, in canvas coordinates, right of the phone column.
-                val first = s.sheets.first()
-                val far = Command(newId(), listOf(first.creationOperationId), CommandBody.Marks(listOf(
-                    MarkMutation.AddStroke(newId(), first.id, encodeSamples(SampleChannels(listOf(4500f, 4510f), listOf(9000f, 9005f), listOf(0.5f, 0.5f), listOf(0u, 8u), null, null)), Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK)),
-                )))
-                note.submit(far)
-                lastAdd = far
-                val top = note.snapshot()
-                note.submit(Command(newId(), top.undoDependencies, CommandBody.Undo(top.undoTarget!!)))
-                check(note.snapshot().redoTarget == far.operationId)
-                note.closeNote()
-            }
-        }
-        openLibrary(root.toString()).use { library ->
-            library.openNote(phoneId).use { note ->
-                val s = note.snapshot()
-                check(s.sheets.map { it.originY } == listOf(0f, 3200f, 6400f))
-                check(s.redoTarget == lastAdd!!.operationId)
-                check(s.redoDependencies.size == 1)
-                val redo = Command(newId(), s.redoDependencies, CommandBody.Redo(s.redoTarget!!))
-                note.submit(redo)
-                val after = note.snapshot()
-                check(after.undoDependencies == listOf(redo.operationId))
-                check(after.redoDependencies.isEmpty())
-                check(note.submit(lastAdd!!).duplicate) // Old immutable command, not a refresh.
-                check(note.snapshot() == after)
-                note.closeNote()
-            }
-            check(root.resolve(".backups").toFile().listFiles()!!.size == 1) // Already a canvas: no new backup.
-        }
-        println("PASS: v2 multi-sheet note upgraded to one canvas with backup; origins without gaps; provenance; sheet commands rejected; history across restarts")
-    } finally { root.toFile().deleteRecursively() }
 }
 
 /** Stroke mesh for hosts without an ink engine: default styles, triangle layout, bounds and errors. */
@@ -314,7 +220,6 @@ private fun canvasAndNotebooks() {
             check(library.listNotebooks() == listOf(NotebookSummary("Journal", 0uL), NotebookSummary("Physics", 1uL)))
             library.openNote(phone.noteId).use { note ->
                 val s = note.snapshot()
-                check(s.sheets.single().originX == 0f && s.sheets.single().originY == 0f)
                 check(s.notebook == "Physics")
                 val head = s.metadataHead.operationId
                 val move = Command(newId(), listOf(head), CommandBody.SetNotebook("Journal", Base.Operation(head)))
@@ -493,7 +398,6 @@ fun main() {
 
     syncSmoke()
     typedText()
-    legacyMultiSheetCanvas()
     canvasAndNotebooks()
     archiveAndRecentlyDeleted()
     strokeMesh()
@@ -514,7 +418,7 @@ fun main() {
         val reopened: SyncrLibrary = openLibrary(root.toString())
         try { check(reopened.authorId() == author) } finally { reopened.close() }
         val durable = createAddSnapshotReopen(root.toString())
-        check(root.toFile().listFiles()!!.count { it.extension in setOf("syncr", "snote", "scanvas") } == 1)
+        check(root.toFile().listFiles()!!.count { it.extension in setOf("snote", "scanvas") } == 1)
         check(documentExtension(NoteKind.NOTE) == "snote" && documentExtension(NoteKind.CANVAS) == "scanvas")
         check(documentFileName("a/b", NoteKind.NOTE) == "a b.snote")
         val finalLibrary = openLibrary(root.toString())
@@ -540,13 +444,13 @@ fun syncSmoke() {
                 val r = CreateNoteRequest(newId(), newId(), newId(), "Sync", null, NoteKind.NOTE)
                 macLib.createNote(r)
                 val mac = macLib.openNote(r.noteId)
-                val copy = tmp.resolve("copy.syncr").toString()
+                val copy = tmp.resolve("copy.snote").toString()
                 mac.exportCopy(copy)
                 check(phoneLib.installCopy(copy).id == r.noteId)
                 val phone = phoneLib.openNote(r.noteId)
                 val head = mac.snapshot().metadataHead.operationId
                 mac.submit(Command(newId(), listOf(head), CommandBody.RenameNote("Renamed on Mac", Base.Operation(head))))
-                val copy2 = tmp.resolve("copy2.syncr").toString()
+                val copy2 = tmp.resolve("copy2.snote").toString()
                 mac.exportCopy(copy2)
                 val report = phone.mergeCopy(copy2)
                 check(report.applied == 1u && report.rejected.isEmpty())

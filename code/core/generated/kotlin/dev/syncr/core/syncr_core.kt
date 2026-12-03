@@ -743,10 +743,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_link_timings(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_link_offer(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_negotiate(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_pair_host_allowed(
     ): Int
     external fun uniffi_syncr_core_checksum_func_pair_link_url(
@@ -970,8 +966,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_syncmemory_fruitless_count(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_applied(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_syncplan_ask_for(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_chunks_expected(
     ): Int
@@ -1317,15 +1311,13 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_method_syncplan_applied(`ptr`: Long,`ticket`: Long,`result`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_ask_for(`ptr`: Long,`notes`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_chunks_expected(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_method_syncplan_closed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncplan_compared(`ptr`: Long,`ticket`: Long,`ids`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_connected(`ptr`: Long,`version`: Int,`delta`: Byte,`push`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_connected(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncplan_digests_read(`ptr`: Long,`ticket`: Long,`digests`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1438,10 +1430,6 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_open_library(`rootPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_func_link_timings(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_link_offer(`version`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_negotiate(`mine`: RustBuffer.ByValue,`theirs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_pair_host_allowed(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -1688,12 +1676,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_link_timings() and 0xFFFF) != 19222) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_link_offer() and 0xFFFF) != 15021) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_negotiate() and 0xFFFF) != 13091) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_func_pair_host_allowed() and 0xFFFF) != 50317) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1895,7 +1877,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_submit() and 0xFFFF) != 50436) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_submit_agent() and 0xFFFF) != 25563) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_submit_agent() and 0xFFFF) != 8656) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_sync_digest() and 0xFFFF) != 52259) {
@@ -1919,7 +1901,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() and 0xFFFF) != 146) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() and 0xFFFF) != 13815) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() and 0xFFFF) != 45648) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_list_deleted_notes() and 0xFFFF) != 32976) {
@@ -1943,10 +1925,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_open_note() and 0xFFFF) != 39531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() and 0xFFFF) != 10720) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() and 0xFFFF) != 61803) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 28726) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 56395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 45888) {
@@ -1955,7 +1937,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() and 0xFFFF) != 23457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 4084) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 56980) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 27877) {
@@ -1997,7 +1979,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 33590) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 38321) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 2882) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_counts() and 0xFFFF) != 64191) {
@@ -2030,9 +2012,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_applied() and 0xFFFF) != 30797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_ask_for() and 0xFFFF) != 26557) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_chunks_expected() and 0xFFFF) != 42685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2042,7 +2021,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_compared() and 0xFFFF) != 16558) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 28765) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 47076) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_digests_read() and 0xFFFF) != 53815) {
@@ -2072,7 +2051,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 7060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 35624) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 17940) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() and 0xFFFF) != 50882) {
@@ -2084,10 +2063,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file_error() and 0xFFFF) != 26354) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 47606) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 63865) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 50724) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 2833) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_want() and 0xFFFF) != 54649) {
@@ -2108,7 +2087,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_sent() and 0xFFFF) != 3647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 34318) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 24207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_inkin_new() and 0xFFFF) != 14829) {
@@ -4911,7 +4890,7 @@ public interface NoteInterface {
     fun `submit`(`command`: Command): Receipt
     
     /**
-     * The only agent text write is insertion of an existing drawing's embed line.
+     * The only agent text write is insertion of an existing picture's embed line.
      */
     fun `submitAgent`(`command`: Command): Receipt
     
@@ -5311,7 +5290,7 @@ open class Note: Disposable, AutoCloseable, NoteInterface
 
     
     /**
-     * The only agent text write is insertion of an existing drawing's embed line.
+     * The only agent text write is insertion of an existing picture's embed line.
      */
     @Throws(CoreException::class)override fun `submitAgent`(`command`: Command): Receipt {
             return FfiConverterTypeReceipt.lift(
@@ -5498,7 +5477,7 @@ public object FfiConverterTypeNote: FfiConverter<Note, Long> {
 public interface StrokeOutboxInterface {
     
     /**
-     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     * A connection reached `welcome`: every kept stroke is due once on it.
      */
     fun `connected`()
     
@@ -5647,7 +5626,7 @@ open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
 
     
     /**
-     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     * A connection reached `welcome`: every kept stroke is due once on it.
      */override fun `connected`()
         = 
     callWithHandle {
@@ -6225,11 +6204,6 @@ public interface SyncPlanInterface {
     fun `applied`(`ticket`: kotlin.ULong, `result`: ApplyResult, `nowMs`: kotlin.ULong): List<SyncAction>
     
     /**
-     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
-     */
-    fun `askFor`(`notes`: List<NoteEntry>, `nowMs`: kotlin.ULong): List<SyncAction>
-    
-    /**
      * Chunks of an incoming file are still to come (not yet verifying).
      */
     fun `chunksExpected`(): kotlin.Boolean
@@ -6245,11 +6219,10 @@ public interface SyncPlanInterface {
     fun `compared`(`ticket`: kotlin.ULong, `ids`: List<kotlin.String>, `nowMs`: kotlin.ULong): List<SyncAction>
     
     /**
-     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
-     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
-     * "nothing to gain" set stay.
+     * A connection reached `welcome`. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`])
+     * and the "nothing to gain" set stay.
      */
-    fun `connected`(`version`: kotlin.Int, `delta`: kotlin.Boolean, `push`: kotlin.Boolean)
+    fun `connected`()
     
     /**
      * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
@@ -6304,7 +6277,7 @@ public interface SyncPlanInterface {
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
      * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-     * push when it can take one, else as an announcement.
+     * push when it is known to hold everything older, else as an announcement.
      *
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
@@ -6329,12 +6302,12 @@ public interface SyncPlanInterface {
     fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String): List<SyncAction>
     
     /**
-     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent when it could not read one.
      */
     fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?): List<SyncAction>
     
     /**
-     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     * The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
      */
     fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?): List<SyncAction>
     
@@ -6369,7 +6342,7 @@ public interface SyncPlanInterface {
     fun `transferSent`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong)
     
     /**
-     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Sends `id`'s new operations unasked, as if the peer had asked, when the peer is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */
     fun `tryPush`(`id`: kotlin.String): PushOutcome
@@ -6512,24 +6485,6 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
-     */override fun `askFor`(`notes`: List<NoteEntry>, `nowMs`: kotlin.ULong): List<SyncAction> {
-            return FfiConverterSequenceTypeSyncAction.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncplan_ask_for(
-        it,
-        
-        FfiConverterSequenceTypeNoteEntry.lower(`notes`),
-        FfiConverterULong.lower(`nowMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Chunks of an incoming file are still to come (not yet verifying).
      */override fun `chunksExpected`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -6580,19 +6535,15 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
-     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
-     * "nothing to gain" set stay.
-     */override fun `connected`(`version`: kotlin.Int, `delta`: kotlin.Boolean, `push`: kotlin.Boolean)
+     * A connection reached `welcome`. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`])
+     * and the "nothing to gain" set stay.
+     */override fun `connected`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncplan_connected(
         it,
-        
-        FfiConverterInt.lower(`version`),
-        FfiConverterBoolean.lower(`delta`),
-        FfiConverterBoolean.lower(`push`),_status)
+        _status)
 }
     }
     
@@ -6770,7 +6721,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
      * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-     * push when it can take one, else as an announcement.
+     * push when it is known to hold everything older, else as an announcement.
      *
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
@@ -6847,7 +6798,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent when it could not read one.
      */override fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
@@ -6866,7 +6817,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     * The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
      */override fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
@@ -6984,7 +6935,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Sends `id`'s new operations unasked, as if the peer had asked, when the peer is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */override fun `tryPush`(`id`: kotlin.String): PushOutcome {
             return FfiConverterTypePushOutcome.lift(
@@ -7171,8 +7122,8 @@ public interface SyncrLibraryInterface {
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged. The copy is
-     * not migrated; an old-format note upgrades when first opened.
+     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `UnsupportedVersion` for a copy of another note schema version.
      */
     fun `installCopy`(`copyPath`: kotlin.String): NoteSummary
     
@@ -7208,13 +7159,15 @@ public interface SyncrLibraryInterface {
     
     /**
      * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. Stops at the first failure; already purged ones stay purged.
+     * many were purged. A file of another note schema version is left and not counted. Stops
+     * at the first failure; already purged ones stay purged.
      */
     fun `purgeDeletedOlderThan`(`cutoffMs`: kotlin.Long): kotlin.UInt
     
     /**
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
+     * deleted can be purged (`InvalidInput` for a library note). A file of another note
+     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
      */
     fun `purgeNote`(`noteId`: NoteId)
     
@@ -7236,8 +7189,9 @@ public interface SyncrLibraryInterface {
     fun `renameNotebook`(`oldName`: kotlin.String, `newName`: kotlin.String)
     
     /**
-     * Moves a deleted note back to `<root>/<note-id>.syncr` without overwriting. A library
-     * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
+     * Moves a deleted note back into the library, under the extension it was deleted with,
+     * without overwriting. A library note with the same ID (or file name) returns
+     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
      * already back in the library returns Ok.
      */
     fun `restoreNote`(`noteId`: NoteId)
@@ -7430,8 +7384,8 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged. The copy is
-     * not migrated; an old-format note upgrades when first opened.
+     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `UnsupportedVersion` for a copy of another note schema version.
      */
     @Throws(CoreException::class)override fun `installCopy`(`copyPath`: kotlin.String): NoteSummary {
             return FfiConverterTypeNoteSummary.lift(
@@ -7568,7 +7522,8 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     
     /**
      * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. Stops at the first failure; already purged ones stay purged.
+     * many were purged. A file of another note schema version is left and not counted. Stops
+     * at the first failure; already purged ones stay purged.
      */
     @Throws(CoreException::class)override fun `purgeDeletedOlderThan`(`cutoffMs`: kotlin.Long): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -7587,7 +7542,8 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     
     /**
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
+     * deleted can be purged (`InvalidInput` for a library note). A file of another note
+     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
      */
     @Throws(CoreException::class)override fun `purgeNote`(`noteId`: NoteId)
         = 
@@ -7648,8 +7604,9 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Moves a deleted note back to `<root>/<note-id>.syncr` without overwriting. A library
-     * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
+     * Moves a deleted note back into the library, under the extension it was deleted with,
+     * without overwriting. A library note with the same ID (or file name) returns
+     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
      * already back in the library returns Ok.
      */
     @Throws(CoreException::class)override fun `restoreNote`(`noteId`: NoteId)
@@ -8409,44 +8366,6 @@ public object FfiConverterTypeCommand: FfiConverterRustBuffer<Command> {
 
 
 
-data class CompanionDrawingStep (
-    var `caption`: kotlin.String
-    , 
-    var `primitives`: List<DrawingPrimitive>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCompanionDrawingStep: FfiConverterRustBuffer<CompanionDrawingStep> {
-    override fun read(buf: ByteBuffer): CompanionDrawingStep {
-        return CompanionDrawingStep(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeDrawingPrimitive.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CompanionDrawingStep) = (
-            FfiConverterString.allocationSize(value.`caption`) +
-            FfiConverterSequenceTypeDrawingPrimitive.allocationSize(value.`primitives`)
-    )
-
-    override fun write(value: CompanionDrawingStep, buf: ByteBuffer) {
-            FfiConverterString.write(value.`caption`, buf)
-            FfiConverterSequenceTypeDrawingPrimitive.write(value.`primitives`, buf)
-    }
-}
-
-
-
 data class CompanionItemView (
     var `id`: MarkId
     , 
@@ -8689,8 +8608,8 @@ data class CreateNoteRequest (
     var `notebook`: kotlin.String?
     , 
     /**
-     * Note or Canvas. A Note is created with creation tag 3, a Canvas with tag 4. UniFFI cannot
-     * default an enum, so every constructor names it (serde defaults it to Note for stored JSON).
+     * Note or Canvas. UniFFI cannot default an enum, so every constructor names it (serde
+     * defaults it to Note for stored JSON).
      */
     var `kind`: NoteKind
     
@@ -8938,44 +8857,6 @@ public object FfiConverterTypeDeltaReceipt: FfiConverterRustBuffer<DeltaReceipt>
 
 
 
-data class DrawingPoint (
-    var `x`: kotlin.Double
-    , 
-    var `y`: kotlin.Double
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDrawingPoint: FfiConverterRustBuffer<DrawingPoint> {
-    override fun read(buf: ByteBuffer): DrawingPoint {
-        return DrawingPoint(
-            FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: DrawingPoint) = (
-            FfiConverterDouble.allocationSize(value.`x`) +
-            FfiConverterDouble.allocationSize(value.`y`)
-    )
-
-    override fun write(value: DrawingPoint, buf: ByteBuffer) {
-            FfiConverterDouble.write(value.`x`, buf)
-            FfiConverterDouble.write(value.`y`, buf)
-    }
-}
-
-
-
 data class EntityHead (
     var `operationId`: OperationId
     , 
@@ -9092,7 +8973,7 @@ public object FfiConverterTypeExportReceipt: FfiConverterRustBuffer<ExportReceip
 
 /**
  * A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
- * the sender held when it made the file (an optional addition).
+ * the sender held when it made the file, absent when it could not read them.
  */
 data class FileOffer (
     var `xfer`: kotlin.Long
@@ -9550,156 +9431,6 @@ public object FfiConverterTypeLayoutCard: FfiConverterRustBuffer<LayoutCard> {
 
 
 /**
- * What a connection carries. Everything past `version` is on only when both sides offered it at link v1.
- */
-data class LinkFeatures (
-    /**
-     * The version both sides speak.
-     */
-    var `version`: kotlin.Int
-    , 
-    /**
-     * Note transfers may be only the operations the other side lacks.
-     */
-    var `delta`: kotlin.Boolean
-    , 
-    /**
-     * Such a transfer may be sent unasked. Never without `delta`.
-     */
-    var `push`: kotlin.Boolean
-    , 
-    /**
-     * The phone keeps pad strokes until the Mac confirms each by ID.
-     */
-    var `keep`: kotlin.Boolean
-    , 
-    /**
-     * The phone stamps pointer packets with its clock.
-     */
-    var `ptime`: kotlin.Boolean
-    , 
-    /**
-     * The tool bar's messages are carried.
-     */
-    var `tools`: kotlin.Boolean
-    , 
-    /**
-     * What the side answering with these features writes in its `welcome`. It is not these features: `delta` and `push`
-     * there say what the answering side can do (whatever the other offered); `keep`, `ptime` and `tools` say what was
-     * agreed. A reader that asks [`negotiate`] again with its own offer gets the same features either way.
-     */
-    var `answer`: LinkOffer
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLinkFeatures: FfiConverterRustBuffer<LinkFeatures> {
-    override fun read(buf: ByteBuffer): LinkFeatures {
-        return LinkFeatures(
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterTypeLinkOffer.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: LinkFeatures) = (
-            FfiConverterInt.allocationSize(value.`version`) +
-            FfiConverterBoolean.allocationSize(value.`delta`) +
-            FfiConverterBoolean.allocationSize(value.`push`) +
-            FfiConverterBoolean.allocationSize(value.`keep`) +
-            FfiConverterBoolean.allocationSize(value.`ptime`) +
-            FfiConverterBoolean.allocationSize(value.`tools`) +
-            FfiConverterTypeLinkOffer.allocationSize(value.`answer`)
-    )
-
-    override fun write(value: LinkFeatures, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`version`, buf)
-            FfiConverterBoolean.write(value.`delta`, buf)
-            FfiConverterBoolean.write(value.`push`, buf)
-            FfiConverterBoolean.write(value.`keep`, buf)
-            FfiConverterBoolean.write(value.`ptime`, buf)
-            FfiConverterBoolean.write(value.`tools`, buf)
-            FfiConverterTypeLinkOffer.write(value.`answer`, buf)
-    }
-}
-
-
-
-/**
- * The link version one side speaks and what it can do: the fields of `hello`, and of `welcome`.
- */
-data class LinkOffer (
-    var `v`: kotlin.Int
-    , 
-    var `delta`: kotlin.Boolean
-    , 
-    var `push`: kotlin.Boolean
-    , 
-    var `keep`: kotlin.Boolean
-    , 
-    var `ptime`: kotlin.Boolean
-    , 
-    var `tools`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLinkOffer: FfiConverterRustBuffer<LinkOffer> {
-    override fun read(buf: ByteBuffer): LinkOffer {
-        return LinkOffer(
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: LinkOffer) = (
-            FfiConverterInt.allocationSize(value.`v`) +
-            FfiConverterBoolean.allocationSize(value.`delta`) +
-            FfiConverterBoolean.allocationSize(value.`push`) +
-            FfiConverterBoolean.allocationSize(value.`keep`) +
-            FfiConverterBoolean.allocationSize(value.`ptime`) +
-            FfiConverterBoolean.allocationSize(value.`tools`)
-    )
-
-    override fun write(value: LinkOffer, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`v`, buf)
-            FfiConverterBoolean.write(value.`delta`, buf)
-            FfiConverterBoolean.write(value.`push`, buf)
-            FfiConverterBoolean.write(value.`keep`, buf)
-            FfiConverterBoolean.write(value.`ptime`, buf)
-            FfiConverterBoolean.write(value.`tools`, buf)
-    }
-}
-
-
-
-/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 data class LinkTimings (
@@ -9786,7 +9517,7 @@ data class LinkTimings (
     , 
     /**
      * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-     * read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+     * read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
      */
     var `pointerMaxAgeMs`: kotlin.ULong
     , 
@@ -10241,8 +9972,8 @@ public object FfiConverterTypeMergeReport: FfiConverterRustBuffer<MergeReport> {
 
 
 /**
- * One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are link v1; a note announced
- * without them is wanted by sequence only.
+ * One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are absent only when the
+ * sender could not read them.
  */
 data class NoteEntry (
     var `id`: kotlin.String
@@ -10298,7 +10029,7 @@ public object FfiConverterTypeNoteEntry: FfiConverterRustBuffer<NoteEntry> {
 
 
 /**
- * A live page's size and whether it is the old auto-height page.
+ * A live page's size and whether it is the auto-height page.
  */
 data class NotePageExtent (
     var `sheetId`: kotlin.String
@@ -10357,8 +10088,6 @@ data class NoteSnapshot (
     , 
     var `metadataHead`: EntityHead
     , 
-    var `structureHead`: EntityHead
-    , 
     var `sheets`: List<SheetView>
     , 
     var `strokes`: List<StrokeView>
@@ -10389,8 +10118,8 @@ data class NoteSnapshot (
     var `images`: List<ImageMarkView> = listOf() 
     , 
     /**
-     * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A note
-     * written before pages reports one auto-height page, 4800 wide. Empty for a Canvas.
+     * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+     * Note has one auto-height page, 4800 wide. Empty for a Canvas.
      */
     var `pages`: List<PageView> = listOf() 
     , 
@@ -10433,7 +10162,6 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterTypeEntityHead.read(buf),
-            FfiConverterTypeEntityHead.read(buf),
             FfiConverterSequenceTypeSheetView.read(buf),
             FfiConverterSequenceTypeStrokeView.read(buf),
             FfiConverterULong.read(buf),
@@ -10460,7 +10188,6 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
             FfiConverterString.allocationSize(value.`title`) +
             FfiConverterOptionalString.allocationSize(value.`notebook`) +
             FfiConverterTypeEntityHead.allocationSize(value.`metadataHead`) +
-            FfiConverterTypeEntityHead.allocationSize(value.`structureHead`) +
             FfiConverterSequenceTypeSheetView.allocationSize(value.`sheets`) +
             FfiConverterSequenceTypeStrokeView.allocationSize(value.`strokes`) +
             FfiConverterULong.allocationSize(value.`localSequence`) +
@@ -10486,7 +10213,6 @@ public object FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer<NoteSnapshot>
             FfiConverterString.write(value.`title`, buf)
             FfiConverterOptionalString.write(value.`notebook`, buf)
             FfiConverterTypeEntityHead.write(value.`metadataHead`, buf)
-            FfiConverterTypeEntityHead.write(value.`structureHead`, buf)
             FfiConverterSequenceTypeSheetView.write(value.`sheets`, buf)
             FfiConverterSequenceTypeStrokeView.write(value.`strokes`, buf)
             FfiConverterULong.write(value.`localSequence`, buf)
@@ -11149,7 +10875,7 @@ data class PageRules (
     var `dotRadius`: kotlin.Float
     , 
     /**
-     * A note written before pages: one column this wide, this tall to start with, the phone showing
+     * The auto-height page: one column this wide, this tall to start with, the phone showing
      * `legacy_phone_column` of it.
      */
     var `legacyWidth`: kotlin.Float
@@ -11159,7 +10885,7 @@ data class PageRules (
     var `legacyPhoneColumn`: kotlin.Float
     , 
     /**
-     * The size of a page added after the legacy page (A4, portrait).
+     * The size of a page added after the auto-height page (A4, portrait).
      */
     var `newPageWidth`: kotlin.Float
     , 
@@ -12458,16 +12184,6 @@ data class SheetView (
     var `id`: SheetId
     , 
     var `creationOperationId`: OperationId
-    , 
-    /**
-     * Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
-     * plus its transform applied to its (sheet-local) samples. Sheets of notes written
-     * before the canvas amendment sit at (0, index x old page height), no gap; the first
-     * sheet, and the only sheet of a newer note, is at (0, 0).
-     */
-    var `originX`: kotlin.Float
-    , 
-    var `originY`: kotlin.Float
     
 ){
     
@@ -12486,23 +12202,17 @@ public object FfiConverterTypeSheetView: FfiConverterRustBuffer<SheetView> {
         return SheetView(
             FfiConverterTypeSheetId.read(buf),
             FfiConverterTypeOperationId.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
         )
     }
 
     override fun allocationSize(value: SheetView) = (
             FfiConverterTypeSheetId.allocationSize(value.`id`) +
-            FfiConverterTypeOperationId.allocationSize(value.`creationOperationId`) +
-            FfiConverterFloat.allocationSize(value.`originX`) +
-            FfiConverterFloat.allocationSize(value.`originY`)
+            FfiConverterTypeOperationId.allocationSize(value.`creationOperationId`)
     )
 
     override fun write(value: SheetView, buf: ByteBuffer) {
             FfiConverterTypeSheetId.write(value.`id`, buf)
             FfiConverterTypeOperationId.write(value.`creationOperationId`, buf)
-            FfiConverterFloat.write(value.`originX`, buf)
-            FfiConverterFloat.write(value.`originY`, buf)
     }
 }
 
@@ -13946,18 +13656,6 @@ sealed class ApplyResult {
     }
     
     /**
-     * This side already holds that sequence or a newer one (a link v0 answer).
-     */
-    data class Current(
-        val `seq`: kotlin.ULong) : ApplyResult()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
      * A delta merged but left the note short of the peer's, or could not be applied: ask for the whole note.
      */
     object DeltaShort : ApplyResult()
@@ -14001,12 +13699,9 @@ public object FfiConverterTypeApplyResult : FfiConverterRustBuffer<ApplyResult>{
                 FfiConverterUInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            2 -> ApplyResult.Current(
-                FfiConverterULong.read(buf),
-                )
-            3 -> ApplyResult.DeltaShort
-            4 -> ApplyResult.EditorBusy
-            5 -> ApplyResult.Refused(
+            2 -> ApplyResult.DeltaShort
+            3 -> ApplyResult.EditorBusy
+            4 -> ApplyResult.Refused(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -14023,13 +13718,6 @@ public object FfiConverterTypeApplyResult : FfiConverterRustBuffer<ApplyResult>{
                 + FfiConverterOptionalULong.allocationSize(value.`ops`)
                 + FfiConverterUInt.allocationSize(value.`rejected`)
                 + FfiConverterBoolean.allocationSize(value.`nothingNew`)
-            )
-        }
-        is ApplyResult.Current -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterULong.allocationSize(value.`seq`)
             )
         }
         is ApplyResult.DeltaShort -> {
@@ -14064,21 +13752,16 @@ public object FfiConverterTypeApplyResult : FfiConverterRustBuffer<ApplyResult>{
                 FfiConverterBoolean.write(value.`nothingNew`, buf)
                 Unit
             }
-            is ApplyResult.Current -> {
-                buf.putInt(2)
-                FfiConverterULong.write(value.`seq`, buf)
-                Unit
-            }
             is ApplyResult.DeltaShort -> {
-                buf.putInt(3)
+                buf.putInt(2)
                 Unit
             }
             is ApplyResult.EditorBusy -> {
-                buf.putInt(4)
+                buf.putInt(3)
                 Unit
             }
             is ApplyResult.Refused -> {
-                buf.putInt(5)
+                buf.putInt(4)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -14261,7 +13944,6 @@ enum class ChangeKind {
     
     NOTE_CREATED,
     MARKS_CHANGED,
-    STRUCTURE_CHANGED,
     METADATA_CHANGED,
     HISTORY_CHANGED;
 
@@ -14438,26 +14120,6 @@ sealed class CommandBody {
         companion object
     }
     
-    data class AddSheet(
-        val `sheetId`: dev.syncr.core.SheetId, 
-        val `base`: dev.syncr.core.Base) : CommandBody()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class ReorderSheets(
-        val `sheetIds`: List<dev.syncr.core.SheetId>, 
-        val `base`: dev.syncr.core.Base) : CommandBody()
-        
-    {
-        
-
-        companion object
-    }
-    
     data class RenameNote(
         val `title`: kotlin.String, 
         val `base`: dev.syncr.core.Base) : CommandBody()
@@ -14600,40 +14262,32 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             2 -> CommandBody.Marks(
                 FfiConverterSequenceTypeMarkMutation.read(buf),
                 )
-            3 -> CommandBody.AddSheet(
-                FfiConverterTypeSheetId.read(buf),
-                FfiConverterTypeBase.read(buf),
-                )
-            4 -> CommandBody.ReorderSheets(
-                FfiConverterSequenceTypeSheetId.read(buf),
-                FfiConverterTypeBase.read(buf),
-                )
-            5 -> CommandBody.RenameNote(
+            3 -> CommandBody.RenameNote(
                 FfiConverterString.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
-            6 -> CommandBody.SetNotebook(
+            4 -> CommandBody.SetNotebook(
                 FfiConverterOptionalString.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
-            7 -> CommandBody.SetArchived(
+            5 -> CommandBody.SetArchived(
                 FfiConverterBoolean.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
-            8 -> CommandBody.Undo(
+            6 -> CommandBody.Undo(
                 FfiConverterTypeOperationId.read(buf),
                 )
-            9 -> CommandBody.Redo(
+            7 -> CommandBody.Redo(
                 FfiConverterTypeOperationId.read(buf),
                 )
-            10 -> CommandBody.CompanionMarks(
+            8 -> CommandBody.CompanionMarks(
                 FfiConverterSequenceTypeCompanionMutation.read(buf),
                 )
-            11 -> CommandBody.SetCompanionSettings(
+            9 -> CommandBody.SetCompanionSettings(
                 FfiConverterTypeCompanionSettings.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
-            12 -> CommandBody.SetPageStyle(
+            10 -> CommandBody.SetPageStyle(
                 FfiConverterOptionalTypeSheetId.read(buf),
                 FfiConverterTypePagePattern.read(buf),
                 FfiConverterOptionalTypeRgba.read(buf),
@@ -14641,14 +14295,14 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 FfiConverterOptionalFloat.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
-            13 -> CommandBody.SetCanvasBackground(
+            11 -> CommandBody.SetCanvasBackground(
                 FfiConverterTypePagePattern.read(buf),
                 FfiConverterOptionalTypeRgba.read(buf),
                 FfiConverterOptionalFloat.read(buf),
                 FfiConverterOptionalTypeRgba.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
-            14 -> CommandBody.SetWaypoints(
+            12 -> CommandBody.SetWaypoints(
                 FfiConverterSequenceTypeWaypoint.read(buf),
                 FfiConverterTypeBase.read(buf),
                 )
@@ -14669,22 +14323,6 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
             (
                 4UL
                 + FfiConverterSequenceTypeMarkMutation.allocationSize(value.`mutations`)
-            )
-        }
-        is CommandBody.AddSheet -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
-                + FfiConverterTypeBase.allocationSize(value.`base`)
-            )
-        }
-        is CommandBody.ReorderSheets -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterSequenceTypeSheetId.allocationSize(value.`sheetIds`)
-                + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
         is CommandBody.RenameNote -> {
@@ -14785,59 +14423,47 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 FfiConverterSequenceTypeMarkMutation.write(value.`mutations`, buf)
                 Unit
             }
-            is CommandBody.AddSheet -> {
-                buf.putInt(3)
-                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
-                FfiConverterTypeBase.write(value.`base`, buf)
-                Unit
-            }
-            is CommandBody.ReorderSheets -> {
-                buf.putInt(4)
-                FfiConverterSequenceTypeSheetId.write(value.`sheetIds`, buf)
-                FfiConverterTypeBase.write(value.`base`, buf)
-                Unit
-            }
             is CommandBody.RenameNote -> {
-                buf.putInt(5)
+                buf.putInt(3)
                 FfiConverterString.write(value.`title`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is CommandBody.SetNotebook -> {
-                buf.putInt(6)
+                buf.putInt(4)
                 FfiConverterOptionalString.write(value.`notebook`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is CommandBody.SetArchived -> {
-                buf.putInt(7)
+                buf.putInt(5)
                 FfiConverterBoolean.write(value.`archived`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is CommandBody.Undo -> {
-                buf.putInt(8)
+                buf.putInt(6)
                 FfiConverterTypeOperationId.write(value.`targetOperationId`, buf)
                 Unit
             }
             is CommandBody.Redo -> {
-                buf.putInt(9)
+                buf.putInt(7)
                 FfiConverterTypeOperationId.write(value.`targetOperationId`, buf)
                 Unit
             }
             is CommandBody.CompanionMarks -> {
-                buf.putInt(10)
+                buf.putInt(8)
                 FfiConverterSequenceTypeCompanionMutation.write(value.`mutations`, buf)
                 Unit
             }
             is CommandBody.SetCompanionSettings -> {
-                buf.putInt(11)
+                buf.putInt(9)
                 FfiConverterTypeCompanionSettings.write(value.`settings`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
             }
             is CommandBody.SetPageStyle -> {
-                buf.putInt(12)
+                buf.putInt(10)
                 FfiConverterOptionalTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypePagePattern.write(value.`template`, buf)
                 FfiConverterOptionalTypeRgba.write(value.`paper`, buf)
@@ -14847,7 +14473,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 Unit
             }
             is CommandBody.SetCanvasBackground -> {
-                buf.putInt(13)
+                buf.putInt(11)
                 FfiConverterTypePagePattern.write(value.`pattern`, buf)
                 FfiConverterOptionalTypeRgba.write(value.`patternColour`, buf)
                 FfiConverterOptionalFloat.write(value.`spacing`, buf)
@@ -14856,7 +14482,7 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
                 Unit
             }
             is CommandBody.SetWaypoints -> {
-                buf.putInt(14)
+                buf.putInt(12)
                 FfiConverterSequenceTypeWaypoint.write(value.`waypoints`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
                 Unit
@@ -14918,19 +14544,6 @@ sealed class CompanionBody {
         companion object
     }
     
-    data class Drawing(
-        val `anchorId`: dev.syncr.core.MarkId, 
-        val `title`: kotlin.String, 
-        val `width`: kotlin.Double, 
-        val `height`: kotlin.Double, 
-        val `steps`: List<dev.syncr.core.CompanionDrawingStep>) : CompanionBody()
-        
-    {
-        
-
-        companion object
-    }
-    
 
     
 
@@ -14969,13 +14582,6 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterTypeMarkId.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
-                )
-            5 -> CompanionBody.Drawing(
-                FfiConverterTypeMarkId.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterSequenceTypeCompanionDrawingStep.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -15021,17 +14627,6 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 + FfiConverterString.allocationSize(value.`svg`)
             )
         }
-        is CompanionBody.Drawing -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
-                + FfiConverterString.allocationSize(value.`title`)
-                + FfiConverterDouble.allocationSize(value.`width`)
-                + FfiConverterDouble.allocationSize(value.`height`)
-                + FfiConverterSequenceTypeCompanionDrawingStep.allocationSize(value.`steps`)
-            )
-        }
     }
 
     override fun write(value: CompanionBody, buf: ByteBuffer) {
@@ -15065,15 +14660,6 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterString.write(value.`title`, buf)
                 FfiConverterString.write(value.`svg`, buf)
-                Unit
-            }
-            is CompanionBody.Drawing -> {
-                buf.putInt(5)
-                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
-                FfiConverterString.write(value.`title`, buf)
-                FfiConverterDouble.write(value.`width`, buf)
-                FfiConverterDouble.write(value.`height`, buf)
-                FfiConverterSequenceTypeCompanionDrawingStep.write(value.`steps`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -15611,285 +15197,6 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
     }
 
 }
-
-
-
-sealed class DrawingPrimitive {
-    
-    data class Line(
-        val `from`: dev.syncr.core.DrawingPoint, 
-        val `to`: dev.syncr.core.DrawingPoint) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Polyline(
-        val `points`: List<dev.syncr.core.DrawingPoint>) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Arrow(
-        val `from`: dev.syncr.core.DrawingPoint, 
-        val `to`: dev.syncr.core.DrawingPoint) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Rectangle(
-        val `x`: kotlin.Double, 
-        val `y`: kotlin.Double, 
-        val `width`: kotlin.Double, 
-        val `height`: kotlin.Double) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Ellipse(
-        val `x`: kotlin.Double, 
-        val `y`: kotlin.Double, 
-        val `width`: kotlin.Double, 
-        val `height`: kotlin.Double) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Dot(
-        val `x`: kotlin.Double, 
-        val `y`: kotlin.Double, 
-        val `size`: kotlin.Double) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class ShadedRegion(
-        val `points`: List<dev.syncr.core.DrawingPoint>) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Label(
-        val `x`: kotlin.Double, 
-        val `y`: kotlin.Double, 
-        val `text`: kotlin.String, 
-        val `size`: kotlin.Double) : DrawingPrimitive()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDrawingPrimitive : FfiConverterRustBuffer<DrawingPrimitive>{
-    override fun read(buf: ByteBuffer): DrawingPrimitive {
-        return when(buf.getInt()) {
-            1 -> DrawingPrimitive.Line(
-                FfiConverterTypeDrawingPoint.read(buf),
-                FfiConverterTypeDrawingPoint.read(buf),
-                )
-            2 -> DrawingPrimitive.Polyline(
-                FfiConverterSequenceTypeDrawingPoint.read(buf),
-                )
-            3 -> DrawingPrimitive.Arrow(
-                FfiConverterTypeDrawingPoint.read(buf),
-                FfiConverterTypeDrawingPoint.read(buf),
-                )
-            4 -> DrawingPrimitive.Rectangle(
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                )
-            5 -> DrawingPrimitive.Ellipse(
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                )
-            6 -> DrawingPrimitive.Dot(
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                )
-            7 -> DrawingPrimitive.ShadedRegion(
-                FfiConverterSequenceTypeDrawingPoint.read(buf),
-                )
-            8 -> DrawingPrimitive.Label(
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterDouble.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: DrawingPrimitive): ULong = when(value) {
-        is DrawingPrimitive.Line -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeDrawingPoint.allocationSize(value.`from`)
-                + FfiConverterTypeDrawingPoint.allocationSize(value.`to`)
-            )
-        }
-        is DrawingPrimitive.Polyline -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterSequenceTypeDrawingPoint.allocationSize(value.`points`)
-            )
-        }
-        is DrawingPrimitive.Arrow -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeDrawingPoint.allocationSize(value.`from`)
-                + FfiConverterTypeDrawingPoint.allocationSize(value.`to`)
-            )
-        }
-        is DrawingPrimitive.Rectangle -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterDouble.allocationSize(value.`x`)
-                + FfiConverterDouble.allocationSize(value.`y`)
-                + FfiConverterDouble.allocationSize(value.`width`)
-                + FfiConverterDouble.allocationSize(value.`height`)
-            )
-        }
-        is DrawingPrimitive.Ellipse -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterDouble.allocationSize(value.`x`)
-                + FfiConverterDouble.allocationSize(value.`y`)
-                + FfiConverterDouble.allocationSize(value.`width`)
-                + FfiConverterDouble.allocationSize(value.`height`)
-            )
-        }
-        is DrawingPrimitive.Dot -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterDouble.allocationSize(value.`x`)
-                + FfiConverterDouble.allocationSize(value.`y`)
-                + FfiConverterDouble.allocationSize(value.`size`)
-            )
-        }
-        is DrawingPrimitive.ShadedRegion -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterSequenceTypeDrawingPoint.allocationSize(value.`points`)
-            )
-        }
-        is DrawingPrimitive.Label -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterDouble.allocationSize(value.`x`)
-                + FfiConverterDouble.allocationSize(value.`y`)
-                + FfiConverterString.allocationSize(value.`text`)
-                + FfiConverterDouble.allocationSize(value.`size`)
-            )
-        }
-    }
-
-    override fun write(value: DrawingPrimitive, buf: ByteBuffer) {
-        when(value) {
-            is DrawingPrimitive.Line -> {
-                buf.putInt(1)
-                FfiConverterTypeDrawingPoint.write(value.`from`, buf)
-                FfiConverterTypeDrawingPoint.write(value.`to`, buf)
-                Unit
-            }
-            is DrawingPrimitive.Polyline -> {
-                buf.putInt(2)
-                FfiConverterSequenceTypeDrawingPoint.write(value.`points`, buf)
-                Unit
-            }
-            is DrawingPrimitive.Arrow -> {
-                buf.putInt(3)
-                FfiConverterTypeDrawingPoint.write(value.`from`, buf)
-                FfiConverterTypeDrawingPoint.write(value.`to`, buf)
-                Unit
-            }
-            is DrawingPrimitive.Rectangle -> {
-                buf.putInt(4)
-                FfiConverterDouble.write(value.`x`, buf)
-                FfiConverterDouble.write(value.`y`, buf)
-                FfiConverterDouble.write(value.`width`, buf)
-                FfiConverterDouble.write(value.`height`, buf)
-                Unit
-            }
-            is DrawingPrimitive.Ellipse -> {
-                buf.putInt(5)
-                FfiConverterDouble.write(value.`x`, buf)
-                FfiConverterDouble.write(value.`y`, buf)
-                FfiConverterDouble.write(value.`width`, buf)
-                FfiConverterDouble.write(value.`height`, buf)
-                Unit
-            }
-            is DrawingPrimitive.Dot -> {
-                buf.putInt(6)
-                FfiConverterDouble.write(value.`x`, buf)
-                FfiConverterDouble.write(value.`y`, buf)
-                FfiConverterDouble.write(value.`size`, buf)
-                Unit
-            }
-            is DrawingPrimitive.ShadedRegion -> {
-                buf.putInt(7)
-                FfiConverterSequenceTypeDrawingPoint.write(value.`points`, buf)
-                Unit
-            }
-            is DrawingPrimitive.Label -> {
-                buf.putInt(8)
-                FfiConverterDouble.write(value.`x`, buf)
-                FfiConverterDouble.write(value.`y`, buf)
-                FfiConverterString.write(value.`text`, buf)
-                FfiConverterDouble.write(value.`size`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
 
 
 
@@ -16918,23 +16225,18 @@ public object FfiConverterTypeInkTool: FfiConverterRustBuffer<InkTool> {
 
 
 /**
- * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
+ * A control message either side sends. Absent optional fields and false flags are written as nothing.
  */
 sealed class LinkMessage {
     
     /**
-     * `delta`/`push`/`keep`/`ptime`/`tools`: capabilities, written only when true.
+     * `v`: the link version the sender speaks. Each side refuses any but its own.
      */
     data class Hello(
         val `device`: kotlin.String, 
         val `phoneId`: kotlin.String, 
         val `token`: kotlin.String?, 
-        val `v`: kotlin.Int, 
-        val `delta`: kotlin.Boolean = false , 
-        val `push`: kotlin.Boolean = false , 
-        val `keep`: kotlin.Boolean = false , 
-        val `ptime`: kotlin.Boolean = false , 
-        val `tools`: kotlin.Boolean = false ) : LinkMessage()
+        val `v`: kotlin.Int) : LinkMessage()
         
     {
         
@@ -16946,12 +16248,7 @@ sealed class LinkMessage {
         val `v`: kotlin.Int, 
         val `mac`: kotlin.String, 
         val `macId`: kotlin.String, 
-        val `epoch`: kotlin.Long, 
-        val `delta`: kotlin.Boolean = false , 
-        val `push`: kotlin.Boolean = false , 
-        val `keep`: kotlin.Boolean = false , 
-        val `ptime`: kotlin.Boolean = false , 
-        val `tools`: kotlin.Boolean = false ) : LinkMessage()
+        val `epoch`: kotlin.Long) : LinkMessage()
         
     {
         
@@ -17009,9 +16306,8 @@ sealed class LinkMessage {
     }
     
     /**
-     * `got_us`/`now_us` (optional, the phone since deepen link v2): the answerer's clock in microseconds when the ping was read and
-     * when this pong was written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`;
-     * an older asker ignores them, an older answerer leaves them out.
+     * `got_us`/`now_us` (optional): the answerer's clock in microseconds when the ping was read and when this pong was
+     * written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`.
      */
     data class Pong(
         val `id`: kotlin.Long, 
@@ -17040,7 +16336,7 @@ sealed class LinkMessage {
     }
     
     /**
-     * `base` (delta peers): per wanted note, the newest operation ID the asker holds from each author.
+     * `base`: per wanted note, the newest operation ID the asker holds from each author.
      */
     data class Want(
         val `ids`: List<kotlin.String>, 
@@ -17141,9 +16437,7 @@ sealed class LinkMessage {
     }
     
     /**
-     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
-     * `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
-     * read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
+     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode.
      */
     data class PadMode(
         val `local`: kotlin.Boolean, 
@@ -17232,7 +16526,7 @@ sealed class LinkMessage {
     }
     
     /**
-     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made (only once the Mac said `ptime`).
+     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made.
      */
     data class Pointer(
         val `seq`: kotlin.Long, 
@@ -17327,22 +16621,12 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterString.read(buf),
                 FfiConverterOptionalString.read(buf),
                 FfiConverterInt.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
                 )
             2 -> LinkMessage.Welcome(
                 FfiConverterInt.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterBoolean.read(buf),
                 )
             3 -> LinkMessage.PairRequest
             4 -> LinkMessage.Code(
@@ -17482,11 +16766,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterString.allocationSize(value.`phoneId`)
                 + FfiConverterOptionalString.allocationSize(value.`token`)
                 + FfiConverterInt.allocationSize(value.`v`)
-                + FfiConverterBoolean.allocationSize(value.`delta`)
-                + FfiConverterBoolean.allocationSize(value.`push`)
-                + FfiConverterBoolean.allocationSize(value.`keep`)
-                + FfiConverterBoolean.allocationSize(value.`ptime`)
-                + FfiConverterBoolean.allocationSize(value.`tools`)
             )
         }
         is LinkMessage.Welcome -> {
@@ -17497,11 +16776,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterString.allocationSize(value.`mac`)
                 + FfiConverterString.allocationSize(value.`macId`)
                 + FfiConverterLong.allocationSize(value.`epoch`)
-                + FfiConverterBoolean.allocationSize(value.`delta`)
-                + FfiConverterBoolean.allocationSize(value.`push`)
-                + FfiConverterBoolean.allocationSize(value.`keep`)
-                + FfiConverterBoolean.allocationSize(value.`ptime`)
-                + FfiConverterBoolean.allocationSize(value.`tools`)
             )
         }
         is LinkMessage.PairRequest -> {
@@ -17760,11 +17034,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterString.write(value.`phoneId`, buf)
                 FfiConverterOptionalString.write(value.`token`, buf)
                 FfiConverterInt.write(value.`v`, buf)
-                FfiConverterBoolean.write(value.`delta`, buf)
-                FfiConverterBoolean.write(value.`push`, buf)
-                FfiConverterBoolean.write(value.`keep`, buf)
-                FfiConverterBoolean.write(value.`ptime`, buf)
-                FfiConverterBoolean.write(value.`tools`, buf)
                 Unit
             }
             is LinkMessage.Welcome -> {
@@ -17773,11 +17042,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterString.write(value.`mac`, buf)
                 FfiConverterString.write(value.`macId`, buf)
                 FfiConverterLong.write(value.`epoch`, buf)
-                FfiConverterBoolean.write(value.`delta`, buf)
-                FfiConverterBoolean.write(value.`push`, buf)
-                FfiConverterBoolean.write(value.`keep`, buf)
-                FfiConverterBoolean.write(value.`ptime`, buf)
-                FfiConverterBoolean.write(value.`tools`, buf)
                 Unit
             }
             is LinkMessage.PairRequest -> {
@@ -21095,38 +20359,6 @@ public object FfiConverterOptionalTypeInkSend: FfiConverterRustBuffer<InkSend?> 
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeLinkFeatures: FfiConverterRustBuffer<LinkFeatures?> {
-    override fun read(buf: ByteBuffer): LinkFeatures? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeLinkFeatures.read(buf)
-    }
-
-    override fun allocationSize(value: LinkFeatures?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeLinkFeatures.allocationSize(value)
-        }
-    }
-
-    override fun write(value: LinkFeatures?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeLinkFeatures.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeOklch: FfiConverterRustBuffer<Oklch?> {
     override fun read(buf: ByteBuffer): Oklch? {
         if (buf.get().toInt() == 0) {
@@ -22263,34 +21495,6 @@ public object FfiConverterSequenceTypeCommand: FfiConverterRustBuffer<List<Comma
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeCompanionDrawingStep: FfiConverterRustBuffer<List<CompanionDrawingStep>> {
-    override fun read(buf: ByteBuffer): List<CompanionDrawingStep> {
-        val len = buf.getInt()
-        return List<CompanionDrawingStep>(len) {
-            FfiConverterTypeCompanionDrawingStep.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<CompanionDrawingStep>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCompanionDrawingStep.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<CompanionDrawingStep>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCompanionDrawingStep.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeCompanionItemView: FfiConverterRustBuffer<List<CompanionItemView>> {
     override fun read(buf: ByteBuffer): List<CompanionItemView> {
         val len = buf.getInt()
@@ -22393,34 +21597,6 @@ public object FfiConverterSequenceTypeDeletedNoteSummary: FfiConverterRustBuffer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDeletedNoteSummary.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeDrawingPoint: FfiConverterRustBuffer<List<DrawingPoint>> {
-    override fun read(buf: ByteBuffer): List<DrawingPoint> {
-        val len = buf.getInt()
-        return List<DrawingPoint>(len) {
-            FfiConverterTypeDrawingPoint.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<DrawingPoint>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeDrawingPoint.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<DrawingPoint>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeDrawingPoint.write(it, buf)
         }
     }
 }
@@ -23149,34 +22325,6 @@ public object FfiConverterSequenceTypeWetUpdate: FfiConverterRustBuffer<List<Wet
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWetUpdate.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeDrawingPrimitive: FfiConverterRustBuffer<List<DrawingPrimitive>> {
-    override fun read(buf: ByteBuffer): List<DrawingPrimitive> {
-        val len = buf.getInt()
-        return List<DrawingPrimitive>(len) {
-            FfiConverterTypeDrawingPrimitive.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<DrawingPrimitive>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeDrawingPrimitive.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<DrawingPrimitive>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeDrawingPrimitive.write(it, buf)
         }
     }
 }
@@ -24047,37 +23195,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_link_timings(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * What a side speaking link `version` offers. Link v0 has no capabilities, but a phone's `hello` has always carried
-         * `delta` and `push` at every version, so they stay.
-         */ fun `linkOffer`(`version`: kotlin.Int): LinkOffer {
-            return FfiConverterTypeLinkOffer.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_link_offer(
-    
-        
-        FfiConverterInt.lower(`version`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The features of a connection between `mine` and the other side's `theirs` (its `hello`, or its `welcome`). None: its
-         * version is one this side does not speak, newer than its own or below 0, and the connection is refused.
-         */ fun `negotiate`(`mine`: LinkOffer, `theirs`: LinkOffer): LinkFeatures? {
-            return FfiConverterOptionalTypeLinkFeatures.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_negotiate(
-    
-        
-        FfiConverterTypeLinkOffer.lower(`mine`),
-        FfiConverterTypeLinkOffer.lower(`theirs`),_status)
 }
     )
     }

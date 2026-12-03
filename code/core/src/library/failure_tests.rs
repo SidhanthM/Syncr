@@ -82,16 +82,13 @@ fn a_stroke_payload_without_samples_parses_and_replays() {
     assert_eq!(note.get_samples(MARK.into()).unwrap(), samples);
 }
 /// Runs [crash_probe] in a child process and asserts that it died at `stage`.
-pub(crate) fn run_crash_probe(root: &Path, stage: &str, note: Option<&str>) {
-    let mut child = ProcessCommand::new(std::env::current_exe().unwrap());
-    child
+pub(crate) fn run_crash_probe(root: &Path, stage: &str) {
+    let result = ProcessCommand::new(std::env::current_exe().unwrap())
         .args(["--exact", "library::failure_tests::crash_probe"])
         .env("SYNCR_CRASH_ROOT", root)
-        .env("SYNCR_CRASH_STAGE", stage);
-    if let Some(note) = note {
-        child.env("SYNCR_CRASH_NOTE", note);
-    }
-    let result = child.output().unwrap();
+        .env("SYNCR_CRASH_STAGE", stage)
+        .output()
+        .unwrap();
     assert_eq!(
         result.status.code(),
         Some(91),
@@ -108,10 +105,7 @@ fn crash_probe() {
     };
     let lib = open_library(root.clone()).unwrap();
     let stage = std::env::var("SYNCR_CRASH_STAGE").unwrap();
-    if stage.starts_with("upgrade_") {
-        let note = std::env::var("SYNCR_CRASH_NOTE").unwrap();
-        lib.open_note(note.into()).unwrap();
-    } else if stage.starts_with("delete_") {
+    if stage.starts_with("delete_") {
         lib.delete_note(NOTE.into()).unwrap();
     } else if stage.starts_with("restore_") {
         lib.restore_note(NOTE.into()).unwrap();
@@ -134,7 +128,7 @@ fn crash_probe() {
             // The old way: the projection is current whatever close does.
             let copies = Path::new(&root).join("copies");
             std::fs::create_dir_all(&copies).unwrap();
-            note.export_copy(path(&copies.join("copy.syncr"))).unwrap();
+            note.export_copy(path(&copies.join("copy.snote"))).unwrap();
         }
         note.close_note().unwrap();
         std::process::exit(91);
@@ -180,7 +174,7 @@ fn a_kill_between_projection_stores_loses_no_commit() {
         .unwrap()
         .create_note(request())
         .unwrap();
-    run_crash_probe(root.path(), "typing_then_kill", None);
+    run_crash_probe(root.path(), "typing_then_kill");
     let file = crate::files::doc_file(root.path(), &NOTE.into());
     {
         let db = store::open(&file, false).unwrap();
@@ -248,7 +242,7 @@ fn a_close_stores_the_projection_when_due_and_an_export_always_does() {
     assert_eq!(stored_sequence(&file), 1, "five commits stored nothing");
     // Not in the root: a second document with the note's ID there would be scanned too.
     let copies = tempfile::tempdir().unwrap();
-    let copy = copies.path().join("copy.syncr");
+    let copy = copies.path().join("copy.snote");
     note.export_copy(path(&copy)).unwrap();
     assert_eq!(
         stored_sequence(&copy),
@@ -316,7 +310,7 @@ fn a_close_that_left_the_projection_behind_changes_neither_snapshot_nor_digest_a
     );
     assert_eq!(stored_sequence(&file), 1, "and stored nothing");
     let copies = tempfile::tempdir().unwrap();
-    let copy = copies.path().join("copy.syncr");
+    let copy = copies.path().join("copy.snote");
     note.export_copy(path(&copy)).unwrap();
     assert_eq!(
         stored_sequence(&copy),
@@ -372,8 +366,8 @@ fn a_note_reopened_behind_its_log_stores_when_it_is_sixty_four_commits_behind() 
     // An export from a note that is behind carries the current projection.
     let copy = root.path().join("copies-never-scanned");
     std::fs::create_dir_all(&copy).unwrap();
-    note.export_copy(path(&copy.join("c.syncr"))).unwrap();
-    assert_eq!(stored_sequence(&copy.join("c.syncr")), 66);
+    note.export_copy(path(&copy.join("c.snote"))).unwrap();
+    assert_eq!(stored_sequence(&copy.join("c.snote")), 66);
     note.close_note().unwrap();
 }
 
@@ -453,7 +447,7 @@ fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
         note.submit(stroke_of(1)).unwrap();
     }
     let copies = tempfile::tempdir().unwrap();
-    note.export_copy(path(&copies.path().join("c.syncr")))
+    note.export_copy(path(&copies.path().join("c.snote")))
         .unwrap();
     note.close_note().unwrap();
     let stored = stored_sequence(&file);
@@ -532,7 +526,7 @@ fn killed_after_close(stage: &str) -> tempfile::TempDir {
         .unwrap()
         .create_note(request())
         .unwrap();
-    run_crash_probe(root.path(), stage, None);
+    run_crash_probe(root.path(), stage);
     root
 }
 
@@ -609,7 +603,7 @@ fn process_exit_before_after_commit_and_publication() {
                 .create_note(request())
                 .unwrap();
         }
-        run_crash_probe(root.path(), stage, None);
+        run_crash_probe(root.path(), stage);
         let creation_published = stage == "after_publication" || stage.starts_with("command_");
         let leftovers = |root: &Path| {
             std::fs::read_dir(root)
@@ -697,7 +691,7 @@ fn process_exit_during_delete_restore_and_purge() {
                 lib.delete_note(NOTE.into()).unwrap();
             }
         }
-        run_crash_probe(root.path(), stage, None);
+        run_crash_probe(root.path(), stage);
         let lib = open_library(path(root.path())).unwrap();
         let listed = lib.list_notes().unwrap().len();
         let deleted = lib.list_deleted_notes().unwrap().len();

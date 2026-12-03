@@ -1,6 +1,6 @@
 //! In-memory candidate projection; it is installed only by the same transaction as the log.
 use crate::{
-    error::{collision, dependency, invalid, missing, stale},
+    error::{collision, dependency, missing, stale},
     ids::TargetKey,
     model::text::{TextEdit, TextEffect},
     pages::{CanvasStyle, Headed, PageEdit, install_page_edit},
@@ -13,33 +13,11 @@ use std::{
     sync::Arc,
 };
 
-/// Page format of a note written before the canvas amendment (note schema v1/v2). Only
-/// read from stored state and creation payloads to place old sheets; never produced.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) enum LegacyPageFormat {
-    /// Portrait phone page, 1600 x 3200 note units.
-    Phone,
-    /// 16:10 sheet, 1600 x 1000 note units (also every note created before formats).
-    Sheet16x10,
-}
-impl LegacyPageFormat {
-    pub fn page_height(format: Option<Self>) -> f32 {
-        match format.unwrap_or(LegacyPageFormat::Sheet16x10) {
-            LegacyPageFormat::Phone => 3200.0,
-            LegacyPageFormat::Sheet16x10 => 1000.0,
-        }
-    }
-}
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Sheet {
     pub id: SheetId,
     pub creation: OperationId,
-    // Absent in state written before the canvas amendment; set by the v3 upgrade.
-    #[serde(default)]
-    pub origin_x: f32,
-    #[serde(default)]
-    pub origin_y: f32,
-    // Page state (notes and canvases v1). Only meaningful for a sheet in `State::pages`.
+    // A Note's sheet is a page; a Canvas's one sheet leaves these unset.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub page_width: f32,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -62,8 +40,6 @@ impl Sheet {
         Self {
             id,
             creation,
-            origin_x: 0.0,
-            origin_y: 0.0,
             page_width: 0.0,
             page_height: 0.0,
             auto_height: false,
@@ -188,21 +164,13 @@ pub(crate) struct MarkEffect {
 pub(crate) struct State {
     pub note_id: NoteId,
     pub title: String,
-    // Pre-canvas state (schema v1/v2) only: read to place old sheets, never written
-    // again. Absent before page formats existed (Sheet16x10) and in canvas state.
-    #[serde(rename = "page_format", default, skip_serializing)]
-    pub legacy_page_format: Option<LegacyPageFormat>,
     #[serde(default)]
     pub notebook: Option<String>,
-    // Absent in note state written before archiving existed: not archived.
-    #[serde(default)]
     pub archived: bool,
     pub creation: OperationId,
     pub metadata_head: EntityHead,
-    pub structure_head: EntityHead,
     pub sheets: Vec<Sheet>,
-    // Notes and canvases v1. A note written before has none of these: a Note, no page list
-    // (its first sheet is its one page), no styles.
+    // `pages` is a Note's page order; a Canvas has none.
     #[serde(default, skip_serializing_if = "is_note")]
     pub kind: NoteKind,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -249,18 +217,25 @@ pub(crate) fn head(operation: &OperationId) -> EntityHead {
 }
 impl State {
     pub fn new(r: &CreateNoteRequest) -> Self {
+        let mut first = Sheet::new(r.first_sheet_id.clone(), r.operation_id.clone());
+        let mut pages = vec![];
+        // A new Note has one page, which grows with its content.
+        if r.kind == NoteKind::Note {
+            first.page_width = AUTO_PAGE_WIDTH;
+            first.page_height = AUTO_PAGE_MIN_HEIGHT;
+            first.auto_height = true;
+            pages.push(first.id.clone());
+        }
         Self {
             note_id: r.note_id.clone(),
             title: r.title.clone(),
-            legacy_page_format: None,
             notebook: r.notebook.clone(),
             archived: false,
             creation: r.operation_id.clone(),
             metadata_head: head(&r.operation_id),
-            structure_head: head(&r.operation_id),
-            sheets: vec![Sheet::new(r.first_sheet_id.clone(), r.operation_id.clone())],
+            sheets: vec![first],
             kind: r.kind,
-            pages: vec![],
+            pages,
             page_style: None,
             canvas_style: None,
             waypoint_list: None,
@@ -290,7 +265,6 @@ impl State {
             title: self.title.clone(),
             notebook: self.notebook.clone(),
             metadata_head: self.metadata_head.clone(),
-            structure_head: self.structure_head.clone(),
             sheets: self.sheet_views(),
             strokes: self.strokes.to_vec(),
             local_sequence: self.sequence,
@@ -317,8 +291,6 @@ impl State {
             .map(|s| SheetView {
                 id: s.id.clone(),
                 creation_operation_id: s.creation.clone(),
-                origin_x: s.origin_x,
-                origin_y: s.origin_y,
             })
             .collect()
     }
@@ -395,34 +367,16 @@ impl State {
             })
             .collect()
     }
-    /// Fixes every sheet's canvas origin from its current order: sheet i at
-    /// (0, i x the old page height), no gap. Run once when a note becomes a canvas
-    /// (schema v3) and by a replay of the log; the order can never change afterwards.
-    pub fn place_sheets(&mut self, format: Option<LegacyPageFormat>) {
-        let height = LegacyPageFormat::page_height(format);
-        for (index, sheet) in self.sheets.iter_mut().enumerate() {
-            sheet.origin_x = 0.0;
-            sheet.origin_y = index as f32 * height;
-        }
-    }
-    /// A new command. Sheets can no longer be added or reordered: the order fixes every
-    /// sheet's origin on the canvas.
+    /// A new command, with the checks asked on admission only.
     pub fn apply(&mut self, c: &Command, author: &AuthorId) -> CoreResult<ChangeKind> {
-        if matches!(
-            c.body,
-            CommandBody::AddSheet { .. } | CommandBody::ReorderSheets { .. }
-        ) {
-            return Err(sheets_fixed());
-        }
         if self.crosses_ids(&c.body) {
             return Err(collision());
         }
         self.apply_logged(c, author)
     }
     /// Whether a command would spell a new page as a mark, or a new mark as a sheet: sheets and marks share the keys
-    /// of `History::expected`. Asked on admission only: a log written before may hold either, and replays as it is.
-    /// The first sheet is left out of the second question, as stored notes hold a text block spelled as it
-    /// (`pinned.txt`).
+    /// of `History::expected`. The first sheet is left out of the second question (`pinned.txt` holds a text block
+    /// spelled as it).
     fn crosses_ids(&self, body: &CommandBody) -> bool {
         let sheet = |id: &MarkId| {
             self.sheets
@@ -449,8 +403,7 @@ impl State {
             _ => false,
         }
     }
-    /// Applies a command exactly as it was admitted when committed, including AddSheet and
-    /// ReorderSheets from logs written before the canvas amendment. Used only by replay.
+    /// Applies a command that was already admitted. Replay uses it directly.
     pub fn apply_logged(&mut self, c: &Command, author: &AuthorId) -> CoreResult<ChangeKind> {
         self.text_effects.clear();
         let deps: HashSet<&OperationId> = c.dependencies.iter().collect();
@@ -518,38 +471,6 @@ impl State {
             CommandBody::SetWaypoints { waypoints, base } => {
                 self.set_waypoints(waypoints, base, op, &deps)?;
                 Ok(ChangeKind::MetadataChanged)
-            }
-            CommandBody::AddSheet { sheet_id, base } => {
-                check_base(base, &self.structure_head, &deps)?;
-                if self.sheets.iter().any(|s| s.id == *sheet_id) {
-                    return Err(collision());
-                }
-                // Origins are placed after replay; a canvas note never reaches this.
-                self.sheets.push(Sheet::new(sheet_id.clone(), op.clone()));
-                self.structure_head = head(op);
-                Ok(ChangeKind::StructureChanged)
-            }
-            CommandBody::ReorderSheets { sheet_ids, base } => {
-                check_base(base, &self.structure_head, &deps)?;
-                if sheet_ids.len() != self.sheets.len()
-                    || sheet_ids
-                        .iter()
-                        .any(|id| !self.sheets.iter().any(|s| s.id == *id))
-                {
-                    return Err(invalid("Sheet order must be an exact permutation"));
-                }
-                let old = std::mem::take(&mut self.sheets);
-                self.sheets = sheet_ids
-                    .iter()
-                    .map(|id| {
-                        old.iter()
-                            .find(|s| s.id == *id)
-                            .expect("permutation checked")
-                            .clone()
-                    })
-                    .collect();
-                self.structure_head = head(op);
-                Ok(ChangeKind::StructureChanged)
             }
             CommandBody::RenameNote { title, base } => {
                 self.set_metadata(base, op, &deps, |s| s.title = title.clone())
@@ -830,9 +751,6 @@ impl State {
         self.check_document_text()?;
         Ok(ChangeKind::HistoryChanged)
     }
-}
-pub(crate) fn sheets_fixed() -> CoreError {
-    invalid("A note is one canvas: sheets can no longer be added or reordered")
 }
 pub(crate) fn require(deps: &HashSet<&OperationId>, operation: &OperationId) -> CoreResult<()> {
     if !deps.contains(operation) {

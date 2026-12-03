@@ -115,12 +115,6 @@ pub struct EventCursor {
 pub struct SheetView {
     pub id: SheetId,
     pub creation_operation_id: OperationId,
-    /// Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
-    /// plus its transform applied to its (sheet-local) samples. Sheets of notes written
-    /// before the canvas amendment sit at (0, index x old page height), no gap; the first
-    /// sheet, and the only sheet of a newer note, is at (0, 0).
-    pub origin_x: f32,
-    pub origin_y: f32,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct StrokeView {
@@ -192,7 +186,6 @@ pub struct NoteSnapshot {
     pub title: String,
     pub notebook: Option<String>,
     pub metadata_head: EntityHead,
-    pub structure_head: EntityHead,
     pub sheets: Vec<SheetView>,
     pub strokes: Vec<StrokeView>,
     pub local_sequence: u64,
@@ -217,8 +210,8 @@ pub struct NoteSnapshot {
     #[uniffi(default = [])]
     pub images: Vec<crate::ImageMarkView>,
     // The fields below have defaults, except `kind`.
-    /// A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A note
-    /// written before pages reports one auto-height page, 4800 wide. Empty for a Canvas.
+    /// A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+    /// Note has one auto-height page, 4800 wide. Empty for a Canvas.
     #[serde(default)]
     #[uniffi(default = [])]
     pub pages: Vec<crate::PageView>,
@@ -264,12 +257,10 @@ pub struct CreateNoteRequest {
     pub first_sheet_id: SheetId,
     pub title: String,
     // Default only applies to internal JSON (fixtures, stored payloads), not the FFI.
-    // Stored pre-canvas creation payloads also carry `page_format`; it is ignored here
-    // (see reducer::LegacyPageFormat).
     #[serde(default)]
     pub notebook: Option<String>,
-    /// Note or Canvas. A Note is created with creation tag 3, a Canvas with tag 4. UniFFI cannot
-    /// default an enum, so every constructor names it (serde defaults it to Note for stored JSON).
+    /// Note or Canvas. UniFFI cannot default an enum, so every constructor names it (serde
+    /// defaults it to Note for stored JSON).
     #[serde(default)]
     pub kind: crate::NoteKind,
 }
@@ -279,8 +270,7 @@ pub enum MarkMutation {
         mark_id: MarkId,
         sheet_id: SheetId,
         // Left out of the payload JSON a commit logs: the bytes are in the `samples` table, and
-        // whoever needs the command whole puts them back (`library/sync.rs` `fill_bytes`). A payload written by an earlier
-        // core still holds them and reads as it is.
+        // whoever needs the command whole puts them back (`library/sync.rs` `fill_bytes`).
         #[serde(default, skip_serializing)]
         samples: Vec<u8>,
         brush: Brush,
@@ -379,14 +369,6 @@ pub enum CommandBody {
     Marks {
         mutations: Vec<MarkMutation>,
     },
-    AddSheet {
-        sheet_id: SheetId,
-        base: Base,
-    },
-    ReorderSheets {
-        sheet_ids: Vec<SheetId>,
-        base: Base,
-    },
     RenameNote {
         title: String,
         base: Base,
@@ -460,7 +442,6 @@ pub enum OperationLookup {
 pub enum ChangeKind {
     NoteCreated,
     MarksChanged,
-    StructureChanged,
     MetadataChanged,
     HistoryChanged,
 }

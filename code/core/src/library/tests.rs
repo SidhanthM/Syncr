@@ -172,7 +172,7 @@ fn close_checkpoint_failure_keeps_handle_open_and_export_failure_is_not_success(
     let blocked = root.path().join("not-a-directory");
     std::fs::write(&blocked, b"sentinel").unwrap();
     assert!(matches!(
-        note.export_copy(blocked.join("copy.syncr").to_str().unwrap().into()),
+        note.export_copy(blocked.join("copy.snote").to_str().unwrap().into()),
         Err(CoreError::StorageIo { .. })
     ));
     assert_eq!(std::fs::read(&blocked).unwrap(), b"sentinel");

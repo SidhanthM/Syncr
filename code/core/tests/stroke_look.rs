@@ -1,5 +1,5 @@
-//! Strokes keep the look they were drawn with (look-and-ink-v1 parts 1 and 2): additive tags, a
-//! note's version rises only on first use, and nothing about another stroke changes a mesh.
+//! Strokes keep the look they were drawn with (look-and-ink-v1 parts 1 and 2): additive tags, and
+//! nothing about another stroke changes a mesh.
 mod common;
 use common::{NewNote, base, brush, new_note, path};
 use std::sync::Arc;
@@ -42,12 +42,6 @@ fn add(note: &Note, r: &CreateNoteRequest, brush: Brush) -> (MarkId, Result<Rece
     (id, receipt)
 }
 
-fn version(root: &std::path::Path, note_id: &NoteId) -> u32 {
-    let db = rusqlite::Connection::open(common::doc_file(root, note_id)).unwrap();
-    db.pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap()
-}
-
 fn mesh_of(note: &Note, id: &MarkId) -> StrokeMesh {
     let snap = note.snapshot().unwrap();
     let stroke = snap.strokes.iter().find(|s| s.id == *id).unwrap();
@@ -64,22 +58,19 @@ fn with(look: Option<PenLook>) -> Brush {
 }
 
 #[test]
-fn a_plain_stroke_leaves_the_note_at_version_three_and_a_new_look_raises_it_once() {
+fn a_pen_look_is_stored_with_its_stroke_and_survives_a_reopen() {
     let (root, lib, r, note) = setup();
     add(&note, &r, brush()).1.unwrap();
-    add(&note, &r, with(Some(PenLook::Fountain))).1.unwrap(); // Fountain spelled out is not new
-    assert_eq!(version(root.path(), &r.note_id), 3);
+    add(&note, &r, with(Some(PenLook::Fountain))).1.unwrap();
     let (ballpoint, receipt) = add(&note, &r, with(Some(PenLook::Ballpoint)));
     receipt.unwrap();
-    assert_eq!(version(root.path(), &r.note_id), 8);
     add(&note, &r, brush()).1.unwrap();
-    assert_eq!(version(root.path(), &r.note_id), 8); // never lowered
     let snap = note.snapshot().unwrap();
     let stored = snap.strokes.iter().find(|s| s.id == ballpoint).unwrap();
     assert_eq!(stored.brush.look, Some(PenLook::Ballpoint));
     note.close_note().unwrap();
     drop((note, lib));
-    // The v8 note reopens and keeps its looks.
+    // The note reopens and keeps its looks.
     let again = open_library(path(root.path())).unwrap();
     let note = again.open_note(r.note_id.clone()).unwrap();
     let snap = note.snapshot().unwrap();
@@ -96,7 +87,7 @@ fn a_plain_stroke_leaves_the_note_at_version_three_and_a_new_look_raises_it_once
 
 #[test]
 fn custom_ink_and_feel_are_stored_as_chosen_and_retries_are_duplicates() {
-    let (root, _lib, r, note) = setup();
+    let (_root, _lib, r, note) = setup();
     let ink = Oklch {
         l: 0.62,
         c: 0.19,
@@ -139,7 +130,6 @@ fn custom_ink_and_feel_are_stored_as_chosen_and_retries_are_duplicates() {
     ));
     let snap = note.snapshot().unwrap();
     assert_eq!(snap.strokes[0].brush, b); // the OKLCH as chosen, not a converted RGB
-    assert_eq!(version(root.path(), &r.note_id), 8);
 }
 
 #[test]
@@ -326,7 +316,7 @@ fn looks_survive_merge_and_a_restyle_can_change_them_on_purpose() {
     let (root, _lib, r, note) = setup();
     let (id, receipt) = add(&note, &r, with(Some(PenLook::Fineliner)));
     receipt.unwrap();
-    let copy = root.path().join("copy.syncr.export");
+    let copy = root.path().join("copy.export");
     note.export_copy(path(&copy)).unwrap();
     let other = tempfile::tempdir().unwrap();
     let other_lib = open_library(path(other.path())).unwrap();
@@ -334,7 +324,6 @@ fn looks_survive_merge_and_a_restyle_can_change_them_on_purpose() {
     let theirs = other_lib.open_note(r.note_id.clone()).unwrap();
     let snap = theirs.snapshot().unwrap();
     assert_eq!(snap.strokes[0].brush.look, Some(PenLook::Fineliner));
-    assert_eq!(version(other.path(), &r.note_id), 8);
     // Restyling is an explicit operation and keeps the look field it is given.
     let head = snap.strokes[0].head.operation_id.clone();
     theirs

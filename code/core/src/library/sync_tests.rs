@@ -33,7 +33,7 @@ fn pair() -> (Device, Device, CreateNoteRequest) {
     let (root, lib, request, note) = new_note("Sync", NoteKind::Note);
     let a = Device { root, lib, note };
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("c.syncr");
+    let copy = tmp.path().join("c.snote");
     a.note.export_copy(path(&copy)).unwrap();
     let b = device_with(&copy, &request.note_id);
     (a, b, request)
@@ -270,70 +270,6 @@ fn sha256_known_vectors() {
 }
 
 #[test]
-fn a_full_identity_from_an_older_core_matches_its_seal() {
-    let (a, b, r) = pair();
-    let mark: MarkId = new_id().into();
-    let c = marks(
-        vec![add_stroke(mark, r.first_sheet_id.clone(), short(1.0))],
-        vec![r.operation_id.clone()],
-    );
-    a.note.submit(c.clone()).unwrap();
-    let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("old.syncr");
-    a.note.export_copy(path(&copy)).unwrap();
-    let stored = |db: &rusqlite::Connection| -> Vec<u8> {
-        db.query_row(
-            "SELECT canonical FROM operations WHERE id=?1",
-            [&c.operation_id],
-            |r| r.get(0),
-        )
-        .unwrap()
-    };
-    let full = crate::model::canonical::command(&c, &r.note_id, &a.lib.author_id()).unwrap();
-    {
-        // Rewrite the row the way a core before seals wrote it.
-        let db = rusqlite::Connection::open(&copy).unwrap();
-        assert_eq!(stored(&db).len(), 38);
-        db.execute(
-            "UPDATE operations SET canonical=?1 WHERE id=?2",
-            rusqlite::params![full, c.operation_id],
-        )
-        .unwrap();
-    }
-    let report = a.note.merge_copy(path(&copy)).unwrap();
-    assert_eq!(
-        (report.duplicates, report.rejected.len()),
-        (1, 0),
-        "{report:?}"
-    );
-    let report = b.note.merge_copy(path(&copy)).unwrap();
-    assert_eq!(
-        (report.applied, report.rejected.len()),
-        (1, 0),
-        "{report:?}"
-    );
-    // A retry against a row an older core wrote.
-    rusqlite::Connection::open(crate::files::doc_file(a.root.path(), &r.note_id))
-        .unwrap()
-        .execute(
-            "UPDATE operations SET canonical=?1 WHERE id=?2",
-            rusqlite::params![full, c.operation_id],
-        )
-        .unwrap();
-    assert!(a.note.submit(c.clone()).unwrap().duplicate);
-    let mut other = c.clone();
-    if let CommandBody::Marks { mutations } = &mut other.body
-        && let MarkMutation::AddStroke { samples, .. } = &mut mutations[0]
-    {
-        *samples = short(9.0);
-    }
-    assert!(matches!(
-        a.note.submit(other),
-        Err(CoreError::IdCollision { .. })
-    ));
-}
-
-#[test]
 fn digest_is_order_independent_cached_and_changes_on_commit() {
     let (a, b, r) = pair();
     let d0 = a.note.sync_digest().unwrap();
@@ -489,7 +425,7 @@ fn rebase_keeps_nonconflicting_local_ops_and_reports_the_rest() {
     phone.note.submit(conflicting.clone()).unwrap();
     let keep = stroke(&phone, &r, 3.0);
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("mac.syncr");
+    let copy = tmp.path().join("mac.snote");
     mac.note.export_copy(path(&copy)).unwrap();
     let before = std::fs::read(crate::files::doc_file(phone.root.path(), &r.note_id)).ok();
     assert!(before.is_some());
@@ -564,7 +500,7 @@ fn hostile_copies_are_refused_and_change_nothing() {
     let before = a.note.sync_digest().unwrap();
     let tmp = tempfile::tempdir().unwrap();
     // Garbage file.
-    let garbage = tmp.path().join("g.syncr");
+    let garbage = tmp.path().join("g.snote");
     std::fs::write(&garbage, b"this is not a database at all, definitely not").unwrap();
     assert!(a.note.merge_copy(path(&garbage)).is_err());
     assert!(a.lib.install_copy(path(&garbage)).is_err());
@@ -576,7 +512,7 @@ fn hostile_copies_are_refused_and_change_nothing() {
     other.note_id = new_id().into();
     other_lib.create_note(other.clone()).unwrap();
     let other_note = other_lib.open_note(other.note_id.clone()).unwrap();
-    let wrong = tmp.path().join("w.syncr");
+    let wrong = tmp.path().join("w.snote");
     other_note.export_copy(path(&wrong)).unwrap();
     assert!(a.note.merge_copy(path(&wrong)).is_err());
     // Same note ID, different creation operation.
@@ -586,11 +522,11 @@ fn hostile_copies_are_refused_and_change_nothing() {
     forged.operation_id = new_id().into();
     forged_lib.create_note(forged.clone()).unwrap();
     let forged_note = forged_lib.open_note(forged.note_id.clone()).unwrap();
-    let f = tmp.path().join("f.syncr");
+    let f = tmp.path().join("f.snote");
     forged_note.export_copy(path(&f)).unwrap();
     assert!(a.note.merge_copy(path(&f)).is_err());
     // Newer schema than supported.
-    let newer = tmp.path().join("n.syncr");
+    let newer = tmp.path().join("n.snote");
     b.note.export_copy(path(&newer)).unwrap();
     {
         let db = rusqlite::Connection::open(&newer).unwrap();
@@ -602,7 +538,7 @@ fn hostile_copies_are_refused_and_change_nothing() {
     ));
     assert_eq!(a.note.sync_digest().unwrap(), before);
     // Install never overwrites.
-    let ok = tmp.path().join("ok.syncr");
+    let ok = tmp.path().join("ok.snote");
     b.note.export_copy(path(&ok)).unwrap();
     assert!(matches!(
         a.lib.install_copy(path(&ok)),
@@ -616,23 +552,14 @@ fn tampered_canonical_bytes_are_rejected() {
     let (a, b, r) = pair();
     let s = stroke(&a, &r, 1.0);
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("t.syncr");
+    let copy = tmp.path().join("t.snote");
     a.note.export_copy(path(&copy)).unwrap();
     {
-        // Change the stored stroke's samples in the payload so canonical no longer matches.
+        // Change the stroke's stored samples so its seal no longer matches.
         let db = rusqlite::Connection::open(&copy).unwrap();
-        let payload: String = db
-            .query_row(
-                "SELECT payload FROM operations WHERE local_sequence=?1",
-                [2u64.to_be_bytes().as_slice()],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let mut v: serde_json::Value = serde_json::from_str(&payload).unwrap();
-        v["body"]["Marks"]["mutations"][0]["AddStroke"]["samples"] = serde_json::json!(short(9.0));
         db.execute(
-            "UPDATE operations SET payload=?1 WHERE local_sequence=?2",
-            rusqlite::params![v.to_string(), 2u64.to_be_bytes().as_slice()],
+            "UPDATE samples SET bytes=?1 WHERE mark_id=?2",
+            rusqlite::params![short(9.0), s],
         )
         .unwrap();
     }
@@ -648,7 +575,7 @@ fn install_places_a_copy_and_refuses_deleted_notes() {
     let (a, _b, r) = pair();
     stroke(&a, &r, 1.0);
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("c.syncr");
+    let copy = tmp.path().join("c.snote");
     a.note.export_copy(path(&copy)).unwrap();
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();
@@ -680,7 +607,7 @@ fn rebase_crash_probe() {
     };
     let root = Path::new(&root);
     let lib = open_library(path(&root.join("phone"))).unwrap();
-    lib.rebase_onto_copy(CRASH_NOTE.into(), path(&root.join("mac.syncr")))
+    lib.rebase_onto_copy(CRASH_NOTE.into(), path(&root.join("mac.snote")))
         .unwrap();
 }
 
@@ -698,7 +625,7 @@ fn rebase_survives_a_crash_at_every_step() {
             let note = lib.open_note(CRASH_NOTE.into()).unwrap();
             let a = Device { root, lib, note };
             let tmp = tempfile::tempdir().unwrap();
-            let copy = tmp.path().join("c.syncr");
+            let copy = tmp.path().join("c.snote");
             a.note.export_copy(path(&copy)).unwrap();
             let b = device_with(&copy, &CRASH_NOTE.into());
             let r = CreateNoteRequest {
@@ -727,7 +654,7 @@ fn rebase_survives_a_crash_at_every_step() {
         let keep = stroke(&phone, &r, 3.0);
         let work = tempfile::tempdir().unwrap();
         mac.note
-            .export_copy(path(&work.path().join("mac.syncr")))
+            .export_copy(path(&work.path().join("mac.snote")))
             .unwrap();
         let phone_digest = phone.note.sync_digest().unwrap();
         phone.note.close_note().unwrap();
@@ -813,7 +740,7 @@ fn poisoned_locks_recover_and_sync_continues() {
     let (a, b, r) = pair();
     stroke(&a, &r, 1.0);
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("a.syncr");
+    let copy = tmp.path().join("a.snote");
     a.note.export_copy(path(&copy)).unwrap();
 
     // The catalog lock, then the open note's lock; the note's in-memory state is also left
@@ -846,7 +773,7 @@ fn poisoned_locks_recover_and_sync_continues() {
     poison(&b.lib.catalog, |_| {});
     let c = tempfile::tempdir().unwrap();
     let other = open_library(path(c.path())).unwrap();
-    let copy2 = tmp.path().join("b.syncr");
+    let copy2 = tmp.path().join("b.snote");
     b.note.export_copy(path(&copy2)).unwrap();
     other.install_copy(path(&copy2)).unwrap();
     b.note.close_note().unwrap();
@@ -1090,7 +1017,7 @@ fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
     converge(&a, &b);
     stroke(&a, &r, 99.0);
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("copy.syncr");
+    let copy = tmp.path().join("copy.snote");
     a.note.export_copy(path(&copy)).unwrap();
     let copy_bytes = std::fs::metadata(&copy).unwrap().len();
     let (receipt, report) = delta(&a, &b);
@@ -1135,7 +1062,7 @@ fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
             .unwrap();
     }
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("big.syncr");
+    let copy = tmp.path().join("big.snote");
     a.note.export_copy(path(&copy)).unwrap();
     let pen = {
         let note = b.note.clone();

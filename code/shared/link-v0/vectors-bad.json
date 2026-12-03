@@ -219,152 +219,134 @@
    "outcome": "error"
   },
   {
-   "name": "hello_delta_not_a_boolean",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
-   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"delta\":\"yes\"}",
-   "outcome": "absent:delta"
-  },
-  {
-   "name": "hello_ptime_a_number",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
-   "body": "{\"t\":\"hello\",\"v\":1,\"device\":\"Galaxy S23 Ultra\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null,\"ptime\":1}",
-   "outcome": "absent:ptime"
-  },
-  {
-   "name": "welcome_tools_null",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
-   "body": "{\"t\":\"welcome\",\"v\":1,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7,\"tools\":null}",
-   "outcome": "absent:tools"
-  },
-  {
    "name": "notes_digest_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"t\",\"digest\":\"xyz\"}]}",
    "outcome": "absent:digest"
   },
   {
    "name": "notes_ops_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"t\",\"ops\":\"x\"}]}",
    "outcome": "absent:ops"
   },
   {
    "name": "notes_trash_not_a_list",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"notes\",\"notes\":[],\"trash\":\"x\"}",
    "outcome": "absent:trash"
   },
   {
    "name": "want_base_not_an_object",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"want\",\"ids\":[\"A1\"],\"base\":5}",
    "outcome": "absent:base"
   },
   {
    "name": "want_base_entries_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"want\",\"ids\":[\"A1\"],\"base\":{\"A1\":\"nope\",\"bad id\":{\"x\":\"y\"},\"A2\":{\"x\":5}}}",
    "outcome": "absent:base"
   },
   {
    "name": "file_heads_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"chunks\":1,\"heads\":{\"x\":5}}",
    "outcome": "absent:heads"
   },
   {
    "name": "file_heads_over_64_authors",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"file\",\"xfer\":1,\"id\":\"A1\",\"seq\":2,\"size\":3,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"chunks\":1,\"heads\":{\"a0\":\"b\",\"a1\":\"b\",\"a2\":\"b\",\"a3\":\"b\",\"a4\":\"b\",\"a5\":\"b\",\"a6\":\"b\",\"a7\":\"b\",\"a8\":\"b\",\"a9\":\"b\",\"a10\":\"b\",\"a11\":\"b\",\"a12\":\"b\",\"a13\":\"b\",\"a14\":\"b\",\"a15\":\"b\",\"a16\":\"b\",\"a17\":\"b\",\"a18\":\"b\",\"a19\":\"b\",\"a20\":\"b\",\"a21\":\"b\",\"a22\":\"b\",\"a23\":\"b\",\"a24\":\"b\",\"a25\":\"b\",\"a26\":\"b\",\"a27\":\"b\",\"a28\":\"b\",\"a29\":\"b\",\"a30\":\"b\",\"a31\":\"b\",\"a32\":\"b\",\"a33\":\"b\",\"a34\":\"b\",\"a35\":\"b\",\"a36\":\"b\",\"a37\":\"b\",\"a38\":\"b\",\"a39\":\"b\",\"a40\":\"b\",\"a41\":\"b\",\"a42\":\"b\",\"a43\":\"b\",\"a44\":\"b\",\"a45\":\"b\",\"a46\":\"b\",\"a47\":\"b\",\"a48\":\"b\",\"a49\":\"b\",\"a50\":\"b\",\"a51\":\"b\",\"a52\":\"b\",\"a53\":\"b\",\"a54\":\"b\",\"a55\":\"b\",\"a56\":\"b\",\"a57\":\"b\",\"a58\":\"b\",\"a59\":\"b\",\"a60\":\"b\",\"a61\":\"b\",\"a62\":\"b\",\"a63\":\"b\",\"a64\":\"b\"}}",
    "outcome": "absent:heads"
   },
   {
    "name": "have_digest_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"have\",\"id\":\"A1\",\"seq\":1,\"digest\":\"zz\"}",
    "outcome": "absent:digest"
   },
   {
    "name": "have_ops_negative",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"have\",\"id\":\"A1\",\"seq\":1,\"ops\":-1}",
    "outcome": "absent:ops"
   },
   {
    "name": "target_vp_three_numbers",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"vp\":[1,2,3]}",
    "outcome": "absent:vp"
   },
   {
    "name": "target_vp_not_numbers",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"vp\":[1,2,\"x\",0]}",
    "outcome": "absent:vp"
   },
   {
    "name": "target_frame_zero_width",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"frame\":{\"x\":0,\"y\":0,\"w\":0,\"h\":10}}",
    "outcome": "absent:frame"
   },
   {
    "name": "target_frame_not_an_object",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"frame\":\"x\"}",
    "outcome": "absent:frame"
   },
   {
    "name": "target_view_out_of_range",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"view\":{\"x\":100000000,\"y\":0,\"w\":10,\"h\":10}}",
    "outcome": "absent:view"
   },
   {
    "name": "target_page_height_not_a_number",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"target\",\"note\":\"01JCN0TE000000000000000009\",\"sheet\":\"01JCN0TE000000000000000003\",\"writable\":true,\"rev\":9,\"page\":{\"w\":4800,\"h\":\"x\"}}",
    "outcome": "absent:page"
   },
   {
    "name": "stroke_rev_vp_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"stroke_rev\",\"id\":\"A1\",\"rev\":7,\"vp\":[1,2]}",
    "outcome": "absent:vp"
   },
   {
    "name": "stroke_ack_why_too_long",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"stroke_ack\",\"id\":\"A1\",\"ok\":false,\"why\":\"xxxxxxxxxxxxxxxxx\"}",
    "outcome": "absent:why"
   },
   {
    "name": "stroke_ack_why_not_a_string",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"stroke_ack\",\"id\":\"A1\",\"ok\":false,\"why\":5}",
    "outcome": "absent:why"
   },
   {
    "name": "pointer_ts_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0,\"ts\":\"x\"}",
    "outcome": "absent:ts"
   },
   {
    "name": "pointer_se_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"pointer\",\"v\":1,\"seq\":1,\"dx\":0.0,\"dy\":0.0,\"sx\":0.0,\"sy\":0.0,\"buttons\":0,\"click\":0,\"se\":\"yes\"}",
    "outcome": "absent:se"
   },
   {
    "name": "tool_ack_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"tool\",\"tool\":\"pen\",\"pen\":\"fountain\",\"sizes\":{},\"inks\":{},\"n\":1,\"ack\":\"x\"}",
    "outcome": "absent:ack"
   },
   {
    "name": "path_rev_malformed",
-   "rule": "An optional field (added after link v0) is malformed: treated as absent",
+   "rule": "An optional field is malformed: treated as absent",
    "body": "{\"t\":\"path\",\"kind\":\"erase\",\"id\":\"A1\",\"note\":\"N1\",\"sheet\":\"S1\",\"space\":\"view\",\"pts\":[1,2],\"rev\":\"x\",\"phase\":\"move\"}",
    "outcome": "absent:rev"
   },
@@ -532,25 +514,25 @@
   },
   {
    "name": "bye_no_reason",
-   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string",
    "body": "{\"t\":\"bye\"}",
    "outcome": "json:{\"t\":\"bye\",\"reason\":\"\"}"
   },
   {
    "name": "hello_no_device",
-   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string",
    "body": "{\"t\":\"hello\",\"v\":1,\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}",
    "outcome": "json:{\"t\":\"hello\",\"v\":1,\"device\":\"\",\"phone_id\":\"0123456789abcdef0123456789abcdef\",\"token\":null}"
   },
   {
    "name": "welcome_no_v",
-   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "rule": "A required field of a known message is missing or the wrong type: error",
    "body": "{\"t\":\"welcome\",\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}",
-   "outcome": "json:{\"t\":\"welcome\",\"v\":0,\"mac\":\"MacBook Air\",\"mac_id\":\"fedcba9876543210fedcba9876543210\",\"epoch\":7}"
+   "outcome": "error"
   },
   {
    "name": "notes_entry_no_title",
-   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string; welcome.v missing is 0",
+   "rule": "Missing bye.reason, notes[].title and hello.device are the empty string",
    "body": "{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1}]}",
    "outcome": "json:{\"t\":\"notes\",\"notes\":[{\"id\":\"A1\",\"seq\":1,\"title\":\"\"}]}"
   },
@@ -653,20 +635,20 @@
   {
    "name": "padmode_aspect_zero",
    "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
-   "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":0}",
+   "body": "{\"t\":\"padmode\",\"local\":true,\"aspect\":0}",
    "outcome": "error"
   },
   {
    "name": "padmode_aspect_negative",
    "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
-   "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":-2}",
+   "body": "{\"t\":\"padmode\",\"local\":true,\"aspect\":-2}",
    "outcome": "error"
   },
   {
    "name": "padmode_no_mode_is_edit",
    "rule": "Numbers: whole floats are integers; non-finite and out-of-range values are errors",
-   "body": "{\"t\":\"padmode\",\"local\":true,\"pics\":true,\"aspect\":2}",
-   "outcome": "json:{\"t\":\"padmode\",\"local\":true,\"pics\":false,\"aspect\":2.0,\"mode\":\"edit\"}"
+   "body": "{\"t\":\"padmode\",\"local\":true,\"aspect\":2}",
+   "outcome": "json:{\"t\":\"padmode\",\"local\":true,\"aspect\":2.0,\"mode\":\"edit\"}"
   },
   {
    "name": "frame_zero_width",

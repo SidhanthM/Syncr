@@ -53,10 +53,8 @@ const SAVE_EVERY: u64 = 64;
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 /// Heavy, for a close: the payloads logged after the stored projection come to at least an eighth of the
 /// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader of the file parses those payloads to catch
-/// up: a typed insertion's text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON,
-/// in a payload an earlier core wrote (a note left behind by such strokes made each library scan parse
-/// megabytes, fix-close). Past this a store costs less than the reads it saves; below it a reader's catch-up
-/// costs at most an eighth more than parsing the projection, or under a millisecond.
+/// up: a typed insertion's text is in its payload. Past this a store costs less than the reads it saves; below
+/// it a reader's catch-up costs at most an eighth more than parsing the projection, or under a millisecond.
 const HEAVY_TAIL_SHARE: u64 = 8;
 const HEAVY_TAIL_FLOOR: u64 = 64 * 1024;
 /// Largest page `changes_since` returns.
@@ -76,8 +74,6 @@ pub(super) struct Runtime {
     /// Sample bounds per stroke `[min_x, min_y, max_x, max_y]` (samples never change), read
     /// lazily for the auto-height page's content bottom.
     ink_bounds: HashMap<MarkId, [f32; 4]>,
-    /// Whether this handle has committed a text effect: the table for them is then there.
-    has_text_effects: bool,
     /// The local sequence of the projection last stored in the file, and when it was stored.
     saved: u64,
     saved_at: std::time::Instant,
@@ -163,7 +159,6 @@ impl Note {
                 events: VecDeque::new(),
                 digest: None,
                 ink_bounds: HashMap::new(),
-                has_text_effects: false,
                 // The sequence of the projection in the file: `state` is that projection caught up by `lag` operations.
                 saved: state_sequence.saturating_sub(lag.operations),
                 saved_at: std::time::Instant::now(),
@@ -201,36 +196,15 @@ fn write_commit(
     mark_effects: &[MarkEffect],
     author: &AuthorId,
     save_projection: bool,
-    has_text_effects: bool,
 ) -> CoreResult<(u64, Option<u64>)> {
     if !candidate.text_effects.is_empty() {
-        // Not a marker: a note raised past v4 by something else may have no text yet, so no version says it is there.
-        if !has_text_effects {
-            tx.execute_batch("CREATE TABLE IF NOT EXISTS text_effects(operation_id TEXT PRIMARY KEY, effects TEXT NOT NULL);")
-                .map_err(storage)?;
-        }
         tx.execute(
             "INSERT INTO text_effects VALUES (?1,?2)",
             params![command.operation_id, store::json(&candidate.text_effects)?],
         )
         .map_err(storage)?;
-        store::raise_version(tx, store::TEXT_NOTE_VERSION, "")?;
-    }
-    if matches!(
-        command.body,
-        CommandBody::CompanionMarks { .. } | CommandBody::SetCompanionSettings { .. }
-    ) {
-        store::raise_version(tx, store::COMPANION_NOTE_VERSION, store::MARKER_COMPANION)?;
-        if let CommandBody::CompanionMarks { mutations } = &command.body
-            && mutations
-                .iter()
-                .any(|m| matches!(m.body, CompanionBody::Picture { .. }))
-        {
-            store::raise_version(tx, store::PICTURE_NOTE_VERSION, store::MARKER_PICTURE)?;
-        }
     }
     if let CommandBody::ImageMarks { mutations } = &command.body {
-        store::raise_version(tx, store::IMAGE_NOTE_VERSION, store::MARKERS_IMAGE)?;
         for mutation in mutations {
             if let ImageMutation::Add {
                 image_id, bytes, ..
@@ -243,20 +217,6 @@ fn write_commit(
                 .map_err(storage)?;
             }
         }
-    }
-    // The chain below v8 is marker-checked, so a lower note gets every marker at once.
-    if let CommandBody::Marks { mutations } = &command.body
-        && mutations.iter().any(|m| match m {
-            MarkMutation::AddStroke { brush, .. } | MarkMutation::RestyleStroke { brush, .. } => {
-                brush.is_extended()
-            }
-            _ => false,
-        })
-    {
-        store::raise_version(tx, store::BRUSH_NOTE_VERSION, store::MARKERS_V8)?;
-    }
-    if uses_pages(&command.body) {
-        store::raise_version(tx, store::PAGES_NOTE_VERSION, store::MARKERS_V9)?;
     }
     let stored = if save_projection {
         Some(store::save(tx, candidate)?)
@@ -294,27 +254,6 @@ fn write_commit(
         store::now_ms(),
     )?;
     Ok((payload, stored))
-}
-
-/// Whether a command needs a v9 note: a page mutation, a page style, a canvas background or
-/// waypoints.
-fn uses_pages(body: &CommandBody) -> bool {
-    match body {
-        CommandBody::Marks { mutations } => mutations.iter().any(|m| {
-            matches!(
-                m,
-                MarkMutation::AddPage { .. }
-                    | MarkMutation::ResizePage { .. }
-                    | MarkMutation::MovePage { .. }
-                    | MarkMutation::DeletePage { .. }
-                    | MarkMutation::RestorePage { .. }
-            )
-        }),
-        CommandBody::SetPageStyle { .. }
-        | CommandBody::SetCanvasBackground { .. }
-        | CommandBody::SetWaypoints { .. } => true,
-        _ => false,
-    }
 }
 
 impl Runtime {
@@ -401,7 +340,7 @@ pub(super) fn plan_rotate_pages(
     let mut r = lock(&note.runtime)?;
     r.db()?;
     let mut pages = r.state.page_views(0.0);
-    // The old auto-height page's height comes from its content, which is read only when that page is turned.
+    // The auto-height page's height comes from its content, which is read only when that page is turned.
     if pages
         .iter()
         .any(|p| p.auto_height && sheet_ids.contains(&p.sheet_id))
@@ -474,9 +413,9 @@ pub(super) fn get_image_bytes(note: &Note, image_id: MarkId) -> CoreResult<Vec<u
 }
 
 /// What the companion may submit: its own items, undo and redo, marking pictures seen, and inserting the embed line
-/// of a drawing that exists. The drawing is looked up under the lock the commit then keeps.
+/// of a picture that exists. The picture is looked up under the lock the commit then keeps.
 pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt> {
-    let drawing = match &command.body {
+    let picture = match &command.body {
         CommandBody::ImageMarks { mutations }
             if mutations
                 .iter()
@@ -497,7 +436,7 @@ pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt>
             let id = insert
                 .strip_prefix("\n![[syncr-drawing:")
                 .and_then(|s| s.strip_suffix("]]\n"))
-                .ok_or_else(|| invalid("Agent can insert only a drawing embed"))?;
+                .ok_or_else(|| invalid("Agent can insert only a picture embed"))?;
             validation::id(id)?;
             Some(MarkId::from(id))
         }
@@ -505,17 +444,12 @@ pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt>
     };
     let mut r = lock(&note.runtime)?;
     r.db()?;
-    if let Some(drawing) = drawing
+    if let Some(picture) = picture
         && !r.state.companion_items.iter().any(|v| {
-            v.id == drawing
-                && !v.tombstone
-                && matches!(
-                    v.body,
-                    CompanionBody::Drawing { .. } | CompanionBody::Picture { .. }
-                )
+            v.id == picture && !v.tombstone && matches!(v.body, CompanionBody::Picture { .. })
         })
     {
-        return Err(invalid("Drawing embed must reference a drawing"));
+        return Err(invalid("A picture embed must reference a picture"));
     }
     submit_locked(note, &mut r, command, &note.agent_author_id(), true)
 }
@@ -557,9 +491,9 @@ fn submit_locked(
     }
     let canonical = canonical::seal(&canonical::command(&command, &r.state.note_id, author)?);
     // Idempotency comes before admission, so a committed command still retries as a
-    // duplicate after the rules tighten (e.g. pre-canvas AddSheet).
+    // duplicate after the rules tighten.
     if let Some((stored, mut receipt)) = store::lookup(db, &command.operation_id)? {
-        if !canonical::same(&stored, &canonical) {
+        if stored != canonical {
             return Err(collision());
         }
         receipt.duplicate = true;
@@ -591,7 +525,6 @@ fn submit_locked(
     let mark_effects = candidate.mark_effects_since(&r.state);
     let save_projection = candidate.sequence - r.saved.min(candidate.sequence) >= SAVE_EVERY
         || r.saved_at.elapsed() >= SAVE_AFTER;
-    let has_text_effects = r.has_text_effects;
     let tx =
         r.db.as_mut()
             .ok_or_else(closed)?
@@ -606,7 +539,6 @@ fn submit_locked(
         &mark_effects,
         author,
         save_projection,
-        has_text_effects,
     )?;
     fault::crash_point("command_before_commit");
     tx.commit().map_err(storage)?;
@@ -615,7 +547,6 @@ fn submit_locked(
         Some(bytes) => r.stored(candidate.sequence, bytes),
         None => r.tail_bytes += payload,
     }
-    r.has_text_effects |= !candidate.text_effects.is_empty();
     candidate.text_effects.clear();
     r.digest = None;
     r.state = candidate;

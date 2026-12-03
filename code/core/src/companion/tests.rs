@@ -235,14 +235,8 @@ fn agent_cannot_rewrite_text_and_bad_batches_are_atomic() {
     assert_eq!(note.snapshot().unwrap(), before);
 }
 #[test]
-fn threads_settings_and_lazy_version_survive_restart_and_export() {
+fn threads_and_settings_survive_restart_and_export() {
     let (root, lib, note, r, block) = setup();
-    let db = rusqlite::Connection::open(crate::files::doc_file(root.path(), &r.note_id)).unwrap();
-    assert_eq!(
-        db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
-            .unwrap(),
-        4
-    );
     let a: MarkId = new_id().into();
     let m: MarkId = new_id().into();
     let msg: MarkId = new_id().into();
@@ -293,17 +287,11 @@ fn threads_settings_and_lazy_version_survive_restart_and_export() {
     })
     .unwrap();
     splice(&note, &block, 0, 0, "x");
-    assert_eq!(
-        db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
-            .unwrap(),
-        5
-    );
-    assert!(crate::store::check_version_supported(&db, 4).is_err());
     let exported = tempfile::tempdir().unwrap();
     note.export_copy(
         exported
             .path()
-            .join(format!("{}.syncr", r.note_id))
+            .join(format!("{}.snote", r.note_id))
             .to_str()
             .unwrap()
             .into(),
@@ -313,7 +301,6 @@ fn threads_settings_and_lazy_version_survive_restart_and_export() {
     note.close_note().unwrap();
     drop(note);
     drop(lib);
-    drop(db);
     let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
     let note = lib.open_note(r.note_id.clone()).unwrap();
     assert_eq!(

@@ -237,16 +237,17 @@ fn an_open_note_is_answered_by_its_handle_and_read_afresh_once_closed() {
 #[test]
 fn open_note_takes_the_file_it_chose_when_one_id_has_two() {
     let (root, lib, id, file) = library_of_one("Written");
-    let legacy = root.path().join(format!("{id}.syncr"));
-    std::fs::write(&legacy, retitled(root.path(), &id, "Legacy")).unwrap();
-    // The legacy file ranks first, whether the scan had just read both or only the other.
+    let twin = root.path().join(format!("{id}.scanvas"));
+    std::fs::write(&twin, retitled(root.path(), &id, "Twin")).unwrap();
+    // The `.snote` file ranks first, whether the scan had just read both or only the other.
     for _ in 0..2 {
         let note = lib.open_note(id.clone()).unwrap();
-        assert_eq!(note.snapshot().unwrap().title, "Legacy");
+        assert_eq!(note.snapshot().unwrap().title, "Written");
         note.close_note().unwrap();
         settle();
         lib.list_notes().unwrap();
-        set_modified(&file, SystemTime::now() - Duration::from_secs(60));
+        assert!(file.is_file());
+        set_modified(&twin, SystemTime::now() - Duration::from_secs(60));
     }
 }
 

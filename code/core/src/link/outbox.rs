@@ -472,7 +472,7 @@ impl StrokeOutbox {
         report
     }
 
-    /// A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+    /// A connection reached `welcome`: every kept stroke is due once on it.
     pub fn connected(&self) {
         let mut s = lock(&self.state);
         s.connected = true;

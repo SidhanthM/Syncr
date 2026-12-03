@@ -4,7 +4,7 @@
 //! through the normal reducer". Nothing is ever deleted from a log.
 use super::{Note, SyncrLibrary, catalog, lock, note, path_input};
 use crate::{
-    error::{collision, internal, invalid, storage, unsupported},
+    error::{collision, internal, invalid, storage},
     fault::crash_point,
     files,
     model::canonical,
@@ -162,15 +162,10 @@ pub(super) fn read_note<T>(
 // ---- merge -------------------------------------------------------------------------------
 
 /// Opens a copy read-only after the normal version and application checks. Nothing is
-/// written to it and it is never migrated: operations from before the canvas format are
-/// refused (`UnsupportedVersion`).
+/// written to it.
 fn open_copy(copy_path: &str) -> CoreResult<Connection> {
     path_input(copy_path, "Copy must be an app-owned filesystem path")?;
-    let db = store::open(Path::new(copy_path), false)?;
-    if store::check_version(&db)? < store::NOTE_VERSION {
-        return Err(unsupported("Copy predates the canvas format"));
-    }
-    Ok(db)
+    store::open(Path::new(copy_path), false)
 }
 
 /// Errors that reject one operation; anything else (storage, locks, internal) aborts.
@@ -236,28 +231,17 @@ pub(crate) fn table_fetch(
             })
             .optional()
             .map_err(storage),
-        Extra::Image => {
-            let has_table: bool = db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='images')",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(storage)?;
-            if !has_table {
-                return Ok(None);
-            }
-            db.query_row("SELECT bytes FROM images WHERE image_id=?1", [key], |r| {
+        Extra::Image => db
+            .query_row("SELECT bytes FROM images WHERE image_id=?1", [key], |r| {
                 r.get(0)
             })
             .optional()
-            .map_err(storage)
-        }
+            .map_err(storage),
     }
 }
 
-/// Puts back the bytes the stored payload leaves out: stroke samples (kept in `samples`; a
-/// payload written by an earlier core still holds them) and image bytes (kept in `images`).
+/// Puts back the bytes the stored payload leaves out: stroke samples (kept in `samples`) and
+/// image bytes (kept in `images`).
 pub(crate) fn fill_bytes(command: &mut Command, fetch: &mut Fetch) -> CoreResult<()> {
     match &mut command.body {
         CommandBody::Marks { mutations } => {
@@ -265,7 +249,6 @@ pub(crate) fn fill_bytes(command: &mut Command, fetch: &mut Fetch) -> CoreResult
                 if let MarkMutation::AddStroke {
                     mark_id, samples, ..
                 } = m
-                    && samples.is_empty()
                 {
                     *samples = fetch(Extra::Samples, mark_id)?.unwrap_or_default();
                 }
@@ -307,7 +290,7 @@ pub(super) fn apply_row(
         store::lookup(r.db()?, &row.id)?
     };
     if let Some((stored, _)) = have {
-        if canonical::same(&stored, &row.canonical) {
+        if stored == row.canonical {
             report.duplicates += 1;
         } else {
             report.rejected.push(reject("id collision".into()));
@@ -321,7 +304,7 @@ pub(super) fn apply_row(
     fill_bytes(&mut command, fetch)?;
     let recomputed = validation::id(row.author.as_str())
         .and_then(|()| canonical::command(&command, note_id, &row.author));
-    if !matches!(&recomputed, Ok(c) if canonical::same(c, &row.canonical)) {
+    if !matches!(&recomputed, Ok(c) if canonical::seal(c) == row.canonical) {
         report.rejected.push(reject("canonical mismatch".into()));
         return Ok(());
     }
@@ -423,9 +406,6 @@ pub(super) fn rebase_onto_copy(
     }
     store::fold_journal(&published.path)?;
     let local = store::open(&published.path, false)?;
-    if store::check_version(&local)? < store::NOTE_VERSION {
-        return Err(unsupported("Note predates the canvas format"));
-    }
     // 1. The backup comes first, and nothing else happens if it cannot be made.
     let backups = library.root.join(store::BACKUP_DIR);
     if !backups.is_dir() {

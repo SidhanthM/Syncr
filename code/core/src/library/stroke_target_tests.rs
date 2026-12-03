@@ -1,10 +1,10 @@
 //! `Note::stroke_target` answers what a snapshot would, for a fraction of it: every field is compared with the snapshot of
-//! the same note, on a handle that has not taken one (the old page's height is then read from the samples).
+//! the same note, on a handle that has not taken one (the auto-height page's height is then read from the samples).
 use crate::{
     test_support::{
         history_command,
         ink::{add_stroke, blob},
-        marks, new_note, path,
+        marks, new_note,
     },
     *,
 };
@@ -73,11 +73,11 @@ fn it_agrees_with_the_snapshot_as_a_note_grows_pages_and_loses_strokes() {
         lib.open_note(request.note_id.clone()).unwrap()
     };
     let note = check(note, "empty");
-    // Ink far down the old page decides its height.
+    // Ink far down the auto-height page decides its height.
     stroke(&note, &first, 5_200.0);
-    let note = check(note, "old page grown to its ink");
+    let note = check(note, "first page grown to its ink");
     let second = add_page(&note);
-    let note = check(note, "a page after the old one");
+    let note = check(note, "a page after the first one");
     assert_eq!(note.snapshot().unwrap().pages.len(), 2);
     let sheet = note
         .snapshot()
@@ -111,20 +111,11 @@ fn it_agrees_with_the_snapshot_as_a_note_grows_pages_and_loses_strokes() {
 }
 
 #[test]
-fn it_agrees_with_the_snapshot_for_a_canvas_and_the_notes_written_before_pages() {
+fn it_agrees_with_the_snapshot_for_a_canvas() {
     let (_root, lib, request, note) = new_note("canvas", NoteKind::Canvas);
     let sheet = note.snapshot().unwrap().sheets[0].clone();
     stroke(&note, &sheet, -900.0);
     note.close_note().unwrap();
     drop(note);
     agrees(&lib, &request.note_id, "canvas");
-    drop(lib);
-
-    let root = super::canvas_tests::copy_root();
-    let lib = open_library(path(root.path())).unwrap();
-    let listed = lib.list_notes().unwrap();
-    assert!(listed.len() >= 2);
-    for entry in listed {
-        agrees(&lib, &entry.id, "a canvas-v2 fixture");
-    }
 }

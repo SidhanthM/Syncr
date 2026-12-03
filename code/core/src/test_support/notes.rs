@@ -88,7 +88,7 @@ pub(crate) fn new_note(title: &str, kind: NoteKind) -> NewNote {
 /// Merges a whole copy of `from` into `to`.
 pub(crate) fn merge_copy(from: &Note, to: &Note) -> MergeReport {
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("copy.syncr");
+    let copy = tmp.path().join("copy.snote");
     from.export_copy(path(&copy)).unwrap();
     to.merge_copy(path(&copy)).unwrap()
 }

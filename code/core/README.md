@@ -20,17 +20,17 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `library/trash.rs` | Recently deleted: delete, restore and purge, plus purge records |
 | `library/notebooks.rs` | The notebook registry and `rename_notebook` |
 | `library/sync.rs`, `library/delta.rs`, `link/types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files; the sync records are in `link/types.rs` |
-| `library/tests.rs`, `library/catalog_tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs`, `library/canvas_tests.rs` | Tests that drive `SyncrLibrary`: durability and the writer lock; which files a scan opens; what merge, delta, install and rebase do to notes, and recovery from a poisoned lock; crash and failure injection; canvas upgrades. Which note a side asks for or sends is `link/sync_plan_tests.rs`; the random convergence run and the threaded soak are `tests/sync_soak.rs` |
+| `library/tests.rs`, `library/catalog_tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs` | Tests that drive `SyncrLibrary`: durability and the writer lock; which files a scan opens; what merge, delta, install and rebase do to notes, and recovery from a poisoned lock; crash and failure injection. Which note a side asks for or sends is `link/sync_plan_tests.rs`; the random convergence run and the threaded soak are `tests/sync_soak.rs` |
 | `model/reducer.rs` | In-memory projection (`State`): applies commands and holds the per-author undo/redo stacks |
 | `model/text.rs` | Text validation, mutations and compact splice inverses; a splice moves the block's anchors |
 | `model/validation.rs` | Stateless admission checks: IDs, limits, bases, notebook names, affines |
 | `model/canonical.rs` | SYNO v1 canonical operation bytes |
 | `model/text_tests.rs`, `model/dependency_tests.rs` | Text and dependency tests |
 | `model/pinned_tests.rs`, `model/effects_tests.rs` | Byte goldens. `pinned.txt`: canonical bytes of every command, a delta, the live-ink frames, commit chunks and a kept stroke's file. `effects_golden.txt`: the `mark_effects` rows a scripted run through `Note` writes. `history_error_tests.rs` beside them pins which error a refused undo gives |
-| `pages/mod.rs` | Notes and canvases v1: page and canvas types and styles, the page reducer, waypoints, read-time legacy page, `page_sizes`, `match_size` |
+| `pages/mod.rs` | Notes and canvases v1: page and canvas types and styles, the page reducer, waypoints, the auto-height page, `page_sizes`, `match_size` |
 | `pages/plan.rs` | What a person does to pages: the commands behind `Note::plan_add_page` (one `Marks` command) and `Note::plan_rotate_pages` (`Marks`, then one for the pages' pictures and one for their anchors, if any, under IDs derived from the caller's) |
 | `layout/pages.rs` | `layout_pages` and `layout_canvas_cards` (vectors in `code/shared/layout/pages-v1.json` and `canvas-cards-v1.json`) |
-| `layout/flip.rs` | `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_note_pages` (the paginated strip, legacy placing). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
+| `layout/flip.rs` | `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_note_pages` (the paginated strip, placing the auto-height page). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
 | `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`) |
 | `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
@@ -49,15 +49,14 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `link/wire_tests.rs` | The shared vectors, and what the corpus tables do not say: the published limits and nesting bounds, every wire name, string escapes, a few reader rules no table row reaches, the Mac text layout's size and its text stamp |
 | `link/wire_corpus_tests.rs`, `link/corpus/` | What the codec does today, field by field: the bytes of every message and what the reader makes of malformed and hostile input. A table changes only with an intended change of behaviour (`SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read its diff) |
 | `link/link_policy.rs` | `link_timings()` and `LinkWatch`, the dead-link watch and clock offset |
-| `link/negotiate.rs` | `link_offer` and `negotiate`: what a connection carries, from both sides' versions and flags (table: `code/shared/link-v1/negotiate-v1.json`, run by the core and both apps) |
 | `link/sync_plan.rs` | `SyncPlan`: which note to ask for, announce and send, on both sides, and each step of an incoming file |
 | `link/incoming.rs` | What an incoming file's chunks and end must add up to (table: `code/shared/link-v1/incoming-v1.json`) |
 | `link/pair_link.rs` | The pairing link of the Mac's QR code: `parse_pair_link`, `pair_link_url`, `pair_host_allowed` (vectors: `code/shared/link-v1/pair-link-v1.json`) |
 | `link/outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |
 | `highlight.rs` | Code-block colouring with tree-sitter; vendored queries in `highlight/queries/` |
 | `editor_rules.rs` | The slash command table and the typing throttle |
-| `store.rs` | The note SQLite file: schema, versions and upgrade, log, projection, backup/export |
-| `store_tests.rs`, `fixtures/store-v9/` | The store's upgrade path: a note, a canvas and the library catalog written by an earlier core open, read, export and sync by copy and by delta the same, and today's core makes the same canonical bytes, receipts, effect rows and projection from their logs, and the same payloads but for the stroke samples it leaves out, with the same column types in new rows. A new storage format gets a new fixture beside this one |
+| `store.rs` | The note SQLite file: schema, version check, log, projection, backup/export |
+| `store_tests.rs` | The note file's one schema: what a new document holds, and a file of any other version refused and left byte for byte |
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `panic_log.rs` | A panic hook that logs where, never note content |
@@ -81,7 +80,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_sizes`, `match_size`, `page_rules`, `pull_thresholds`, `flip_decision`, `layout_pages`, `layout_note_pages`, `layout_canvas_cards`, `layout_margins` |
 | Pictures, code, editor | `filter_picture`, `picture_display_list`, `highlight_code`, `slash_commands`, `typing_throttle` |
-| Link | `wire_limits`, `link_timings`, `link_offer`, `negotiate`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
+| Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
 **Link objects:** `InkStroke` and `InkOut` (the phone's live ink), `InkIn` (the Mac's), `StrokeOutbox`, `LinkWatch`, `SyncPlan` with its `SyncMemory`.
 
@@ -103,9 +102,8 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 - Pages (Note only): `AddPage` / `ResizePage` / `MovePage` / `DeletePage` / `RestorePage`, inside `Marks`, so a page action plus its content transforms is one undo step. A new page's sheet ID may not be a sheet's or any mark's, nor a new mark's ID a sheet's other than the note's first (`IdCollision`). See "Notes and canvases" below.
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
-- `CompanionMarks` (anchors, margin notes, thread messages, pictures, drawings) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
+- `CompanionMarks` (anchors, margin notes, thread messages, pictures) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
 - `Undo`, `Redo`: on the author's own top action.
-- `AddSheet` and `ReorderSheets` are always `InvalidInput`. They exist only so old logs replay and old retries still return duplicates. Pages replace them: `AddPage` adds a sheet, and the page list orders the sheets that are pages.
 
 **Rules every caller relies on**
 - **Idempotency.** Retrying an operation ID with identical canonical bytes returns the original receipt with `duplicate = true`. Different bytes give `IdCollision`. This holds after restarts and for deleted notes.
@@ -119,10 +117,9 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at creation by `CreateNoteRequest.kind`. UniFFI cannot default an enum, so every constructor names `kind`.
 
 - **Pages are sheets with a size.** Strokes, text and pictures stay sheet-local, so moving, resizing or deleting a page carries its content. `snapshot().pages` lists the pages in order, tombstoned ones included in place (`layout_pages` takes only live ones). Each side is 76..15238 units. `DeletePage` refuses the last live page with `InvalidInput` "A note must keep at least one page.". Undo and redo cover every page mutation.
-- **A note written before pages** has `kind = Note` and reads as **one auto-height page**: its first sheet, 4800 wide, `height = max(3000, content_bottom + 1000)`. Further pre-canvas sheets are drawn inside it at their origins and are not pages. Nothing is rewritten: the stored projection, the log and the file stay as they were until the first page command. That command writes the page list (page 1 keeps `auto_height`) and raises the note to v9. `ResizePage` on that page clears `auto_height` and applies the normal size limits. `content_bottom` is the lowest live stroke edge (sample bounds, transform and half the brush width), picture bottom (canvas placements) and text bottom on that page. **Text height is an estimate** (the core cannot measure type): font 36/48/72 units for Small/Medium/Large, 1.4 line height, 0.55 font per character, hard breaks counted. Sample bounds are read from the `samples` table once per stroke and cached per open note.
+- **A new Note has one auto-height page**: its first sheet, 4800 wide, `height = max(3000, content_bottom + 1000)`. `ResizePage` on it clears `auto_height` and applies the normal size limits. `content_bottom` is the lowest live stroke edge (sample bounds, transform and half the brush width), picture bottom (canvas placements) and text bottom on that page. **Text height is an estimate** (the core cannot measure type): font 36/48/72 units for Small/Medium/Large, 1.4 line height, 0.55 font per character, hard breaks counted. Sample bounds are read from the `samples` table once per stroke and cached per open note.
 - **Styles.** `SetPageStyle` without `sheet_id` is the note's; with it, that page's override, which replaces the note's as a whole. Resolution is page, then note, then default (pattern None, theme paper, rgba(150,150,150,128), spacing 82.6 clamped 20.6..258); `PageView.resolved_style` and `PageStyleView.resolved` give it. A Canvas background defaults to Grid, rgba(150,150,150,64), 82.6, theme paper. Waypoints: at most 100, names 1..48 characters, a later same-name entry (case-insensitive) replaces the earlier one in place. Each of note style, page style, canvas background and waypoints has its own head, so they never conflict with a page edit or a rename. The initial head is the creation operation.
 - **Last view is not stored in the note.**
-- **Versions.** A Canvas is created at v9. A Note stays at its version until it first commits a page mutation, `SetPageStyle`, `SetCanvasBackground` or `SetWaypoints`; that raises it to v9 with every v5..v9 marker table (`pages_format` is the v9 one), like the brush version. An older build refuses v9 with `UnsupportedVersion`.
 - **Sync.** Kind travels in the creation operation; new commands are ordinary operations in the log. Conflicts are rejected on the merger as `stale base`, so the Mac's copy wins as in sync v1.
 
 ## Storage layout
@@ -131,25 +128,22 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 <root>/
   .syncr-writer.lock                    advisory exclusive lock (fs2)
   library.sqlite3                       user_version 3: installation, notebooks, purged
-  <NOTE_ID>.snote, <NOTE_ID>.scanvas    one Note or Canvas; older documents keep .syncr
+  <NOTE_ID>.snote, <NOTE_ID>.scanvas    one Note or Canvas
   .trash/<NOTE_ID>.<deleted_ms>.<ext>   Recently deleted
-  .backups/<NOTE_ID>.v<old>.<ms>.<ext>  copy taken before a v1/v2 -> v3 upgrade
   .backups/<NOTE_ID>.rebase.<ms>.<ext>  copy taken before a rebase
   .core-panic.log                       bounded panic log
   .syncr-create-*, .syncr-rebase-*, .backups/.syncr-backup-*   crash leftovers, removed on open
 ```
 
-Any file with one of the three extensions directly in the root is scanned.
+Any `.snote` or `.scanvas` file directly in the root is scanned. Nothing else is a document: a `.syncr` file there or in `.trash/` is ignored and left as it is.
 
-A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is created at `user_version = 3` and a Canvas at 9. A commit that needs a newer format raises it in the same transaction, and it never goes down: 4 text, 5 companion, 6 picture, 7 image, 8 pen look, custom ink or feel, 9 pages, page styles, canvas background or waypoints. From v5 a marker table per version records the format (`store.rs`). The main tables:
-- `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due or the payloads logged after it are heavy**: at least an eighth of the projection's size and at least 64 KiB (typed text is in its payload, and so are a pen stroke's samples, a few hundred KB of JSON, in a payload an earlier core wrote). A closed note is left up to 63 light commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it. The heavy rule bounds what that catch-up costs, which every `open_note` pays, as do the first scan after the file changes and the first of a process.
-- `operations`: the immutable log. It stores the operation's identity (a creation's canonical bytes; a command's sealed bytes, below; a command written before 2026-12-01 holds its full canonical bytes and matches its seal), the JSON payload (the command without its stroke samples and picture bytes, which have tables of their own; a stroke payload written before 2026-11-30 still holds its samples, and reads as it is), the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
+A document file is SQLite with `application_id = 0x53594e43` ("SYNC") and `user_version = 10`, the one note schema; every table is created with the file (`store.rs`). Nothing is upgraded. A file below 10 (anything an earlier core wrote) or above it is refused with `UnsupportedVersion` before anything is written, and is never restored from or purged out of Recently deleted. The tables:
+- `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due or the payloads logged after it are heavy**: at least an eighth of the projection's size and at least 64 KiB (typed text is in its payload). A closed note is left up to 63 light commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it. The heavy rule bounds what that catch-up costs, which every `open_note` pays, as do the first scan after the file changes and the first of a process.
+- `operations`: the immutable log. It stores the operation's identity (a creation's canonical bytes; a command's sealed bytes, below), the JSON payload (the command without its stroke samples and picture bytes, which have tables of their own), the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
 - `samples`: exact SYNS bytes per mark.
 - `mark_effects`: exact before and after stroke states per operation.
-- `text_effects` (from the first text commit): added text views or compact before/after property/splice edits per operation. Text blocks are also in the document projection and have persistent inverse-edit history.
-- `images` (from the first image commit or v8): image bytes, which payload JSON leaves out.
-
-A core from before the samples left the payload cannot read a stroke payload without them (`samples` was a required field there): in a merge or a delta it rejects the stroke as "unreadable payload", and a file left behind its log by such a stroke fails to load. An exported copy has a current projection, so it opens. Nothing in the link negotiation covers this, so the two apps update together.
+- `text_effects`: added text views or compact before/after property/splice edits per operation. Text blocks are also in the document projection and have persistent inverse-edit history.
+- `images`: image bytes, which payload JSON leaves out.
 
 Published note files are authoritative. A library made by an earlier core also has a `notes` table, a cache that nothing reads or writes.
 
@@ -158,17 +152,17 @@ Published note files are authoritative. A library made by an earlier core also h
 **Durability rules**
 - Notes run in WAL with `synchronous = FULL`. A receipt exists only after `COMMIT`.
 - Creation writes a DELETE-journal database at `.syncr-create-<ULID>`, fsyncs it, and publishes it with a **no-overwrite rename**: `renameat2(RENAME_NOREPLACE)` as a raw syscall on Linux/Android, `renamex_np(RENAME_EXCL)` on macOS. It then fsyncs the directory. It never uses hard links, which Android's SELinux denies in app data, and never falls back to check-then-rename. An unsupported filesystem gives non-retryable `StorageIo`.
-- Export, `install_copy` and the pre-upgrade backup use SQLite online backup and `integrity_check`, then the same publication. A delta file is written beside its destination and published the same way, so it never overwrites.
+- Export, `install_copy` and the rebase backup use SQLite online backup and `integrity_check`, then the same publication. A delta file is written beside its destination and published the same way, so it never overwrites.
 - Delete folds the WAL into the main file, then does one no-overwrite rename into `.trash/`, syncing both directories. Restore is the reverse rename. Purge records the IDs in `purged` before removing the file.
-- Older note and library versions are readable. v1/v2 notes upgrade to v3 on `open_note`, after a backup. v3/v4 opens never migrate or back up. Only a committed text mutation raises v3 to v4, transactionally; undo never downgrades it. Likewise the first stroke with a pen look other than Fountain, a custom ink or a stored feel raises the note to v8 (with the v5-v7 markers and `brush_format`); plain strokes never do. The first page mutation, page style, canvas background or waypoint list (or creating a Canvas) raises it to v9 with `pages_format`. A version above 9 gives `UnsupportedVersion` before anything is written.
+- Older library versions are readable; note files of another version are not (above).
 
 ## SYNO v1 canonical bytes
 
 Integers are little-endian. Strings are a `u32` byte length plus UTF-8. Lists are a `u32` count plus their entries. Tags are `u8`. Every operation starts with `SYNO` and `u16 1`. The log stores a command sealed: `SYNH`, `u16 1`, then the SHA-256 of its canonical bytes, so samples and picture bytes are not kept twice.
 
-- **Creation**: tag `3` for a Note and tag `4` for a Canvas. Tag `4` is tag `3`'s body plus one byte (Note `0`, Canvas `1`); tags `0`, `2` and `3` decode as Note. Tag `3`: the strings `note_id, author_id, operation_id, first_sheet_id, title`, then an optional notebook. Retries of older notes also match tag `2` (the same, plus a page format byte before the notebook: Phone `0`, Sheet16x10 `1`) and tag `0` (the five strings only, which implies Inbox).
+- **Creation**: tag `4`, then the strings `note_id, author_id, operation_id, first_sheet_id, title`, an optional notebook and the kind byte (Note `0`, Canvas `1`). A retry matches only the same bytes.
 - **Command**: tag `1`, then the strings `note_id, author_id, operation_id`, then the sorted, deduplicated dependency list, then the body.
-- **Body**: Marks `0` + mutation list; AddSheet `1` + sheet ID + base; ReorderSheets `2` + ID list + base; RenameNote `3` + title + base; Undo `4` / Redo `5` + target ID; SetNotebook `6` + optional + base; SetArchived `7` + `u8` + base; SetCompanionSettings `9`, CompanionMarks `8`, ImageMarks `10`; SetPageStyle `11` + optional sheet ID + pattern `u8` (None `0`, Lines `1`, Dots `2`, Grid `3`) + optional rgba (`0`, or `1` + 4 bytes) paper + optional rgba pattern colour + optional `f32` spacing (`0`, or `1` + bits) + base; SetCanvasBackground `12` + pattern + optional rgba colour + optional `f32` spacing + optional rgba paper + base; SetWaypoints `13` + list of (name string + `f32` cx, cy, zoom bits) + base.
+- **Body**: Marks `0` + mutation list; RenameNote `3` + title + base; Undo `4` / Redo `5` + target ID; SetNotebook `6` + optional + base; SetArchived `7` + `u8` + base; SetCompanionSettings `9`, CompanionMarks `8`, ImageMarks `10`; SetPageStyle `11` + optional sheet ID + pattern `u8` (None `0`, Lines `1`, Dots `2`, Grid `3`) + optional rgba (`0`, or `1` + 4 bytes) paper + optional rgba pattern colour + optional `f32` spacing (`0`, or `1` + bits) + base; SetCanvasBackground `12` + pattern + optional rgba colour + optional `f32` spacing + optional rgba paper + base; SetWaypoints `13` + list of (name string + `f32` cx, cy, zoom bits) + base.
 - **Mutation**: Add `0` + mark ID + sheet ID + `u32` length + SYNS bytes + brush; Delete `1` / Restore `2` + mark ID + base; Transform `3` + mark ID + base + six `f64` bit patterns `[a,b,c,d,tx,ty]`; Restyle `4` + mark ID + base + brush.
 - **Companion JSON**: companion bodies and settings are in SYNO as their serde JSON, so their field names and order are part of identity.
 - **Optional**: `0` for none, or `1` + string. **Base**: Absent `0`, Operation `1` + ID, Confirmed `2` + `u64`. **Brush** (`brush.rs`, also the preview Begin and stroke-commit wire): family byte (Pen/Fountain `0`, Highlighter `1`, Pen/Ballpoint `2`, Pen/Fineliner `3`; `|0x10` = a feel block follows), size (Small `0`, Medium `1`, Large `2`), colour (Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` = custom OKLCH ink followed by three f32 l, c, h), then the optional feel block (pressure u8, smoothing u8, taper u8). A plain brush is the original three bytes.
@@ -233,8 +227,8 @@ The crash tests re-run the test binary as a child process (`library::failure_tes
 ## Known limits
 
 - **Discovery looks at every note file on each library call,** and the first scan of a process opens each. There is no history pruning or log compaction. The log grows forever.
-- **One bad file in the root breaks the library.** An unreadable or too-new document there makes scans fail with a typed error instead of hiding the note. Two files with one note ID and the same extension, for example an export saved into the root, give `IdCollision`; under two extensions the first of `.syncr`, `.snote`, `.scanvas` is used.
-- **One bad file in `.trash/` breaks the listing.** It makes `list_deleted_notes` fail. Its ID stays reserved and it still expires by name.
+- **One bad file in the root breaks the library.** An unreadable document there, or one of another note version, makes scans fail with a typed error instead of hiding the note. Two files with one note ID and the same extension, for example an export saved into the root, give `IdCollision`; under both extensions the `.snote` file is used.
+- **One bad file in `.trash/` breaks the listing.** It makes `list_deleted_notes` fail. Its ID stays reserved. A file that is no readable note still expires by name; a note of another version is never purged or restored.
 - **The writer lock is advisory.** Roots and export paths must be app-private filesystem paths. SAF `content:` URIs are rejected. There is no encryption, and purge is not secure erasure.
 - **Crash coverage is limited.** Crash tests kill a child process at named points on the host filesystem. They do not cover power loss, mid-fsync failure or Android storage hardware. An I/O error after publication can lose a reply for a committed note; query or retry the original ID.
 - **Sync is a merge of operation logs.** An operation the other copy refuses is reported, not applied. Deletion does not sync: a deleted note stays on the other device and is not asked for or sent back. There is no sequencer: no adoption and no confirmed revisions.

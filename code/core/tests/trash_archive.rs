@@ -146,40 +146,6 @@ fn archive_uses_metadata_base_rules_stays_out_of_ink_history_and_survives_restar
 }
 
 #[test]
-fn legacy_v1_note_reads_as_not_archived_and_can_be_archived() {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/legacy-v1");
-    let root = tempfile::tempdir().unwrap();
-    let id: NoteId = "01M759CD8RBPHQNP94FKX26ZHT".into();
-    std::fs::copy(
-        fixtures.join("note-v1.syncr"),
-        root.path().join(format!("{id}.syncr")),
-    )
-    .unwrap();
-    std::fs::copy(
-        fixtures.join("library-v1.sqlite3"),
-        root.path().join("library.sqlite3"),
-    )
-    .unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    assert!(!summary(&lib, &id).unwrap().archived);
-    let note = lib.open_note(id.clone()).unwrap();
-    assert!(!note.snapshot().unwrap().archived);
-    note.submit(set_archived(&note, true)).unwrap();
-    note.close_note().unwrap();
-    drop(note);
-    drop(lib);
-    let lib = open_library(path(root.path())).unwrap();
-    let s = summary(&lib, &id).unwrap();
-    assert!(s.archived);
-    assert_eq!(s.local_sequence, 7);
-    // Legacy notes go through Recently deleted like any other.
-    lib.delete_note(id.clone()).unwrap();
-    assert_eq!(deleted_ids(&lib), vec![id.clone()]);
-    lib.restore_note(id.clone()).unwrap();
-    assert!(summary(&lib, &id).unwrap().archived);
-}
-
-#[test]
 fn delete_hides_the_note_lists_it_as_deleted_and_restore_gives_back_the_identical_note() {
     let root = tempfile::tempdir().unwrap();
     let r = request(Some("Physics"));
@@ -276,7 +242,7 @@ fn restore_never_overwrites_or_duplicates_a_library_note() {
         .path()
         .join(".trash")
         .join(&trash_files(root.path())[0]);
-    let copy = root.path().join("copy.syncr");
+    let copy = root.path().join("copy.snote");
     std::fs::copy(&trashed, &copy).unwrap();
     assert!(matches!(
         lib.restore_note(r.note_id.clone()),
@@ -455,7 +421,7 @@ fn an_unreadable_deleted_file_never_blocks_other_creations_and_still_reserves_it
     std::fs::write(
         root.path()
             .join(".trash")
-            .join(format!("{corrupt_id}.1.syncr")),
+            .join(format!("{corrupt_id}.1.snote")),
         b"not a note",
     )
     .unwrap();

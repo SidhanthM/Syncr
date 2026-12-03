@@ -47,10 +47,6 @@ fn db(root: &Path, request: &CreateNoteRequest) -> Connection {
     )
     .unwrap()
 }
-fn version(db: &Connection) -> u32 {
-    db.pragma_query_value(None, "user_version", |r| r.get(0))
-        .unwrap()
-}
 fn reject(note: &Note, c: Command, check: impl FnOnce(CoreError) -> bool) {
     let before = note.snapshot().unwrap();
     let error = note.submit(c.clone()).unwrap_err();
@@ -253,7 +249,7 @@ fn splice_ranges_are_utf8_byte_boundaries_and_errors_are_atomic() {
 
 #[test]
 fn text_content_geometry_and_result_limits_are_typed() {
-    let (root, _lib, request, note) = setup();
+    let (_root, _lib, request, note) = setup();
     for text in ["a\0b", "a\rb", "a\r\nb"] {
         reject(
             &note,
@@ -295,7 +291,6 @@ fn text_content_geometry_and_result_limits_are_typed() {
             |e| matches!(e, CoreError::InvalidInput { .. }),
         );
     }
-    assert_eq!(version(&db(root.path(), &request)), 3);
     reject(
         &note,
         add_command(
@@ -593,7 +588,7 @@ fn stroke(request: &CreateNoteRequest, id: &MarkId) -> MarkMutation {
 }
 #[test]
 fn mixed_batches_share_identity_history_dependencies_and_atomicity() {
-    let (root, _lib, request, note) = setup();
+    let (_root, _lib, request, note) = setup();
     let a: MarkId = new_id().into();
     let b: MarkId = new_id().into();
     reject(
@@ -610,7 +605,6 @@ fn mixed_batches_share_identity_history_dependencies_and_atomicity() {
         ),
         |e| matches!(e, CoreError::NotFound { .. }),
     );
-    assert_eq!(version(&db(root.path(), &request)), 3);
     reject(
         &note,
         marks(
@@ -692,9 +686,8 @@ fn block_limit_counts_tombstones_and_rejects_without_an_extra_block() {
 }
 
 #[test]
-fn v3_open_and_stroke_writes_do_not_promote_or_backup_and_v4_refuses_old_readers() {
+fn opening_writes_nothing_and_a_failed_text_commit_leaves_nothing() {
     let (root, lib, request, note) = setup();
-    assert_eq!(version(&db(root.path(), &request)), 3);
     note.submit(marks(
         vec![stroke(&request, &new_id().into())],
         vec![request.operation_id.clone()],
@@ -708,55 +701,39 @@ fn v3_open_and_stroke_writes_do_not_promote_or_backup_and_v4_refuses_old_readers
     let note = lib.open_note(request.note_id.clone()).unwrap();
     assert!(note.snapshot().unwrap().text_blocks.is_empty());
     assert_eq!(std::fs::read(&file).unwrap(), original);
-    assert_eq!(version(&db(root.path(), &request)), 3);
-    assert!(!root.path().join(".backups").exists());
     reject(
         &note,
         add_command(&request, &new_id().into(), TextRole::Free, "\r"),
         |e| matches!(e, CoreError::InvalidText { .. }),
     );
-    assert_eq!(version(&db(root.path(), &request)), 3);
     let database = Connection::open(&file).unwrap();
     database.execute_batch("CREATE TRIGGER reject_text_log BEFORE INSERT ON operations BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
-    let c = add_command(&request, &new_id().into(), TextRole::Document, "v4");
+    let c = add_command(&request, &new_id().into(), TextRole::Document, "text");
     reject(&note, c.clone(), |e| {
         matches!(e, CoreError::StorageIo { .. })
     });
-    assert_eq!(version(&database), 3);
-    let table: u32 = database
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE name='text_effects'",
-            [],
-            |r| r.get(0),
-        )
+    let effects: u32 = database
+        .query_row("SELECT count(*) FROM text_effects", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(table, 0);
+    assert_eq!(effects, 0);
     database
         .execute_batch("DROP TRIGGER reject_text_log")
         .unwrap();
     note.submit(c).unwrap();
-    assert_eq!(version(&database), 4);
-    assert!(matches!(
-        store::check_version_supported(&database, 3),
-        Err(CoreError::UnsupportedVersion { .. })
-    ));
-    assert_eq!(store::check_version(&database).unwrap(), 4);
     note.submit(history(&note, false)).unwrap();
-    assert_eq!(version(&database), 4); // Undo never downgrades a file.
     note.close_note().unwrap();
     drop((note, lib, database));
-    let v4 = std::fs::read(&file).unwrap();
+    let closed = std::fs::read(&file).unwrap();
     let lib = open_library(path(root.path())).unwrap();
     lib.open_note(request.note_id)
         .unwrap()
         .close_note()
         .unwrap();
-    assert_eq!(std::fs::read(&file).unwrap(), v4);
-    assert!(!root.path().join(".backups").exists());
+    assert_eq!(std::fs::read(&file).unwrap(), closed);
 }
 
 #[test]
-fn v4_export_reimport_keeps_immutable_rows_text_and_samples() {
+fn export_reimport_keeps_immutable_rows_text_and_samples() {
     let (root, lib, request, note) = setup();
     note.submit(marks(
         vec![
@@ -781,11 +758,10 @@ fn v4_export_reimport_keeps_immutable_rows_text_and_samples() {
     .unwrap();
     let before = note.snapshot().unwrap();
     let output = tempfile::tempdir().unwrap();
-    let target = output.path().join("export.syncr");
+    let target = output.path().join("export.snote");
     let exported = note.export_copy(path(&target)).unwrap();
     assert_eq!(exported.exported_local_sequence, before.local_sequence);
     let copy_db = Connection::open(&target).unwrap();
-    assert_eq!(version(&copy_db), 4);
     for table in ["operations", "samples", "mark_effects", "text_effects"] {
         assert_eq!(
             rows(&db(root.path(), &request), table),
@@ -807,7 +783,7 @@ fn v4_export_reimport_keeps_immutable_rows_text_and_samples() {
     copied.close_note().unwrap();
     drop((copied, other, copy_db));
     let imported = tempfile::tempdir().unwrap();
-    let imported_file = imported.path().join("reimport.syncr");
+    let imported_file = imported.path().join("reimport.snote");
     std::fs::copy(&target, &imported_file).unwrap();
     let original = std::fs::read(&imported_file).unwrap();
     let imported_lib = open_library(path(imported.path())).unwrap();
@@ -961,7 +937,7 @@ fn text_crash_probe() {
     panic!("crash point was not reached");
 }
 #[test]
-fn text_version_log_effects_and_projection_commit_together_across_crashes() {
+fn text_log_effects_and_projection_commit_together_across_crashes() {
     for splice in [false, true] {
         for stage in ["command_before_commit", "command_after_commit"] {
             let (root, lib, request, note) = setup();
@@ -1009,10 +985,6 @@ fn text_version_log_effects_and_projection_commit_together_across_crashes() {
             assert_eq!(
                 s.local_sequence,
                 before.local_sequence + u64::from(committed)
-            );
-            assert_eq!(
-                version(&db(root.path(), &request)),
-                if splice || committed { 4 } else { 3 }
             );
             if committed {
                 assert_eq!(s.text_blocks[0].text, "after");

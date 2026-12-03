@@ -22,8 +22,7 @@ prefix = b'SYNO\x01\x00\x01' + string(NOTE) + string(AUTHOR) + string(OP) + stru
 items = {
     'anchor': {'Anchor': {'target': {'Text': {'block_id': BLOCK, 'start': 7, 'end': 31, 'detached': False}}}},
     'margin': {'MarginNote': {'anchor_id': BLOCK, 'kind': 'Flag', 'text': 'Question?', 'reader': 'Editor', 'state': 'Pinned', 'sources': []}},
-    'message': {'ThreadMessage': {'margin_id': BLOCK, 'order': 0, 'who': 'Companion', 'text': 'Reply', 'sources': []}},
-    'drawing': {'Drawing': {'anchor_id': BLOCK, 'title': 'Flow', 'width': 500.0, 'height': 300.0, 'steps': [{'caption': 'Connect', 'primitives': [{'Arrow': {'from': {'x': 10.0, 'y': 20.0}, 'to': {'x': 100.0, 'y': 20.0}}}, {'Label': {'x': 10.0, 'y': 30.0, 'text': 'Cache', 'size': 14.0}}]}]}}
+    'message': {'ThreadMessage': {'margin_id': BLOCK, 'order': 0, 'who': 'Companion', 'text': 'Reply', 'sources': []}}
 }
 for name, value in items.items():
     encoded = prefix + b'\x08' + struct.pack('<I', 1) + string(ITEM) + b'\x00\x00' + body(value)

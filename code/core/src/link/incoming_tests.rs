@@ -27,7 +27,7 @@ fn offer(xfer: i64, size: i64, chunks: i64) -> FileOffer {
 
 fn plan(role: LinkRole) -> Arc<SyncPlan> {
     let p = SyncPlan::new(role, SyncMemory::new());
-    p.connected(1, false, false);
+    p.connected();
     p
 }
 
@@ -148,7 +148,7 @@ fn a_hash_before_the_end_is_an_error_and_the_file_carries_on() {
         assert!(stale(p.incoming_hashed(5, digest("ab"))));
         // After the connection ends, everything about the file is stale.
         p.closed();
-        p.connected(1, false, false);
+        p.connected();
         assert!(stale(p.incoming_hashed(5, digest("ab"))));
         assert_eq!(p.incoming_chunk(5, 0, 10), IncomingStep::Ignore);
         assert_eq!(p.incoming_end(5), IncomingStep::Ignore);

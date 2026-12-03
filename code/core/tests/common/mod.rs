@@ -63,7 +63,7 @@ pub fn new_note(title: &str) -> NewNote {
 
 /// The file of document `id` in a library root, whatever its extension.
 pub fn doc_file(root: &Path, id: &NoteId) -> std::path::PathBuf {
-    ["syncr", "snote", "scanvas"]
+    ["snote", "scanvas"]
         .into_iter()
         .map(|e| root.join(format!("{id}.{e}")))
         .find(|p| p.is_file())

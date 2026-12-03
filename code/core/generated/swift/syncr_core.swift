@@ -2163,7 +2163,7 @@ public protocol NoteProtocol: AnyObject, Sendable {
     func submit(command: Command) throws  -> Receipt
     
     /**
-     * The only agent text write is insertion of an existing drawing's embed line.
+     * The only agent text write is insertion of an existing picture's embed line.
      */
     func submitAgent(command: Command) throws  -> Receipt
     
@@ -2433,7 +2433,7 @@ open func submit(command: Command)throws  -> Receipt  {
 }
     
     /**
-     * The only agent text write is insertion of an existing drawing's embed line.
+     * The only agent text write is insertion of an existing picture's embed line.
      */
 open func submitAgent(command: Command)throws  -> Receipt  {
     return try  FfiConverterTypeReceipt_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -2522,7 +2522,7 @@ public func FfiConverterTypeNote_lower(_ value: Note) -> UInt64 {
 public protocol StrokeOutboxProtocol: AnyObject, Sendable {
     
     /**
-     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     * A connection reached `welcome`: every kept stroke is due once on it.
      */
     func connected() 
     
@@ -2632,7 +2632,7 @@ public static func `open`(dir: String)throws  -> StrokeOutbox  {
 
     
     /**
-     * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
+     * A connection reached `welcome`: every kept stroke is due once on it.
      */
 open func connected()  {try! rustCall() {
         uniffiCallStatus in
@@ -2938,11 +2938,6 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64)  -> [SyncAction]
     
     /**
-     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
-     */
-    func askFor(notes: [NoteEntry], nowMs: UInt64)  -> [SyncAction]
-    
-    /**
      * Chunks of an incoming file are still to come (not yet verifying).
      */
     func chunksExpected()  -> Bool
@@ -2958,11 +2953,10 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func compared(ticket: UInt64, ids: [String], nowMs: UInt64)  -> [SyncAction]
     
     /**
-     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
-     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
-     * "nothing to gain" set stay.
+     * A connection reached `welcome`. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`])
+     * and the "nothing to gain" set stay.
      */
-    func connected(version: Int32, delta: Bool, push: Bool) 
+    func connected() 
     
     /**
      * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
@@ -3017,7 +3011,7 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
      * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-     * push when it can take one, else as an announcement.
+     * push when it is known to hold everything older, else as an announcement.
      *
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
@@ -3042,12 +3036,12 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func peerFileError(xfer: Int64, id: String, reason: String)  -> [SyncAction]
     
     /**
-     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent when it could not read one.
      */
     func peerHave(id: String, seq: Int64, digest: String?)  -> [SyncAction]
     
     /**
-     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     * The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
      */
     func peerNotes(notes: [NoteEntry], trash: [String]?)  -> [SyncAction]
     
@@ -3082,7 +3076,7 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func transferSent(xfer: Int64, nowMs: UInt64) 
     
     /**
-     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Sends `id`'s new operations unasked, as if the peer had asked, when the peer is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */
     func tryPush(id: String)  -> PushOutcome
@@ -3181,20 +3175,6 @@ open func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64) -> [SyncAc
 }
     
     /**
-     * The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
-     */
-open func askFor(notes: [NoteEntry], nowMs: UInt64) -> [SyncAction]  {
-    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncplan_ask_for(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceTypeNoteEntry.lower(notes),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Chunks of an incoming file are still to come (not yet verifying).
      */
 open func chunksExpected() -> Bool  {
@@ -3233,17 +3213,13 @@ open func compared(ticket: UInt64, ids: [String], nowMs: UInt64) -> [SyncAction]
 }
     
     /**
-     * A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
-     * delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
-     * "nothing to gain" set stay.
+     * A connection reached `welcome`. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`])
+     * and the "nothing to gain" set stay.
      */
-open func connected(version: Int32, delta: Bool, push: Bool)  {try! rustCall() {
+open func connected()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_connected(
-            self.uniffiCloneHandle(),
-        FfiConverterInt32.lower(version),
-        FfiConverterBool.lower(delta),
-        FfiConverterBool.lower(push),uniffiCallStatus
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -3382,7 +3358,7 @@ open func isFruitless(id: String, digest: String) -> Bool  {
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
      * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-     * push when it can take one, else as an announcement.
+     * push when it is known to hold everything older, else as an announcement.
      *
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
@@ -3443,7 +3419,7 @@ open func peerFileError(xfer: Int64, id: String, reason: String) -> [SyncAction]
 }
     
     /**
-     * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+     * The peer's `have`: it holds the note with this operation set. `digest` is absent when it could not read one.
      */
 open func peerHave(id: String, seq: Int64, digest: String?) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
@@ -3458,7 +3434,7 @@ open func peerHave(id: String, seq: Int64, digest: String?) -> [SyncAction]  {
 }
     
     /**
-     * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+     * The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
      */
 open func peerNotes(notes: [NoteEntry], trash: [String]?) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
@@ -3548,7 +3524,7 @@ open func transferSent(xfer: Int64, nowMs: UInt64)  {try! rustCall() {
 }
     
     /**
-     * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+     * Sends `id`'s new operations unasked, as if the peer had asked, when the peer is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */
 open func tryPush(id: String) -> PushOutcome  {
@@ -3636,8 +3612,8 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged. The copy is
-     * not migrated; an old-format note upgrades when first opened.
+     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `UnsupportedVersion` for a copy of another note schema version.
      */
     func installCopy(copyPath: String) throws  -> NoteSummary
     
@@ -3673,13 +3649,15 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     
     /**
      * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. Stops at the first failure; already purged ones stay purged.
+     * many were purged. A file of another note schema version is left and not counted. Stops
+     * at the first failure; already purged ones stay purged.
      */
     func purgeDeletedOlderThan(cutoffMs: Int64) throws  -> UInt32
     
     /**
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
+     * deleted can be purged (`InvalidInput` for a library note). A file of another note
+     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
      */
     func purgeNote(noteId: NoteId) throws 
     
@@ -3701,8 +3679,9 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func renameNotebook(oldName: String, newName: String) throws 
     
     /**
-     * Moves a deleted note back to `<root>/<note-id>.syncr` without overwriting. A library
-     * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
+     * Moves a deleted note back into the library, under the extension it was deleted with,
+     * without overwriting. A library note with the same ID (or file name) returns
+     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
      * already back in the library returns Ok.
      */
     func restoreNote(noteId: NoteId) throws 
@@ -3820,8 +3799,8 @@ open func deleteNotebook(name: String)throws   {try rustCallWithError(FfiConvert
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged. The copy is
-     * not migrated; an old-format note upgrades when first opened.
+     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `UnsupportedVersion` for a copy of another note schema version.
      */
 open func installCopy(copyPath: String)throws  -> NoteSummary  {
     return try  FfiConverterTypeNoteSummary_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -3918,7 +3897,8 @@ open func openNote(noteId: NoteId)throws  -> Note  {
     
     /**
      * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. Stops at the first failure; already purged ones stay purged.
+     * many were purged. A file of another note schema version is left and not counted. Stops
+     * at the first failure; already purged ones stay purged.
      */
 open func purgeDeletedOlderThan(cutoffMs: Int64)throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -3932,7 +3912,8 @@ open func purgeDeletedOlderThan(cutoffMs: Int64)throws  -> UInt32  {
     
     /**
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
+     * deleted can be purged (`InvalidInput` for a library note). A file of another note
+     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
      */
 open func purgeNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -3978,8 +3959,9 @@ open func renameNotebook(oldName: String, newName: String)throws   {try rustCall
 }
     
     /**
-     * Moves a deleted note back to `<root>/<note-id>.syncr` without overwriting. A library
-     * note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
+     * Moves a deleted note back into the library, under the extension it was deleted with,
+     * without overwriting. A library note with the same ID (or file name) returns
+     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
      * already back in the library returns Ok.
      */
 open func restoreNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -4968,60 +4950,6 @@ public func FfiConverterTypeCommand_lower(_ value: Command) -> RustBuffer {
 }
 
 
-public struct CompanionDrawingStep: Equatable, Hashable {
-    public var caption: String
-    public var primitives: [DrawingPrimitive]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(caption: String, primitives: [DrawingPrimitive]) {
-        self.caption = caption
-        self.primitives = primitives
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension CompanionDrawingStep: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCompanionDrawingStep: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionDrawingStep {
-        return
-            try CompanionDrawingStep(
-                caption: FfiConverterString.read(from: &buf), 
-                primitives: FfiConverterSequenceTypeDrawingPrimitive.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: CompanionDrawingStep, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.caption, into: &buf)
-        FfiConverterSequenceTypeDrawingPrimitive.write(value.primitives, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCompanionDrawingStep_lift(_ buf: RustBuffer) throws -> CompanionDrawingStep {
-    return try FfiConverterTypeCompanionDrawingStep.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCompanionDrawingStep_lower(_ value: CompanionDrawingStep) -> RustBuffer {
-    return FfiConverterTypeCompanionDrawingStep.lower(value)
-}
-
-
 public struct CompanionItemView: Equatable, Hashable {
     public var id: MarkId
     public var authorId: AuthorId
@@ -5331,8 +5259,8 @@ public struct CreateNoteRequest: Equatable, Hashable {
     public var title: String
     public var notebook: String?
     /**
-     * Note or Canvas. A Note is created with creation tag 3, a Canvas with tag 4. UniFFI cannot
-     * default an enum, so every constructor names it (serde defaults it to Note for stored JSON).
+     * Note or Canvas. UniFFI cannot default an enum, so every constructor names it (serde
+     * defaults it to Note for stored JSON).
      */
     public var kind: NoteKind
 
@@ -5340,8 +5268,8 @@ public struct CreateNoteRequest: Equatable, Hashable {
     // declare one manually.
     public init(operationId: OperationId, noteId: NoteId, firstSheetId: SheetId, title: String, notebook: String?, 
         /**
-         * Note or Canvas. A Note is created with creation tag 3, a Canvas with tag 4. UniFFI cannot
-         * default an enum, so every constructor names it (serde defaults it to Note for stored JSON).
+         * Note or Canvas. UniFFI cannot default an enum, so every constructor names it (serde
+         * defaults it to Note for stored JSON).
          */kind: NoteKind) {
         self.operationId = operationId
         self.noteId = noteId
@@ -5665,60 +5593,6 @@ public func FfiConverterTypeDeltaReceipt_lower(_ value: DeltaReceipt) -> RustBuf
 }
 
 
-public struct DrawingPoint: Equatable, Hashable {
-    public var x: Double
-    public var y: Double
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(x: Double, y: Double) {
-        self.x = x
-        self.y = y
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension DrawingPoint: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeDrawingPoint: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DrawingPoint {
-        return
-            try DrawingPoint(
-                x: FfiConverterDouble.read(from: &buf), 
-                y: FfiConverterDouble.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: DrawingPoint, into buf: inout [UInt8]) {
-        FfiConverterDouble.write(value.x, into: &buf)
-        FfiConverterDouble.write(value.y, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeDrawingPoint_lift(_ buf: RustBuffer) throws -> DrawingPoint {
-    return try FfiConverterTypeDrawingPoint.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeDrawingPoint_lower(_ value: DrawingPoint) -> RustBuffer {
-    return FfiConverterTypeDrawingPoint.lower(value)
-}
-
-
 public struct EntityHead: Equatable, Hashable {
     public var operationId: OperationId
     public var confirmedRevision: UInt64?
@@ -5883,7 +5757,7 @@ public func FfiConverterTypeExportReceipt_lower(_ value: ExportReceipt) -> RustB
 
 /**
  * A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
- * the sender held when it made the file (an optional addition).
+ * the sender held when it made the file, absent when it could not read them.
  */
 public struct FileOffer: Equatable, Hashable {
     public var xfer: Int64
@@ -6428,202 +6302,6 @@ public func FfiConverterTypeLayoutCard_lower(_ value: LayoutCard) -> RustBuffer 
 
 
 /**
- * What a connection carries. Everything past `version` is on only when both sides offered it at link v1.
- */
-public struct LinkFeatures: Equatable, Hashable {
-    /**
-     * The version both sides speak.
-     */
-    public var version: Int32
-    /**
-     * Note transfers may be only the operations the other side lacks.
-     */
-    public var delta: Bool
-    /**
-     * Such a transfer may be sent unasked. Never without `delta`.
-     */
-    public var push: Bool
-    /**
-     * The phone keeps pad strokes until the Mac confirms each by ID.
-     */
-    public var keep: Bool
-    /**
-     * The phone stamps pointer packets with its clock.
-     */
-    public var ptime: Bool
-    /**
-     * The tool bar's messages are carried.
-     */
-    public var tools: Bool
-    /**
-     * What the side answering with these features writes in its `welcome`. It is not these features: `delta` and `push`
-     * there say what the answering side can do (whatever the other offered); `keep`, `ptime` and `tools` say what was
-     * agreed. A reader that asks [`negotiate`] again with its own offer gets the same features either way.
-     */
-    public var answer: LinkOffer
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * The version both sides speak.
-         */version: Int32, 
-        /**
-         * Note transfers may be only the operations the other side lacks.
-         */delta: Bool, 
-        /**
-         * Such a transfer may be sent unasked. Never without `delta`.
-         */push: Bool, 
-        /**
-         * The phone keeps pad strokes until the Mac confirms each by ID.
-         */keep: Bool, 
-        /**
-         * The phone stamps pointer packets with its clock.
-         */ptime: Bool, 
-        /**
-         * The tool bar's messages are carried.
-         */tools: Bool, 
-        /**
-         * What the side answering with these features writes in its `welcome`. It is not these features: `delta` and `push`
-         * there say what the answering side can do (whatever the other offered); `keep`, `ptime` and `tools` say what was
-         * agreed. A reader that asks [`negotiate`] again with its own offer gets the same features either way.
-         */answer: LinkOffer) {
-        self.version = version
-        self.delta = delta
-        self.push = push
-        self.keep = keep
-        self.ptime = ptime
-        self.tools = tools
-        self.answer = answer
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension LinkFeatures: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeLinkFeatures: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkFeatures {
-        return
-            try LinkFeatures(
-                version: FfiConverterInt32.read(from: &buf), 
-                delta: FfiConverterBool.read(from: &buf), 
-                push: FfiConverterBool.read(from: &buf), 
-                keep: FfiConverterBool.read(from: &buf), 
-                ptime: FfiConverterBool.read(from: &buf), 
-                tools: FfiConverterBool.read(from: &buf), 
-                answer: FfiConverterTypeLinkOffer.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: LinkFeatures, into buf: inout [UInt8]) {
-        FfiConverterInt32.write(value.version, into: &buf)
-        FfiConverterBool.write(value.delta, into: &buf)
-        FfiConverterBool.write(value.push, into: &buf)
-        FfiConverterBool.write(value.keep, into: &buf)
-        FfiConverterBool.write(value.ptime, into: &buf)
-        FfiConverterBool.write(value.tools, into: &buf)
-        FfiConverterTypeLinkOffer.write(value.answer, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLinkFeatures_lift(_ buf: RustBuffer) throws -> LinkFeatures {
-    return try FfiConverterTypeLinkFeatures.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLinkFeatures_lower(_ value: LinkFeatures) -> RustBuffer {
-    return FfiConverterTypeLinkFeatures.lower(value)
-}
-
-
-/**
- * The link version one side speaks and what it can do: the fields of `hello`, and of `welcome`.
- */
-public struct LinkOffer: Equatable, Hashable {
-    public var v: Int32
-    public var delta: Bool
-    public var push: Bool
-    public var keep: Bool
-    public var ptime: Bool
-    public var tools: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(v: Int32, delta: Bool, push: Bool, keep: Bool, ptime: Bool, tools: Bool) {
-        self.v = v
-        self.delta = delta
-        self.push = push
-        self.keep = keep
-        self.ptime = ptime
-        self.tools = tools
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension LinkOffer: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeLinkOffer: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkOffer {
-        return
-            try LinkOffer(
-                v: FfiConverterInt32.read(from: &buf), 
-                delta: FfiConverterBool.read(from: &buf), 
-                push: FfiConverterBool.read(from: &buf), 
-                keep: FfiConverterBool.read(from: &buf), 
-                ptime: FfiConverterBool.read(from: &buf), 
-                tools: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: LinkOffer, into buf: inout [UInt8]) {
-        FfiConverterInt32.write(value.v, into: &buf)
-        FfiConverterBool.write(value.delta, into: &buf)
-        FfiConverterBool.write(value.push, into: &buf)
-        FfiConverterBool.write(value.keep, into: &buf)
-        FfiConverterBool.write(value.ptime, into: &buf)
-        FfiConverterBool.write(value.tools, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLinkOffer_lift(_ buf: RustBuffer) throws -> LinkOffer {
-    return try FfiConverterTypeLinkOffer.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLinkOffer_lower(_ value: LinkOffer) -> RustBuffer {
-    return FfiConverterTypeLinkOffer.lower(value)
-}
-
-
-/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 public struct LinkTimings: Equatable, Hashable {
@@ -6690,7 +6368,7 @@ public struct LinkTimings: Equatable, Hashable {
     public var macSmallTransferBytes: UInt64
     /**
      * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-     * read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+     * read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
      */
     public var pointerMaxAgeMs: UInt64
     /**
@@ -6749,7 +6427,7 @@ public struct LinkTimings: Equatable, Hashable {
          */macHoldMs: UInt64, macSmallTransferBytes: UInt64, 
         /**
          * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-         * read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+         * read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
          */pointerMaxAgeMs: UInt64, 
         /**
          * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
@@ -7319,8 +6997,8 @@ public func FfiConverterTypeMergeReport_lower(_ value: MergeReport) -> RustBuffe
 
 
 /**
- * One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are link v1; a note announced
- * without them is wanted by sequence only.
+ * One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are absent only when the
+ * sender could not read them.
  */
 public struct NoteEntry: Equatable, Hashable {
     public var id: String
@@ -7389,7 +7067,7 @@ public func FfiConverterTypeNoteEntry_lower(_ value: NoteEntry) -> RustBuffer {
 
 
 /**
- * A live page's size and whether it is the old auto-height page.
+ * A live page's size and whether it is the auto-height page.
  */
 public struct NotePageExtent: Equatable, Hashable {
     public var sheetId: String
@@ -7458,7 +7136,6 @@ public struct NoteSnapshot: Equatable, Hashable {
     public var title: String
     public var notebook: String?
     public var metadataHead: EntityHead
-    public var structureHead: EntityHead
     public var sheets: [SheetView]
     public var strokes: [StrokeView]
     public var localSequence: UInt64
@@ -7476,8 +7153,8 @@ public struct NoteSnapshot: Equatable, Hashable {
     public var companionSettings: CompanionSettingsView?
     public var images: [ImageMarkView]
     /**
-     * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A note
-     * written before pages reports one auto-height page, 4800 wide. Empty for a Canvas.
+     * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+     * Note has one auto-height page, 4800 wide. Empty for a Canvas.
      */
     public var pages: [PageView]
     /**
@@ -7499,13 +7176,13 @@ public struct NoteSnapshot: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(noteId: NoteId, title: String, notebook: String?, metadataHead: EntityHead, structureHead: EntityHead, sheets: [SheetView], strokes: [StrokeView], localSequence: UInt64, cursor: EventCursor, undoTarget: OperationId?, redoTarget: OperationId?, undoDependencies: [OperationId], redoDependencies: [OperationId], 
+    public init(noteId: NoteId, title: String, notebook: String?, metadataHead: EntityHead, sheets: [SheetView], strokes: [StrokeView], localSequence: UInt64, cursor: EventCursor, undoTarget: OperationId?, redoTarget: OperationId?, undoDependencies: [OperationId], redoDependencies: [OperationId], 
         /**
          * Metadata, like `notebook`; changed by SetArchived. Trailing with a default.
          */archived: Bool = false, textBlocks: [TextBlockView] = [], companionItems: [CompanionItemView] = [], companionSettings: CompanionSettingsView? = nil, images: [ImageMarkView] = [], 
         /**
-         * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A note
-         * written before pages reports one auto-height page, 4800 wide. Empty for a Canvas.
+         * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+         * Note has one auto-height page, 4800 wide. Empty for a Canvas.
          */pages: [PageView] = [], 
         /**
          * Some for a Note.
@@ -7523,7 +7200,6 @@ public struct NoteSnapshot: Equatable, Hashable {
         self.title = title
         self.notebook = notebook
         self.metadataHead = metadataHead
-        self.structureHead = structureHead
         self.sheets = sheets
         self.strokes = strokes
         self.localSequence = localSequence
@@ -7564,7 +7240,6 @@ public struct FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer {
                 title: FfiConverterString.read(from: &buf), 
                 notebook: FfiConverterOptionString.read(from: &buf), 
                 metadataHead: FfiConverterTypeEntityHead.read(from: &buf), 
-                structureHead: FfiConverterTypeEntityHead.read(from: &buf), 
                 sheets: FfiConverterSequenceTypeSheetView.read(from: &buf), 
                 strokes: FfiConverterSequenceTypeStrokeView.read(from: &buf), 
                 localSequence: FfiConverterUInt64.read(from: &buf), 
@@ -7591,7 +7266,6 @@ public struct FfiConverterTypeNoteSnapshot: FfiConverterRustBuffer {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.notebook, into: &buf)
         FfiConverterTypeEntityHead.write(value.metadataHead, into: &buf)
-        FfiConverterTypeEntityHead.write(value.structureHead, into: &buf)
         FfiConverterSequenceTypeSheetView.write(value.sheets, into: &buf)
         FfiConverterSequenceTypeStrokeView.write(value.strokes, into: &buf)
         FfiConverterUInt64.write(value.localSequence, into: &buf)
@@ -8425,14 +8099,14 @@ public struct PageRules: Equatable, Hashable {
     public var rulingWidth: Float
     public var dotRadius: Float
     /**
-     * A note written before pages: one column this wide, this tall to start with, the phone showing
+     * The auto-height page: one column this wide, this tall to start with, the phone showing
      * `legacy_phone_column` of it.
      */
     public var legacyWidth: Float
     public var legacyViewHeight: Float
     public var legacyPhoneColumn: Float
     /**
-     * The size of a page added after the legacy page (A4, portrait).
+     * The size of a page added after the auto-height page (A4, portrait).
      */
     public var newPageWidth: Float
     public var newPageHeight: Float
@@ -8487,11 +8161,11 @@ public struct PageRules: Equatable, Hashable {
          * Page paper: how thick a ruled line is, and a dot's radius, in note units.
          */rulingWidth: Float, dotRadius: Float, 
         /**
-         * A note written before pages: one column this wide, this tall to start with, the phone showing
+         * The auto-height page: one column this wide, this tall to start with, the phone showing
          * `legacy_phone_column` of it.
          */legacyWidth: Float, legacyViewHeight: Float, legacyPhoneColumn: Float, 
         /**
-         * The size of a page added after the legacy page (A4, portrait).
+         * The size of a page added after the auto-height page (A4, portrait).
          */newPageWidth: Float, newPageHeight: Float, 
         /**
          * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
@@ -10111,28 +9785,12 @@ public func FfiConverterTypeSampleChannels_lower(_ value: SampleChannels) -> Rus
 public struct SheetView: Equatable, Hashable {
     public var id: SheetId
     public var creationOperationId: OperationId
-    /**
-     * Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
-     * plus its transform applied to its (sheet-local) samples. Sheets of notes written
-     * before the canvas amendment sit at (0, index x old page height), no gap; the first
-     * sheet, and the only sheet of a newer note, is at (0, 0).
-     */
-    public var originX: Float
-    public var originY: Float
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: SheetId, creationOperationId: OperationId, 
-        /**
-         * Fixed place of this sheet on the canvas. A stroke's canvas position is this origin
-         * plus its transform applied to its (sheet-local) samples. Sheets of notes written
-         * before the canvas amendment sit at (0, index x old page height), no gap; the first
-         * sheet, and the only sheet of a newer note, is at (0, 0).
-         */originX: Float, originY: Float) {
+    public init(id: SheetId, creationOperationId: OperationId) {
         self.id = id
         self.creationOperationId = creationOperationId
-        self.originX = originX
-        self.originY = originY
     }
 
     
@@ -10152,17 +9810,13 @@ public struct FfiConverterTypeSheetView: FfiConverterRustBuffer {
         return
             try SheetView(
                 id: FfiConverterTypeSheetId.read(from: &buf), 
-                creationOperationId: FfiConverterTypeOperationId.read(from: &buf), 
-                originX: FfiConverterFloat.read(from: &buf), 
-                originY: FfiConverterFloat.read(from: &buf)
+                creationOperationId: FfiConverterTypeOperationId.read(from: &buf)
         )
     }
 
     public static func write(_ value: SheetView, into buf: inout [UInt8]) {
         FfiConverterTypeSheetId.write(value.id, into: &buf)
         FfiConverterTypeOperationId.write(value.creationOperationId, into: &buf)
-        FfiConverterFloat.write(value.originX, into: &buf)
-        FfiConverterFloat.write(value.originY, into: &buf)
     }
 }
 
@@ -11855,11 +11509,6 @@ public enum ApplyResult: Equatable, Hashable {
     case applied(seq: UInt64, digest: String?, ops: UInt64?, rejected: UInt32, nothingNew: Bool
     )
     /**
-     * This side already holds that sequence or a newer one (a link v0 answer).
-     */
-    case current(seq: UInt64
-    )
-    /**
      * A delta merged but left the note short of the peer's, or could not be applied: ask for the whole note.
      */
     case deltaShort
@@ -11893,14 +11542,11 @@ public struct FfiConverterTypeApplyResult: FfiConverterRustBuffer {
         case 1: return .applied(seq: try FfiConverterUInt64.read(from: &buf), digest: try FfiConverterOptionString.read(from: &buf), ops: try FfiConverterOptionUInt64.read(from: &buf), rejected: try FfiConverterUInt32.read(from: &buf), nothingNew: try FfiConverterBool.read(from: &buf)
         )
         
-        case 2: return .current(seq: try FfiConverterUInt64.read(from: &buf)
-        )
+        case 2: return .deltaShort
         
-        case 3: return .deltaShort
+        case 3: return .editorBusy
         
-        case 4: return .editorBusy
-        
-        case 5: return .refused(reason: try FfiConverterString.read(from: &buf)
+        case 4: return .refused(reason: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -11920,21 +11566,16 @@ public struct FfiConverterTypeApplyResult: FfiConverterRustBuffer {
             FfiConverterBool.write(nothingNew, into: &buf)
             
         
-        case let .current(seq):
-            writeInt(&buf, Int32(2))
-            FfiConverterUInt64.write(seq, into: &buf)
-            
-        
         case .deltaShort:
-            writeInt(&buf, Int32(3))
+            writeInt(&buf, Int32(2))
         
         
         case .editorBusy:
-            writeInt(&buf, Int32(4))
+            writeInt(&buf, Int32(3))
         
         
         case let .refused(reason):
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(4))
             FfiConverterString.write(reason, into: &buf)
             
         }
@@ -12181,7 +11822,6 @@ public enum ChangeKind: Equatable, Hashable {
     
     case noteCreated
     case marksChanged
-    case structureChanged
     case metadataChanged
     case historyChanged
 
@@ -12209,11 +11849,9 @@ public struct FfiConverterTypeChangeKind: FfiConverterRustBuffer {
         
         case 2: return .marksChanged
         
-        case 3: return .structureChanged
+        case 3: return .metadataChanged
         
-        case 4: return .metadataChanged
-        
-        case 5: return .historyChanged
+        case 4: return .historyChanged
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -12231,16 +11869,12 @@ public struct FfiConverterTypeChangeKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .structureChanged:
+        case .metadataChanged:
             writeInt(&buf, Int32(3))
         
         
-        case .metadataChanged:
-            writeInt(&buf, Int32(4))
-        
-        
         case .historyChanged:
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(4))
         
         }
     }
@@ -12477,10 +12111,6 @@ public enum CommandBody: Equatable, Hashable {
     )
     case marks(mutations: [MarkMutation]
     )
-    case addSheet(sheetId: SheetId, base: Base
-    )
-    case reorderSheets(sheetIds: [SheetId], base: Base
-    )
     case renameNote(title: String, base: Base
     )
     /**
@@ -12544,40 +12174,34 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
         case 2: return .marks(mutations: try FfiConverterSequenceTypeMarkMutation.read(from: &buf)
         )
         
-        case 3: return .addSheet(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 3: return .renameNote(title: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 4: return .reorderSheets(sheetIds: try FfiConverterSequenceTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 4: return .setNotebook(notebook: try FfiConverterOptionString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 5: return .renameNote(title: try FfiConverterString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 5: return .setArchived(archived: try FfiConverterBool.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 6: return .setNotebook(notebook: try FfiConverterOptionString.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 6: return .undo(targetOperationId: try FfiConverterTypeOperationId.read(from: &buf)
         )
         
-        case 7: return .setArchived(archived: try FfiConverterBool.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 7: return .redo(targetOperationId: try FfiConverterTypeOperationId.read(from: &buf)
         )
         
-        case 8: return .undo(targetOperationId: try FfiConverterTypeOperationId.read(from: &buf)
+        case 8: return .companionMarks(mutations: try FfiConverterSequenceTypeCompanionMutation.read(from: &buf)
         )
         
-        case 9: return .redo(targetOperationId: try FfiConverterTypeOperationId.read(from: &buf)
+        case 9: return .setCompanionSettings(settings: try FfiConverterTypeCompanionSettings.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 10: return .companionMarks(mutations: try FfiConverterSequenceTypeCompanionMutation.read(from: &buf)
+        case 10: return .setPageStyle(sheetId: try FfiConverterOptionTypeSheetId.read(from: &buf), template: try FfiConverterTypePagePattern.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 11: return .setCompanionSettings(settings: try FfiConverterTypeCompanionSettings.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 11: return .setCanvasBackground(pattern: try FfiConverterTypePagePattern.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
-        case 12: return .setPageStyle(sheetId: try FfiConverterOptionTypeSheetId.read(from: &buf), template: try FfiConverterTypePagePattern.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
-        )
-        
-        case 13: return .setCanvasBackground(pattern: try FfiConverterTypePagePattern.read(from: &buf), patternColour: try FfiConverterOptionTypeRgba.read(from: &buf), spacing: try FfiConverterOptionFloat.read(from: &buf), paper: try FfiConverterOptionTypeRgba.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
-        )
-        
-        case 14: return .setWaypoints(waypoints: try FfiConverterSequenceTypeWaypoint.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        case 12: return .setWaypoints(waypoints: try FfiConverterSequenceTypeWaypoint.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -12598,59 +12222,47 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
             FfiConverterSequenceTypeMarkMutation.write(mutations, into: &buf)
             
         
-        case let .addSheet(sheetId,base):
-            writeInt(&buf, Int32(3))
-            FfiConverterTypeSheetId.write(sheetId, into: &buf)
-            FfiConverterTypeBase.write(base, into: &buf)
-            
-        
-        case let .reorderSheets(sheetIds,base):
-            writeInt(&buf, Int32(4))
-            FfiConverterSequenceTypeSheetId.write(sheetIds, into: &buf)
-            FfiConverterTypeBase.write(base, into: &buf)
-            
-        
         case let .renameNote(title,base):
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(3))
             FfiConverterString.write(title, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .setNotebook(notebook,base):
-            writeInt(&buf, Int32(6))
+            writeInt(&buf, Int32(4))
             FfiConverterOptionString.write(notebook, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .setArchived(archived,base):
-            writeInt(&buf, Int32(7))
+            writeInt(&buf, Int32(5))
             FfiConverterBool.write(archived, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .undo(targetOperationId):
-            writeInt(&buf, Int32(8))
+            writeInt(&buf, Int32(6))
             FfiConverterTypeOperationId.write(targetOperationId, into: &buf)
             
         
         case let .redo(targetOperationId):
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(7))
             FfiConverterTypeOperationId.write(targetOperationId, into: &buf)
             
         
         case let .companionMarks(mutations):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(8))
             FfiConverterSequenceTypeCompanionMutation.write(mutations, into: &buf)
             
         
         case let .setCompanionSettings(settings,base):
-            writeInt(&buf, Int32(11))
+            writeInt(&buf, Int32(9))
             FfiConverterTypeCompanionSettings.write(settings, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
         
         case let .setPageStyle(sheetId,template,paper,patternColour,spacing,base):
-            writeInt(&buf, Int32(12))
+            writeInt(&buf, Int32(10))
             FfiConverterOptionTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypePagePattern.write(template, into: &buf)
             FfiConverterOptionTypeRgba.write(paper, into: &buf)
@@ -12660,7 +12272,7 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
             
         
         case let .setCanvasBackground(pattern,patternColour,spacing,paper,base):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(11))
             FfiConverterTypePagePattern.write(pattern, into: &buf)
             FfiConverterOptionTypeRgba.write(patternColour, into: &buf)
             FfiConverterOptionFloat.write(spacing, into: &buf)
@@ -12669,7 +12281,7 @@ public struct FfiConverterTypeCommandBody: FfiConverterRustBuffer {
             
         
         case let .setWaypoints(waypoints,base):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(12))
             FfiConverterSequenceTypeWaypoint.write(waypoints, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
             
@@ -12705,8 +12317,6 @@ public enum CompanionBody: Equatable, Hashable {
     )
     case picture(anchorId: MarkId, title: String, svg: String
     )
-    case drawing(anchorId: MarkId, title: String, width: Double, height: Double, steps: [CompanionDrawingStep]
-    )
 
 
 
@@ -12738,9 +12348,6 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         )
         
         case 4: return .picture(anchorId: try FfiConverterTypeMarkId.read(from: &buf), title: try FfiConverterString.read(from: &buf), svg: try FfiConverterString.read(from: &buf)
-        )
-        
-        case 5: return .drawing(anchorId: try FfiConverterTypeMarkId.read(from: &buf), title: try FfiConverterString.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf), steps: try FfiConverterSequenceTypeCompanionDrawingStep.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -12780,15 +12387,6 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
             FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterString.write(title, into: &buf)
             FfiConverterString.write(svg, into: &buf)
-            
-        
-        case let .drawing(anchorId,title,width,height,steps):
-            writeInt(&buf, Int32(5))
-            FfiConverterTypeMarkId.write(anchorId, into: &buf)
-            FfiConverterString.write(title, into: &buf)
-            FfiConverterDouble.write(width, into: &buf)
-            FfiConverterDouble.write(height, into: &buf)
-            FfiConverterSequenceTypeCompanionDrawingStep.write(steps, into: &buf)
             
         }
     }
@@ -13209,151 +12807,6 @@ public func FfiConverterTypeCoreError_lift(_ buf: RustBuffer) throws -> CoreErro
 public func FfiConverterTypeCoreError_lower(_ value: CoreError) -> RustBuffer {
     return FfiConverterTypeCoreError.lower(value)
 }
-
-
-
-public enum DrawingPrimitive: Equatable, Hashable {
-    
-    case line(from: DrawingPoint, to: DrawingPoint
-    )
-    case polyline(points: [DrawingPoint]
-    )
-    case arrow(from: DrawingPoint, to: DrawingPoint
-    )
-    case rectangle(x: Double, y: Double, width: Double, height: Double
-    )
-    case ellipse(x: Double, y: Double, width: Double, height: Double
-    )
-    case dot(x: Double, y: Double, size: Double
-    )
-    case shadedRegion(points: [DrawingPoint]
-    )
-    case label(x: Double, y: Double, text: String, size: Double
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension DrawingPrimitive: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeDrawingPrimitive: FfiConverterRustBuffer {
-    typealias SwiftType = DrawingPrimitive
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DrawingPrimitive {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .line(from: try FfiConverterTypeDrawingPoint.read(from: &buf), to: try FfiConverterTypeDrawingPoint.read(from: &buf)
-        )
-        
-        case 2: return .polyline(points: try FfiConverterSequenceTypeDrawingPoint.read(from: &buf)
-        )
-        
-        case 3: return .arrow(from: try FfiConverterTypeDrawingPoint.read(from: &buf), to: try FfiConverterTypeDrawingPoint.read(from: &buf)
-        )
-        
-        case 4: return .rectangle(x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
-        )
-        
-        case 5: return .ellipse(x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), width: try FfiConverterDouble.read(from: &buf), height: try FfiConverterDouble.read(from: &buf)
-        )
-        
-        case 6: return .dot(x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), size: try FfiConverterDouble.read(from: &buf)
-        )
-        
-        case 7: return .shadedRegion(points: try FfiConverterSequenceTypeDrawingPoint.read(from: &buf)
-        )
-        
-        case 8: return .label(x: try FfiConverterDouble.read(from: &buf), y: try FfiConverterDouble.read(from: &buf), text: try FfiConverterString.read(from: &buf), size: try FfiConverterDouble.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: DrawingPrimitive, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .line(from,to):
-            writeInt(&buf, Int32(1))
-            FfiConverterTypeDrawingPoint.write(from, into: &buf)
-            FfiConverterTypeDrawingPoint.write(to, into: &buf)
-            
-        
-        case let .polyline(points):
-            writeInt(&buf, Int32(2))
-            FfiConverterSequenceTypeDrawingPoint.write(points, into: &buf)
-            
-        
-        case let .arrow(from,to):
-            writeInt(&buf, Int32(3))
-            FfiConverterTypeDrawingPoint.write(from, into: &buf)
-            FfiConverterTypeDrawingPoint.write(to, into: &buf)
-            
-        
-        case let .rectangle(x,y,width,height):
-            writeInt(&buf, Int32(4))
-            FfiConverterDouble.write(x, into: &buf)
-            FfiConverterDouble.write(y, into: &buf)
-            FfiConverterDouble.write(width, into: &buf)
-            FfiConverterDouble.write(height, into: &buf)
-            
-        
-        case let .ellipse(x,y,width,height):
-            writeInt(&buf, Int32(5))
-            FfiConverterDouble.write(x, into: &buf)
-            FfiConverterDouble.write(y, into: &buf)
-            FfiConverterDouble.write(width, into: &buf)
-            FfiConverterDouble.write(height, into: &buf)
-            
-        
-        case let .dot(x,y,size):
-            writeInt(&buf, Int32(6))
-            FfiConverterDouble.write(x, into: &buf)
-            FfiConverterDouble.write(y, into: &buf)
-            FfiConverterDouble.write(size, into: &buf)
-            
-        
-        case let .shadedRegion(points):
-            writeInt(&buf, Int32(7))
-            FfiConverterSequenceTypeDrawingPoint.write(points, into: &buf)
-            
-        
-        case let .label(x,y,text,size):
-            writeInt(&buf, Int32(8))
-            FfiConverterDouble.write(x, into: &buf)
-            FfiConverterDouble.write(y, into: &buf)
-            FfiConverterString.write(text, into: &buf)
-            FfiConverterDouble.write(size, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeDrawingPrimitive_lift(_ buf: RustBuffer) throws -> DrawingPrimitive {
-    return try FfiConverterTypeDrawingPrimitive.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeDrawingPrimitive_lower(_ value: DrawingPrimitive) -> RustBuffer {
-    return FfiConverterTypeDrawingPrimitive.lower(value)
-}
-
 
 
 /**
@@ -14236,17 +13689,17 @@ public func FfiConverterTypeInkTool_lower(_ value: InkTool) -> RustBuffer {
 
 
 /**
- * A control message either side sends. Absent optional fields and false capabilities are written as nothing.
+ * A control message either side sends. Absent optional fields and false flags are written as nothing.
  */
 
 public enum LinkMessage: Equatable, Hashable {
     
     /**
-     * `delta`/`push`/`keep`/`ptime`/`tools`: capabilities, written only when true.
+     * `v`: the link version the sender speaks. Each side refuses any but its own.
      */
-    case hello(device: String, phoneId: String, token: String?, v: Int32, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false
+    case hello(device: String, phoneId: String, token: String?, v: Int32
     )
-    case welcome(v: Int32, mac: String, macId: String, epoch: Int64, delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false
+    case welcome(v: Int32, mac: String, macId: String, epoch: Int64
     )
     case pairRequest
     case code(code: String
@@ -14260,9 +13713,8 @@ public enum LinkMessage: Equatable, Hashable {
     case ping(id: Int64, at: Int64
     )
     /**
-     * `got_us`/`now_us` (optional, the phone since deepen link v2): the answerer's clock in microseconds when the ping was read and
-     * when this pong was written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`;
-     * an older asker ignores them, an older answerer leaves them out.
+     * `got_us`/`now_us` (optional): the answerer's clock in microseconds when the ping was read and when this pong was
+     * written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`.
      */
     case pong(id: Int64, at: Int64, now: Int64, gotUs: Int64? = nil, nowUs: Int64? = nil
     )
@@ -14272,7 +13724,7 @@ public enum LinkMessage: Equatable, Hashable {
     case notes(notes: [NoteEntry], trash: [String]? = nil
     )
     /**
-     * `base` (delta peers): per wanted note, the newest operation ID the asker holds from each author.
+     * `base`: per wanted note, the newest operation ID the asker holds from each author.
      */
     case want(ids: [String], base: [String: [String: String]]? = nil
     )
@@ -14300,9 +13752,7 @@ public enum LinkMessage: Equatable, Hashable {
     case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard]
     )
     /**
-     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode. The message once carried
-     * `pics` (whether the pad wants the Mac's picture of it; the picture was removed in native pad v1 N.5): an older build's is
-     * read and ignored, and the writer still sends `"pics":false` so an older Mac, which requires the field, sends no picture.
+     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode.
      */
     case padMode(local: Bool, aspect: Double, read: Bool = false
     )
@@ -14333,7 +13783,7 @@ public enum LinkMessage: Equatable, Hashable {
     case pointerState(v: Int32, ready: Bool, message: String
     )
     /**
-     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made (only once the Mac said `ptime`).
+     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made.
      */
     case pointer(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool = false, ts: Int64? = nil
     )
@@ -14374,10 +13824,10 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .hello(device: try FfiConverterString.read(from: &buf), phoneId: try FfiConverterString.read(from: &buf), token: try FfiConverterOptionString.read(from: &buf), v: try FfiConverterInt32.read(from: &buf), delta: try FfiConverterBool.read(from: &buf), push: try FfiConverterBool.read(from: &buf), keep: try FfiConverterBool.read(from: &buf), ptime: try FfiConverterBool.read(from: &buf), tools: try FfiConverterBool.read(from: &buf)
+        case 1: return .hello(device: try FfiConverterString.read(from: &buf), phoneId: try FfiConverterString.read(from: &buf), token: try FfiConverterOptionString.read(from: &buf), v: try FfiConverterInt32.read(from: &buf)
         )
         
-        case 2: return .welcome(v: try FfiConverterInt32.read(from: &buf), mac: try FfiConverterString.read(from: &buf), macId: try FfiConverterString.read(from: &buf), epoch: try FfiConverterInt64.read(from: &buf), delta: try FfiConverterBool.read(from: &buf), push: try FfiConverterBool.read(from: &buf), keep: try FfiConverterBool.read(from: &buf), ptime: try FfiConverterBool.read(from: &buf), tools: try FfiConverterBool.read(from: &buf)
+        case 2: return .welcome(v: try FfiConverterInt32.read(from: &buf), mac: try FfiConverterString.read(from: &buf), macId: try FfiConverterString.read(from: &buf), epoch: try FfiConverterInt64.read(from: &buf)
         )
         
         case 3: return .pairRequest
@@ -14477,30 +13927,20 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .hello(device,phoneId,token,v,delta,push,keep,ptime,tools):
+        case let .hello(device,phoneId,token,v):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(device, into: &buf)
             FfiConverterString.write(phoneId, into: &buf)
             FfiConverterOptionString.write(token, into: &buf)
             FfiConverterInt32.write(v, into: &buf)
-            FfiConverterBool.write(delta, into: &buf)
-            FfiConverterBool.write(push, into: &buf)
-            FfiConverterBool.write(keep, into: &buf)
-            FfiConverterBool.write(ptime, into: &buf)
-            FfiConverterBool.write(tools, into: &buf)
             
         
-        case let .welcome(v,mac,macId,epoch,delta,push,keep,ptime,tools):
+        case let .welcome(v,mac,macId,epoch):
             writeInt(&buf, Int32(2))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterString.write(mac, into: &buf)
             FfiConverterString.write(macId, into: &buf)
             FfiConverterInt64.write(epoch, into: &buf)
-            FfiConverterBool.write(delta, into: &buf)
-            FfiConverterBool.write(push, into: &buf)
-            FfiConverterBool.write(keep, into: &buf)
-            FfiConverterBool.write(ptime, into: &buf)
-            FfiConverterBool.write(tools, into: &buf)
             
         
         case .pairRequest:
@@ -17805,30 +17245,6 @@ fileprivate struct FfiConverterOptionTypeInkSend: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeLinkFeatures: FfiConverterRustBuffer {
-    typealias SwiftType = LinkFeatures?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeLinkFeatures.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeLinkFeatures.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeOklch: FfiConverterRustBuffer {
     typealias SwiftType = Oklch?
 
@@ -18729,31 +18145,6 @@ fileprivate struct FfiConverterSequenceTypeCommand: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeCompanionDrawingStep: FfiConverterRustBuffer {
-    typealias SwiftType = [CompanionDrawingStep]
-
-    public static func write(_ value: [CompanionDrawingStep], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeCompanionDrawingStep.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CompanionDrawingStep] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [CompanionDrawingStep]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeCompanionDrawingStep.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeCompanionItemView: FfiConverterRustBuffer {
     typealias SwiftType = [CompanionItemView]
 
@@ -18846,31 +18237,6 @@ fileprivate struct FfiConverterSequenceTypeDeletedNoteSummary: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDeletedNoteSummary.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeDrawingPoint: FfiConverterRustBuffer {
-    typealias SwiftType = [DrawingPoint]
-
-    public static func write(_ value: [DrawingPoint], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeDrawingPoint.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DrawingPoint] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [DrawingPoint]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeDrawingPoint.read(from: &buf))
         }
         return seq
     }
@@ -19521,31 +18887,6 @@ fileprivate struct FfiConverterSequenceTypeWetUpdate: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeWetUpdate.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeDrawingPrimitive: FfiConverterRustBuffer {
-    typealias SwiftType = [DrawingPrimitive]
-
-    public static func write(_ value: [DrawingPrimitive], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeDrawingPrimitive.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DrawingPrimitive] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [DrawingPrimitive]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeDrawingPrimitive.read(from: &buf))
         }
         return seq
     }
@@ -20451,31 +19792,6 @@ public func linkTimings() -> LinkTimings  {
 })
 }
 /**
- * What a side speaking link `version` offers. Link v0 has no capabilities, but a phone's `hello` has always carried
- * `delta` and `push` at every version, so they stay.
- */
-public func linkOffer(version: Int32) -> LinkOffer  {
-    return try!  FfiConverterTypeLinkOffer_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_link_offer(
-        FfiConverterInt32.lower(version),uniffiCallStatus
-    )
-})
-}
-/**
- * The features of a connection between `mine` and the other side's `theirs` (its `hello`, or its `welcome`). None: its
- * version is one this side does not speak, newer than its own or below 0, and the connection is refused.
- */
-public func negotiate(mine: LinkOffer, theirs: LinkOffer) -> LinkFeatures?  {
-    return try!  FfiConverterOptionTypeLinkFeatures.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_negotiate(
-        FfiConverterTypeLinkOffer_lower(mine),
-        FfiConverterTypeLinkOffer_lower(theirs),uniffiCallStatus
-    )
-})
-}
-/**
  * Whether a pairing link may point a phone at `host`: only an address on the local network, a private or link-local IPv4
  * literal or a `.local` name. A link that points anywhere else is refused, so a code stuck on a lamp post cannot send a
  * phone's link to a stranger's server.
@@ -20724,12 +20040,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_link_timings() != 19222) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_link_offer() != 15021) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_negotiate() != 13091) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_func_pair_host_allowed() != 50317) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20931,7 +20241,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_submit() != 50436) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_submit_agent() != 25563) {
+    if (uniffi_syncr_core_checksum_method_note_submit_agent() != 8656) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_sync_digest() != 52259) {
@@ -20955,7 +20265,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() != 146) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() != 13815) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() != 45648) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_list_deleted_notes() != 32976) {
@@ -20979,10 +20289,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_open_note() != 39531) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() != 10720) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() != 61803) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 28726) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 56395) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 45888) {
@@ -20991,7 +20301,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 23457) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 4084) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 56980) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 27877) {
@@ -21033,7 +20343,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 33590) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 38321) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 2882) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_strokeoutbox_counts() != 64191) {
@@ -21066,9 +20376,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_applied() != 30797) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_ask_for() != 26557) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_syncplan_chunks_expected() != 42685) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21078,7 +20385,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_compared() != 16558) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_connected() != 28765) {
+    if (uniffi_syncr_core_checksum_method_syncplan_connected() != 47076) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_digests_read() != 53815) {
@@ -21108,7 +20415,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 7060) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 35624) {
+    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 17940) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 50882) {
@@ -21120,10 +20427,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_peer_file_error() != 26354) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 47606) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 63865) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 50724) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 2833) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_peer_want() != 54649) {
@@ -21144,7 +20451,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_transfer_sent() != 3647) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 34318) {
+    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 24207) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_inkin_new() != 14829) {

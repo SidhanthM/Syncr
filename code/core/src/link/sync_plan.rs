@@ -15,7 +15,6 @@
 //!
 //! The platform keeps sockets, files, hashing, chunk streaming, the disk backlog, the editor, and every executor hop. Transfers are one
 //! at a time in each direction. Pushing, delta, the bounce guard and the answer timeout are decided here, once, for both roles.
-//! Link v0 peers have no digests: a note is then announced by sequence, and only the phone serves one.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -104,10 +103,6 @@ pub enum ApplyResult {
         ops: Option<u64>,
         rejected: u32,
         nothing_new: bool,
-    },
-    /// This side already holds that sequence or a newer one (a link v0 answer).
-    Current {
-        seq: u64,
     },
     /// A delta merged but left the note short of the peer's, or could not be applied: ask for the whole note.
     DeltaShort,
@@ -255,9 +250,6 @@ struct NoteSync {
 #[derive(Default)]
 struct Link {
     connected: bool,
-    version: i32,
-    delta: bool,
-    push: bool,
     /// In id order: the clock retries what the guard held back in that order.
     notes: BTreeMap<String, NoteSync>,
     peer_trash: HashSet<String>,
@@ -364,16 +356,11 @@ impl SyncPlan {
 
     // ------------------------------------------------------------------ the connection
 
-    /// A connection reached `welcome` speaking link `version`. `delta`: the peer takes and asks for deltas. `push`: it takes a
-    /// delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
-    /// "nothing to gain" set stay.
-    pub fn connected(&self, version: i32, delta: bool, push: bool) {
-        let delta = version >= 1 && delta;
+    /// A connection reached `welcome`. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`])
+    /// and the "nothing to gain" set stay.
+    pub fn connected(&self) {
         lock(&self.state).link = Link {
             connected: true,
-            version,
-            delta,
-            push: delta && push,
             ..Link::default()
         };
     }
@@ -387,7 +374,7 @@ impl SyncPlan {
 
     /// This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
     /// the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-    /// push when it can take one, else as an announcement.
+    /// push when it is known to hold everything older, else as an announcement.
     ///
     /// A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
     /// sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
@@ -419,7 +406,7 @@ impl SyncPlan {
         for n in &notes {
             s.known.insert(n.id.clone(), n.clone());
         }
-        if !s.link.connected || !self.announces(&s) {
+        if !s.link.connected {
             return Vec::new();
         }
         let mut candidates = Vec::new();
@@ -442,7 +429,7 @@ impl SyncPlan {
             candidates.push(n);
         }
         // A note the peer can be pushed is pushed at once, with no digest to read first: that path is a typist's latency.
-        if !first && s.link.push {
+        if !first {
             let st = &mut *s;
             candidates.retain(|n| {
                 let pushable = self.push_note(st, &n.id);
@@ -500,7 +487,7 @@ impl SyncPlan {
         self.tell(&mut s, notes, pending.first, trash)
     }
 
-    /// Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
+    /// Sends `id`'s new operations unasked, as if the peer had asked, when the peer is known to hold everything older.
     /// Not pushed: the note is for the platform to announce the ordinary way.
     pub fn try_push(&self, id: String) -> PushOutcome {
         let mut s = lock(&self.state);
@@ -521,10 +508,10 @@ impl SyncPlan {
 
     // ------------------------------------------------------------------ asking
 
-    /// The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
+    /// The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
     pub fn peer_notes(&self, notes: Vec<NoteEntry>, trash: Option<Vec<String>>) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.link.connected || !self.asks(&s) || s.link.version < 1 {
+        if !s.link.connected {
             return Vec::new();
         }
         if let Some(trash) = trash {
@@ -573,19 +560,6 @@ impl SyncPlan {
         out
     }
 
-    /// The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
-    pub fn ask_for(&self, notes: Vec<NoteEntry>, now_ms: u64) -> Vec<SyncAction> {
-        let mut s = lock(&self.state);
-        if !s.link.connected || !self.asks(&s) {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        for note in notes {
-            self.ask(&mut s, note, false, now_ms, &mut out);
-        }
-        out
-    }
-
     /// The heads a `ReadHeads` read: what this side holds of the note. None, or none, asks for the note whole.
     pub fn heads_read(
         &self,
@@ -617,14 +591,14 @@ impl SyncPlan {
         base: Option<HashMap<String, HashMap<String, String>>>,
     ) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.link.connected || !self.serves(&s) {
+        if !s.link.connected {
             return Vec::new();
         }
         for id in ids {
             if !valid_id(&id) {
                 continue;
             }
-            if let (true, Some(heads)) = (s.link.delta, base.as_ref().and_then(|b| b.get(&id))) {
+            if let Some(heads) = base.as_ref().and_then(|b| b.get(&id)) {
                 let note = s.link.note(&id);
                 note.base = Some(heads.clone());
                 note.peer_heads = Some(heads.clone());
@@ -685,7 +659,7 @@ impl SyncPlan {
                         sha256,
                         chunks: wire_int(chunks),
                         delta,
-                        heads: (s.link.delta && !heads.is_empty()).then(|| heads.clone()),
+                        heads: (!heads.is_empty()).then(|| heads.clone()),
                     };
                     s.link.active = Some(Outgoing {
                         xfer,
@@ -721,7 +695,7 @@ impl SyncPlan {
         }
     }
 
-    /// The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
+    /// The peer's `have`: it holds the note with this operation set. `digest` is absent when it could not read one.
     pub fn peer_have(&self, id: String, seq: i64, digest: Option<String>) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
         if !s.link.connected {
@@ -747,7 +721,7 @@ impl SyncPlan {
             let note = s.link.note(&id);
             note.confirmed_digest = Some(d.clone());
             note.peer_digest = Some(d.clone());
-            if self.asks(&s) && s.link.version >= 1 && !self.moved_on(&s, &id) {
+            if !self.moved_on(&s, &id) {
                 let note = unlisted(id.clone(), Some(d));
                 let ticket = Self::ticket(&mut s);
                 s.link
@@ -821,7 +795,7 @@ impl SyncPlan {
     /// "bad offer" when its numbers do not fit.
     pub fn peer_file(&self, offer: FileOffer) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.link.connected || !self.accepts(&s) {
+        if !s.link.connected {
             return Vec::new();
         }
         if !matches!(s.link.incoming, Incoming::Idle) {
@@ -966,8 +940,7 @@ impl SyncPlan {
             } => {
                 // The peer holds at least what it said it held: the next push leaves that out instead of sending it back. Only when
                 // nothing was rejected: a copy that lost operations proves less.
-                if s.link.push
-                    && rejected == 0
+                if rejected == 0
                     && let Some(h) = offer.heads.clone()
                 {
                     s.link.note(&id).peer_heads = Some(h);
@@ -975,20 +948,11 @@ impl SyncPlan {
                 if nothing_new && let Some(d) = s.link.peer_digest(&id).cloned() {
                     lock(&self.memory.fruitless).insert(id.clone(), d);
                 }
-                let v1 = s.link.version >= 1;
                 out.push(send(LinkMessage::Have {
                     id,
                     seq: wire_int(seq),
-                    digest: digest.filter(|_| v1),
-                    ops: ops.filter(|_| v1).map(wire_int),
-                }));
-            }
-            ApplyResult::Current { seq } => {
-                out.push(send(LinkMessage::Have {
-                    id,
-                    seq: wire_int(seq),
-                    digest: None,
-                    ops: None,
+                    digest,
+                    ops: ops.map(wire_int),
                 }));
             }
             ApplyResult::EditorBusy => {
@@ -1154,25 +1118,6 @@ impl SyncPlan {
         s.next_ticket
     }
 
-    /// The phone tells its notes to any peer; the Mac only to one that speaks link v1.
-    fn announces(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Phone || s.link.version >= 1
-    }
-
-    /// The phone asks only a link v1 peer; the Mac asks any (a v0 phone, by sequence).
-    fn asks(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Mac || s.link.version >= 1
-    }
-
-    /// The Mac serves only a link v1 phone.
-    fn serves(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Phone || s.link.version >= 1
-    }
-
-    fn accepts(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Mac || s.link.version >= 1
-    }
-
     fn allowed(
         &self,
         stamps: &mut HashMap<String, Vec<u64>>,
@@ -1243,7 +1188,7 @@ impl SyncPlan {
         state.held_in = None;
         state.requested = Some(key);
         let full_only = state.full_only;
-        if !s.link.delta || full_only {
+        if full_only {
             out.push(send(LinkMessage::Want {
                 ids: vec![id],
                 base: None,
@@ -1267,33 +1212,31 @@ impl SyncPlan {
         ]
     }
 
-    /// Link v1 tells digests: a note listed without one has it read first, off the link thread; else it is told now.
+    /// A note listed without a digest has it read first, off the link thread; else it is told now.
     fn begin_tell(
         &self,
         s: &mut PlanState,
         candidates: Vec<NoteEntry>,
         first: bool,
     ) -> Vec<SyncAction> {
-        if s.link.version >= 1 {
-            let ids: Vec<String> = candidates
-                .iter()
-                .filter(|n| n.digest.is_none())
-                .map(|n| n.id.clone())
-                .collect();
-            let trash = first && self.role == LinkRole::Phone;
-            if !ids.is_empty() || trash {
-                let ticket = Self::ticket(s);
-                s.link.pending_digests.insert(
-                    ticket,
-                    PendingDigests {
-                        notes: candidates,
-                        first,
-                    },
-                );
-                return vec![SyncAction::ReadDigests { ticket, ids, trash }];
-            }
+        let ids: Vec<String> = candidates
+            .iter()
+            .filter(|n| n.digest.is_none())
+            .map(|n| n.id.clone())
+            .collect();
+        let trash = first && self.role == LinkRole::Phone;
+        if ids.is_empty() && !trash {
+            return self.tell(s, candidates, first, None);
         }
-        self.tell(s, candidates, first, None)
+        let ticket = Self::ticket(s);
+        s.link.pending_digests.insert(
+            ticket,
+            PendingDigests {
+                notes: candidates,
+                first,
+            },
+        );
+        vec![SyncAction::ReadDigests { ticket, ids, trash }]
     }
 
     /// Decides which of `notes` (digests read) the peer has not been told about, and tells it.
@@ -1356,10 +1299,10 @@ impl SyncPlan {
         out
     }
 
-    /// Queues a push of `id` if the peer takes one and its heads for the note are known.
+    /// Queues a push of `id` if the peer's heads for the note are known.
     fn push_note(&self, s: &mut PlanState, id: &str) -> bool {
         let link = &mut s.link;
-        if !link.push || !link.connected || !valid_id(id) {
+        if !link.connected || !valid_id(id) {
             return false;
         }
         let Some(heads) = link.notes.get(id).and_then(|n| n.peer_heads.clone()) else {

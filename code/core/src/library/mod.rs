@@ -1,4 +1,4 @@
-//! The library: a root directory of published `<NOTE_ID>.syncr` files plus
+//! The library: a root directory of published `<NOTE_ID>.snote` and `.scanvas` files plus
 //! `library.sqlite3` (installation author, notebook registry, purge records).
 //! Every library operation holds the catalog mutex, so library calls are serialized; each
 //! open note serializes its own writes.
@@ -7,8 +7,6 @@
 //! area they belong to. Every UniFFI export stays here because UniFFI emits metadata in
 //! symbol order per codegen unit (one per module), so moving an export into a submodule
 //! reorders the generated bindings.
-#[cfg(test)]
-mod canvas_tests;
 mod catalog;
 #[cfg(test)]
 mod catalog_tests;
@@ -200,8 +198,8 @@ fn open_catalog(root: &Path) -> CoreResult<(Connection, AuthorId)> {
     Ok((db, author))
 }
 
-/// Removes temporaries left by a crash: unpublished note creations and pre-upgrade backup
-/// copies. Neither was ever reported as saved. Only our reserved prefixes are touched.
+/// Removes temporaries left by a crash: unpublished note creations, rebase staging files and
+/// unfinished backup copies. None was ever reported as saved. Only our reserved prefixes are touched.
 fn remove_unpublished_temporaries(root: &Path) -> CoreResult<()> {
     files::remove_prefixed(root, catalog::CREATE_TEMP_PREFIX)?;
     files::remove_prefixed(root, sync::REBASE_PREFIX)?;
@@ -242,19 +240,22 @@ impl SyncrLibrary {
     pub fn list_deleted_notes(&self) -> CoreResult<Vec<DeletedNoteSummary>> {
         trash::list_deleted_notes(self)
     }
-    /// Moves a deleted note back to `<root>/<note-id>.syncr` without overwriting. A library
-    /// note with the same ID (or file name) returns `IdCollision`. Idempotent: a note that is
+    /// Moves a deleted note back into the library, under the extension it was deleted with,
+    /// without overwriting. A library note with the same ID (or file name) returns
+    /// `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
     /// already back in the library returns Ok.
     pub fn restore_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::restore_note(self, note_id)
     }
     /// Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-    /// deleted can be purged (`InvalidInput` for a library note). Idempotent once purged.
+    /// deleted can be purged (`InvalidInput` for a library note). A file of another note
+    /// schema version is left (`UnsupportedVersion`). Idempotent once purged.
     pub fn purge_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::purge_note(self, note_id)
     }
     /// Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-    /// many were purged. Stops at the first failure; already purged ones stay purged.
+    /// many were purged. A file of another note schema version is left and not counted. Stops
+    /// at the first failure; already purged ones stay purged.
     pub fn purge_deleted_older_than(&self, cutoff_ms: i64) -> CoreResult<u32> {
         trash::purge_deleted_older_than(self, cutoff_ms)
     }
@@ -280,8 +281,8 @@ impl SyncrLibrary {
         notebooks::rename_notebook(self, old_name, new_name)
     }
     /// Places a validated copy of a note this library does not have, never overwriting.
-    /// `IdCollision` when the note is published, in Recently deleted or purged. The copy is
-    /// not migrated; an old-format note upgrades when first opened.
+    /// `IdCollision` when the note is published, in Recently deleted or purged;
+    /// `UnsupportedVersion` for a copy of another note schema version.
     pub fn install_copy(&self, copy_path: String) -> CoreResult<NoteSummary> {
         sync::install_copy(self, copy_path)
     }
@@ -408,7 +409,7 @@ impl Note {
         r.db()?;
         r.snapshot_for(&self.agent_author_id())
     }
-    /// The only agent text write is insertion of an existing drawing's embed line.
+    /// The only agent text write is insertion of an existing picture's embed line.
     pub fn submit_agent(&self, command: Command) -> CoreResult<Receipt> {
         note::submit_agent(self, command)
     }

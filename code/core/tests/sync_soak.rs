@@ -189,7 +189,7 @@ fn editor(
 
 /// One delta from `from` to `to` (what `to` lacks), or a whole copy every so often.
 fn sync_once(from: &Note, to: &Note, dir: &std::path::Path, whole: bool, c: &Counters) {
-    let file = dir.join(if whole { "c.syncr" } else { "d.syncr-delta" });
+    let file = dir.join(if whole { "c.snote" } else { "d.syncr-delta" });
     let _ = std::fs::remove_file(&file);
     let step = timed(c, || -> CoreResult<()> {
         if whole {
@@ -223,7 +223,7 @@ fn soak(seconds: u64) {
     phone.create_note(request.clone()).unwrap();
     let a = phone.open_note(request.note_id.clone()).unwrap();
     let seed = tempfile::tempdir().unwrap();
-    let copy = seed.path().join("seed.syncr"); // never inside a library root: every .syncr file there is a published note
+    let copy = seed.path().join("seed.snote"); // never inside a library root: every document file there is a published note
     a.export_copy(path(&copy)).unwrap();
     mac.install_copy(path(&copy)).unwrap();
     let b = mac.open_note(request.note_id.clone()).unwrap();
@@ -390,7 +390,7 @@ fn shared_snapshot(note: &Note) -> NoteSnapshot {
 fn two_hundred_random_exchanges_converge_without_duplicates() {
     let (_a_root, _a_lib, request, a) = new_note("Sync");
     let tmp = tempfile::tempdir().unwrap();
-    let copy = tmp.path().join("copy.syncr");
+    let copy = tmp.path().join("copy.snote");
     a.export_copy(path(&copy)).unwrap();
     let b_root = tempfile::tempdir().unwrap();
     let b_lib = open_library(path(b_root.path())).unwrap();

@@ -382,7 +382,7 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
     );
 }
 #[test]
-fn history_chains_branches_metadata_and_structure() {
+fn history_chains_branches_and_metadata() {
     let (_root, _lib, r, note) = setup();
     let a: MarkId = new_id().into();
     let add = add(&note, &r, std::slice::from_ref(&a));
@@ -427,20 +427,6 @@ fn history_chains_branches_metadata_and_structure() {
         &[&undo_add.operation_id],
     );
     note.submit(redo_add.clone()).unwrap();
-    // Canvas amendment: structural commands are rejected and touch neither history nor state.
-    let before_structure = note.snapshot().unwrap();
-    let structure = cmd(
-        CommandBody::AddSheet {
-            sheet_id: new_id().into(),
-            base: base(&r.operation_id),
-        },
-        &[&r.operation_id],
-    );
-    assert!(matches!(
-        note.submit(structure),
-        Err(CoreError::InvalidInput { .. })
-    ));
-    assert_eq!(note.snapshot().unwrap(), before_structure);
     let rename = cmd(
         CommandBody::RenameNote {
             title: "Renamed".into(),
@@ -495,17 +481,6 @@ fn history_chains_branches_metadata_and_structure() {
     );
     note.submit(branch).unwrap();
     assert_eq!(note.snapshot().unwrap().redo_target, None);
-    let reorder = cmd(
-        CommandBody::ReorderSheets {
-            sheet_ids: vec![r.first_sheet_id.clone()],
-            base: base(&r.operation_id),
-        },
-        &[&r.operation_id],
-    );
-    assert!(matches!(
-        note.submit(reorder),
-        Err(CoreError::InvalidInput { .. })
-    ));
     // New ink names the (only) first sheet and still needs its creator as a dependency.
     let add_new = cmd(
         CommandBody::Marks {
@@ -633,7 +608,7 @@ fn live_wal_export_reopens_without_device_history_and_refuses_overwrite() {
     let marks: Vec<MarkId> = vec![new_id().into(), new_id().into()];
     let action = add(&note, &r, &marks);
     let output = tempfile::tempdir().unwrap();
-    let destination = output.path().join("arbitrary-name.syncr");
+    let destination = output.path().join("arbitrary-name.snote");
     let export = note.export_copy(path(&destination)).unwrap();
     assert_eq!(export.exported_local_sequence, 2);
     let bytes = std::fs::read(&destination).unwrap();
@@ -665,7 +640,7 @@ fn live_wal_export_reopens_without_device_history_and_refuses_overwrite() {
     drop(copied);
     drop(other);
     let db = rusqlite::Connection::open(&destination).unwrap();
-    db.pragma_update(None, "user_version", 5).unwrap();
+    db.pragma_update(None, "user_version", 11).unwrap();
     drop(db);
     let before = std::fs::read(&destination).unwrap();
     assert!(matches!(

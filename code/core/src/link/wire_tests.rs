@@ -38,11 +38,6 @@ fn hello() -> LinkMessage {
         phone_id: "0123456789abcdef0123456789abcdef".into(),
         token: None,
         v: 1,
-        delta: false,
-        push: false,
-        keep: false,
-        ptime: false,
-        tools: false,
     }
 }
 

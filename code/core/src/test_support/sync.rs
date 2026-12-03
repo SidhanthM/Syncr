@@ -22,10 +22,10 @@ impl Deref for Dialogue {
 }
 
 impl Dialogue {
-    /// A link v1 connection with a memory of its own.
-    pub(crate) fn new(role: LinkRole, delta: bool, push: bool) -> Dialogue {
+    /// A connection with a memory of its own.
+    pub(crate) fn new(role: LinkRole) -> Dialogue {
         let d = Dialogue::unconnected(role, SyncMemory::new());
-        d.connected(1, delta, push);
+        d.connected();
         d
     }
 
@@ -53,21 +53,47 @@ impl Dialogue {
         actions
     }
 
-    /// The peer announces `n` and the platform says it differs: the actions that follow (a `want`, or a held-back line).
-    pub(crate) fn ask_via_notes(&self, n: NoteEntry, now: u64) -> Vec<SyncAction> {
+    /// `actions`, with the platform's reading of heads (nothing held) played at once after each request for them.
+    pub(crate) fn nothing_held(&self, mut actions: Vec<SyncAction>) -> Vec<SyncAction> {
+        let tickets: Vec<u64> = actions
+            .iter()
+            .filter_map(|a| match a {
+                SyncAction::ReadHeads { ticket, .. } => Some(*ticket),
+                _ => None,
+            })
+            .collect();
+        for ticket in tickets {
+            actions.extend(self.heads_read(ticket, None));
+        }
+        actions
+    }
+
+    /// The peer announces `n` and the platform says it differs: the actions that follow (a reading of heads, or a held-back
+    /// line).
+    pub(crate) fn differs_in_notes(&self, n: NoteEntry, now: u64) -> Vec<SyncAction> {
         let id = n.id.clone();
         let first = self.peer_notes(vec![n], None);
-        let ticket = first.compare().expect("a v1 peer's notes are compared");
+        let ticket = first.compare().expect("the peer's notes are compared");
         self.compared(ticket, vec![id], now)
     }
 
     /// The peer confirms `have` with `digest` and the platform says it differs.
-    pub(crate) fn ask_via_have(&self, id: &str, digest: &str, now: u64) -> Vec<SyncAction> {
+    pub(crate) fn differs_in_have(&self, id: &str, digest: &str, now: u64) -> Vec<SyncAction> {
         let first = self.peer_have(id.into(), 1, Some(digest.into()));
         match first.compare() {
             Some(t) => self.compared(t, vec![id.into()], now),
             None => Vec::new(),
         }
+    }
+
+    /// [`Dialogue::differs_in_notes`] with nothing held here: up to the `want`.
+    pub(crate) fn ask_via_notes(&self, n: NoteEntry, now: u64) -> Vec<SyncAction> {
+        self.nothing_held(self.differs_in_notes(n, now))
+    }
+
+    /// [`Dialogue::differs_in_have`] with nothing held here: up to the `want`.
+    pub(crate) fn ask_via_have(&self, id: &str, digest: &str, now: u64) -> Vec<SyncAction> {
+        self.nothing_held(self.differs_in_have(id, digest, now))
     }
 
     /// Every chunk and the end of the file `offer` describes (one chunk of 1,000 bytes, [`incoming`]).

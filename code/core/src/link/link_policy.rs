@@ -56,7 +56,7 @@ pub struct LinkTimings {
     pub mac_hold_ms: u64,
     pub mac_small_transfer_bytes: u64,
     /// A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-    /// read or, with `ptime` and a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+    /// read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
     pub pointer_max_age_ms: u64,
     /// More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
     pub pointer_queue_max: u32,

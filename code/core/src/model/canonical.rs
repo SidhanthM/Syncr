@@ -386,23 +386,12 @@ impl Encoder {
         Ok(self.bytes)
     }
 }
-/// Creation tags. 0: before page formats (implies Inbox). 2: pre-canvas, with a page format
-/// byte. 3: current. Only 3 is produced; 0 and 2 are matched for retries of old notes.
-const LEGACY_CREATION: u8 = 0;
-const FORMAT_CREATION: u8 = 2;
-const CREATION: u8 = 3;
-/// Tag 4: tag 3's body plus a kind byte (Note 0, Canvas 1). Only a Canvas is created with it;
-/// a Note keeps tag 3, so a new Note is as readable by an old build as it ever was.
-const KIND_CREATION: u8 = 4;
-/// `format` is the tag-2 page format byte (Phone 0, Sheet16x10 1); other tags ignore it.
-fn creation_with(
-    request: &CreateNoteRequest,
-    author: &AuthorId,
-    tag: u8,
-    format: u8,
-) -> CoreResult<Vec<u8>> {
+/// The creation tag. 4: the five strings, the initial notebook and a kind byte (Note 0, Canvas 1).
+const CREATION: u8 = 4;
+/// A creation's identity: a retry matches only the same bytes.
+pub(crate) fn creation(request: &CreateNoteRequest, author: &AuthorId) -> CoreResult<Vec<u8>> {
     let mut e = Encoder::new();
-    e.tag(tag);
+    e.tag(CREATION);
     for s in [
         request.note_id.as_str(),
         author.as_str(),
@@ -412,65 +401,18 @@ fn creation_with(
     ] {
         e.string(s)?;
     }
-    if tag == FORMAT_CREATION {
-        e.tag(format);
-    }
-    if tag != LEGACY_CREATION {
-        e.optional(request.notebook.as_deref())?;
-    }
-    if tag == KIND_CREATION {
-        e.tag(match request.kind {
-            NoteKind::Note => 0,
-            NoteKind::Canvas => 1,
-        });
-    }
+    e.optional(request.notebook.as_deref())?;
+    e.tag(match request.kind {
+        NoteKind::Note => 0,
+        NoteKind::Canvas => 1,
+    });
     e.finish()
-}
-/// Creation identity for new notes: tag 3, the five strings and the initial notebook.
-/// A note is one canvas, so there is no page format.
-pub(crate) fn creation(request: &CreateNoteRequest, author: &AuthorId) -> CoreResult<Vec<u8>> {
-    let tag = match request.kind {
-        NoteKind::Note => CREATION,
-        NoteKind::Canvas => KIND_CREATION,
-    };
-    creation_with(request, author, tag, 0)
-}
-/// Whether `request` is a canonical retry of the stored creation envelope. Stored
-/// pre-canvas envelopes keep their meaning: tag 0 (before formats) implies Inbox and
-/// matches only a retry without notebook; tag 2 matches a retry with the same strings
-/// and notebook whatever format it recorded, since a request can no longer carry one.
-pub(crate) fn creation_matches(
-    stored: &[u8],
-    request: &CreateNoteRequest,
-    author: &AuthorId,
-) -> CoreResult<bool> {
-    Ok(match stored.get(PREFIX.len()) {
-        Some(&LEGACY_CREATION) => {
-            request.notebook.is_none()
-                && creation_with(request, author, LEGACY_CREATION, 0)? == stored
-        }
-        Some(&FORMAT_CREATION) => {
-            creation_with(request, author, FORMAT_CREATION, 0)? == stored
-                || creation_with(request, author, FORMAT_CREATION, 1)? == stored
-        }
-        Some(&KIND_CREATION) => creation_with(request, author, KIND_CREATION, 0)? == stored,
-        // Tag 3 is a Note; a Canvas request never matches it.
-        _ => request.kind == NoteKind::Note && creation(request, author)? == stored,
-    })
 }
 const SEALED: &[u8] = b"SYNH\x01\x00";
 /// What the log stores for a command: `SYNH` `u16 1` + SHA-256 of its canonical bytes, so a stroke's samples and a
 /// picture's bytes are not stored (or synced) a second time beside the `samples` and `images` tables.
 pub(crate) fn seal(bytes: &[u8]) -> Vec<u8> {
-    if bytes.starts_with(SEALED) {
-        return bytes.to_vec();
-    }
     [SEALED, &crate::library::sync::sha256(bytes)].concat()
-}
-/// Whether two stored or received identities are the same operation. Rows written before 2026-12-01 hold the full
-/// canonical bytes, so a full and a sealed identity are compared sealed.
-pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
-    a == b || (a.starts_with(SEALED) != b.starts_with(SEALED) && seal(a) == seal(b))
 }
 /// A command's identity. Dependencies are sorted and deduplicated here, so their order
 /// and repetition never change identity.
@@ -531,19 +473,6 @@ pub(crate) fn command(
             for m in mutations {
                 e.mutation(m)?;
             }
-        }
-        CommandBody::AddSheet { sheet_id, base } => {
-            e.tag(1);
-            e.string(sheet_id.as_str())?;
-            e.base(base)?;
-        }
-        CommandBody::ReorderSheets { sheet_ids, base } => {
-            e.tag(2);
-            e.length(sheet_ids.len())?;
-            for s in sheet_ids {
-                e.string(s.as_str())?;
-            }
-            e.base(base)?;
         }
         CommandBody::RenameNote { title, base } => {
             e.tag(3);
@@ -618,7 +547,7 @@ pub(crate) fn command(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{hex, unhex};
+    use crate::test_support::hex;
     #[test]
     fn reviewed_canonical_golden_and_dependency_normalization() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/offline-v1");
@@ -640,7 +569,7 @@ mod tests {
         assert_eq!(command(&c, &note, &author).unwrap(), bytes);
     }
     #[test]
-    fn creation_v3_golden_and_pre_canvas_retries() {
+    fn creation_and_metadata_golden() {
         let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
         // The same text is also the author.
         let author: AuthorId = id.into();
@@ -654,55 +583,20 @@ mod tests {
             kind: NoteKind::Note,
         };
         let ids = format!("1a000000{}", hex(id.as_bytes())).repeat(4);
-        let tail = "0100000054"; // title "T"
-        let legacy = format!("53594e4f0100{}{}{}", "00", ids, tail);
-        // Tag 3: no page format byte, then Some("P").
-        let current = format!("53594e4f0100{}{}{}010100000050", "03", ids, tail);
-        assert_eq!(hex(&creation(&r, &author).unwrap()), current);
-        // Pre-canvas tag 2 envelopes as the previous core stored them.
-        let phone = format!("53594e4f0100{}{}{}00010100000050", "02", ids, tail);
-        let sheet = format!("53594e4f0100{}{}{}01010100000050", "02", ids, tail);
-        for stored in [&phone, &sheet] {
-            let stored = unhex(stored);
-            assert!(creation_matches(&stored, &r, &author).unwrap());
-            for changed in [
-                CreateNoteRequest {
-                    notebook: None,
-                    ..r.clone()
-                },
-                CreateNoteRequest {
-                    title: "U".into(),
-                    ..r.clone()
-                },
-            ] {
-                assert!(!creation_matches(&stored, &changed, &author).unwrap());
-            }
-            // A tag-3 envelope never equals a tag-2 one.
-            assert_ne!(creation(&r, &author).unwrap(), stored);
-        }
-        r.notebook = None;
-        // Inbox: title then optional-None, no format byte.
+        // Tag 4, the four IDs, title "T", the notebook, the kind byte.
+        let head = format!("53594e4f010004{ids}0100000054");
         assert_eq!(
             hex(&creation(&r, &author).unwrap()),
-            format!("53594e4f0100{}{}{}00", "03", ids, tail)
+            format!("{head}01010000005000")
         );
-        let stored = creation_with(&r, &author, LEGACY_CREATION, 0).unwrap();
-        assert_eq!(hex(&stored), legacy);
-        // A pre-format note's retry (Inbox) still matches; a notebook or title change does not.
-        assert!(creation_matches(&stored, &r, &author).unwrap());
-        for changed in [
-            CreateNoteRequest {
-                notebook: Some("P".into()),
-                ..r.clone()
-            },
-            CreateNoteRequest {
-                title: "U".into(),
-                ..r.clone()
-            },
-        ] {
-            assert!(!creation_matches(&stored, &changed, &author).unwrap());
-        }
-        assert!(creation_matches(&creation(&r, &author).unwrap(), &r, &author).unwrap());
+        r.kind = NoteKind::Canvas;
+        assert_eq!(
+            hex(&creation(&r, &author).unwrap()),
+            format!("{head}01010000005001")
+        );
+        // Inbox: optional-None.
+        r.notebook = None;
+        assert_eq!(hex(&creation(&r, &author).unwrap()), format!("{head}0001"));
         let c = Command {
             operation_id: id.into(),
             dependencies: vec![],
@@ -749,35 +643,10 @@ mod tests {
         );
     }
     #[test]
-    fn canvas_creation_tag_4_and_page_commands_golden() {
+    fn page_commands_golden() {
         let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
         let author: AuthorId = id.into();
         let note_id: NoteId = id.into();
-        let ids = format!("1a000000{}", hex(id.as_bytes())).repeat(4);
-        let r = CreateNoteRequest {
-            operation_id: id.into(),
-            note_id: id.into(),
-            first_sheet_id: id.into(),
-            title: "T".into(),
-            notebook: Some("P".into()),
-            kind: NoteKind::Canvas,
-        };
-        // Tag 4: tag 3's body, then the kind byte (Canvas 1).
-        let canvas = format!("53594e4f010004{ids}0100000054010100000050{}", "01");
-        assert_eq!(hex(&creation(&r, &author).unwrap()), canvas);
-        assert!(creation_matches(&unhex(&canvas), &r, &author).unwrap());
-        // A Note is still tag 3 and never matches a canvas envelope, or the other way round.
-        let note = CreateNoteRequest {
-            kind: NoteKind::Note,
-            ..r.clone()
-        };
-        assert_eq!(creation(&note, &author).unwrap()[6], 3);
-        assert!(!creation_matches(&unhex(&canvas), &note, &author).unwrap());
-        assert!(!creation_matches(&creation(&note, &author).unwrap(), &r, &author).unwrap());
-        // Tag 4 with kind byte 0 (a Note) matches a Note retry.
-        let tag4_note = format!("53594e4f010004{ids}0100000054010100000050{}", "00");
-        assert!(creation_matches(&unhex(&tag4_note), &note, &author).unwrap());
-        assert!(!creation_matches(&unhex(&tag4_note), &r, &author).unwrap());
         // Mutation tags 12..16, in a Marks command (body tag 0, one mutation).
         let marks = |m: MarkMutation| {
             hex(&command(

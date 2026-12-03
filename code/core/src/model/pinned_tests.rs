@@ -324,23 +324,6 @@ fn user_commands() -> Vec<Command> {
                         .unwrap(),
                     },
                 ),
-                (
-                    44,
-                    Base::Absent,
-                    CompanionBody::Drawing {
-                        anchor_id: id(41),
-                        title: "Flow".into(),
-                        width: 500.0,
-                        height: 300.0,
-                        steps: vec![CompanionDrawingStep {
-                            caption: "Connect".into(),
-                            primitives: vec![DrawingPrimitive::Arrow {
-                                from: DrawingPoint { x: 10.0, y: 20.0 },
-                                to: DrawingPoint { x: 100.0, y: 20.0 },
-                            }],
-                        }],
-                    },
-                ),
             ],
         ),
         companion(
@@ -730,47 +713,30 @@ fn library_bytes(out: &mut String) {
     third.close_note().unwrap();
 }
 
-/// What can no longer be submitted but is still in old logs, and a base only a sequencer would make.
+/// A base only a sequencer would make, which cannot be submitted.
 fn unsubmitted_bytes(out: &mut String) {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
     let request = request(CREATION, NOTE, SHEET, NoteKind::Note);
-    for (name, body) in [
-        (
-            "add_sheet",
-            CommandBody::AddSheet {
-                sheet_id: id(80),
-                base: at(CREATION),
-            },
-        ),
-        (
-            "reorder_sheets",
-            CommandBody::ReorderSheets {
-                sheet_ids: vec![id(80), id(SHEET)],
-                base: at(CREATION),
-            },
-        ),
-        (
-            "confirmed_base",
-            CommandBody::RenameNote {
-                title: "Confirmed".into(),
-                base: Base::Confirmed { revision: 7 },
-            },
-        ),
-    ] {
-        let c = command(81, &[5, 4, 4], body);
-        // The note and author IDs come from typed sources; the author here is this installation's.
-        let author = lib.author_id();
-        let mut bytes = hex(&canonical::command(&c, &request.note_id, &author).unwrap());
-        let spelled = hex(author.to_string().as_bytes());
-        bytes = bytes.replace(&spelled, "<author>");
-        writeln!(
-            out,
-            "{name}\tcanonical={bytes}\tpayload={}",
-            serde_json::to_string(&c).unwrap()
-        )
-        .unwrap();
-    }
+    let c = command(
+        81,
+        &[5, 4, 4],
+        CommandBody::RenameNote {
+            title: "Confirmed".into(),
+            base: Base::Confirmed { revision: 7 },
+        },
+    );
+    // The note and author IDs come from typed sources; the author here is this installation's.
+    let author = lib.author_id();
+    let mut bytes = hex(&canonical::command(&c, &request.note_id, &author).unwrap());
+    let spelled = hex(author.to_string().as_bytes());
+    bytes = bytes.replace(&spelled, "<author>");
+    writeln!(
+        out,
+        "confirmed_base\tcanonical={bytes}\tpayload={}",
+        serde_json::to_string(&c).unwrap()
+    )
+    .unwrap();
 }
 
 /// The three IDs of a stroke as the live path and the outbox write them, each different so a swap would show.

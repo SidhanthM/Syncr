@@ -265,12 +265,6 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
                 }
             }
         }
-        // Canvas amendment: sheet order fixes every origin, so it can never change again.
-        // Already committed sheet commands still replay from the log and still answer
-        // identical retries as duplicates (checked before admission).
-        CommandBody::AddSheet { .. } | CommandBody::ReorderSheets { .. } => {
-            return Err(crate::model::reducer::sheets_fixed());
-        }
         CommandBody::RenameNote { base: b, .. } | CommandBody::SetArchived { base: b, .. } => {
             base(b, &dependencies)?
         }
