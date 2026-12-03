@@ -50,7 +50,7 @@ extension LibraryModel {
         let staging = folder.appendingPathComponent(".incoming-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
-            let file = staging.appendingPathComponent("note.syncr")
+            let file = staging.appendingPathComponent("note.snote") // the library scan finds it; the kind inside decides its final name
             try fm.copyItem(at: source, to: file)
             return PreparedImport(staging: staging, file: file, summary: try validate(file))
         } catch { try? fm.removeItem(at: staging); throw error }
@@ -65,27 +65,16 @@ extension LibraryModel {
         return existing
     }
 
-    /// The file operations of an import: backups, then one atomic rename. Every note handle must be closed
+    /// The file operations of an import: a recovery copy, then one atomic rename. Every note handle must be closed
     /// first (the caller has drained the worker queue). Returns the previous copy's backup.
     nonisolated private static func publish(_ prepared: PreparedImport, in folder: URL, replacing existing: NoteSummary?) throws -> URL? {
         let fm = FileManager.default
         let incoming = prepared.summary
         // A held document keeps the file it is in, whatever its extension; a new one is named by its kind.
         let destination = DocumentFiles.file(id: incoming.id, kind: incoming.kind, in: folder)
-        if existing != nil && !fm.fileExists(atPath: destination.path) {
-            // Never overwrite an unmanaged filename merely because its internal ID matches.
-            throw ViewerError.unmanagedDestination
-        }
-        // Preserve migration backups *before* publishing, so a backup-copy failure
-        // cannot report failure after replacing the visible note.
-        let upgrades = prepared.staging.appendingPathComponent(".backups")
-        if fm.fileExists(atPath: upgrades.path) {
-            let keep = folder.appendingPathComponent(".backups", isDirectory: true)
-            try fm.createDirectory(at: keep, withIntermediateDirectories: true)
-            for item in try fm.contentsOfDirectory(at: upgrades, includingPropertiesForKeys: nil) {
-                try fm.copyItem(at: item, to: keep.appendingPathComponent("\(UUID().uuidString)-\(item.lastPathComponent)"))
-            }
-        }
+        // A held note whose file is elsewhere, or a file the library does not list (one it refuses to read, say):
+        // never overwrite it merely because its name or internal ID matches.
+        if (existing != nil) != fm.fileExists(atPath: destination.path) { throw ViewerError.unmanagedDestination }
         // Every note handle is closed. A nonempty destination WAL means this is not
         // standalone and must not be replaced; never discard journalled source data.
         let wal = URL(fileURLWithPath: destination.path + "-wal")

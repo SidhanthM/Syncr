@@ -12,7 +12,7 @@ import SyncrMacKit
     _ = try source.createNote(request: CreateNoteRequest(operationId: first, noteId: id,
         firstSheetId: newId(), title: "Before", notebook: nil, kind: .note))
     let note = try source.openNote(noteId: id)
-    let old = temp.appendingPathComponent("old.syncr"), newer = temp.appendingPathComponent("new.syncr")
+    let old = temp.appendingPathComponent("old.snote"), newer = temp.appendingPathComponent("new.snote")
     _ = try note.exportCopy(destinationPath: old.path)
     _ = try note.submit(command: Command(operationId: newId(), dependencies: [first], body: .renameNote(title: "After", base: .operation(operationId: first))))
     _ = try note.exportCopy(destinationPath: newer.path)
@@ -30,7 +30,7 @@ import SyncrMacKit
     try check(model.notes.first?.localSequence == after.localSequence && model.notes.first?.title == "After", "older and identical copies merge to no change")
     let destination = libraryFolder.appendingPathComponent("\(id).snote") // a new import is named by its kind
     let committed = try Data(contentsOf: destination)
-    let bad = temp.appendingPathComponent("corrupt.syncr")
+    let bad = temp.appendingPathComponent("corrupt.snote")
     try Data([1, 2, 3]).write(to: bad)
     try expectError({ _ = try model.importCopy(from: bad) }, "corrupt replacement refused")
     try check(try Data(contentsOf: destination) == committed, "invalid input leaves destination byte-identical")
@@ -42,17 +42,6 @@ import SyncrMacKit
     try Data([1]).write(to: wal)
     try expectError({ _ = try model.importCopy(from: newer) }, "active SQLite file is not a standalone export")
     try fm.removeItem(at: wal)
-
-    // Existing pre-R7 silo remains untouched and safely copied on first load.
-    let legacyParent = temp.appendingPathComponent("legacy")
-    let silo = legacyParent.appendingPathComponent("Imported Copies")
-    try fm.createDirectory(at: silo, withIntermediateDirectories: true)
-    let legacy = silo.appendingPathComponent("random-name.syncr")
-    try fm.copyItem(at: old, to: legacy)
-    let legacyBytes = try Data(contentsOf: legacy)
-    let upgraded = LibraryModel(folder: legacyParent)
-    try check(upgraded.error == nil && upgraded.notes.count == 1, "legacy silo copied to main library")
-    try check(try Data(contentsOf: legacy) == legacyBytes, "legacy source untouched")
 
     var changes = 0
     model.onChange = { changes += 1 }

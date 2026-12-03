@@ -122,14 +122,14 @@ extension LinkController: MacPadHost {
         return g.bounds
     }
     package var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
-    package var padPeersHaveTools: Bool { registry.sessions.contains { $0.peerTools } }
+    package var padPeersHaveTools: Bool { !registry.isEmpty }
     package func padOpenNewNote() throws { _ = try workspace.newNote() }
     package func padScrollView(dx: CGFloat, dy: CGFloat) { live.scrollBy(dx, dy) }
     package func padZoomView(_ factor: CGFloat) { live.zoomBy(factor) }
     package func padShowFrame(_ rect: CGRect?) { live.showPadFrame(rect) }
     package func padSetHoverCanvas(_ on: Bool) { live.engine.setHoverCanvas(on) }
     package func padSendTool(_ message: PadToolMessage) {
-        for s in registry.sessions where s.peerTools { let s = s; s.onExecutor { s.send(.tool(message)) } }
+        for s in registry.sessions { let s = s; s.onExecutor { s.send(.tool(message)) } }
     }
     package func padTargetChanged() { publishTarget() }
     package func padLayoutStale() { layoutOut.reset() }
@@ -244,15 +244,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     #if SYNCR_DEBUG_CONTROL
     private var latencyLog: DispatchWorkItem?
     #endif
-    /// Link v1: the sessions the Mac already sent its full notes list to. What each phone has been told is the session's plan's.
+    /// The sessions the Mac already sent its full notes list to. What each phone has been told is the session's plan's.
     private var announced: [ObjectIdentifier: Bool] = [:]
     /// What note sync remembers across connections: operation sets whose copy gained nothing (shared by every session's plan).
     private let syncMemory = SyncMemory()
     private var dirty: Set<String> = []
     private let announceTimer = Coalescer()
-    /// v0 phones: per phone, the last sequence of each note the Mac merged (they announce no digests).
-    private var seen: [String: [String: UInt64]] = [:]
-    static let seenFile = "link-seen.json"
     private let epochs = OSAllocatedUnfairLock(initialState: UInt32(0))
     private var macName: String { Host.current().localizedName ?? ProcessInfo.processInfo.hostName }
 
@@ -282,7 +279,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         announceTimer.schedule = { ms, block in StrictTimer.run(after: ms / 1000, DispatchWorkItem { MainActor.assumeIsolated(block) }) }
         live.onViewport = { [weak self] _ in self?.publishTarget() }
         model.onCommit = { [weak self] id in self?.noteCommitted(id) }
-        if let data = model.readState(Self.seenFile), let loaded = try? JSONDecoder().decode([String: [String: UInt64]].self, from: data) { seen = loaded }
         live.onStrokeResolved = { [weak self] stroke, answer in self?.ackStroke(stroke, answer) }
         live.onStrokeSaved = { [weak self] note, stroke in
             self?.log("link: stroke-saved note=\(note) stroke=\(stroke)")
@@ -590,29 +586,22 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         #endif
     }
 
-    // MARK: Note sync (link v1: two-way, the Mac is primary)
+    // MARK: Note sync (two-way, the Mac is primary)
 
-    /// What to ask the phone for. A v1 phone announces digests: ask for every note whose operation set differs from the
-    /// Mac's. A v0 phone announces sequences only: ask when the sequence differs from the last one merged.
+    /// What to ask the phone for: every announced note whose operation set differs from the Mac's.
     fileprivate func want(for notes: [NoteAnnounce], from session: LinkSession, reply: @escaping @Sendable ([String]) -> Void) {
         let refused = Set(model.deleted.map(\.id))
-        if session.peerVersion >= 1 {
-            let ids = notes.map(\.id).filter { model.liveIds.contains($0) }
-            // (Operation sets whose copy gained nothing are left out by the session's plan, which remembers them.)
-            model.syncDigests(ids) { [self] digests in
-                reply(LinkSync.want(announced: notes, digests: digests.mapValues(\.digest), refused: refused))
-                announceAll(to: session)
-            }
-        } else {
-            let held = Dictionary(model.notes.map { ($0.id, $0.localSequence) }, uniquingKeysWith: max)
-            reply(LinkSync.wantV0(announced: notes, merged: seen[session.phoneId ?? ""] ?? [:], held: held, refused: refused))
+        let ids = notes.map(\.id).filter { model.liveIds.contains($0) }
+        // (Operation sets whose copy gained nothing are left out by the session's plan, which remembers them.)
+        model.syncDigests(ids) { [self] digests in
+            reply(LinkSync.want(announced: notes, digests: digests.mapValues(\.digest), refused: refused))
+            announceAll(to: session)
         }
     }
 
     /// A verified copy is staged. A note the Mac lacks is installed; one it has is merged (never replaced); the heavy work
     /// runs off the main thread, and only the library refresh and the in-place reload run here.
     fileprivate func install(_ offer: FileOffer, file: URL, from session: LinkSession, reply: @escaping @Sendable (InstallOutcome) -> Void) {
-        let phone = session.phoneId ?? ""
         let incoming = offer.delta ? model.syncIncomingDelta : model.syncIncoming
         log("link: file-in id=\(offer.id) size=\(offer.size) delta=\(offer.delta) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
         incoming(file, offer.id, session.phoneName) { [self] result in
@@ -625,13 +614,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                     reply(r.short ? .deltaShort : .installed(seq: r.seq, digest: r.digest, ops: r.ops, rejected: Int(r.rejected)))
                     return
                 }
-                if session.peerVersion < 1 { seen[phone, default: [:]][offer.id] = UInt64(clamping: offer.seq); saveSeen() }
                 if r.installed {
                     workspace.libraryChanged()
                     log("link: note-installed id=\(offer.id) seq=\(r.seq)")
                 } else {
                     log("link: note-merged id=\(offer.id) applied=\(r.applied) duplicates=\(r.duplicates) rejected=\(r.rejected) seq=\(r.seq)")
-                    log("link: note-installed id=\(offer.id) seq=\(r.seq)")  // the v0 line, kept for old readers of the log
+                    log("link: note-installed id=\(offer.id) seq=\(r.seq)")  // every accepted copy leaves this line
                 }
                 if r.rejected > 0 { log("link: sync-conflict note=\(offer.id) rejected=\(r.rejected) saved-in=.mac/sync-conflicts/\(offer.id)") }
                 if r.installed || r.applied > 0 { installed(offer.id) }
@@ -642,10 +630,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 reply(.refused("import: \(error.localizedDescription)"))
             }
         }
-    }
-
-    private func saveSeen() {
-        if let data = try? JSONEncoder().encode(seen) { model.writeState(Self.seenFile, data) }
     }
 
     /// The phone wants a note: stage a copy of it for the session to send.
@@ -668,7 +652,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    /// The full notes list to a v1 phone, once per connection, without the notes in its Recently deleted.
+    /// The full notes list to a phone, once per connection, without the notes in its Recently deleted.
     private func announceAll(to session: LinkSession) {
         let key = ObjectIdentifier(session)
         guard announced[key] == nil else { return }
@@ -680,7 +664,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    /// A commit on the Mac (typing, ink, companion, pad strokes, renames, menu imports): tell v1 phones within `announceCoalesceMs`.
+    /// A commit on the Mac (typing, ink, companion, pad strokes, renames, menu imports): tell the phones within `announceCoalesceMs`.
     /// Commits inside that window ride along, and none pushes it back, so continuous typing is announced as often as it commits.
     static let announceCoalesceMs = 10.0
 
@@ -690,14 +674,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         announceTimer.request(afterMs: Self.announceCoalesceMs) { [weak self] in self?.flushAnnouncements() }
     }
 
-    /// Tells each v1 phone what changed. A phone known to hold everything older gets just the new operations pushed (small ones
+    /// Tells each phone what changed. A phone known to hold everything older gets just the new operations pushed (small ones
     /// even while its pen is writing: the session sends only large copies after the pen rests); otherwise the note is announced
     /// and the phone asks for it.
     private func flushAnnouncements() {
         let ids = dirty
         dirty = []
         guard !ids.isEmpty else { return }
-        let targets = registry.sessions.filter { $0.peerVersion >= 1 && announced[ObjectIdentifier($0)] != nil }
+        let targets = registry.sessions.filter { announced[ObjectIdentifier($0)] != nil }
         guard !targets.isEmpty else { return }
         for s in targets {
             s.onExecutor { [weak self] in
@@ -777,7 +761,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         return target
     }
 
-    /// The text lines or cards of the shown note may have moved. Only a pad that said `padmode` is told (an older phone never does).
+    /// The text lines or cards of the shown note may have moved. Only a pad that said `padmode` is told.
     func layoutChanged() {
         guard padOn, padMode != nil, !registry.isEmpty else { return }
         layoutOut.changed()

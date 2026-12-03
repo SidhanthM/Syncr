@@ -25,25 +25,6 @@ struct LiveTarget: Equatable, Sendable {
     var mirror = false
 }
 
-package enum PresentMode: String {
-    /// Draw when a wet frame is published; no vsync wait on the layer.
-    case arrival
-    case arrivalSync = "arrival-sync"
-    /// Arrival with presentsWithTransaction: presented in step with the window's Core Animation commit.
-    case arrivalTransaction = "arrival-transaction"
-    /// `arrival` while the view's transform is stable, transaction presentation only while it moves (`PresentPolicy`).
-    case arrivalAdaptive = "arrival-adaptive"
-    package static var current: PresentMode {
-        // The editor combines AppKit text with Metal ink. Transaction presentation keeps both on the same viewport
-        // during rapid pan/zoom direction changes; it costs about 20 ms, so the app pays it only while moving. The other
-        // modes are for A/B runs: a build with the debug control takes one from `SYNCR_MAC_PRESENT_MODE`.
-        #if SYNCR_DEBUG_CONTROL
-        if let named = ProcessInfo.processInfo.environment["SYNCR_MAC_PRESENT_MODE"].flatMap(PresentMode.init(rawValue:)) { return named }
-        #endif
-        return .arrivalAdaptive
-    }
-}
-
 /// Decides, per presented frame, whether `arrival-adaptive` presents with the window's Core Animation transaction.
 /// A frame is "moving" when its viewport or the canvas size differs from the previous frame's, or an animation (slide,
 /// live resize) is running. Moving frames and the one frame after them go through the transaction, so text, ink, margin

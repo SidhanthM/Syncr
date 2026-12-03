@@ -12,16 +12,14 @@ import SyncrCore
 package enum InstallOutcome: Equatable, Sendable {
     /// A delta merged but left the note short of the phone's (rejected operations, or fewer from some author): ask for the whole note.
     case deltaShort
-    /// `digest` and `ops` describe the Mac's operation set afterwards; they go to v1 phones only. `rejected`: operations of the
+    /// `digest` and `ops` describe the Mac's operation set afterwards. `rejected`: operations of the
     /// phone's that did not apply (saved as conflicts). `nothingNew`: none applied and some were rejected, so asking for this
     /// operation set again would change nothing.
     case installed(seq: UInt64, digest: String? = nil, ops: UInt64? = nil, rejected: Int = 0, nothingNew: Bool = false)
-    /// The Mac already holds this sequence or a newer one.
-    case current(seq: UInt64)
     case refused(String)
 }
 
-/// What the Mac has ready to send when the phone wants a note (link v1).
+/// What the Mac has ready to send when the phone wants a note.
 package enum ExportOutcome: Sendable {
     /// A staged copy. The session deletes `file` when the transfer ends.
     /// `heads` is what the Mac held per author when it exported: the phone holds exactly that once it reports the same digest.
@@ -36,14 +34,14 @@ package enum LinkEvent: Sendable {
     case needsCode(LinkSession, phoneName: String, code: String)
     case codeEnded(LinkSession)
     case welcomed(LinkSession)
-    /// The phone's note list. Reply with the IDs to fetch. (A v1 phone's Recently deleted is by then in `session.peerTrash`.)
+    /// The phone's note list. Reply with the IDs to fetch. (Its Recently deleted is by then in `session.peerTrash`.)
     case notes(LinkSession, [NoteAnnounce], reply: @Sendable ([String]) -> Void)
-    /// v1: the phone wants this note. Stage a copy of it, or just the operations newer than `base` (the newest operation the phone
+    /// The phone wants this note. Stage a copy of it, or just the operations newer than `base` (the newest operation the phone
     /// holds per author) when that is smaller, and reply.
     case export(LinkSession, id: String, base: [String: String]?, reply: @Sendable (ExportOutcome) -> Void)
     /// Delta sync: the newest operation ID per author the Mac holds for this note (empty when it has none).
     case heads(LinkSession, id: String, reply: @Sendable ([String: String]) -> Void)
-    /// v1: the phone installed a note and reports its operation set. Reply true if the Mac still differs and should ask for it.
+    /// The phone installed a note and reports its operation set. Reply true if the Mac still differs and should ask for it.
     case have(LinkSession, id: String, digest: String, reply: @Sendable (Bool) -> Void)
     /// A verified file is staged at `file`. Install it and reply. The session deletes the file afterwards.
     case install(LinkSession, offer: FileOffer, file: URL, reply: @Sendable (InstallOutcome) -> Void)
@@ -185,7 +183,6 @@ package final class LinkSession: @unchecked Sendable {
     private struct Peer: Sendable {
         var phoneId: String?
         var name = "Phone"
-        var features: LinkFeatures?
         var trash: Set<String> = []
         var bluetoothService: UUID?
     }
@@ -213,28 +210,12 @@ package final class LinkSession: @unchecked Sendable {
     /// The incoming file whose chunks are arriving, and the one whose chunks are all in (being hashed, then merged).
     private var transfer: Transfer?
     private var verifying: Transfer?
-    /// What this connection carries, as the core judged it from the phone's hello (`negotiate`); nil before one.
-    private(set) var features: LinkFeatures? {
-        get { peer.withLock { $0.features } }
-        set { peer.withLock { $0.features = newValue } }
-    }
-    package var peerVersion: Int { Int(features?.version ?? 0) }
-    /// The phone can send and merge deltas.
-    package var peerDelta: Bool { features?.delta == true }
-    /// The phone also takes a delta nobody asked for (latency-v1 T.3).
-    package var peerPush: Bool { features?.push == true }
-    /// The phone keeps pad strokes until confirmed (link K.4): the Mac confirms each one by ID.
-    package var peerKeep: Bool { features?.keep == true }
-    /// The phone stamps pointer packets with its clock (`ptime`), so the Mac can tell how late one is (remaining-v1 P.2).
-    package var peerPointerTime: Bool { features?.ptime == true }
-    /// Both sides speak `tools` (tablet-tools-v1): the phone sent it in hello, so the Mac says it in welcome.
-    package var peerTools: Bool { features?.tools == true }
     /// Why the session ended, for the one line it leaves in the log.
     private var cause = "io"
     /// A pad or pointer session is open: a quiet link is then caught in seconds, not tens of seconds.
     private var padOpen = false
     private var pointerOpen = false
-    /// The phone's Recently deleted, from its last `notes` message (v1).
+    /// The phone's Recently deleted, from its last `notes` message.
     private(set) var peerTrash: Set<String> {
         get { peer.withLock { $0.trash } }
         set { peer.withLock { $0.trash = newValue } }
@@ -279,35 +260,31 @@ package final class LinkSession: @unchecked Sendable {
 
     /// The one place every message a phone can send is sorted (deepen-link-v2 R.3), with no `default`: a new `LinkMessage` variant does
     /// not build until it is put under one of the three headings. Each case either (1) is acted on here, (2) goes up as
-    /// `.message` for the app, after the checks that belong to the session (version, `tools`, a valid ID), or (3) is not something a
+    /// `.message` for the app, after the check that belongs to the session (a valid ID), or (3) is not something a
     /// phone sends: logged once per kind and ignored. Before welcome only hello, code and bye are read.
     private func handle(_ control: LinkControl, at ns: UInt64) {
         if phase != .ready { guard Self.opening(control) else { return } }
         switch control {
         // 1. Handled by the session.
-        case .hello(let device, let id, let token, let v, let delta, let push, let keep, let ptime, let tools): receiveHello(v: Int(v), device: device, phoneId: id, token: token, delta: delta, push: push, keep: keep, ptime: ptime, tools: tools, at: ns)
+        case .hello(let device, let id, let token, let v): receiveHello(v: Int(v), device: device, phoneId: id, token: token, at: ns)
         case .code(let code): receiveCode(code, at: ns)
         case .bye: cause = "bye"; shutdown(bye: nil)
         case .ping(let id, let at): send(.pong(id: id, at: at, now: Int64(ns / 1_000_000), gotUs: Int64(ns / 1_000), nowUs: Int64(ns / 1_000)))
         case .pong(let id, _, let now, let gotUs, let nowUs): receivePong(id: UInt64(id), remoteNow: UInt64(now), gotUs: gotUs, nowUs: nowUs, at: ns)
         case .notes(let list, let trash): receiveNotes(list, trash: trash)
-        case .want(let ids, let base): receiveWant(ids, base: base)
+        case .want(let ids, let base): run(plan.peerWant(ids: ids, base: base))
         case .have(let id, let seq, let digest, _): receiveHave(id: id, seq: seq, digest: digest)
         case .fileError(let xfer, let id, let reason): receiveFileError(xfer: xfer, id: id, reason: reason)
         case .file(let offer): receiveFile(offer)
         case .fileEnd(let xfer): receiveFileEnd(xfer: xfer)
-        case .strokeRev(let id, let rev, let vp): if peerKeep { io.expectResend?(id, UInt32(clamping: rev), vp) }
+        case .strokeRev(let id, let rev, let vp): io.expectResend?(id, UInt32(clamping: rev), vp)
         case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
-            if peerVersion >= 1 {
-                io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts), decodedNs: ns))
-            }
+            io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts), decodedNs: ns))
         // 2. Handed to the app.
         case .viewing(let id): if id == nil || LinkIds.valid(id!) { emit(.message(self, control)) }
-        case .pointerMode(_, let on): if peerVersion >= 1 { pointerOpen = on; emit(.message(self, control)) }
+        case .pointerMode(_, let on): pointerOpen = on; emit(.message(self, control))
         case .pad(let on): padOpen = on; emit(.message(self, control))
-        case .padMode, .frame: emit(.message(self, control))
-        case .scroll: if peerVersion >= 1 { emit(.message(self, control)) }
-        case .tool, .path, .history: if peerTools { emit(.message(self, control)) }
+        case .padMode, .frame, .scroll, .tool, .path, .history: emit(.message(self, control))
         // 3. Not expected from a phone (the Mac's own messages, or sent in the wrong direction).
         case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .pointerState, .strokeAck: notExpected(control)
         }
@@ -332,12 +309,10 @@ package final class LinkSession: @unchecked Sendable {
 
     // MARK: Hello and pairing (3.1)
 
-    private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, delta: Bool, push: Bool, keep: Bool, ptime: Bool, tools: Bool = false, at ns: UInt64) {
+    private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, at ns: UInt64) {
         guard phase == .awaitingHello else { return }
         watch.helloDone()
-        let theirs = LinkOffer(v: Int32(clamping: v), delta: delta, push: push, keep: keep, ptime: ptime, tools: tools)
-        guard let agreed = negotiate(mine: linkOffer(version: Int32(LinkLimits.version)), theirs: theirs) else { cause = "version"; shutdown(bye: "version"); return }
-        features = agreed
+        guard v == LinkLimits.version else { cause = "version"; shutdown(bye: "version"); return }
         guard let id, LinkIds.validHex(id, count: 32) else { log("hello without a valid phone_id"); shutdown(bye: nil); return }
         phoneId = id.lowercased()
         phoneName = Self.cleanName(device)
@@ -378,22 +353,18 @@ package final class LinkSession: @unchecked Sendable {
     }
 
     private func welcome(at ns: UInt64) {
-        guard let features else { return }
         phase = .ready
         io.liveReset(config.epoch, config.udpKey)
-        let says = features.answer  // not the features: `delta` and `push` in welcome say what the Mac can do
-        send(.welcome(v: says.v, mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch), delta: says.delta, push: says.push, keep: says.keep, ptime: says.ptime, tools: says.tools))
-        if peerVersion >= 1, let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
-        if peerVersion >= 1, config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() {
+        send(.welcome(v: Int32(LinkLimits.version), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch)))
+        if let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
+        if config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() {
             bluetoothService = service
             send(.bluetooth(service: service.uuidString.lowercased(), key: String(format: "%016llx", config.udpKey)))
         }
         let first = watch.welcome(nowMs: ns / 1_000_000)
-        plan.connected(version: Int32(peerVersion), delta: peerDelta, push: peerPush)
+        plan.connected()
         emit(.welcomed(self))
-        if peerVersion >= 1 {
-            send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
-        }
+        send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
         if case .sendPing(let id) = first { sendPing(id, at: io.now()) }
     }
 
@@ -410,11 +381,11 @@ package final class LinkSession: @unchecked Sendable {
     package var pointerReadNs: UInt64 = 0
 
     /// What the injector needs to judge a packet's age, with no core call: the read time, and the phone's `ts` on the Mac's clock from
-    /// the offset the last pong left (`clock`), only when the phone said `ptime`. Debug builds add the `PointerTrace` stamps.
+    /// the offset the last pong left (`clock`). Debug builds add the `PointerTrace` stamps.
     func placed(_ incoming: PointerPacket, decodedNs: UInt64) -> PointerPacket {
         var packet = incoming
         packet.readNs = pointerReadNs == 0 ? decodedNs : pointerReadNs
-        if peerPointerTime, let sent = packet.sentMs { packet.sentOnMacMs = clock.macMs(fromPhoneMs: Double(sent)) }
+        if let sent = packet.sentMs { packet.sentOnMacMs = clock.macMs(fromPhoneMs: Double(sent)) }
         #if SYNCR_DEBUG_CONTROL
         if PointerTrace.enabled {
             packet.trace = PointerTrace.Stamps(read: packet.readNs, decoded: decodedNs, sentOnMacMs: packet.sentOnMacMs,
@@ -462,7 +433,7 @@ package final class LinkSession: @unchecked Sendable {
 
     /// The Mac says the stroke is in its note, or never will be.
     /// [why] (when not ok): `later` (send it again), `gone`, `readonly`, `unplaceable` or `invalid` (it never will be taken).
-    package func sendStrokeAck(id: String, ok: Bool, why: String? = nil) { if peerKeep { send(.strokeAck(id: id, ok: ok, why: ok ? nil : why)) } }
+    package func sendStrokeAck(id: String, ok: Bool, why: String? = nil) { send(.strokeAck(id: id, ok: ok, why: ok ? nil : why)) }
 
     /// The watch is told the ping's time in fractions of a ms (and the pong's below): on loopback, where a round trip is well under a
     /// millisecond, whole ms would bias the clock offset, and with it every phone-to-presented figure, by up to one.
@@ -516,20 +487,8 @@ package final class LinkSession: @unchecked Sendable {
     // The phone's notes.
 
     private func receiveNotes(_ list: [NoteAnnounce], trash: [String]?) {
-        if peerVersion >= 1, let trash { peerTrash = Set(trash) }
-        guard !list.isEmpty || peerVersion >= 1 else { return }
-        if peerVersion >= 1 {
-            run(plan.peerNotes(notes: list, trash: trash))
-        } else {
-            // A link v0 phone announces sequences only: the app works out which differ, and the plan asks.
-            emit(.notes(self, list, reply: { [self] ids in
-                io.run { [self] in
-                    guard phase == .ready else { return }
-                    let by = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-                    run(plan.askFor(notes: ids.compactMap { by[$0] }, nowMs: nowMs))
-                }
-            }))
-        }
+        if let trash { peerTrash = Set(trash) }
+        run(plan.peerNotes(notes: list, trash: trash))
     }
 
     /// Which of these notes differ from the Mac's copy (and are not in its Recently deleted)? The app knows; the plan asks.
@@ -559,28 +518,23 @@ package final class LinkSession: @unchecked Sendable {
         }))
     }
 
-    /// Link v1: the Mac's own notes list (split to fit the message limit): the first one of a connection (`all`) or what changed.
+    /// The Mac's own notes list (split to fit the message limit): the first one of a connection (`all`) or what changed.
     /// The plan tells the phone the notes it has not been told about. Call on the executor.
     func announce(_ list: [NoteAnnounce], all: Bool = false) {
-        guard phase == .ready, peerVersion >= 1 else { return }
+        guard phase == .ready else { return }
         run(plan.localNotes(notes: list, replace: false, first: all))
     }
 
-    // MARK: Mac to phone transfers (link v1)
+    // MARK: Mac to phone transfers
 
     /// A note changed on the Mac and the phone is known to hold everything older: queue just the newer operations as if the
-    /// phone had asked (latency-v1 T.3). False when it cannot be pushed (no push peer, heads not known): announce instead.
+    /// phone had asked (latency-v1 T.3). False when it cannot be pushed (heads not known): announce instead.
     /// Call on the executor.
     package func push(_ id: String) -> Bool {
-        guard phase == .ready, peerPush else { return false }
+        guard phase == .ready else { return false }
         let outcome = plan.tryPush(id: id)
         run(outcome.actions)
         return outcome.pushed
-    }
-
-    private func receiveWant(_ ids: [String], base: [String: [String: String]]?) {
-        guard peerVersion >= 1 else { return }
-        run(plan.peerWant(ids: ids, base: base))
     }
 
     /// Stages a copy of the note, or just the operations newer than `base`, through the app.
@@ -659,13 +613,11 @@ package final class LinkSession: @unchecked Sendable {
     }
 
     private func receiveHave(id: String, seq: Int64, digest: String?) {
-        guard peerVersion >= 1 else { return }
         log("have-in id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
         run(plan.peerHave(id: id, seq: seq, digest: digest))
     }
 
     private func receiveFileError(xfer: Int64, id: String, reason: String) {
-        guard peerVersion >= 1 else { return }
         if outgoing?.offer.xfer == xfer { log("out-file-error id=\(id) reason=\(reason)") }
         run(plan.peerFileError(xfer: xfer, id: id, reason: reason))
     }
@@ -679,7 +631,7 @@ package final class LinkSession: @unchecked Sendable {
     /// The plan accepted the offer: stage the file; chunks follow.
     private func accept(_ offer: FileOffer) {
         let fm = FileManager.default
-        let file = config.stagingDir.appendingPathComponent("xfer-\(offer.xfer)-\(UUID().uuidString).syncr")
+        let file = config.stagingDir.appendingPathComponent("xfer-\(offer.xfer)-\(UUID().uuidString).snote")
         do {
             try fm.createDirectory(at: config.stagingDir, withIntermediateDirectories: true)
             guard fm.createFile(atPath: file.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
@@ -795,7 +747,6 @@ package final class LinkSession: @unchecked Sendable {
         switch outcome {
         case .installed(let seq, let digest, let ops, let rejected, let nothingNew):
             .applied(seq: seq, digest: digest, ops: ops, rejected: UInt32(clamping: rejected), nothingNew: nothingNew)
-        case .current(let seq): .current(seq: seq)
         case .refused(let why): .refused(reason: why)
         case .deltaShort: .deltaShort
         }
@@ -817,9 +768,6 @@ package final class LinkSession: @unchecked Sendable {
 
     package func send(_ control: LinkControl) {
         guard phase != .closed else { return }
-        var control = control
-        // The placement echo is for a phone that keeps strokes; any other peer gets the target it always got.
-        if !peerKeep, case .target(var info?) = control, info.vp != nil { info.vp = nil; control = .target(info) }
         io.send(control.framed())
     }
 
@@ -866,10 +814,8 @@ package final class LinkSession: @unchecked Sendable {
     private func log(_ text: String) { emit(.log("link: \(text)")) }
 }
 
-/// What the Mac asks of the phone. A v1 phone announces each note's operation-set digest: the Mac asks for any note
-/// it lacks or holds a different set of, except one in its own Recently deleted (it would come back from the trash).
-/// A v0 phone has only sequences: the Mac asks when the sequence differs from the last one it merged (or, with no
-/// record, from the one it holds, which for a note it only ever copied is the same number).
+/// What the Mac asks of the phone, which announces each note's operation-set digest: any note it lacks or holds a different
+/// set of, except one in its own Recently deleted (it would come back from the trash).
 package enum LinkSync {
     package static func want(announced: [NoteAnnounce], digests: [String: String], refused: Set<String>) -> [String] {
         var seen = Set<String>()
@@ -877,14 +823,6 @@ package enum LinkSync {
             guard !refused.contains(note.id), seen.insert(note.id).inserted else { return nil }
             guard let theirs = note.digest else { return nil }
             return digests[note.id] == theirs ? nil : note.id
-        }
-    }
-
-    package static func wantV0(announced: [NoteAnnounce], merged: [String: UInt64], held: [String: UInt64], refused: Set<String>) -> [String] {
-        var seen = Set<String>()
-        return announced.compactMap { note in
-            guard !refused.contains(note.id), seen.insert(note.id).inserted else { return nil }
-            return (merged[note.id] ?? held[note.id]).map({ Int64(clamping: $0) }) == note.seq ? nil : note.id
         }
     }
 }

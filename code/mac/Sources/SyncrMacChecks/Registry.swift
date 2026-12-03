@@ -12,7 +12,7 @@ import SyncrCheckKit
         Check("companion.core") { try companionCoreChecks() },
         Check("companion.off", "companion-off") { try companionOffChecks() },
         Check("companion.off-in-flight", "companion-off") { try companionOffInFlightChecks() },
-        Check("companion.drawing") { try companionDrawingChecks() },
+        Check("companion.page-context") { try companionPageContextChecks() },
         Check("companion.pictures") { try pictureSurfaceChecks() },
         Check("companion.v2", "companion-v2") { try companionV2Checks() },
         Check("notebook.round2", "round2") { try notebookRound2Checks() },
@@ -22,7 +22,7 @@ import SyncrCheckKit
     inkEditSuite,
     [
         Check("pad-bar", "pad-bar") { try padToolBarChecks() },
-        Check("files.import-migrates") { try importMigratesOnlyLocalCopy() },
+        Check("files.import-copies") { try importCopiesLeaveSourcesAlone() },
         Check("files.types", "file-types") { try fileTypeChecks() },
         Check("render.viewport-pixels") { try viewportAndOffscreenMeshPixels() },
         Check("render.newer-copies") { try newerCopiesAndCancelledLoads() },

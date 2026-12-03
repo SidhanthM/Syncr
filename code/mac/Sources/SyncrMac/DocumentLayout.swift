@@ -32,10 +32,9 @@ package struct DocumentLayoutLine: Equatable {
     static var titleFont: NSFont { .systemFont(ofSize: 76 * AppPreferences.shared.textScale, weight: .medium) }
     static func page(note: NoteSnapshot, width: CGFloat) -> DocumentPage? {
         guard let block = note.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { return nil }
-        let sheet = note.sheets.first { $0.id == block.sheetId }
         return DocumentPage(title: note.title, text: block.text,
-                            x: CGFloat(sheet?.originX ?? 0) + CGFloat(block.originX) + CGFloat(block.transform.tx) + 100,
-                            y: CGFloat(sheet?.originY ?? 0) + CGFloat(block.originY) + CGFloat(block.transform.ty) + 260,
+                            x: CGFloat(block.originX) + CGFloat(block.transform.tx) + 100,
+                            y: CGFloat(block.originY) + CGFloat(block.transform.ty) + 260,
                             width: max(1, width - 200))
     }
     package static func image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage? {

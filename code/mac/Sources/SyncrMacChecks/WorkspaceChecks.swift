@@ -10,7 +10,7 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     let id = newId()
     _ = try source.createNote(request: CreateNoteRequest(operationId: newId(), noteId: id, firstSheetId: newId(), title: title, notebook: "Phone", kind: .note))
     let note = try source.openNote(noteId: id)
-    let file = dir.appendingPathComponent("\(id)-export.syncr")
+    let file = dir.appendingPathComponent("\(id)-export.snote")
     _ = try note.exportCopy(destinationPath: file.path)
     try note.closeNote()
     return (id, file)
@@ -160,7 +160,7 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     let source = try openLibrary(rootPath: dir.appendingPathComponent("clash").path)
     _ = try source.createNote(request: CreateNoteRequest(operationId: newId(), noteId: mac, firstSheetId: newId(), title: "Impostor", notebook: nil, kind: .note))
     let clashNote = try source.openNote(noteId: mac)
-    let clash = dir.appendingPathComponent("clash.syncr")
+    let clash = dir.appendingPathComponent("clash.snote")
     _ = try clashNote.exportCopy(destinationPath: clash.path); try clashNote.closeNote()
     try expectError({ _ = try model.importCopy(from: clash) }, "import never replaces a Mac-created note")
 

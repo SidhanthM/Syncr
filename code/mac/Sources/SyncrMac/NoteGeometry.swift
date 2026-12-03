@@ -6,8 +6,7 @@ package enum PageNumbers { package static let rules = pageRules() }
 
 /// Where the paper is, in note units. A Note has pages (laid out by the core's `layout_pages`); a Canvas has none and is
 /// unbounded. Everything that used to assume a 4800 wide sheet asks this instead: `Viewport.clamp`, the zoom limits and
-/// the extent of the overlays. A note written before pages reports one auto-height page 4800 wide (K4), so its view
-/// behaves as it always did.
+/// the extent of the overlays. A new note starts as one auto-height page 4800 wide.
 package struct NoteGeometry: Equatable, Sendable {
     /// How a page is ruled. Mirrors the core's resolved style (page, then note, then default), in plain values.
     package struct Style: Equatable, Sendable {
@@ -24,7 +23,7 @@ package struct NoteGeometry: Equatable, Sendable {
         /// Note units. The row it sits in is `row`.
         package var rect: CGRect
         package var row: Int
-        /// The one page of a note written before pages: its height follows the content.
+        /// A page whose height follows the content (a new note's first one).
         var autoHeight: Bool
         var style = Style()
         package init(sheetId: String, rect: CGRect, row: Int, autoHeight: Bool, style: Style = Style()) {
@@ -109,8 +108,7 @@ package struct NoteGeometry: Equatable, Sendable {
 
     package func page(forSheet id: String) -> Page? { pages.first { $0.sheetId == id } }
 
-    /// Where a sheet's own coordinates start in the note. A sheet that is not a page (the further sheets of an old note)
-    /// is drawn inside the first page.
+    /// Where a sheet's own coordinates start in the note. A sheet that is no page is drawn inside the first one.
     package func origin(ofSheet id: String) -> CGPoint { (page(forSheet: id) ?? pages.first)?.rect.origin ?? .zero }
 
     /// The page a point falls on, or the nearest one.

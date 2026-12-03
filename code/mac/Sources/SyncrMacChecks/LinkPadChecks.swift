@@ -75,7 +75,7 @@ func padChecks() throws {
     // (link-v1/datagram-vectors.json). The session only hands both on: stream frames as read, datagrams as they came, key and all.
     func f(_ n: UInt8) -> Data { Data([0x50, n]) }
     let rig = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01))
-    try rig.welcome(v: 1); rig.live = []
+    try rig.welcome(); rig.live = []
     try check(rig.controls.contains(.udp(port: 50_123, key: "00ff10aabbccdd01")), "welcome is followed by the datagram port and key")
     try check(rig.resetKeys == [0x00ff_10aa_bbcc_dd01], "the live ink engine is told the connection's key with its epoch")
     rig.feed(.preview(f(0)))
@@ -107,20 +107,15 @@ func padChecks() throws {
     try check(engine.stats.malformed == 0, "nothing malformed")
     engine.reset(epoch: 4, key: 10, wait: true)
     try check(engine.datagramFrames(epoch: 3) == 1 && engine.datagramFrames(epoch: 4) == 0, "an ended connection's count is kept for its disconnect line")
-    let old = SessionRig(udp: (50_123, 7)); try old.welcome()
-    try check(!old.controls.contains { if case .udp = $0 { true } else { false } }, "a v0 phone is not told about datagrams")
     // Bluetooth ink v1 B.3: a third path. At welcome the session offers the Bluetooth service it opened, with the connection's key;
-    // a v0 phone, or a Mac whose Bluetooth carrier is off (nothing opened), sends no such message.
+    // a Mac whose Bluetooth carrier is off (nothing opened) sends no such message.
     let service = UUID(uuidString: "5C1D7E4F-0A1B-4C2D-9E3F-53796E637201")!
-    let bt = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01), bluetooth: service); try bt.welcome(v: 1)
+    let bt = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01), bluetooth: service); try bt.welcome()
     try check(bt.controls.contains(.bluetooth(service: "5c1d7e4f-0a1b-4c2d-9e3f-53796e637201", key: "00ff10aabbccdd01")),
               "welcome is followed by the Bluetooth service and the key")
     try check(bt.session.bluetoothService == service, "the session keeps its service to close with it")
-    let btOld = SessionRig(udp: (50_123, 7), bluetooth: service); try btOld.welcome()
-    let btOff = SessionRig(udp: (50_123, 7)); try btOff.welcome(v: 1)
-    for (r, why) in [(btOld, "a v0 phone"), (btOff, "a Mac with the carrier off")] {
-        try check(!r.controls.contains { if case .bluetooth = $0 { true } else { false } }, "\(why) is not offered Bluetooth")
-    }
+    let btOff = SessionRig(udp: (50_123, 7)); try btOff.welcome()
+    try check(!btOff.controls.contains { if case .bluetooth = $0 { true } else { false } }, "a Mac with the carrier off does not offer Bluetooth")
     // The engine races Bluetooth payloads (the core's compact layout) with the other paths and counts what they brought first.
     engine.reset(epoch: 5, key: 11, wait: true)
     func hover5(_ n: UInt32) throws -> Data {
@@ -145,45 +140,33 @@ func padChecks() throws {
     engine.waitIdle()
     try check(engine.currentFrame.hover == shown && shown?.x == 3 && engine.bluetoothFrames() == 0 && engine.stats.malformed == 0,
               "late and missing Bluetooth payloads change nothing on screen (\(String(describing: engine.currentFrame.hover)))")
-    // The pad's messages reach the host; an older Mac build's absence of them is the phone's concern.
+    // The pad's messages reach the host.
     rig.feed(.padMode(local: true, aspect: 2.05, read: false)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
     try check(rig.padModes.count == 1 && rig.padModes[0].aspect == 2.05 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)], "padmode and frame reach the host")
-    // Read on the pad: the mode and the scroll message reach the host; nonsense is refused; an old padmode is Edit (its `pics` is read and ignored).
+    // Read on the pad: the mode and the scroll message reach the host.
     rig.feed(.padMode(local: false, aspect: 2, read: true)); rig.feed(.scroll(dx: 0, dy: 300, zoom: 1.5))
     try check(rig.padModes.last?.read == true && rig.scrolls.count == 1 && rig.scrolls[0].dy == 300 && rig.scrolls[0].zoom == 1.5, "padmode read and scroll reach the host")
 
-    // Pointer controls cannot reach a host before pairing; v0 remains unchanged.
+    // Pointer controls cannot reach a host before pairing.
     let pointerRig = SessionRig()
     let pointerPacket = PointerPacket(seq: 1, dx: 5, dy: -3, sx: 0, sy: 0, buttons: 0, click: 0)
     pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.isEmpty && pointerRig.pointerPackets.isEmpty, "pointer input before pairing is ignored")
-    try pointerRig.welcome(v: 1)
+    try pointerRig.welcome()
     try check(pointerRig.controls.contains(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control.")), "pointer capability is advertised only after welcome")
     pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.count == 1 && pointerRig.pointerPackets.map({ var p = $0; p.readNs = 0; return p }) == [pointerPacket], "authenticated pointer request reaches the consent-gated host")
-    let oldPointerRig = SessionRig(); try oldPointerRig.welcome(v: 0)
-    oldPointerRig.feed(.pointerMode(v: 1, on: true)); oldPointerRig.feed(.pointer(pointerPacket))
-    try check(oldPointerRig.pointerModes.isEmpty && oldPointerRig.pointerPackets.isEmpty, "v0 does not participate in the pointer extension")
 }
 
 // MARK: - Tablet tools (tablet-tools-v1 W, B.6)
 
 @MainActor func toolsChecks() throws {
-    // The capability is answered only to a phone that said it.
-    let with = SessionRig(); try with.welcome(v: 1, tools: true)
-    try check(with.welcomeSaid?.tools == true && with.session.peerTools, "welcome says tools to a phone that did")
-    let without = SessionRig(); try without.welcome(v: 1)
-    try check(without.welcomeSaid?.tools == false && !without.session.peerTools, "welcome says no tools to a phone that did not")
-    let v0 = SessionRig(); try v0.welcome(v: 0, tools: true)
-    try check(!v0.session.peerTools, "tools needs link v1")
-
-    // The three messages reach the host only with the capability; anything else is ignored.
+    // The three messages reach the host.
+    let rig = SessionRig(); try rig.welcome()
     let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", space: .canvas, pts: [1, 2, 3.5, 4], phase: .begin)
     let tool = PadToolMessage(tool: .eraser, pen: .fineliner, sizes: [.fountain: .small], inks: [.highlighter: "oklch:0.85,0.12,95.25"], lassoBox: true, n: 3)
-    without.feed(.path(path)); without.feed(.tool(tool)); without.feed(.history(redo: true))
-    try check(without.paths.isEmpty && without.toolMessages.isEmpty && without.histories.isEmpty, "without tools the three messages are ignored")
-    with.feed(.path(path)); with.feed(.tool(tool)); with.feed(.history(redo: true)); with.feed(.history(redo: false))
-    try check(with.paths == [path] && with.toolMessages == [tool] && with.histories == [true, false], "with tools they reach the host, in order")
+    rig.feed(.path(path)); rig.feed(.tool(tool)); rig.feed(.history(redo: true)); rig.feed(.history(redo: false))
+    try check(rig.paths == [path] && rig.toolMessages == [tool] && rig.histories == [true, false], "they reach the host, in order")
 
     // PadTools: adopt, stale `n`, no echo, local change sends once.
     let model = PadTools()

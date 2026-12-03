@@ -224,7 +224,7 @@ package enum StrokeAnswer: Equatable, Sendable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let line = "live-ink replay \(kind.rawValue) [\(PresentMode.current.rawValue)]: \(failure ?? "ok"); \(self.engine.latency.describe())\n\(self.engine.describeStages())\n"
+                    let line = "live-ink replay \(kind.rawValue): \(failure ?? "ok"); \(self.engine.latency.describe())\n\(self.engine.describeStages())\n"
                     FileHandle.standardError.write(Data(line.utf8))
                     self.statusChanged()
                 }

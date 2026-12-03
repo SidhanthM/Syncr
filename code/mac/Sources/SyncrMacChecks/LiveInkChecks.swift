@@ -224,7 +224,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     let importedId = newId()
     _ = try phone.createNote(request: CreateNoteRequest(operationId: newId(), noteId: importedId, firstSheetId: newId(), title: "Phone", notebook: nil, kind: .note))
     let source = try phone.openNote(noteId: importedId)
-    let file = rig.dir.appendingPathComponent("export.syncr")
+    let file = rig.dir.appendingPathComponent("export.snote")
     _ = try source.exportCopy(destinationPath: file.path)
     try source.closeNote()
     try rig.model.importCopy(from: file)
@@ -741,7 +741,7 @@ private final class DoneFlag: @unchecked Sendable {
 }
 
 /// `arrival-adaptive`: which frames go through the Core Animation transaction. (The view-level pan trace is in the
-/// app: `present-ab.sh` prints its `pan-sync` line from a release build.)
+/// app: its replay prints the `pan-sync` line.)
 @MainActor private func presentPolicyChecks() throws {
     var policy = PresentPolicy()
     let size = CGSize(width: 1200, height: 800)
@@ -769,7 +769,6 @@ private final class DoneFlag: @unchecked Sendable {
     try check(policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false), "adaptive: the frame after it, with no ink, settles through the transaction as after any move")
     try check(!policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false, ink: true)
               && !policy.transaction(viewport: view, size: CGSize(width: 1100, height: 800), animating: false), "adaptive: and a still view with ink presents like arrival")
-    try check(PresentMode.current == .arrivalAdaptive || ProcessInfo.processInfo.environment["SYNCR_MAC_PRESENT_MODE"] != nil, "adaptive is the default mode")
 }
 
 @MainActor let liveInkSuite: [Check] = [

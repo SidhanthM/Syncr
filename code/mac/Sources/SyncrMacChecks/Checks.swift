@@ -53,43 +53,45 @@ func texturePixel(_ texture: MTLTexture, _ x: Int, _ y: Int) -> [UInt8] {
     return bytes
 }
 
-@MainActor func importMigratesOnlyLocalCopy() throws {
-    let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../core/fixtures/canvas-v2").standardizedFileURL
-    let sources = try FileManager.default.contentsOfDirectory(at: fixture, includingPropertiesForKeys: nil)
-        .filter { $0.pathExtension == "syncr" }.sorted { $0.path < $1.path }
-    try check(sources.count == 2, "fixture count")
+@MainActor func importCopiesLeaveSourcesAlone() throws {
+    let fm = FileManager.default
+    let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: temp) }
+    let source = try openLibrary(rootPath: temp.appendingPathComponent("source").path)
+    let sources = try ["First", "Second"].map { title -> URL in
+        let id = newId()
+        _ = try source.createNote(request: CreateNoteRequest(operationId: newId(), noteId: id, firstSheetId: newId(), title: title, notebook: nil, kind: .note))
+        let note = try source.openNote(noteId: id)
+        let file = temp.appendingPathComponent("\(title).snote")
+        _ = try note.exportCopy(destinationPath: file.path); try note.closeNote()
+        return file
+    }
     let original = try sources.map { try Data(contentsOf: $0) }
-    let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: temp) }
-    let model = LibraryModel(folder: temp)
+    let folder = temp.appendingPathComponent("Mac")
+    let model = LibraryModel(folder: folder)
     try check(model.error == nil, "open library")
-    for source in sources {
-        let added = try model.importCopy(from: source)
+    for file in sources {
+        let added = try model.importCopy(from: file)
         try model.open(id: added.id)
         try check(model.drawing?.title == added.title, "imported title")
-        let origins = Set(model.drawing?.strokes.map(\.originY) ?? [])
-        let height: Float = added.notebook == "Fixtures" ? 3200 : 1000
-        try check(origins.contains(height), "second sheet origin")
-        try check(origins.contains(2 * height), "third sheet origin")
-        try check(model.drawing?.lowestInk ?? 0 > 2 * height, "canvas extends through old sheets")
     }
     try check(model.notes.count == 2, "indexed notes")
-    try check(try sources.map { try Data(contentsOf: $0) } == original, "sources unchanged")
-    let root = temp
-    let copies = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-    try check(copies.filter(DocumentFiles.isDocument).count == 2, "two local copies")
-    try check(try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(".backups"),
-                                                           includingPropertiesForKeys: nil).count == 2, "migration backups")
+    try check(try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter(DocumentFiles.isDocument).count == 2, "two local copies")
     // The same copy again is merged into the note the Mac holds (link v1): every operation is a duplicate, nothing changes.
     let beforeAgain = model.notes.map { "\($0.id)@\($0.localSequence)" }
     _ = try model.importCopy(from: sources[0])
     try check(model.notes.map { "\($0.id)@\($0.localSequence)" } == beforeAgain, "importing the same copy again merges to no change")
-    let bad = temp.appendingPathComponent("bad.syncr")
+    let bad = temp.appendingPathComponent("bad.snote")
     try Data([0, 1, 2]).write(to: bad)
     try expectError({ _ = try model.importCopy(from: bad) }, "invalid import must fail")
     try check(model.notes.count == 2, "failed imports did not add notes")
-    try check(try sources.map { try Data(contentsOf: $0) } == original, "sources unchanged after failed imports")
+    // A file under a note's name that the library cannot read is never replaced by a copy of that note.
+    let other = LibraryModel(folder: temp.appendingPathComponent("held"))
+    let held = temp.appendingPathComponent("held/\(model.notes[0].id).snote"), unreadable = Data([9, 9, 9])
+    try unreadable.write(to: held)
+    for file in sources { _ = try? other.importCopy(from: file) }
+    try check(try Data(contentsOf: held) == unreadable, "an unreadable file is left byte for byte")
+    try check(try sources.map { try Data(contentsOf: $0) } == original, "sources unchanged")
 }
 
 func viewportAndOffscreenMeshPixels() throws {

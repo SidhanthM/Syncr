@@ -75,12 +75,6 @@ final class SessionRig: @unchecked Sendable {
         guard let ping = pings.last else { throw CheckFailure(description: "the Mac sent no ping") }
         return ping
     }
-    /// What the Mac's welcome said it will do; nil before one.
-    var welcomeSaid: (keep: Bool, ptime: Bool, tools: Bool)? {
-        for c in controls { if case .welcome(_, _, _, _, _, _, let keep, let ptime, let tools) = c { return (keep, ptime, tools) } }
-        return nil
-    }
-
     var resends: [(String, UInt32)] = []
     var resendPlacements: [[Double]?] = []
     var padModes: [(local: Bool, aspect: Double, read: Bool)] = []
@@ -127,15 +121,15 @@ final class SessionRig: @unchecked Sendable {
     func feed(_ c: LinkControl) { session.receive(.control(c), at: now) }
     func feed(_ f: LinkFrame) { session.receive(f, at: now) }
     func tick(after seconds: Double) { now += UInt64(seconds * 1e9); session.tick(atNs: now) }
-    func hello(token: String? = nil, v: Int = 0, device: String? = "Galaxy S23 Ultra", delta: Bool = false, push: Bool = false, keep: Bool = false, ptime: Bool = false, tools: Bool = false) {
-        feed(.hello(device: device ?? "", phoneId: phoneId, token: token, v: Int32(v), delta: delta, push: push, keep: keep, ptime: ptime, tools: tools))
+    func hello(token: String? = nil, v: Int = 1, device: String? = "Galaxy S23 Ultra") {
+        feed(.hello(device: device ?? "", phoneId: phoneId, token: token, v: Int32(v)))
     }
     func clearSent() { sent = Data() }
     func controlsOffer() -> FileOffer? { for c in controls { if case .file(let o) = c { return o } }; return nil }
 
     /// Pairs and welcomes through the normal path. Returns the token.
-    @discardableResult func welcome(v: Int = 0, delta: Bool = false, push: Bool = false, ptime: Bool = false, tools: Bool = false) throws -> String {
-        hello(v: v, delta: delta, push: push, ptime: ptime, tools: tools)
+    @discardableResult func welcome() throws -> String {
+        hello()
         let code = codes.last?.code ?? ""
         feed(.code(code))
         guard case .paired(let token)? = controls.first(where: { if case .paired = $0 { true } else { false } }) else {
@@ -220,7 +214,7 @@ final class PhoneNote {
     }
     func export() throws -> (file: URL, seq: UInt64) {
         exports += 1
-        let file = dir.appendingPathComponent("\(noteId)-export-\(exports).syncr")
+        let file = dir.appendingPathComponent("\(noteId)-export-\(exports).snote")
         _ = try note.exportCopy(destinationPath: file.path)
         return (file, try note.snapshot().localSequence)
     }

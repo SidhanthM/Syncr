@@ -219,7 +219,7 @@ func pointerTraceChecks() throws {
     injector.cursor = { CGPoint(x: 100, y: 100) }
     injector.listDisplays = { [CGRect(x: 0, y: 0, width: 1000, height: 800)] }
     let rig = SessionRig(pointer: { session, packet in injector.receive(packet, from: session) })
-    try rig.welcome(v: 1)
+    try rig.welcome()
     injector.arm(rig.session)
     injector.sink = { _ in
         let now = monotonicNs()

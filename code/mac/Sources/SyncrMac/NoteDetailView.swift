@@ -539,7 +539,7 @@ import SyncrCore
             for (b, e) in zip(free, freeEditors) where left > 0 && blocks.count < Int(wireLimits().maxLayoutBlocks) { block(b.id, e.editor, origin: CGPoint(x: e.x, y: e.y), width: e.width) }
         }
         var placed: [LayoutCard] = []
-        for (id, view, x, y, w, h) in cards.identified where placed.count < cardBudget && !(view is DrawingCard) && w > 0 && h > 0 {
+        for (id, _, x, y, w, h) in cards.identified where placed.count < cardBudget && w > 0 && h > 0 {
             if let id { placed.append(LayoutCard(id: id, x: Double(x), y: Double(y), w: Double(w), h: Double(h))) }
         }
         guard !blocks.isEmpty || !placed.isEmpty else { return nil }
@@ -582,10 +582,8 @@ import SyncrCore
         inkEdit.viewForRev = { [weak live, weak self] rev in rev.flatMap { live?.engine.recordedView(rev: $0) } ?? self?.viewport ?? Viewport() }
     }
 
-    /// `arrival-adaptive`, unless a build with the debug control names another (`PresentMode`; the README has the measurements).
-    private let mode = PresentMode.current
-    /// Judges every frame's motion, in every mode: adaptive picks its presentation by it, and the dry-ink cache is used only on
-    /// frames where the view is still.
+    /// Judges every frame's motion: the frame's presentation is picked by it (`arrival-adaptive`; the README has the measurements),
+    /// and the dry-ink cache is used only on frames where the view is still.
     private var motion = PresentPolicy()
     private var inFlight = false
     private var again = false
@@ -594,9 +592,9 @@ import SyncrCore
 
     private func configure(_ layer: CAMetalLayer) {
         layer.maximumDrawableCount = 2
-        // Adaptive starts as `arrival`; present() switches both per frame.
-        layer.displaySyncEnabled = mode != .arrival && mode != .arrivalAdaptive
-        layer.presentsWithTransaction = mode == .arrivalTransaction
+        // Starts as plain arrival; present() switches both per frame.
+        layer.displaySyncEnabled = false
+        layer.presentsWithTransaction = false
         configured = true
     }
 
@@ -629,19 +627,13 @@ import SyncrCore
         guard let renderer else { return }
         if !configured, let layer = canvas.layer as? CAMetalLayer { configure(layer) }
         let frameViewport = viewport
-        var transaction = mode == .arrivalTransaction
-        // The hitch hunt's switch (false in the shipped app): plain arrival, never the window's transaction.
-        let arrivalOnly = PenProbe.arrivalOnly
-        if arrivalOnly, let layer = canvas.layer as? CAMetalLayer, layer.presentsWithTransaction {
-            layer.presentsWithTransaction = false; layer.displaySyncEnabled = false; transaction = false
-        }
         let wet = PenProbe.overlay(wet, note: model.shownNote, device: device)
         let adaptive = motion.transaction(viewport: frameViewport, size: canvas.bounds.size,
                                           animating: mover.animating || canvas.inLiveResize, ink: !times.isEmpty)
-        if mode == .arrivalAdaptive, !arrivalOnly, let layer = canvas.layer as? CAMetalLayer {
-            transaction = adaptive
-            // Same settings as the fixed modes, chosen for this frame only.
-            if layer.presentsWithTransaction != transaction { layer.presentsWithTransaction = transaction; layer.displaySyncEnabled = transaction }
+        // The hitch hunt's switch (false in the shipped app): plain arrival, never the window's transaction.
+        let transaction = adaptive && !PenProbe.arrivalOnly
+        if let layer = canvas.layer as? CAMetalLayer, layer.presentsWithTransaction != transaction {
+            layer.presentsWithTransaction = transaction; layer.displaySyncEnabled = transaction
         }
         // Present the drawable and move the AppKit overlays in one CA commit.
         // In particular, never show new text coordinates over an older ink frame.
@@ -737,7 +729,6 @@ extension NoteDetailView: NoteViewDebugHost {
     package var textLayerSize: CGSize { textLayer.bounds.size }
     package var documentShown: Bool { documentVisible }
     package var freeTextEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] { freeEditors }
-    package var presentationName: String { mode.rawValue }
     package func scrollGesture(x: Float, y: Float) { canvas.scrollIsMomentum = false; scroll(x: x, y: y) }
     package func scrollGestureEnded() { scrollEnded() }
     package func openInkStylePanel() { inkOverlay.debugOpenStyle() }

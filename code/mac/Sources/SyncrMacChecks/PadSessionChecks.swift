@@ -22,7 +22,7 @@ import SyncrMacKit
     link.onPadHistory = { histories.append($0) }
     link.onStatus = { statuses += 1 }
     let phone = SessionRig()
-    try phone.welcome(v: 1, tools: true)
+    try phone.welcome()
     link.handle(.welcomed(phone.session))
     func send(_ message: LinkMessage) { link.handle(.message(phone.session, message)) }
     var target: TargetInfo? {
@@ -161,7 +161,7 @@ import SyncrMacKit
     host.padNoteIsCanvas = false; pad.noteKindChanged()
     pad.add(to: &target)
     try check(target.pageHeight == Double(500 + host.padVisibleRect.height), "pad session: a page's end on a note")
-    try check(!pad.toolsOn, "pad session: no tools without a phone that has them")
+    try check(!pad.toolsOn, "pad session: no tools without a phone")
     host.padPeersHaveTools = true
     var paths = 0
     pad.onPath = { _ in paths += 1 }

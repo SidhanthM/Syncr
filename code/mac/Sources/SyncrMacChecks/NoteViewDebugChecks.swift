@@ -11,7 +11,6 @@ import SyncrMacKit
     var textLayerSize = CGSize(width: 1200, height: 800)
     var documentShown = true
     var freeTextEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] = []
-    var presentationName = "test"
     var redraws = 0, gestures: [String] = []
     func requestRedraw() { redraws += 1 }
     func scrollGesture(x: Float, y: Float) { gestures.append("scroll \(x),\(y)") }
@@ -39,7 +38,7 @@ import SyncrMacKit
     place(a); debug.framePresented(ink: a, transaction: false)       // moved, without the transaction
     debug.framePresented(ink: b, transaction: true)                  // moved, the text left behind
     let report = debug.panReport() ?? ""
-    try check(report == "pan-sync [test]: 4 frames, 1 with text and ink at different viewports, 3 moved, 1 moved without the transaction, 3 transaction, 1 arrival", "debug driver: \(report)")
+    try check(report == "pan-sync: 4 frames, 1 with text and ink at different viewports, 3 moved, 1 moved without the transaction, 3 transaction, 1 arrival", "debug driver: \(report)")
     // The bench times what the frame loop's stage callback reports, and passes every stage on.
     var untouched: (@Sendable (String, UInt64) -> Void)?
     debug.frameStage(&untouched)

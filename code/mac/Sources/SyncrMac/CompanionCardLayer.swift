@@ -96,7 +96,6 @@ import SyncrCore
         streamPlaceholder?.frame.origin = CGPoint(x: documentEditor.pageWidth+40, y: streamText == nil ? 260 : 660)
         for (view,x,y,w,h) in companionCards {
             var bounds = CGRect(x: 0, y: 0, width: w, height: h)
-            if let card = view as? DrawingCard { bounds = CGRect(x:0,y:0,width:max(1100,card.drawing.width),height:card.drawing.height+180) }
             if let card = view as? PictureCard { bounds = CGRect(x:0,y:0,width:PictureCard.width,height:card.fittedHeight) }
             placeView(view, frame: CGRect(x:x,y:y,width:w,height:h), bounds: bounds)
         }
@@ -113,8 +112,7 @@ import SyncrCore
 
     func debugDrawing(_ action: String) {
         if let streamPicture { streamPicture.debug(action) }
-        else if let card = companionOverlay.subviews.first(where: { $0 is PictureCard }) as? PictureCard { card.debug(action) }
-        else { (companionOverlay.subviews.first { $0 is DrawingCard } as? DrawingCard)?.debug(action) }
+        else { (companionOverlay.subviews.first { $0 is PictureCard } as? PictureCard)?.debug(action) }
     }
 
     package func show(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
@@ -144,7 +142,6 @@ import SyncrCore
         let inlineRatio = min(1,documentEditor.textWidth/1100)
         pictureCache = pictureCache.filter { id, _ in items.contains { $0.id == id } }
         if drawings { for item in items where !item.tombstone {
-            if case .drawing(_,_,let width,let height,_) = item.body { heights[item.id] = (height + 180) * min(1,documentEditor.textWidth/max(1100,width)) }
             if case .picture(_,_,let svg) = item.body {
                 if pictureCache[item.id] == nil { pictureCache[item.id] = try? CorePictureInspector.mac(svg: svg) }
                 if let picture = pictureCache[item.id] { heights[item.id] = PictureCard.fittedHeight(picture) * inlineRatio }
@@ -233,21 +230,13 @@ import SyncrCore
             canvasRequests.append(.init(id: item.id, anchor: a, width: MarginCard.width, height: card.fittedHeight))
         }
         if drawings { for item in items where !item.tombstone {
-            let embed = "![[syncr-drawing:\(item.id)]]"
-            if let range = text.range(of:embed), let drawing = StoredDrawing(item.body) {
-                let card = DrawingCard(drawing), ratio = min(1,documentEditor.textWidth/max(1100,drawing.width))
-                card.bounds = CGRect(x:0,y:0,width:max(1100,drawing.width),height:drawing.height+180)
-                companionOverlay.addSubview(card); cardIDs[item.id] = card; companionCards.append((card,documentEditor.columnLeft + 70,y(text[..<range.lowerBound].utf16.count),max(1100,drawing.width)*ratio,(drawing.height+180)*ratio))
-                arrive(card, item.id, fresh: fresh.contains(item.id))
-                continue
-            }
             guard case .picture(let anchorID,_,_) = item.body, let picture = pictureCache[item.id] else { continue }
             let fresh = !shownPictures.contains(item.id); shownPictures.insert(item.id)
             let card = PictureCard(picture, animate: fresh, pin: { [weak controller] in controller?.pinPicture(item.id) })
             let height = PictureCard.fittedHeight(picture)
             card.bounds = CGRect(x:0,y:0,width:PictureCard.width,height:height)
             cardIDs[item.id] = card
-            if let range = text.range(of:embed) {
+            if let range = text.range(of:"![[syncr-drawing:\(item.id)]]") {
                 // Inline: under the passage, on the page, where its embed line holds the space.
                 companionOverlay.addSubview(card); companionCards.append((card,documentEditor.columnLeft + 70,y(text[..<range.lowerBound].utf16.count),PictureCard.width*inlineRatio,height*inlineRatio))
             } else {

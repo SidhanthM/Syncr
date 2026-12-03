@@ -423,7 +423,7 @@ enum SelectionCommands {
         for (i, item) in clip.items.enumerated() {
             guard let sheetId = sheetOf(item), let sheet = note.sheets.first(where: { $0.id == sheetId }), holdsInk(note, sheet.id) else { skipped += 1; continue }
             let place = placement(sheet.id)
-            let ox = Double(sheet.originX) + Double(place.x), oy = Double(sheet.originY) + Double(place.y)
+            let ox = Double(place.x), oy = Double(place.y)
             deps.insert(sheet.creationOperationId)
             switch item {
             case .stroke(let s):
@@ -443,7 +443,7 @@ enum SelectionCommands {
         return AddPlan(commands: [first, second], skipped: skipped)
     }
 
-    /// Ink goes on a live page of a note that has a page list, and on the first sheet of one that has none.
+    /// Ink goes on a live page of a note, and on the one sheet of a canvas.
     private static func holdsInk(_ note: NoteSnapshot, _ sheetId: String) -> Bool {
         note.pages.isEmpty ? note.sheets.first?.id == sheetId : note.pages.contains { $0.sheetId == sheetId && !$0.tombstone }
     }

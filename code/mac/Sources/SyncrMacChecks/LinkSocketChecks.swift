@@ -34,7 +34,7 @@ import SyncrMacKit
     try rig.openAndWait(phone.noteId)
     let copy = DocumentFiles.file(id: phone.noteId, kind: .note, in: rig.model.folder)
     let bytes = try Data(contentsOf: copy)
-    try check(rig.workspace.activeIsWritable, "the phone copy is writable on the Mac (link v1)")
+    try check(rig.workspace.activeIsWritable, "the phone copy is writable on the Mac")
     let strokeId = newId()
     let plan = try ReplayGenerator.plan(kind: .pen, noteId: phone.noteId, sheetId: phone.sheetId, epoch: rig.engine.epoch, view: rig.viewport, strokeId: strokeId)
 
@@ -283,6 +283,17 @@ private final class FakePhone: @unchecked Sendable {
     func close() { nw.cancel() }
 }
 
+/// A `want` for just this note, whatever the Mac says it already holds.
+private func isWant(_ c: LinkControl, _ id: String) -> Bool {
+    if case .want(let ids, _) = c { return ids == [id] }
+    return false
+}
+
+private func isHave(_ c: LinkControl, _ id: String, seq: UInt64) -> Bool {
+    if case .have(let note, let s, _, _) = c { return note == id && s == Int64(seq) }
+    return false
+}
+
 private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     if case .target(let t) = c, let t { return t.note == note && t.writable == writable }
     return false
@@ -315,7 +326,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // Pair: wrong code, then the one on the screen.
     let phone = FakePhone(port: port)
     let phoneId = "aabbccddeeff00112233445566778899"
-    phone.send(.hello(device: "Test Phone", phoneId: phoneId, token: nil, v: 0))
+    phone.send(.hello(device: "Test Phone", phoneId: phoneId, token: nil, v: 1))
     var gotPair = false
     try linkPump("pair request") { if phone.take({ $0 == .pairRequest }) != nil { gotPair = true }; return gotPair && shownCode != nil }
     try check(shownCode?.phone == "Test Phone" && link.status == .pairing(phone: "Test Phone"), "the Mac shows the code with the phone's name")
@@ -326,7 +337,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     var token = "", epoch: UInt32 = 0
     try linkPump("paired and welcome") {
         if case .paired(let t)? = phone.take({ if case .paired = $0 { true } else { false } }) { token = t }
-        if case .welcome(_, _, _, let e, _, _, _, _, _)? = phone.take({ if case .welcome = $0 { true } else { false } }) { epoch = UInt32(e) }
+        if case .welcome(_, _, _, let e)? = phone.take({ if case .welcome = $0 { true } else { false } }) { epoch = UInt32(e) }
         return !token.isEmpty && epoch != 0
     }
     try check(shownCode == nil, "the code is hidden once paired")
@@ -343,13 +354,14 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // Sync a fixture note.
     let source = try PhoneNote(dir: rig.dir, title: "Synced note")
     let v1 = try source.export()
-    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: Int64(v1.seq), title: "Synced note")]))
-    try linkPump("want") { phone.take { $0 == .want([source.noteId]) } != nil }
+    let digest1 = try source.note.syncDigest().digest
+    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: Int64(v1.seq), title: "Synced note", digest: digest1)]))
+    try linkPump("want") { phone.take { isWant($0, source.noteId) } != nil }
     let (o1, p1) = try offer(for: v1.file, id: source.noteId, seq: v1.seq, xfer: 1)
     phone.send(.file(o1))
     for (i, piece) in p1.enumerated() { phone.sendRaw(LinkFrameDecoder.fileChunk(xfer: 1, index: UInt32(i), data: piece)) }
     phone.send(.fileEnd(xfer: 1))
-    try linkPump("have") { phone.take { $0 == .have(id: source.noteId, seq: Int64(v1.seq)) } != nil }
+    try linkPump("have") { phone.take { isHave($0, source.noteId, seq: v1.seq) } != nil }
     try check(model.notes.contains { $0.id == source.noteId } && workspace.sidebar.contains { $0.notes.contains { $0.id == source.noteId } }, "the synced note is in the library and the sidebar")
     try check((try? FileManager.default.contentsOfDirectory(atPath: rig.model.folder.appendingPathComponent(".incoming-link").path))?.isEmpty ?? true, "staging area is empty")
 
@@ -392,8 +404,9 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // The newer copy lands: swap, no doubled ink.
     try source.addStroke(id: strokeId, channels: plan.channels, brush: Brush(family: .pen, size: .medium, colour: .blue))
     let v2 = try source.export()
-    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: Int64(v2.seq), title: "")]))
-    try linkPump("want v2") { phone.take { $0 == .want([source.noteId]) } != nil }
+    let digest2 = try source.note.syncDigest().digest
+    phone.send(.notes([NoteAnnounce(id: source.noteId, seq: Int64(v2.seq), title: "", digest: digest2)]))
+    try linkPump("want v2") { phone.take { isWant($0, source.noteId) } != nil }
     let (o2, p2) = try offer(for: v2.file, id: source.noteId, seq: v2.seq, xfer: 2)
     phone.send(.file(o2))
     for (i, piece) in p2.enumerated() { phone.sendRaw(LinkFrameDecoder.fileChunk(xfer: 2, index: UInt32(i), data: piece)) }
@@ -405,7 +418,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
         return inDrawing && !wet
     }
     try check(both == 0 && model.drawing?.strokes.count == 1, "the copy replaced the preview with no doubled ink")
-    try linkPump("have v2") { phone.take { $0 == .have(id: source.noteId, seq: Int64(v2.seq)) } != nil }
+    try linkPump("have v2") { phone.take { isHave($0, source.noteId, seq: v2.seq) } != nil }
 
     // Tablet Stream: the pad opens, the Mac makes a note, the phone draws into it.
     // A phone note is writable on the Mac now, so with it open the pad would write into it: close it so the pad makes a note.
@@ -438,7 +451,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
 
     // A second connection from the same phone replaces the first.
     let phone2 = FakePhone(port: port)
-    phone2.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 0))
+    phone2.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 1))
     try linkPump("replacement welcome") { phone2.take({ if case .welcome = $0 { true } else { false } }) != nil }
     try linkPump("old connection closed") { phone.closed }
     try check(link.status == .connected(phone: "Test Phone"), "still one connected phone")
@@ -448,7 +461,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     rig.engine.waitIdle()
     try check(rig.engine.currentFrame.isEmpty, "disconnect clears the live layer")
     let phone3 = FakePhone(port: port)
-    phone3.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 0))
+    phone3.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 1))
     try linkPump("reconnect") { phone3.take({ if case .welcome = $0 { true } else { false } }) != nil }
     // A hostile peer: bad length closes it, the others are unaffected.
     let hostile = FakePhone(port: port)
@@ -461,7 +474,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     try linkPump("closed after forget") { phone3.closed }
     try check(!link.hasPairedPhones, "forgotten")
     let phone4 = FakePhone(port: port)
-    phone4.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 0))
+    phone4.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 1))
     try linkPump("pair again") { phone4.take { $0 == .pairRequest } != nil }
     // Link off: the phone is told and the listener goes away.
     link.setEnabled(false)

@@ -2,13 +2,13 @@ import AppKit
 import SyncrCore
 import UniformTypeIdentifiers
 
-/// The three document file types. The core names them (`documentExtension`, `documentFileName`); this is
+/// The two document file types. The core names them (`documentExtension`, `documentFileName`); this is
 /// what the Mac needs to recognise them in panels, drops and Finder. An extension is only a hint: the kind
 /// inside the file decides what a document is.
 package enum DocumentFiles {
-    /// New note, new canvas, and everything written before file types existed (kept in place, never renamed).
-    static let extensions = ["snote", "scanvas", "syncr"]
-    package static let typeIdentifiers = ["dev.syncr.note", "dev.syncr.canvas", "dev.syncr.document"]
+    /// Note and canvas.
+    static let extensions = ["snote", "scanvas"]
+    package static let typeIdentifiers = ["dev.syncr.note", "dev.syncr.canvas"]
 
     package static func isDocument(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
 
@@ -24,10 +24,10 @@ package enum DocumentFiles {
         return (found ?? []).filter(isDocument)
     }
 
-    /// The file that holds document `id` in `folder`, under any of the three extensions (the legacy one first), or
-    /// nil. Core uses the same order.
+    /// The file that holds document `id` in `folder`, under either extension (the note one first), or nil. Core uses
+    /// the same order.
     package nonisolated static func existingFile(id: String, in folder: URL) -> URL? {
-        ["syncr", "snote", "scanvas"].map { folder.appendingPathComponent("\(id).\($0)") }
+        extensions.map { folder.appendingPathComponent("\(id).\($0)") }
             .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 

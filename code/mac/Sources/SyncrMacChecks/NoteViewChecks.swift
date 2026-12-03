@@ -178,7 +178,7 @@ import SyncrCheckKit
     try check(view.debug.viewport.top > before.top, "note view: the pan test moves the view")
     r.settle(0.4)
     let trace = view.debug.panReport() ?? ""
-    try check(trace.hasPrefix("pan-sync [") && trace.contains("0 with text and ink at different viewports") && view.debug.panReport() == nil, "note view: one pan report per pan: \(trace)")
+    try check(trace.hasPrefix("pan-sync: ") && trace.contains("0 with text and ink at different viewports") && view.debug.panReport() == nil, "note view: one pan report per pan: \(trace)")
     var bench: String?
     view.debug.panBench(seconds: 0.2) { bench = $0 }
     try spinMainLoop("pan bench", timeout: 5) { bench != nil }

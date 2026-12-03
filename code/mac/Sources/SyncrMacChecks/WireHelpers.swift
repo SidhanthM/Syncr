@@ -3,15 +3,7 @@ import Metal
 import SyncrCore
 import SyncrMacKit
 
-// What the link and live ink checks share. First the codec.
-
-/// What the codec writes for a message, as the JSON object a reader sees.
-func writtenJSON(_ c: LinkControl) throws -> NSDictionary {
-    guard let object = try JSONSerialization.jsonObject(with: Data(encodeLinkMessage(message: c)).dropFirst()) as? NSDictionary else { throw CheckFailure(description: "not an object") }
-    return object
-}
-
-// The live ink pipeline offscreen.
+// What the link and live ink checks share: the live ink pipeline offscreen.
 
 let rigWidth = 1200, rigHeight = 750
 

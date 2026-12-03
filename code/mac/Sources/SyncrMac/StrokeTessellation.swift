@@ -14,12 +14,11 @@ final class LoadToken: @unchecked Sendable {
 
 extension LibraryModel {
     nonisolated static func stroke(_ mark: StrokeView, note: Note, sheets: [String: SheetView]) throws -> DrawStroke {
-        guard let sheet = sheets[mark.sheetId] else { throw ViewerError.invalidSource }
+        guard sheets[mark.sheetId] != nil else { throw ViewerError.invalidSource }
         let blob = try note.getSamples(markId: mark.id)
         let mesh = try tessellateStroke(samples: blob, style: defaultStrokeStyle(brush: mark.brush), transform: mark.transform)
         guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
-        return DrawStroke(mesh: mesh, originX: sheet.originX, originY: sheet.originY,
-                          colour: mark.brush.colour, highlighter: mesh.discardSelfOverlap, custom: mark.brush.customInk,
+        return DrawStroke(mesh: mesh, colour: mark.brush.colour, highlighter: mesh.discardSelfOverlap, custom: mark.brush.customInk,
                           markId: mark.id, head: mark.head.operationId, sheetId: mark.sheetId,
                           samples: (try? decodeSamples(blob: blob)).map(InkSamples.init), transform: mark.transform, brush: mark.brush)
     }
@@ -56,8 +55,7 @@ extension LibraryModel {
         let mesh = try tessellateStroke(samples: note.getSamples(markId: commit.strokeId),
             style: defaultStrokeStyle(brush: commit.brush), transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
         guard mesh.rendererVersion == meshRendererVersion() else { throw ViewerError.invalidSource }
-        return DrawStroke(mesh: mesh, originX: sheet.originX, originY: sheet.originY,
-                          colour: commit.brush.colour, highlighter: mesh.discardSelfOverlap, custom: commit.brush.customInk,
+        return DrawStroke(mesh: mesh, colour: commit.brush.colour, highlighter: mesh.discardSelfOverlap, custom: commit.brush.customInk,
                           markId: commit.strokeId, sheetId: sheet.id, samples: InkSamples(channels), brush: commit.brush)
     }
 }

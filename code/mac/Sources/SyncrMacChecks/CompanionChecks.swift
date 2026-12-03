@@ -75,14 +75,8 @@ import SyncrMacKit
     print("Companion Mac adapter: OK (settings, Unicode anchors/detachment, sources, threads/reopen, separate history, Off)")
 }
 
-/// A drawing stored by the first companion is only read now: it still renders and holds its place under the passage. And the page
-/// picture sent with a pass.
-@MainActor func companionDrawingChecks() throws {
-    let body = CompanionBody.drawing(anchorId: "a", title: "A bounded flow", width: 500, height: 300, steps: [CompanionDrawingStep(caption: "Connect", primitives: [
-        .arrow(from: DrawingPoint(x: 20, y: 100), to: DrawingPoint(x: 400, y: 100)), .label(x: 30, y: 40, text: "A to B", size: 24)])])
-    let drawing = StoredDrawing(body)
-    let rendered = drawing?.image(through: 1, ink: NSColor.black.cgColor, secondary: NSColor.gray.cgColor)
-    try check(drawing?.steps.count == 1 && rendered?.width == 1000 && rendered?.height == 600, "a stored drawing renders at twice its size")
+/// A picture's embed line holds its place under the passage. And the page picture sent with a pass.
+@MainActor func companionPageContextChecks() throws {
     let embed = "![[syncr-drawing:d]]"
     var page = DocumentPage(title:"",text:"Explain this flow.\n" + embed + "\n\nNext paragraph.\n")
     page.drawingHeights = ["d":480]
@@ -90,7 +84,7 @@ import SyncrMacKit
     let embedLines = lines.filter { NSIntersectionRange($0.range,embedRange).length > 0 }
     try check(embedLines.count == 1 && embedLines[0].rect.height >= 480,"narrow document reserves inline drawing height without wrapping embed: \(embedLines.map(\.rect))")
     // Context image uses this note's committed ink, cropped around the passage, never another note.
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-companion-drawing-" + UUID().uuidString)
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-companion-context-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at:dir) }
     let model = LibraryModel(folder:dir), id = try model.createNote(notebook:nil)
     let captured = try editAndWait(model,id) { note in
@@ -106,5 +100,5 @@ import SyncrMacKit
     let image = pageData.flatMap { NSBitmapImageRep(data:$0) }
     try check(image != nil && image!.pixelsWide <= 1280 && image!.pixelsHigh <= 720,"ink request image is bounded PNG")
     try check((pageData?.count ?? 0) < 4*1024*1024,"ink image below request limit")
-    print("Companion drawings/context: OK (stored drawing renders and lays out, bounded ink PNG)")
+    print("Companion page context: OK (embed line holds its height, bounded ink PNG)")
 }

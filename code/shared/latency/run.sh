@@ -3,7 +3,7 @@
 # with the Mac app built -c release. One machine-readable summary per invocation, and a printed table.
 #
 #   code/shared/latency/run.sh                     # all workloads, 5 runs each
-#   code/shared/latency/run.sh text pad            # some of them: text pad pointer present pan bulk
+#   code/shared/latency/run.sh text pad            # some of them: text pad pointer pan bulk
 #   RUNS=3 NOBUILD=1 KEEP=1 code/shared/latency/run.sh
 #
 # Workloads (what "visible" or "presented" means is in each metric's name and in the summary's notes):
@@ -17,7 +17,6 @@
 #            builds every event exactly as in production, but never posts one (debug sink, `pointer-arm`). Metrics
 #            pointer.<idle|bulk>.receive-to-decoded / receive-to-injector / receive-to-built (the Mac's clock alone) and send-to-built
 #            (the phone's whole-ms `ts` and the clock offset).
-#   present  Mac presentation replay, arrival vs arrival-adaptive (present-ab.sh): frame received to drawable presented.
 #   pan      Mac canvas pan over a 5,000-stroke fixture: presented-to-presented frame interval, encode and GPU time.
 #   bulk     input age behind a note transfer (InputBehindBulkTest, a throttled 20 Mbit/s socket and a slow disk) and the Mac's
 #            live frames behind an incoming file (SyncrMacChecks --link, debug build).
@@ -38,7 +37,7 @@ LOAD_MAX="${LOAD_MAX:-8}"
 LOAD_WAIT="${LOAD_WAIT:-90}"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
 WORKLOADS=("$@")
-[[ ${#WORKLOADS[@]} -gt 0 ]] || WORKLOADS=(text pad pointer present pan bulk)
+[[ ${#WORKLOADS[@]} -gt 0 ]] || WORKLOADS=(text pad pointer pan bulk)
 OUT="${OUT:-$ROOT/code/.latency}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 S="$(mktemp -d "${TMPDIR:-/tmp}/syncr-latency.XXXXXX")"
@@ -113,30 +112,6 @@ if not metrics:
     if any('NoClassDefFoundError' in l or 'ClassNotFound' in l for l in tail):
         sys.stderr.write("  (stale phone classes: run `./gradlew :app:compileDebugUnitTestKotlin` in code/android, or see join-test.sh)\n")
 PY
-}
-
-run_present() {
-  local r="$1" load; load="$(settle)"
-  local log="$S/present-$r.log"
-  RUNS=1 NOBUILD=1 KEEP=1 MODES="${PRESENT_MODES:-arrival arrival-adaptive}" bash "$ROOT/code/shared/latency/present-ab.sh" > "$log" 2>&1
-  local dir; dir="$(sed -n 's/^kept: //p' "$log" | tail -1)"
-  python3 - "$dir" "$r" "$load" "$log" >> "$RAW" <<'PY'
-import json, glob, re, sys
-d, run, load, log = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
-metrics, fallback = {}, 0
-try: summary = json.load(open(d + '/summary.json'))
-except Exception: summary = {'rows': []}
-for row in summary['rows']:
-    _, mode, kind, p50, p95, mx, frames = row
-    metrics[f'present.{mode}.{kind}'] = dict(p50=p50, p95=p95, max=mx, n=frames)
-for app in glob.glob(d + '/run-*/app.log'):
-    for l in open(app, errors='replace'):
-        m = re.search(r'presented \(handler time\) p50.*\(n=(\d+)\)', l)
-        if m: fallback += int(m.group(1))
-print(json.dumps(dict(workload='present', run=run, load=load, metrics=metrics, timestamp_fallbacks=fallback,
-                      pan_sync=[p[2] for p in summary.get('pans', [])])))
-PY
-  rm -rf "$dir"
 }
 
 run_pan() {
@@ -216,7 +191,6 @@ for ((r = 1; r <= RUNS; r++)); do
     echo "== run $r: $w (load $(load1))"
     case "$w" in
       text|pad|pointer) ((did_join)) || run_text_pad "$r"; did_join=1 ;;
-      present) run_present "$r" ;;
       pan) run_pan "$r" ;;
       bulk) run_bulk "$r" ;;
       *) echo "unknown workload $w"; exit 1 ;;
@@ -247,7 +221,6 @@ summary = dict(
     host=dict(cpu=subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], capture_output=True, text=True).stdout.strip(), macos=platform.mac_ver()[0]),
     fixtures=dict(text='joined-test default text note (SYNCR_JOIN_TEXT_NOTE=heavy: the ~200-stroke note); 8 bursts of 15 keys 100 ms apart each way',
                   pad='5 Stream strokes of 240 samples at 240 Hz; bulk: the Mac sends a note grown by 200 strokes of 8,000 samples',
-                  present='present-ab.sh synthetic 12-section note, pen/highlighter/view-relative replays',
                   pan='a canvas with 5,000 strokes of 60 samples over 8,000 x 6,000 units, panned 4 s at 120 moves a second',
                   bulk='InputBehindBulkTest: 20 Mbit/s socket, 15 ms a chunk disk; Mac check: 15 ms a chunk disk'),
     power=power, display_figures_valid=power.startswith('AC Power'),

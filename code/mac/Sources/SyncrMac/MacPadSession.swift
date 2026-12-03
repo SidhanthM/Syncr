@@ -11,7 +11,7 @@ import SyncrCore
     /// The shown note's pages' bounds in canvas units, which the pen frame stays inside; nil for a canvas or with no pages.
     var padPaper: CGRect? { get }
     var padHasWritableNote: Bool { get }
-    /// A connected phone speaks `tools`.
+    /// A phone is connected.
     var padPeersHaveTools: Bool { get }
     func padOpenNewNote() throws
     func padScrollView(dx: CGFloat, dy: CGFloat)
@@ -20,7 +20,7 @@ import SyncrCore
     func padShowFrame(_ rect: CGRect?)
     /// The pad's hover positions are canvas units (Local mode), not view-relative ones.
     func padSetHoverCanvas(_ on: Bool)
-    /// Tells every phone that speaks `tools` what the user chose on the Mac.
+    /// Tells every phone what the user chose on the Mac.
     func padSendTool(_ message: PadToolMessage)
     /// What the phone is told about the view may have changed.
     func padTargetChanged()
@@ -47,11 +47,11 @@ extension MacPadHost {
     package var onPath: ((PadPath) -> Void)?
     /// The pad's Undo (`redo` false) or Redo. Ink editing sets this.
     var onHistory: ((_ redo: Bool) -> Void)?
-    /// What the pad asked for with `padmode`; nil until it does (an older phone never does, and gets no pad additions).
+    /// What the pad asked for with `padmode`; nil until it does, and no pad additions go before that.
     private(set) var mode: (local: Bool, aspect: CGFloat, read: Bool)?
     /// The pen frame while the pad is in Local mode.
     package private(set) var frame: PadFrame?
-    /// The pad is on, a writable note is open, and both sides said `tools`: the Mac shows the phone's tool bar and listens for paths and history.
+    /// The pad is on, a writable note is open and a phone is connected: the Mac shows the phone's tool bar and listens for paths and history.
     package var toolsOn: Bool { on && host?.padPeersHaveTools == true && host?.padHasWritableNote == true }
 
     package init() {

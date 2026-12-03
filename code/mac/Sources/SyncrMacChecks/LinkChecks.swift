@@ -3,7 +3,7 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// Wi-Fi link v0, Mac side. Framing and hostile
+// Wi-Fi link, Mac side. Framing and hostile
 // input, every shared vector, pairing, clock maths, the sync state machine, mirror mode, the Stream
 // target and finally a real loopback socket through the Network.framework layer with a Swift fake
 // phone. Everything runs on disposable libraries and binds to 127.0.0.1 only.
@@ -27,7 +27,6 @@ import SyncrCheckKit
     Check("link.stroke-keep", "link") { try strokeKeepChecks() },
     Check("link.late-pointer", "link") { try latePointerChecks() },
     Check("link.pairing", "link") { try pairingChecks() },
-    Check("link.negotiation", "link") { try negotiationChecks() },
     Check("link.incoming-order", "link") { try incomingOrderChecks() },
     Check("link.sync", "link") { try syncChecks() },
     Check("link.delta", "link") { try deltaChecks() },

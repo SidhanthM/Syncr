@@ -59,7 +59,7 @@ package enum CompanionStore {
             case .canvasMargin(let region,let kind,let text,let sources):
                 guard let sheet = s.sheets.first else { continue }; deps.insert(sheet.creationOperationId)
                 let anchorID = newId()
-                mutations.append(CompanionMutation(id:anchorID,base:.absent,tombstone:false,body:.anchor(target:.canvas(sheetId:sheet.id,x:region.x-Double(sheet.originX),y:region.y-Double(sheet.originY),width:region.width,height:region.height))))
+                mutations.append(CompanionMutation(id:anchorID,base:.absent,tombstone:false,body:.anchor(target:.canvas(sheetId:sheet.id,x:region.x,y:region.y,width:region.width,height:region.height))))
                 mutations.append(CompanionMutation(id:newId(),base:.absent,tombstone:false,body:.marginNote(anchorId:anchorID,kind:kind == "flag" ? .flag : kind == "question" ? .question : .explanation,text:text,reader:reader,state:.open,sources:urls(sources))))
             case .reply(let id, let text, let sources):
                 guard let margin = s.companionItems.first(where: { $0.id == id }) else { continue }; deps.insert(margin.head.operationId)

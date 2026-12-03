@@ -8,6 +8,7 @@ package final class MeshIdentity: Sendable {}
 package struct DrawStroke: Sendable {
     package let mesh: StrokeMesh
     package let meshIdentity = MeshIdentity()
+    /// An offset added to the mesh, besides its page's place. Zero for stored ink; the render checks set it.
     package let originX: Float
     package let originY: Float
     let colour: InkColour
@@ -25,7 +26,7 @@ package struct DrawStroke: Sendable {
     package var transform: Affine = InkAffine.identity
     package var brush: Brush? = nil
 
-    package init(mesh: StrokeMesh, originX: Float, originY: Float, colour: InkColour, highlighter: Bool, custom: Oklch? = nil, markId: String? = nil,
+    package init(mesh: StrokeMesh, originX: Float = 0, originY: Float = 0, colour: InkColour, highlighter: Bool, custom: Oklch? = nil, markId: String? = nil,
                  head: String? = nil, sheetId: String = "", samples: InkSamples? = nil, transform: Affine = InkAffine.identity, brush: Brush? = nil) {
         self.mesh = mesh; self.originX = originX; self.originY = originY; self.colour = colour; self.highlighter = highlighter
         self.custom = custom; self.markId = markId; self.head = head; self.sheetId = sheetId
@@ -104,7 +105,7 @@ package enum LiveWrite {
 package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, SampleChannels) throws -> DrawStroke
 
 /// UI-owned model. Tessellation is serial background work; callbacks are main-thread only.
-/// Originals are never opened by core: copy, validate/migrate in staging, then publish.
+/// Originals are never opened by core: copy, validate in staging, then publish.
 @MainActor package final class LibraryModel {
     package var notebookIndex = NotebookIndex()
     package private(set) var notes: [NoteSummary] = []
@@ -165,16 +166,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         library = try openLibrary(rootPath: folder.path)
         owned = Self.loadOwned(appFolder)
         try refresh()
-        // Pre-R7 viewers used a child silo. Copy its notes into this library, never
-        // move/delete originals. Identical/newer local copies simply remain in place.
-        let legacy = folder.appendingPathComponent("Imported Copies")
-        if fm.fileExists(atPath: legacy.path) {
-            for source in try fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)
-                where DocumentFiles.isDocument(source) {
-                do { _ = try importCopy(from: source) }
-                catch ViewerError.notNewer { continue }
-            }
-        }
     }
 
     package func refresh() throws {
@@ -645,7 +636,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         // The same stroke ID again (the phone sends a stroke again when a drop cost it the confirmation, even across a Mac restart):
         // it is in the note once, or it was deleted there on purpose and stays deleted.
         if stored.known { return .alreadyInNote }
-        // Stored samples are local to the sheet: canvas coordinates minus its origin.
+        // Stored samples are local to the sheet: canvas coordinates, less its page's corner.
         var channels = try decodeSamples(blob: commit.samples)
         var canvas = channels
         for i in 0..<channels.x.count where commit.space == .viewRelative {
@@ -662,9 +653,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         }
         guard let sheet = stored.sheets.first(where: { $0.id == target }) else { throw ViewerError.unknownSheet }
         for i in 0..<channels.x.count {
-            channels.x[i] = canvas.x[i] - sheet.originX - Float(place.x); channels.y[i] = canvas.y[i] - sheet.originY - Float(place.y)
+            channels.x[i] = canvas.x[i] - Float(place.x); channels.y[i] = canvas.y[i] - Float(place.y)
         }
-        let blob = commit.space == .canvas && sheet.originX == 0 && sheet.originY == 0 && place == .zero
+        let blob = commit.space == .canvas && place == .zero
             ? commit.samples : try encodeSamples(channels: channels)
         let operation = newId()
         _ = try note.submit(command: Command(operationId: operation, dependencies: [sheet.creationOperationId],
@@ -723,7 +714,7 @@ package enum ViewerError: Error, LocalizedError {
         case .unknownSheet: "The note has no such sheet"
         case .invalidSource: "Not a readable standalone Syncr note export"
         case .notNewer: "This note is older than or identical to the Mac's read-only copy"
-        case .unmanagedDestination: "Existing note has an unmanaged filename; refusing replacement"
+        case .unmanagedDestination: "A file the library does not manage is in the way; refusing replacement"
         case .readOnly: "This note is not in the library"
         case .badName: "Name cannot be empty"
         case .macNote: "A note with this ID was created on this Mac; refusing to replace it with a copy"

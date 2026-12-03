@@ -8,11 +8,11 @@ import SyncrCore
 
 /// The control messages ARE the core's `LinkMessage`; this name is kept for the many places that handle one.
 package typealias LinkControl = LinkMessage
-/// One note in a manifest (`digest` and `ops` are link v1).
+/// One note in a manifest.
 package typealias NoteAnnounce = NoteEntry
 
 package enum LinkLimits {
-    /// The link version the Mac speaks. It accepts a phone at version 0 or 1 (sync-v1.md; the core's `negotiate`).
+    /// The link version the Mac speaks; a `hello` with any other is refused.
     static let version = 1
     /// Sizes and counts the two ends agree on come from the core's `wire_limits()`, read once each (timings below are policy).
     package static let maxMessage = Int(wireLimits().maxMessage)
@@ -127,9 +127,9 @@ package struct PointerPacket: Equatable, Sendable {
     package private(set) var buttons: Int
     /// 0: none, 1: left, 2: right, 3: double-left.
     package private(set) var click: Int
-    /// Closes a two-finger scroll (the "ended" phase). Optional `se` on the wire; older phones never send it.
+    /// Closes a two-finger scroll (the "ended" phase). Optional `se` on the wire.
     package var scrollEnd = false
-    /// The phone's clock when it sent the packet (`ts` on the wire, only with a negotiated `ptime`); nil from an older phone.
+    /// The phone's clock when it sent the packet (`ts` on the wire); nil when it carried none.
     package var sentMs: UInt64? = nil
     /// Set by the session, not the wire: when the socket delivered the packet's bytes (`monotonicNs`; 0 when unknown).
     package var readNs: UInt64 = 0

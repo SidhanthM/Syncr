@@ -3,7 +3,7 @@ import Foundation
 import SyncrCore
 import SyncrMacKit
 
-/// File types: new notes are `.snote`, new canvases `.scanvas`, every older `.syncr` stays where it is under its name.
+/// File types: notes are `.snote`, canvases `.scanvas`; anything else in the library folder is ignored and left alone.
 /// Only temporary folders are used; the owner's `~/Documents/Syncr` is never touched.
 @MainActor func fileTypeChecks() throws {
     let fm = FileManager.default
@@ -13,37 +13,24 @@ import SyncrMacKit
     func bring(_ model: LibraryModel, _ url: URL) throws -> NoteSummary {
         do { return try model.importCopy(from: url) } catch { throw CheckFailure(description: "import of \(url.lastPathComponent) failed: \(error)") }
     }
-    func documents(_ folder: URL) throws -> [String: Data] {
-        var found: [String: Data] = [:]
-        for url in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where DocumentFiles.isDocument(url) { found[url.lastPathComponent] = try Data(contentsOf: url) }
-        return found
-    }
-    let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../core/fixtures/canvas-v2").standardizedFileURL
-    let legacyIds = ["01M766N3YMGT9FX96249JW0YJ7", "01M766N3ZDWTQEBXXXZMXWM5AQ"]
 
-    // 1. A library of only legacy files lists, opens and gains new documents without any legacy file being renamed.
-    let legacyFolder = temp.appendingPathComponent("legacy")
-    try fm.createDirectory(at: legacyFolder, withIntermediateDirectories: true)
-    for id in legacyIds { try fm.copyItem(at: fixtures.appendingPathComponent("\(id).syncr"), to: legacyFolder.appendingPathComponent("\(id).syncr")) }
-    try fm.copyItem(at: fixtures.appendingPathComponent("library.sqlite3"), to: legacyFolder.appendingPathComponent("library.sqlite3"))
-    let before = try documents(legacyFolder)
-    let model = LibraryModel(folder: legacyFolder)
-    try check(model.error == nil && Set(model.notes.map(\.id)) == Set(legacyIds), "a legacy-only library lists its notes")
-    try check(try documents(legacyFolder) == before, "listing changes no legacy file")
-    for id in legacyIds { try model.open(id: id); try check(model.drawing != nil, "a legacy note opens") }
+    // 1. New documents are named by kind; a retired `.syncr` file in the folder is neither listed, imported nor touched.
+    let seedSource = try openLibrary(rootPath: temp.appendingPathComponent("seed").path)
+    let retiredId = newId()
+    _ = try seedSource.createNote(request: CreateNoteRequest(operationId: newId(), noteId: retiredId, firstSheetId: newId(), title: "Retired", notebook: nil, kind: .note))
+    let folder = temp.appendingPathComponent("library")
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    let retired = folder.appendingPathComponent("\(retiredId).syncr")
+    let seedHandle = try seedSource.openNote(noteId: retiredId)
+    _ = try seedHandle.exportCopy(destinationPath: retired.path); try seedHandle.closeNote()
+    let retiredBytes = try Data(contentsOf: retired)
+    let model = LibraryModel(folder: folder)
+    try check(model.error == nil && model.notes.isEmpty, "a .syncr file is not listed")
     let note = try model.createNote(title: "Fresh note", notebook: nil)
     let canvas = try model.createCanvas(title: "Fresh canvas", notebook: nil)
-    let after = try documents(legacyFolder)
-    try check(after.keys.contains("\(note).snote") && after.keys.contains("\(canvas).scanvas"), "new documents are named by kind")
-    try check(legacyIds.allSatisfy { after.keys.contains("\($0).syncr") && !after.keys.contains("\($0).snote") && !after.keys.contains("\($0).scanvas") }, "no legacy file renamed or copied")
-    try check(after.count == 4, "exactly the two legacy files and two new ones")
-    // A copy of a held legacy note merges into it, in the file it is in.
-    let seed = temp.appendingPathComponent("seed.snote")
-    // (a fixture copy under a different name, as another app might hand it over)
-    try fm.copyItem(at: fixtures.appendingPathComponent("\(legacyIds[0]).syncr"), to: seed)
-    _ = try bring(model, seed)
-    let merged = try documents(legacyFolder)
-    try check(Set(merged.keys) == Set(after.keys), "importing a held legacy note adds no file and renames none")
+    try check(fm.fileExists(atPath: folder.appendingPathComponent("\(note).snote").path) && fm.fileExists(atPath: folder.appendingPathComponent("\(canvas).scanvas").path), "new documents are named by kind")
+    try expectError({ _ = try model.importCopy(from: retired) }, "a .syncr file is not imported")
+    try check(try Data(contentsOf: retired) == retiredBytes, "the .syncr file is left byte for byte")
 
     // 2. Import by the kind inside, whatever the extension; each lands under its kind's name.
     let source = try openLibrary(rootPath: temp.appendingPathComponent("source").path)
@@ -59,13 +46,12 @@ import SyncrMacKit
     let target = LibraryModel(folder: importFolder)
     let cases: [(NoteKind, String, String, String)] = [
         (.note, "Physics", "a.snote", "snote"), (.canvas, "Ideas", "b.scanvas", "scanvas"),
-        (.canvas, "Mislabelled canvas", "c.snote", "scanvas"), (.note, "Mislabelled note", "d.syncr", "snote")]
+        (.canvas, "Mislabelled canvas", "c.snote", "scanvas"), (.note, "Mislabelled note", "d.scanvas", "snote")]
     for (kind, title, name, expected) in cases {
         let made = try makeCopy(kind: kind, title: title, as: name)
         let added = try bring(target, made.url)
         try check(added.id == made.id && added.kind == kind, "\(name) imports as its own kind")
         try check(fm.fileExists(atPath: importFolder.appendingPathComponent("\(made.id).\(expected)").path), "\(name) lands as .\(expected)")
-        try check(!fm.fileExists(atPath: importFolder.appendingPathComponent("\(made.id).syncr").path) || expected == "syncr", "\(name) leaves no stray .syncr")
         try check(try Data(contentsOf: made.url).count > 0, "the source file is left alone")
     }
     try check(target.notes.count == 4, "four documents imported")
@@ -87,10 +73,10 @@ import SyncrMacKit
     try check(try bring(elsewhere, exported).id == first.id, "an exported copy imports elsewhere")
     try check(documentFileName(title: "Ideas", kind: .canvas) == "Ideas.scanvas" && documentFileName(title: "a/b", kind: .note) == "a b.snote", "the core names exports")
 
-    // 4. One id under two extensions: the legacy file is the one the Mac looks at first, none is deleted.
+    // 4. One id under both extensions: the note file is the one the Mac looks at first, none is deleted.
     let twins = temp.appendingPathComponent("twins"); try fm.createDirectory(at: twins, withIntermediateDirectories: true)
-    for ext in ["snote", "syncr"] { try Data([1]).write(to: twins.appendingPathComponent("X.\(ext)")) }
-    try check(DocumentFiles.existingFile(id: "X", in: twins)?.pathExtension == "syncr", "legacy file wins")
+    for ext in ["scanvas", "snote"] { try Data([1]).write(to: twins.appendingPathComponent("X.\(ext)")) }
+    try check(DocumentFiles.existingFile(id: "X", in: twins)?.pathExtension == "snote", "the note file wins")
     try check(DocumentFiles.file(id: "Y", kind: .canvas, in: twins).lastPathComponent == "Y.scanvas", "a new id is named by kind")
 
     // 5. The sidebar knows each row's kind; drops carry only document files; Info.plist declares the types.
@@ -99,8 +85,8 @@ import SyncrMacKit
     try check(kinds["Physics"] == .note && kinds["Ideas"] == .canvas, "sidebar rows carry the document kind")
     let board = NSPasteboard(name: NSPasteboard.Name("syncr.filetypes.\(UUID().uuidString)"))
     board.clearContents()
-    board.writeObjects([URL(fileURLWithPath: "/tmp/a.snote") as NSURL, URL(fileURLWithPath: "/tmp/b.png") as NSURL, URL(fileURLWithPath: "/tmp/c.SYNCR") as NSURL])
-    try check(DocumentFiles.urls(in: board).map(\.lastPathComponent) == ["a.snote", "c.SYNCR"], "a drop keeps only note and canvas files")
+    board.writeObjects([URL(fileURLWithPath: "/tmp/a.snote") as NSURL, URL(fileURLWithPath: "/tmp/b.png") as NSURL, URL(fileURLWithPath: "/tmp/c.SCANVAS") as NSURL, URL(fileURLWithPath: "/tmp/d.syncr") as NSURL])
+    try check(DocumentFiles.urls(in: board).map(\.lastPathComponent) == ["a.snote", "c.SCANVAS"], "a drop keeps only note and canvas files")
     let plist = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Info.plist").standardizedFileURL
     let info = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any] ?? [:]
     let exportedTypes = info["UTExportedTypeDeclarations"] as? [[String: Any]] ?? []
@@ -108,7 +94,7 @@ import SyncrMacKit
         let spec = type["UTTypeTagSpecification"] as? [String: Any]
         found[type["UTTypeIdentifier"] as? String ?? ""] = (spec?["public.filename-extension"] as? [String])?.first
     }
-    try check(tags == ["dev.syncr.note": "snote", "dev.syncr.canvas": "scanvas", "dev.syncr.document": "syncr"], "Info.plist exports the three types")
+    try check(tags == ["dev.syncr.note": "snote", "dev.syncr.canvas": "scanvas"], "Info.plist exports the two types")
     let handled = (info["CFBundleDocumentTypes"] as? [[String: Any]] ?? []).flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
-    try check(Set(handled) == Set(DocumentFiles.typeIdentifiers), "Info.plist opens the three types")
+    try check(Set(handled) == Set(DocumentFiles.typeIdentifiers), "Info.plist opens the two types")
 }

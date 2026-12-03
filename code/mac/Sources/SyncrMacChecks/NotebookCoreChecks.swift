@@ -188,7 +188,7 @@ import SyncrCheckKit
     // An exported copy imported on another Mac is writable there (link v1), including the text API seam.
     let copyFolder = dir.appendingPathComponent("read-only")
     let lib = try openLibrary(rootPath: dir.path)
-    let note = try lib.openNote(noteId: id), export = dir.appendingPathComponent("export.syncr")
+    let note = try lib.openNote(noteId: id), export = dir.appendingPathComponent("export.snote")
     _ = try note.exportCopy(destinationPath: export.path); try note.closeNote()
     let copyModel = LibraryModel(folder: copyFolder), w = Workspace(model: copyModel)
     let imported = try copyModel.importCopy(from: export)

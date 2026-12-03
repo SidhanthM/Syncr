@@ -607,9 +607,9 @@ package struct ThicknessPreview {
             guard strokes.count + texts.count == ids.count else { throw InkEditError.stale }
             var mutations: [MarkMutation] = [], deps = Set<String>()
             for stroke in strokes {
-                guard let sheet = snapshot.sheets.first(where: { $0.id == stroke.sheetId }) else { throw InkEditError.stale }
-                let p = place[sheet.id] ?? first
-                let local = InkAffine.local(gesture: gesture, origin: (Double(sheet.originX) + Double(p.x), Double(sheet.originY) + Double(p.y)))
+                guard snapshot.sheets.contains(where: { $0.id == stroke.sheetId }) else { throw InkEditError.stale }
+                let p = place[stroke.sheetId] ?? first
+                let local = InkAffine.local(gesture: gesture, origin: (Double(p.x), Double(p.y)))
                 let next = InkAffine.compose(local, stroke.transform)
                 guard InkAffine.isValid(next) else { throw InkEditError.badTransform }
                 mutations.append(.transformStroke(markId: stroke.id, base: NotebookController.base(stroke.head), transform: next))
@@ -863,9 +863,9 @@ extension SelectionCommands {
                      samples: (String) throws -> SampleChannels) throws -> Clip {
         var items: [ClipItem] = []
         for stroke in snapshot.strokes where ids.contains(stroke.id) && !stroke.tombstone {
-            guard let sheet = snapshot.sheets.first(where: { $0.id == stroke.sheetId }) else { continue }
-            let p = placement(sheet.id)
-            let canvas = InkAffine.canvas(stroke: stroke.transform, origin: (Double(sheet.originX) + Double(p.x), Double(sheet.originY) + Double(p.y)))
+            guard snapshot.sheets.contains(where: { $0.id == stroke.sheetId }) else { continue }
+            let p = placement(stroke.sheetId)
+            let canvas = InkAffine.canvas(stroke: stroke.transform, origin: (Double(p.x), Double(p.y)))
             let channels = try samples(stroke.id)
             guard let b = InkBounds.of(InkGeometry.strokePoints(InkSamples(channels), canvas)) else { continue }
             let radius = InkGeometry.brushWidth(stroke.brush) / 2 * Float(hypot(canvas.b, canvas.d))

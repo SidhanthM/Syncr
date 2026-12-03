@@ -6,7 +6,7 @@ import SyncrCore
 import SyncrMacKit
 
 // The session protocol, driven through `SessionRig` with no socket: framing and hostile input, the shared vectors, clock maths
-// and the watchdog, pairing, negotiation, note sync and file transfer, and the stream of events.
+// and the watchdog, pairing, note sync and file transfer, and the stream of events.
 
 // MARK: - Framing and hostile input
 
@@ -176,7 +176,7 @@ func clockChecks() throws {
 /// Link K.1: a quiet link is caught in 5 s when something would be lost, a stalled Mac is never mistaken for a quiet phone.
 func watchdogChecks() throws {
     // A pad is open: 5 s of silence closes it, 4 s does not.
-    let pad = SessionRig(); try pad.welcome(v: 1)
+    let pad = SessionRig(); try pad.welcome()
     pad.feed(.pad(on: true))
     for _ in 0..<8 { pad.tick(after: 0.5) }
     try check(!pad.closed, "a pad session silent for 4 s stays open")
@@ -185,19 +185,19 @@ func watchdogChecks() throws {
     try check(pad.logs.contains { $0.contains("disconnect cause=watchdog") && $0.contains("active=true") }, "the line says the session was active")
 
     // Any inbound byte is life, even half a message: a slow note copy never looks dead.
-    let slow = SessionRig(); try slow.welcome(v: 1); slow.feed(.pad(on: true))
+    let slow = SessionRig(); try slow.welcome(); slow.feed(.pad(on: true))
     for i in 0..<40 { slow.tick(after: 0.5); if i % 6 == 5 { slow.session.noteInbound(at: slow.now) } }
     try check(!slow.closed, "bytes every 3 s keep a pad session alive for 20 s")
 
     // The Mac itself stalled for 4 s (a long main-thread hop, a debugger): one late tick says nothing about the phone.
-    let stalled = SessionRig(); try stalled.welcome(v: 1); stalled.feed(.pad(on: true))
+    let stalled = SessionRig(); try stalled.welcome(); stalled.feed(.pad(on: true))
     stalled.tick(after: 0.5); stalled.tick(after: 4.0)
     try check(!stalled.closed, "a tick that came 4 s late does not close the session")
     for _ in 0..<11 { stalled.tick(after: 0.5) }
     try check(stalled.closed, "a phone that stays silent after the stall is still closed")
 
     // The Mac pings once a second while a pad is open, every two seconds otherwise.
-    let busy = SessionRig(); try busy.welcome(v: 1); busy.feed(.pad(on: true))
+    let busy = SessionRig(); try busy.welcome(); busy.feed(.pad(on: true))
     let before = busy.pings.count
     for _ in 0..<8 { busy.tick(after: 0.5); busy.session.noteInbound(at: busy.now) }
     try check(busy.pings.count >= before + 2, "pings every second with a pad open")
@@ -205,13 +205,7 @@ func watchdogChecks() throws {
 
 /// Remaining-v1 P.2: a pointer packet that sat in the socket through a Mac stall is judged by the phone's clock, not by when the Mac read it.
 func latePointerChecks() throws {
-    // Negotiated both ways: a phone that asks is told, one that does not ask is not.
-    let rig = SessionRig(); try rig.welcome(v: 1, ptime: true)
-    try check(rig.welcomeSaid?.ptime == true, "a v1 phone that stamps its pointer packets is told the Mac reads the stamps")
-    let plain = SessionRig(); try plain.welcome(v: 1)
-    try check(plain.welcomeSaid?.ptime == false, "a phone that did not ask is not offered it")
-    let v0 = SessionRig(); try v0.welcome(v: 0, ptime: true)
-    try check(!v0.session.peerPointerTime, "a v0 phone never takes part")
+    let rig = SessionRig(); try rig.welcome()
 
     // The offset comes from the ping exchange: phone clock = Mac clock + 7000 ms.
     let (id, at) = try rig.lastPing()
@@ -237,16 +231,12 @@ func latePointerChecks() throws {
     try check(rig.pointerPackets.last?.late(atNs: rig.now) == false, "just inside the limit is fresh")
     rig.feed(.pointer(packet(5, dx: 4, ageMs: 260)))
     try check(rig.pointerPackets.last?.late(atNs: rig.now) == true, "past the limit is late")
-    // Without a stamp, or without the negotiation, only the Mac's own clock judges.
+    // Without a stamp only the Mac's own clock judges.
     rig.feed(.pointer(PointerPacket(seq: 6, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)))
     try check(rig.pointerPackets.last?.sentOnMacMs == nil && rig.pointerPackets.last?.late(atNs: rig.now) == false, "an unstamped packet is judged by the read alone")
-    let noOffset = SessionRig(); try noOffset.welcome(v: 1, ptime: true)
+    let noOffset = SessionRig(); try noOffset.welcome()
     noOffset.feed(.pointer(PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, sentMs: 1)))
     try check(noOffset.pointerPackets.last?.sentOnMacMs == nil, "before the first pong there is no offset and ts is not used")
-    let old = SessionRig(); try old.welcome(v: 1)
-    old.feed(.pointerMode(v: 1, on: true))
-    old.feed(.pointer(PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0, sentMs: 1)))
-    try check(old.pointerPackets.last?.sentOnMacMs == nil, "a stamp from a phone that did not negotiate is ignored")
     // The Mac's own clock: a packet that waited on this side past the limit is late with or without a stamp.
     var waited = PointerPacket(seq: 1, dx: 4, dy: 0, sx: 0, sy: 0, buttons: 0, click: 0)
     waited.readNs = 1_000_000_000
@@ -266,21 +256,13 @@ func latePointerChecks() throws {
     try check(fresh.droppingLateMotion(buttonDown: false) == fresh, "a fresh packet is returned as it came")
 }
 
-/// Link K.4: the phone's stroke keeping is negotiated, confirmed by ID and placed by the revision it began at.
+/// Link K.4: the phone's kept strokes are confirmed by ID and placed by the revision they began at.
 func strokeKeepChecks() throws {
-    let keep = SessionRig(); keep.feed(.hello(device: "Phone", phoneId: keep.phoneId, token: nil, v: 1, delta: true, push: true, keep: true))
-    keep.feed(.code(keep.codes.last?.code ?? ""))
-    try check(keep.welcomeSaid?.keep == true, "a v1 phone that asks to keep strokes is told it may")
+    let keep = SessionRig(); try keep.welcome()
     keep.session.sendStrokeAck(id: "S1", ok: true); keep.session.sendStrokeAck(id: "S2", ok: false)
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S1", ok: true), .strokeAck(id: "S2", ok: false)], "the Mac confirms strokes by ID, saved or refused")
     keep.feed(.strokeRev(id: "S1", rev: 42))
     try check(keep.resends.count == 1 && keep.resends[0].0 == "S1" && keep.resends[0].1 == 42, "stroke_rev reaches the engine")
-
-    let plain = SessionRig(); try plain.welcome(v: 1)
-    try check(plain.welcomeSaid?.keep == false, "a phone that did not ask is not offered it")
-    let before = plain.controls.count
-    plain.session.sendStrokeAck(id: "S1", ok: true); plain.feed(.strokeRev(id: "S1", rev: 1))
-    try check(plain.controls.count == before && plain.resends.isEmpty, "an old phone gets no stroke_ack and its stroke_rev is ignored")
 
     // Deepen-link S.4: why a stroke was not taken, and the placement echo.
     keep.session.sendStrokeAck(id: "S3", ok: false, why: "later"); keep.session.sendStrokeAck(id: "S4", ok: true, why: "later")
@@ -288,10 +270,8 @@ func strokeKeepChecks() throws {
     keep.feed(.strokeRev(id: "S5", rev: 9, vp: [10.5, 20, 2, 1]))
     try check(keep.resendPlacements.last.flatMap { $0 } == [10.5, 20, 2, 1], "stroke_rev's placement reaches the engine")
     let info = TargetInfo(note: "N", sheet: "S", writable: true, rev: 3, vp: [100, 200, 1.5, 0])
-    keep.session.send(.target(info)); plain.session.send(.target(info))
-    try check(keep.controls.last == .target(info), "a phone that keeps strokes is told the placement")
-    var bare = info; bare.vp = nil
-    try check(plain.controls.last == .target(bare), "any other phone gets the target it always got")
+    keep.session.send(.target(info))
+    try check(keep.controls.last == .target(info), "the target goes out with its placement")
     try check(LiveInk.viewport(echo: [1000, 500, 2, 1]) == Viewport(left: 1000, top: 500, zoom: 2, unbounded: true) && LiveInk.viewport(echo: [0, 0, 0, 0]) == nil, "an echo reads as a viewport, a zero zoom as none")
 }
 
@@ -312,12 +292,12 @@ func pairingChecks() throws {
     try check(rig.controls.last == .denied(left: 4) && !rig.closed, "a wrong code is denied with 4 left")
     rig.feed(.code(code))
     let kinds = rig.controls.map { c -> String in
-        switch c { case .paired: "paired"; case .welcome: "welcome"; case .pairRequest: "pair"; case .denied: "denied"; case .ping: "ping"; default: "other" }
+        switch c { case .paired: "paired"; case .welcome: "welcome"; case .pairRequest: "pair"; case .denied: "denied"; case .ping: "ping"; case .pointerState: "pointer"; default: "other" }
     }
-    try check(kinds == ["pair", "denied", "paired", "welcome", "ping"], "right code: paired, then welcome (\(kinds))")
+    try check(kinds == ["pair", "denied", "paired", "welcome", "pointer", "ping"], "right code: paired, then welcome (\(kinds))")
     guard case .paired(let token) = rig.controls[2] else { throw CheckFailure(description: "paired") }
     try check(LinkIds.validHex(token, count: 64), "token is 64 hex characters")
-    try check(rig.controls[3] == .welcome(v: 0, mac: "Test Mac", macId: rig.macId, epoch: 7), "welcome carries the epoch (and the phone's version, 0)")
+    try check(rig.controls[3] == .welcome(v: 1, mac: "Test Mac", macId: rig.macId, epoch: 7), "welcome carries the epoch and the link version")
     try check(rig.resetEpochs == [7] && rig.events == ["code", "reset", "welcomed"],
               "the live-ink epoch is set before welcome is announced (\(rig.events))")
     try check(rig.codeEnds == 1 && rig.session.isReady, "code hidden once paired")
@@ -331,7 +311,7 @@ func pairingChecks() throws {
     // The stored token welcomes the same phone straight away, on a new connection.
     let again = SessionRig(store: rig.store, epoch: 8)
     again.hello(token: token)
-    try check(again.controls.first == .welcome(v: 0, mac: "Test Mac", macId: again.macId, epoch: 8) && again.codes.isEmpty, "stored token: welcome, no code")
+    try check(again.controls.first == .welcome(v: 1, mac: "Test Mac", macId: again.macId, epoch: 8) && again.codes.isEmpty, "stored token: welcome, no code")
     // Wrong, empty and other-phone tokens fall back to pairing.
     let wrongToken = SessionRig(store: rig.store); wrongToken.hello(token: String(repeating: "0", count: 64))
     try check(wrongToken.controls == [.pairRequest], "a wrong token starts pairing")
@@ -372,9 +352,11 @@ func pairingChecks() throws {
     try check(clockExpiry.closed && clockExpiry.controls.last == .bye(reason: "expired") && clockExpiry.codeEnds == 1, "the code expires on the clock")
 
     // Version, bad identity, silence, hostile order.
-    let version = SessionRig(); version.hello(v: 2)
-    try check(version.controls == [.bye(reason: "version")] && version.closed, "version mismatch: bye and close")
-    let badId = SessionRig(); badId.feed(.hello(device: "x", phoneId: "nope", token: nil, v: 0))
+    for other in [0, 2] {
+        let version = SessionRig(); version.hello(v: other)
+        try check(version.controls == [.bye(reason: "version")] && version.closed, "version \(other): bye and close")
+    }
+    let badId = SessionRig(); badId.feed(.hello(device: "x", phoneId: "nope", token: nil, v: 1))
     try check(badId.closed && badId.controls.isEmpty, "a bad phone_id closes")
     let silent = SessionRig(); silent.tick(after: 11)
     try check(silent.closed, "no hello within 10 s closes")
@@ -395,7 +377,7 @@ func pairingChecks() throws {
     try check(ready.live == [Data([0x50, 1, 2]), Data([0x43, 9])], "live frames go straight through")
     ready.feed(.viewing("ABC")); ready.feed(.viewing(nil)); ready.feed(.viewing("bad id!")); ready.feed(.pad(on: true)); ready.feed(.pad(on: false))
     try check(ready.viewing == ["ABC", nil] && ready.pad == [true, false], "viewing and pad reach the host (bad IDs do not)")
-    ready.session.receive(.ignored("future"), at: ready.now); ready.feed(.welcome(v: 1, mac: "x", macId: "y", epoch: 1)); ready.feed(.want(["A"]))
+    ready.session.receive(.ignored("future"), at: ready.now); ready.feed(.welcome(v: 1, mac: "x", macId: "y", epoch: 1))
     try check(!ready.closed, "unknown and misdirected control messages are ignored")
     ready.feed(.bye(reason: "bye")); try check(ready.closed, "bye from the phone closes")
     ready.feed(.preview(Data([0x50]))); try check(ready.live.count == 2, "nothing is read after close")
@@ -419,21 +401,15 @@ func pairingChecks() throws {
 
 @MainActor func deltaChecks() throws {
     let heads = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"]
-    // The session. A delta phone is asked with what the Mac holds; an old one the old way.
+    // The session. The phone is asked with what the Mac holds.
     let dir = linkTemp(); defer { try? FileManager.default.removeItem(at: dir) }
     let rig = SessionRig(dir: dir.appendingPathComponent("a"))
     rig.headsAnswer = heads
-    try rig.welcome(v: 1, delta: true); rig.clearSent()
-    try check(rig.controls.isEmpty && rig.session.peerDelta, "the phone's delta flag is kept")
+    try rig.welcome(); rig.clearSent()
     rig.feed(.notes([NoteAnnounce(id: "A1", seq: 5, title: "", digest: String(repeating: "a", count: 64))]))
-    try check(rig.controls == [.want(["A1"], base: ["A1": heads])], "a delta phone is asked with what the Mac holds (\(rig.controls))")
-    let plain = SessionRig(dir: dir.appendingPathComponent("b"))
-    plain.headsAnswer = heads
-    try plain.welcome(v: 1, delta: false); plain.clearSent()
-    plain.feed(.notes([NoteAnnounce(id: "A1", seq: 5, title: "", digest: String(repeating: "a", count: 64))]))
-    try check(plain.controls == [.want(["A1"])], "a phone without delta is asked the old way")
+    try check(rig.controls == [.want(["A1"], base: ["A1": heads])], "the phone is asked with what the Mac holds (\(rig.controls))")
     let none = SessionRig(dir: dir.appendingPathComponent("c"))
-    try none.welcome(v: 1, delta: true); none.clearSent()
+    try none.welcome(); none.clearSent()
     none.feed(.notes([NoteAnnounce(id: "A1", seq: 5, title: "", digest: String(repeating: "a", count: 64))]))
     try check(none.controls == [.want(["A1"])], "nothing held: the whole note is wanted")
 
@@ -446,11 +422,6 @@ func pairingChecks() throws {
     try check(rig.exportBases.last! == heads, "the host is handed what the phone holds")
     guard case .file(let o)? = rig.controls.first else { throw CheckFailure(description: "no file offer: \(rig.controls)") }
     try check(o.delta && o.size == 756, "the offer says it is a delta")
-    let old = SessionRig(dir: dir.appendingPathComponent("e"))
-    try old.welcome(v: 1, delta: false); old.clearSent()
-    old.exportAnswer = { _ in .refused("none") }
-    old.feed(.want(["A1"], base: ["A1": heads]))
-    try check(old.exportBases.last! == nil, "a base from a phone that did not say delta is ignored")
 
     // A delta from the phone: whole is answered with have; short asks for the whole note; refused does too.
     func receive(_ r: SessionRig, xfer: UInt32, delta: Bool) throws {
@@ -534,14 +505,9 @@ func pairingChecks() throws {
         }
     }
 
-    // A phone that did not say push is never pushed to; one that did, only once the Mac knows what it holds.
-    let plain = SessionRig(dir: dir.appendingPathComponent("a"))
-    try plain.welcome(v: 1, delta: true); plain.clearSent()
-    plain.feed(.want(["A1"], base: ["A1": held]))
-    try check(!plain.session.push("A1") && !plain.session.peerPush, "a phone without push is not pushed to")
+    // Pushed only once the Mac knows what the phone holds.
     let rig = SessionRig(dir: dir.appendingPathComponent("b"))
-    try rig.welcome(v: 1, delta: true, push: true)
-    try check(rig.session.peerPush && writtenJSON(rig.controls.first { if case .welcome = $0 { true } else { false } }!)["push"] as? Bool == true, "the Mac says push back to a phone that said it")
+    try rig.welcome()
     rig.clearSent()
     try check(!rig.session.push("A1"), "heads not known: not pushed, the note is announced instead")
 
@@ -577,7 +543,7 @@ func pairingChecks() throws {
     // A phone file that says what the phone held: once it is installed, the next push leaves those operations out instead of
     // sending the phone's own typing back to it (remaining-v1 L.4).
     let echo = SessionRig(dir: dir.appendingPathComponent("d"))
-    try echo.welcome(v: 1, delta: true, push: true)
+    try echo.welcome()
     answerWithFile(echo)
     let phoneHeld = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRT5", "PHONE": "01M7PEC69Z6M1T1WDDDTS8FRT6"]
     let bytes = Data(repeating: 4, count: 300), sha = sha256Hex(bytes)
@@ -589,7 +555,7 @@ func pairingChecks() throws {
 
     // Size decides whether the pen holds a transfer: a small delta goes while the pen is writing, a large copy waits.
     let pen = SessionRig(dir: dir.appendingPathComponent("c"))
-    try pen.welcome(v: 1, delta: true, push: true)
+    try pen.welcome()
     pen.penOn = true
     answerWithFile(pen, size: 756)
     pen.clearSent()
@@ -619,7 +585,7 @@ func pairingChecks() throws {
 
     // A new file offered while one is being merged is refused "busy"; the phone's retry brings it back.
     let busy = SessionRig(dir: dir.appendingPathComponent("busy"))
-    try busy.welcome(v: 1); busy.clearSent()
+    try busy.welcome(); busy.clearSent()
     busy.holdInstall = true
     busy.installAnswer = { _, _ in .installed(seq: 4, digest: d1, ops: 2) }
     try oneFile(busy, xfer: 1)
@@ -635,14 +601,14 @@ func pairingChecks() throws {
 
     // A chunk that fails to write fails the transfer at once, not at file_end.
     let bad = SessionRig(dir: dir.appendingPathComponent("bad"), diskWrite: { _, _ in throw CocoaError(.fileWriteUnknown) })
-    try bad.welcome(v: 1); bad.clearSent()
+    try bad.welcome(); bad.clearSent()
     try oneFile(bad, xfer: 1, chunk: 40, send: false)
     try check(bad.controls == [.fileError(xfer: 1, id: "A1", reason: "write")] && !bad.session.transferInProgress, "a failed write answers file_error at the chunk (\(bad.controls))")
     try check(bad.stagingFiles.isEmpty, "and leaves nothing staged")
 
     // A copy whose only extra operations were rejected is not asked for again until the phone's digest changes.
     let gain = SessionRig(dir: dir.appendingPathComponent("gain"))
-    try gain.welcome(v: 1); gain.clearSent()
+    try gain.welcome(); gain.clearSent()
     gain.installAnswer = { _, _ in .installed(seq: 1, digest: d2, ops: 1, rejected: 3, nothingNew: true) }
     gain.feed(.notes([NoteAnnounce(id: "A1", seq: 5, title: "", digest: d1)]))
     try check(gain.controls == [.want(["A1"])], "asked for the first time")
@@ -655,7 +621,7 @@ func pairingChecks() throws {
 
     // The bounce guard, both ways: three in a minute, the fourth held back and tried again when a slot frees.
     let guardRig = SessionRig(dir: dir.appendingPathComponent("guard"))
-    try guardRig.welcome(v: 1); guardRig.clearSent()
+    try guardRig.welcome(); guardRig.clearSent()
     guardRig.haveDiffers = true
     var asked = 0
     for i in 0..<3 {
@@ -671,7 +637,7 @@ func pairingChecks() throws {
 
     // No answer after the last chunk: given up after 60 s, on this side too (the phone's retry rule is its own).
     let wait = SessionRig(dir: dir.appendingPathComponent("wait"))
-    try wait.welcome(v: 1); wait.clearSent()
+    try wait.welcome(); wait.clearSent()
     let f = dir.appendingPathComponent("w.bin"), bytes = Data(repeating: 7, count: 200); try bytes.write(to: f)
     let sha = sha256Hex(bytes)
     wait.exportAnswer = { _ in .file(url: f, size: 200, sha256: sha, seq: 3, digest: d1, delta: false) }
@@ -685,25 +651,24 @@ func pairingChecks() throws {
 // MARK: - Sync
 
 @MainActor func syncChecks() throws {
-    // The want computations. v0: by sequence against the last merged one (or the held one); v1: by digest.
-    let ann = [NoteAnnounce(id: "A", seq: 5, title: ""), NoteAnnounce(id: "B", seq: 5, title: ""), NoteAnnounce(id: "C", seq: 5, title: ""),
-               NoteAnnounce(id: "D", seq: 5, title: ""), NoteAnnounce(id: "E", seq: 5, title: ""), NoteAnnounce(id: "A", seq: 6, title: "")]
-    try check(LinkSync.wantV0(announced: ann, merged: ["C": 4], held: ["B": 5, "C": 5, "D": 9], refused: ["E"]) == ["A", "C", "D"],
-              "v0 want: unknown or changed sequences, once, never refused ones; the merged record wins over the held sequence")
+    // The want computation: by digest.
     let d1 = String(repeating: "a", count: 64), d2 = String(repeating: "b", count: 64)
-    let v1ann = [NoteAnnounce(id: "A", seq: 1, title: "", digest: d1), NoteAnnounce(id: "B", seq: 1, title: "", digest: d1),
-                 NoteAnnounce(id: "C", seq: 1, title: "", digest: d1), NoteAnnounce(id: "E", seq: 1, title: "", digest: d1),
-                 NoteAnnounce(id: "N", seq: 1, title: "")]
-    try check(LinkSync.want(announced: v1ann, digests: ["B": d1, "C": d2], refused: ["E"]) == ["A", "C"],
-              "v1 want: missing notes and different digests only, never refused ones or entries without a digest")
+    let listed = [NoteAnnounce(id: "A", seq: 1, title: "", digest: d1), NoteAnnounce(id: "B", seq: 1, title: "", digest: d1),
+                  NoteAnnounce(id: "C", seq: 1, title: "", digest: d1), NoteAnnounce(id: "E", seq: 1, title: "", digest: d1),
+                  NoteAnnounce(id: "N", seq: 1, title: ""), NoteAnnounce(id: "A", seq: 2, title: "", digest: d1)]
+    try check(LinkSync.want(announced: listed, digests: ["B": d1, "C": d2], refused: ["E"]) == ["A", "C"],
+              "want: missing notes and different digests only, once, never refused ones or entries without a digest")
 
     let dir = linkTemp(); defer { try? FileManager.default.removeItem(at: dir) }
     let model = LibraryModel(folder: dir.appendingPathComponent("lib"))
     let phone = try PhoneNote(dir: dir, title: "Phone note")
     let v1 = try phone.export()
+    let digest1 = try phone.note.syncDigest().digest
     try phone.rename("Renamed on phone")
     let v2 = try phone.export()
+    let digest2 = try phone.note.syncDigest().digest
     try check(v2.seq > v1.seq, "fixture: the second export has a higher sequence")
+    let digestAt = [v1.seq: digest1, v2.seq: digest2]
 
     let rig = SessionRig(dir: dir.appendingPathComponent("rig"))
     rig.installAnswer = { offer, file in
@@ -713,14 +678,15 @@ func pairingChecks() throws {
         }
     }
     rig.wantAnswer = { notes in MainActor.assumeIsolated {
-        LinkSync.wantV0(announced: notes, merged: [:], held: Dictionary(model.notes.map { ($0.id, $0.localSequence) }, uniquingKeysWith: max), refused: [])
+        let held = Dictionary(model.notes.map { ($0.id, $0.localSequence) }, uniquingKeysWith: max)
+        return LinkSync.want(announced: notes, digests: held.compactMapValues { digestAt[$0] }, refused: [])
     } }
     try rig.welcome(); rig.clearSent()
 
     // want, then transfer, then have.
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "Phone note")])) 
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "Phone note", digest: digest1)]))
     try check(rig.controls == [.want([phone.noteId])], "an unknown note is wanted")
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "")]))
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "", digest: digest1)]))
     try check(rig.controls == [.want([phone.noteId])], "a note already requested is not requested twice")
     let (o1, p1) = try offer(for: v1.file, id: phone.noteId, seq: v1.seq, xfer: 1)
     try check(p1.count >= 2, "fixture spans several chunks (\(p1.count))")
@@ -734,9 +700,9 @@ func pairingChecks() throws {
 
     // Nothing wanted when current; wanted again at a higher sequence even though the first request completed.
     rig.clearSent()
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "")]))
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v1.seq), title: "", digest: digest1)]))
     try check(rig.controls.isEmpty, "a current note is not wanted")
-    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v2.seq), title: "")]))
+    rig.feed(.notes([NoteAnnounce(id: phone.noteId, seq: Int64(v2.seq), title: "", digest: digest2)]))
     try check(rig.controls == [.want([phone.noteId])], "a higher sequence is wanted")
 
     // Hash mismatch: error, nothing left behind, nothing changed; a retry with good bytes works.
@@ -794,7 +760,8 @@ func pairingChecks() throws {
     let rig2 = SessionRig(epoch: 9, dir: dir.appendingPathComponent("rig2"))
     rig2.installAnswer = rig.installAnswer; rig2.wantAnswer = rig.wantAnswer
     try rig2.welcome(); rig2.clearSent()
-    rig2.feed(.notes([NoteAnnounce(id: macId, seq: Int64(imp.seq + 100), title: "")]))
+    let impDigest = try impostor.note.syncDigest().digest
+    rig2.feed(.notes([NoteAnnounce(id: macId, seq: Int64(imp.seq + 100), title: "", digest: impDigest)]))
     let (oImp, pImp) = try offer(for: imp.file, id: macId, seq: imp.seq, xfer: 1)
     send(rig2, oImp, pImp)
     guard case .fileError(1, macId, let reason)? = rig2.controls.last else { throw CheckFailure(description: "Mac note offer is refused (\(rig2.controls))") }
@@ -836,7 +803,7 @@ func pairingChecks() throws {
             let i = data.dropFirst().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
             if let t = sentAt.withLock({ $0.removeValue(forKey: i) }) { ages.withLock { $0.append(Double(monotonicNs() - t) / 1e6) } }
         }
-        try connection.sync { _ = try rig.welcome(v: 1, delta: true) }
+        try connection.sync { _ = try rig.welcome() }
         let chunks = 40, size = chunks * 65_000
         let data = Data((0..<size).map { UInt8($0 % 251) })
         let sha = sha256Hex(data)
@@ -878,7 +845,7 @@ func pairingChecks() throws {
     func rigWithStuckDisk() throws -> (SessionRig, OSAllocatedUnfairLock<[@Sendable () -> Void]>) {
         let queued = OSAllocatedUnfairLock(initialState: [@Sendable () -> Void]())
         let rig = SessionRig(files: { block in queued.withLock { $0.append(block) } })
-        try rig.welcome(v: 1, delta: true)
+        try rig.welcome()
         rig.feed(.pad(on: true)) // the 5 s limit
         let chunks = 80, size = 65_000
         rig.feed(.control(.file(FileOffer(xfer: 3, id: "01HSTUCKDISK000000000000000", seq: 2, size: Int64(chunks * size), sha256: String(repeating: "0", count: 64), chunks: Int64(chunks), delta: false))))
@@ -911,7 +878,7 @@ func pairingChecks() throws {
 @MainActor func replacedWhileWritingChecks() throws {
     let queued = OSAllocatedUnfairLock(initialState: [@Sendable () -> Void]())
     let old = SessionRig(files: { block in queued.withLock { $0.append(block) } })
-    try old.welcome(v: 1, delta: true)
+    try old.welcome()
     let source = old.dir.appendingPathComponent("note.bin")
     try Data((0..<60).map { UInt8($0) }).write(to: source)
     let (o1, pieces) = try offer(for: source, id: "01HREPLACED00000000000000A", seq: 4, xfer: 1, chunkSize: 20)
@@ -924,7 +891,7 @@ func pairingChecks() throws {
     try check(old.closed && old.controls.contains(.bye(reason: "replaced")), "the old session is closed with bye: replaced")
     try check(old.stagingFiles.count == 1, "the partial file is not removed from under a write still queued")
     let new = SessionRig(dir: old.dir)
-    try new.welcome(v: 1, delta: true)
+    try new.welcome()
     send(new, o1, pieces)
     try check(new.installed.count == 1, "the new connection's transfer completes (\(new.installed.count))")
     // The old queue now catches up: the write, then the abort, in order.
@@ -934,37 +901,7 @@ func pairingChecks() throws {
     try check(old.logs.contains { $0.contains("transfer-aborted") && $0.contains("partial-file-removed=true") }, "the abort is logged once the file is gone")
 }
 
-// MARK: - What a connection carries, and an incoming file's order (improve-v1 A3, A4)
-
-/// Every hello of `code/shared/link-v1/negotiate-v1.json`: what the Mac refuses, says in welcome and then acts on. The phone's
-/// tests run the other half of the same table.
-@MainActor func negotiationChecks() throws {
-    let rows = try sharedJSON("link-v1/negotiate-v1.json")["mac"] as! [[String: Any]]
-    try check(rows.count == 128, "128 hellos (\(rows.count))")
-    func side(_ any: Any?) -> (v: Int, on: Set<String>) { let d = any as! [String: Any]; return (d["v"] as! Int, Set(d["on"] as! [String])) }
-    func named(_ flags: [(String, Bool)]) -> Set<String> { Set(flags.filter(\.1).map(\.0)) }
-    for row in rows {
-        let hello = side(row["hello"])
-        let rig = SessionRig()
-        let token = PairedPhoneStore.newToken()
-        rig.store.add(PairedPhone(phoneId: rig.phoneId, name: "Galaxy S23 Ultra", token: token))
-        rig.hello(token: token, v: hello.v, delta: hello.on.contains("delta"), push: hello.on.contains("push"), keep: hello.on.contains("keep"),
-                  ptime: hello.on.contains("ptime"), tools: hello.on.contains("tools"))
-        let welcome = rig.controls.compactMap { control -> (v: Int, on: Set<String>)? in
-            guard case .welcome(let v, _, _, _, let delta, let push, let keep, let ptime, let tools) = control else { return nil }
-            return (Int(v), named([("delta", delta), ("push", push), ("keep", keep), ("ptime", ptime), ("tools", tools)]))
-        }.first
-        if row["refused"] != nil {
-            try check(welcome == nil && rig.controls == [.bye(reason: "version")] && rig.closed, "hello v\(hello.v) \(hello.on) is refused for its version (\(rig.controls))")
-            continue
-        }
-        let says = side(row["welcome"]), features = side(row["features"])
-        try check(welcome?.v == says.v && welcome?.on == says.on, "hello v\(hello.v) \(hello.on.sorted()): welcome says v\(says.v) \(says.on.sorted()) (\(String(describing: welcome)))")
-        let s: LinkSession = rig.session
-        let acted = named([("delta", s.peerDelta), ("push", s.peerPush), ("keep", s.peerKeep), ("ptime", s.peerPointerTime), ("tools", s.peerTools)])
-        try check(s.peerVersion == features.v && acted == features.on, "hello v\(hello.v) \(hello.on.sorted()): the Mac acts on v\(features.v) \(features.on.sorted()) (v\(s.peerVersion) \(acted.sorted()))")
-    }
-}
+// MARK: - An incoming file's order (improve-v1 A4)
 
 /// A file refused part way says so once, whatever of it arrives afterwards, and a write that fails behind `file_end` says so once.
 @MainActor func incomingOrderChecks() throws {
@@ -974,7 +911,7 @@ func pairingChecks() throws {
     let parts = (0..<3).map { data.subdata(in: ($0 * 100)..<(($0 + 1) * 100)) }
 
     let rig = SessionRig()
-    try rig.welcome(v: 1); rig.clearSent()
+    try rig.welcome(); rig.clearSent()
     rig.feed(.file(offer)); rig.feed(.fileChunk(xfer: 4, index: 1, data: parts[1]))
     for (i, part) in parts.enumerated() { rig.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
     rig.feed(.fileEnd(xfer: 4))
@@ -984,7 +921,7 @@ func pairingChecks() throws {
     final class Held: @unchecked Sendable { var blocks: [@Sendable () -> Void] = [] }
     let held = Held()
     let slow = SessionRig(files: { held.blocks.append($0) }, diskWrite: { _, _ in throw CocoaError(.fileWriteUnknown) })
-    try slow.welcome(v: 1); slow.clearSent()
+    try slow.welcome(); slow.clearSent()
     slow.feed(.file(offer))
     for (i, part) in parts.enumerated() { slow.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
     slow.feed(.fileEnd(xfer: 4))
@@ -997,11 +934,11 @@ func pairingChecks() throws {
     // disagree with it: with the hash still to come, the same transfer starts again behind the session's back.
     let later = Held()
     let odd = SessionRig(files: { later.blocks.append($0) })
-    try odd.welcome(v: 1); odd.clearSent()
+    try odd.welcome(); odd.clearSent()
     odd.feed(.file(offer))
     for (i, part) in parts.enumerated() { odd.feed(.fileChunk(xfer: 4, index: UInt32(i), data: part)) }
     odd.feed(.fileEnd(xfer: 4))
-    odd.session.plan.closed(); odd.session.plan.connected(version: 1, delta: false, push: false)
+    odd.session.plan.closed(); odd.session.plan.connected()
     _ = odd.session.plan.peerFile(offer: offer)
     while !later.blocks.isEmpty { later.blocks.removeFirst()() }
     try check(odd.controls == [.fileError(xfer: 4, id: "A1", reason: "order")] && odd.installed.isEmpty && odd.stagingFiles.isEmpty && !odd.session.transferInProgress,
@@ -1015,7 +952,7 @@ func pairingChecks() throws {
 /// expected (logged once per kind). Messages that are not a phone's are ignored with one line, however often they come.
 func relayChecks() throws {
     let rig = SessionRig()
-    try rig.welcome(v: 1, delta: true, push: true, ptime: true, tools: true)
+    try rig.welcome()
     rig.logs.removeAll()
     let wire = WireRect(x: 1, y: 2, w: 300, h: 150)
     let tool = PadToolMessage(tool: .pen, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 1)
@@ -1042,7 +979,7 @@ func relayChecks() throws {
     try check(early.viewing.isEmpty && early.pad.isEmpty && !early.logs.contains { $0.contains("not-expected") }, "before welcome nothing is sorted: hello, code and bye only")
     // A session nobody listens to answers a request with its fallback and never crashes.
     let deaf = SessionRig()
-    _ = try deaf.welcome(v: 1, delta: true)
+    _ = try deaf.welcome()
     deaf.session.events = nil
     deaf.feed(.viewing("A")); deaf.feed(.want(["N1"], base: nil))
     try check(deaf.viewing.isEmpty && !deaf.closed, "with no sink an event is dropped and the session carries on")

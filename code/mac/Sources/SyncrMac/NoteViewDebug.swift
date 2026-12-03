@@ -12,7 +12,6 @@ import SyncrCore
     var textLayerSize: CGSize { get }
     var documentShown: Bool { get }
     var freeTextEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] { get }
-    var presentationName: String { get }
     func requestRedraw()
     /// A scroll gesture's deltas (points), the fingers still down, and the fingers coming off.
     func scrollGesture(x: Float, y: Float)
@@ -161,7 +160,7 @@ import SyncrCore
         let split = trace.filter { differs($0.ink, $0.text) }.count
         let moving = trace.filter { $0.moved }
         let unsynced = moving.filter { !$0.transaction }.count
-        return "pan-sync [\(host?.presentationName ?? "-")]: \(trace.count) frames, \(split) with text and ink at different viewports, \(moving.count) moved, \(unsynced) moved without the transaction, \(trace.filter { $0.transaction }.count) transaction, \(trace.filter { !$0.transaction }.count) arrival"
+        return "pan-sync: \(trace.count) frames, \(split) with text and ink at different viewports, \(moving.count) moved, \(unsynced) moved without the transaction, \(trace.filter { $0.transaction }.count) transaction, \(trace.filter { !$0.transaction }.count) arrival"
     }
 
     // MARK: Debug pan bench (debug flag only; `code/shared/latency/run.sh pan`)

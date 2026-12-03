@@ -426,7 +426,7 @@ package final class MeshRenderer {
                     let ox = stroke.originX + place.x, oy = stroke.originY + place.y
                     // Ink being moved is drawn through the gesture's transform, so it is not culled by its stored place.
                     guard marked == 2 || visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
-                    // A page clips its ink; the old auto-height page and the sheets inside it never did.
+                    // A page clips its ink; an auto-height page does not.
                     if showPaper { guard clip(to: geometry.page(forSheet: stroke.sheetId).flatMap { $0.autoHeight ? nil : $0.rect }) else { return } }
                     bind(stroke.highlighter)
                     draw(upload.vertices, upload.indices, count: mesh.indices.count / 4, origin: SIMD2(ox, oy),
