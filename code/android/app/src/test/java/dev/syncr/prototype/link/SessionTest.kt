@@ -164,10 +164,9 @@ class SessionTest {
         h.wishes.viewing("n1"); h.wishes.pad(true)
         h.session.start(); h.drain()
         h.welcome()
-        val sent = h.controls()
-        assertEquals(LinkMessage.Notes(listOf(NoteMeta("n1", 3, "One"))), sent[0])
-        assertEquals(LinkMessage.Viewing("n1"), sent[1])
-        assertEquals(LinkMessage.Pad(true), sent[2])
+        assertEquals(listOf(LinkMessage.Viewing("n1"), LinkMessage.Pad(true)), h.controls())
+        h.loop.runPosted() // the manifest goes once the digests are read
+        assertEquals(LinkMessage.Notes(listOf(NoteMeta("n1", 3, "One"))), h.controls().last())
         h.wishes.viewing(null)
         h.wishes.pad(false)
         assertEquals(listOf(LinkMessage.Viewing(null), LinkMessage.Pad(false)), h.controls())
@@ -189,8 +188,7 @@ class SessionTest {
     @Test fun messagesThatOnlyThePhoneSendsAreIgnoredFromTheMac() {
         val h = SessionHarness()
         h.session.start(); h.drain(); h.welcome(); h.drain()
-        for (c in listOf(testHello("x", "y", null), LinkMessage.Code("1234"), LinkMessage.Pad(true), LinkMessage.Viewing("a"),
-            LinkMessage.Notes(emptyList()), testFile(1, "a", 1, 1, "x", 1), LinkMessage.FileEnd(1))) h.mac(c)
+        for (c in listOf(testHello("x", "y", null), LinkMessage.Code("1234"), LinkMessage.Pad(true), LinkMessage.Viewing("a"))) h.mac(c)
         assertTrue(h.controls().isEmpty())
         assertEquals(Phase.CONNECTED, h.session.phase)
         h.cleanup()

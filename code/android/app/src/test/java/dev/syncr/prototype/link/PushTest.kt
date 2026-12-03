@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Latency-v1 T.3 on the phone: a changed note goes to a Mac that takes pushes as just its new operations, unasked. */
+/** Latency-v1 T.3 on the phone: a changed note goes to a Mac known to hold the rest as just its new operations, unasked. */
 class PushTest {
     private val held = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")
     private val exported = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT0")
@@ -21,7 +21,7 @@ class PushTest {
         h.source.contents["a"] = ByteArray(100_000) { 1 }
         h.source.headsOf["a"] = exported
         h.source.digestsOf["a"] = digest
-        h.session.start(); h.drain(); h.welcomeV1(push = true); h.loop.runPosted(); h.drain()
+        h.session.start(); h.drain(); h.welcome(); h.loop.runPosted(); h.drain()
         return h
     }
 

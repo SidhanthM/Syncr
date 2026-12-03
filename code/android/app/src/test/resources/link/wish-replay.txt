@@ -1,1095 +1,407 @@
 ## every combination at welcome
-welcome=v0 viewing=null pad=false wish=null frame=false tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=null frame=false tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=null frame=false tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=null frame=false tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=null frame=true tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=null frame=true tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=null frame=true tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=null frame=true tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-welcome=v0 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-welcome=v0 viewing=null pad=true wish=null frame=false tool=false pointer=false
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=false tool=false pointer=true
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=false tool=true pointer=false
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=false tool=true pointer=true
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=true tool=false pointer=false
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=true tool=false pointer=true
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=true tool=true pointer=false
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=null frame=true tool=true pointer=true
-  Pad(on=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=false wish=null frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=false tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=false tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=true tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=null frame=true tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  Viewing(id=n1)
-welcome=v0 viewing=n1 pad=true wish=null frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=null frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v0 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=null pad=false wish=null frame=false tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=null frame=false tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=null frame=false tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=null frame=false tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=null frame=true tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=null frame=true tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=null frame=true tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=null frame=true tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-welcome=v1 viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=null frame=false tool=false pointer=false
-  Pad(on=true)
-welcome=v1 viewing=null pad=true wish=null frame=false tool=false pointer=true
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=null frame=false tool=true pointer=false
-  Pad(on=true)
-welcome=v1 viewing=null pad=true wish=null frame=false tool=true pointer=true
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=null frame=true tool=false pointer=false
-  Pad(on=true)
-welcome=v1 viewing=null pad=true wish=null frame=true tool=false pointer=true
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=null frame=true tool=true pointer=false
-  Pad(on=true)
-welcome=v1 viewing=null pad=true wish=null frame=true tool=true pointer=true
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v1 viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=null frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=null frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=null frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=null frame=false tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=null frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=null frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=null frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=null frame=true tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=v1 viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-welcome=v1 viewing=n1 pad=true wish=null frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=v1 viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=null frame=false tool=false pointer=false
-welcome=tools viewing=null pad=false wish=null frame=false tool=false pointer=true
+viewing=null pad=false wish=null frame=false tool=false pointer=false
+viewing=null pad=false wish=null frame=false tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=null frame=false tool=true pointer=false
-welcome=tools viewing=null pad=false wish=null frame=false tool=true pointer=true
+viewing=null pad=false wish=null frame=false tool=true pointer=false
+viewing=null pad=false wish=null frame=false tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=null frame=true tool=false pointer=false
-welcome=tools viewing=null pad=false wish=null frame=true tool=false pointer=true
+viewing=null pad=false wish=null frame=true tool=false pointer=false
+viewing=null pad=false wish=null frame=true tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=null frame=true tool=true pointer=false
-welcome=tools viewing=null pad=false wish=null frame=true tool=true pointer=true
+viewing=null pad=false wish=null frame=true tool=true pointer=false
+viewing=null pad=false wish=null frame=true tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
+viewing=null pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-welcome=tools viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
+viewing=null pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=null frame=false tool=false pointer=false
+viewing=null pad=true wish=null frame=false tool=false pointer=false
   Pad(on=true)
-welcome=tools viewing=null pad=true wish=null frame=false tool=false pointer=true
+viewing=null pad=true wish=null frame=false tool=false pointer=true
   Pad(on=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=null frame=false tool=true pointer=false
+viewing=null pad=true wish=null frame=false tool=true pointer=false
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=null frame=false tool=true pointer=true
+viewing=null pad=true wish=null frame=false tool=true pointer=true
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=null frame=true tool=false pointer=false
+viewing=null pad=true wish=null frame=true tool=false pointer=false
   Pad(on=true)
-welcome=tools viewing=null pad=true wish=null frame=true tool=false pointer=true
+viewing=null pad=true wish=null frame=true tool=false pointer=true
   Pad(on=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=null frame=true tool=true pointer=false
+viewing=null pad=true wish=null frame=true tool=true pointer=false
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=null frame=true tool=true pointer=true
+viewing=null pad=true wish=null frame=true tool=true pointer=true
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=tools viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=null pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+viewing=null pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Pad(on=true)
-  PadMode(local=false, aspect=2.0, read=true)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
+  Pad(on=true)
+  PadMode(local=false, aspect=2.0, read=true)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=null frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=null frame=false tool=false pointer=true
-  Viewing(id=n1)
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
+  Pad(on=true)
+  PadMode(local=false, aspect=2.0, read=true)
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
+  Pad(on=true)
+  PadMode(local=false, aspect=2.0, read=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=null frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=null frame=false tool=true pointer=true
-  Viewing(id=n1)
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
+  Pad(on=true)
+  PadMode(local=false, aspect=2.0, read=true)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+viewing=null pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
+  Pad(on=true)
+  PadMode(local=false, aspect=2.0, read=true)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=null frame=true tool=false pointer=false
+viewing=n1 pad=false wish=null frame=false tool=false pointer=false
   Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=null frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=null frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=null frame=true tool=true pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
+viewing=n1 pad=false wish=null frame=false tool=false pointer=true
   Viewing(id=n1)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
+viewing=n1 pad=false wish=null frame=false tool=true pointer=false
   Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=n1 pad=false wish=null frame=false tool=true pointer=true
   Viewing(id=n1)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=n1 pad=false wish=null frame=true tool=false pointer=false
   Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
+viewing=n1 pad=false wish=null frame=true tool=false pointer=true
   Viewing(id=n1)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
+viewing=n1 pad=false wish=null frame=true tool=true pointer=false
   Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=n1 pad=false wish=null frame=true tool=true pointer=true
   Viewing(id=n1)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
   Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
   Viewing(id=n1)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
   Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
-  Viewing(id=n1)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
-  Viewing(id=n1)
-welcome=tools viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
   Viewing(id=n1)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=null frame=false tool=false pointer=false
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
+  Viewing(id=n1)
+viewing=n1 pad=false wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
+  Viewing(id=n1)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=true wish=null frame=false tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
-welcome=tools viewing=n1 pad=true wish=null frame=false tool=false pointer=true
+viewing=n1 pad=true wish=null frame=false tool=false pointer=true
   Viewing(id=n1)
   Pad(on=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=null frame=false tool=true pointer=false
+viewing=n1 pad=true wish=null frame=false tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=null frame=false tool=true pointer=true
+viewing=n1 pad=true wish=null frame=false tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=null frame=true tool=false pointer=false
+viewing=n1 pad=true wish=null frame=true tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
-welcome=tools viewing=n1 pad=true wish=null frame=true tool=false pointer=true
+viewing=n1 pad=true wish=null frame=true tool=false pointer=true
   Viewing(id=n1)
   Pad(on=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=null frame=true tool=true pointer=false
+viewing=n1 pad=true wish=null frame=true tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=null frame=true tool=true pointer=true
+viewing=n1 pad=true wish=null frame=true tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=false pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=false tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=false pointer=true
+  Viewing(id=n1)
+  Pad(on=true)
+  PadMode(local=true, aspect=1.6, read=false)
+  Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
-welcome=tools viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=n1 pad=true wish=PadWish(local=true, aspect=1.6, read=false) frame=true tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   Frame(rect=WireRect(x=900.0, y=700.0, w=1600.0, h=1000.0))
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-  after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
-  Viewing(id=n1)
-  Pad(on=true)
-  PadMode(local=false, aspect=1.6, read=false)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=false pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=false tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=false
+  Viewing(id=n1)
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=false pointer=true
+  Viewing(id=n1)
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=false
+  Viewing(id=n1)
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+viewing=n1 pad=true wish=PadWish(local=false, aspect=1.6, read=false) frame=true tool=true pointer=true
+  Viewing(id=n1)
+  Pad(on=true)
+  PadMode(local=false, aspect=1.6, read=false)
+  Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
+  after pointerstate: PointerMode(v=1, on=true)
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=false pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=false tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=false pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   after pointerstate: PointerMode(v=1, on=true)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=false
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
-welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
+viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=true) frame=true tool=true pointer=true
   Viewing(id=n1)
   Pad(on=true)
   PadMode(local=false, aspect=2.0, read=true)
@@ -1097,8 +409,8 @@ welcome=tools viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0, read=tru
   after pointerstate: PointerMode(v=1, on=true)
 ## a script of changes
 start
-  Hello(device=Test phone, phoneId=0123456789abcdef0123456789abcdef, token=null, v=1, delta=true, push=true, keep=true, ptime=true, tools=true)
-welcome with tools
+  Hello(device=Test phone, phoneId=0123456789abcdef0123456789abcdef, token=null, v=1)
+welcome
 viewing n1
   Viewing(id=n1)
 viewing n1 again
@@ -1144,7 +456,7 @@ pointer on
 pointer off before the reconnect
   PointerMode(v=1, on=false)
 the Mac reports a frame again
-a reconnect: welcome with tools again
+a reconnect
   Pad(on=true)
   PadMode(local=true, aspect=1.6, read=false)
   Tool(tool=PEN, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=1, ack=0)
@@ -1153,10 +465,5 @@ eraser after the reconnect
   Tool(tool=ERASER, pen=FOUNTAIN, sizes={FOUNTAIN=MEDIUM, BALLPOINT=SMALL, FINELINER=SMALL, HIGHLIGHTER=LARGE}, inks={FOUNTAIN=named:INK, BALLPOINT=named:BLUE, FINELINER=named:RED, HIGHLIGHTER=named:ORANGE}, lassoBox=false, n=2, ack=0)
 viewing n2
   Viewing(id=n2)
-a reconnect: plain v1 welcome
-  Viewing(id=n2)
-  Pad(on=true)
-  PadMode(local=true, aspect=1.6, read=false)
-  Frame(rect=WireRect(x=10.0, y=20.0, w=300.0, h=200.0))
-pad off at v1
+pad off after the reconnect
   Pad(on=false)

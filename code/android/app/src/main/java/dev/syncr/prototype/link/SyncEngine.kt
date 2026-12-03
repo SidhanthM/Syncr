@@ -23,9 +23,9 @@ import java.security.MessageDigest
  *
  * Phone to Mac (wifi-link-v0 §3.3):
  * - After `welcome` ([welcome]): every non-deleted note, as `notes` messages.
- * - A changed note is told to the Mac at once (latency-v1 T.3), when its digest differs from the last one told. A Mac that takes
- *   pushes and is known to hold everything older gets just the new operations as a delta nobody asked for; any other Mac gets a
- *   `notes` announcement and asks.
+ * - A changed note is told to the Mac at once (latency-v1 T.3), when its digest differs from the last one told. A Mac known to
+ *   hold everything older gets just the new operations as a delta nobody asked for; otherwise it gets a `notes` announcement
+ *   and asks.
  * - On `want`: `export_copy` into the temp folder off the link thread, SHA-256, then `file`, chunks, `file_end`, one transfer at
  *   a time; the temp file is deleted once sent. `have` completes it; `file_error` retries once per connection.
  *
@@ -79,7 +79,6 @@ internal class SyncEngine(
     val delivered = ArrayList<Pair<String, Long>>()
 
     private var generation = 0
-    private var deltaOk = false
     private var out: Out? = null
     private var inbound: Inbound? = null
     /** The incoming file whose chunks are all in: being hashed, then merged. */
@@ -96,11 +95,10 @@ internal class SyncEngine(
 
     // ---- the connection ----
 
-    fun connect(v1: Boolean, delta: Boolean, push: Boolean) {
+    fun connect() {
         close()
-        deltaOk = v1 && delta
         generation++
-        plan.connected(if (v1) 1 else 0, delta, push)
+        plan.connected()
     }
 
     fun close() {
@@ -120,8 +118,8 @@ internal class SyncEngine(
     }
 
     /** After `welcome`: a clean slate for this connection, then the whole manifest. */
-    fun welcome(notes: List<NoteMeta>, version: Int = 0, delta: Boolean = false, push: Boolean = false) {
-        connect(version >= 1, delta, push)
+    fun welcome(notes: List<NoteMeta>) {
+        connect()
         manifest(notes)
     }
 
@@ -299,7 +297,7 @@ internal class SyncEngine(
             try {
                 tempDir.mkdirs()
                 // Read first: a save during the export makes this older than the file, which is safe, never newer.
-                val heads: Map<String, String> = if (deltaOk) try { source.heads(a.id).orEmpty() } catch (e: Exception) { emptyMap() } else emptyMap()
+                val heads: Map<String, String> = try { source.heads(a.id).orEmpty() } catch (e: Exception) { emptyMap() }
                 val base = a.base
                 if (a.pushed && base != null && heads.isNotEmpty() && heads == base) {
                     // A push of nothing: the Mac already holds every operation (this note changed only by merging the Mac's own).

@@ -12,17 +12,17 @@ class DeltaSyncTest {
     private val hex64 = "ab".repeat(32)
     private val heads = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")
 
-    private fun connected(delta: Boolean = true, vararg notes: NoteMeta): SessionHarness {
+    private fun connected(vararg notes: NoteMeta): SessionHarness {
         val h = SessionHarness()
         h.source.notes += notes
-        h.session.start(); h.drain(); h.welcomeV1(delta = delta); h.loop.runPosted(); h.drain()
+        h.session.start(); h.drain(); h.welcome(); h.loop.runPosted(); h.drain()
         return h
     }
 
     // ---- the sender ----
 
     @Test fun aWantWithWhatTheMacHasIsAnsweredWithJustADelta() {
-        val h = connected(true, NoteMeta("a", 5, "A"))
+        val h = connected(NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(10_000_000) { 1 }
         h.source.deltas["a"] = ByteArray(756) { 2 }
         h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
@@ -36,21 +36,8 @@ class DeltaSyncTest {
         h.cleanup()
     }
 
-    @Test fun noDeltaIsOfferedToAMacThatDidNotSayItUnderstandsOne() {
-        val h = connected(false, NoteMeta("a", 5, "A"))
-        h.source.contents["a"] = ByteArray(1000) { 1 }
-        h.source.deltas["a"] = ByteArray(10)
-        h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
-        h.loop.runPosted()
-        val sent = h.collect()
-        assertTrue(h.source.exportedDeltas.isEmpty())
-        assertFalse(sent.file!!.delta)
-        assertEquals(1000L, sent.file!!.size)
-        h.cleanup()
-    }
-
     @Test fun whenTheCoreWillNotMakeADeltaTheWholeNoteGoes() {
-        val h = connected(true, NoteMeta("a", 5, "A"))
+        val h = connected(NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(1000) { 1 }
         h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads))) // no delta available in the fixture: unanchored or too big
         h.loop.runPosted()
@@ -62,7 +49,7 @@ class DeltaSyncTest {
     }
 
     @Test fun aRefusedDeltaIsRetriedAsAWholeNote() {
-        val h = connected(true, NoteMeta("a", 5, "A"))
+        val h = connected(NoteMeta("a", 5, "A"))
         h.source.contents["a"] = ByteArray(1000) { 1 }
         h.source.deltas["a"] = ByteArray(10)
         h.mac(LinkMessage.Want(listOf("a"), mapOf("a" to heads)))
@@ -86,7 +73,7 @@ class DeltaSyncTest {
     }
 
     @Test fun aNoteThePhoneHoldsIsWantedWithWhatItHas() {
-        val h = connected(true)
+        val h = connected()
         h.source.headsOf["a"] = heads
         h.announced()
         assertEquals(LinkMessage.Want(listOf("a"), mapOf("a" to heads)), h.controls().single())
@@ -94,15 +81,7 @@ class DeltaSyncTest {
     }
 
     @Test fun aNoteThePhoneLacksIsWantedWhole() {
-        val h = connected(true)
-        h.announced()
-        assertEquals(LinkMessage.Want(listOf("a")), h.controls().single())
-        h.cleanup()
-    }
-
-    @Test fun aMacWithoutDeltasIsAskedTheOldWay() {
-        val h = connected(false)
-        h.source.headsOf["a"] = heads
+        val h = connected()
         h.announced()
         assertEquals(LinkMessage.Want(listOf("a")), h.controls().single())
         h.cleanup()
@@ -116,7 +95,7 @@ class DeltaSyncTest {
     }
 
     @Test fun aDeltaThatAppliedWholeIsAnsweredWithHave() {
-        val h = connected(true)
+        val h = connected()
         h.source.headsOf["a"] = heads
         h.announced(); h.drain()
         h.deliver(1, "a", ByteArray(40) { 5 }, delta = true)
@@ -128,7 +107,7 @@ class DeltaSyncTest {
     }
 
     @Test fun aDeltaThatFellShortIsNotTrustedTheWholeNoteIsAskedFor() {
-        val h = connected(true)
+        val h = connected()
         h.source.headsOf["a"] = heads
         h.source.deltaOutcome = CopyOutcome.Applied(1, NoteDigest("0".repeat(64), 1), "delta-short", 0)
         h.announced(); h.drain()
@@ -145,7 +124,7 @@ class DeltaSyncTest {
     }
 
     @Test fun aDeltaThePhoneCouldNotApplyIsRefusedAndTheWholeNoteIsAskedFor() {
-        val h = connected(true)
+        val h = connected()
         h.source.headsOf["a"] = heads
         h.source.deltaOutcome = CopyOutcome.Refused("no such note")
         h.announced(); h.drain()
@@ -156,8 +135,8 @@ class DeltaSyncTest {
         h.cleanup()
     }
 
-    @Test fun aWholeCopyStillGoesThroughApplyCopyWhateverTheCapability() {
-        val h = connected(true)
+    @Test fun aWholeCopyStillGoesThroughApplyCopy() {
+        val h = connected()
         h.announced(); h.drain()
         h.deliver(1, "a", ByteArray(40) { 5 }, delta = false)
         assertEquals(listOf("a"), h.source.copiesApplied)

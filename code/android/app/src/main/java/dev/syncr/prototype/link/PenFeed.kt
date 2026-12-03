@@ -304,12 +304,6 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         return out
     }
 
-    /** Link thread: forgets everything still queued (a reconnect). The pen side's open stroke is unaffected. */
-    fun discard() {
-        orphans.clear()
-        head.set(tail.get())
-    }
-
     companion object {
         /** Samples per slot; an input batch of more goes out as several frames. */
         const val MAX_BATCH = 64

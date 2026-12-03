@@ -9,15 +9,16 @@ import org.junit.Test
 class FileTransferTest {
     private fun SessionHarness.connected(vararg notes: NoteMeta): SessionHarness {
         source.notes += notes
-        session.start(); drain(); welcome(); drain()
+        session.start(); drain(); welcome(); loop.runPosted(); drain()
         return this
     }
 
     @Test fun manifestListsEveryNoteAfterWelcome() {
         val h = SessionHarness()
         h.source.notes += listOf(NoteMeta("a", 1, "A"), NoteMeta("b", 2, "B"))
-        h.session.start(); h.drain(); h.welcome()
-        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 1, "A"), NoteMeta("b", 2, "B"))), h.controls().single())
+        h.session.start(); h.drain(); h.welcome(); h.loop.runPosted()
+        // The (empty) trash list goes first and alone.
+        assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 1, "A"), NoteMeta("b", 2, "B"))), h.controls().last())
         h.cleanup()
     }
 
@@ -138,12 +139,12 @@ class FileTransferTest {
     @Test fun anOpenNotesSavesAreAnnouncedAtOnceEachOnce() {
         val a1 = NoteMeta("a", 1, "A")
         val h = SessionHarness().connected(a1)
-        h.sync.update(listOf(NoteMeta("a", 2, "A")))
+        h.sync.update(listOf(NoteMeta("a", 2, "A"))); h.loop.runPosted()
         assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 2, "A"))), h.controls().single())
-        h.sync.update(listOf(NoteMeta("a", 3, "A")))
+        h.sync.update(listOf(NoteMeta("a", 3, "A"))); h.loop.runPosted()
         assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 3, "A"))), h.controls().single())
         // The same list again is silent, however long it is left.
-        h.sync.update(listOf(NoteMeta("a", 3, "A")))
+        h.sync.update(listOf(NoteMeta("a", 3, "A"))); h.loop.runPosted()
         h.clock.now += 5_000
         h.sync.tick()
         assertTrue(h.controls().isEmpty())
@@ -152,10 +153,10 @@ class FileTransferTest {
 
     @Test fun aChangeToAClosedNoteOrANewNoteGoesOutAtOnce() {
         val h = SessionHarness().connected(NoteMeta("a", 1, "A"))
-        h.sync.update(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New")))
+        h.sync.update(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New"))); h.loop.runPosted()
         assertEquals(LinkMessage.Notes(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New"))), h.controls().single())
         // An unchanged list is silent.
-        h.sync.update(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New")))
+        h.sync.update(listOf(NoteMeta("a", 4, "A"), NoteMeta("n", 1, "New"))); h.loop.runPosted()
         assertTrue(h.controls().isEmpty())
         h.cleanup()
     }

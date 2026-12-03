@@ -16,7 +16,7 @@ import dev.syncr.core.StrokeView
 internal object CanvasFixtures {
     /** Medium pen: 4 canvas units wide. */
     val pen = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
-    val firstSheet = SheetView("sheet", "creation", 0f, 0f)
+    val firstSheet = SheetView("sheet", "creation")
 
     fun line(vararg points: Pair<Float, Float>) = SampleChannels(
         points.map { it.first },
@@ -43,7 +43,7 @@ internal object CanvasFixtures {
         texts: List<dev.syncr.core.TextBlockView> = emptyList(),
     ) = NotesState(
         snapshot = NoteSnapshot(
-            "note", "Test", null, EntityHead("creation", null), EntityHead("creation", null), sheets, strokes, 1u,
+            "note", "Test", null, EntityHead("creation", null), sheets, strokes, 1u,
             EventCursor("stream", 1u), null, null, emptyList(), emptyList(), kind = dev.syncr.core.NoteKind.NOTE,
             textBlocks = texts,
         ),

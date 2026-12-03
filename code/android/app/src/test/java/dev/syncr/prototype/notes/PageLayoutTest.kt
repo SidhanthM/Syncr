@@ -1,7 +1,6 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.Affine
-import dev.syncr.core.SheetView
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -42,20 +41,16 @@ class PageLayoutTest {
         assertEquals(1080f / 1600f, fit.scale, 1e-6f); assertEquals(0f, fit.tx)
         assertEquals(2000f, fit.toSheet(0f, 0f).second, .001f)
     }
-    @Test fun legacyOriginIsAppliedAfterTransformNotScaledByIt() {
-        val sheet = SheetView("old", "create", 0f, 3200f)
+    @Test fun aPageOffsetIsAppliedAfterTransformNotScaledByIt() {
         val local = Affine(2.0, 0.0, 0.0, 2.0, 10.0, 20.0)
-        assertEquals(210f to 3620f, transformedPoint(100f, 200f, canvasTransform(sheet, local)))
-        // New canvas ink on the first sheet has no origin offset, even below old sheets.
-        assertEquals(3400f to 10000f, transformedPoint(3400f, 10000f,
-            canvasTransform(SheetView("first", "c", 0f, 0f), IDENTITY)))
+        assertEquals(210f to 3620f, transformedPoint(100f, 200f, canvasTransform(local, 0f to 3200f)))
+        assertEquals(3400f to 10000f, transformedPoint(3400f, 10000f, canvasTransform(IDENTITY, 0f to 0f)))
     }
-    @Test fun canvasSelectionResizeIsConjugatedForEachLegacySheet() {
-        val sheet = SheetView("old", "create", 0f, 3200f)
+    @Test fun canvasSelectionResizeIsConjugatedThroughThePageOffset() {
         val gesture = scaleAbout(2.0, 100.0, 3300.0)
-        val local = localGesture(sheet, gesture)
+        val local = localGesture(gesture, 0f to 3200f)
         val expected = transformedPoint(100f, 3400f, gesture)
-        val actual = transformedPoint(100f, 200f, canvasTransform(sheet, local))
+        val actual = transformedPoint(100f, 200f, canvasTransform(local, 0f to 3200f))
         assertEquals(expected, actual)
     }
     @Test fun pinchSnapsToColumnAndActualSizeOnlyWhenClose() {

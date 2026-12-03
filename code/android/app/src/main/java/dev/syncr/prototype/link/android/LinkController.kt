@@ -88,8 +88,6 @@ data class LinkUi(
     val pairedMac: String? = null,
     val target: StreamTarget = StreamTarget(),
     val pointer: PointerStatus = PointerStatus(),
-    /** This connection carries the tool bar's messages (both sides said `tools`, tablet-tools-v1). */
-    val tools: Boolean = false,
     /** The pairing screen's subject while one is open (a scanned code, or a Mac picked from the list); null otherwise. */
     val pairing: PairingTarget? = null,
     /** Bluetooth ink v1: the third carrier's state for this connection; null when it is off or not offered. */
@@ -146,9 +144,6 @@ class LinkController private constructor(private val app: Application) {
 
     /** IDs of pad strokes the Mac refused, as they come; a new collector gets the last 32 again. The pad takes them off the glass. */
     val refusedStrokes: SharedFlow<String> = refused.asSharedFlow()
-
-    /** Whether the Mac confirms strokes by ID, so strokes kept through a drop are sent again on the next connection. */
-    val keepsStrokes: Boolean get() = delivery.peerKeeps
 
     private fun openOutbox(): StrokeOutbox {
         val box = try {
@@ -295,7 +290,7 @@ class LinkController private constructor(private val app: Application) {
     /** The pad opened or closed in Stream. */
     fun padOpened(on: Boolean) = wishes.pad(on)
 
-    /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo (tablet-tools-v1). Dropped unless the connection carries `tools`. */
+    /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo (tablet-tools-v1). Dropped unless connected with the pad open. */
     fun sendPath(path: PadPath) { client?.sendPath(path) }
     fun sendHistory(redo: Boolean) { client?.sendHistory(redo) }
 
@@ -464,10 +459,9 @@ class LinkController private constructor(private val app: Application) {
                     val status = event.status
                     if (client === self) {
                         if (status.phase == Phase.CONNECTED) pairingEndpoint = null
-                        // A Mac that confirms strokes lets the pad go on through a drop: its target stays, so ink drawn meanwhile is kept.
+                        // The pad goes on through a drop: its target stays, so ink drawn meanwhile is kept.
                         if (status.phase != Phase.CONNECTED) layoutFlow.value = null
-                        if (status.phase != Phase.CONNECTED && !delivery.peerKeeps) { target = StreamTarget() }
-                        ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target, tools = it.tools && status.phase == Phase.CONNECTED,
+                        ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target,
                             pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
                             bluetooth = if (status.phase == Phase.CONNECTED) it.bluetooth else null) }
                         updateWifiLock()
@@ -481,7 +475,6 @@ class LinkController private constructor(private val app: Application) {
                 }
                 is LinkEvent.Layout -> if (client === self) layoutFlow.value = event.layout
                 is LinkEvent.Pointer -> if (client === self) ui.update { it.copy(pointer = event.status) }
-                is LinkEvent.Tools -> if (client === self) ui.update { it.copy(tools = event.on) }
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
                 is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
                 // The client acts on these itself, and nothing here asked for them.
@@ -501,7 +494,7 @@ class LinkController private constructor(private val app: Application) {
         client = null
         c.stop()
         target = StreamTarget()
-        ui.update { it.copy(status = SessionStatus(), found = emptyList(), target = target, pointer = PointerStatus(), tools = false) }
+        ui.update { it.copy(status = SessionStatus(), found = emptyList(), target = target, pointer = PointerStatus()) }
     }
 
     /** Where the paired Mac is: seen by discovery, or the address of the last good connection. */

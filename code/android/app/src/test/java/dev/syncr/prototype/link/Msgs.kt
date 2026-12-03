@@ -9,10 +9,7 @@ import dev.syncr.core.TargetInfo
 internal fun testOffer(xfer: Long, id: String, seq: Long, size: Long, sha256: String, chunks: Long, delta: Boolean = false, heads: Map<String, String>? = null) =
     FileOffer(xfer, id, seq, size, sha256, chunks, delta, heads)
 
-internal fun testHello(
-    device: String, phoneId: String, token: String?, v: Int = Messages.VERSION, delta: Boolean = false, push: Boolean = false, keep: Boolean = false,
-    ptime: Boolean = false, tools: Boolean = false,
-) = LinkMessage.Hello(device, phoneId, token, v, delta, push, keep, ptime, tools)
+internal fun testHello(device: String, phoneId: String, token: String?, v: Int = Messages.VERSION) = LinkMessage.Hello(device, phoneId, token, v)
 
 internal fun testFile(xfer: Long, id: String, seq: Long, size: Long, sha256: String, chunks: Long, delta: Boolean = false, heads: Map<String, String>? = null) =
     LinkMessage.File(FileOffer(xfer, id, seq, size, sha256, chunks, delta, heads))

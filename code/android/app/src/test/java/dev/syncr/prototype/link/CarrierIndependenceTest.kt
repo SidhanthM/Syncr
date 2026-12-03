@@ -33,7 +33,7 @@ import org.junit.Test
  * first datagram arrived.
  */
 class CarrierIndependenceTest {
-    private val mac = FakeMac(version = 1)
+    private val mac = FakeMac()
     private val notes = NotesFixture()
     private val feed = PenFeed()
     private val pool = IdPool({ newId() })

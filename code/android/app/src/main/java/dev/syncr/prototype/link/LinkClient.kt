@@ -66,8 +66,6 @@ class ClientConfig(
     val ids: IdPool? = null,
     /** Read on the link worker, never the pen thread. */
     val latencyContext: () -> String = { "radio=host/unavailable" },
-    /** Link version to speak (0: wifi-link-v0 only, for the joined test's old-phone probe). */
-    val linkVersion: Int = Messages.VERSION,
     /** False keeps every preview frame on the connection alone (tests of the single path). */
     val datagrams: Boolean = true,
     /** Bluetooth ink v1: opens the third carrier when the Mac offers it; null keeps it off (tests, phones without it). */
@@ -194,7 +192,7 @@ class LinkClient(
         if (running) return
         running = true
         // After a foreground that ended, a stroke drawn while this client finds the Mac again is kept like any other.
-        cfg.feed.enabled = cfg.delivery.peerKeeps
+        cfg.feed.enabled = cfg.delivery.welcomed
         cfg.feed.wake = wake
         cfg.wishes.changed = wishWake
         // The pen's frames leave on this thread: it must not wait behind sync or UI work for a core.
@@ -382,7 +380,7 @@ class LinkClient(
                 cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
             }
             is LinkEvent.Log -> cfg.log(event.line)
-            is LinkEvent.Pointer, is LinkEvent.Tools, is LinkEvent.Tool, is LinkEvent.Layout,
+            is LinkEvent.Pointer, is LinkEvent.Tool, is LinkEvent.Layout,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> listener(event)
         }
     }
@@ -436,7 +434,7 @@ class LinkClient(
         while (running && chosen.get() == null && !kicked) {
             drainInbox()
             gate.tick()
-            if (cfg.delivery.peerKeeps) { cfg.ids?.topUp(); pump.pump() }
+            if (cfg.delivery.welcomed) { cfg.ids?.topUp(); pump.pump() }
             val left = until - cfg.clock.nowNs()
             if (left <= 0) return
             LockSupport.parkNanos(minOf(left, 100_000_000L))
@@ -504,7 +502,7 @@ class LinkClient(
         val sync = SyncEngine(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
         val watch = LinkWatch.withTimings(LinkRole.PHONE, cfg.timings(), cfg.clock.nowMs().toULong())
-        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, cfg.linkVersion, watch, cfg.wishes)
+        val sess = LinkSession(cfg.device, cfg.store, endpoint, scheduler, sync, pump, cfg.feed, cfg.clock, latency, cfg.source, { onSessionEvent(it, endpoint, s) }, watch, cfg.wishes)
         session = sess
         currentScheduler = scheduler // the trackpad queues straight into it from here on
         lastInbound = cfg.clock.nowMs()
@@ -604,8 +602,8 @@ class LinkClient(
             currentStream = null
             // After stop() the ring and the core's queue may already belong to the next client: leave them alone.
             val owner = cfg.feed.wake === wake
-            // A Mac that confirms strokes lets the pad go on collecting them while the link is made again.
-            if (owner) cfg.feed.enabled = running && cfg.delivery.peerKeeps
+            // The pad goes on collecting strokes while the link is made again.
+            if (owner) cfg.feed.enabled = running && cfg.delivery.welcomed
             connId++
             closeSocket()
             datagrams?.let { cfg.log("second path closed datagrams=${it.sent}"); it.close() }

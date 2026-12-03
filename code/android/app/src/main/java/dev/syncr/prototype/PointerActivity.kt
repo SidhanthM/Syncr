@@ -75,7 +75,7 @@ class PointerActivity : ComponentActivity() {
     private var panelOpen by mutableStateOf(false)
     /** The rail's More card is open. */
     private var moreOpen by mutableStateOf(false)
-    private val toolsOn get() = linkUi.tools && !ui.trackpad
+    private val toolsOn get() = linkUi.connected && !ui.trackpad
     private var toolBarOpen = false
     private lateinit var link: LinkController
     private var linkUi by mutableStateOf(LinkUi())
@@ -144,7 +144,7 @@ class PointerActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 link.state.collect { next ->
-                    if (next.connected && !linkUi.connected) { pad.linkReset(link.keepsStrokes); frameRestored = false }
+                    if (next.connected && !linkUi.connected) { pad.linkReset(); frameRestored = false }
                     pad.setConnected(next.connected)
                     linkUi = next
                     syncTools()
@@ -300,7 +300,7 @@ class PointerActivity : ComponentActivity() {
         leave = { finish() },
     )
 
-    /** The pad's paths exist while the connection carries `tools` (the Mac's tool bar chooses them); without them the pad is pen-only. */
+    /** The pad's paths exist while connected (the Mac's tool bar chooses them); without them the pad is pen-only. */
     private fun syncTools() {
         pad.paths = if (toolsOn) paths else null
         if (!toolsOn && (SharedTools.state.value.barOpen || SharedTools.state.value.optionsOpen)) SharedTools.update { it.folded() }

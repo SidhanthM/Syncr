@@ -74,8 +74,8 @@ class StrokeKeepTest {
         to.pump.pump()
     }
 
-    private fun online(keep: Boolean = true, on: Rig = r) {
-        on.pump.goOnline(keep)
+    private fun online(on: Rig = r) {
+        on.pump.goOnline()
         h.feed.enabled = true
     }
 
@@ -92,7 +92,7 @@ class StrokeKeepTest {
         // The connection drops with the stroke unconfirmed, and comes back: it goes again, with its revision and placement first.
         drain()
         pump.reset()
-        pump.goOnline(keep = true)
+        pump.goOnline()
         val resent = controls()
         assertTrue("stroke_rev before the commit: $resent", resent.contains(LinkMessage.StrokeRev(s1, 9, listOf(100.0, 200.0, 1.5, 0.0))))
         assertEquals(2, pump.commitsQueued)
@@ -100,7 +100,7 @@ class StrokeKeepTest {
         pump.onAck(s1, true)
         assertEquals(0, delivery.waiting)
         assertFalse(File(dir, "$s1.stroke").exists())
-        pump.reset(); pump.goOnline(keep = true)
+        pump.reset(); pump.goOnline()
         assertEquals(2, pump.commitsQueued)
         // Within one connection a stroke is queued once however often the pump runs.
         pump.pump(); pump.pump()
@@ -114,7 +114,7 @@ class StrokeKeepTest {
         draw(s1, rev = 9)
         drain()
         pump.reset()
-        pump.goOnline(keep = true)
+        pump.goOnline()
         val f = Files.createTempFile("syncr-resend", ".bin").toFile().also { it.deleteOnExit(); it.writeBytes(ByteArray(Wire.FILE_CHUNK_DATA * 4)) }
         r.scheduler.file = FileStream(f, 1, 4)
         val kinds = ArrayList<Int>()
@@ -136,7 +136,7 @@ class StrokeKeepTest {
     @Test fun aCanvasStrokeNeedsNoRevision() {
         online()
         draw(newId(), space = CoordinateSpace.CANVAS)
-        drain(); pump.reset(); pump.goOnline(keep = true)
+        drain(); pump.reset(); pump.goOnline()
         assertTrue(controls().none { it is LinkMessage.StrokeRev })
         assertEquals(2, pump.commitsQueued)
     }
@@ -150,7 +150,7 @@ class StrokeKeepTest {
         assertEquals("no preview with no connection", frames, h.out.frames.size)
         assertEquals(0, pump.commitsQueued)
         assertEquals(1, delivery.waiting)
-        pump.goOnline(keep = true)
+        pump.goOnline()
         assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == d1 && it.rev == 4L })
         assertEquals(1, pump.commitsQueued)
     }
@@ -168,7 +168,7 @@ class StrokeKeepTest {
         pump.pump()
         assertEquals("nothing more is previewed on a connection it did not begin on", before, h.out.frames.size)
         assertEquals(1, delivery.waiting)
-        pump.goOnline(keep = true)
+        pump.goOnline()
         assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == m1 && it.rev == 7L })
         assertEquals(1, pump.commitsQueued)
         // All five samples are in the kept stroke.
@@ -185,7 +185,7 @@ class StrokeKeepTest {
         assertEquals(listOf(10f, 11f, 12f), previewed.flatMap { (it.body as PreviewBody.Samples).channels.x })
         drain()
         pump.reset()
-        pump.goOnline(keep = true) // back before the pen lifts: a new connection
+        pump.goOnline() // back before the pen lifts: a new connection
         assertEquals(2, h.out.welcomes)
         for (i in 0 until 4) h.feed.sample(30f + i, 21f, .25f, 0f, 0f, 300L + i * 4)
         h.feed.flush()
@@ -197,20 +197,6 @@ class StrokeKeepTest {
         assertEquals(listOf(10f, 11f, 12f, 30f, 31f, 32f, 33f), whole.x)
         assertEquals(listOf(0u, 4u, 8u, 200u, 204u, 208u, 212u), whole.elapsedMs)
         assertEquals(listOf(.5f, .5f, .5f, .25f, .25f, .25f, .25f), whole.pressure)
-    }
-
-    @Test fun aPeerThatDoesNotConfirmGetsTodaysBehaviour() {
-        online(keep = false)
-        draw(newId())
-        assertEquals(1, pump.commitsQueued)
-        assertEquals("nothing is kept for a Mac that never confirms", 0, delivery.waiting)
-        drain(); pump.reset(); pump.goOnline(keep = false)
-        assertEquals("and nothing is sent again", 1, pump.commitsQueued)
-        // A stroke in flight at a reset is cancelled, as before.
-        draw(newId(), end = false)
-        pump.reset()
-        h.feed.end(); pump.pump()
-        assertEquals("a stroke cut off by the drop was not committed", 1, h.out.commits.size)
     }
 
     @Test fun aMirrorStrokeIsNeverKept() {
@@ -360,7 +346,7 @@ class StrokeKeepTest {
         val told = ArrayList<String>()
         delivery.onRefused = { told += it }
         pump.onAck(gone, false, "gone")
-        pump.onAck(old, false, null) // an older Mac's bare refusal
+        pump.onAck(old, false, null) // a bare refusal
         pump.onAck(gone, false, "gone") // said twice: the pad is told once
         assertEquals("the pad is told of each refused stroke", listOf(gone, old), told)
         assertEquals(0, delivery.waiting)
@@ -372,7 +358,7 @@ class StrokeKeepTest {
         assertTrue(logs.any { "refused by the Mac" in it && "reason=gone" in it })
         assertTrue(logs.any { "reason=unknown" in it })
         // Never sent again.
-        pump.reset(); pump.goOnline(keep = true)
+        pump.reset(); pump.goOnline()
         assertEquals(2, pump.commitsQueued)
     }
 

@@ -54,7 +54,7 @@ object PageNav {
     /** Snap to [fit] within 5% of it (zoom limits aside); the page's own fit-width is what a pinch lands on. */
     fun snapToFit(scale: Float, fit: Float): Float = if (kotlin.math.abs(scale / fit - 1f) <= Xn.FIT_SNAP) fit else scale
 
-    /** Where each sheet sits, for [NoteSnapshot]'s sheets: page rects, with a sheet that is no page inside page 1's rect. */
+    /** Where each sheet sits, for [NoteSnapshot]'s sheets: page rects, with a sheet that is no live page at page 1's. */
     fun placements(snapshot: NoteSnapshot, spots: List<PageSpot>): Map<String, Placement> {
         if (spots.isEmpty()) return emptyMap()
         val byId = spots.associate { it.sheetId to (it.x to it.y) }

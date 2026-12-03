@@ -18,10 +18,9 @@ import dev.syncr.core.StrokeVerdict
  * core, from the same batches, so the complete stroke goes out as a durable stroke-commit at pen-up. A full pen ring spills instead of
  * dropping ([Spill]), so the stroke is whole; a refused preview frame ends the preview only, never the stroke (deepen-link S.2).
  *
- * With a Mac that confirms strokes ([StrokeDelivery.peerKeeps]) a finished Stream stroke is kept in the core's outbox (on disk)
- * until the Mac's verdict, sent again on every new connection and when the Mac says "later", and a stroke still being drawn when
- * the connection drops goes on collecting samples (the pen ring is drained even with no connection) and is committed when it ends;
- * it never gets preview frames on a connection it did not begin on.
+ * A finished Stream stroke is kept in the core's outbox (on disk) until the Mac's verdict, sent again on every new connection and
+ * when the Mac says "later", and a stroke still being drawn when the connection drops goes on collecting samples (the pen ring is
+ * drained even with no connection) and is committed when it ends; it never gets preview frames on a connection it did not begin on.
  */
 class FeedPump(
     private val feed: PenFeed,
@@ -37,9 +36,6 @@ class FeedPump(
     var control: ((LinkMessage) -> Unit)? = null
     private var online = false
     private var conn = 0
-
-    /** The Mac confirms strokes by ID, so strokes are kept and outlive a connection. */
-    val keeping: Boolean get() = delivery.peerKeeps
 
     private class Stroke(
         val noteId: String, val sheetId: String, val strokeId: String, brush: Brush, space: CoordinateSpace,
@@ -117,7 +113,7 @@ class FeedPump(
 
     fun pump() {
         retryCommits()
-        if (online && keeping) {
+        if (online) {
             val now = clock.nowMs()
             if (now - lastDueMs >= DUE_CHECK_MS) { lastDueMs = now; sendDue() }
         }
@@ -128,9 +124,9 @@ class FeedPump(
     }
 
     /**
-     * A connection begins or ends: nothing sent on the old one carries over, and nothing is sent until [goOnline]. Without stroke
-     * keeping, a stroke in flight is cancelled and the pen ring emptied. With it they stay: the strokes belong to the pen, and
-     * a stroke kept but not confirmed is sent again on the next connection.
+     * A connection begins or ends: nothing sent on the old one carries over, and nothing is sent until [goOnline]. A stroke in
+     * flight and the pen ring stay: the strokes belong to the pen, and a stroke kept but not confirmed is sent again on the
+     * next connection.
      */
     fun reset() {
         online = false
@@ -140,25 +136,18 @@ class FeedPump(
         // An old connection's unsent commit must not land after reconnect (a kept stroke is sent again at the next welcome).
         out.reset()
         delivery.boxIfOpen?.disconnected()
-        if (keeping) return
-        feed.discard()
-        stroke?.takeIf { it.commit }?.let { log("stream stroke cancel id=${it.strokeId.take(8)} samples=${it.received} reason=connection reset") }
-        stroke?.ink?.destroy()
-        stroke = null
-        orphans.clear()
     }
 
     /**
-     * The session reached `welcome` ([keep]: the Mac confirms strokes by ID). Frames and commits go to the Mac from now. With
-     * keeping, every stroke the Mac has not confirmed goes again: a view-relative one is preceded by `stroke_rev`, so it is placed
-     * by the revision it began at, and the Mac saves a given stroke ID once.
+     * The session reached `welcome`. Frames and commits go to the Mac from now, and every stroke the Mac has not confirmed goes
+     * again: a view-relative one is preceded by `stroke_rev`, so it is placed by the revision it began at, and the Mac saves a
+     * given stroke ID once.
      */
-    fun goOnline(keep: Boolean) {
-        delivery.peerKeeps = keep
+    fun goOnline() {
+        delivery.welcomed = true
         online = true
         out.welcomed()
         conn = delivery.nextConnection()
-        if (!keep) return
         delivery.box.connected()
         lastDueMs = clock.nowMs()
         sendDue()
@@ -180,7 +169,7 @@ class FeedPump(
         queueCommit(k.commit, kept = true, again = true)
     }
 
-    /** The Mac's verdict on a stroke. [ok]: it is in the note. Otherwise [why] says what to do (S.4.1); none is an old Mac's refusal. */
+    /** The Mac's verdict on a stroke. [ok]: it is in the note. Otherwise [why] says what to do (S.4.1). */
     fun onAck(id: String, ok: Boolean, why: String? = null) {
         val verdict = when {
             ok -> StrokeVerdict.Saved
@@ -238,10 +227,10 @@ class FeedPump(
         finishOrphans()
         val brush = slot.brush ?: return
         // A mirror stroke (preview only) has nothing to keep: with no connection it is simply not drawn on the Mac.
-        stroke?.ink?.destroy() // a stroke whose end never came (its connection was not kept)
+        stroke?.ink?.destroy() // a stroke whose end never came
         val s = Stroke(slot.noteId, slot.sheetId, slot.strokeId, brush, slot.space, slot.commit, slot.hasTilt, slot.hasOrientation,
             rev = slot.revision, conn = if (online) conn else 0, epoch = epoch)
-        if (keeping && !online && !slot.commit) s.previewDead = true
+        if (!online && !slot.commit) s.previewDead = true
         stroke = s
         if (s.commit) log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)} rev=${slot.revision}")
         if (!s.previewDead && live(s)) offered(s, out.begin(s.ink, s.sequence, clock.nowMs()))
@@ -369,10 +358,9 @@ class FeedPump(
             return
         }
         if (done.kept < done.total) log("stroke repaired id=${s.strokeId.take(8)} samples=${done.kept} of ${done.total} reason=bad values")
-        if (!keeping) { queueCommit(commit, kept = false); return }
         val kept = KeptStroke(commit, s.rev.toULong(), placements[s.rev])
         val isNew = try { delivery.box.keep(kept) } catch (e: CoreException) {
-            // Not a stroke the outbox can hold (an ID that is not one): send it once, as a Mac that does not confirm would get it.
+            // Not a stroke the outbox can hold (an ID that is not one): send it once, without keeping it.
             log("stroke not kept id=${s.strokeId.take(8)} reason=${e.javaClass.simpleName}; sent once")
             if (online) queueCommit(commit, kept = false)
             return
@@ -428,16 +416,13 @@ class FeedPump(
     }
 
     private fun hover(slot: PenFeed.Slot) {
-        if (keeping && !online) return
+        if (!online) return
         if (out.hover(epoch, slot.noteId, slot.sheetId, hoverSequence++, slot.hoverX, slot.hoverY, clock.nowMs())) framesQueued++
         else log("preview frame refused: hover")
     }
 
-    /**
-     * Preview frames go only on the connection the stroke began on. A Mac that does not confirm strokes gets today's behaviour: a
-     * connection that ends cancels what was in flight, so there is no stroke from an older connection to tell apart.
-     */
-    private fun live(s: Stroke) = !keeping || (online && s.conn == conn)
+    /** Preview frames go only on the connection the stroke began on. */
+    private fun live(s: Stroke) = online && s.conn == conn
 
     private fun pushEnd(s: Stroke, total: Int): Boolean = !live(s) || offered(s, out.end(s.ink, s.sequence, total, clock.nowMs()))
 

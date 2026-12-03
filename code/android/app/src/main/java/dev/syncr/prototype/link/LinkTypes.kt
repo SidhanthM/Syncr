@@ -47,14 +47,14 @@ interface NoteSource {
     /** The core's `export_copy` of [id] into [dest]; the exported sequence, or null when the note is gone. */
     fun exportCopy(id: String, dest: File): Long?
 
-    /** Link v1: operation-set digests of [ids] (absent when a note is gone). Blocking. */
+    /** Operation-set digests of [ids] (absent when a note is gone). Blocking. */
     fun digests(ids: List<String>): Map<String, NoteDigest> = emptyMap()
 
-    /** Link v1: IDs in this phone's Recently deleted. Blocking. */
+    /** IDs in this phone's Recently deleted. Blocking. */
     fun trash(): List<String> = emptyList()
 
     /**
-     * Link v1: puts a verified Mac copy of note [id], staged at [file], into the library: installs it, merges it into the
+     * Puts a verified Mac copy of note [id], staged at [file], into the library: installs it, merges it into the
      * note, or rebases the note onto it when the merge rejects operations. Blocking; the caller deletes [file] after.
      */
     fun applyCopy(id: String, file: File): CopyOutcome = CopyOutcome.Refused("not supported")
@@ -196,16 +196,16 @@ data class CanvasRect(val x: Double, val y: Double, val w: Double, val h: Double
 }
 
 /**
- * The Mac's active note, from `target`. [noteId] is null when there is none. The pad additions (rework-v1 §V) are null
- * from a Mac that does not send them: [frame] is the pen frame while the pad is in Local mode, [view] the canvas the
- * Mac's window shows, [pageHeight] how far down the page goes.
+ * The Mac's active note, from `target`. [noteId] is null when there is none. The pad's fields (rework-v1 §V) are null
+ * when the Mac sends none: [frame] is the pen frame while the pad is in Local mode, [view] the canvas the Mac's window
+ * shows, [pageHeight] how far down the page goes.
  */
 data class StreamTarget(
     val noteId: String? = null, val sheetId: String? = null, val writable: Boolean = false, val rev: Long = 0,
     val frame: CanvasRect? = null, val view: CanvasRect? = null, val pageHeight: Double? = null,
     /** The Mac's viewport for [rev] as it echoed it (left, top, zoom, unbounded as 0 or 1); kept with each stroke begun at that revision. */
     val vp: List<Double>? = null,
-    /** The note's pages' bounds in canvas units, which the pen frame stays inside; null for a canvas (or a Mac that sends none). */
+    /** The note's pages' bounds in canvas units, which the pen frame stays inside; null for a canvas. */
     val paper: CanvasRect? = null,
 ) {
     /** Stream draws only into a writable note with a sheet. */

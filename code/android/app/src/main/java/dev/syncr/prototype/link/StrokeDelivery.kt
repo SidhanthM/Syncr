@@ -22,8 +22,8 @@ class StrokeDelivery(private val opener: () -> StrokeOutbox, private val post: (
     /** Called on the link thread with the ID of each stroke the Mac refused (after the outbox parked it). Must not block. */
     @Volatile var onRefused: (String) -> Unit = {}
 
-    /** True once a Mac has said it confirms strokes by ID; stays so until a Mac says it does not. */
-    @Volatile var peerKeeps = false
+    /** True once a Mac has welcomed this app run: from then on the pen is heard, and strokes are kept, through a drop. */
+    @Volatile var welcomed = false
 
     private val connections = AtomicInteger()
     private val scheduled = AtomicBoolean()

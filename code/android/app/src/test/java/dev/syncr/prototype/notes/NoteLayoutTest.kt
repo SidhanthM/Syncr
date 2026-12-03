@@ -22,7 +22,7 @@ class NoteLayoutTest {
     private fun page(id: String, paper: Rgba = Rgba(255u, 255u, 255u, 255u)) =
         PageView(id, 1600f, 2262.9f, false, false, EntityHead("h-$id", null), null, EntityHead("s-$id", null), style(paper))
     private fun note(pages: List<PageView>, sheets: List<String> = pages.map { it.sheetId }, blocks: List<TextBlockView> = emptyList()) = NoteSnapshot(
-        "note", "T", null, EntityHead("c", null), EntityHead("c", null), sheets.map { SheetView(it, "c-$it", 0f, 0f) }, emptyList(), 1u,
+        "note", "T", null, EntityHead("c", null), sheets.map { SheetView(it, "c-$it") }, emptyList(), 1u,
         EventCursor("s", 1u), null, null, emptyList(), emptyList(), textBlocks = blocks, pages = pages, kind = NoteKind.NOTE)
     private fun spot(p: PageView, i: Int, x: Float, y: Float) = PageSpot(p.sheetId, i, i, x, y, p.width, p.height, false, p)
 

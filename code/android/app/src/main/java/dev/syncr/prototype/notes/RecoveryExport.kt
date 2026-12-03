@@ -115,10 +115,6 @@ fun writeRecovery(output: OutputStream, data: RecoveryData) {
                     }
                     json.endArray()
                 }
-                is CommandBody.AddSheet -> {
-                    json.name("type").value("AddSheet").name("sheet_id").value(body.sheetId)
-                    json.base(body.base)
-                }
                 is CommandBody.SetNotebook -> {
                     json.name("type").value("SetNotebook").name("notebook").value(body.notebook)
                     json.base(body.base)
@@ -129,12 +125,6 @@ fun writeRecovery(output: OutputStream, data: RecoveryData) {
                 }
                 is CommandBody.RenameNote -> {
                     json.name("type").value("RenameNote").name("title").value(body.title)
-                    json.base(body.base)
-                }
-                is CommandBody.ReorderSheets -> {
-                    json.name("type").value("ReorderSheets").name("sheet_ids").beginArray()
-                    body.sheetIds.forEach { json.value(it) }
-                    json.endArray()
                     json.base(body.base)
                 }
                 is CommandBody.Undo -> json.name("type").value("Undo").name("target_operation_id").value(body.targetOperationId)

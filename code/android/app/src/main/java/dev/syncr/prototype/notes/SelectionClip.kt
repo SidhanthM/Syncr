@@ -64,7 +64,7 @@ object SelectionCommands {
             val sheet = sheetId?.let { id -> note.sheets.firstOrNull { it.id == id } }
             if (sheet == null || !holdsInk(note, sheet.id)) { skipped++; return@forEachIndexed }
             val (px, py) = placement(sheet.id)
-            val ox = (sheet.originX + px).toDouble(); val oy = (sheet.originY + py).toDouble()
+            val ox = px.toDouble(); val oy = py.toDouble()
             deps += sheet.creationOperationId
             when (item) {
                 is ClipStroke -> {

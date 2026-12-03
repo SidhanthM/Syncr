@@ -14,44 +14,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** tablet-tools-v1 W on the phone: the capability, `tool`, `path`, `history` and what gates them. */
+/** tablet-tools-v1 W on the phone: `tool`, `path`, `history` and what gates them. */
 class TabletToolsTest {
     private val sizes = mapOf(InkTool.FOUNTAIN to BrushSize.MEDIUM, InkTool.BALLPOINT to BrushSize.SMALL, InkTool.FINELINER to BrushSize.SMALL, InkTool.HIGHLIGHTER to BrushSize.LARGE)
     private val inks = mapOf(InkTool.FOUNTAIN to "named:INK", InkTool.BALLPOINT to "named:BLUE", InkTool.FINELINER to "oklch:0.62,0.15,25.5", InkTool.HIGHLIGHTER to "named:ORANGE")
     private fun tool(name: PadTool = PadTool.PEN, n: Long = 0) = PadToolMessage(name, PenLook.FOUNTAIN, sizes, inks, false, n)
     private fun path(kind: PadPathKind = PadPathKind.ERASE, phase: PadPathPhase = PadPathPhase.BEGIN) = PadPath(kind, "g1", "n", "s", PadPathSpace.CANVAS, null, listOf(1.5, 2.5), phase)
 
-    @Test fun helloOffersToolsAtV1AndWelcomeSettlesIt() {
-        val h = SessionHarness()
-        h.session.start()
-        assertTrue((h.controls().single() as LinkMessage.Hello).tools)
-        h.welcomeTools()
-        assertEquals(true, h.toolsOn)
-        h.cleanup()
-
-        val plain = SessionHarness()
-        plain.session.start(); plain.drain()
-        plain.welcomeV1()
-        assertEquals(false, plain.toolsOn)
-        plain.cleanup()
-    }
-
-    @Test fun nothingIsSentWithoutToolsOnBothSides() {
-        val h = SessionHarness()
-        h.session.start(); h.drain()
-        h.welcomeV1(); h.drain()
-        h.wishes.pad(true); h.drain()
-        h.wishes.tool(tool()); h.session.sendPath(path()); h.session.sendHistory(false)
-        assertTrue(h.controls().isEmpty())
-        h.cleanup()
-    }
-
     @Test fun theStateGoesFirstOnConnectOncePadIsOnAndOnlyChangesAfter() {
         val h = SessionHarness()
         h.session.start(); h.drain()
         h.wishes.tool(tool())
         h.wishes.pad(true)
-        h.welcomeTools()
+        h.welcome()
         val sent = h.controls()
         val first = sent.filterIsInstance<LinkMessage.Tool>().single().tool
         assertEquals(1L, first.n)
@@ -69,7 +44,7 @@ class TabletToolsTest {
         val h = SessionHarness()
         h.session.start(); h.drain()
         h.wishes.pad(true)
-        h.welcomeTools(); h.drain()
+        h.welcome(); h.drain()
         h.mac(LinkMessage.Tool(tool(PadTool.LASSO, n = 5)))
         assertEquals(listOf(PadTool.LASSO), h.toolsReceived.map { it.tool })
         // The phone's own state catching up to what it just adopted is not sent back.
@@ -86,7 +61,7 @@ class TabletToolsTest {
         val h = SessionHarness()
         h.session.start(); h.drain()
         h.wishes.pad(true)
-        h.welcomeTools(); h.drain()
+        h.welcome(); h.drain()
         h.wishes.tool(tool(PadTool.ERASER))
         assertEquals(0L, (h.controls().single() as LinkMessage.Tool).tool.ack)
         h.mac(LinkMessage.Tool(tool(PadTool.LASSO, n = 4)))
@@ -95,12 +70,12 @@ class TabletToolsTest {
         h.cleanup()
     }
 
-    @Test fun pathsAndHistoryGoOnlyWithTheConnectionPadAndCapability() {
+    @Test fun pathsAndHistoryGoOnlyWithTheConnectionAndPad() {
         val h = SessionHarness()
         h.session.start(); h.drain()
         h.session.sendPath(path()); h.session.sendHistory(true)
         assertTrue(h.controls().isEmpty()) // not connected
-        h.welcomeTools(); h.drain()
+        h.welcome(); h.drain()
         h.session.sendPath(path()); h.session.sendHistory(true)
         assertTrue(h.controls().isEmpty()) // the pad is not open
         h.wishes.pad(true); h.drain()
@@ -113,9 +88,9 @@ class TabletToolsTest {
         val h = SessionHarness()
         h.session.start(); h.drain()
         h.wishes.pad(true); h.wishes.tool(tool())
-        h.welcomeTools(); h.drain()
+        h.welcome(); h.drain()
         h.mac(LinkMessage.Tool(tool(PadTool.LASSO, n = 9)))
-        h.welcomeTools()
+        h.welcome()
         assertEquals(1L, h.controls().filterIsInstance<LinkMessage.Tool>().single().tool.n)
         h.mac(LinkMessage.Tool(tool(PadTool.ERASER, n = 1)))
         assertEquals(PadTool.ERASER, h.toolsReceived.last().tool)

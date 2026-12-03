@@ -46,7 +46,7 @@ class NativeNoteSmokeTest {
             assertEquals(finalSequence, reopened.snapshot().localSequence)
             assertEquals(channels, core.decode(reopened.samples(mark)))
             assertEquals(CanvasSize(4800f, 3000f, 1600f), canvasSize())
-            assertEquals(listOf(0f to 0f), reopened.snapshot().sheets.map { it.originX to it.originY })
+            assertEquals(1, reopened.snapshot().sheets.size)
             assertTrue(reopened.snapshot().strokes.single().tombstone)
             assertNotNull(reopened.snapshot().undoTarget)
             reopened.closeDurably()

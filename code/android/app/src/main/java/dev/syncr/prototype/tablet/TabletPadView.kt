@@ -74,7 +74,7 @@ class TabletPadView(
     private var gestureTool = PenTool.INK
     /** The pen under Eraser, Lasso and Typing: its paths and its trail. */
     private val pathPen = PadPathPen(this, density)
-    /** Set when the connection carries `tools`; null: the pad is pen-only, as before. */
+    /** Set while connected; null: the pad is pen-only. */
     var paths: PadPaths?
         get() = pathPen.paths
         set(value) { pathPen.paths = value }
@@ -292,12 +292,8 @@ class TabletPadView(
         invalidate()
     }
 
-    /**
-     * A new connection. With a Mac that keeps strokes ([keepsStrokes]) the kept ones are sent again and stay until the copy has them;
-     * otherwise the session that could confirm them is over and they leave the pad.
-     */
-    fun linkReset(keepsStrokes: Boolean) {
-        if (!keepsStrokes) { handover.endSession(); syncKept() }
+    /** A new connection. Kept strokes are sent again and stay on the pad until the copy has them. */
+    fun linkReset() {
         askedFrame = null
         invalidate()
     }
@@ -585,9 +581,8 @@ class TabletPadView(
         val k = a.width / f.w
         // The area takes the frame's shape when the mapper is rebuilt; until then the note is stretched and the ink would not match.
         if (kotlin.math.abs(a.height / f.h / k - 1.0) > STRETCH_LIMIT) return
-        val (ox, oy) = noteLayer.sheetOrigin(noteId, sheetId)
-        val frozen = SheetMapping(k.toFloat(), (a.left + (ox - f.x) * k).toFloat(), (a.top + (oy - f.y) * k).toFloat())
-        val clip = SheetRect((f.x - ox).toFloat(), (f.y - oy).toFloat(), (f.right - ox).toFloat(), (f.bottom - oy).toFloat())
+        val frozen = SheetMapping(k.toFloat(), (a.left - f.x * k).toFloat(), (a.top - f.y * k).toFloat())
+        val clip = SheetRect(f.x.toFloat(), f.y.toFloat(), f.right.toFloat(), f.bottom.toFloat())
         val brush = brushOf()
         val dark = noteLayer.contentDark
         val samples = wetSamples.also { it.reset(frozen, hasTilt = sampler.hasTilt, hasOrientation = sampler.hasOrientation) }

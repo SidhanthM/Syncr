@@ -55,8 +55,8 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
     /** A file is arriving, being checked or being merged (read by the watchdog thread). */
     val receiving get() = engine.receiving
 
-    /** Standing alone (tests): a connection at link v1 or v0, with what the Mac understands. [SyncEngine.welcome] does this for the pair. */
-    fun onWelcome(v1: Boolean, delta: Boolean = false, push: Boolean = false) = engine.connect(v1, delta, push)
+    /** Standing alone (tests): a new connection. [SyncEngine.welcome] does this for the pair. */
+    fun onWelcome() = engine.connect()
 
     /** `notes` from the Mac. */
     fun onNotes(notes: List<NoteMeta>) = engine.onNotes(notes)

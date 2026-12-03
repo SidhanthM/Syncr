@@ -94,8 +94,8 @@ class TextSceneTest {
         TextBlockView("tb", "sheet", "a", head, role, x, y, IDENTITY, width, text, TextStyle(BrushSize.MEDIUM, InkColour.INK), false)
     internal fun item(id: String, body: CompanionBody, tombstone: Boolean = false) = CompanionItemView(id, "companion", head, tombstone, body)
     internal fun note(blocks: List<TextBlockView>, items: List<CompanionItemView> = emptyList()) = NoteSnapshot(
-        noteId = "n", title = "Two sum", notebook = null, metadataHead = head, structureHead = head,
-        sheets = listOf(SheetView("sheet", "c", 0f, 0f)), strokes = emptyList(), localSequence = 1u, cursor = EventCursor("s", 1u),
+        noteId = "n", title = "Two sum", notebook = null, metadataHead = head,
+        sheets = listOf(SheetView("sheet", "c")), strokes = emptyList(), localSequence = 1u, cursor = EventCursor("s", 1u),
         undoTarget = null, redoTarget = null, undoDependencies = emptyList(), redoDependencies = emptyList(),
         textBlocks = blocks, companionItems = items, kind = dev.syncr.core.NoteKind.NOTE)
     internal fun scene(n: NoteSnapshot, pictures: (String) -> PictureDisplayList? = { null }) = NoteTextSceneBuilder(shaper) { pictures(it) }.build(n)

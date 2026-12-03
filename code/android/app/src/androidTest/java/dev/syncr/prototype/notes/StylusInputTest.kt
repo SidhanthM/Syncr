@@ -31,7 +31,7 @@ class StylusInputTest {
         return NoteCanvasView(context).apply {
             layout(0, 0, 1600, 1000)
             update(NotesState(snapshot = NoteSnapshot("note", "Test", null,
-                EntityHead("create", null), EntityHead("create", null), listOf(SheetView("sheet", "create", 0f, 0f)), emptyList(), 1u,
+                EntityHead("create", null), listOf(SheetView("sheet", "create")), emptyList(), 1u,
                 EventCursor("stream", 1u), null, null, emptyList(), emptyList(), kind = NoteKind.NOTE)), false)
         }
     }
@@ -117,7 +117,7 @@ class StylusInputTest {
     @Test fun recreatedCanvasRestoresZoomButNotHorizontalPanForTheOpenNote() = onMain {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val state = NotesState(snapshot = NoteSnapshot("note", "Test", null,
-            EntityHead("create", null), EntityHead("create", null), listOf(SheetView("sheet", "create", 0f, 0f)),
+            EntityHead("create", null), listOf(SheetView("sheet", "create")),
             emptyList(), 1u, EventCursor("stream", 1u), null, null, emptyList(), emptyList(), kind = NoteKind.NOTE))
         val recreated = NoteCanvasView(context).apply {
             restoredViewport = "note" to SheetMapping(1.3f, -900f, 0f)

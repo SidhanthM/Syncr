@@ -20,7 +20,7 @@ class PagedGeometryTest {
     private fun page(id: String, w: Float, h: Float, auto: Boolean = false, dead: Boolean = false) =
         PageView(id, w, h, auto, dead, EntityHead("h-$id", null), null, EntityHead("s-$id", null), style)
     private fun note(pages: List<PageView>, sheets: List<String> = pages.map { it.sheetId }, kind: NoteKind = NoteKind.NOTE) = NoteSnapshot(
-        "note", "T", null, EntityHead("c", null), EntityHead("c", null), sheets.map { SheetView(it, "c-$it", 0f, 0f) }, emptyList(), 1u,
+        "note", "T", null, EntityHead("c", null), sheets.map { SheetView(it, "c-$it") }, emptyList(), 1u,
         EventCursor("s", 1u), null, null, emptyList(), emptyList(), pages = pages, kind = kind)
 
     /** A stand-in for the core's layout: rows of one, stacked with the gap, left edges at 0, and the strip when flipped (rows at the page pitch, tops at 0). */
@@ -151,11 +151,11 @@ class PagedGeometryTest {
     @Test fun placedInkIsConjugatedThroughThePageOffsetAndDeletedPagesHideTheirInk() {
         val s = CanvasFixtures.stroke("s1", sheet = "b")
         val n0 = CanvasFixtures.state(listOf(s), mapOf("s1" to CanvasFixtures.line(10f to 20f, 30f to 40f)),
-            sheets = listOf(SheetView("a", "ca", 0f, 0f), SheetView("b", "cb", 0f, 0f)))
+            sheets = listOf(SheetView("a", "ca"), SheetView("b", "cb")))
         val scene = CanvasFixtures.scene(n0).apply { placement = mapOf("a" to (0f to 0f), "b" to (100f to 3000f)) }
         assertEquals(110f to 3020f, transformedPoint(10f, 20f, scene.canvasTransformOf("s1", "b")))
         // A canvas-space move of +5,+7 becomes the same +5,+7 on the sheet, whatever the page offset.
-        val local = localGesture(SheetView("b", "cb", 0f, 0f), translation(5.0, 7.0), 100f to 3000f)
+        val local = localGesture(translation(5.0, 7.0), 100f to 3000f)
         assertEquals(5.0, local.tx, 1e-9); assertEquals(7.0, local.ty, 1e-9)
         val dead = n0.copy(snapshot = n0.snapshot!!.copy(pages = listOf(page("a", 1600f, 2000f), page("b", 1600f, 2000f, dead = true))))
         val hidden = CanvasScene().apply { load(dead) }

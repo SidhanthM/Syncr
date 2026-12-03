@@ -18,7 +18,7 @@ class PenToWriteTest {
 
     private val clock = NsClock(5_000_000_000L)
     private val feed = PenFeed(clock).also { it.enabled = true }
-    private val pump = FeedPump(feed, FakeOut(), clock)
+    private val pump = FeedPump(feed, FakeOut(), clock).also { it.goOnline() }
     /** The frame body kind of a samples frame (`FeedPump`'s private BODY_SAMPLES). */
     private val SAMPLES = 2
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)

@@ -19,7 +19,7 @@ class PenTapTest {
     private val feed = PenFeed(clock).also { it.enabled = true }
     private val ids = ArrayDeque(listOf("stroke-1", "stroke-2", "stroke-3"))
     private val pool = IdPool({ "gen-${ids.size}" }, capacity = 3).also { pool -> pool.topUp() }
-    private val pump = FeedPump(feed, out, clock).also { it.epoch = 7 }
+    private val pump = FeedPump(feed, out, clock).also { it.epoch = 7; it.goOnline() }
     private val brush = Brush(BrushFamily.HIGHLIGHTER, BrushSize.LARGE, InkColour.BLUE)
 
     private fun samples(i: Int) = out.frames[i].body as PreviewBody.Samples

@@ -408,7 +408,7 @@ class NotesRepository(
     }
 
     /**
-     * Puts the document in [path] (any of the three file types; the kind inside decides) into the library through the core's
+     * Puts the document in [path] (the kind inside decides, never the name) into the library through the core's
      * install, which never replaces a document that is already there. Returns the new document's ID, or null with a
      * plain-words problem on the banner.
      */
@@ -421,7 +421,7 @@ class NotesRepository(
             } catch (_: CoreException.IdCollision) {
                 session.update { it.copy(error = "That document is already in your library (or in Recently deleted), so nothing was imported.") }
             } catch (_: CoreException.UnsupportedVersion) {
-                session.update { it.copy(error = "That document was made by a newer Syncr. Update this app to open it. Nothing was imported.") }
+                session.update { it.copy(error = "That document was made by an older or newer Syncr that this app can't read. Nothing was imported.") }
             } catch (_: Exception) {
                 session.update { it.copy(error = "That file isn't a Syncr note or canvas, or it is damaged. Nothing was imported.") }
             }
@@ -432,7 +432,7 @@ class NotesRepository(
     /** A plain-words problem for the banner, for failures outside the core (a file that could not be read or written). */
     fun showProblem(message: String) = session.update { it.copy(error = message) }
 
-    /** Link v1: operation-set digests of [ids] (notes that are gone are left out). Silent, serialized on the worker. */
+    /** Operation-set digests of [ids] (notes that are gone are left out). Silent, serialized on the worker. */
     suspend fun syncDigests(ids: List<String>): Map<String, dev.syncr.core.SyncDigest> {
         val out = HashMap<String, dev.syncr.core.SyncDigest>()
         session.background { for (id in ids) sync.digest(id)?.let { out[id] = it } }

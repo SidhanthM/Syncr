@@ -81,18 +81,18 @@ class WishReplayTest {
     @Test fun everyCombinationAtWelcome() {
         val lines = ArrayList<String>()
         val wishes = listOf<PadWish?>(null, PadWish(true, 1.6), PadWish(false, 1.6), PadWish(false, 2.0, read = true))
-        for (welcome in listOf("v0", "v1", "tools")) for (viewing in listOf(null, "n1")) for (pad in listOf(false, true))
+        for (viewing in listOf(null, "n1")) for (pad in listOf(false, true))
             for (wish in wishes) for (frame in listOf(null, rect)) for (t in listOf(null, tool())) for (pointer in listOf(false, true)) {
                 val h = SessionHarness()
                 try {
                     h.carried(viewing, pad, wish, pointer, frame, t)
                     h.session.start(); h.sentText()
-                    when (welcome) { "v0" -> h.welcome(); "v1" -> h.welcomeV1(); else -> h.welcomeTools() }
+                    h.welcome()
                     val sent = h.sentText().toMutableList()
                     // The pointer is not told at welcome: it goes when the Mac first says it takes pointer input.
                     h.mac(LinkMessage.PointerState(1, true, "ready"))
                     sent += h.sentText().map { "after pointerstate: $it" }
-                    lines += "welcome=$welcome viewing=$viewing pad=$pad wish=$wish frame=${frame != null} tool=${t != null} pointer=$pointer"
+                    lines += "viewing=$viewing pad=$pad wish=$wish frame=${frame != null} tool=${t != null} pointer=$pointer"
                     lines += sent.map { "  $it" }
                 } finally { h.cleanup() }
             }
@@ -105,7 +105,7 @@ class WishReplayTest {
         fun step(name: String, action: () -> Unit) { action(); lines += name; lines += h.sentText().map { "  $it" } }
         try {
             step("start") { h.session.start() }
-            step("welcome with tools") { h.welcomeTools() }
+            step("welcome") { h.welcome() }
             step("viewing n1") { h.viewing("n1") }
             step("viewing n1 again") { h.viewing("n1") }
             step("pad wish local while the pad is closed") { h.padWish(PadWish(true, 1.6)) }
@@ -133,11 +133,10 @@ class WishReplayTest {
             step("pointer on") { h.pointer(true) }
             step("pointer off before the reconnect") { h.pointer(false) }
             step("the Mac reports a frame again") { h.mac(testTarget("mac-note", "mac-sheet", true, 4, frame = CanvasRect(10.0, 20.0, 300.0, 200.0))) }
-            step("a reconnect: welcome with tools again") { h.welcomeTools() }
+            step("a reconnect") { h.welcome() }
             step("eraser after the reconnect") { h.tool(tool(PadTool.ERASER)) }
             step("viewing n2") { h.viewing("n2") }
-            step("a reconnect: plain v1 welcome") { h.welcomeV1() }
-            step("pad off at v1") { h.pad(false) }
+            step("pad off after the reconnect") { h.pad(false) }
         } finally { h.cleanup() }
         compare("a script of changes", lines)
     }
@@ -197,7 +196,7 @@ class WishReplayTest {
     }
 
     @Test fun aReconnectTellsTheMacEverythingAgainInTheSameOrder() {
-        val mac = FakeMac(version = 1, tools = true).also { macs += it }
+        val mac = FakeMac().also { macs += it }
         val c = client(mac)
         c.viewing("n1"); c.pad(true); c.padWish(PadWish(true, 1.6)); c.tool(tool(PadTool.ERASER))
         mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = rect))
@@ -224,7 +223,7 @@ class WishReplayTest {
      * Mac's `pointerstate` on the new connection must not turn it back on; Retry (off, then on) does.
      */
     @Test fun aTrackpadThatFellBehindStaysOffAcrossAReconnectUntilTheAppAsksAgain() {
-        val mac = FakeMac(version = 1).also { macs += it }
+        val mac = FakeMac().also { macs += it }
         val c = client(mac)
         c.pointer(true)
         mac.send(LinkMessage.PointerState(1, true, "ready"))

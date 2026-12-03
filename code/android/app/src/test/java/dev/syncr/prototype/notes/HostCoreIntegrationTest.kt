@@ -9,62 +9,6 @@ import java.nio.file.Files
 
 /** Opt-in -PsyncrNativeHost=true. Uses the SAME production adapter and real Rust, no fake. */
 class HostCoreIntegrationTest {
-    @Test fun migratedReorderedFixturesUseFixedOriginsAndNewCanvasInkSurvivesReopen() = runBlocking {
-        // Copies only: never open or migrate the committed fixtures in place.
-        val fixtures = File("../../core/fixtures/canvas-v2").canonicalFile
-        val root = Files.createTempDirectory("syncr-canvas-migration-").toFile()
-        fixtures.listFiles()!!.filter { it.extension == "syncr" || it.name == "library.sqlite3" }
-            .forEach { it.copyTo(File(root, it.name)) }
-        var repo = NotesRepository(root.absolutePath)
-        try {
-            assertEquals(CanvasSize(LegacyPage.WIDTH, LegacyPage.VIEW_HEIGHT, LegacyPage.PHONE_COLUMN), canvasSize())
-            repo.loadLibrary(); assertNull(repo.state.value.error)
-            assertEquals(2, repo.state.value.notes.size)
-            for (summary in repo.state.value.notes) {
-                repo.open(summary.id); assertNull(repo.state.value.error)
-                val original = repo.state.value.snapshot!!
-                val (oldHeight, orderedIds) = mapOf(
-                    "01M766N3YMGT9FX96249JW0YJ7" to (3200f to listOf("01M766N3Z09M5XR7BSNJB4BWW6", "01M766N3YMB9TGX5WM7CN72SNR", "01M766N3Z0N00ZH30YCGRS2D5X")),
-                    "01M766N3ZDWTQEBXXXZMXWM5AQ" to (1000f to listOf("01M766N3ZR9JRN1KD2ZX6SZH24", "01M766N3ZDQQ136RDT5WJWBM7C", "01M766N3ZR2T7X0CH0B4SYDFBQ"))
-                ).getValue(summary.id) // From the committed fixtures' expected.json, not inferred from titles.
-                assertEquals(orderedIds, original.sheets.map { it.id })
-                assertEquals(listOf(0f, oldHeight, oldHeight * 2), original.sheets.map { it.originY })
-                assertTrue(original.sheets.all { it.originX == 0f })
-                // Reorder put a later-created sheet first; origin is not inferred from creation provenance.
-                assertNotEquals(original.metadataHead.operationId, original.sheets.first().creationOperationId)
-                val beforeSamples = repo.state.value.samples.toMap()
-                val thumbnail = buildThumbnail(original, beforeSamples::get)
-                val visible = original.strokes.filterNot { it.tombstone }
-                visible.zip(thumbnail.strokes).forEach { (stroke, thumb) ->
-                    val channels = beforeSamples.getValue(stroke.id)
-                    val sheet = original.sheets.first { it.id == stroke.sheetId }
-                    assertEquals(channels.x.size * 2, thumb.points.size)
-                    channels.x.indices.forEach { i ->
-                        val local = transformedPoint(channels.x[i], channels.y[i], stroke.transform)
-                        assertEquals(local.first + sheet.originX, thumb.points[2 * i], .001f)
-                        assertEquals(local.second + sheet.originY, thumb.points[2 * i + 1], .001f)
-                    }
-                }
-                val mark = newId()
-                val samples = SampleChannels(listOf(3400f, 4700f), listOf(12000f, 12100f), listOf(.5f, .8f), listOf(0u, 10u), null, null)
-                assertFalse(repo.stageStroke(InkPreview(newId(), original.sheets[1].id, samples, Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK))))
-                assertTrue(repo.stageStroke(InkPreview(mark, original.sheets.first().id, samples, Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK))))
-                assertEquals(listOf(original.sheets.first().creationOperationId), repo.state.value.pending.single().dependencies)
-                repo.retry(); assertNull(repo.state.value.error); assertFalse(repo.state.value.unsaved)
-                assertTrue(repo.leave()); repo.releaseLibrary()
-                repo = NotesRepository(root.absolutePath)
-                repo.open(summary.id); assertNull(repo.state.value.error)
-                assertEquals(original.sheets, repo.state.value.snapshot!!.sheets)
-                assertEquals(original.strokes, repo.state.value.snapshot!!.strokes.filterNot { it.id == mark })
-                val gotSamples = repo.state.value.samples[mark]!!
-                assertEquals(samples.x, gotSamples.x); assertEquals(samples.y, gotSamples.y); assertEquals(samples.elapsedMs, gotSamples.elapsedMs)
-                samples.pressure.zip(gotSamples.pressure).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
-                beforeSamples.forEach { (id, channels) -> assertEquals(channels, repo.state.value.samples[id]) }
-                assertEquals(original.localSequence + 1u, repo.state.value.snapshot!!.localSequence)
-                assertTrue(repo.leave())
-            }
-        } finally { repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively() }
-    }
     /** Only injects delivery failures; all successful operations/lookup/backup use real Rust. */
     private class DeliveryProbe(private val real: CoreAdapter = GeneratedCoreAdapter()) : CoreAdapter by real {
         val submitted = mutableListOf<Command>()
@@ -229,7 +173,6 @@ class HostCoreIntegrationTest {
             repo.create("Lagrangians", "Physics"); assertHealthy()
             val created = snap()
             assertEquals("Physics", created.notebook)
-            assertEquals(0f, created.sheets.single().originY)
             // Ink far below the former page boundary never adds structure.
             val low = SampleChannels(listOf(100f, 400f), listOf(8000f, 8500f), listOf(.5f, 1f), listOf(0u, 10u), null, null)
             val first = newId()
@@ -366,7 +309,7 @@ class HostCoreIntegrationTest {
             assertEquals(listOf(other), repo.state.value.deleted.map { it.id })
             assertNull(ThumbnailCache.read(thumbs, keep.noteId, before.localSequence + 1u))
             assertFalse(File(root, ".trash").listFiles()!!.any { it.name.startsWith(keep.noteId) })
-            assertFalse(File(root, "${keep.noteId}.syncr").exists())
+            assertFalse(File(root, "${keep.noteId}.snote").exists())
             // 30 days later the library load purges the rest.
             repo.releaseLibrary()
             clock = System.currentTimeMillis() + DELETED_RETENTION_MS + 1

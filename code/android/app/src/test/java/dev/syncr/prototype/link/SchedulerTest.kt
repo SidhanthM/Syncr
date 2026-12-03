@@ -16,7 +16,7 @@ class SchedulerTest {
     private val clock = FakeClock()
     private val out = FakeOut()
     private val feed = PenFeed(clock).also { it.enabled = true }
-    private val pump = FeedPump(feed, out, clock)
+    private val pump = FeedPump(feed, out, clock).also { it.goOnline() }
     private val scheduler = SendScheduler(out, pump, clock)
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
 
@@ -143,7 +143,6 @@ class SchedulerTest {
         scheduler.file = fileOf(3)
         scheduler.pointerGate = object : PointerGate {
             override fun nextPointerSeq() = 1L
-            override val pointerStamped = false
             override fun pointerExpired() = false
         }
         scheduler.queuePointer(PointerInput(dx = 1.0))

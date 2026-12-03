@@ -18,7 +18,7 @@ class DocumentFilesHostTest {
         try { library.create(request) } finally { library.release() }
         return request
     }
-    private fun names(root: File) = root.listFiles()!!.map { it.name }.filter { it.substringAfterLast('.') in setOf("syncr", "snote", "scanvas") }
+    private fun names(root: File) = root.listFiles()!!.map { it.name }.filter { it.substringAfterLast('.') in setOf("snote", "scanvas") }
 
     @Test fun shareSaveAndImportCarryNoteAndCanvasThroughTheirOwnFileTypes() = runBlocking {
         val from = temp("from"); val to = temp("to"); val staging = temp("staging")
@@ -57,7 +57,7 @@ class DocumentFilesHostTest {
             assertEquals(2, names(to).size)
 
             // A copy takes its name from the kind inside, not from the file's name.
-            val renamed = File(sharedCanvas.file.parentFile, "Mislabelled.syncr").also { sharedCanvas.file.copyTo(it) }
+            val renamed = File(sharedCanvas.file.parentFile, "Mislabelled.snote").also { sharedCanvas.file.copyTo(it) }
             val third = temp("third")
             val other = NotesRepository(third.absolutePath)
             try {
@@ -69,23 +69,5 @@ class DocumentFilesHostTest {
             source.releaseLibrary(); target.releaseLibrary()
             from.deleteRecursively(); to.deleteRecursively(); staging.deleteRecursively()
         }
-    }
-
-    @Test fun aLegacySyncrDocumentIsSharedAsItsKindsFileType() = runBlocking {
-        // The legacy file stays where it is; only the copy that leaves is named by kind.
-        val root = temp("legacy"); val staging = temp("staging")
-        val id = "01M766N3ZDWTQEBXXXZMXWM5AQ"
-        val fixture = File("../../core/fixtures/canvas-v2/$id.syncr").takeIf { it.exists() } ?: File("../core/fixtures/canvas-v2/$id.syncr")
-        assertTrue("fixture at ${fixture.absolutePath}", fixture.exists())
-        fixture.copyTo(File(root, "$id.syncr"))
-        val library = File("../../core/fixtures/canvas-v2/library.sqlite3").takeIf { it.exists() } ?: File("../core/fixtures/canvas-v2/library.sqlite3")
-        library.copyTo(File(root, "library.sqlite3"))
-        val repo = NotesRepository(root.absolutePath)
-        try {
-            repo.loadLibrary()
-            val staged = repo.stageDocument(id, StagedFiles(staging))!!
-            assertTrue(staged.name.endsWith(".scanvas") || staged.name.endsWith(".snote"))
-            assertEquals(listOf("$id.syncr"), names(root))
-        } finally { repo.releaseLibrary(); root.deleteRecursively(); staging.deleteRecursively() }
     }
 }

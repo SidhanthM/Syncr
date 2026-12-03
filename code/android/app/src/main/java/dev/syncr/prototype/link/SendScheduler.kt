@@ -306,7 +306,7 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         val gate = pointerGate ?: return null
         val seq = gate.nextPointerSeq()
         if (seq <= 0) return null
-        return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, if (gate.pointerStamped) atMs else null)
+        return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, atMs)
     }
 
     /** Entry by entry, so the pointer count comes back to zero with the queue, even while the trackpad is still adding. */
@@ -349,8 +349,6 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
 interface PointerGate {
     /** The `seq` for the next packet, or 0 when pointer input is not wanted or not approved now (the packet is dropped). */
     fun nextPointerSeq(): Long
-    /** The Mac reads the phone's `ts` (`ptime` in its welcome). */
-    val pointerStamped: Boolean
     /** The queue rule fired and every waiting packet is gone: pointer mode ends here. True when `pointermode` off is to be sent. */
     fun pointerExpired(): Boolean
 }

@@ -114,7 +114,7 @@ What to look for in the Perfetto UI:
 
 ## Mac link
 
-Phone and Mac over the local network. The phone speaks version 1 of the link, with two-way note sync. The codec and limits are in the core (`wire.rs`), with shared vectors in `../shared/link-v0/` and `link-v1/`.
+Phone and Mac over the local network. Both speak version 1 of the link, with two-way note sync, and must be the current build. The codec and limits are in the core (`wire.rs`), with shared vectors in `../shared/link-v0/` and `link-v1/`.
 **Plain TCP, no encryption** (owner decision of 2026-11-14): the pairing token and the notes are readable by anyone who
 can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it on.
 
@@ -141,8 +141,7 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   Whole view is letterboxed 4800:3000. Trackpad instead sends relative cursor, click, drag and finger-scroll controls through an independently
   versioned pointer extension. It requires Mac approval and Accessibility permission, works without a note/S Pen, and never creates a note.
   Both modes offer persisted Landscape / Portrait / Auto orientation; Trackpad draws local fading finger trails. Trackpad has four themed sliders for pointer/scroll
-  speed and acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. Older Macs without the extension
-  retain pen/sync support and show an update message for Trackpad. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
+  speed and acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
 - **Where the pen touches the link** (and why it costs the local ink nothing). `NoteCanvasView` calls `InkMirror` (a `link.PenFeed` ring)
   only after the wet ink has been given the sample: `begin` after `wet.start`, `sample` after `pen.addInkSample` (the same values, read once
   by `PenSampler`), `flush` after
@@ -189,7 +188,7 @@ that can be switched off, held, cut or throttled. The unit test compilation buil
 their fakes (`FakeMac` is the one Mac the link tests talk to, with that path as `mac.path`).
 A link test that waits for the link's own time (retries, the watch, the status hold) runs the client on `FakeClock` and moves it with
 `advance`; only the latency measurements (`CarrierIndependenceTest`, `InputBehindBulkTest`) time real waits.
-It copies the fixture library to a temp folder, pairs, sends the manifest, serves `want`ed notes with the real `export_copy`, plays one
+It makes a temp library of two notes (or copies `--library`), pairs, sends the manifest, serves `want`ed notes with the real `export_copy`, plays one
 mirrored stroke and one Stream stroke at 240 Hz in real time, then waits for pings. Needs the host core (`code/core/generated/host`).
 
 ```sh
@@ -236,8 +235,8 @@ The recovery export writes text mutations as well as stroke ones.
 **Input.**
 - Fingers never ink: they pan, pinch, tap (2 = undo, 3 = redo, double = fit, if enabled) and
   long-press to select. The pen draws, erases or lassos.
-- Each stroke freezes the canvas mapping at pen-down. New ink always goes to the first sheet in
-  canvas units; legacy sheets keep their fixed origins.
+- Each stroke freezes the canvas mapping at pen-down. New ink goes to the live page under the pen
+  (a canvas has one sheet).
 - Palm rule: a finger landing within `palmMs` (setting, default 300 ms) of pen-up is ignored until
   it lifts. Pen contact abandons any finger gesture.
 - The eraser end, or the side button held while Settings' "Side button" is "Hold to erase" (the default), erases whole strokes.

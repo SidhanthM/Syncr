@@ -39,7 +39,7 @@ class BluetoothCarrierTest {
         override fun close() { closed = true }
     }
 
-    private val mac = FakeMac(version = 1)
+    private val mac = FakeMac()
     private val store = MemoryStore()
     private val notes = NotesFixture()
     private val feed = PenFeed()

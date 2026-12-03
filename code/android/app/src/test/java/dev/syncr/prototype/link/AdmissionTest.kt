@@ -25,7 +25,7 @@ class AdmissionTest {
     private val clock = FakeClock(10_000)
     private val out = FakeOut()
     private val feed = PenFeed(clock)
-    private val pump = FeedPump(feed, out, clock)
+    private val pump = FeedPump(feed, out, clock).also { it.goOnline() }
     private val scheduler = SendScheduler(out, pump, clock)
     private val full = HashSet<StreamWriter.Lane>()
     init { scheduler.room = { lane -> lane !in full } }
@@ -33,7 +33,6 @@ class AdmissionTest {
     private class Gate : PointerGate {
         var seq = 0L
         var expired = 0
-        override val pointerStamped = false
         override fun nextPointerSeq() = ++seq
         override fun pointerExpired(): Boolean { expired++; return true }
     }

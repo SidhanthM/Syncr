@@ -3,7 +3,6 @@ package dev.syncr.prototype.notes
 import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.core.SampleChannels
-import dev.syncr.core.SheetView
 import dev.syncr.core.StrokeView
 import dev.syncr.core.TextBlockView
 import dev.syncr.core.TextRole
@@ -18,7 +17,6 @@ import kotlin.math.hypot
  */
 internal class CanvasScene {
     private var state = NotesState()
-    private var sheets = emptyMap<String, SheetView>()
     private var strokes = emptyMap<String, StrokeView>()
     private var pendingTransforms = emptyMap<String, Affine>()
     private var pendingHidden = emptySet<String>()
@@ -33,7 +31,7 @@ internal class CanvasScene {
 
     /**
      * Where each sheet sits on the paper, in canvas units: its page's place, or page 1's for a sheet inside it. Empty for a
-     * legacy column and a canvas (every sheet at its own origin). Set by the view from the page layout.
+     * legacy column and a canvas (every sheet at the origin). Set by the view from the page layout.
      */
     var placement: Map<String, Placement> = emptyMap()
 
@@ -58,7 +56,6 @@ internal class CanvasScene {
         revision++
         state = next
         val snapshot = next.snapshot
-        sheets = snapshot?.sheets.orEmpty().associateBy { it.id }
         firstSheet = snapshot?.sheets?.firstOrNull()?.id
         deadSheets = snapshot?.pages.orEmpty().filter { it.tombstone }.map { it.sheetId }.toSet()
         strokes = snapshot?.strokes.orEmpty().associateBy { it.id }
@@ -109,8 +106,7 @@ internal class CanvasScene {
     fun handOffTransform(ids: Set<String>, gesture: Affine) {
         revision++
         handedOffTransforms = handedOffTransforms + ids.associateWith { id ->
-            val sheet = sheets.getValue(strokes.getValue(id).sheetId)
-            compose(localGesture(sheet, gesture, offsetOf(sheet.id)), transformOf(id))
+            compose(localGesture(gesture, offsetOf(strokes.getValue(id).sheetId)), transformOf(id))
         }
     }
 
@@ -136,11 +132,8 @@ internal class CanvasScene {
     /** The stroke's sheet-local transform: handoff, then staged edit, then saved. */
     fun transformOf(id: String): Affine = handedOffTransforms[id] ?: storedTransform(id)
 
-    /** The stroke's transform into canvas space: its sheet's fixed origin after its local transform. */
-    fun canvasTransformOf(id: String, sheetId: String): Affine {
-        val local = transformOf(id)
-        return sheets[sheetId]?.let { canvasTransform(it, local, offsetOf(sheetId)) } ?: local
-    }
+    /** The stroke's transform into canvas space: its sheet's place after its local transform. */
+    fun canvasTransformOf(id: String, sheetId: String): Affine = canvasTransform(transformOf(id), offsetOf(sheetId))
 
     fun offsetOf(sheetId: String): Placement = placement[sheetId] ?: (0f to 0f)
 

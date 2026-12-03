@@ -77,7 +77,6 @@ internal open class PhoneDriver(
     val outDir: File,
     endpointFor: (Pairing) -> Endpoint,
     transport: Transport = Transport.TCP,
-    linkVersion: Int = Messages.VERSION,
     bluetooth: InkCarrierFactory? = null,
     /** The folder the phone keeps its finished strokes in (a phone made again on it is the app started again); none: a scratch one. */
     outbox: File? = null,
@@ -85,8 +84,7 @@ internal open class PhoneDriver(
     @Volatile var status = SessionStatus()
     @Volatile var target = StreamTarget()
     @Volatile var pointer = PointerStatus()
-    /** tablet-tools-v1: whether the connection carries `tools`, and every `tool` the Mac sent. */
-    @Volatile var toolsOn = false
+    /** tablet-tools-v1: every `tool` the Mac sent. */
     val toolsReceived = CopyOnWriteArrayList<PadToolMessage>()
     /** Every `layout` the Mac sent (native pad N.3), with the phone's clock in ms when it arrived. */
     val layouts = CopyOnWriteArrayList<Pair<Long, LinkMessage.Layout>>()
@@ -100,7 +98,7 @@ internal open class PhoneDriver(
     val client = LinkClient(
         ClientConfig(
             device, store, source, Clock.SYSTEM, outDir, CorePreviewOut(), feed, ::log, transport = transport, ids = ids,
-            linkVersion = linkVersion, bluetooth = bluetooth,
+            bluetooth = bluetooth,
             delivery = if (outbox == null) StrokeDelivery.scratch() else StrokeDelivery({ dev.syncr.core.StrokeOutbox.open(outbox.path) }, log = ::log),
         ),
         { p -> endpointFor(p) },
@@ -121,7 +119,6 @@ internal open class PhoneDriver(
             }
             is LinkEvent.Target -> target = event.target
             is LinkEvent.Pointer -> pointer = event.status
-            is LinkEvent.Tools -> toolsOn = event.on
             is LinkEvent.Tool -> toolsReceived += event.tool
             is LinkEvent.Layout -> layouts += System.currentTimeMillis() to event.layout
             is LinkEvent.Wanted -> wanted += event.ids

@@ -15,7 +15,6 @@ class PointerQueueTest {
     private class Gate(var open: Boolean = true) : PointerGate {
         var seq = 0L
         var expired = 0
-        override val pointerStamped = true
         override fun nextPointerSeq() = if (open) ++seq else 0
         override fun pointerExpired(): Boolean { expired++; val was = open; open = false; return was }
     }

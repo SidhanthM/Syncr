@@ -83,7 +83,7 @@ class InkSeamTest {
         val clock = FakeClock()
         val feed = PenFeed(clock).also { it.enabled = true }
         val pump = FeedPump(feed, counting, clock)
-        pump.goOnline(keep = false)
+        pump.goOnline()
         val id = newId()
         assertTrue(feed.begin(note, sheet, id, brush, CoordinateSpace.VIEW_RELATIVE, 2, commit = true, hasTilt = false, hasOrientation = false))
         for (batch in 0 until 3) {

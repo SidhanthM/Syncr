@@ -1,22 +1,18 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.Affine
-import dev.syncr.core.SheetView
 import kotlin.math.abs
 
-fun canvasTransform(sheet: SheetView, local: Affine): Affine =
-    compose(translation(sheet.originX.toDouble(), sheet.originY.toDouble()), local)
-
-/** A sheet's place on the paper: where its page was laid out, or page 1's for an older sheet inside it. */
+/** A sheet's place on the paper: where its page was laid out, or page 1's for a sheet that is no live page. */
 typealias Placement = Pair<Float, Float>
 
-/** [canvasTransform] for a sheet that [offset] moves to its page. */
-fun canvasTransform(sheet: SheetView, local: Affine, offset: Placement): Affine =
-    compose(translation((sheet.originX + offset.first).toDouble(), (sheet.originY + offset.second).toDouble()), local)
+/** A sheet-local transform into canvas space, for a sheet that [offset] moves to its page. */
+fun canvasTransform(local: Affine, offset: Placement): Affine =
+    compose(translation(offset.first.toDouble(), offset.second.toDouble()), local)
 
 /** A canvas-space selection gesture must be conjugated into each target sheet's local space. */
-fun localGesture(sheet: SheetView, canvas: Affine, offset: Placement = 0f to 0f): Affine {
-    val ox = (sheet.originX + offset.first).toDouble(); val oy = (sheet.originY + offset.second).toDouble()
+fun localGesture(canvas: Affine, offset: Placement = 0f to 0f): Affine {
+    val ox = offset.first.toDouble(); val oy = offset.second.toDouble()
     return compose(translation(-ox, -oy), compose(canvas, translation(ox, oy)))
 }
 

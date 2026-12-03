@@ -93,7 +93,7 @@ class InputBehindBulkTest {
 
     private inner class Rig(val unsentBytes: Int, diskMs: Long) {
         private val link = FaultTransport.Throttle(RATE, unsentBytes)
-        val mac = FakeMac(version = 1, queuedWrites = true, path = FaultTransport(link)).also { macs += it }
+        val mac = FakeMac(queuedWrites = true, path = FaultTransport(link)).also { macs += it }
         val notes = NotesFixture()
         val feed = PenFeed()
         val stalledUntil get() = link.stalledUntil

@@ -24,13 +24,4 @@ class PairLinkVectorsTest {
         }
         assertEquals(emptyList<String>(), failures)
     }
-
-    /** A phone not yet updated, scanning today's Mac: every byte outside `A-Z a-z 0-9 -._~` is escaped, and it reads the same code. */
-    @Test fun aPhoneOfAnOlderBuildReadsEveryBuiltLinkBackAsItsCode() {
-        val builds = rows("build")
-        for (row in builds) {
-            val read = OlderPhonePairLink.parse(row.getString("url"))
-            assertEquals(row.getString("name"), expected(row.getJSONObject("code")), read?.let { PairLink(it.host, it.port, it.macId, it.name, it.expiresAt) })
-        }
-    }
 }

@@ -26,7 +26,6 @@ class PadInkHandoverTest {
         fun handedOver(id: String) = h.handedOver(id)
         fun inCopy(id: String) { copy += id; h.copy(copy) }
         fun refused(id: String) { h.refused(id); leftOnPurpose += id }
-        fun endSession() { h.endSession(); started.filter { h.stage(it) != PadInkHandover.Stage.WET }.forEach { leftOnPurpose += it } }
 
         fun check(where: String) {
             for (id in started) {
@@ -112,14 +111,6 @@ class PadInkHandoverTest {
         everyOrder(steps) {
             assertFalse("refused: gone", h.padDraws("A"))
             assertFalse(h.padDraws("B"))
-        }
-    }
-
-    @Test fun sessionEndInEveryOrder() {
-        // The session can end at any point after A's pen-up; B may be under the pen then and is not touched.
-        val steps = stroke("A") + stroke("B", after = listOf("up A")) + Step("session ends", listOf("up A")) { endSession() }
-        everyOrder(steps) {
-            assertFalse("A was finished when the session ended", h.padDraws("A"))
         }
     }
 

@@ -26,9 +26,8 @@ class StagedFilesTest {
         root.deleteRecursively()
     }
 
-    @Test fun pickerOffersTheThreeTypesAndPlainBytes() {
-        assertTrue(DocumentTypes.pickerTypes.toSet().containsAll(setOf(
-            "application/vnd.syncr.note", "application/vnd.syncr.canvas", "application/vnd.syncr.document")))
+    @Test fun pickerOffersBothTypesAndPlainBytes() {
+        assertTrue(DocumentTypes.pickerTypes.toSet().containsAll(setOf("application/vnd.syncr.note", "application/vnd.syncr.canvas")))
         assertEquals("application/vnd.syncr.canvas", DocumentTypes.mimeFor(dev.syncr.core.NoteKind.CANVAS))
     }
 }

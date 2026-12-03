@@ -21,7 +21,7 @@ import dev.syncr.prototype.link.FakeClock.Companion.WATCH
  * A real [LinkClient] against [FakeMac]; the disk is a [BulkDisk] that blocks until released.
  */
 class SlowDiskLinkTest {
-    private val mac = FakeMac(version = 1, queuedWrites = true)
+    private val mac = FakeMac(queuedWrites = true)
     private val clock = FakeClock()
     private val temp: File = Files.createTempDirectory("syncr-slowdisk-").toFile()
     private val logs = CopyOnWriteArrayList<String>()

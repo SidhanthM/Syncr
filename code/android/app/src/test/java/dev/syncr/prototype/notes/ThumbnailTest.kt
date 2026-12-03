@@ -9,10 +9,10 @@ class ThumbnailTest {
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.BLUE)
     private fun channels(n: Int) = SampleChannels(List(n) { it.toFloat() }, List(n) { 2f * it }, List(n) { 1f }, List(n) { it.toUInt() }, null, null)
     private fun snapshot(strokes: List<StrokeView>) = NoteSnapshot("note", "T", null,
-        EntityHead("c", null), EntityHead("c", null), listOf(SheetView("one", "c", 0f, 0f), SheetView("two", "c2", 0f, 1000f)), strokes, 7u,
+        EntityHead("c", null), listOf(SheetView("one", "c"), SheetView("two", "c2")), strokes, 7u,
         EventCursor("s", 7u), null, null, emptyList(), emptyList(), kind = dev.syncr.core.NoteKind.NOTE)
 
-    @Test fun canvasThumbnailIncludesLegacyOriginsTransformsAndDecimates() {
+    @Test fun canvasThumbnailIncludesEverySheetTransformsAndDecimates() {
         val moved = Affine(1.0, 0.0, 0.0, 1.0, 100.0, 0.0)
         val snap = snapshot(listOf(
             StrokeView("a", "one", "x", EntityHead("h", null), moved, brush, false),
@@ -21,7 +21,6 @@ class ThumbnailTest {
         val t = buildThumbnail(snap, { channels(10) }, maxPoints = 5)
         assertEquals(7uL, t.localSequence); assertEquals(4800f, t.width); assertEquals(3000f, t.viewHeight)
         assertEquals(2, t.strokes.size)
-        assertEquals(1000f, t.strokes[1].points[1]) // no gap before the legacy second sheet
         val points = t.strokes.first().points
         assertEquals(100f, points[0]); assertEquals(0f, points[1]) // transformed
         assertEquals(109f, points[points.size - 2]) // last sample kept

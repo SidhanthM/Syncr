@@ -37,8 +37,7 @@ class LoopbackHostTest {
             mac.hook = { c -> if (c is LinkMessage.Pad && c.on) mac.send(testTarget(noteId, sheetId, true, 5)) }
 
             val lines = CopyOnWriteArrayList<String>()
-            val library = File("../../core/fixtures/canvas-v2").canonicalFile
-            val ok = Probe(Probe.Options(mac.endpoint, "4242", library, timeoutMs = 30_000)) { lines += it }.run()
+            val ok = Probe(Probe.Options(mac.endpoint, "4242", library = null, timeoutMs = 30_000)) { lines += it }.run()
             lines.forEach(::println)
             assertTrue(lines.joinToString("\n"), ok)
 
@@ -47,9 +46,8 @@ class LoopbackHostTest {
             val delivered = lines.filter { it.startsWith("PROBE sync have") }
             assertEquals(2, delivered.size)
             assertEquals(2, mac.files.size)
-            val fixture = File(library, library.listFiles()!!.first { it.extension == "syncr" }.name).readBytes()
             for (bytes in mac.files.values) assertTrue(bytes.size > 100)
-            assertEquals(fixture.take(16), mac.files.values.first().take(16)) // same container format as the library's own note files
+            assertEquals("SQLite format 3\u0000", String(mac.files.values.first().copyOf(16))) // a copy is a note file
 
             // Mirror: Canvas space, the fixture note, 240 samples, preview only.
             val started = events.filterIsInstance<InkEvent.StrokeStarted>()

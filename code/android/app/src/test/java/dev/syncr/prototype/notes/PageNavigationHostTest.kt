@@ -17,7 +17,7 @@ class PageNavigationHostTest {
     private val style = ResolvedPageStyle(PagePattern.NONE, null, Rgba(150u, 150u, 150u, 128u), 82.6f)
     private fun page(id: String) = PageView(id, 1600f, 2262.9f, false, false, EntityHead("h-$id", null), null, EntityHead("s-$id", null), style)
     private fun note(ids: List<String>) = NoteSnapshot(
-        "note", "T", null, EntityHead("c", null), EntityHead("c", null), ids.map { SheetView(it, "c-$it", 0f, 0f) }, emptyList(), 1u,
+        "note", "T", null, EntityHead("c", null), ids.map { SheetView(it, "c-$it") }, emptyList(), 1u,
         EventCursor("s", 1u), null, null, emptyList(), emptyList(), pages = ids.map(::page), kind = NoteKind.NOTE)
 
     private val flip = PageViewSettings(flip = true)

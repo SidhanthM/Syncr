@@ -84,10 +84,6 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     /** The note this layer holds a copy of, or null. */
     val noteId: String? get() = shown?.noteId
 
-    /** Where sheet [sheetId] of note [noteId] starts in its own canvas units, from the copy; zero with no copy of it. */
-    fun sheetOrigin(noteId: String, sheetId: String): Pair<Float, Float> =
-        shown?.takeIf { it.noteId == noteId }?.snapshot?.sheets?.firstOrNull { it.id == sheetId }?.let { it.originX to it.originY } ?: (0f to 0f)
-
     /**
      * Main thread. The pen's own finished strokes to draw with the note, oldest first: each is handed to the scene as the notes screen
      * hands off a stroke, with the wet layer's own Ink stroke as its dry ink when it has one. Call again after every [show].

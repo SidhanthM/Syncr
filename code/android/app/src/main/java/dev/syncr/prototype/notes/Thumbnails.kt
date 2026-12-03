@@ -26,7 +26,7 @@ fun geometryOf(snapshot: NoteSnapshot): NoteGeometry = if (snapshot.kind == dev.
  */
 fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?, maxPoints: Int = 4000, geometry: NoteGeometry = PagedGeometry(),
     onlySheet: String? = null): Thumbnail {
-    val sheets = snapshot.sheets.associateBy { it.id }
+    val sheets = snapshot.sheets.mapTo(HashSet()) { it.id }
     // A note of pages shows its first page, at the page's own width; a legacy column shows the top of the column.
     val firstPage = if (onlySheet != null) snapshot.pages.firstOrNull { it.sheetId == onlySheet }
         else if (PageSpots.isLegacy(snapshot) || snapshot.kind == dev.syncr.core.NoteKind.CANVAS) null else snapshot.pages.firstOrNull { !it.tombstone }
@@ -38,7 +38,7 @@ fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?,
         val kept = channels.x.indices.filter { it % step == 0 || it == channels.x.lastIndex }
         val points = FloatArray(kept.size * 2)
         kept.forEachIndexed { i, index ->
-            val (x, y) = transformedPoint(channels.x[index], channels.y[index], canvasTransform(sheets.getValue(stroke.sheetId), stroke.transform))
+            val (x, y) = transformedPoint(channels.x[index], channels.y[index], stroke.transform)
             points[2 * i] = x
             points[2 * i + 1] = y
         }

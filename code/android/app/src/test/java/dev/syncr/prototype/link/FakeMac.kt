@@ -23,12 +23,8 @@ class FakeMac(
     private val code: String = "4242",
     private val macName: String = "Fake Mac",
     private val macId: String = MAC_ID,
-    /** The link version `welcome` says (1: the phone takes pointer input and files from the Mac). */
-    private val version: Int = 0,
     /** Writes leave from a thread of their own, as the real Mac's sends are queued: a Mac sending a big file still reads. */
     private val queuedWrites: Boolean = false,
-    /** `welcome` says `tools` (tablet-tools-v1), when the phone offered it. */
-    private val tools: Boolean = false,
     /** The phone's path to this Mac, which a test can spoil: a client under test takes it as its `transport`. */
     val path: FaultTransport = FaultTransport(),
 ) : AutoCloseable {
@@ -53,8 +49,6 @@ class FakeMac(
     @Volatile var hook: (LinkMessage) -> Unit = {}
     /** The Mac goes quiet without closing: no pong answers a ping (a link that died without a FIN). */
     @Volatile var mute = false
-    /** Answer `hello` as a link v1 Mac that confirms pad strokes by ID (K.4), when the phone asked to be told. */
-    @Volatile var keepStrokes = false
     @Volatile private var conn: Socket? = null
     private var out: BufferedOutputStream? = null
     private val lock = Any()
@@ -118,8 +112,7 @@ class FakeMac(
 
     private fun welcome() {
         epoch++
-        val keep = keepStrokes && hellos.lastOrNull()?.keep == true
-        send(LinkMessage.Welcome(if (keepStrokes) maxOf(version, 1) else version, macName, macId, epoch, keep = keep, tools = tools && hellos.lastOrNull()?.tools == true))
+        send(LinkMessage.Welcome(Messages.VERSION, macName, macId, epoch))
     }
 
     private fun onControl(c: LinkMessage) {

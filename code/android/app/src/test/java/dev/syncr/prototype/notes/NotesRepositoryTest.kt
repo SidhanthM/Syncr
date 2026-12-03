@@ -19,8 +19,8 @@ class NotesRepositoryTest {
     private val identity = Affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
     private fun snapshot(seq: ULong = 1u, strokes: List<StrokeView> = emptyList(), undo: String? = null, redo: String? = null,
         undoDependencies: List<String> = emptyList(), redoDependencies: List<String> = emptyList()) =
-        NoteSnapshot("note", "Test", null, EntityHead("creation", null), EntityHead("creation", null),
-            listOf(SheetView("sheet", "creation", 0f, 0f)),
+        NoteSnapshot("note", "Test", null, EntityHead("creation", null),
+            listOf(SheetView("sheet", "creation")),
             strokes, seq, EventCursor("stream", seq), undo, redo, undoDependencies, redoDependencies, kind = dev.syncr.core.NoteKind.NOTE)
     private fun preview(id: String = "mark") = InkPreview(id, "sheet", samples, brush)
 
@@ -270,14 +270,13 @@ class NotesRepositoryTest {
     }
     @Test fun firstSheetProvenanceIsCapturedBeforeRefreshAndExportPreparesPayloadOnlyOnce() = runTest {
         val fake = Fake()
-        fake.current = snapshot().copy(structureHead = EntityHead("reorder", null),
-            sheets = listOf(SheetView("sheet", "first-creation", 0f, 0f), SheetView("old-sheet", "old-creation", 0f, 3200f)))
+        fake.current = snapshot().copy(sheets = listOf(SheetView("sheet", "first-creation"), SheetView("old-sheet", "old-creation")))
         val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
         assertFalse(repo.stageStroke(preview().copy(sheetId = "unknown")))
         assertFalse(repo.stageStroke(preview().copy(sheetId = "old-sheet")))
         assertTrue(repo.stageStroke(preview()))
         assertEquals(listOf("first-creation"), repo.state.value.pending.single().dependencies)
-        fake.current = snapshot().copy(structureHead = EntityHead("later-structure", null))
+        fake.current = snapshot()
         repo.refresh()
         var original: Command? = null
         repo.exportRecovery { original = it.commands.single(); throw IOException("destination failed") }
@@ -399,23 +398,24 @@ class NotesRepositoryTest {
         assertEquals(3, fake.commands.size)
         assertTrue((fake.commands.last().body as CommandBody.Marks).mutations.all { it is MarkMutation.DeleteStroke })
     }
-    @Test fun oneCanvasResizeAcrossLegacySheetsStoresSheetLocalTransforms() = runTest {
+    @Test fun oneCanvasResizeAcrossPlacedSheetsStoresSheetLocalTransforms() = runTest {
         val fake = Fake()
-        val first = SheetView("sheet", "creation", 0f, 0f)
-        val old = SheetView("legacy", "legacy-create", 0f, 3200f)
+        val first = SheetView("sheet", "creation")
+        val old = SheetView("second", "second-create")
+        val offsets = mapOf(old.id to (0f to 3200f))
         fake.current = snapshot(strokes = listOf(stroke("a", "a-head"), stroke("b", "b-head").copy(sheetId = old.id)))
             .copy(sheets = listOf(first, old))
         val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
         val resize = scaleAbout(2.0, 100.0, 3300.0)
-        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf("a", "b"), resize)))
+        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf("a", "b"), resize, offsets)))
         val pending = repo.state.value.pending.single()
         assertEquals(resize, pending.transforms["a"])
-        assertEquals(localGesture(old, resize), pending.transforms["b"])
+        assertEquals(localGesture(resize, offsets.getValue(old.id)), pending.transforms["b"])
         assertEquals(listOf("a-head", "b-head"), pending.command!!.dependencies)
-        for ((mark, sheet) in listOf("a" to first, "b" to old)) {
-            val before = transformedPoint(10f, 20f, canvasTransform(sheet, IDENTITY))
+        for ((mark, offset) in listOf("a" to (0f to 0f), "b" to offsets.getValue(old.id))) {
+            val before = transformedPoint(10f, 20f, canvasTransform(IDENTITY, offset))
             val expected = transformedPoint(before.first, before.second, resize)
-            assertEquals(expected, transformedPoint(10f, 20f, canvasTransform(sheet, pending.transforms.getValue(mark))))
+            assertEquals(expected, transformedPoint(10f, 20f, canvasTransform(pending.transforms.getValue(mark), offset)))
         }
     }
 

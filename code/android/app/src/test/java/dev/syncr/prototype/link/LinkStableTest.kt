@@ -45,11 +45,11 @@ class LinkStableTest {
 
     private fun client(
         staleMs: Long = 12_000, staleActiveMs: Long = 5_000, backoff: Backoff = Backoff { 0.5 }, hold: Long = 2_000, gap: Long = 1_000,
-        statusHook: (SessionStatus) -> Unit = {}, version: Int = 1,
+        statusHook: (SessionStatus) -> Unit = {},
     ): LinkClient {
         val config = ClientConfig(
             "Test phone", store, notes, clock, temp, out, feed, { logs += it }, transport = mac.path, ids = pool,
-            staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery, linkVersion = version,
+            staleMs = staleMs, staleActiveMs = staleActiveMs, backoff = backoff, statusHoldMs = hold, statusGapMs = gap, delivery = delivery,
         )
         val c = LinkClient(config, { p -> Endpoint("127.0.0.1", mac.port, p.macName, p.macId) }, { event ->
             when (event) {
@@ -254,13 +254,11 @@ class LinkStableTest {
     // ---- K.4 and K.3: strokes kept until confirmed, and the pad's state resumes
 
     @Test fun aStrokeDrawnWithNoConnectionIsKeptAndSentOnceTheLinkIsBack() {
-        mac.keepStrokes = true
         val c = client()
         pair(c)
         c.wishes.pad(true)
         mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 5))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
-        assertTrue("the Mac is told strokes are kept", mac.hellos.last().keep)
         // The link goes; strokes drawn meanwhile are not refused.
         mac.path.down = true
         mac.drop()
@@ -293,7 +291,6 @@ class LinkStableTest {
     }
 
     @Test fun thePadFrameComesBackWithTheConnection() {
-        mac.keepStrokes = true
         val c = client()
         pair(c)
         c.wishes.pad(true)
@@ -307,12 +304,5 @@ class LinkStableTest {
             val tail = mac.controls.toList().takeLast(16)
             tail.contains(LinkMessage.Pad(true)) && tail.any { it is LinkMessage.PadMode } && tail.contains(LinkMessage.Frame(CanvasRect(900.0, 700.0, 1600.0, 1000.0).toWire()))
         })
-    }
-
-    @Test fun aMacThatDoesNotKeepStrokesGetsTodaysBehaviour() {
-        val c = client(version = 0)
-        pair(c)
-        assertFalse(mac.hellos.last().keep)
-        assertFalse(delivery.peerKeeps)
     }
 }

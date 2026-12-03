@@ -70,7 +70,7 @@ internal class OpenNoteEditor(
         val snapshot = state.snapshot ?: return false
         if (state.closing) return false
         // New ink goes to the page under the pen, with that sheet's exact creation provenance; never to a deleted page.
-        // A note with a page list takes ink on its live pages only; one without (and older sheets inside a legacy page) on its first sheet.
+        // A note with a page list takes ink on its live pages only; one without (a canvas) on its first sheet.
         val sheet = snapshot.sheets.firstOrNull { it.id == preview.sheetId }?.takeIf { s ->
             if (snapshot.pages.isEmpty()) s.id == snapshot.sheets.first().id else snapshot.pages.any { it.sheetId == s.id && !it.tombstone }
         } ?: return false
@@ -138,8 +138,7 @@ internal class OpenNoteEditor(
             val base = Base.Operation(stroke.head.operationId)
             val mutation = when (edit) {
                 is MarkEdit.Transform -> {
-                    val sheet = snapshot.sheets.first { it.id == stroke.sheetId }
-                    val next = compose(localGesture(sheet, edit.gesture, edit.placement[sheet.id] ?: (0f to 0f)), stroke.transform)
+                    val next = compose(localGesture(edit.gesture, edit.placement[stroke.sheetId] ?: (0f to 0f)), stroke.transform)
                     if (!isValidTransform(next)) {
                         message("That move couldn't be applied, so nothing changed.")
                         return false

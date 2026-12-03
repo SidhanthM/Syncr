@@ -21,7 +21,7 @@ import kotlin.math.sin
 
 /**
  * The phone side of the link as a plain JVM process, for testing against a real Mac app without a phone. It pairs, sends
- * the manifest of a fixture library (a temp copy, never the original), serves `want`ed notes with the core's real
+ * the manifest of a temp library (two new notes, or a copy of `--library`, never the original), serves `want`ed notes with the core's real
  * `export_copy`, and can play a scripted mirrored stroke and a scripted Tablet Stream stroke at realistic timing (240 Hz
  * samples, one frame per 4-sample batch). Every result is one greppable line starting `PROBE`; the last is `PROBE done ok`
  * or `PROBE FAIL ...`. Needs the host core library (`-PsyncrNativeHost=true`).
@@ -31,7 +31,8 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
         val endpoint: Endpoint,
         /** The four digits the Mac shows; null reads them from stdin. */
         val code: String?,
-        val library: File,
+        /** Note files to copy and serve; null makes two notes. */
+        val library: File?,
         val mirror: Boolean = true,
         val stream: Boolean = true,
         val timeoutMs: Long = 60_000,
@@ -232,6 +233,28 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
         }
 
         fun close() = access.release()
+
+        companion object {
+            /** Fills [root]: a copy of [source]'s note files, or with no [source] two new notes with a few strokes each. */
+            fun seed(root: File, source: File?) {
+                if (source != null) {
+                    source.listFiles()!!.filter { it.extension == "snote" || it.extension == "scanvas" || it.name == "library.sqlite3" }
+                        .forEach { it.copyTo(File(root, it.name), overwrite = true) }
+                    return
+                }
+                val lib = Library(root)
+                try {
+                    repeat(2) { n ->
+                        val id = lib.create("Probe note ${n + 1}")
+                        repeat(3) { stroke ->
+                            val samples = SampleChannels(List(20) { 200f + it * 40f }, List(20) { 300f + stroke * 150f + it * 4f },
+                                List(20) { 0.6f }, List(20) { (it * 8).toUInt() }, null, null)
+                            lib.addStroke(id, newId(), samples, Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK))
+                        }
+                    }
+                } finally { lib.close() }
+            }
+        }
     }
 
     /** The probe's phone, printing what it is told. */
@@ -264,9 +287,9 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
         var library: Library? = null
         var phone: Phone? = null
         try {
-            // A copy: opening a library migrates it, and fixtures are never touched.
+            // A temp library: the source folder is never opened itself.
             val root = File(work, "library").also { it.mkdirs() }
-            o.library.listFiles()!!.filter { it.extension == "syncr" || it.name == "library.sqlite3" }.forEach { it.copyTo(File(root, it.name)) }
+            Library.seed(root, o.library)
             val lib = Library(root).also { library = it }
             val notes = lib.list()
             line("library notes=${notes.size} ${notes.joinToString(" ") { "${it.id}@${it.seq}" }}")

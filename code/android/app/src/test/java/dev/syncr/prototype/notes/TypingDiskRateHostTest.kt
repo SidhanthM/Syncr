@@ -56,7 +56,7 @@ class TypingDiskRateHostTest {
                 }
                 val wrote = bytesWritten() - wrote0
                 val after = files()
-                val grew = after.entries.joinToString(" ") { (name, size) -> "${name.removePrefix(create.noteId).ifEmpty { ".syncr" }}=${(size - (before[name] ?: 0)) / 1024}KiB" }
+                val grew = after.entries.joinToString(" ") { (name, size) -> "${name.removePrefix(create.noteId).ifEmpty { ".snote" }}=${(size - (before[name] ?: 0)) / 1024}KiB" }
                 val elapsed = (System.nanoTime() / 1_000_000 - start) / 1000.0
                 println("DISK-RATE strokes=$strokes seconds=%.1f commits=$commits commits/s=%.2f process-bytes-written/s=%.0f KiB growth: $grew text=${text.length} chars".format(
                     java.util.Locale.ROOT, elapsed, commits / elapsed, wrote / elapsed / 1024))

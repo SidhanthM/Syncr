@@ -37,7 +37,7 @@ class SyncReceiverFilesTest {
     }
 
     @Test fun chunksWaitForTheFilesThreadAndTheNoteIsAppliedOnlyOnceAllAreWritten() {
-        receiver.onWelcome(v1 = true)
+        receiver.onWelcome()
         val data = ByteArray(5000) { (it % 7).toByte() }
         offer(data, 2000).forEach(receiver::onChunk)
         assertEquals(5000L, receiver.backlog.get()) // checked and queued, nothing written on the link thread
@@ -62,7 +62,7 @@ class SyncReceiverFilesTest {
                 if (++attempts == 1) CopyOutcome.Refused("the note has unsaved changes") else CopyOutcome.Applied(3, NoteDigest("a".repeat(64), 3), "delta")
         }
         val r = SyncReceiver(source, scheduler, loop, clock, temp)
-        r.onWelcome(v1 = true, delta = true)
+        r.onWelcome()
         val data = ByteArray(300) { 1 }
         val sha = sha256Hex(data)
         r.onFile(testOffer(8, "n1", 2, 300, sha, 1, delta = true))
@@ -76,7 +76,7 @@ class SyncReceiverFilesTest {
     }
 
     @Test fun aWriteThatFailsRefusesTheFileAtItsEnd() {
-        receiver.onWelcome(v1 = true)
+        receiver.onWelcome()
         disk = object : BulkDisk { override fun write(out: OutputStream, data: ByteArray) = throw java.io.IOException("full") }
         offer(ByteArray(3000), 1000).forEach(receiver::onChunk)
         receiver.onFileEnd(5)
@@ -95,7 +95,7 @@ class SyncReceiverFilesTest {
     private val data = ByteArray(3000) { (it % 11).toByte() }
 
     private fun offered(sha: String = sha256Hex(data), size: Long = 3000): List<ByteArray> {
-        receiver.onWelcome(v1 = true)
+        receiver.onWelcome()
         receiver.onFile(testOffer(5, "n1", 2, size, sha, 3, false))
         return (0 until 3).map { Wire.fileChunk(5, it.toLong(), data.copyOfRange(it * 1000, (it + 1) * 1000)) }
     }
@@ -166,7 +166,7 @@ class SyncReceiverFilesTest {
 
     /** No sender writes an empty chunk, and the Mac's framing never took one: since the core judges chunks, neither side does. */
     @Test fun anEmptyChunkRefusesTheFile() {
-        receiver.onWelcome(v1 = true)
+        receiver.onWelcome()
         receiver.onFile(testOffer(5, "n1", 2, 3000, sha256Hex(data), 3, false))
         receiver.onChunk(Wire.fileChunk(5, 0, data.copyOfRange(0, 1000)))
         receiver.onChunk(Wire.fileChunk(5, 1, ByteArray(1)).copyOf(Wire.FILE_HEADER)) // the header alone: the writer makes none
@@ -184,12 +184,12 @@ class SyncReceiverFilesTest {
         val logs = ArrayList<String>()
         val engine = SyncEngine(notes, scheduler, loop, clock, temp, { logs += it }, { _, _ -> }, {}, BulkDisk.REAL, { files += it }, null, SyncMemory())
         val r = SyncReceiver(engine)
-        r.onWelcome(v1 = true)
+        r.onWelcome()
         val offer = testOffer(5, "n1", 2, 3000, sha256Hex(data), 3, false)
         r.onFile(offer)
         (0 until 3).forEach { r.onChunk(Wire.fileChunk(5, it.toLong(), data.copyOfRange(it * 1000, (it + 1) * 1000))) }
         r.onFileEnd(5)
-        engine.plan.closed(); engine.plan.connected(1, false, false); engine.plan.peerFile(offer)
+        engine.plan.closed(); engine.plan.connected(); engine.plan.peerFile(offer)
         drainDisk()
         assertEquals(listOf(LinkMessage.FileError(5, "n1", "order")), sent().filterIsInstance<LinkMessage.FileError>())
         assertTrue(logs.toString(), logs.any { it.startsWith("incoming-order id=n1 ") })

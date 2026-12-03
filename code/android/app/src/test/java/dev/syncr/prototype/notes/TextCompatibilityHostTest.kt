@@ -47,7 +47,7 @@ class TextCompatibilityHostTest {
             assertTrue(handwritingHistoryAvailable(repo.state.value.snapshot!!, true))
             repo.history(true); assertNull(repo.state.value.error)
             assertEquals(expected, repo.state.value.snapshot!!.textBlocks)
-            val export = File(copyRoot, "${request.noteId}.syncr")
+            val export = File(copyRoot, "${request.noteId}.snote")
             assertNotNull(repo.exportCopy(request.noteId, export.absolutePath))
             assertTrue(repo.leave())
             repo.open(request.noteId)

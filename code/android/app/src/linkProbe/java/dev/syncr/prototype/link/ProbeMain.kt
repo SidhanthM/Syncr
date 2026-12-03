@@ -6,7 +6,7 @@ import kotlin.system.exitProcess
 private const val USAGE = """usage: linkProbe HOST:PORT [--code 1234] [--library DIR] [--store FILE] [--timeout SECONDS] [--no-mirror] [--no-stream]
   HOST:PORT   where the Mac app listens (the Phone link port shown in its window)
   --code      the four digits the Mac shows; without it the probe asks on stdin
-  --library   fixture library folder to copy and serve (default ../../core/fixtures/canvas-v2)
+  --library   library folder to copy and serve (default: two new notes with a few strokes)
   --store     keep the pairing in this file, so a second run reconnects without a code
   --timeout   seconds to wait for each step (default 60)
 
@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
     fun option(name: String) = args.indexOf(name).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
     if ("--faults" in args) {
         fun need(name: String) = option(name) ?: run { println("missing $name"); exitProcess(2) }
-        val fault = FaultTest(FaultTest.Options(File(need("--mac-bin")), File(need("--mac-library")), port, File(option("--library") ?: "../../core/fixtures/canvas-v2").canonicalFile,
+        val fault = FaultTest(FaultTest.Options(File(need("--mac-bin")), File(need("--mac-library")), port, option("--library")?.let { File(it).canonicalFile },
             File(need("--work")), only = option("--only")?.split(",")?.filter { it.isNotBlank() } ?: emptyList(),
             soakSeconds = option("--soak")?.toIntOrNull() ?: 90, cuts = option("--cuts")?.toIntOrNull() ?: 200, check = "--no-check" !in args), ::println)
         exitProcess(if (fault.run()) 0 else 1)
@@ -34,13 +34,13 @@ fun main(args: Array<String>) {
     if ("--join" in args) {
         fun need(name: String) = option(name) ?: run { println("missing $name\n$USAGE"); exitProcess(2) }
         val join = JoinTest(JoinTest.Options(host, port, File(need("--mac-log")), File(need("--mac-control")), File(need("--mac-library")),
-            File(option("--library") ?: "../../core/fixtures/canvas-v2").canonicalFile), ::println)
+            option("--library")?.let { File(it).canonicalFile }), ::println)
         exitProcess(if (join.run()) 0 else 1)
     }
     val options = Probe.Options(
         endpoint = Endpoint(host, port),
         code = option("--code"),
-        library = File(option("--library") ?: "../../core/fixtures/canvas-v2").canonicalFile,
+        library = option("--library")?.let { File(it).canonicalFile },
         mirror = "--no-mirror" !in args,
         stream = "--no-stream" !in args,
         timeoutMs = (option("--timeout")?.toLongOrNull() ?: 60) * 1000,

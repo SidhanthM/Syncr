@@ -40,7 +40,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         val macLog: File,
         val macControl: File,
         val macLibrary: File,
-        val fixture: File,
+        /** Note files to copy; null makes two notes. */
+        val fixture: File?,
         val timeoutMs: Long = 40_000,
     )
 
@@ -146,9 +147,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     // ------------------------------------------------------------------ the phone
 
     /** A phone of these scenarios, on a path that can be cut on cue. */
-    private inner class Session(store: Probe.FileStore, version: Int = 0, val path: FaultTransport = FaultTransport()) : PhoneDriver(
+    private inner class Session(store: Probe.FileStore, val path: FaultTransport = FaultTransport()) : PhoneDriver(
         "Syncr join test", store, lib, File(work, "out-${sessions.size}"), { p -> endpoint.copy(name = p.macName, macId = p.macId) },
-        transport = path, linkVersion = version, bluetooth = air,
+        transport = path, bluetooth = air,
     ) {
         @Volatile var cutOnWant: Long = -1
 
@@ -458,7 +459,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         LinkTaps.tap = hitchTap
         print("JOIN info phone hitch recorder ${if (hitchTap != null) "on" else "off"}")
         val root = File(work, "library").also { it.mkdirs() }
-        o.fixture.listFiles()!!.filter { it.extension == "syncr" || it.name == "library.sqlite3" }.forEach { it.copyTo(File(root, it.name)) }
+        Probe.Library.seed(root, o.fixture)
         lib = Probe.Library(root)
         storeFile = File(work, "pairing.properties")
         try {
@@ -538,13 +539,12 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val newSeq = now.first { it.id == note1 }.seq
                 check(newSeq > seq1) { "the phone's sequence did not rise ($seq1 to $newSeq)" }
                 s.client.notesChanged(now)
-                awaitLog(m, """link: note-installed id=$note1 seq=$newSeq$""")
-                check(poll { s.delivered.any { it.first == note1 && it.second == newSeq } }) { "the phone never saw have for $note1@$newSeq" }
+                awaitEqual(note1)
+                check(poll { s.delivered.any { it.first == note1 } }) { "the phone never saw have for $note1" }
                 check(s.wanted == listOf(note1)) { "the Mac wanted ${s.wanted}, expected only $note1" }
-                check(!macHas(m, "note-installed id=$note2")) { "the unchanged note was installed again" }
+                check(!macHas(m, "file-in id=$note2")) { "the unchanged note was sent again" }
                 check(before[note2]?.first == seq2 && report().notes[note2]?.first == seq2) { "the unchanged note's copy moved" }
                 val r = macNote(note1)
-                check(r.seq == newSeq) { "the Mac's copy is at ${r.seq}, expected $newSeq" }
                 check(r.strokes == lib.strokeCount(note1)) { "the Mac has ${r.strokes} strokes, the phone ${lib.strokeCount(note1)}" }
             }
 
@@ -564,8 +564,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val line = s.logs.size
                 // The phone saves the stroke under the ID it previewed, and the note's copy follows 1.5 s later (note still open).
                 lib.addStroke(note1, id, channels(points), brush())
-                val newSeq = lib.list().first { it.id == note1 }.seq
-                val installMark = mark()
                 s.client.notesChanged(lib.list())
                 // Sample the Mac through the landing: every report must show the stroke exactly once, as wet ink or as saved ink.
                 var landed: Report? = null
@@ -573,10 +571,10 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     val r = report()
                     check(!(r.strokes == n && r.wet == 0)) { "ink lost: $r" }
                     check(!(r.strokes == n + 1 && r.wet > 0)) { "ink doubled: $r" }
-                    if (r.strokes == n + 1 && r.wet == 0 && r.seq == newSeq && !r.loading) { landed = r; true } else false
+                    if (r.strokes == n + 1 && r.wet == 0 && !r.loading) { landed = r; true } else false
                 }
                 check(ok) { "the new copy never replaced the preview; last $landed" }
-                awaitLog(installMark, """note-installed id=$note1 seq=$newSeq$""")
+                awaitEqual(note1)
                 print("JOIN info e strokes ${n} -> ${landed!!.strokes}, wet ${landed!!.wet}")
                 s.client.notesChanged(lib.list())
                 s.client.wishes.viewing(null)
@@ -697,14 +695,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val staging = File(o.macLibrary, ".incoming-link")
                 // Between the abort and the next connection nothing may be installed (what follows is the retry, after reconnect).
                 val afterAbort = macSince(m).dropWhile { !it.contains("transfer-aborted id=$note2") }.drop(1)
-                check(afterAbort.takeWhile { !it.contains("link: connected phone=") }.none { it.contains("note-installed id=$note2") }) { "the note was installed from a cut transfer" }
+                check(afterAbort.takeWhile { !it.contains("link: connected phone=") }.none { it.contains("note-installed id=$note2") || it.contains("delta-merged id=$note2") }) { "the note was installed from a cut transfer" }
                 // The phone reconnects by itself (1 s backoff) and offers the note again.
-                awaitLog(m, """link: note-installed id=$note2 seq=$newSeq$""")
+                awaitEqual(note2)
                 check(macSince(0).count { it.contains("link: connected phone=") } > connections) { "no second connection was made" }
                 s.awaitPhase(Phase.CONNECTED)
-                check(poll { s.delivered.any { it.first == note2 && it.second == newSeq } }) { "the phone never saw have for $note2@$newSeq" }
+                check(poll { s.delivered.any { it.first == note2 } }) { "the phone never saw have for $note2" }
                 val r = macNote(note2)
-                check(r.seq == newSeq && r.strokes == lib.strokeCount(note2)) { "after the retry the Mac has seq ${r.seq}, ${r.strokes} strokes; phone ${lib.strokeCount(note2)}" }
+                check(r.strokes == lib.strokeCount(note2)) { "after the retry the Mac has ${r.strokes} strokes; phone ${lib.strokeCount(note2)}" }
                 check(staging.listFiles().orEmpty().isEmpty()) { "staging not empty after completion" }
             }
 
@@ -740,7 +738,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 s.client.wishes.viewing(null)
             }
 
-            step("g3 connection dropped mid-Stream-stroke: nothing partial is saved, the pad works after reconnect") {
+            step("g3 connection dropped mid-Stream-stroke: nothing partial is saved, the whole stroke is saved once after reconnect") {
                 // Ended previews of the mirrored strokes above wait up to 10 s for a copy that never comes; start from a clean layer.
                 awaitReport("an earlier preview never expired") { it.wet == 0 }
                 s.client.wishes.pad(true)
@@ -757,19 +755,19 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     if (last) pen.flush()
                     if (k == 79) { check(poll(5_000) { report().wet == 1 }) { "the half pad stroke never showed (phone log: ${s.logs.takeLast(14)})" }; socket.cutNow() }
                 }
-                // The pen lifts after the link is already gone; the stroke must not be half-saved.
+                // The pen lifts after the link is already gone; the stroke is kept and goes whole.
                 pen.up()
                 awaitLog(m, "link: disconnected phone=")
                 awaitReport("ghost ink stayed on the Mac after the drop") { it.wet == 0 }
                 awaitLog(m, "link: connected phone=")
                 s.awaitPhase(Phase.CONNECTED)
                 check(poll { s.target.usable && s.target.noteId == target.noteId }) { "no target after reconnect (${s.target})" }
-                awaitReport("the Mac shows ink after the reconnect") { it.connected == 1 && it.wet == 0 }
-                Thread.sleep(1_000) // a window: whatever the phone resends after the reconnect has had time to arrive
+                awaitReport("the stroke drawn across the drop never landed") { it.connected == 1 && it.wet == 0 && it.strokes == base.strokes + 1 }
+                Thread.sleep(1_000) // a window: a second copy of it would have had time to arrive
                 val r = report()
                 print("JOIN info g3 strokes before=${base.strokes} after=${r.strokes} wet=${r.wet} saved-lines=${macSince(m).count { it.contains("stroke-saved") }}")
                 check(r.wet == 0) { "ghost ink: $r" }
-                check(r.strokes == base.strokes) { "the Mac saved ${r.strokes - base.strokes} stroke(s) of a stroke whose connection died" }
+                check(r.strokes == base.strokes + 1) { "the Mac saved ${r.strokes - base.strokes} strokes for the one drawn across the drop" }
                 // Recovery: a whole stroke works on the new connection.
                 val m2 = mark()
                 val pen2 = StreamPen(s.feed, s.ids, { s.target }, { brush(colour = InkColour.INK) })
@@ -810,16 +808,16 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             }
 
 
-            // ---------------------------------------------------------------- link v1: two-way sync (sync-v1.md)
+            // ---------------------------------------------------------------- two-way sync (sync-v1.md)
             s.stop()
-            var cur = Session(newStore(), 1)
+            var cur = Session(newStore())
             var macNoteId = ""
-            fun connectV1() {
-                cur = Session(newStore(), 1)
+            fun connectFresh() {
+                cur = Session(newStore())
                 cur.start(); cur.client.connect(endpoint)
                 cur.awaitPhase(Phase.CONNECTED)
             }
-            step("j0 a v1 phone connects: the Mac sends its notes list, the Mac-made note installs on the phone, every digest agrees") {
+            step("j0 a phone connects: the Mac sends its notes list, the Mac-made note installs on the phone, every digest agrees") {
                 macNoteId = report().notes.entries.first { it.value.second }.key
                 cur.start(); cur.client.connect(endpoint)
                 cur.awaitPhase(Phase.CONNECTED)
@@ -851,7 +849,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 control("sync-move $note1 last 22")
                 awaitLog(m, "ack sync-move $note1")
                 val conflictsBefore = report().int("conflicts")
-                connectV1()
+                connectFresh()
                 awaitEqual(note1)
                 val snap = lib.snapshot(note1)
                 check(snap.strokes.first { it.id == first }.transform.tx == 11.0) { "the phone's own move was lost" }
@@ -865,7 +863,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val m = mark()
                 control("sync-move $note1 first 100")
                 awaitLog(m, "ack sync-move $note1")
-                connectV1()
+                connectFresh()
                 awaitLog(m, """link: sync-conflict note=$note1 rejected=1""")
                 val file = File(o.macLibrary, ".mac/sync-conflicts/$note1/$phoneOp.json")
                 check(poll { file.isFile }) { "no conflict file at $file" }
@@ -924,7 +922,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 var phoneAdds = 0; var macAdds = 0
                 val started = System.nanoTime()
                 repeat(200) { n ->
-                    val c = Session(newStore(), 1)
+                    val c = Session(newStore())
                     c.start(); c.client.connect(endpoint)
                     check(poll(15_000, 5) { c.status.phase == Phase.CONNECTED }) { "cycle $n: no connection (${c.status})" }
                     val roll = rnd.nextInt(4)
@@ -935,7 +933,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     c.stop()
                 }
                 print("JOIN info j6 200 cycles in ${(System.nanoTime() - started) / 1_000_000_000}s: phone added $phoneAdds strokes, Mac $macAdds")
-                connectV1()
+                connectFresh()
                 cur.client.notesChanged(lib.list())
                 val expect = base + phoneAdds + macAdds
                 var last = ""
@@ -952,7 +950,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 cur.stop()
                 lib.deleteNote(note2)
                 val m = mark()
-                connectV1()
+                connectFresh()
                 control("sync-stroke $note2 300")
                 awaitLog(m, "ack sync-stroke $note2")
                 // A window: nothing is meant to follow, so give an announcement and a transfer time to show up.
@@ -1721,9 +1719,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     pts.drop(1).dropLast(1).chunked(6).forEach { cur.client.sendPath(msg(PadPathPhase.MOVE, it)); Thread.sleep(20) }
                     cur.client.sendPath(msg(PadPathPhase.END, pts.takeLast(1)))
                 }
-                step("w1 tools: both sides carry them, and a tool chosen on the phone is the Mac's tool") {
+                step("w1 tools: a tool chosen on the phone is the Mac's tool") {
                     cur.client.wishes.padWish(PadWish(local = true, aspect = 2.0))
-                    check(poll { cur.toolsOn }) { "the connection does not carry tools" }
                     macNote(macNoteId)
                     check(poll { cur.target.usable && cur.target.frame != null }) { "no pen frame: ${cur.target}" }
                     cur.client.wishes.tool(wire(PadTool.PEN))
@@ -1800,15 +1797,12 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 control("view 0 0 1")
             }
 
-            step("k rehearsal: the phone fixtures (two canvas notes, one pre-canvas v1 note) are adopted, edited on both sides and synced; every stroke is compared by count, ID and sample bytes") {
+            step("k rehearsal: every phone note is adopted, edited on both sides and synced; every stroke is compared by count, ID and sample bytes") {
                 cur.stop()
-                val repo = File("../../core")
-                val extra = listOf(File(repo, "fixtures/legacy-v1/note-v1.syncr")).filter { it.isFile }
-                extra.forEach { it.copyTo(File(lib.root, it.name), overwrite = true) }
                 val ids = lib.list().map { it.id }.filter { it != macNoteId }
                 val before = ids.associateWith { lib.strokeBytes(it) }
                 print("JOIN rehearsal notes=${ids.size} strokes-before=${before.values.sumOf { it.size }} per-note=${before.map { "${it.key.takeLast(6)}:${it.value.size}" }}")
-                connectV1()
+                connectFresh()
                 // adopt every note, then edit on both sides while connected and while apart
                 for (id in ids) check(poll { macDigests()[id] != null }) { "note $id was never adopted by the Mac" }
                 for (id in ids) awaitEqual(id)
@@ -1818,15 +1812,14 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     control("sync-stroke $id 2500")
                     if (lib.liveStrokes(id).size >= 2) lib.moveStroke(id, lib.liveStrokes(id).first().id, 5.0)
                 }
-                connectV1()
+                connectFresh()
                 cur.client.notesChanged(lib.list())
                 for (id in ids) awaitEqual(id)
                 // compare against the Mac's own file: a copy of it (the Mac holds the writer lock on the library)
                 var total = 0
                 for (id in ids) {
                     val dir = Files.createTempDirectory(work.toPath(), "macview").toFile()
-                    // The Mac names a document it created or imported by its kind (file types); older ones stay `.syncr`.
-                    val macFile = listOf("syncr", "snote", "scanvas").map { File(o.macLibrary, "$id.$it") }.first { it.isFile }
+                    val macFile = listOf("snote", "scanvas").map { File(o.macLibrary, "$id.$it") }.first { it.isFile }
                     macFile.copyTo(File(dir, macFile.name))
                     val mac = Probe.Library(dir)
                     val macBytes = mac.strokeBytes(id); val phoneBytes = lib.strokeBytes(id)

@@ -44,7 +44,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="syncr" android:host="pair" />
             </intent-filter>
-            <!-- Note and canvas files (file types): "Open with" from Files or mail. The three Syncr types; the name patterns catch
+            <!-- Note and canvas files (file types): "Open with" from Files or mail. The two Syncr types; the name patterns catch
                  the same files when the sender typed them as plain bytes (Quick Share and mail often do). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -52,7 +52,6 @@
                 <data android:scheme="content" />
                 <data android:mimeType="application/vnd.syncr.note" />
                 <data android:mimeType="application/vnd.syncr.canvas" />
-                <data android:mimeType="application/vnd.syncr.document" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -66,9 +65,6 @@
                 <data android:pathPattern=".*\\.scanvas" />
                 <data android:pathPattern=".*\\..*\\.scanvas" />
                 <data android:pathPattern=".*\\..*\\..*\\.scanvas" />
-                <data android:pathPattern=".*\\.syncr" />
-                <data android:pathPattern=".*\\..*\\.syncr" />
-                <data android:pathPattern=".*\\..*\\..*\\.syncr" />
             </intent-filter>
             <!-- Share to Syncr: typed files only (an any-bytes filter would put Syncr in every share sheet). -->
             <intent-filter>
@@ -76,7 +72,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.syncr.note" />
                 <data android:mimeType="application/vnd.syncr.canvas" />
-                <data android:mimeType="application/vnd.syncr.document" />
             </intent-filter>
         </activity>
         <!-- Copies handed to the share sheet (cache folder only, see res/xml/file_paths.xml). -->

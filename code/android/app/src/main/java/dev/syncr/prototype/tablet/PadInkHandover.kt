@@ -10,7 +10,7 @@ package dev.syncr.prototype.tablet
  * - [Stage.KEPT]: the pad draws it as dry ink in the note, in canvas units, so it moves with the note.
  *
  * It leaves the pad when the copy holds it (matched by ID, erased or not: the copy draws it from then on, in the same frame), when
- * the Mac refuses it, when the session ends, or at the bound: [boundMs] of connected time since pen-up, the clock starting again
+ * the Mac refuses it, or at the bound: [boundMs] of connected time since pen-up, the clock starting again
  * whenever the link goes down or comes back (nothing can confirm a stroke while the link is down, and a returning link re-sends
  * what is kept), or when more than [cap] are kept (the oldest goes). While the wet layer still holds a stroke the copy already has,
  * the copy's stroke is hidden ([hidesCopy]) until the layer lets it go.
@@ -25,7 +25,7 @@ internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private v
         var since = 0L
         /** The copy holds it while the wet layer still draws it. */
         var inCopy = false
-        /** Refused, or its session ended, while the wet layer still draws it: it goes when the layer lets it go. */
+        /** Refused while the wet layer still draws it: it goes when the layer lets it go. */
         var gone = false
     }
 
@@ -80,19 +80,6 @@ internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private v
     fun refused(id: String) {
         val e = entries[id] ?: return
         if (e.stage == Stage.KEPT) entries.remove(id) else e.gone = true
-    }
-
-    /** The session ended: nothing kept will be confirmed by ID any more. A stroke still under the pen is not touched. */
-    fun endSession() {
-        val it = entries.values.iterator()
-        while (it.hasNext()) {
-            val e = it.next()
-            when (e.stage) {
-                Stage.KEPT -> it.remove()
-                Stage.FINISHING -> e.gone = true
-                Stage.WET -> Unit
-            }
-        }
     }
 
     /** The link went up or down: the bound's clock starts again for every finished stroke, and runs only while [up]. */

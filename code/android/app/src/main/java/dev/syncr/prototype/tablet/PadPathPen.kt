@@ -21,7 +21,7 @@ internal class PathTarget(val note: String, val sheet: String, val space: PadPat
  * tap. Main thread only; nothing here waits on the link.
  */
 internal class PadPathPen(private val view: View, private val density: Float) {
-    /** Set while the connection carries `tools`. */
+    /** Set while connected. */
     var paths: PadPaths? = null
     /** The gesture in progress is being sent (the Mac had a writable note when the pen came down). */
     private var sending = false

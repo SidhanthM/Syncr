@@ -76,7 +76,7 @@ class SelectionHostTest {
             val sheet = repo.snap().sheets.first()
             assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(stroke), SelectionBox.rotateAbout(Math.PI / 2, 350.0, 325.0), emptyMap()))); repo.settle()
             val saved = repo.snap().strokes.single()
-            val ink = ClipStroke(sheet.id, repo.state.value.samples.getValue(stroke), saved.brush, canvasTransform(sheet, saved.transform), Bounds(0f, 0f, 1f, 1f))
+            val ink = ClipStroke(sheet.id, repo.state.value.samples.getValue(stroke), saved.brush, saved.transform, Bounds(0f, 0f, 1f, 1f))
             val words = ClipText(sheet.id, "hello free text", 400f, TextStyle(BrushSize.MEDIUM, InkColour.INK), 600f, 300f, Bounds(600f, 300f, 1000f, 360f))
 
             // A paste of ink: two commands (add, then its transform), one undo step.

@@ -256,8 +256,6 @@ class NotesFixture : NoteSource {
 class SessionHarness(
     val store: MemoryStore = MemoryStore(),
     endpoint: Endpoint = Endpoint("127.0.0.1", 1, "Test Mac", MAC_ID),
-    /** The link version this phone speaks. */
-    version: Int = Messages.VERSION,
 ) {
     val clock = FakeClock()
     val out = FakeOut()
@@ -272,14 +270,13 @@ class SessionHarness(
     val statuses = ArrayList<SessionStatus>()
     val targets = ArrayList<StreamTarget>()
     var closed: Pair<String, Boolean>? = null
-    var toolsOn: Boolean? = null
     val toolsReceived = ArrayList<PadToolMessage>()
     val logs = ArrayList<String>()
     val pointerStatuses = ArrayList<PointerStatus>()
     val datagramOffers = ArrayList<LinkEvent.Datagrams>()
     /** What the app wants: changes reach the session at once, as the client's inbox would hand them over. */
     val wishes = LinkWishes()
-    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event, version, wishes = wishes)
+    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event, wishes = wishes)
     init { wishes.changed = Runnable { session.wishesChanged() } }
 
     /** One watchdog pass at the fake clock's time, with a byte just in (the link is alive) and nothing open. */
@@ -291,7 +288,6 @@ class SessionHarness(
             is LinkEvent.Status -> statuses += event.status
             is LinkEvent.Target -> targets += event.target
             is LinkEvent.Close -> closed = event.reason to event.fatal
-            is LinkEvent.Tools -> toolsOn = event.on
             is LinkEvent.Tool -> toolsReceived += event.tool
             is LinkEvent.Log -> logs += event.line
             is LinkEvent.Pointer -> pointerStatuses += event.status
@@ -332,13 +328,7 @@ class SessionHarness(
 
     fun mac(c: LinkMessage) = session.onControl(c)
 
-    fun welcome(epoch: Long = 7) = mac(LinkMessage.Welcome(0, "Test Mac", MAC_ID, epoch))
-
-    /** A Mac at link v1 that understands deltas. */
-    fun welcomeV1(epoch: Long = 7, delta: Boolean = true, push: Boolean = false) = mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, epoch, delta, push))
-
-    /** A Mac at link v1 that also carries the tool bar's messages (tablet-tools-v1). */
-    fun welcomeTools(epoch: Long = 7) = mac(LinkMessage.Welcome(1, "Test Mac", MAC_ID, epoch, delta = true, tools = true))
+    fun welcome(epoch: Long = 7) = mac(LinkMessage.Welcome(Messages.VERSION, "Test Mac", MAC_ID, epoch))
 
     fun cleanup() { temp.deleteRecursively() }
 }

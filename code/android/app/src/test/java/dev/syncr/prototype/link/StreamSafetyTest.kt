@@ -17,7 +17,7 @@ class StreamSafetyTest {
     private val reasons = ArrayList<String>()
     private val logs = ArrayList<String>()
     private val out = FakeOut()
-    private val pump = FeedPump(feed, out, FakeClock(), logs::add)
+    private val pump = FeedPump(feed, out, FakeClock(), logs::add).also { it.goOnline() }
     private val pen = StreamPen(feed, pool, { target }, { brush }, reasons::add)
 
     private fun down() = pen.down(10f, 20f, .5f, 0f, 0f, 100, false, false).also { pen.flush() }
@@ -105,6 +105,7 @@ class StreamSafetyTest {
         assertTrue(down()); pen.up(); pump.pump()
         pump.reset(); pump.pump()
         assertTrue(out.commits.isEmpty())
+        pump.goOnline()
         assertTrue(down()); pen.up(); pump.pump()
         assertNotNull(out.pop())
         pump.reset()

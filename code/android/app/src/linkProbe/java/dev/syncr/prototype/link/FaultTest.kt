@@ -30,7 +30,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         val macBin: File,
         val macLibrary: File,
         val macPort: Int,
-        val fixture: File,
+        /** Note files to copy; null makes two notes. */
+        val fixture: File?,
         val work: File,
         /** Scenario names to run (prefix match); empty: the default set. */
         val only: List<String> = emptyList(),
@@ -148,9 +149,9 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     // ------------------------------------------------------------------ the phone
 
     /** A phone of these scenarios, through the proxy, with the time each thing it saw arrived. [outbox]: see [PhoneDriver]. */
-    private inner class Phone(store: Probe.FileStore, version: Int = 1, outbox: File? = null) : PhoneDriver(
+    private inner class Phone(store: Probe.FileStore, outbox: File? = null) : PhoneDriver(
         "Syncr fault test", store, lib, File(o.work, "out-${System.nanoTime()}"), { p -> Endpoint("127.0.0.1", proxy.port, p.macName, p.macId) },
-        linkVersion = version, outbox = outbox,
+        outbox = outbox,
     ) {
         /** Every status with the time it arrived. */
         val timedStatuses = CopyOnWriteArrayList<Pair<Long, SessionStatus>>()
@@ -223,7 +224,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     private fun setup() {
         o.work.mkdirs()
         val root = File(o.work, "library").also { it.mkdirs() }
-        o.fixture.listFiles()!!.filter { it.extension == "syncr" || it.name == "library.sqlite3" }.forEach { it.copyTo(File(root, it.name), overwrite = true) }
+        Probe.Library.seed(root, o.fixture)
         lib = Probe.Library(root)
         storeFile = File(o.work, "pairing.properties")
         o.macLibrary.mkdirs()

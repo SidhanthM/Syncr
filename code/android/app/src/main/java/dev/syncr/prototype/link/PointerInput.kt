@@ -4,7 +4,7 @@ package dev.syncr.prototype.link
 val POINTER_BOUND: Double = Messages.limits.pointerBound
 
 /** Pointer extension v1 is negotiated independently of note-sync/pen link versions. */
-data class PointerStatus(val version: Int = 0, val ready: Boolean = false, val message: String = "Update the Mac app to use Trackpad.")
+data class PointerStatus(val version: Int = 0, val ready: Boolean = false, val message: String = "Waiting for the Mac.")
 
 /**
  * Relative logical-point motion; buttons is the current left-button state, not a toggle.
