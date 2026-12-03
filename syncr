@@ -7,6 +7,7 @@ ANDROID="$ROOT/code/android"
 APK="$ANDROID/app/build/outputs/apk/debug/app-debug.apk"
 PACKAGE="dev.syncr.prototype"
 ACTIVITY="$PACKAGE/.MainActivity"
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}"
 
 usage() {
   printf '%s\n' \
@@ -38,10 +39,10 @@ build_core() {
   ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Library/Android/sdk}/ndk/28.2.13676358}" \
     "$ROOT/code/core/scripts/build-android.sh" arm64-v8a
 }
-# The phone's unit tests, the same way for `test` and `check android`: JDK 21, and the host-only tests against the host
+# The phone's unit tests, the same way for `test` and `check android`: with the host-only tests against the host
 # core library (`check bindings` builds it into code/core/generated/host). More Gradle tasks may follow.
 android_unit_tests() {
-  (cd "$ANDROID" && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew --console=plain testDebugUnitTest -PsyncrNativeHost=true "$@")
+  (cd "$ANDROID" && ./gradlew --console=plain testDebugUnitTest -PsyncrNativeHost=true "$@")
 }
 need_adb() { command -v adb >/dev/null 2>&1 || fail 'adb not found; install Android SDK Platform-Tools or add it to PATH.'; }
 
@@ -116,13 +117,25 @@ def one_file(under, name):
     return found[0].read_text()
 
 
+# Comments and string and character literals come first, so that a brace inside one is not counted.
+TOKEN = re.compile(r'''//[^\n]*|/\*.*?\*/|"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|([{}])''', re.S)
+
+
 def body(text, name, signature):
-    """From `signature` up to the closing brace at a method's indent."""
+    """From `signature` to the brace that closes the first one opened after it."""
     start = text.find(signature)
-    end = text.find("\n    }\n", start)
-    if start < 0 or end < 0:
+    depth = 0
+    for token in TOKEN.finditer(text, max(start, 0)):
+        brace = token.group(1)
+        if brace:
+            depth += 1 if brace == "{" else -1
+            if depth <= 0:
+                break
+    else:
+        depth = -1
+    if start < 0 or depth != 0:
         sys.exit(f"Link dispatch: no whole function `{signature}` in {name}. Keep the dispatch under that signature, or update this check.")
-    return text[start:end]
+    return text[start:token.end()]
 
 
 def has_word(text, word):
@@ -158,7 +171,6 @@ PY
 # failure otherwise leaves the last run's XML behind and it reads as green.
 CHECK_STEPS=(rules core bindings android mac companion)
 check_step() {
-  local java=/opt/homebrew/opt/openjdk@21
   case "$1" in
     rules)
       # Project rules as checks: each error tells the reader (often an agent) what to do instead.
@@ -175,13 +187,16 @@ check_step() {
         [[ -z "$hits" ]] || { printf '%s\n' "$hits"; printf 'Only the owner sets Accepted, after checking on a real device, and the cell must link the record in tasks/acceptance/. Leave it "no" and report what is ready for acceptance.\n'; return 1; }
       fi
       check_link_dispatch || return 1
-      python3 "$ROOT/code/shared/generate-colours.py" --check \
-        || { printf 'Generated colour tables are never hand-edited: change code/shared/*.json or generate-colours.py, run it, and commit its output.\n'; return 1; }
+      local generator
+      for generator in generate-colours.py brand/generate-brand.py brand/generate-pens.py brand/generate-empty-art.py colour/generate-oklch-vectors.py; do
+        python3 "$ROOT/code/shared/$generator" --check \
+          || { printf 'Generated files are never hand-edited: change code/shared/%s or its sources, run it, and commit its output.\n' "$generator"; return 1; }
+      done
       ;;
     core)
       (cd "$ROOT/code/core" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked) ;;
     bindings)
-      (cd "$ROOT/code/core" && JAVA_HOME="$java/libexec/openjdk.jdk/Contents/Home" scripts/generate-bindings.sh) || return 1
+      (cd "$ROOT/code/core" && scripts/generate-bindings.sh) || return 1
       # The generated bindings are committed: regenerating them must change nothing.
       local stale; stale="$(git -C "$ROOT" status --porcelain -- code/core/generated/kotlin code/core/generated/swift)"
       [[ -z "$stale" ]] || { printf 'Bindings are stale; commit the regenerated files:\n%s\n' "$stale"; return 1; }

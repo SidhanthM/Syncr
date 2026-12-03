@@ -549,6 +549,16 @@ RustBuffer uniffi_syncr_core_fn_method_note_merge_copy(uint64_t ptr, RustBuffer 
 RustBuffer uniffi_syncr_core_fn_method_note_merge_delta(uint64_t ptr, RustBuffer delta_path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_PLAN_ADD_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_PLAN_ADD_PAGE
+RustBuffer uniffi_syncr_core_fn_method_note_plan_add_page(uint64_t ptr, RustBuffer slot, RustBuffer size, RustBuffer operation_id, RustBuffer sheet_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_PLAN_ROTATE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_PLAN_ROTATE_PAGES
+RustBuffer uniffi_syncr_core_fn_method_note_plan_rotate_pages(uint64_t ptr, RustBuffer sheet_ids, int32_t quarters, RustBuffer operation_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_SNAPSHOT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_NOTE_SNAPSHOT
 RustBuffer uniffi_syncr_core_fn_method_note_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -781,7 +791,7 @@ uint64_t uniffi_syncr_core_fn_constructor_strokeoutbox_open(RustBuffer dir, Rust
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEOUTBOX_CONNECTED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEOUTBOX_CONNECTED
-void uniffi_syncr_core_fn_method_strokeoutbox_connected(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+void uniffi_syncr_core_fn_method_strokeoutbox_connected(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_STROKEOUTBOX_COUNTS
@@ -897,7 +907,7 @@ void uniffi_syncr_core_fn_method_syncplan_connected(uint64_t ptr, int32_t versio
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_DIGESTS_READ
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_DIGESTS_READ
-RustBuffer uniffi_syncr_core_fn_method_syncplan_digests_read(uint64_t ptr, uint64_t ticket, RustBuffer digests, RustBuffer trash, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_digests_read(uint64_t ptr, uint64_t ticket, RustBuffer digests, RustBuffer trash, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_EXPORT_DONE
@@ -942,37 +952,37 @@ int8_t uniffi_syncr_core_fn_method_syncplan_is_fruitless(uint64_t ptr, RustBuffe
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_NOTES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_NOTES
-RustBuffer uniffi_syncr_core_fn_method_syncplan_local_notes(uint64_t ptr, RustBuffer notes, int8_t replace, int8_t first, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_local_notes(uint64_t ptr, RustBuffer notes, int8_t replace, int8_t first, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_OUTGOING_FAILED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_OUTGOING_FAILED
-RustBuffer uniffi_syncr_core_fn_method_syncplan_outgoing_failed(uint64_t ptr, int64_t xfer, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_outgoing_failed(uint64_t ptr, int64_t xfer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE
-RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file(uint64_t ptr, RustBuffer offer, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file(uint64_t ptr, RustBuffer offer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE_ERROR
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_FILE_ERROR
-RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file_error(uint64_t ptr, int64_t xfer, RustBuffer id, RustBuffer reason, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_file_error(uint64_t ptr, int64_t xfer, RustBuffer id, RustBuffer reason, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_HAVE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_HAVE
-RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_have(uint64_t ptr, RustBuffer id, int64_t seq, RustBuffer digest, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_have(uint64_t ptr, RustBuffer id, int64_t seq, RustBuffer digest, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_NOTES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_NOTES
-RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_notes(uint64_t ptr, RustBuffer notes, RustBuffer trash, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_notes(uint64_t ptr, RustBuffer notes, RustBuffer trash, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_WANT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_PEER_WANT
-RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_want(uint64_t ptr, RustBuffer ids, RustBuffer base, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_peer_want(uint64_t ptr, RustBuffer ids, RustBuffer base, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_RECEIVING
@@ -1002,7 +1012,7 @@ void uniffi_syncr_core_fn_method_syncplan_transfer_sent(uint64_t ptr, int64_t xf
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRY_PUSH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_TRY_PUSH
-RustBuffer uniffi_syncr_core_fn_method_syncplan_try_push(uint64_t ptr, RustBuffer id, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_syncplan_try_push(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CANVAS_SIZE
@@ -1044,15 +1054,15 @@ RustBuffer uniffi_syncr_core_fn_func_typing_throttle(RustCallStatus *_Nonnull ou
 RustBuffer uniffi_syncr_core_fn_func_highlight_code(RustBuffer language, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_HIGHLIGHT_LANGUAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_HIGHLIGHT_LANGUAGES
-RustBuffer uniffi_syncr_core_fn_func_highlight_languages(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_STROKE_COMMIT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_STROKE_COMMIT
 RustBuffer uniffi_syncr_core_fn_func_encode_stroke_commit(RustBuffer commit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_BLUETOOTH_INK_LAYOUT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_BLUETOOTH_INK_LAYOUT
+RustBuffer uniffi_syncr_core_fn_func_bluetooth_ink_layout(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DECODE_BLUETOOTH_INK
@@ -1145,11 +1155,6 @@ RustBuffer uniffi_syncr_core_fn_func_flip_decision(RustBuffer t, RustBuffer axis
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_NOTE_PAGES
 RustBuffer uniffi_syncr_core_fn_func_layout_note_pages(RustBuffer pages, RustBuffer mode, int8_t flip, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_STRIP
-RustBuffer uniffi_syncr_core_fn_func_layout_strip(RustBuffer rects, float gap, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
@@ -1249,21 +1254,6 @@ RustBuffer uniffi_syncr_core_fn_func_match_size(float width, float height, RustC
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_SIZES
 RustBuffer uniffi_syncr_core_fn_func_page_sizes(RustCallStatus *_Nonnull out_status
     
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_PAGE_STYLE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_RESOLVE_PAGE_STYLE
-RustBuffer uniffi_syncr_core_fn_func_resolve_page_style(RustBuffer note, RustBuffer page, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ADD_PAGE
-RustBuffer uniffi_syncr_core_fn_func_plan_add_page(RustBuffer note, RustBuffer slot, RustBuffer size, RustBuffer operation_id, RustBuffer sheet_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PLAN_ROTATE_PAGES
-RustBuffer uniffi_syncr_core_fn_func_plan_rotate_pages(RustBuffer note, RustBuffer sheet_ids, int32_t quarters, RustBuffer operation_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
@@ -1578,15 +1568,15 @@ uint16_t uniffi_syncr_core_checksum_func_highlight_code(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HIGHLIGHT_LANGUAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HIGHLIGHT_LANGUAGES
-uint16_t uniffi_syncr_core_checksum_func_highlight_languages(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_STROKE_COMMIT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_STROKE_COMMIT
 uint16_t uniffi_syncr_core_checksum_func_encode_stroke_commit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_BLUETOOTH_INK_LAYOUT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_BLUETOOTH_INK_LAYOUT
+uint16_t uniffi_syncr_core_checksum_func_bluetooth_ink_layout(void
     
 );
 #endif
@@ -1695,12 +1685,6 @@ uint16_t uniffi_syncr_core_checksum_func_flip_decision(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_NOTE_PAGES
 uint16_t uniffi_syncr_core_checksum_func_layout_note_pages(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_STRIP
-uint16_t uniffi_syncr_core_checksum_func_layout_strip(void
     
 );
 #endif
@@ -1815,24 +1799,6 @@ uint16_t uniffi_syncr_core_checksum_func_match_size(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
 uint16_t uniffi_syncr_core_checksum_func_page_sizes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_PAGE_STYLE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_RESOLVE_PAGE_STYLE
-uint16_t uniffi_syncr_core_checksum_func_resolve_page_style(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ADD_PAGE
-uint16_t uniffi_syncr_core_checksum_func_plan_add_page(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PLAN_ROTATE_PAGES
-uint16_t uniffi_syncr_core_checksum_func_plan_rotate_pages(void
     
 );
 #endif
@@ -2145,6 +2111,18 @@ uint16_t uniffi_syncr_core_checksum_method_note_merge_copy(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_MERGE_DELTA
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_MERGE_DELTA
 uint16_t uniffi_syncr_core_checksum_method_note_merge_delta(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_PLAN_ADD_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_PLAN_ADD_PAGE
+uint16_t uniffi_syncr_core_checksum_method_note_plan_add_page(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_PLAN_ROTATE_PAGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_NOTE_PLAN_ROTATE_PAGES
+uint16_t uniffi_syncr_core_checksum_method_note_plan_rotate_pages(void
     
 );
 #endif

@@ -28,9 +28,9 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `model/text_tests.rs`, `model/dependency_tests.rs` | Text and dependency tests |
 | `model/pinned_tests.rs`, `model/effects_tests.rs` | Byte goldens. `pinned.txt`: canonical bytes of every command, a delta, the live-ink frames, commit chunks and a kept stroke's file. `effects_golden.txt`: the `mark_effects` rows a scripted run through `Note` writes. `history_error_tests.rs` beside them pins which error a refused undo gives |
 | `pages/mod.rs` | Notes and canvases v1: page and canvas types and styles, the page reducer, waypoints, read-time legacy page, `page_sizes`, `match_size` |
-| `pages/plan.rs` | What a person does to pages: `plan_add_page` and `plan_rotate_pages` (one `Marks` command from a snapshot) |
+| `pages/plan.rs` | What a person does to pages: the commands behind `Note::plan_add_page` (one `Marks` command) and `Note::plan_rotate_pages` (`Marks`, then one for the pages' pictures and one for their anchors, if any, under IDs derived from the caller's) |
 | `layout/pages.rs` | `layout_pages` and `layout_canvas_cards` (vectors in `code/shared/layout/pages-v1.json` and `canvas-cards-v1.json`) |
-| `layout/flip.rs` | `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_strip` and `layout_note_pages` (the paginated strip, legacy placing). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
+| `layout/flip.rs` | `page_rules()` (every page number), `pull_thresholds` and `flip_decision` (stay, previous, next, add), `layout_note_pages` (the paginated strip, legacy placing). Vectors: `code/shared/layout/flip-v1.json` and `strip-v1.json` |
 | `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`) |
 | `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
@@ -79,13 +79,13 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Library and documents | `new_id`, `open_library`, `canvas_size`, `document_extension`, `document_file_name` |
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
-| Pages and layout | `page_sizes`, `match_size`, `resolve_page_style`, `page_rules`, `pull_thresholds`, `flip_decision`, `plan_add_page`, `plan_rotate_pages`, `layout_pages`, `layout_note_pages`, `layout_strip`, `layout_canvas_cards`, `layout_margins` |
-| Pictures, code, editor | `filter_picture`, `picture_display_list`, `highlight_code`, `highlight_languages`, `slash_commands`, `typing_throttle` |
-| Link | `wire_limits`, `link_timings`, `link_offer`, `negotiate`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
+| Pages and layout | `page_sizes`, `match_size`, `page_rules`, `pull_thresholds`, `flip_decision`, `layout_pages`, `layout_note_pages`, `layout_canvas_cards`, `layout_margins` |
+| Pictures, code, editor | `filter_picture`, `picture_display_list`, `highlight_code`, `slash_commands`, `typing_throttle` |
+| Link | `wire_limits`, `link_timings`, `link_offer`, `negotiate`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
 **Link objects:** `InkStroke` and `InkOut` (the phone's live ink), `InkIn` (the Mac's), `StrokeOutbox`, `LinkWatch`, `SyncPlan` with its `SyncMemory`.
 
-**An incoming file.** After `AcceptFile` the platform stages the file and gives `SyncPlan` each step: `incoming_chunk(xfer, index, len)` before writing a chunk, `incoming_end(xfer)` at `file_end`, then `incoming_hashed(xfer, sha256)` with the hash of what it wrote. Each returns an `IncomingStep`: `Ignore` (stale), `Take` (write, hash, or run its actions, the `Apply`) or `Refused` (delete the staged file, then run its actions). `incoming_failed` is for the platform's own failures (`staging`, `write`, a chunk message it cannot read). A hash for a file whose end was not taken is a `SyncOrderError`, which is not a `CoreError`: an adapter must catch it. Everywhere else a call the plan does not expect is stale or repeated, and returns nothing.
+**An incoming file.** After `AcceptFile` the platform stages the file and gives `SyncPlan` each step: `incoming_chunk(xfer, index, len)` before writing a chunk, `incoming_end(xfer)` at `file_end`, then `incoming_hashed(xfer, sha256)` with the hash of what it wrote. Each returns an `IncomingStep`: `Ignore` (stale), `Take` (write, hash, or run its actions, the `Apply`) or `Refused` (delete the staged file, then run its actions). `incoming_failed` is for the platform's own failures (`staging`, `write`, a chunk message it cannot read). A hash for a file whose end was not taken is an `InvalidInput` `CoreError` that changes nothing. Everywhere else a call the plan does not expect is stale or repeated, and returns nothing.
 
 **`SyncrLibrary`** (one writer per root; calls are serialized)
 
@@ -96,11 +96,11 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Notebooks | `list_notebooks`, `create_notebook`, `delete_notebook`, `rename_notebook` |
 | Sync | `install_copy`, `rebase_onto_copy`, `note_sync_digest`, `note_sync_heads` |
 
-**`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `stroke_target` (whether a stroke is in the note, its sheets and, when asked, its pages, without lifting the snapshot's strokes across the binding), `get_samples`, `get_image_bytes`, `submit`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
+**`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `stroke_target` (whether a stroke is in the note, its sheets and, when asked, its pages, without lifting the snapshot's strokes across the binding), `get_samples`, `get_image_bytes`, `submit`, `plan_add_page`, `plan_rotate_pages`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
 
 **Commands** (`CommandBody`):
 - `Marks`: 1–1024 unique stroke, text or page mutations, applied atomically. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. The exact text API is in the bindings under `generated/`; the canonical tags are under [SYNO v1 canonical bytes](#syno-v1-canonical-bytes).
-- Pages (Note only): `AddPage` / `ResizePage` / `MovePage` / `DeletePage` / `RestorePage`, inside `Marks`, so a page action plus its content transforms is one undo step. See "Notes and canvases" below.
+- Pages (Note only): `AddPage` / `ResizePage` / `MovePage` / `DeletePage` / `RestorePage`, inside `Marks`, so a page action plus its content transforms is one undo step. A new page's sheet ID may not be a sheet's or any mark's, nor a new mark's ID a sheet's other than the note's first (`IdCollision`). See "Notes and canvases" below.
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
 - `CompanionMarks` (anchors, margin notes, thread messages, pictures, drawings) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
@@ -120,7 +120,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 
 - **Pages are sheets with a size.** Strokes, text and pictures stay sheet-local, so moving, resizing or deleting a page carries its content. `snapshot().pages` lists the pages in order, tombstoned ones included in place (`layout_pages` takes only live ones). Each side is 76..15238 units. `DeletePage` refuses the last live page with `InvalidInput` "A note must keep at least one page.". Undo and redo cover every page mutation.
 - **A note written before pages** has `kind = Note` and reads as **one auto-height page**: its first sheet, 4800 wide, `height = max(3000, content_bottom + 1000)`. Further pre-canvas sheets are drawn inside it at their origins and are not pages. Nothing is rewritten: the stored projection, the log and the file stay as they were until the first page command. That command writes the page list (page 1 keeps `auto_height`) and raises the note to v9. `ResizePage` on that page clears `auto_height` and applies the normal size limits. `content_bottom` is the lowest live stroke edge (sample bounds, transform and half the brush width), picture bottom (canvas placements) and text bottom on that page. **Text height is an estimate** (the core cannot measure type): font 36/48/72 units for Small/Medium/Large, 1.4 line height, 0.55 font per character, hard breaks counted. Sample bounds are read from the `samples` table once per stroke and cached per open note.
-- **Styles.** `SetPageStyle` without `sheet_id` is the note's; with it, that page's override, which replaces the note's as a whole. Resolution is page, then note, then default (pattern None, theme paper, rgba(150,150,150,128), spacing 82.6 clamped 20.6..258); `resolve_page_style` and `PageView.resolved_style` give it. A Canvas background defaults to Grid, rgba(150,150,150,64), 82.6, theme paper. Waypoints: at most 100, names 1..48 characters, a later same-name entry (case-insensitive) replaces the earlier one in place. Each of note style, page style, canvas background and waypoints has its own head, so they never conflict with a page edit or a rename. The initial head is the creation operation.
+- **Styles.** `SetPageStyle` without `sheet_id` is the note's; with it, that page's override, which replaces the note's as a whole. Resolution is page, then note, then default (pattern None, theme paper, rgba(150,150,150,128), spacing 82.6 clamped 20.6..258); `PageView.resolved_style` and `PageStyleView.resolved` give it. A Canvas background defaults to Grid, rgba(150,150,150,64), 82.6, theme paper. Waypoints: at most 100, names 1..48 characters, a later same-name entry (case-insensitive) replaces the earlier one in place. Each of note style, page style, canvas background and waypoints has its own head, so they never conflict with a page edit or a rename. The initial head is the creation operation.
 - **Last view is not stored in the note.**
 - **Versions.** A Canvas is created at v9. A Note stays at its version until it first commits a page mutation, `SetPageStyle`, `SetCanvasBackground` or `SetWaypoints`; that raises it to v9 with every v5..v9 marker table (`pages_format` is the v9 one), like the brush version. An older build refuses v9 with `UnsupportedVersion`.
 - **Sync.** Kind travels in the creation operation; new commands are ordinary operations in the log. Conflicts are rejected on the merger as `stale base`, so the Mac's copy wins as in sync v1.
@@ -130,7 +130,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 ```
 <root>/
   .syncr-writer.lock                    advisory exclusive lock (fs2)
-  library.sqlite3                       user_version 3: installation, notes (cache), notebooks, purged
+  library.sqlite3                       user_version 3: installation, notebooks, purged
   <NOTE_ID>.snote, <NOTE_ID>.scanvas    one Note or Canvas; older documents keep .syncr
   .trash/<NOTE_ID>.<deleted_ms>.<ext>   Recently deleted
   .backups/<NOTE_ID>.v<old>.<ms>.<ext>  copy taken before a v1/v2 -> v3 upgrade
@@ -151,14 +151,14 @@ A document file is SQLite with `application_id = 0x53594e43` ("SYNC"). A Note is
 
 A core from before the samples left the payload cannot read a stroke payload without them (`samples` was a required field there): in a merge or a delta it rejects the stroke as "unreadable payload", and a file left behind its log by such a stroke fails to load. An exported copy has a current projection, so it opens. Nothing in the link negotiation covers this, so the two apps update together.
 
-Published note files are authoritative. The `notes` table is a cache, rewritten when a scan finds it out of date, and never read.
+Published note files are authoritative. A library made by an earlier core also has a `notes` table, a cache that nothing reads or writes.
 
 **Scans.** `list_notes`, `open_note`, `create_note`, closed-note digest and heads reads and the notebook and trash calls look at every document in the root. A scan keeps, per path, what it read of the file (id, title, sequence, notebook, kind, archived, creation, times) with the file's size, inode, modification time and change time (ns), in memory, for the life of the library. A note open in this process is answered by its live handle; while its writer holds the handle (a commit holds it across its fsync) the scan does not wait but reads the file read-only, which gives what is committed so far, and keeps nothing of that reading. A closed file is opened again only when its size, inode or either time differ, when a `-journal` or a WAL with frames in it is beside it (an empty `-wal`, which a read-only open leaves, holds nothing), when it had been written or changed less than 100 ms before it was read (a file system's clock steps, so such a time cannot vouch for the content), or when `open_note` needs the whole projection. Opening a note forgets what was kept of its file, so the first scan after its handle goes reads it. The modification time can be put back (`cp -p`, `touch -r`) and the change time cannot, so a rewrite in place is seen even when it keeps the size and restores the time.
 
 **Durability rules**
 - Notes run in WAL with `synchronous = FULL`. A receipt exists only after `COMMIT`.
 - Creation writes a DELETE-journal database at `.syncr-create-<ULID>`, fsyncs it, and publishes it with a **no-overwrite rename**: `renameat2(RENAME_NOREPLACE)` as a raw syscall on Linux/Android, `renamex_np(RENAME_EXCL)` on macOS. It then fsyncs the directory. It never uses hard links, which Android's SELinux denies in app data, and never falls back to check-then-rename. An unsupported filesystem gives non-retryable `StorageIo`.
-- Export and the pre-upgrade backup use SQLite online backup and `integrity_check`, then the same publication.
+- Export, `install_copy` and the pre-upgrade backup use SQLite online backup and `integrity_check`, then the same publication. A delta file is written beside its destination and published the same way, so it never overwrites.
 - Delete folds the WAL into the main file, then does one no-overwrite rename into `.trash/`, syncing both directories. Restore is the reverse rename. Purge records the IDs in `purged` before removing the file.
 - Older note and library versions are readable. v1/v2 notes upgrade to v3 on `open_note`, after a backup. v3/v4 opens never migrate or back up. Only a committed text mutation raises v3 to v4, transactionally; undo never downgrades it. Likewise the first stroke with a pen look other than Fountain, a custom ink or a stored feel raises the note to v8 (with the v5-v7 markers and `brush_format`); plain strokes never do. The first page mutation, page style, canvas background or waypoint list (or creating a Canvas) raises it to v9 with `pages_format`. A version above 9 gives `UnsupportedVersion` before anything is written.
 
@@ -170,6 +170,7 @@ Integers are little-endian. Strings are a `u32` byte length plus UTF-8. Lists ar
 - **Command**: tag `1`, then the strings `note_id, author_id, operation_id`, then the sorted, deduplicated dependency list, then the body.
 - **Body**: Marks `0` + mutation list; AddSheet `1` + sheet ID + base; ReorderSheets `2` + ID list + base; RenameNote `3` + title + base; Undo `4` / Redo `5` + target ID; SetNotebook `6` + optional + base; SetArchived `7` + `u8` + base; SetCompanionSettings `9`, CompanionMarks `8`, ImageMarks `10`; SetPageStyle `11` + optional sheet ID + pattern `u8` (None `0`, Lines `1`, Dots `2`, Grid `3`) + optional rgba (`0`, or `1` + 4 bytes) paper + optional rgba pattern colour + optional `f32` spacing (`0`, or `1` + bits) + base; SetCanvasBackground `12` + pattern + optional rgba colour + optional `f32` spacing + optional rgba paper + base; SetWaypoints `13` + list of (name string + `f32` cx, cy, zoom bits) + base.
 - **Mutation**: Add `0` + mark ID + sheet ID + `u32` length + SYNS bytes + brush; Delete `1` / Restore `2` + mark ID + base; Transform `3` + mark ID + base + six `f64` bit patterns `[a,b,c,d,tx,ty]`; Restyle `4` + mark ID + base + brush.
+- **Companion JSON**: companion bodies and settings are in SYNO as their serde JSON, so their field names and order are part of identity.
 - **Optional**: `0` for none, or `1` + string. **Base**: Absent `0`, Operation `1` + ID, Confirmed `2` + `u64`. **Brush** (`brush.rs`, also the preview Begin and stroke-commit wire): family byte (Pen/Fountain `0`, Highlighter `1`, Pen/Ballpoint `2`, Pen/Fineliner `3`; `|0x10` = a feel block follows), size (Small `0`, Medium `1`, Large `2`), colour (Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` = custom OKLCH ink followed by three f32 l, c, h), then the optional feel block (pressure u8, smoothing u8, taper u8). A plain brush is the original three bytes.
 - **Page mutation tags** (inside Marks): AddPage `12` + sheet ID + optional `after` + `f32` width, height bits; ResizePage `13` + sheet ID + base + width, height; MovePage `14` + sheet ID + base + optional `after`; DeletePage `15` / RestorePage `16` + sheet ID + base.
 - **Text mutation tags**: AddText `5`, SpliceText `6`, SetTextWidth `7`, DeleteText `8`, RestoreText `9`, TransformText `10`, RestyleText `11`. `Encoder::mutation` in `src/model/canonical.rs` writes the full byte layouts. Existing tags are unchanged.
@@ -200,7 +201,7 @@ Outputs:
 - `generated/host/libsyncr_core.dylib`
 - `generated/jniLibs/arm64-v8a/libsyncr_core.so`
 
-Never edit generated code. The scripts download and install nothing. If the Gradle 9.2.1 Kotlin compiler is elsewhere, set `KOTLIN_COMPILER_LIB`; set `JNA_JAR` likewise for JNA.
+Never edit generated code. The scripts download and install nothing themselves; rustup fetches the toolchain and Android target in `rust-toolchain.toml` on the first cargo run. The Kotlin smoke test takes its jars from the Gradle distribution the Android wrapper names; if the compiler is elsewhere, set `KOTLIN_COMPILER_LIB`, and set `JNA_JAR` likewise for JNA.
 
 **Benchmarks** are timing printouts, not tests: `harness = false` targets in `benches/` that build optimised and print to the terminal. `./syncr check core` lints them and does not run them.
 
@@ -218,7 +219,7 @@ The crash tests re-run the test binary as a child process (`library::failure_tes
 
 | Component | Version |
 |---|---|
-| Rust | rustc 1.94.1, edition 2024, `rust-version = 1.94` |
+| Rust | rustc 1.94.1 (`rust-toolchain.toml`, used locally and in CI), edition 2024, `rust-version = 1.94` |
 | UniFFI (runtime and bindgen) | `=0.32.2`; the generator is behind the `bindgen` feature |
 | SQLite | `rusqlite =0.42.0` (`bundled`, `backup`), `libsqlite3-sys 0.40.0` |
 | Runtime crates | `thiserror =2.0.18`, `ulid =3.0.0`, `fs2 =0.4.3`, `serde =1.0.228`, `serde_json =1.0.149` (`float_roundtrip`), `libc =0.2.191` |

@@ -39,9 +39,6 @@ jobs:
       VERSION: ${{ needs.guard.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      # Git does not keep this ignored generated-source directory on a fresh clone.
-      - run: mkdir -p code/mac/Sources/SyncrCore
       - run: sh code/mac/prepare.sh
       - run: swift build -c release --package-path code/mac --product SyncrMac
       - run: SYNCR_BUILD_CONFIG=release sh code/mac/bundle.sh "$RUNNER_TEMP/Syncr.app"
@@ -67,10 +64,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
+          java-version: "21"
       # build-android.sh pins this exact NDK and refuses any other.
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
       - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" code/core/scripts/build-android.sh arm64-v8a

@@ -1,7 +1,8 @@
 //! Note sync policy (deepen-link P.3): which note to ask for, announce and send, on both sides.
 //!
-//! [`SyncPlan`] decides; the platform does. It lives as long as the app, with a role. Per-connection state is reset by
-//! [`SyncPlan::connected`] and [`SyncPlan::closed`]; what must outlive a connection (the "nothing to gain" set) stays.
+//! [`SyncPlan`] decides; the platform does. It lives as long as the app, with a role. Everything per connection is one `Link`
+//! that [`SyncPlan::connected`] and [`SyncPlan::closed`] replace whole; what must outlive a connection (the "nothing to gain" set,
+//! this side's notes) is outside it.
 //!
 //! Every event is a method that returns the [`SyncAction`]s the platform should carry out, in order. The plan never blocks and never
 //! calls back: work that takes time (reading digests or heads, exporting, merging) is an action that carries a `ticket`, and its
@@ -10,7 +11,7 @@
 //!
 //! An incoming file is the one thing the platform drives in steps of its own: each chunk, the end, then the hash of what it wrote.
 //! The plan judges each ([`IncomingStep`]), so it never takes the platform's word that a file is whole; a hash given before the end
-//! was accepted is the one call refused by name ([`SyncOrderError`]).
+//! was accepted is the one call that is an error.
 //!
 //! The platform keeps sockets, files, hashing, chunk streaming, the disk backlog, the editor, and every executor hop. Transfers are one
 //! at a time in each direction. Pushing, delta, the bounce guard and the answer timeout are decided here, once, for both roles.
@@ -21,7 +22,8 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    LinkMessage, LinkRole, LinkTimings, NoteEntry,
+    CoreResult, LinkMessage, LinkRole, LinkTimings, NoteEntry,
+    error::invalid,
     link::incoming::IncomingFile,
     link::link_policy::link_timings,
     link::wire::{
@@ -128,14 +130,6 @@ pub enum IncomingStep {
     Refused { actions: Vec<SyncAction> },
 }
 
-/// A call made out of its order. Stale and repeated calls are not errors: they are expected, and answered with nothing.
-#[derive(Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
-pub enum SyncOrderError {
-    /// `incoming_hashed` for the file being received, before `incoming_end` found it whole.
-    #[error("The incoming file has not ended")]
-    IncomingNotEnded,
-}
-
 /// What the platform is to do next.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum SyncAction {
@@ -214,9 +208,17 @@ struct Held {
     pushed: bool,
 }
 
-struct Verifying {
-    offer: FileOffer,
-    applying: Option<u64>,
+/// How far the file being received has come. One at a time.
+#[derive(Default)]
+enum Incoming {
+    #[default]
+    Idle,
+    /// Chunks are arriving.
+    Receiving(IncomingFile),
+    /// Every chunk and the end are in; the hash of what was written is awaited.
+    Ended(FileOffer),
+    /// The hash matched: the platform is merging the file for `ticket`.
+    Applying { ticket: u64, offer: FileOffer },
 }
 
 struct PendingDigests {
@@ -224,51 +226,71 @@ struct PendingDigests {
     first: bool,
 }
 
+/// What one connection knows of one note.
 #[derive(Default)]
-struct PlanState {
-    /// What this side holds, as last listed.
-    known: BTreeMap<String, NoteEntry>,
+struct NoteSync {
+    // What this side told the peer.
+    seen_seq: Option<i64>,
+    announced: Option<String>,
+    confirmed_digest: Option<String>,
+    confirmed_seq: Option<i64>,
 
-    // One connection.
+    // Asking.
+    peer_digest: Option<String>,
+    requested: Option<String>,
+    /// The request the bounce guard holds back.
+    held_in: Option<NoteEntry>,
+    full_only: bool,
+
+    // Sending.
+    base: Option<Heads>,
+    pushing: bool,
+    push_later: bool,
+    peer_heads: Option<Heads>,
+    retried: bool,
+    held_out: Option<Held>,
+}
+
+/// Everything one connection holds.
+#[derive(Default)]
+struct Link {
     connected: bool,
     version: i32,
     delta: bool,
     push: bool,
-    next_ticket: u64,
-    next_xfer: i64,
-
-    // What this side told the peer.
-    seen_seq: HashMap<String, i64>,
-    announced: HashMap<String, String>,
-    confirmed_digest: HashMap<String, String>,
-    pending_digests: HashMap<u64, PendingDigests>,
+    /// In id order: the clock retries what the guard held back in that order.
+    notes: BTreeMap<String, NoteSync>,
     peer_trash: HashSet<String>,
-
-    // Asking.
-    peer_digest: HashMap<String, String>,
-    requested: HashMap<String, String>,
-    in_stamps: HashMap<String, Vec<u64>>,
-    held_in: BTreeMap<String, (NoteEntry, bool)>,
-    full_only: HashSet<String>,
+    pending_digests: HashMap<u64, PendingDigests>,
     pending_compare: HashMap<u64, (Vec<NoteEntry>, bool)>,
     pending_heads: HashMap<u64, String>,
-
-    // An incoming file.
-    inbound: Option<IncomingFile>,
-    verifying: Option<Verifying>,
-
-    // Sending.
-    queue: VecDeque<String>,
-    bases: HashMap<String, Heads>,
-    pushing: HashSet<String>,
-    push_later: HashSet<String>,
-    peer_heads: HashMap<String, Heads>,
-    retried: HashSet<String>,
+    /// The bounce guard's times, per note and operation set.
+    in_stamps: HashMap<String, Vec<u64>>,
     out_stamps: HashMap<String, Vec<u64>>,
-    held_out: BTreeMap<String, Held>,
-    confirmed_seq: HashMap<String, i64>,
+    incoming: Incoming,
+    queue: VecDeque<String>,
     exporting: Option<Exporting>,
     active: Option<Outgoing>,
+}
+
+impl Link {
+    fn note(&mut self, id: &str) -> &mut NoteSync {
+        self.notes.entry(id.to_string()).or_default()
+    }
+
+    fn peer_digest(&self, id: &str) -> Option<&String> {
+        self.notes.get(id)?.peer_digest.as_ref()
+    }
+}
+
+#[derive(Default)]
+struct PlanState {
+    /// What this side holds, as last listed.
+    known: BTreeMap<String, NoteEntry>,
+    /// Tickets and transfer numbers keep counting across connections: a result from an old one can never match a new one.
+    next_ticket: u64,
+    next_xfer: i64,
+    link: Link,
 }
 
 #[derive(uniffi::Object)]
@@ -285,6 +307,30 @@ fn send(message: LinkMessage) -> SyncAction {
 
 fn log(line: String) -> SyncAction {
     SyncAction::Log { line }
+}
+
+/// A count or sequence of this side's (`u64`) as the wire and the plan carry it (`i64`).
+fn wire_int(n: u64) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// A note of the peer's of which only the ID, and perhaps the digest, is known: `Compare` and the bounce guard need an entry.
+/// The sequence is a stand-in past any real one.
+fn unlisted(id: String, digest: Option<String>) -> NoteEntry {
+    NoteEntry {
+        id,
+        seq: i64::MAX,
+        title: String::new(),
+        digest,
+        ops: None,
+    }
+}
+
+/// Whether `new` lists a later state of a note than `old` did. A listing that lags a save (an older sequence) does not.
+fn changed(old: &NoteEntry, new: &NoteEntry) -> bool {
+    new.seq > old.seq
+        || (new.seq == old.seq
+            && matches!((&old.digest, &new.digest), (Some(a), Some(b)) if a != b))
 }
 
 fn entry_key(note: &NoteEntry, peer: Option<&String>) -> String {
@@ -322,18 +368,19 @@ impl SyncPlan {
     /// delta nobody asked for. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`]) and the
     /// "nothing to gain" set stay.
     pub fn connected(&self, version: i32, delta: bool, push: bool) {
-        let mut s = lock(&self.state);
-        Self::reset(&mut s);
-        s.connected = true;
-        s.version = version;
-        s.delta = version >= 1 && delta;
-        s.push = s.delta && push;
+        let delta = version >= 1 && delta;
+        lock(&self.state).link = Link {
+            connected: true,
+            version,
+            delta,
+            push: delta && push,
+            ..Link::default()
+        };
     }
 
     /// The connection ended. Late results of work started on it are dropped.
     pub fn closed(&self) {
-        let mut s = lock(&self.state);
-        Self::reset(&mut s);
+        lock(&self.state).link = Link::default();
     }
 
     // ------------------------------------------------------------------ this side's notes
@@ -349,29 +396,39 @@ impl SyncPlan {
         notes: Vec<NoteEntry>,
         replace: bool,
         first: bool,
-        now_ms: u64,
     ) -> Vec<SyncAction> {
-        let _ = now_ms;
         let mut s = lock(&self.state);
+        // A note that changed has its one retry again.
+        for n in &notes {
+            if s.known.get(&n.id).is_none_or(|old| changed(old, n))
+                && let Some(note) = s.link.notes.get_mut(&n.id)
+            {
+                note.retried = false;
+            }
+        }
         if replace {
             s.known.clear();
-            let keep: HashSet<String> = notes.iter().map(|n| n.id.clone()).collect();
-            s.seen_seq.retain(|id, _| keep.contains(id));
-            s.announced.retain(|id, _| keep.contains(id));
+            let keep: HashSet<&str> = notes.iter().map(|n| n.id.as_str()).collect();
+            for (id, note) in s.link.notes.iter_mut() {
+                if !keep.contains(id.as_str()) {
+                    note.seen_seq = None;
+                    note.announced = None;
+                }
+            }
         }
         for n in &notes {
             s.known.insert(n.id.clone(), n.clone());
         }
-        if !s.connected || !self.announces(&s) {
+        if !s.link.connected || !self.announces(&s) {
             return Vec::new();
         }
         let mut candidates = Vec::new();
         for n in notes {
-            if self.role == LinkRole::Mac && s.peer_trash.contains(&n.id) {
+            if self.role == LinkRole::Mac && s.link.peer_trash.contains(&n.id) {
                 continue;
             }
             if !first {
-                let seen = s.seen_seq.get(&n.id).copied();
+                let seen = s.link.notes.get(&n.id).and_then(|x| x.seen_seq);
                 let skip = match seen {
                     None => false,
                     Some(last) if n.seq < last => true,
@@ -381,16 +438,16 @@ impl SyncPlan {
                     continue;
                 }
             }
-            s.seen_seq.insert(n.id.clone(), n.seq);
+            s.link.note(&n.id).seen_seq = Some(n.seq);
             candidates.push(n);
         }
         // A note the peer can be pushed is pushed at once, with no digest to read first: that path is a typist's latency.
-        if !first && s.push {
+        if !first && s.link.push {
             let st = &mut *s;
             candidates.retain(|n| {
-                let pushable = st.peer_heads.contains_key(&n.id) && self.push_note(st, &n.id);
+                let pushable = self.push_note(st, &n.id);
                 if pushable {
-                    st.announced.remove(&n.id);
+                    st.link.note(&n.id).announced = None;
                 }
                 !pushable
             });
@@ -409,22 +466,35 @@ impl SyncPlan {
         ticket: u64,
         digests: Vec<OwnDigest>,
         trash: Option<Vec<String>>,
-        now_ms: u64,
     ) -> Vec<SyncAction> {
-        let _ = now_ms;
         let mut s = lock(&self.state);
-        let Some(pending) = s.pending_digests.remove(&ticket) else {
+        let Some(pending) = s.link.pending_digests.remove(&ticket) else {
             return Vec::new();
         };
         let by: HashMap<String, OwnDigest> =
             digests.into_iter().map(|d| (d.id.clone(), d)).collect();
         let mut notes = pending.notes;
+        let st = &mut *s;
         for n in &mut notes {
             if n.digest.is_none()
                 && let Some(d) = by.get(&n.id)
             {
                 n.digest = Some(d.digest.clone());
-                n.ops = Some(i64::try_from(d.ops).unwrap_or(i64::MAX));
+                n.ops = Some(wire_int(d.ops));
+                // A listing with no digest cannot show a change at the same sequence: the read does.
+                let listed = st.known.get_mut(&n.id).filter(|k| k.seq == n.seq);
+                let note = st.link.note(&n.id);
+                let before = listed.as_ref().and_then(|k| k.digest.as_ref());
+                if before
+                    .or(note.announced.as_ref())
+                    .is_some_and(|b| *b != d.digest)
+                {
+                    note.retried = false;
+                }
+                if let Some(k) = listed {
+                    k.digest = n.digest.clone();
+                    k.ops = n.ops;
+                }
             }
         }
         self.tell(&mut s, notes, pending.first, trash)
@@ -432,8 +502,7 @@ impl SyncPlan {
 
     /// Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
     /// Not pushed: the note is for the platform to announce the ordinary way.
-    pub fn try_push(&self, id: String, now_ms: u64) -> PushOutcome {
-        let _ = now_ms;
+    pub fn try_push(&self, id: String) -> PushOutcome {
         let mut s = lock(&self.state);
         if !self.push_note(&mut s, &id) {
             return PushOutcome {
@@ -441,8 +510,9 @@ impl SyncPlan {
                 actions: Vec::new(),
             };
         }
-        s.announced.remove(&id);
-        s.seen_seq.remove(&id);
+        let note = s.link.note(&id);
+        note.announced = None;
+        note.seen_seq = None;
         PushOutcome {
             pushed: true,
             actions: self.pump(&mut s),
@@ -452,25 +522,19 @@ impl SyncPlan {
     // ------------------------------------------------------------------ asking
 
     /// The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
-    pub fn peer_notes(
-        &self,
-        notes: Vec<NoteEntry>,
-        trash: Option<Vec<String>>,
-        now_ms: u64,
-    ) -> Vec<SyncAction> {
-        let _ = now_ms;
+    pub fn peer_notes(&self, notes: Vec<NoteEntry>, trash: Option<Vec<String>>) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.connected || !self.asks(&s) || s.version < 1 {
+        if !s.link.connected || !self.asks(&s) || s.link.version < 1 {
             return Vec::new();
         }
         if let Some(trash) = trash {
-            s.peer_trash = trash.into_iter().collect();
+            s.link.peer_trash = trash.into_iter().collect();
         }
         let mut seen = HashSet::new();
         let mut candidates = Vec::new();
         for n in notes {
             if let Some(d) = &n.digest {
-                s.peer_digest.insert(n.id.clone(), d.clone());
+                s.link.note(&n.id).peer_digest = Some(d.clone());
                 if seen.insert(n.id.clone()) {
                     candidates.push(n);
                 }
@@ -481,7 +545,8 @@ impl SyncPlan {
             return Vec::new();
         }
         let ticket = Self::ticket(&mut s);
-        s.pending_compare
+        s.link
+            .pending_compare
             .insert(ticket, (candidates.clone(), false));
         vec![SyncAction::Compare {
             ticket,
@@ -493,7 +558,7 @@ impl SyncPlan {
     /// The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
     pub fn compared(&self, ticket: u64, ids: Vec<String>, now_ms: u64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        let Some((notes, from_have)) = s.pending_compare.remove(&ticket) else {
+        let Some((notes, from_have)) = s.link.pending_compare.remove(&ticket) else {
             return Vec::new();
         };
         let wanted: HashSet<String> = ids.into_iter().collect();
@@ -511,7 +576,7 @@ impl SyncPlan {
     /// The platform decided to ask for these notes without a comparison here (a link v0 phone's, by sequence).
     pub fn ask_for(&self, notes: Vec<NoteEntry>, now_ms: u64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.connected || !self.asks(&s) {
+        if !s.link.connected || !self.asks(&s) {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -528,10 +593,10 @@ impl SyncPlan {
         heads: Option<HashMap<String, String>>,
     ) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        let Some(id) = s.pending_heads.remove(&ticket) else {
+        let Some(id) = s.link.pending_heads.remove(&ticket) else {
             return Vec::new();
         };
-        if !s.connected {
+        if !s.link.connected {
             return Vec::new();
         }
         let base = heads
@@ -550,24 +615,23 @@ impl SyncPlan {
         &self,
         ids: Vec<String>,
         base: Option<HashMap<String, HashMap<String, String>>>,
-        now_ms: u64,
     ) -> Vec<SyncAction> {
-        let _ = now_ms;
         let mut s = lock(&self.state);
-        if !s.connected || !self.serves(&s) {
+        if !s.link.connected || !self.serves(&s) {
             return Vec::new();
         }
         for id in ids {
             if !valid_id(&id) {
                 continue;
             }
-            if let (true, Some(heads)) = (s.delta, base.as_ref().and_then(|b| b.get(&id))) {
-                s.bases.insert(id.clone(), heads.clone());
-                s.peer_heads.insert(id.clone(), heads.clone());
+            if let (true, Some(heads)) = (s.link.delta, base.as_ref().and_then(|b| b.get(&id))) {
+                let note = s.link.note(&id);
+                note.base = Some(heads.clone());
+                note.peer_heads = Some(heads.clone());
             }
-            let busy = s.active.as_ref().is_some_and(|a| a.id == id);
-            if !busy && !s.queue.contains(&id) && s.queue.len() < MAX_QUEUE {
-                s.queue.push_back(id);
+            let busy = s.link.active.as_ref().is_some_and(|a| a.id == id);
+            if !busy && !s.link.queue.contains(&id) && s.link.queue.len() < MAX_QUEUE {
+                s.link.queue.push_back(id);
             }
         }
         self.pump(&mut s)
@@ -576,7 +640,7 @@ impl SyncPlan {
     /// The result of an `Export`.
     pub fn export_done(&self, ticket: u64, result: ExportResult, now_ms: u64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        let Some(ex) = s.exporting.take_if(|e| e.ticket == ticket) else {
+        let Some(ex) = s.link.exporting.take_if(|e| e.ticket == ticket) else {
             return if matches!(result, ExportResult::Ready { .. }) {
                 vec![SyncAction::Discard { ticket }]
             } else {
@@ -601,17 +665,14 @@ impl SyncPlan {
                 if size == 0 || size > MAX_FILE_BYTES {
                     out.push(log(format!("export-unusable id={} size={size}", ex.id)));
                     out.push(SyncAction::Discard { ticket });
-                } else if !self.allowed(&mut s.out_stamps, &key, now_ms, true) {
+                } else if !self.allowed(&mut s.link.out_stamps, &key, now_ms, true) {
                     out.push(log(format!("guard id={} direction=out held-back", ex.id)));
                     out.push(SyncAction::Discard { ticket });
-                    s.held_out.insert(
-                        ex.id.clone(),
-                        Held {
-                            key,
-                            base: ex.base,
-                            pushed: ex.pushed,
-                        },
-                    );
+                    s.link.note(&ex.id).held_out = Some(Held {
+                        key,
+                        base: ex.base,
+                        pushed: ex.pushed,
+                    });
                 } else {
                     let xfer = s.next_xfer + 1;
                     s.next_xfer = xfer;
@@ -619,14 +680,14 @@ impl SyncPlan {
                     let offer = FileOffer {
                         xfer,
                         id: ex.id.clone(),
-                        seq: i64::try_from(seq).unwrap_or(i64::MAX),
-                        size: i64::try_from(size).unwrap_or(i64::MAX),
+                        seq: wire_int(seq),
+                        size: wire_int(size),
                         sha256,
-                        chunks: i64::try_from(chunks).unwrap_or(i64::MAX),
+                        chunks: wire_int(chunks),
                         delta,
-                        heads: (s.delta && !heads.is_empty()).then(|| heads.clone()),
+                        heads: (s.link.delta && !heads.is_empty()).then(|| heads.clone()),
                     };
-                    s.active = Some(Outgoing {
+                    s.link.active = Some(Outgoing {
                         xfer,
                         id: ex.id,
                         seq: offer.seq,
@@ -655,52 +716,43 @@ impl SyncPlan {
     /// The last chunk and `file_end` of outgoing transfer `xfer` are written: the peer's answer is awaited from now.
     pub fn transfer_sent(&self, xfer: i64, now_ms: u64) {
         let mut s = lock(&self.state);
-        if let Some(a) = s.active.as_mut().filter(|a| a.xfer == xfer) {
+        if let Some(a) = s.link.active.as_mut().filter(|a| a.xfer == xfer) {
             a.sent_at = Some(now_ms);
         }
     }
 
     /// The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
-    pub fn peer_have(
-        &self,
-        id: String,
-        seq: i64,
-        digest: Option<String>,
-        now_ms: u64,
-    ) -> Vec<SyncAction> {
-        let _ = now_ms;
+    pub fn peer_have(&self, id: String, seq: i64, digest: Option<String>) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.connected {
+        if !s.link.connected {
             return Vec::new();
         }
         let mut out = vec![SyncAction::Delivered {
             id: id.clone(),
             seq,
         }];
-        if let Some(a) = s.active.take_if(|a| a.id == id) {
+        if let Some(a) = s.link.active.take_if(|a| a.id == id) {
+            let note = s.link.note(&id);
             // The peer applied the whole file, so it holds everything this side held when the export began.
             if !a.heads.is_empty() {
-                s.peer_heads.insert(id.clone(), a.heads);
+                note.peer_heads = Some(a.heads);
             }
-            s.confirmed_seq.insert(id.clone(), a.seq);
+            note.confirmed_seq = Some(a.seq);
             out.push(SyncAction::EndTransfer { xfer: a.xfer });
         }
-        if s.push_later.remove(&id) {
+        if std::mem::take(&mut s.link.note(&id).push_later) {
             self.push_note(&mut s, &id);
         }
         if let Some(d) = digest {
-            s.confirmed_digest.insert(id.clone(), d.clone());
-            s.peer_digest.insert(id.clone(), d.clone());
-            if self.asks(&s) && s.version >= 1 && !self.moved_on(&s, &id) {
-                let note = NoteEntry {
-                    id: id.clone(),
-                    seq: i64::MAX,
-                    title: String::new(),
-                    digest: Some(d),
-                    ops: None,
-                };
+            let note = s.link.note(&id);
+            note.confirmed_digest = Some(d.clone());
+            note.peer_digest = Some(d.clone());
+            if self.asks(&s) && s.link.version >= 1 && !self.moved_on(&s, &id) {
+                let note = unlisted(id.clone(), Some(d));
                 let ticket = Self::ticket(&mut s);
-                s.pending_compare.insert(ticket, (vec![note.clone()], true));
+                s.link
+                    .pending_compare
+                    .insert(ticket, (vec![note.clone()], true));
                 out.push(SyncAction::Compare {
                     ticket,
                     notes: vec![note],
@@ -713,40 +765,34 @@ impl SyncPlan {
     }
 
     /// The peer refused an outgoing transfer (`file_error`).
-    pub fn peer_file_error(
-        &self,
-        xfer: i64,
-        id: String,
-        reason: String,
-        now_ms: u64,
-    ) -> Vec<SyncAction> {
-        let _ = now_ms;
+    pub fn peer_file_error(&self, xfer: i64, id: String, reason: String) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        let Some(a) = s.active.take_if(|a| a.xfer == xfer) else {
+        let Some(a) = s.link.active.take_if(|a| a.xfer == xfer) else {
             return Vec::new();
         };
         let mut out = vec![SyncAction::EndTransfer { xfer }];
-        s.peer_heads.remove(&id);
+        s.link.note(&id).peer_heads = None;
         // A push the peer never asked for was refused: it has not heard the note changed, so tell it the ordinary way.
         if a.pushed {
-            s.announced.remove(&id);
-            s.seen_seq.remove(&id);
-            s.confirmed_digest.remove(&id);
+            let note = s.link.note(&id);
+            note.announced = None;
+            note.seen_seq = None;
+            note.confirmed_digest = None;
             out.push(SyncAction::PushRefused { id: id.clone() });
             if self.role == LinkRole::Phone
                 && let Some(n) = s.known.get(&id).cloned()
             {
-                s.seen_seq.insert(id.clone(), n.seq);
+                s.link.note(&id).seen_seq = Some(n.seq);
                 out.extend(self.begin_tell(&mut s, vec![n], false));
             }
         }
         // The receiver is not refusing: it holds the delta and is asking for the whole note, so only the slot is freed.
         if !reason.starts_with(DELTA_SHORT) {
-            if s.retried.insert(id.clone()) {
+            if !std::mem::replace(&mut s.link.note(&id).retried, true) {
                 out.push(log(format!(
                     "transfer {xfer} of {id} refused ({reason}); retrying once"
                 )));
-                s.queue.push_front(id);
+                s.link.queue.push_front(id);
             } else {
                 out.push(log(format!(
                     "transfer of {id} refused again ({reason}); giving up until it changes"
@@ -759,10 +805,9 @@ impl SyncPlan {
 
     /// This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
     /// still needs the note).
-    pub fn outgoing_failed(&self, xfer: i64, now_ms: u64) -> Vec<SyncAction> {
-        let _ = now_ms;
+    pub fn outgoing_failed(&self, xfer: i64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if s.active.take_if(|a| a.xfer == xfer).is_none() {
+        if s.link.active.take_if(|a| a.xfer == xfer).is_none() {
             return Vec::new();
         }
         let mut out = vec![SyncAction::EndTransfer { xfer }];
@@ -774,13 +819,12 @@ impl SyncPlan {
 
     /// The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
     /// "bad offer" when its numbers do not fit.
-    pub fn peer_file(&self, offer: FileOffer, now_ms: u64) -> Vec<SyncAction> {
-        let _ = now_ms;
+    pub fn peer_file(&self, offer: FileOffer) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.connected || !self.accepts(&s) {
+        if !s.link.connected || !self.accepts(&s) {
             return Vec::new();
         }
-        if s.inbound.is_some() || s.verifying.is_some() {
+        if !matches!(s.link.incoming, Incoming::Idle) {
             return self.refuse(&mut s, offer.xfer, offer.id, "busy");
         }
         let min_chunks =
@@ -788,7 +832,7 @@ impl SyncPlan {
         if !valid_id(&offer.id)
             || !valid_hex(&offer.sha256, 64)
             || offer.size < 1
-            || offer.size > i64::try_from(MAX_FILE_BYTES).unwrap_or(i64::MAX)
+            || offer.size > wire_int(MAX_FILE_BYTES)
             || offer.chunks < min_chunks
             || offer.chunks > offer.size
         {
@@ -796,7 +840,7 @@ impl SyncPlan {
         }
         let mut offer = offer;
         offer.sha256 = offer.sha256.to_ascii_lowercase();
-        s.inbound = Some(IncomingFile::new(offer.clone()));
+        s.link.incoming = Incoming::Receiving(IncomingFile::new(offer.clone()));
         vec![SyncAction::AcceptFile { offer }]
     }
 
@@ -804,80 +848,93 @@ impl SyncPlan {
     /// otherwise the file is refused ("chunk").
     pub fn incoming_chunk(&self, xfer: i64, index: u32, len: u32) -> IncomingStep {
         let mut s = lock(&self.state);
-        let Some(file) = s.inbound.as_mut().filter(|f| f.offer.xfer == xfer) else {
-            return IncomingStep::Ignore;
+        let fits = match &mut s.link.incoming {
+            Incoming::Receiving(file) if file.offer.xfer == xfer => file.chunk(index, len),
+            _ => return IncomingStep::Ignore,
         };
-        if file.chunk(index, len) {
+        if fits {
             return IncomingStep::Take {
                 actions: Vec::new(),
             };
         }
-        self.refuse_inbound(&mut s, "chunk")
+        match std::mem::take(&mut s.link.incoming) {
+            Incoming::Receiving(file) => IncomingStep::Refused {
+                actions: self.refuse(&mut s, file.offer.xfer, file.offer.id, "chunk"),
+            },
+            other => {
+                s.link.incoming = other;
+                IncomingStep::Ignore
+            }
+        }
     }
 
     /// `file_end` of incoming file `xfer` arrived. Taken when every chunk and byte of the offer did ("size" if not); the file
     /// then waits for its hash.
     pub fn incoming_end(&self, xfer: i64) -> IncomingStep {
         let mut s = lock(&self.state);
-        let Some(file) = s.inbound.take_if(|f| f.offer.xfer == xfer) else {
-            return IncomingStep::Ignore;
-        };
-        if !file.complete() {
-            s.inbound = Some(file);
-            return self.refuse_inbound(&mut s, "size");
-        }
-        s.verifying = Some(Verifying {
-            offer: file.offer,
-            applying: None,
-        });
-        IncomingStep::Take {
-            actions: Vec::new(),
+        match std::mem::take(&mut s.link.incoming) {
+            Incoming::Receiving(file) if file.offer.xfer == xfer => {
+                if !file.complete() {
+                    return IncomingStep::Refused {
+                        actions: self.refuse(&mut s, file.offer.xfer, file.offer.id, "size"),
+                    };
+                }
+                s.link.incoming = Incoming::Ended(file.offer);
+                IncomingStep::Take {
+                    actions: Vec::new(),
+                }
+            }
+            other => {
+                s.link.incoming = other;
+                IncomingStep::Ignore
+            }
         }
     }
 
     /// The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-    /// file (`Apply`). Refused ("hash") when it is not.
-    pub fn incoming_hashed(
-        &self,
-        xfer: i64,
-        sha256: String,
-    ) -> Result<IncomingStep, SyncOrderError> {
+    /// file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
+    /// (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
+    pub fn incoming_hashed(&self, xfer: i64, sha256: String) -> CoreResult<IncomingStep> {
         let mut s = lock(&self.state);
-        if s.inbound.as_ref().is_some_and(|f| f.offer.xfer == xfer) {
-            return Err(SyncOrderError::IncomingNotEnded);
+        match std::mem::take(&mut s.link.incoming) {
+            Incoming::Ended(offer) if offer.xfer == xfer => {
+                // The offer's hash was lower-cased when it was accepted.
+                if !offer.sha256.eq_ignore_ascii_case(&sha256) {
+                    let actions = self.refuse(&mut s, offer.xfer, offer.id, "hash");
+                    return Ok(IncomingStep::Refused { actions });
+                }
+                let ticket = Self::ticket(&mut s);
+                s.link.incoming = Incoming::Applying {
+                    ticket,
+                    offer: offer.clone(),
+                };
+                Ok(IncomingStep::Take {
+                    actions: vec![SyncAction::Apply { ticket, offer }],
+                })
+            }
+            other => {
+                let early = matches!(&other, Incoming::Receiving(f) if f.offer.xfer == xfer);
+                s.link.incoming = other;
+                if early {
+                    Err(invalid("The incoming file has not ended"))
+                } else {
+                    Ok(IncomingStep::Ignore)
+                }
+            }
         }
-        let ticket = Self::ticket(&mut s);
-        let Some(mut v) = s
-            .verifying
-            .take_if(|v| v.offer.xfer == xfer && v.applying.is_none())
-        else {
-            return Ok(IncomingStep::Ignore);
-        };
-        // The offer's hash was lower-cased when it was accepted.
-        if !v.offer.sha256.eq_ignore_ascii_case(&sha256) {
-            let actions = self.refuse(&mut s, v.offer.xfer, v.offer.id, "hash");
-            return Ok(IncomingStep::Refused { actions });
-        }
-        v.applying = Some(ticket);
-        let offer = v.offer.clone();
-        s.verifying = Some(v);
-        Ok(IncomingStep::Take {
-            actions: vec![SyncAction::Apply { ticket, offer }],
-        })
     }
 
     /// The platform's side of the incoming file failed before it could be merged: `staging` or `write`, or `chunk` for a chunk
     /// message it could not read. The peer is told at once.
     pub fn incoming_failed(&self, xfer: i64, reason: String) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        let offer = match (
-            s.inbound.take_if(|f| f.offer.xfer == xfer).map(|f| f.offer),
-            s.verifying
-                .take_if(|v| v.offer.xfer == xfer && v.applying.is_none()),
-        ) {
-            (Some(o), _) => o,
-            (None, Some(v)) => v.offer,
-            _ => return Vec::new(),
+        let offer = match std::mem::take(&mut s.link.incoming) {
+            Incoming::Receiving(file) if file.offer.xfer == xfer => file.offer,
+            Incoming::Ended(offer) if offer.xfer == xfer => offer,
+            other => {
+                s.link.incoming = other;
+                return Vec::new();
+            }
         };
         self.refuse(&mut s, offer.xfer, offer.id, &reason)
     }
@@ -885,14 +942,18 @@ impl SyncPlan {
     /// The result of an `Apply`.
     pub fn applied(&self, ticket: u64, result: ApplyResult, now_ms: u64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        let Some(v) = s.verifying.take_if(|v| v.applying == Some(ticket)) else {
-            return Vec::new();
+        let offer = match std::mem::take(&mut s.link.incoming) {
+            Incoming::Applying { ticket: t, offer } if t == ticket => offer,
+            other => {
+                s.link.incoming = other;
+                return Vec::new();
+            }
         };
-        let offer = v.offer;
         let id = offer.id.clone();
-        s.requested.remove(&id);
+        let note = s.link.note(&id);
+        note.requested = None;
         if !offer.delta {
-            s.full_only.remove(&id);
+            note.full_only = false;
         }
         let mut out = Vec::new();
         match result {
@@ -905,30 +966,27 @@ impl SyncPlan {
             } => {
                 // The peer holds at least what it said it held: the next push leaves that out instead of sending it back. Only when
                 // nothing was rejected: a copy that lost operations proves less.
-                if s.push
+                if s.link.push
                     && rejected == 0
                     && let Some(h) = offer.heads.clone()
                 {
-                    s.peer_heads.insert(id.clone(), h);
+                    s.link.note(&id).peer_heads = Some(h);
                 }
-                if nothing_new && let Some(d) = s.peer_digest.get(&id).cloned() {
+                if nothing_new && let Some(d) = s.link.peer_digest(&id).cloned() {
                     lock(&self.memory.fruitless).insert(id.clone(), d);
                 }
+                let v1 = s.link.version >= 1;
                 out.push(send(LinkMessage::Have {
                     id,
-                    seq: i64::try_from(seq).unwrap_or(i64::MAX),
-                    digest: if s.version >= 1 { digest } else { None },
-                    ops: if s.version >= 1 {
-                        ops.map(|o| i64::try_from(o).unwrap_or(i64::MAX))
-                    } else {
-                        None
-                    },
+                    seq: wire_int(seq),
+                    digest: digest.filter(|_| v1),
+                    ops: ops.filter(|_| v1).map(wire_int),
                 }));
             }
             ApplyResult::Current { seq } => {
                 out.push(send(LinkMessage::Have {
                     id,
-                    seq: i64::try_from(seq).unwrap_or(i64::MAX),
+                    seq: wire_int(seq),
                     digest: None,
                     ops: None,
                 }));
@@ -951,15 +1009,8 @@ impl SyncPlan {
                     id: id.clone(),
                     reason: DELTA_SHORT.into(),
                 }));
-                s.full_only.insert(id.clone());
-                let whole = NoteEntry {
-                    id,
-                    seq: i64::MAX,
-                    title: String::new(),
-                    digest: None,
-                    ops: None,
-                };
-                self.ask(&mut s, whole, true, now_ms, &mut out);
+                s.link.note(&id).full_only = true;
+                self.ask(&mut s, unlisted(id, None), true, now_ms, &mut out);
             }
             ApplyResult::DeltaShort => {
                 // A whole copy cannot fall short; treated as refused.
@@ -987,60 +1038,63 @@ impl SyncPlan {
     /// A pass of the clock: requests the bounce guard held back are tried again once a slot frees, and a transfer nobody answered ends.
     pub fn tick(&self, now_ms: u64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
-        if !s.connected {
+        if !s.link.connected {
             return Vec::new();
         }
         let mut out = Vec::new();
         let window = self.t.bounce_window_ms;
         {
-            let st = &mut *s;
-            for stamps in [&mut st.in_stamps, &mut st.out_stamps] {
+            let link = &mut s.link;
+            for stamps in [&mut link.in_stamps, &mut link.out_stamps] {
                 stamps.retain(|_, v| {
                     v.retain(|at| now_ms.saturating_sub(*at) < window);
                     !v.is_empty()
                 });
             }
         }
-        let held: Vec<(String, (NoteEntry, bool))> = s
-            .held_in
+        let held: Vec<(String, NoteEntry)> = s
+            .link
+            .notes
             .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .filter_map(|(id, n)| n.held_in.clone().map(|e| (id.clone(), e)))
             .collect();
-        for (id, (note, _)) in held {
-            let key = entry_key(&note, s.peer_digest.get(&id));
-            if self.allowed(&mut s.in_stamps, &key, now_ms, false) {
-                s.held_in.remove(&id);
+        for (id, note) in held {
+            let key = entry_key(&note, s.link.peer_digest(&id));
+            if self.allowed(&mut s.link.in_stamps, &key, now_ms, false) {
+                s.link.note(&id).held_in = None;
                 self.ask(&mut s, note, true, now_ms, &mut out);
             }
         }
         let waiting: Vec<(String, String)> = s
-            .held_out
+            .link
+            .notes
             .iter()
-            .map(|(id, h)| (id.clone(), h.key.clone()))
+            .filter_map(|(id, n)| n.held_out.as_ref().map(|h| (id.clone(), h.key.clone())))
             .collect();
         let mut freed = Vec::new();
         for (id, key) in waiting {
-            if self.allowed(&mut s.out_stamps, &key, now_ms, false) {
+            if self.allowed(&mut s.link.out_stamps, &key, now_ms, false) {
                 freed.push(id);
             }
         }
         for id in freed {
-            if let Some(h) = s.held_out.remove(&id) {
+            let note = s.link.note(&id);
+            if let Some(h) = note.held_out.take() {
                 if let Some(b) = h.base {
-                    s.bases.insert(id.clone(), b);
+                    note.base = Some(b);
                 }
                 if h.pushed {
-                    s.pushing.insert(id.clone());
+                    note.pushing = true;
                 }
-                s.queue.push_front(id);
+                s.link.queue.push_front(id);
             }
         }
-        if let Some(a) = &s.active
+        if let Some(a) = &s.link.active
             && let Some(at) = a.sent_at
             && now_ms.saturating_sub(at) > self.t.answer_timeout_ms
         {
             let (xfer, id) = (a.xfer, a.id.clone());
-            s.active = None;
+            s.link.active = None;
             out.push(log(format!(
                 "no answer for transfer {xfer} of {id}; moving on"
             )));
@@ -1055,23 +1109,22 @@ impl SyncPlan {
     /// A note is on its way out, or an export for one is being made.
     pub fn sending(&self) -> bool {
         let s = lock(&self.state);
-        s.active.is_some() || s.exporting.is_some()
+        s.link.active.is_some() || s.link.exporting.is_some()
     }
 
     /// A note is being sent and not yet answered (the transfer slot is taken).
     pub fn transfer_open(&self) -> bool {
-        lock(&self.state).active.is_some()
+        lock(&self.state).link.active.is_some()
     }
 
     /// A file is arriving, being verified or being merged.
     pub fn receiving(&self) -> bool {
-        let s = lock(&self.state);
-        s.inbound.is_some() || s.verifying.is_some()
+        !matches!(lock(&self.state).link.incoming, Incoming::Idle)
     }
 
     /// Chunks of an incoming file are still to come (not yet verifying).
     pub fn chunks_expected(&self) -> bool {
-        lock(&self.state).inbound.is_some()
+        matches!(lock(&self.state).link.incoming, Incoming::Receiving(_))
     }
 
     /// The peer's operation set for `id` is one whose copy merged nothing new.
@@ -1082,7 +1135,13 @@ impl SyncPlan {
     /// Notes the bounce guard is holding back, both ways.
     pub fn held_back(&self) -> u32 {
         let s = lock(&self.state);
-        shown_u32(s.held_in.len() + s.held_out.len())
+        let held: usize = s
+            .link
+            .notes
+            .values()
+            .map(|n| usize::from(n.held_in.is_some()) + usize::from(n.held_out.is_some()))
+            .sum();
+        shown_u32(held)
     }
 }
 
@@ -1090,39 +1149,6 @@ impl SyncPlan {
 pub const DELTA_SHORT: &str = "delta short";
 
 impl SyncPlan {
-    fn reset(s: &mut PlanState) {
-        s.connected = false;
-        s.version = 0;
-        s.delta = false;
-        s.push = false;
-        s.seen_seq.clear();
-        s.announced.clear();
-        s.confirmed_digest.clear();
-        s.pending_digests.clear();
-        s.peer_trash.clear();
-        s.peer_digest.clear();
-        s.requested.clear();
-        s.in_stamps.clear();
-        s.held_in.clear();
-        s.full_only.clear();
-        s.pending_compare.clear();
-        s.pending_heads.clear();
-        s.inbound = None;
-        s.verifying = None;
-        s.queue.clear();
-        s.bases.clear();
-        s.pushing.clear();
-        s.push_later.clear();
-        s.peer_heads.clear();
-        s.retried.clear();
-        s.out_stamps.clear();
-        s.held_out.clear();
-        s.confirmed_seq.clear();
-        s.exporting = None;
-        s.active = None;
-        // Tickets and transfer numbers keep counting: a result from an old connection can never match a new one.
-    }
-
     fn ticket(s: &mut PlanState) -> u64 {
         s.next_ticket += 1;
         s.next_ticket
@@ -1130,21 +1156,21 @@ impl SyncPlan {
 
     /// The phone tells its notes to any peer; the Mac only to one that speaks link v1.
     fn announces(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Phone || s.version >= 1
+        self.role == LinkRole::Phone || s.link.version >= 1
     }
 
     /// The phone asks only a link v1 peer; the Mac asks any (a v0 phone, by sequence).
     fn asks(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Mac || s.version >= 1
+        self.role == LinkRole::Mac || s.link.version >= 1
     }
 
     /// The Mac serves only a link v1 phone.
     fn serves(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Phone || s.version >= 1
+        self.role == LinkRole::Phone || s.link.version >= 1
     }
 
     fn accepts(&self, s: &PlanState) -> bool {
-        self.role == LinkRole::Mac || s.version >= 1
+        self.role == LinkRole::Mac || s.link.version >= 1
     }
 
     fn allowed(
@@ -1168,15 +1194,15 @@ impl SyncPlan {
     /// True while this side holds changes newer than the file the peer last confirmed, or has a push waiting or in flight: a different
     /// digest in the peer's `have` then means nothing this side lacks.
     fn moved_on(&self, s: &PlanState, id: &str) -> bool {
-        let pending = s.push_later.contains(id)
-            || s.pushing.contains(id)
-            || s.active.as_ref().is_some_and(|a| a.id == id)
-            || s.exporting.as_ref().is_some_and(|e| e.id == id);
+        let note = s.link.notes.get(id);
+        let pending = note.is_some_and(|n| n.push_later || n.pushing)
+            || s.link.active.as_ref().is_some_and(|a| a.id == id)
+            || s.link.exporting.as_ref().is_some_and(|e| e.id == id);
         if pending {
             return true;
         }
-        match (s.confirmed_seq.get(id), s.known.get(id)) {
-            (Some(confirmed), Some(known)) => known.seq > *confirmed,
+        match (note.and_then(|n| n.confirmed_seq), s.known.get(id)) {
+            (Some(confirmed), Some(known)) => known.seq > confirmed,
             _ => false,
         }
     }
@@ -1191,7 +1217,7 @@ impl SyncPlan {
         out: &mut Vec<SyncAction>,
     ) {
         let id = note.id.clone();
-        if let Some(d) = note.digest.as_ref().or(s.peer_digest.get(&id)) {
+        if let Some(d) = note.digest.as_ref().or(s.link.peer_digest(&id)) {
             let mut settled = lock(&self.memory.fruitless);
             match settled.get(&id) {
                 Some(then) if then == d => return,
@@ -1202,19 +1228,22 @@ impl SyncPlan {
                 None => {}
             }
         }
-        let key = entry_key(&note, s.peer_digest.get(&id));
-        if !force && s.requested.get(&id) == Some(&key) {
+        let key = entry_key(&note, s.link.peer_digest(&id));
+        let requested = s.link.notes.get(&id).and_then(|n| n.requested.as_ref());
+        if !force && requested == Some(&key) {
             return;
         }
-        if !self.allowed(&mut s.in_stamps, &key, now, true) {
-            if s.held_in.insert(id.clone(), (note, force)).is_none() {
+        if !self.allowed(&mut s.link.in_stamps, &key, now, true) {
+            if s.link.note(&id).held_in.replace(note).is_none() {
                 out.push(log(format!("guard id={id} direction=in held-back")));
             }
             return;
         }
-        s.held_in.remove(&id);
-        s.requested.insert(id.clone(), key);
-        if !s.delta || s.full_only.contains(&id) {
+        let state = s.link.note(&id);
+        state.held_in = None;
+        state.requested = Some(key);
+        let full_only = state.full_only;
+        if !s.link.delta || full_only {
             out.push(send(LinkMessage::Want {
                 ids: vec![id],
                 base: None,
@@ -1223,22 +1252,14 @@ impl SyncPlan {
         }
         // Say what this side already holds so the peer can send just the rest.
         let ticket = Self::ticket(s);
-        s.pending_heads.insert(ticket, id.clone());
+        s.link.pending_heads.insert(ticket, id.clone());
         out.push(SyncAction::ReadHeads { ticket, id });
     }
 
-    /// Gives up on the file whose chunks are arriving.
-    fn refuse_inbound(&self, s: &mut PlanState, reason: &str) -> IncomingStep {
-        let Some(file) = s.inbound.take() else {
-            return IncomingStep::Ignore;
-        };
-        IncomingStep::Refused {
-            actions: self.refuse(s, file.offer.xfer, file.offer.id, reason),
-        }
-    }
-
     fn refuse(&self, s: &mut PlanState, xfer: i64, id: String, reason: &str) -> Vec<SyncAction> {
-        s.requested.remove(&id);
+        if let Some(note) = s.link.notes.get_mut(&id) {
+            note.requested = None;
+        }
         let reason: String = reason.chars().take(200).collect();
         vec![
             log(format!("file-error id={id} reason={reason}")),
@@ -1253,7 +1274,7 @@ impl SyncPlan {
         candidates: Vec<NoteEntry>,
         first: bool,
     ) -> Vec<SyncAction> {
-        if s.version >= 1 {
+        if s.link.version >= 1 {
             let ids: Vec<String> = candidates
                 .iter()
                 .filter(|n| n.digest.is_none())
@@ -1262,7 +1283,7 @@ impl SyncPlan {
             let trash = first && self.role == LinkRole::Phone;
             if !ids.is_empty() || trash {
                 let ticket = Self::ticket(s);
-                s.pending_digests.insert(
+                s.link.pending_digests.insert(
                     ticket,
                     PendingDigests {
                         notes: candidates,
@@ -1283,7 +1304,7 @@ impl SyncPlan {
         first: bool,
         trash: Option<Vec<String>>,
     ) -> Vec<SyncAction> {
-        if !s.connected {
+        if !s.link.connected {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -1298,18 +1319,16 @@ impl SyncPlan {
         let mut told = Vec::new();
         for n in notes {
             if !first {
-                let last = s.announced.get(&n.id);
-                let same = match (&n.digest, last) {
-                    (Some(d), Some(l)) => d == l || s.confirmed_digest.get(&n.id) == Some(d),
-                    (Some(d), None) => s.confirmed_digest.get(&n.id) == Some(d),
-                    (None, _) => false,
-                };
+                let note = s.link.notes.get(&n.id);
+                let same = n.digest.is_some()
+                    && note
+                        .is_some_and(|x| x.announced == n.digest || x.confirmed_digest == n.digest);
                 if same {
                     continue;
                 }
             }
             if let Some(d) = &n.digest {
-                s.announced.insert(n.id.clone(), d.clone());
+                s.link.note(&n.id).announced = Some(d.clone());
             }
             told.push(n);
         }
@@ -1322,7 +1341,7 @@ impl SyncPlan {
         let mut out = Vec::new();
         let mut rest = Vec::new();
         for n in notes {
-            if s.push && s.connected && self.push_note(s, &n.id) {
+            if self.push_note(s, &n.id) {
                 continue;
             }
             rest.push(n);
@@ -1339,36 +1358,39 @@ impl SyncPlan {
 
     /// Queues a push of `id` if the peer takes one and its heads for the note are known.
     fn push_note(&self, s: &mut PlanState, id: &str) -> bool {
-        if !s.push || !s.connected || !valid_id(id) {
+        let link = &mut s.link;
+        if !link.push || !link.connected || !valid_id(id) {
             return false;
         }
-        let Some(heads) = s.peer_heads.get(id).cloned() else {
+        let Some(heads) = link.notes.get(id).and_then(|n| n.peer_heads.clone()) else {
             return false;
         };
-        if s.active.as_ref().is_some_and(|a| a.id == id) {
-            s.push_later.insert(id.to_string());
+        if link.active.as_ref().is_some_and(|a| a.id == id) {
+            link.note(id).push_later = true;
             return true;
         }
-        if !s.queue.iter().any(|q| q == id) && s.queue.len() < MAX_QUEUE {
-            s.queue.push_back(id.to_string());
+        if !link.queue.iter().any(|q| q == id) && link.queue.len() < MAX_QUEUE {
+            link.queue.push_back(id.to_string());
         }
-        s.bases.entry(id.to_string()).or_insert(heads);
-        s.pushing.insert(id.to_string());
+        let note = link.note(id);
+        note.base.get_or_insert(heads);
+        note.pushing = true;
         true
     }
 
     /// Starts the next export when nothing is being exported or sent.
     fn pump(&self, s: &mut PlanState) -> Vec<SyncAction> {
-        if !s.connected || s.exporting.is_some() || s.active.is_some() {
+        if !s.link.connected || s.link.exporting.is_some() || s.link.active.is_some() {
             return Vec::new();
         }
-        let Some(id) = s.queue.pop_front() else {
+        let Some(id) = s.link.queue.pop_front() else {
             return Vec::new();
         };
         let ticket = Self::ticket(s);
-        let base = s.bases.remove(&id);
-        let pushed = s.pushing.remove(&id);
-        s.exporting = Some(Exporting {
+        let note = s.link.note(&id);
+        let base = note.base.take();
+        let pushed = std::mem::take(&mut note.pushing);
+        s.link.exporting = Some(Exporting {
             ticket,
             id: id.clone(),
             base: base.clone(),

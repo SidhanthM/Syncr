@@ -690,7 +690,7 @@ fn library_bytes(out: &mut String) {
         &root.path().join(format!("{}.scanvas", id::<String>(61))),
     );
 
-    // AddPage does not refuse a sheet spelled as a text block is: it looks at sheets and strokes only.
+    // AddPage refuses a sheet spelled as a text block is, too.
     lib.create_note(request(70, 71, 72, NoteKind::Note))
         .unwrap();
     let third = lib.open_note(id(71)).unwrap();
@@ -713,18 +713,20 @@ fn library_bytes(out: &mut String) {
             }],
         ))
         .unwrap();
-    third
-        .submit(marks(
-            161,
-            &[],
-            vec![MarkMutation::AddPage {
-                sheet_id: id(73),
-                after: None,
-                width: 1600.0,
-                height: 1000.0,
-            }],
-        ))
-        .unwrap();
+    let spelled_as_text = third.submit(marks(
+        161,
+        &[],
+        vec![MarkMutation::AddPage {
+            sheet_id: id(73),
+            after: None,
+            width: 1600.0,
+            height: 1000.0,
+        }],
+    ));
+    assert!(matches!(
+        spelled_as_text,
+        Err(CoreError::IdCollision { .. })
+    ));
     third.close_note().unwrap();
 }
 

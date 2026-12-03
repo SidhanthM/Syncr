@@ -22,14 +22,9 @@ fn stroke(note: &Note, sheet: &SheetView, y: f32) -> MarkId {
 }
 
 fn add_page(note: &Note) -> SheetId {
-    let plan = plan_add_page(
-        note.snapshot().unwrap(),
-        PageSlot::Last,
-        None,
-        new_id().into(),
-        new_id().into(),
-    )
-    .unwrap();
+    let plan = note
+        .plan_add_page(PageSlot::Last, None, new_id().into(), new_id().into())
+        .unwrap();
     note.submit(plan.command).unwrap();
     plan.sheet_id
 }

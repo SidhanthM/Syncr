@@ -1,16 +1,15 @@
 //! Discovering, creating and opening published notes. A scan looks at every published note file and
-//! opens the ones that may have changed since it last read them; the files are the only evidence. The
-//! SQLite `notes` table it refreshes is a cache that is never read.
+//! opens the ones that may have changed since it last read them; the files are the only evidence.
 use super::{Note, SyncrLibrary, lock, try_lock};
 use crate::{
-    error::{collision, id_collision, internal, io, missing, storage},
+    error::{collision, id_collision, internal, io, missing},
     files,
     model::canonical,
     model::reducer,
     model::validation,
     store, *,
 };
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs::Metadata,
@@ -44,7 +43,7 @@ pub(super) struct Published {
 }
 
 impl Published {
-    fn new(path: PathBuf, db: &Connection, state: &reducer::State) -> CoreResult<Self> {
+    pub(super) fn new(path: PathBuf, db: &Connection, state: &reducer::State) -> CoreResult<Self> {
         let (created_at_ms, modified_at_ms) = store::times(db, state)?;
         Ok(Published {
             path,
@@ -113,12 +112,10 @@ pub(super) struct Catalog {
     notes: BTreeMap<NoteId, (Weak<Note>, u64)>,
     /// What was last read of each closed file, kept while its stamp stays and nothing is pending beside it.
     read: HashMap<PathBuf, (Stamp, Published)>,
-    /// The rows last written to the `notes` table.
-    indexed: Vec<(NoteId, String, u64, PathBuf)>,
 }
 
 /// A catalog transaction rolls back when its panic unwinds, the handle map only caches weak references that
-/// `open_handle` re-checks, and a kept reading or index row is set only once it is whole, so nothing needs repair.
+/// `open_handle` re-checks, and a kept reading is set only once it is whole, so nothing needs repair.
 impl super::Recover for Catalog {}
 
 impl Catalog {
@@ -127,7 +124,6 @@ impl Catalog {
             db,
             notes: BTreeMap::new(),
             read: HashMap::new(),
-            indexed: Vec::new(),
         }
     }
 
@@ -145,41 +141,6 @@ impl Catalog {
             .values()
             .filter_map(|(note, inode)| note.upgrade().map(|n| (n.path.clone(), (n, *inode))))
             .collect()
-    }
-
-    /// Rewrites the `notes` table when it would change.
-    fn refresh_index(&mut self, notes: &[Published]) -> CoreResult<()> {
-        let rows: Vec<_> = notes
-            .iter()
-            .map(|Published { path, note, .. }| {
-                (
-                    note.id.clone(),
-                    note.title.clone(),
-                    note.local_sequence,
-                    path.clone(),
-                )
-            })
-            .collect();
-        if rows == self.indexed {
-            return Ok(());
-        }
-        let tx = self.db.transaction().map_err(storage)?;
-        tx.execute("DELETE FROM notes", []).map_err(storage)?;
-        for (id, title, sequence, path) in &rows {
-            tx.execute(
-                "INSERT INTO notes VALUES (?1,?2,?3,?4)",
-                params![
-                    id,
-                    title,
-                    sequence.to_be_bytes().as_slice(),
-                    path.to_string_lossy()
-                ],
-            )
-            .map_err(storage)?;
-        }
-        tx.commit().map_err(storage)?;
-        self.indexed = rows;
-        Ok(())
     }
 }
 
@@ -319,9 +280,6 @@ impl SyncrLibrary {
                 }
             }
         }
-        // A failed cache refresh must not hide published notes or turn a durable save into
-        // an error; every lookup reads note metadata, not the cache.
-        let _ = catalog.refresh_index(&notes);
         Ok(notes)
     }
 

@@ -1096,3 +1096,10 @@ fn samples_ahead_of_a_stroke_not_yet_drawn_are_drawn_with_it() {
     old.rebuild();
     assert_eq!(got[0].tail, old.tail);
 }
+
+#[test]
+fn frame_numbers_are_ordered_across_the_wrap() {
+    use crate::ink::ink_in::before;
+    assert!(before(0, 1) && before(u32::MAX, 0) && before(u32::MAX - 3, 5));
+    assert!(!before(1, 1) && !before(1, 0) && !before(0, u32::MAX) && !before(5, u32::MAX - 3));
+}

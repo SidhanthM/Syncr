@@ -672,7 +672,8 @@ fn block_limit_counts_tombstones_and_rejects_without_an_extra_block() {
             tombstone: true,
             ..template.clone()
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
     state
         .apply(
             &add_command(&request, &new_id().into(), TextRole::Free, ""),

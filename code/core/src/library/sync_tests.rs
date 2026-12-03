@@ -820,7 +820,7 @@ fn poisoned_locks_recover_and_sync_continues() {
     // damaged (a stroke missing, a stale digest, a stale sequence) as a mid-update panic could.
     poison(&b.lib.catalog, |_| {});
     poison(&b.note.runtime, |r| {
-        r.state.strokes.clear();
+        std::sync::Arc::make_mut(&mut r.state.strokes).clear();
         r.state.sequence = 0;
         r.digest = Some(SyncDigest {
             operation_count: 0,
@@ -1019,6 +1019,9 @@ fn hostile_deltas_are_refused_and_change_nothing() {
     for cut in [10, good.len() / 2, good.len() - 1] {
         assert!(try_bytes(&good[..cut], &b).is_err(), "cut at {cut}");
     }
+    let mut trailed = good.clone();
+    trailed.push(0);
+    assert!(try_bytes(&trailed, &b).is_err());
     let mut huge = good.clone();
     huge[6..10].copy_from_slice(&u32::MAX.to_be_bytes());
     assert!(try_bytes(&huge, &b).is_err());

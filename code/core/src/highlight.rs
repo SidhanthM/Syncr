@@ -335,7 +335,8 @@ pub fn highlight_code(language: String, code: String) -> Vec<CodeSpan> {
     })
 }
 
-#[uniffi::export]
-pub fn highlight_languages() -> Vec<String> {
+/// What this build compiled in.
+#[cfg(test)]
+pub(crate) fn highlight_languages() -> Vec<String> {
     LANGUAGES.iter().map(|s| s.to_string()).collect()
 }

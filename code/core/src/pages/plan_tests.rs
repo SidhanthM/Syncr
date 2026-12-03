@@ -1,9 +1,9 @@
-//! The add-a-page and rotate-a-page plans: built from a snapshot, committed by the core.
+//! The add-a-page and rotate-a-page plans: built from an open note, committed by the core.
 use crate::{
     test_support::{
         base,
         ink::{blob, brush},
-        marks, new_note,
+        marks, new_note, png,
     },
     *,
 };
@@ -23,8 +23,10 @@ fn create() -> Device {
     }
 }
 fn add(d: &Device, slot: PageSlot, size: Option<PageDims>) -> SheetId {
-    let snapshot = d.note.snapshot().unwrap();
-    let plan = plan_add_page(snapshot, slot, size, new_id().into(), new_id().into()).unwrap();
+    let plan = d
+        .note
+        .plan_add_page(slot, size, new_id().into(), new_id().into())
+        .unwrap();
     d.note.submit(plan.command).unwrap();
     plan.sheet_id
 }
@@ -128,50 +130,41 @@ fn slots_first_last_and_after_place_the_page() {
 fn an_add_depends_on_the_first_sheet_and_the_one_it_follows_and_refuses_a_missing_page() {
     let d = create();
     let second = add(&d, PageSlot::Last, None);
-    let snap = d.note.snapshot().unwrap();
-    let plan = plan_add_page(
-        snap.clone(),
-        PageSlot::After {
-            sheet_id: second.clone(),
-        },
-        None,
-        "op".into(),
-        "new".into(),
-    )
-    .unwrap();
+    let add = |slot, operation: &str, sheet: &str| {
+        d.note
+            .plan_add_page(slot, None, operation.into(), sheet.into())
+    };
+    let after = |id: &SheetId| PageSlot::After {
+        sheet_id: id.clone(),
+    };
+    let plan = add(after(&second), "op", "new").unwrap();
     let mut want = vec![creation(&d, &d.first), creation(&d, &second)];
     want.sort();
     assert_eq!(plan.command.dependencies, want);
     assert_eq!(plan.sheet_id.as_str(), "new");
     assert_eq!(plan.command.operation_id.as_str(), "op");
     // After the first sheet itself: one dependency, not two.
-    let one = plan_add_page(
-        snap.clone(),
-        PageSlot::After {
-            sheet_id: d.first.clone(),
-        },
-        None,
-        "op".into(),
-        "n".into(),
-    )
-    .unwrap();
+    let one = add(after(&d.first), "op", "n").unwrap();
     assert_eq!(one.command.dependencies, [creation(&d, &d.first)]);
     // First: only the first sheet.
-    let first =
-        plan_add_page(snap.clone(), PageSlot::First, None, "op".into(), "n".into()).unwrap();
+    let first = add(PageSlot::First, "op", "n").unwrap();
     assert_eq!(first.command.dependencies, [creation(&d, &d.first)]);
-    let Err(CoreError::InvalidInput { detail, .. }) = plan_add_page(
-        snap,
-        PageSlot::After {
-            sheet_id: "nope".into(),
-        },
-        None,
-        "op".into(),
-        "n".into(),
-    ) else {
+    let Err(CoreError::InvalidInput { detail, .. }) = add(after(&"nope".into()), "op", "n") else {
         panic!("a missing page was added after")
     };
     assert_eq!(detail, "That page no longer exists.");
+}
+
+/// Plans a turn and submits every command of it.
+fn turn(d: &Device, sheets: &[&SheetId], quarters: i32) {
+    let sheets = sheets.iter().map(|s| (*s).clone()).collect();
+    for command in d
+        .note
+        .plan_rotate_pages(sheets, quarters, new_id().into())
+        .unwrap()
+    {
+        d.note.submit(command).unwrap();
+    }
 }
 
 fn ink_and_text(d: &Device, sheet: &SheetId) -> (MarkId, MarkId) {
@@ -248,15 +241,7 @@ fn a_quarter_turn_swaps_the_page_turns_the_ink_and_moves_only_the_corner_of_a_te
         }),
     );
     let (stroke, text) = ink_and_text(&d, &page);
-    let command = plan_rotate_pages(
-        d.note.snapshot().unwrap(),
-        vec![page.clone()],
-        1,
-        new_id().into(),
-    )
-    .unwrap()
-    .unwrap();
-    d.note.submit(command).unwrap();
+    turn(&d, &[&page], 1);
     let snap = d.note.snapshot().unwrap();
     let p = snap.pages.iter().find(|p| p.sheet_id == page).unwrap();
     assert_eq!((p.width, p.height), (2262.9, 1600.0));
@@ -302,44 +287,25 @@ fn turns_wrap_a_whole_turn_is_nothing_and_four_quarters_come_home() {
         }),
     );
     let (stroke, text) = ink_and_text(&d, &page);
-    let before = d.note.snapshot().unwrap();
-    assert!(
-        plan_rotate_pages(before.clone(), vec![page.clone()], 0, new_id().into())
+    let plan = |quarters, operation: &str| {
+        d.note
+            .plan_rotate_pages(vec![page.clone()], quarters, operation.into())
             .unwrap()
-            .is_none()
-    );
-    assert!(
-        plan_rotate_pages(before.clone(), vec![page.clone()], 4, new_id().into())
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        plan_rotate_pages(before.clone(), vec![page.clone()], -4, new_id().into())
-            .unwrap()
-            .is_none()
-    );
-    let same = |a: Option<Command>, b: Option<Command>| {
-        let (a, b) = (a.unwrap(), b.unwrap());
-        assert_eq!((a.dependencies, a.body), (b.dependencies, b.body));
     };
-    same(
-        plan_rotate_pages(before.clone(), vec![page.clone()], 3, "x".into()).unwrap(),
-        plan_rotate_pages(before.clone(), vec![page.clone()], -1, "x".into()).unwrap(),
-    );
-    same(
-        plan_rotate_pages(before.clone(), vec![page.clone()], 1, "x".into()).unwrap(),
-        plan_rotate_pages(before.clone(), vec![page.clone()], 5, "x".into()).unwrap(),
-    );
+    for whole in [0, 4, -4] {
+        assert!(plan(whole, "x").is_empty(), "{whole}");
+    }
+    let same = |a: Vec<Command>, b: Vec<Command>| {
+        assert_eq!((a.len(), b.len()), (1, 1));
+        assert_eq!(
+            (&a[0].dependencies, &a[0].body),
+            (&b[0].dependencies, &b[0].body)
+        );
+    };
+    same(plan(3, "x"), plan(-1, "x"));
+    same(plan(1, "x"), plan(5, "x"));
     for _ in 0..4 {
-        let c = plan_rotate_pages(
-            d.note.snapshot().unwrap(),
-            vec![page.clone()],
-            1,
-            new_id().into(),
-        )
-        .unwrap()
-        .unwrap();
-        d.note.submit(c).unwrap();
+        turn(&d, &[&page], 1);
     }
     let snap = d.note.snapshot().unwrap();
     let p = snap.pages.iter().find(|p| p.sheet_id == page).unwrap();
@@ -386,14 +352,12 @@ fn a_rotation_is_one_undo_step_and_several_pages_turn_in_one_command() {
             height: 1200.0,
         }),
     );
-    let c = plan_rotate_pages(
-        d.note.snapshot().unwrap(),
-        vec![a.clone(), b.clone()],
-        2,
-        new_id().into(),
-    )
-    .unwrap()
-    .unwrap();
+    let mut commands = d
+        .note
+        .plan_rotate_pages(vec![a.clone(), b.clone()], 2, new_id().into())
+        .unwrap();
+    assert_eq!(commands.len(), 1);
+    let c = commands.remove(0);
     let CommandBody::Marks { mutations } = &c.body else {
         panic!()
     };
@@ -421,13 +385,125 @@ fn a_rotation_is_one_undo_step_and_several_pages_turn_in_one_command() {
     let after = d.note.snapshot().unwrap();
     assert_ne!(after.undo_target, snap.undo_target);
     assert_eq!(after.redo_target, snap.undo_target);
-    let Err(CoreError::InvalidInput { detail, .. }) = plan_rotate_pages(
-        d.note.snapshot().unwrap(),
-        vec!["nope".into()],
-        1,
-        new_id().into(),
-    ) else {
+    let Err(CoreError::InvalidInput { detail, .. }) =
+        d.note
+            .plan_rotate_pages(vec!["nope".into()], 1, new_id().into())
+    else {
         panic!("a missing page turned")
     };
     assert_eq!(detail, "That page no longer exists.");
+}
+
+#[test]
+fn a_turn_moves_the_pictures_and_anchors_of_a_page_in_commands_of_their_own() {
+    let d = create();
+    let page = add(
+        &d,
+        PageSlot::Last,
+        Some(PageDims {
+            width: 1000.0,
+            height: 2000.0,
+        }),
+    );
+    let (anchor, picture): (MarkId, MarkId) = (new_id().into(), new_id().into());
+    let target = |x, y, width, height| AnchorTarget::Canvas {
+        sheet_id: page.clone(),
+        x,
+        y,
+        width,
+        height,
+    };
+    let place = |x, y, width, height| ImagePlacement::Canvas {
+        sheet_id: page.clone(),
+        x,
+        y,
+        width,
+        height,
+    };
+    d.note
+        .submit(Command {
+            operation_id: new_id().into(),
+            dependencies: vec![creation(&d, &page)],
+            body: CommandBody::CompanionMarks {
+                mutations: vec![CompanionMutation {
+                    id: anchor.clone(),
+                    base: Base::Absent,
+                    tombstone: false,
+                    body: CompanionBody::Anchor {
+                        target: target(100.0, 200.0, 300.0, 50.0),
+                    },
+                }],
+            },
+        })
+        .unwrap();
+    d.note
+        .submit(Command {
+            operation_id: new_id().into(),
+            dependencies: vec![creation(&d, &page)],
+            body: CommandBody::ImageMarks {
+                mutations: vec![ImageMutation::Add {
+                    image_id: picture.clone(),
+                    bytes: png(),
+                    media_type: ImageMediaType::Png,
+                    pixel_width: 1,
+                    pixel_height: 1,
+                    placement: place(100.0, 200.0, 300.0, 50.0),
+                }],
+            },
+        })
+        .unwrap();
+    // A page named twice turns once, and the same plan names the same commands.
+    let operation: OperationId = new_id().into();
+    let plan = |sheets| {
+        d.note
+            .plan_rotate_pages(sheets, 1, operation.clone())
+            .unwrap()
+    };
+    let commands = plan(vec![page.clone(), page.clone()]);
+    assert_eq!(commands, plan(vec![page.clone()]));
+    assert_eq!(commands.len(), 3);
+    for command in commands {
+        d.note.submit(command).unwrap();
+    }
+    let snap = d.note.snapshot().unwrap();
+    // Clockwise on a page 2000 tall: (x, y) goes to (2000 - y, x). The anchor turns; the picture only follows.
+    assert_eq!(
+        snap.companion_items
+            .iter()
+            .find(|v| v.id == anchor)
+            .unwrap()
+            .body,
+        CompanionBody::Anchor {
+            target: target(1750.0, 100.0, 50.0, 300.0)
+        }
+    );
+    assert_eq!(
+        snap.images
+            .iter()
+            .find(|v| v.id == picture)
+            .unwrap()
+            .placement,
+        place(1625.0, 225.0, 300.0, 50.0)
+    );
+}
+
+#[test]
+fn turning_the_old_page_goes_by_the_height_its_content_gives_it() {
+    let d = create();
+    d.note
+        .submit(marks(
+            vec![MarkMutation::AddStroke {
+                mark_id: new_id().into(),
+                sheet_id: d.first.clone(),
+                samples: blob(&[(10.0, 5000.0, 0.5, 0), (20.0, 5001.0, 0.6, 4)]),
+                brush: brush(),
+            }],
+            vec![creation(&d, &d.first)],
+        ))
+        .unwrap();
+    let before = live(&d).remove(0);
+    assert!(before.3 && before.2 > 5000.0);
+    turn(&d, &[&d.first], 1);
+    let after = live(&d).remove(0);
+    assert_eq!((after.1, after.2, after.3), (before.2, before.1, false));
 }

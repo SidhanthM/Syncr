@@ -1,6 +1,6 @@
 //! Which error a refused undo gives, per kind of entity and in which order the checks run. Sync turns the error into
-//! the reason an operation was rejected, so the order is behaviour. `apply_history` checks companion items, pictures
-//! and pages, then the target, then strokes, then text.
+//! the reason an operation was rejected, so the order is behaviour. `apply_history` checks the target, then companion
+//! items, pictures and pages, then strokes, then text.
 use crate::{
     model::reducer::State,
     test_support::{at, id, ink::add_stroke as add_ink, new_note, numbered_command as command},
@@ -171,12 +171,8 @@ fn a_refused_undo_gives_the_same_error_for_each_kind_and_in_the_same_order() {
         assert_eq!(undo(&state, ACTION, &[ACTION]), "ok", "{kind:?}");
         assert_eq!(undo(&state, ACTION, &[]), "missing", "{kind:?}");
         assert_eq!(undo(&state, 99, &[ACTION]), "stale", "{kind:?}");
-        // Wrong target and a missing dependency at once: whichever is checked first.
-        let first = match kind {
-            Kind::Companion | Kind::Image | Kind::Page => "missing",
-            Kind::Stroke | Kind::Text => "stale",
-        };
-        assert_eq!(undo(&state, 99, &[]), first, "{kind:?}");
+        // Wrong target and a missing dependency at once: the target is checked first.
+        assert_eq!(undo(&state, 99, &[]), "stale", "{kind:?}");
 
         state
             .apply(&command(CHANGE, &[ACTION, CREATION], change(kind)), &other)
@@ -188,7 +184,7 @@ fn a_refused_undo_gives_the_same_error_for_each_kind_and_in_the_same_order() {
 }
 
 #[test]
-fn a_mixed_undo_checks_pages_before_the_target_and_strokes_before_text() {
+fn a_mixed_undo_checks_the_target_first_and_strokes_before_text() {
     let (_root, lib, request, note) = new_note("Mixed undo", NoteKind::Note);
     let user = lib.author_id();
     let other = note.agent_author_id();
@@ -216,7 +212,8 @@ fn a_mixed_undo_checks_pages_before_the_target_and_strokes_before_text() {
         unreachable!()
     };
     let state = make(vec![add_stroke(31), page[0].clone()]);
-    assert_eq!(undo(&state, 99, &[]), "missing");
+    assert_eq!(undo(&state, 99, &[]), "stale");
+    assert_eq!(undo(&state, ACTION, &[]), "missing");
 
     // Both heads are the action's until another author moves one of them.
     for (moved, mutation, expected) in [

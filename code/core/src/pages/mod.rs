@@ -175,7 +175,7 @@ impl State {
                 side(*width)?;
                 side(*height)?;
                 if self.sheets.iter().any(|s| s.id == *sheet_id)
-                    // Strokes only, not the other marks: a sheet is refused where it is spelled as a stroke is.
+                    // Replay looks at strokes only; `State::apply` refuses a page and a mark spelled alike.
                     || self.strokes.iter().any(|s| s.id.as_str() == sheet_id.as_str())
                 {
                     return Err(collision());
@@ -426,12 +426,12 @@ impl State {
                 .is_some_and(|s| self.pages.is_empty() || (s.auto_height && !s.tombstone))
     }
     /// Sheets drawn inside the auto-height page: its own and every sheet that is not a page
-    /// (the pre-canvas sheets, at their existing origins).
+    /// (the pre-canvas sheets, at their existing origins; all of them before the first page command).
     fn auto_sheets(&self) -> HashSet<&SheetId> {
         self.sheets
             .iter()
             .enumerate()
-            .filter(|(i, s)| *i == 0 || (!self.pages.is_empty() && !self.pages.contains(&s.id)))
+            .filter(|(i, s)| *i == 0 || !self.pages.contains(&s.id))
             .map(|(_, s)| &s.id)
             .collect()
     }
@@ -769,8 +769,10 @@ fn clamp_spacing(spacing: Option<f32>) -> f32 {
 
 /// Page, then note, then default. A page's own style replaces the note's as a whole; parts it
 /// leaves out take the defaults.
-#[uniffi::export]
-pub fn resolve_page_style(note: Option<PageStyle>, page: Option<PageStyle>) -> ResolvedPageStyle {
+pub(crate) fn resolve_page_style(
+    note: Option<PageStyle>,
+    page: Option<PageStyle>,
+) -> ResolvedPageStyle {
     let style = page.or(note);
     ResolvedPageStyle {
         pattern: style.map_or(PagePattern::None, |s| s.template),

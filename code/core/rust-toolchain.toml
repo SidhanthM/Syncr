@@ -1,0 +1,7 @@
+# The one Rust pin, for ./syncr, the core's scripts and CI: rustup fetches it on the first cargo run in code/core.
+# Pinned because `check core` denies every clippy warning, and a newer Rust adds new ones.
+[toolchain]
+channel = "1.94.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = ["aarch64-linux-android"]

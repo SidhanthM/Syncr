@@ -334,10 +334,7 @@ fn canonical_idempotency_dependencies_atomic_batch_and_immutable_log() {
     note.close_note().unwrap();
     drop(note);
     drop(lib);
-    // Simulate a lost/corrupt cache: valid published metadata still recovers creation.
-    let db = rusqlite::Connection::open(root.path().join("library.sqlite3")).unwrap();
-    db.execute("DELETE FROM notes", []).unwrap();
-    drop(db);
+    // A fresh library reads everything from the published file.
     let lib = open_library(path(root.path())).unwrap();
     assert_eq!(lib.list_notes().unwrap()[0].local_sequence, 2);
     let note = lib.open_note(r.note_id.clone()).unwrap();

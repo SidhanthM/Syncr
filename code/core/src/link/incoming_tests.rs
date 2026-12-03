@@ -1,7 +1,7 @@
 //! The judging of an incoming file, driven through [`SyncPlan`] by `code/shared/link-v1/incoming-v1.json`, and its one
 //! call out of order. The apps' own tests prove what they do with each verdict.
 use crate::{
-    IncomingStep, LinkMessage, LinkRole, SyncAction, SyncMemory, SyncOrderError, SyncPlan,
+    CoreError, CoreResult, IncomingStep, LinkMessage, LinkRole, SyncAction, SyncMemory, SyncPlan,
     link::wire::FileOffer,
 };
 use serde_json::Value;
@@ -73,14 +73,11 @@ fn every_row_of_the_incoming_table_is_judged_as_written() {
             let name = row["name"].as_str().unwrap();
             let number = |v: &Value| v.as_i64().unwrap();
             let p = plan(role);
-            let accepted = p.peer_file(
-                offer(
-                    5,
-                    number(&row["offer"]["size"]),
-                    number(&row["offer"]["chunks"]),
-                ),
-                0,
-            );
+            let accepted = p.peer_file(offer(
+                5,
+                number(&row["offer"]["size"]),
+                number(&row["offer"]["chunks"]),
+            ));
             assert!(
                 matches!(accepted.as_slice(), [SyncAction::AcceptFile { .. }]),
                 "{name}: {accepted:?}"
@@ -114,48 +111,48 @@ fn every_row_of_the_incoming_table_is_judged_as_written() {
     }
 }
 
-/// The one order a caller could get wrong: a hash before the end was accepted. It is refused by name and changes nothing.
+/// Whether `result` is the one error the plan gives.
+fn not_ended(result: CoreResult<IncomingStep>) -> bool {
+    matches!(
+        result,
+        Err(CoreError::InvalidInput { detail, retryable: false }) if detail == "The incoming file has not ended"
+    )
+}
+
+/// Whether `result` is a call answered with nothing.
+fn stale(result: CoreResult<IncomingStep>) -> bool {
+    matches!(result, Ok(IncomingStep::Ignore))
+}
+
+/// The one order a caller could get wrong: a hash before the end was accepted. It is an error and changes nothing.
 #[test]
-fn a_hash_before_the_end_is_refused_by_name_and_the_file_carries_on() {
+fn a_hash_before_the_end_is_an_error_and_the_file_carries_on() {
     for role in [LinkRole::Phone, LinkRole::Mac] {
         let p = plan(role);
-        p.peer_file(offer(5, 10, 1), 0);
+        p.peer_file(offer(5, 10, 1));
         for _ in 0..2 {
-            assert_eq!(
-                p.incoming_hashed(5, digest("ab")),
-                Err(SyncOrderError::IncomingNotEnded),
-                "{role:?}"
-            );
+            assert!(not_ended(p.incoming_hashed(5, digest("ab"))), "{role:?}");
         }
         p.incoming_chunk(5, 0, 10);
-        assert_eq!(
-            p.incoming_hashed(5, digest("ab")),
-            Err(SyncOrderError::IncomingNotEnded),
+        assert!(
+            not_ended(p.incoming_hashed(5, digest("ab"))),
             "every chunk in is not yet the end"
         );
         // Another transfer's hash is only stale.
-        assert_eq!(p.incoming_hashed(4, digest("ab")), Ok(IncomingStep::Ignore));
+        assert!(stale(p.incoming_hashed(4, digest("ab"))));
         assert_eq!(named(&p.incoming_end(5), 5), "take");
         assert_eq!(
             named(&p.incoming_hashed(5, digest("ab")).unwrap(), 5),
             "apply"
         );
-        assert_eq!(p.incoming_hashed(5, digest("ab")), Ok(IncomingStep::Ignore));
+        assert!(stale(p.incoming_hashed(5, digest("ab"))));
         // After the connection ends, everything about the file is stale.
         p.closed();
         p.connected(1, false, false);
-        assert_eq!(p.incoming_hashed(5, digest("ab")), Ok(IncomingStep::Ignore));
+        assert!(stale(p.incoming_hashed(5, digest("ab"))));
         assert_eq!(p.incoming_chunk(5, 0, 10), IncomingStep::Ignore);
         assert_eq!(p.incoming_end(5), IncomingStep::Ignore);
     }
-}
-
-#[test]
-fn the_error_says_what_was_wrong() {
-    assert_eq!(
-        SyncOrderError::IncomingNotEnded.to_string(),
-        "The incoming file has not ended"
-    );
 }
 
 /// What one chunk's judgement costs. Not part of the gate:
@@ -167,7 +164,7 @@ fn incoming_chunk_cost() {
     let mut per_call = Vec::new();
     for _ in 0..40 {
         let p = plan(LinkRole::Phone);
-        p.peer_file(offer(5, i64::from(CHUNKS) * 16_384, i64::from(CHUNKS)), 0);
+        p.peer_file(offer(5, i64::from(CHUNKS) * 16_384, i64::from(CHUNKS)));
         let start = std::time::Instant::now();
         for index in 0..CHUNKS {
             std::hint::black_box(p.incoming_chunk(5, std::hint::black_box(index), 16_384));

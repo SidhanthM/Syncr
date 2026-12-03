@@ -32,11 +32,14 @@ pub use companion::{
 };
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
-pub use highlight::{CodeSpan, CodeToken, highlight_code, highlight_languages};
+pub use highlight::{CodeSpan, CodeToken, highlight_code};
 pub use ids::{AuthorId, MarkId, NoteId, OperationId, SheetId, StreamId};
 pub use image::{ImageMarkView, ImageMediaType, ImageMutation, ImagePlacement};
 pub use ink::commit::{StrokeCommit, encode_stroke_commit};
-pub use ink::ink_compact::{BluetoothInkFrames, decode_bluetooth_ink, encode_bluetooth_ink};
+pub use ink::ink_compact::{
+    BluetoothInkFrames, BluetoothInkLayout, bluetooth_ink_layout, decode_bluetooth_ink,
+    encode_bluetooth_ink,
+};
 pub use ink::ink_in::{InkEvent, InkIn, InkPath, WetUpdate, WetView};
 pub use ink::ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
 pub use ink::mesh::{
@@ -65,7 +68,7 @@ pub use link::outbox::{
 pub use link::pair_link::{PairingCode, pair_host_allowed, pair_link_url, parse_pair_link};
 pub use link::sync_plan::{
     ApplyResult, ExportResult, IncomingStep, OwnDigest, PushOutcome, SyncAction, SyncMemory,
-    SyncOrderError, SyncPlan,
+    SyncPlan,
 };
 pub use link::types::*;
 pub use link::wire::{
@@ -80,7 +83,7 @@ pub use pages::{
     LEGACY_PAGE_WIDTH, MAX_PAGES, MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS,
     MIN_PATTERN_SPACING, NoteKind, PAGE_MAX_SIDE, PAGE_MIN_SIDE, PagePattern, PageSize, PageStyle,
     PageStyleView, PageView, ResolvedPageStyle, Rgba, UNITS_PER_MM, Waypoint, WaypointsView,
-    match_size, page_sizes, resolve_page_style,
+    match_size, page_sizes,
 };
 pub use picture::{
     PictureBounds, PictureDisplayList, PictureError, PictureItem, PicturePoint, PictureStep,

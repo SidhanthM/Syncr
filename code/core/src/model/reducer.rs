@@ -7,7 +7,11 @@ use crate::{
     *,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 /// Page format of a note written before the canvas amendment (note schema v1/v2). Only
 /// read from stored state and creation payloads to place old sheets; never produced.
@@ -69,51 +73,97 @@ impl Sheet {
         }
     }
 }
-#[derive(Clone, Serialize, Deserialize)]
+/// What one direction of an action puts back, per kind of entity.
+#[derive(Clone, Default)]
+pub(crate) struct Side {
+    pub strokes: Vec<StrokeView>,
+    pub texts: Vec<TextEdit>,
+    pub companion: Vec<CompanionItemView>,
+    pub images: Vec<ImageMarkView>,
+    pub pages: Vec<PageEdit>,
+}
+/// One undo step: what undo (`before`) and redo (`after`) put back.
+#[derive(Clone, Deserialize)]
+#[serde(from = "StoredAction<'static>")]
 pub(crate) struct Action {
     pub operation: OperationId,
-    pub before: Vec<StrokeView>,
-    pub after: Vec<StrokeView>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub text_before: Vec<TextEdit>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub text_after: Vec<TextEdit>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub companion_before: Vec<CompanionItemView>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub companion_after: Vec<CompanionItemView>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub image_before: Vec<ImageMarkView>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub image_after: Vec<ImageMarkView>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub page_before: Vec<PageEdit>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub page_after: Vec<PageEdit>,
+    pub before: Side,
+    pub after: Side,
 }
-impl Action {
-    /// An action of `operation` that has changed nothing yet.
-    pub fn new(operation: OperationId) -> Self {
+/// An action as the stored projection spells it, each side of each kind under its own key. The keys and their order are
+/// stored data. Borrowed to write, owned when read.
+#[derive(Serialize, Deserialize)]
+struct StoredAction<'a> {
+    operation: Cow<'a, OperationId>,
+    before: Cow<'a, [StrokeView]>,
+    after: Cow<'a, [StrokeView]>,
+    #[serde(default, skip_serializing_if = "none")]
+    text_before: Cow<'a, [TextEdit]>,
+    #[serde(default, skip_serializing_if = "none")]
+    text_after: Cow<'a, [TextEdit]>,
+    #[serde(default, skip_serializing_if = "none")]
+    companion_before: Cow<'a, [CompanionItemView]>,
+    #[serde(default, skip_serializing_if = "none")]
+    companion_after: Cow<'a, [CompanionItemView]>,
+    #[serde(default, skip_serializing_if = "none")]
+    image_before: Cow<'a, [ImageMarkView]>,
+    #[serde(default, skip_serializing_if = "none")]
+    image_after: Cow<'a, [ImageMarkView]>,
+    #[serde(default, skip_serializing_if = "none")]
+    page_before: Cow<'a, [PageEdit]>,
+    #[serde(default, skip_serializing_if = "none")]
+    page_after: Cow<'a, [PageEdit]>,
+}
+fn none<T>(list: &[T]) -> bool {
+    list.is_empty()
+}
+impl Serialize for Action {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let (before, after) = (&self.before, &self.after);
+        StoredAction {
+            operation: Cow::Borrowed(&self.operation),
+            before: Cow::Borrowed(&before.strokes),
+            after: Cow::Borrowed(&after.strokes),
+            text_before: Cow::Borrowed(&before.texts),
+            text_after: Cow::Borrowed(&after.texts),
+            companion_before: Cow::Borrowed(&before.companion),
+            companion_after: Cow::Borrowed(&after.companion),
+            image_before: Cow::Borrowed(&before.images),
+            image_after: Cow::Borrowed(&after.images),
+            page_before: Cow::Borrowed(&before.pages),
+            page_after: Cow::Borrowed(&after.pages),
+        }
+        .serialize(serializer)
+    }
+}
+impl From<StoredAction<'_>> for Action {
+    fn from(stored: StoredAction<'_>) -> Self {
         Self {
-            operation,
-            before: vec![],
-            after: vec![],
-            text_before: vec![],
-            text_after: vec![],
-            companion_before: vec![],
-            companion_after: vec![],
-            image_before: vec![],
-            image_after: vec![],
-            page_before: vec![],
-            page_after: vec![],
+            operation: stored.operation.into_owned(),
+            before: Side {
+                strokes: stored.before.into_owned(),
+                texts: stored.text_before.into_owned(),
+                companion: stored.companion_before.into_owned(),
+                images: stored.image_before.into_owned(),
+                pages: stored.page_before.into_owned(),
+            },
+            after: Side {
+                strokes: stored.after.into_owned(),
+                texts: stored.text_after.into_owned(),
+                companion: stored.companion_after.into_owned(),
+                images: stored.image_after.into_owned(),
+                pages: stored.page_after.into_owned(),
+            },
         }
     }
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct History {
-    pub undo: Vec<Action>,
-    pub redo: Vec<Action>,
-    pub expected: BTreeMap<TargetKey, OperationId>,
+    // Shared, like the entity lists of `State`: every commit works on a clone of the state, which then copies only what
+    // the command writes.
+    pub undo: Vec<Arc<Action>>,
+    pub redo: Vec<Arc<Action>>,
+    pub expected: Arc<BTreeMap<TargetKey, OperationId>>,
 }
 /// Undo and redo may replace entity `id` only while it still has the head its history last
 /// gave it (`History::expected`), and the command must depend on that head.
@@ -163,18 +213,19 @@ pub(crate) struct State {
     pub canvas_style: Option<Headed<CanvasStyle>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waypoint_list: Option<Headed<Vec<Waypoint>>>,
-    pub strokes: Vec<StrokeView>,
+    // The entity lists are shared between a state and its clone until one is written (`Arc::make_mut`).
+    pub strokes: Arc<Vec<StrokeView>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub text_blocks: Vec<TextBlockView>,
+    pub text_blocks: Arc<Vec<TextBlockView>>,
     // Candidate-only effects; persisted separately in the commit transaction.
     #[serde(skip)]
     pub text_effects: Vec<TextEffect>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub companion_items: Vec<CompanionItemView>,
+    pub companion_items: Arc<Vec<CompanionItemView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion_settings: Option<CompanionSettingsView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub images: Vec<ImageMarkView>,
+    pub images: Arc<Vec<ImageMarkView>>,
     pub sequence: u64,
     pub histories: BTreeMap<AuthorId, History>,
 }
@@ -213,12 +264,12 @@ impl State {
             page_style: None,
             canvas_style: None,
             waypoint_list: None,
-            strokes: vec![],
-            text_blocks: vec![],
+            strokes: Arc::default(),
+            text_blocks: Arc::default(),
             text_effects: vec![],
-            companion_items: vec![],
+            companion_items: Arc::default(),
             companion_settings: None,
-            images: vec![],
+            images: Arc::default(),
             sequence: 1,
             histories: BTreeMap::new(),
         }
@@ -241,18 +292,18 @@ impl State {
             metadata_head: self.metadata_head.clone(),
             structure_head: self.structure_head.clone(),
             sheets: self.sheet_views(),
-            strokes: self.strokes.clone(),
+            strokes: self.strokes.to_vec(),
             local_sequence: self.sequence,
             cursor,
             undo_target: undo.map(|a| a.operation.clone()),
             redo_target: redo.map(|a| a.operation.clone()),
-            undo_dependencies: self.action_dependencies(undo),
-            redo_dependencies: self.action_dependencies(redo),
+            undo_dependencies: self.action_dependencies(undo.map(|a| &**a)),
+            redo_dependencies: self.action_dependencies(redo.map(|a| &**a)),
             archived: self.archived,
-            text_blocks: self.text_blocks.clone(),
-            companion_items: self.companion_items.clone(),
+            text_blocks: self.text_blocks.to_vec(),
+            companion_items: self.companion_items.to_vec(),
             companion_settings: self.companion_settings.clone(),
-            images: self.images.clone(),
+            images: self.images.to_vec(),
             kind: self.kind,
             pages: self.page_views(content_bottom),
             page_style: self.page_style_view(),
@@ -279,14 +330,15 @@ impl State {
         // Read current heads, not the original action heads or History.expected:
         // submission still checks expected heads transactionally in apply().
         // Marks and page sheets in one set, as in `History::expected`: so, as text.
-        let affected: HashSet<&str> = action
-            .after
+        let after = &action.after;
+        let affected: HashSet<&str> = after
+            .strokes
             .iter()
             .map(|s| s.id.as_str())
-            .chain(action.text_after.iter().map(|e| e.mark_id.as_str()))
-            .chain(action.companion_after.iter().map(|e| e.id.as_str()))
-            .chain(action.image_after.iter().map(|e| e.id.as_str()))
-            .chain(action.page_after.iter().map(|e| e.sheet_id.as_str()))
+            .chain(after.texts.iter().map(|e| e.mark_id.as_str()))
+            .chain(after.companion.iter().map(|e| e.id.as_str()))
+            .chain(after.images.iter().map(|e| e.id.as_str()))
+            .chain(after.pages.iter().map(|e| e.sheet_id.as_str()))
             .collect();
         self.strokes
             .iter()
@@ -323,8 +375,12 @@ impl State {
     /// The strokes that differ from `previous`, in this state's order, each with its state before (None for a new stroke) and after.
     /// The previous strokes are indexed by ID once, so the cost is linear in the note, not quadratic (the first match wins, as a search would).
     pub fn mark_effects_since(&self, previous: &Self) -> Vec<MarkEffect> {
+        // Still shared: the command wrote no stroke, and there is nothing to index.
+        if Arc::ptr_eq(&self.strokes, &previous.strokes) {
+            return vec![];
+        }
         let mut before: HashMap<&str, &StrokeView> = HashMap::with_capacity(previous.strokes.len());
-        for stroke in &previous.strokes {
+        for stroke in previous.strokes.iter() {
             before.entry(stroke.id.as_str()).or_insert(stroke);
         }
         self.strokes
@@ -358,7 +414,40 @@ impl State {
         ) {
             return Err(sheets_fixed());
         }
+        if self.crosses_ids(&c.body) {
+            return Err(collision());
+        }
         self.apply_logged(c, author)
+    }
+    /// Whether a command would spell a new page as a mark, or a new mark as a sheet: sheets and marks share the keys
+    /// of `History::expected`. Asked on admission only: a log written before may hold either, and replays as it is.
+    /// The first sheet is left out of the second question, as stored notes hold a text block spelled as it
+    /// (`pinned.txt`).
+    fn crosses_ids(&self, body: &CommandBody) -> bool {
+        let sheet = |id: &MarkId| {
+            self.sheets
+                .iter()
+                .skip(1)
+                .any(|s| s.id.as_str() == id.as_str())
+        };
+        match body {
+            CommandBody::Marks { mutations } => mutations.iter().any(|m| match m {
+                MarkMutation::AddStroke { mark_id, .. } | MarkMutation::AddText { mark_id, .. } => {
+                    sheet(mark_id)
+                }
+                MarkMutation::AddPage { sheet_id, .. } => {
+                    self.mark_id_taken(&sheet_id.as_str().into())
+                }
+                _ => false,
+            }),
+            CommandBody::CompanionMarks { mutations } => mutations
+                .iter()
+                .any(|m| matches!(m.base, Base::Absent) && sheet(&m.id)),
+            CommandBody::ImageMarks { mutations } => mutations
+                .iter()
+                .any(|m| matches!(m, ImageMutation::Add { image_id, .. } if sheet(image_id))),
+            _ => false,
+        }
     }
     /// Applies a command exactly as it was admitted when committed, including AddSheet and
     /// ReorderSheets from logs written before the canvas amendment. Used only by replay.
@@ -489,12 +578,8 @@ impl State {
         author: &AuthorId,
         deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
-        let mut before = Vec::with_capacity(mutations.len());
-        let mut after = Vec::with_capacity(mutations.len());
-        let mut text_before = Vec::new();
-        let mut text_after = Vec::new();
-        let mut page_before = Vec::new();
-        let mut page_after = Vec::new();
+        let mut before = Side::default();
+        let mut after = Side::default();
         for m in mutations {
             let (old, new) = match m {
                 MarkMutation::AddStroke {
@@ -527,40 +612,43 @@ impl State {
                 | MarkMutation::DeletePage { .. }
                 | MarkMutation::RestorePage { .. } => {
                     let (old, new) = self.apply_page_mutation(m, op, deps)?;
-                    page_before.push(old);
-                    page_after.push(new);
+                    before.pages.push(old);
+                    after.pages.push(new);
                     continue;
                 }
-                _ => {
+                MarkMutation::AddText { .. }
+                | MarkMutation::SpliceText { .. }
+                | MarkMutation::SetTextWidth { .. }
+                | MarkMutation::DeleteText { .. }
+                | MarkMutation::RestoreText { .. }
+                | MarkMutation::TransformText { .. }
+                | MarkMutation::RestyleText { .. } => {
                     let (old, new) = self.apply_text_mutation(m, op, author, deps)?;
-                    text_before.push(old);
-                    text_after.push(new);
+                    before.texts.push(old);
+                    after.texts.push(new);
                     continue;
                 }
             };
-            before.push(old);
-            after.push(new);
+            before.strokes.push(old);
+            after.strokes.push(new);
         }
         self.check_document_text()?;
         let history = self.histories.entry(author.clone()).or_default();
-        for edit in &text_after {
-            history.expected.insert((&edit.mark_id).into(), op.clone());
+        let expected = Arc::make_mut(&mut history.expected);
+        for edit in &after.texts {
+            expected.insert((&edit.mark_id).into(), op.clone());
         }
-        for s in &after {
-            history.expected.insert((&s.id).into(), op.clone());
+        for s in &after.strokes {
+            expected.insert((&s.id).into(), op.clone());
         }
-        for e in &page_after {
-            history.expected.insert((&e.sheet_id).into(), op.clone());
+        for e in &after.pages {
+            expected.insert((&e.sheet_id).into(), op.clone());
         }
-        history.undo.push(Action {
+        history.undo.push(Arc::new(Action {
+            operation: op.clone(),
             before,
             after,
-            text_before,
-            text_after,
-            page_before,
-            page_after,
-            ..Action::new(op.clone())
-        });
+        }));
         history.redo.clear();
         Ok(())
     }
@@ -605,7 +693,7 @@ impl State {
             tombstone: true,
             ..stroke.clone()
         };
-        self.strokes.push(stroke.clone());
+        Arc::make_mut(&mut self.strokes).push(stroke.clone());
         Ok((inverse, stroke))
     }
 
@@ -618,12 +706,13 @@ impl State {
         deps: &HashSet<&OperationId>,
         edit: impl FnOnce(&mut StrokeView),
     ) -> CoreResult<(StrokeView, StrokeView)> {
-        let stroke = self
+        let at = self
             .strokes
-            .iter_mut()
-            .find(|s| s.id == *mark_id)
+            .iter()
+            .position(|s| s.id == *mark_id)
             .ok_or_else(missing)?;
-        check_base(base, &stroke.head, deps)?;
+        check_base(base, &self.strokes[at].head, deps)?;
+        let stroke = &mut Arc::make_mut(&mut self.strokes)[at];
         let before = stroke.clone();
         edit(stroke);
         stroke.head = head(op);
@@ -644,9 +733,8 @@ impl State {
         Ok(ChangeKind::MetadataChanged)
     }
 
-    /// Undo or redo the author's top action. Every affected stroke must still carry the
-    /// head this history last gave it; the whole inverse is checked before any of it is
-    /// installed.
+    /// Undo or redo the author's top action, which must be the target. Every affected entity must still carry the
+    /// head this history last gave it; the whole inverse is checked before any of it is installed.
     fn apply_history(
         &mut self,
         target: &OperationId,
@@ -655,41 +743,17 @@ impl State {
         author: &AuthorId,
         deps: &HashSet<&OperationId>,
     ) -> CoreResult<ChangeKind> {
-        let action = self
-            .histories
-            .get(author)
-            .and_then(|h| if redo { h.redo.last() } else { h.undo.last() })
-            .ok_or_else(stale)?;
-        let companion_desired = if redo {
-            action.companion_after.clone()
-        } else {
-            action.companion_before.clone()
-        };
-        self.check_companion_history(&companion_desired, author, deps)?;
-        let image_desired = if redo {
-            action.image_after.clone()
-        } else {
-            action.image_before.clone()
-        };
-        self.check_image_history(&image_desired, author, deps)?;
-        let page_desired = if redo {
-            action.page_after.clone()
-        } else {
-            action.page_before.clone()
-        };
-        self.check_page_history(&page_desired, author, deps)?;
-        let history = self.histories.get_mut(author).ok_or_else(stale)?;
-        let stack = if redo {
-            &mut history.redo
-        } else {
-            &mut history.undo
-        };
+        let history = self.histories.get(author).ok_or_else(stale)?;
+        let stack = if redo { &history.redo } else { &history.undo };
         let action = stack.last().ok_or_else(stale)?;
         if action.operation != *target {
             return Err(stale());
         }
         let desired = if redo { &action.after } else { &action.before };
-        for s in desired {
+        self.check_companion_history(&desired.companion, author, deps)?;
+        self.check_image_history(&desired.images, author, deps)?;
+        self.check_page_history(&desired.pages, author, deps)?;
+        for s in &desired.strokes {
             let current = self
                 .strokes
                 .iter()
@@ -697,12 +761,7 @@ impl State {
                 .ok_or_else(stale)?;
             check_history_head(&history.expected, (&s.id).into(), &current.head, deps)?;
         }
-        let text_desired = if redo {
-            &action.text_after
-        } else {
-            &action.text_before
-        };
-        for edit in text_desired {
+        for edit in &desired.texts {
             let current = self
                 .text_blocks
                 .iter()
@@ -715,52 +774,57 @@ impl State {
                 deps,
             )?;
         }
-        let text_desired = text_desired.clone();
-        for s in desired {
-            let current = self
-                .strokes
-                .iter_mut()
-                .find(|v| v.id == s.id)
-                .ok_or_else(stale)?;
-            *current = s.clone();
-            current.head = head(op);
-            history.expected.insert((&s.id).into(), op.clone());
-        }
-        let action = stack.pop().ok_or_else(stale)?;
-        if redo {
-            history.undo.push(action);
+        let Side {
+            strokes,
+            texts,
+            companion,
+            images,
+            pages,
+        } = desired.clone();
+        let history = self.histories.get_mut(author).ok_or_else(stale)?;
+        let (from, to) = if redo {
+            (&mut history.redo, &mut history.undo)
         } else {
-            history.redo.push(action);
-        }
-        for edit in &text_desired {
-            history.expected.insert((&edit.mark_id).into(), op.clone());
-        }
-        for value in companion_desired {
-            let current = self
-                .companion_items
+            (&mut history.undo, &mut history.redo)
+        };
+        to.push(from.pop().ok_or_else(stale)?);
+        let expected = Arc::make_mut(&mut history.expected);
+        for mut value in strokes {
+            let current = Arc::make_mut(&mut self.strokes)
                 .iter_mut()
                 .find(|v| v.id == value.id)
                 .ok_or_else(stale)?;
+            expected.insert((&value.id).into(), op.clone());
+            value.head = head(op);
             *current = value;
-            current.head = head(op);
-            history.expected.insert((&current.id).into(), op.clone());
         }
-        for mut value in image_desired {
-            let current = self
-                .images
+        for edit in &texts {
+            expected.insert((&edit.mark_id).into(), op.clone());
+        }
+        for mut value in companion {
+            let current = Arc::make_mut(&mut self.companion_items)
                 .iter_mut()
                 .find(|v| v.id == value.id)
                 .ok_or_else(stale)?;
+            expected.insert((&value.id).into(), op.clone());
+            value.head = head(op);
+            *current = value;
+        }
+        for mut value in images {
+            let current = Arc::make_mut(&mut self.images)
+                .iter_mut()
+                .find(|v| v.id == value.id)
+                .ok_or_else(stale)?;
+            expected.insert((&value.id).into(), op.clone());
             value.seen_by_companion |= current.seen_by_companion;
+            value.head = head(op);
             *current = value;
-            current.head = head(op);
-            history.expected.insert((&current.id).into(), op.clone());
         }
-        for edit in &page_desired {
-            history.expected.insert((&edit.sheet_id).into(), op.clone());
+        for edit in &pages {
+            expected.insert((&edit.sheet_id).into(), op.clone());
             install_page_edit(&mut self.sheets, &mut self.pages, edit, op)?;
         }
-        for edit in &text_desired {
+        for edit in &texts {
             self.apply_text_edit(edit, op)?;
         }
         self.check_document_text()?;

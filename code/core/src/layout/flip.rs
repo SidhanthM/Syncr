@@ -257,8 +257,7 @@ pub fn flip_decision(
 
 /// Paginated mode: the rows `layout_pages` made, side by side. Every row sits at a fixed pitch of the
 /// widest row plus `gap` and starts at the top, each keeping its own horizontal centring.
-#[uniffi::export]
-pub fn layout_strip(rects: Vec<PageRect>, gap: f32) -> Vec<PageRect> {
+pub(crate) fn layout_strip(rects: Vec<PageRect>, gap: f32) -> Vec<PageRect> {
     let widest = rects.iter().map(|r| r.x + r.width).fold(0.0, f32::max);
     let tops: std::collections::HashMap<u32, f32> =
         rects.iter().fold(Default::default(), |mut m, r| {

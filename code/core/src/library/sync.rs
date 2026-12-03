@@ -378,38 +378,28 @@ pub(super) fn merge_copy(note: &Note, copy_path: String) -> CoreResult<MergeRepo
 pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreResult<NoteSummary> {
     path_input(&copy_path, "Copy must be an app-owned filesystem path")?;
     let db = store::open(Path::new(&copy_path), false)?;
-    let state = store::load(&db)?;
-    store::lookup(&db, &state.creation)?.ok_or_else(internal)?;
-    let integrity: String = db
-        .query_row("PRAGMA quick_check", [], |r| r.get(0))
-        .map_err(storage)?;
-    if integrity != "ok" {
-        return Err(invalid("Copy failed its integrity check"));
-    }
-    let mut cat = lock(&library.catalog)?;
-    if library
-        .scan(&mut cat)?
-        .iter()
-        .any(|p| p.note.id == state.note_id)
-        || library.is_deleted_or_purged(&cat, &state.note_id)?
-    {
-        return Err(collision());
-    }
-    let destination = library.note_path(&state.note_id, state.kind);
-    let published = store::export(
-        &db,
-        &library.root,
-        catalog::CREATE_TEMP_PREFIX,
-        &destination,
-    );
+    // Staged first: staging verifies the copy and loads it, once.
+    let temp = files::temporary(&library.root, catalog::CREATE_TEMP_PREFIX)?;
+    let installed = store::backup(&db, &temp).and_then(|state| {
+        store::lookup(&db, &state.creation)?.ok_or_else(internal)?;
+        let mut cat = lock(&library.catalog)?;
+        if library
+            .scan(&mut cat)?
+            .iter()
+            .any(|p| p.note.id == state.note_id)
+            || library.is_deleted_or_purged(&cat, &state.note_id)?
+        {
+            return Err(collision());
+        }
+        let destination = library.note_path(&state.note_id, state.kind);
+        let summary = catalog::Published::new(destination.clone(), &db, &state)?.note;
+        files::publish(&temp, &destination)?;
+        Ok(summary)
+    });
+    files::discard_temporary(&temp);
     drop(db);
     files::remove_idle_sidecars(Path::new(&copy_path));
-    published?;
-    drop(cat);
-    catalog::list_notes(library)?
-        .into_iter()
-        .find(|n| n.id == state.note_id)
-        .ok_or_else(internal)
+    installed
 }
 
 // ---- rebase ------------------------------------------------------------------------------

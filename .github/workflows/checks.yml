@@ -1,7 +1,7 @@
 name: Checks
 
-# The parts of `./syncr check` that need no phone, Android SDK or app build: the project rules (which include the
-# generated colour tables), the core's format, lints and tests, and that the committed bindings are fresh.
+# `./syncr check`, every step, split across jobs: no phone or emulator is needed. Rust comes from code/core/rust-toolchain.toml
+# (rustup fetches it on the first cargo run); Java is 21, as ./syncr's default.
 on:
   push:
     branches: ["**"]
@@ -16,23 +16,51 @@ concurrency:
 
 jobs:
   core:
-    name: Rules, core and bindings
+    name: Rules and core
     runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      # Pinned: `check core` denies every clippy warning, and a newer Rust adds new ones.
-      - uses: dtolnay/rust-toolchain@1.94.1
-        with:
-          components: clippy, rustfmt
       - run: ./syncr check rules
       - run: ./syncr check core
-      # `check bindings` expects JDK 21 at Homebrew's path, and its Kotlin smoke test borrows the compiler from the
-      # Gradle distribution, which the wrapper downloads on first use.
-      - run: brew install openjdk@21
-      - working-directory: code/android
-        run: JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home" ./gradlew --version
-      - run: ./syncr check bindings
       # The summary shows only the end of a failed step's log.
+      - if: failure()
+        run: tail -n 200 code/.check-logs/*.log
+
+  android:
+    name: Bindings and Android
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      # build-android.sh pins this exact NDK and refuses any other, including the one the runner's ANDROID_NDK_HOME names.
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      # `check bindings` borrows the Kotlin compiler from the Gradle distribution, which the wrapper downloads on first use.
+      - working-directory: code/android
+        run: ./gradlew --version
+      # `bindings` comes first: it builds the host core library the phone's unit tests load.
+      - run: ./syncr check bindings android
+      - if: failure()
+        run: tail -n 200 code/.check-logs/*.log
+
+  apps:
+    name: ${{ matrix.step }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        step: [mac, companion]
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./syncr check ${{ matrix.step }}
       - if: failure()
         run: tail -n 200 code/.check-logs/*.log

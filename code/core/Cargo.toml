@@ -31,8 +31,8 @@ harness = false
 default = ["main-languages"]
 bindgen = ["uniffi/cli"]
 # Language sets (code-highlight-v1). Python is always built; the default `main-languages` adds c, cpp and java, on both
-# platforms (every build script takes the default). `all-languages` adds the rest. The API is the same either way;
-# `highlight_languages()` reports what is compiled in.
+# platforms (every build script takes the default). `all-languages` adds the rest. The API is the same either way: a
+# language not compiled in gives no spans.
 lang-javascript = ["dep:tree-sitter-javascript"]
 lang-typescript = ["dep:tree-sitter-typescript"]
 lang-rust = ["dep:tree-sitter-rust"]
@@ -59,7 +59,7 @@ thiserror = "=2.0.18"
 ulid = "=3.0.0"
 rusqlite = { version = "=0.42.0", default-features = false, features = ["bundled", "backup"] }
 fs2 = "=0.4.3"
-serde = { version = "=1.0.228", features = ["derive"] }
+serde = { version = "=1.0.228", features = ["derive", "rc"] }
 serde_json = { version = "=1.0.149", features = ["float_roundtrip"] }
 libc = "=0.2.191"
 tree-sitter = "=0.26.13"

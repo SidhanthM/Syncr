@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// Most marks one gesture may touch.
-const MAX_GESTURE_TARGETS: usize = 1024;
+pub(crate) const MAX_GESTURE_TARGETS: usize = 1024;
 const MAX_NOTEBOOK_NAME_BYTES: usize = 100;
 use std::collections::HashSet;
 
@@ -105,7 +105,7 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
     match &command.body {
         CommandBody::ImageMarks { mutations } => crate::image::validate(mutations, &dependencies)?,
         CommandBody::CompanionMarks { mutations } => {
-            if mutations.is_empty() || mutations.len() > 1024 {
+            if mutations.is_empty() || mutations.len() > MAX_GESTURE_TARGETS {
                 return Err(limit("Companion batch requires 1 to 1024 items"));
             }
             let mut ids = HashSet::new();

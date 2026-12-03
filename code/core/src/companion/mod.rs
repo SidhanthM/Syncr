@@ -7,10 +7,10 @@ mod tests;
 
 use crate::{
     error::{collision, invalid, limit, missing, stale},
-    model::reducer::{Action, State, check_base, check_history_head, head, require},
+    model::reducer::{Action, Side, State, check_base, check_history_head, head, require},
     *,
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 fn bounded(value: &str, max: usize, empty: bool) -> CoreResult<()> {
     if value.len() > max {
@@ -231,28 +231,50 @@ impl State {
             })
             .collect()
     }
-    pub(crate) fn restore_anchor_positions(&mut self, values: &[AnchorRestore]) {
-        fn restore(item: &mut CompanionItemView, values: &[AnchorRestore]) {
-            if let CompanionBody::Anchor { target } = &mut item.body
-                && let Some(value) = values.iter().find(|v| v.id == item.id)
-            {
-                *target = value.target.clone();
-            }
-        }
-        for item in &mut self.companion_items {
-            restore(item, values);
-        }
-        for h in self.histories.values_mut() {
-            for action in h.undo.iter_mut().chain(h.redo.iter_mut()) {
-                for item in action
-                    .companion_before
-                    .iter_mut()
-                    .chain(action.companion_after.iter_mut())
-                {
-                    restore(item, values);
+    /// Runs `edit` on every companion item `of` picks, current or held by undo and redo, copying only the lists that
+    /// hold one.
+    fn edit_items(
+        &mut self,
+        of: impl Fn(&CompanionItemView) -> bool,
+        mut edit: impl FnMut(&mut CompanionItemView),
+    ) {
+        if self.companion_items.iter().any(&of) {
+            for item in Arc::make_mut(&mut self.companion_items) {
+                if of(item) {
+                    edit(item);
                 }
             }
         }
+        for h in self.histories.values_mut() {
+            for action in h.undo.iter_mut().chain(h.redo.iter_mut()) {
+                let held = action.before.companion.iter();
+                if !held.chain(&action.after.companion).any(&of) {
+                    continue;
+                }
+                let action = Arc::make_mut(action);
+                let held = action.before.companion.iter_mut();
+                for item in held.chain(&mut action.after.companion) {
+                    if of(item) {
+                        edit(item);
+                    }
+                }
+            }
+        }
+    }
+    pub(crate) fn restore_anchor_positions(&mut self, values: &[AnchorRestore]) {
+        self.edit_items(
+            |item| {
+                matches!(item.body, CompanionBody::Anchor { .. })
+                    && values.iter().any(|v| v.id == item.id)
+            },
+            |item| {
+                if let CompanionBody::Anchor { target } = &mut item.body
+                    && let Some(value) = values.iter().find(|v| v.id == item.id)
+                {
+                    *target = value.target.clone();
+                }
+            },
+        );
     }
     pub(crate) fn detach_block_anchors(&mut self, block: &MarkId, deleted: bool) {
         let mut positions = self.anchor_positions(block);
@@ -311,22 +333,29 @@ impl State {
                 body: m.body.clone(),
             };
             if let Some(index) = current {
-                self.companion_items[index] = value.clone();
+                Arc::make_mut(&mut self.companion_items)[index] = value.clone();
             } else {
-                self.companion_items.push(value.clone());
+                Arc::make_mut(&mut self.companion_items).push(value.clone());
             }
             before.push(old);
             after.push(value);
         }
         let history = self.histories.entry(author.clone()).or_default();
+        let expected = Arc::make_mut(&mut history.expected);
         for value in &after {
-            history.expected.insert((&value.id).into(), op.clone());
+            expected.insert((&value.id).into(), op.clone());
         }
-        history.undo.push(Action {
-            companion_before: before,
-            companion_after: after,
-            ..Action::new(op.clone())
-        });
+        history.undo.push(Arc::new(Action {
+            operation: op.clone(),
+            before: Side {
+                companion: before,
+                ..Side::default()
+            },
+            after: Side {
+                companion: after,
+                ..Side::default()
+            },
+        }));
         history.redo.clear();
         Ok(())
     }
@@ -463,20 +492,13 @@ impl State {
             *start = new_start;
             *end = new_end;
         }
-        for v in &mut self.companion_items {
-            move_item(v, block, offset, delete, insert);
-        }
-        for h in self.histories.values_mut() {
-            for a in h.undo.iter_mut().chain(h.redo.iter_mut()) {
-                for v in a
-                    .companion_before
-                    .iter_mut()
-                    .chain(a.companion_after.iter_mut())
-                {
-                    move_item(v, block, offset, delete, insert);
-                }
-            }
-        }
+        self.edit_items(
+            |v| {
+                matches!(&v.body, CompanionBody::Anchor { target: AnchorTarget::Text { block_id, .. } }
+                    if block_id == block)
+            },
+            |v| move_item(v, block, offset, delete, insert),
+        );
     }
 }
 

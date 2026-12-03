@@ -689,9 +689,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_highlight_code(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_highlight_languages(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_encode_stroke_commit(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_bluetooth_ink_layout(
     ): Int
     external fun uniffi_syncr_core_checksum_func_decode_bluetooth_ink(
     ): Int
@@ -728,8 +728,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_flip_decision(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_note_pages(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_strip(
     ): Int
     external fun uniffi_syncr_core_checksum_func_page_rules(
     ): Int
@@ -768,12 +766,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_match_size(
     ): Int
     external fun uniffi_syncr_core_checksum_func_page_sizes(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_resolve_page_style(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_plan_add_page(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_plan_rotate_pages(
     ): Int
     external fun uniffi_syncr_core_checksum_func_filter_picture(
     ): Int
@@ -878,6 +870,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_note_merge_copy(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_merge_delta(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_note_plan_add_page(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_note_plan_rotate_pages(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_snapshot(
     ): Int
@@ -1189,6 +1185,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_merge_delta(`ptr`: Long,`deltaPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_note_plan_add_page(`ptr`: Long,`slot`: RustBuffer.ByValue,`size`: RustBuffer.ByValue,`operationId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_note_plan_rotate_pages(`ptr`: Long,`sheetIds`: RustBuffer.ByValue,`quarters`: Int,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_stroke_target(`ptr`: Long,`markId`: RustBuffer.ByValue,`withPages`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1281,7 +1281,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_constructor_strokeoutbox_open(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_syncr_core_fn_method_strokeoutbox_connected(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_strokeoutbox_connected(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_strokeoutbox_counts(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1327,7 +1327,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_connected(`ptr`: Long,`version`: Int,`delta`: Byte,`push`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_syncplan_digests_read(`ptr`: Long,`ticket`: Long,`digests`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_digests_read(`ptr`: Long,`ticket`: Long,`digests`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_export_done(`ptr`: Long,`ticket`: Long,`result`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1345,19 +1345,19 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_is_fruitless(`ptr`: Long,`id`: RustBuffer.ByValue,`digest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_syncr_core_fn_method_syncplan_local_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`replace`: Byte,`first`: Byte,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_local_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`replace`: Byte,`first`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_outgoing_failed(`ptr`: Long,`xfer`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_outgoing_failed(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_peer_file(`ptr`: Long,`offer`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_file(`ptr`: Long,`offer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_peer_file_error(`ptr`: Long,`xfer`: Long,`id`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_file_error(`ptr`: Long,`xfer`: Long,`id`: RustBuffer.ByValue,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_peer_have(`ptr`: Long,`id`: RustBuffer.ByValue,`seq`: Long,`digest`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_have(`ptr`: Long,`id`: RustBuffer.ByValue,`seq`: Long,`digest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_peer_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`trash`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_peer_want(`ptr`: Long,`ids`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_peer_want(`ptr`: Long,`ids`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_receiving(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -1369,7 +1369,7 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_syncr_core_fn_method_syncplan_transfer_sent(`ptr`: Long,`xfer`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_syncplan_try_push(`ptr`: Long,`id`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncplan_try_push(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_canvas_size(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1385,9 +1385,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_highlight_code(`language`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_highlight_languages(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_stroke_commit(`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_bluetooth_ink_layout(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_decode_bluetooth_ink(`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1424,8 +1424,6 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_strip(`rects`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_page_rules(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1464,12 +1462,6 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_match_size(`width`: Float,`height`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_page_sizes(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_resolve_page_style(`note`: RustBuffer.ByValue,`page`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_plan_add_page(`note`: RustBuffer.ByValue,`slot`: RustBuffer.ByValue,`size`: RustBuffer.ByValue,`operationId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_plan_rotate_pages(`note`: RustBuffer.ByValue,`sheetIds`: RustBuffer.ByValue,`quarters`: Int,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_filter_picture(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1615,10 +1607,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_highlight_code() and 0xFFFF) != 44673) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_highlight_languages() and 0xFFFF) != 36342) {
+    if ((lib.uniffi_syncr_core_checksum_func_encode_stroke_commit() and 0xFFFF) != 4953) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_encode_stroke_commit() and 0xFFFF) != 4953) {
+    if ((lib.uniffi_syncr_core_checksum_func_bluetooth_ink_layout() and 0xFFFF) != 9038) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_decode_bluetooth_ink() and 0xFFFF) != 52485) {
@@ -1673,9 +1665,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_layout_note_pages() and 0xFFFF) != 27065) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_layout_strip() and 0xFFFF) != 1574) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_page_rules() and 0xFFFF) != 21469) {
@@ -1733,15 +1722,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_page_sizes() and 0xFFFF) != 52857) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_resolve_page_style() and 0xFFFF) != 63447) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_plan_add_page() and 0xFFFF) != 64572) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_plan_rotate_pages() and 0xFFFF) != 16643) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_filter_picture() and 0xFFFF) != 12158) {
@@ -1900,6 +1880,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_merge_delta() and 0xFFFF) != 48040) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_note_plan_add_page() and 0xFFFF) != 42586) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_note_plan_rotate_pages() and 0xFFFF) != 57947) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_note_snapshot() and 0xFFFF) != 39615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1966,7 +1952,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 45888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() and 0xFFFF) != 6705) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() and 0xFFFF) != 23457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 4084) {
@@ -2011,7 +1997,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_welcome() and 0xFFFF) != 33590) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 44731) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_connected() and 0xFFFF) != 38321) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_counts() and 0xFFFF) != 64191) {
@@ -2059,7 +2045,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 28765) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_digests_read() and 0xFFFF) != 47812) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_digests_read() and 0xFFFF) != 53815) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_export_done() and 0xFFFF) != 29730) {
@@ -2080,31 +2066,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_failed() and 0xFFFF) != 55638) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() and 0xFFFF) != 6020) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() and 0xFFFF) != 125) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 7060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 25546) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 35624) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() and 0xFFFF) != 59916) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() and 0xFFFF) != 50882) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file() and 0xFFFF) != 29951) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file() and 0xFFFF) != 4638) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file_error() and 0xFFFF) != 45482) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_file_error() and 0xFFFF) != 26354) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 21312) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_have() and 0xFFFF) != 47606) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 24345) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_notes() and 0xFFFF) != 50724) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_want() and 0xFFFF) != 63635) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_peer_want() and 0xFFFF) != 54649) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_receiving() and 0xFFFF) != 34475) {
@@ -2122,7 +2108,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_transfer_sent() and 0xFFFF) != 3647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 24958) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_try_push() and 0xFFFF) != 34318) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_inkin_new() and 0xFFFF) != 14829) {
@@ -4897,6 +4883,20 @@ public interface NoteInterface {
      */
     fun `mergeDelta`(`deltaPath`: kotlin.String): DeltaMerge
     
+    /**
+     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
+     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
+     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
+     */
+    fun `planAddPage`(`slot`: PageSlot, `size`: PageDims?, `operationId`: OperationId, `sheetId`: SheetId): AddPagePlan
+    
+    /**
+     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
+     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
+     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
+     */
+    fun `planRotatePages`(`sheetIds`: List<SheetId>, `quarters`: kotlin.Int, `operationId`: OperationId): List<Command>
+    
     fun `snapshot`(): NoteSnapshot
     
     /**
@@ -5213,6 +5213,51 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
 
     
+    /**
+     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
+     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
+     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
+     */
+    @Throws(CoreException::class)override fun `planAddPage`(`slot`: PageSlot, `size`: PageDims?, `operationId`: OperationId, `sheetId`: SheetId): AddPagePlan {
+            return FfiConverterTypeAddPagePlan.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_note_plan_add_page(
+        it,
+        
+        FfiConverterTypePageSlot.lower(`slot`),
+        FfiConverterOptionalTypePageDims.lower(`size`),
+        FfiConverterTypeOperationId.lower(`operationId`),
+        FfiConverterTypeSheetId.lower(`sheetId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
+     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
+     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
+     */
+    @Throws(CoreException::class)override fun `planRotatePages`(`sheetIds`: List<SheetId>, `quarters`: kotlin.Int, `operationId`: OperationId): List<Command> {
+            return FfiConverterSequenceTypeCommand.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_note_plan_rotate_pages(
+        it,
+        
+        FfiConverterSequenceTypeSheetId.lower(`sheetIds`),
+        FfiConverterInt.lower(`quarters`),
+        FfiConverterTypeOperationId.lower(`operationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(CoreException::class)override fun `snapshot`(): NoteSnapshot {
             return FfiConverterTypeNoteSnapshot.lift(
     callWithHandle {
@@ -5455,7 +5500,7 @@ public interface StrokeOutboxInterface {
     /**
      * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
      */
-    fun `connected`(`nowMs`: kotlin.ULong)
+    fun `connected`()
     
     fun `counts`(): OutboxCounts
     
@@ -5603,14 +5648,13 @@ open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
     
     /**
      * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
-     */override fun `connected`(`nowMs`: kotlin.ULong)
+     */override fun `connected`()
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_connected(
         it,
-        
-        FfiConverterULong.lower(`nowMs`),_status)
+        _status)
 }
     }
     
@@ -6210,7 +6254,7 @@ public interface SyncPlanInterface {
     /**
      * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
      */
-    fun `digestsRead`(`ticket`: kotlin.ULong, `digests`: List<OwnDigest>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `digestsRead`(`ticket`: kotlin.ULong, `digests`: List<OwnDigest>, `trash`: List<kotlin.String>?): List<SyncAction>
     
     /**
      * The result of an `Export`.
@@ -6247,7 +6291,8 @@ public interface SyncPlanInterface {
     
     /**
      * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-     * file (`Apply`). Refused ("hash") when it is not.
+     * file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
+     * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
     fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep
     
@@ -6264,39 +6309,39 @@ public interface SyncPlanInterface {
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
      */
-    fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean): List<SyncAction>
     
     /**
      * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
      * still needs the note).
      */
-    fun `outgoingFailed`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `outgoingFailed`(`xfer`: kotlin.Long): List<SyncAction>
     
     /**
      * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
      * "bad offer" when its numbers do not fit.
      */
-    fun `peerFile`(`offer`: FileOffer, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `peerFile`(`offer`: FileOffer): List<SyncAction>
     
     /**
      * The peer refused an outgoing transfer (`file_error`).
      */
-    fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String): List<SyncAction>
     
     /**
      * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
      */
-    fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?): List<SyncAction>
     
     /**
      * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
      */
-    fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?): List<SyncAction>
     
     /**
      * The peer asked for notes (`want`); `base`: per note, what it already holds.
      */
-    fun `peerWant`(`ids`: List<kotlin.String>, `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?, `nowMs`: kotlin.ULong): List<SyncAction>
+    fun `peerWant`(`ids`: List<kotlin.String>, `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?): List<SyncAction>
     
     /**
      * A file is arriving, being verified or being merged.
@@ -6327,7 +6372,7 @@ public interface SyncPlanInterface {
      * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */
-    fun `tryPush`(`id`: kotlin.String, `nowMs`: kotlin.ULong): PushOutcome
+    fun `tryPush`(`id`: kotlin.String): PushOutcome
     
     companion object
 }
@@ -6556,7 +6601,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     
     /**
      * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
-     */override fun `digestsRead`(`ticket`: kotlin.ULong, `digests`: List<OwnDigest>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `digestsRead`(`ticket`: kotlin.ULong, `digests`: List<OwnDigest>, `trash`: List<kotlin.String>?): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -6565,8 +6610,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         
         FfiConverterULong.lower(`ticket`),
         FfiConverterSequenceTypeOwnDigest.lower(`digests`),
-        FfiConverterOptionalSequenceString.lower(`trash`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterOptionalSequenceString.lower(`trash`),_status)
 }
     }
     )
@@ -6686,12 +6730,13 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     
     /**
      * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-     * file (`Apply`). Refused ("hash") when it is not.
+     * file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
+     * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
-    @Throws(SyncOrderException::class)override fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep {
+    @Throws(CoreException::class)override fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep {
             return FfiConverterTypeIncomingStep.lift(
     callWithHandle {
-    uniffiRustCallWithError(SyncOrderException) { _status ->
+    uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncplan_incoming_hashed(
         it,
         
@@ -6729,7 +6774,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
      *
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
-     */override fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `localNotes`(`notes`: List<NoteEntry>, `replace`: kotlin.Boolean, `first`: kotlin.Boolean): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -6738,8 +6783,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         
         FfiConverterSequenceTypeNoteEntry.lower(`notes`),
         FfiConverterBoolean.lower(`replace`),
-        FfiConverterBoolean.lower(`first`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterBoolean.lower(`first`),_status)
 }
     }
     )
@@ -6750,15 +6794,14 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     /**
      * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
      * still needs the note).
-     */override fun `outgoingFailed`(`xfer`: kotlin.Long, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `outgoingFailed`(`xfer`: kotlin.Long): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncplan_outgoing_failed(
         it,
         
-        FfiConverterLong.lower(`xfer`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterLong.lower(`xfer`),_status)
 }
     }
     )
@@ -6769,15 +6812,14 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     /**
      * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
      * "bad offer" when its numbers do not fit.
-     */override fun `peerFile`(`offer`: FileOffer, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `peerFile`(`offer`: FileOffer): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncplan_peer_file(
         it,
         
-        FfiConverterTypeFileOffer.lower(`offer`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterTypeFileOffer.lower(`offer`),_status)
 }
     }
     )
@@ -6787,7 +6829,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     
     /**
      * The peer refused an outgoing transfer (`file_error`).
-     */override fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `peerFileError`(`xfer`: kotlin.Long, `id`: kotlin.String, `reason`: kotlin.String): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -6796,8 +6838,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         
         FfiConverterLong.lower(`xfer`),
         FfiConverterString.lower(`id`),
-        FfiConverterString.lower(`reason`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterString.lower(`reason`),_status)
 }
     }
     )
@@ -6807,7 +6848,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     
     /**
      * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
-     */override fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `peerHave`(`id`: kotlin.String, `seq`: kotlin.Long, `digest`: kotlin.String?): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -6816,8 +6857,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         
         FfiConverterString.lower(`id`),
         FfiConverterLong.lower(`seq`),
-        FfiConverterOptionalString.lower(`digest`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterOptionalString.lower(`digest`),_status)
 }
     }
     )
@@ -6827,7 +6867,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     
     /**
      * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
-     */override fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `peerNotes`(`notes`: List<NoteEntry>, `trash`: List<kotlin.String>?): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -6835,8 +6875,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         it,
         
         FfiConverterSequenceTypeNoteEntry.lower(`notes`),
-        FfiConverterOptionalSequenceString.lower(`trash`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterOptionalSequenceString.lower(`trash`),_status)
 }
     }
     )
@@ -6846,7 +6885,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     
     /**
      * The peer asked for notes (`want`); `base`: per note, what it already holds.
-     */override fun `peerWant`(`ids`: List<kotlin.String>, `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?, `nowMs`: kotlin.ULong): List<SyncAction> {
+     */override fun `peerWant`(`ids`: List<kotlin.String>, `base`: Map<kotlin.String, Map<kotlin.String, kotlin.String>>?): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -6854,8 +6893,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         it,
         
         FfiConverterSequenceString.lower(`ids`),
-        FfiConverterOptionalMapStringMapStringString.lower(`base`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterOptionalMapStringMapStringString.lower(`base`),_status)
 }
     }
     )
@@ -6948,15 +6986,14 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
     /**
      * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
-     */override fun `tryPush`(`id`: kotlin.String, `nowMs`: kotlin.ULong): PushOutcome {
+     */override fun `tryPush`(`id`: kotlin.String): PushOutcome {
             return FfiConverterTypePushOutcome.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_syncplan_try_push(
         it,
         
-        FfiConverterString.lower(`id`),
-        FfiConverterULong.lower(`nowMs`),_status)
+        FfiConverterString.lower(`id`),_status)
 }
     }
     )
@@ -7193,7 +7230,8 @@ public interface SyncrLibraryInterface {
      * each a separate durable operation with a fresh ID through that note's
      * serialized writer. Not atomic across notes: on error, retrying the same call
      * moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-     * existing name merges the two notebooks.
+     * existing name merges the two notebooks. A note nobody else holds open is closed
+     * again.
      */
     fun `renameNotebook`(`oldName`: kotlin.String, `newName`: kotlin.String)
     
@@ -7591,7 +7629,8 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
      * each a separate durable operation with a fresh ID through that note's
      * serialized writer. Not atomic across notes: on error, retrying the same call
      * moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-     * existing name merges the two notebooks.
+     * existing name merges the two notebooks. A note nobody else holds open is closed
+     * again.
      */
     @Throws(CoreException::class)override fun `renameNotebook`(`oldName`: kotlin.String, `newName`: kotlin.String)
         = 
@@ -7848,6 +7887,66 @@ public object FfiConverterTypeBluetoothInkFrames: FfiConverterRustBuffer<Bluetoo
             FfiConverterULong.write(value.`key`, buf)
             FfiConverterUInt.write(value.`first`, buf)
             FfiConverterSequenceByteArray.write(value.`frames`, buf)
+    }
+}
+
+
+
+/**
+ * What both apps need to carry payloads over Bluetooth LE and to pack several into one write.
+ */
+data class BluetoothInkLayout (
+    var `characteristic`: kotlin.String
+    , 
+    /**
+     * Bytes of key u64 and first frame number u32 (big-endian) in front of a payload.
+     */
+    var `header`: kotlin.UInt
+    , 
+    /**
+     * Bytes after the header for the epoch and IDs: frames go in one write only when these are the same.
+     */
+    var `shared`: kotlin.UInt
+    , 
+    /**
+     * Bytes in front of a payload's first frame item: the header, the shared part and the running values.
+     */
+    var `head`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer<BluetoothInkLayout> {
+    override fun read(buf: ByteBuffer): BluetoothInkLayout {
+        return BluetoothInkLayout(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BluetoothInkLayout) = (
+            FfiConverterString.allocationSize(value.`characteristic`) +
+            FfiConverterUInt.allocationSize(value.`header`) +
+            FfiConverterUInt.allocationSize(value.`shared`) +
+            FfiConverterUInt.allocationSize(value.`head`)
+    )
+
+    override fun write(value: BluetoothInkLayout, buf: ByteBuffer) {
+            FfiConverterString.write(value.`characteristic`, buf)
+            FfiConverterUInt.write(value.`header`, buf)
+            FfiConverterUInt.write(value.`shared`, buf)
+            FfiConverterUInt.write(value.`head`, buf)
     }
 }
 
@@ -20462,68 +20561,6 @@ public object FfiConverterTypeSyncAction : FfiConverterRustBuffer<SyncAction>{
 
 
 
-
-/**
- * A call made out of its order. Stale and repeated calls are not errors: they are expected, and answered with nothing.
- */
-sealed class SyncOrderException: kotlin.Exception() {
-    
-    /**
-     * `incoming_hashed` for the file being received, before `incoming_end` found it whole.
-     */
-    class IncomingNotEnded(
-        ) : SyncOrderException() {
-        override val message
-            get() = ""
-    }
-    
-
-    
-
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<SyncOrderException> {
-        override fun lift(error_buf: RustBuffer.ByValue): SyncOrderException = FfiConverterTypeSyncOrderError.lift(error_buf)
-    }
-
-    
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncOrderError : FfiConverterRustBuffer<SyncOrderException> {
-    override fun read(buf: ByteBuffer): SyncOrderException {
-        
-
-        return when(buf.getInt()) {
-            1 -> SyncOrderException.IncomingNotEnded()
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: SyncOrderException): ULong {
-        return when(value) {
-            is SyncOrderException.IncomingNotEnded -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: SyncOrderException, buf: ByteBuffer) {
-        when(value) {
-            is SyncOrderException.IncomingNotEnded -> {
-                buf.putInt(1)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-
-}
-
-
-
-
 enum class TextRole {
     
     DOCUMENT,
@@ -20984,38 +21021,6 @@ public object FfiConverterOptionalTypeCanvasBackgroundView: FfiConverterRustBuff
         } else {
             buf.put(1)
             FfiConverterTypeCanvasBackgroundView.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeCommand: FfiConverterRustBuffer<Command?> {
-    override fun read(buf: ByteBuffer): Command? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCommand.read(buf)
-    }
-
-    override fun allocationSize(value: Command?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCommand.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Command?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCommand.write(value, buf)
         }
     }
 }
@@ -22220,6 +22225,34 @@ public object FfiConverterSequenceTypeCodeSpan: FfiConverterRustBuffer<List<Code
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCodeSpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCommand: FfiConverterRustBuffer<List<Command>> {
+    override fun read(buf: ByteBuffer): List<Command> {
+        val len = buf.getInt()
+        return List<Command>(len) {
+            FfiConverterTypeCommand.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Command>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCommand.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Command>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCommand.write(it, buf)
         }
     }
 }
@@ -23625,16 +23658,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     )
     }
     
- fun `highlightLanguages`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_highlight_languages(
-    
-        _status)
-}
-    )
-    }
-    
 
         /**
          * Splits a stroke into chunk frames, in order. Fails with `InvalidInput` for bad IDs or a
@@ -23647,6 +23670,16 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
         
         FfiConverterTypeStrokeCommit.lower(`commit`),_status)
+}
+    )
+    }
+    
+ fun `bluetoothInkLayout`(): BluetoothInkLayout {
+            return FfiConverterTypeBluetoothInkLayout.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_bluetooth_ink_layout(
+    
+        _status)
 }
     )
     }
@@ -23912,22 +23945,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
         FfiConverterSequenceTypeNotePageExtent.lower(`pages`),
         FfiConverterTypePageMode.lower(`mode`),
         FfiConverterBoolean.lower(`flip`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Paginated mode: the rows `layout_pages` made, side by side. Every row sits at a fixed pitch of the
-         * widest row plus `gap` and starts at the top, each keeping its own horizontal centring.
-         */ fun `layoutStrip`(`rects`: List<PageRect>, `gap`: kotlin.Float): List<PageRect> {
-            return FfiConverterSequenceTypePageRect.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_layout_strip(
-    
-        
-        FfiConverterSequenceTypePageRect.lower(`rects`),
-        FfiConverterFloat.lower(`gap`),_status)
 }
     )
     }
@@ -24203,64 +24220,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_page_sizes(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * Page, then note, then default. A page's own style replaces the note's as a whole; parts it
-         * leaves out take the defaults.
-         */ fun `resolvePageStyle`(`note`: PageStyle?, `page`: PageStyle?): ResolvedPageStyle {
-            return FfiConverterTypeResolvedPageStyle.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_resolve_page_style(
-    
-        
-        FfiConverterOptionalTypePageStyle.lower(`note`),
-        FfiConverterOptionalTypePageStyle.lower(`page`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
-         * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
-         * `operation_id` and `sheet_id` are the new IDs the caller minted.
-         */
-    @Throws(CoreException::class) fun `planAddPage`(`note`: NoteSnapshot, `slot`: PageSlot, `size`: PageDims?, `operationId`: OperationId, `sheetId`: SheetId): AddPagePlan {
-            return FfiConverterTypeAddPagePlan.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_plan_add_page(
-    
-        
-        FfiConverterTypeNoteSnapshot.lower(`note`),
-        FfiConverterTypePageSlot.lower(`slot`),
-        FfiConverterOptionalTypePageDims.lower(`size`),
-        FfiConverterTypeOperationId.lower(`operationId`),
-        FfiConverterTypeSheetId.lower(`sheetId`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
-         * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
-         * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
-         * rotation are kept. None when the turn is a whole one.
-         */
-    @Throws(CoreException::class) fun `planRotatePages`(`note`: NoteSnapshot, `sheetIds`: List<SheetId>, `quarters`: kotlin.Int, `operationId`: OperationId): Command? {
-            return FfiConverterOptionalTypeCommand.lift(
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_plan_rotate_pages(
-    
-        
-        FfiConverterTypeNoteSnapshot.lower(`note`),
-        FfiConverterSequenceTypeSheetId.lower(`sheetIds`),
-        FfiConverterInt.lower(`quarters`),
-        FfiConverterTypeOperationId.lower(`operationId`),_status)
 }
     )
     }

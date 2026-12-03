@@ -196,3 +196,10 @@ fn a_bluetooth_payload_that_does_not_read_changes_nothing_and_never_panics() {
     );
     assert_eq!(fresh.bluetooth_frames(), 4);
 }
+
+#[test]
+fn the_apps_are_told_the_layout_they_pack_by() {
+    let l = crate::bluetooth_ink_layout();
+    assert_eq!((l.header, l.shared, l.head), (12, 52, 81));
+    assert_eq!(l.characteristic, "53796e63-0001-4b8a-9c1e-6c6976652d69");
+}

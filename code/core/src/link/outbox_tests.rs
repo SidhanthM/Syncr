@@ -44,7 +44,7 @@ fn kept_then_persisted_stroke_is_due_again_after_reopen() {
     }
     let o = StrokeOutbox::open(dir.to_string_lossy().into()).unwrap();
     assert_eq!(o.open_report().loaded, 2);
-    o.connected(0);
+    o.connected();
     let due = o.due(0);
     assert_eq!(ids(&due), ids(&[a.clone(), b.clone()]), "oldest first");
     assert_eq!(due[0], a, "everything round-trips");
@@ -64,7 +64,7 @@ fn keep_without_persist_is_absent_after_reopen_and_others_are_intact() {
         o.keep(b.clone()).unwrap();
     }
     let o = StrokeOutbox::open(d).unwrap();
-    o.connected(0);
+    o.connected();
     assert_eq!(ids(&o.due(0)), ids(&[a]));
 }
 
@@ -126,7 +126,7 @@ fn a_truncated_file_goes_to_damaged_and_is_not_deleted() {
             .join(format!("{}.stroke", a.commit.stroke_id))
             .exists()
     );
-    o.connected(0);
+    o.connected();
     assert_eq!(ids(&o.due(0)), ids(&[b]));
 }
 
@@ -157,7 +157,7 @@ fn later_retries_with_doubling_delay_on_the_same_connection() {
     let a = stroke(3);
     let id = a.commit.stroke_id.clone();
     o.keep(a).unwrap();
-    o.connected(1_000);
+    o.connected();
     assert_eq!(o.due(1_000).len(), 1);
     assert!(o.due(1_500).is_empty(), "once per connection");
     assert!(o.resolve(id.clone(), StrokeVerdict::Later, 2_000));
@@ -203,7 +203,7 @@ fn refused_lands_in_refused_and_is_never_due() {
     o.keep(on_disk.clone()).unwrap();
     o.persist();
     o.keep(in_memory.clone()).unwrap();
-    o.connected(0);
+    o.connected();
     o.due(0);
     for s in [&on_disk, &in_memory] {
         o.resolve(
@@ -229,7 +229,7 @@ fn refused_lands_in_refused_and_is_never_due() {
     assert_eq!(o.counts().refused, 2);
     // A reopen does not bring them back.
     let again = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
-    again.connected(0);
+    again.connected();
     assert!(again.due(0).is_empty());
     assert_eq!(again.counts().refused, 2);
 }
@@ -240,12 +240,12 @@ fn a_stroke_is_due_once_per_connection() {
     let o = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
     o.keep(stroke(3)).unwrap();
     assert!(o.due(0).is_empty(), "nothing is due with no connection");
-    o.connected(0);
+    o.connected();
     assert_eq!(o.due(0).len(), 1);
     assert!(o.due(1).is_empty());
     o.disconnected();
     assert!(o.due(2).is_empty());
-    o.connected(10);
+    o.connected();
     assert_eq!(o.due(10).len(), 1);
 }
 
@@ -254,11 +254,40 @@ fn the_safety_net_sends_a_stroke_with_no_verdict_again() {
     let tmp = tempfile::tempdir().unwrap();
     let o = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
     o.keep(stroke(3)).unwrap();
-    o.connected(0);
+    o.connected();
     assert_eq!(o.due(5_000).len(), 1);
     assert!(o.due(34_999).is_empty());
     assert_eq!(o.due(35_000).len(), 1);
     assert!(o.due(35_001).is_empty());
+}
+
+#[test]
+fn parking_never_overwrites_a_file_already_in_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = stroke(3);
+    let refused = tmp.path().join("refused");
+    std::fs::create_dir_all(&refused).unwrap();
+    std::fs::write(file(&refused, &a), b"an earlier one").unwrap();
+    let o = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
+    o.keep(a.clone()).unwrap();
+    o.resolve(
+        a.commit.stroke_id.clone(),
+        StrokeVerdict::Refused {
+            reason: "gone".into(),
+        },
+        0,
+    );
+    assert_eq!(o.persist().parked, 1);
+    assert_eq!(
+        std::fs::read(file(&refused, &a)).unwrap(),
+        b"an earlier one"
+    );
+    assert!(
+        refused
+            .join(format!("{}.stroke.1", a.commit.stroke_id))
+            .exists()
+    );
+    assert!(!file(tmp.path(), &a).exists());
 }
 
 #[test]
@@ -273,7 +302,7 @@ fn a_thousand_strokes_are_all_kept() {
     assert_eq!(o.persist().written, 1000);
     drop(o);
     let o = StrokeOutbox::open(d).unwrap();
-    o.connected(0);
+    o.connected();
     assert_eq!(o.due(0).len(), 1000);
 }
 
@@ -289,7 +318,7 @@ fn a_failed_write_stays_in_memory_and_is_tried_again() {
     let r = o.persist();
     assert_eq!((r.written, r.failed), (0, 1));
     assert_eq!(r.errors.len(), 1);
-    o.connected(0);
+    o.connected();
     assert_eq!(o.due(0).len(), 1, "still sent from memory");
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(o.persist().written, 1);

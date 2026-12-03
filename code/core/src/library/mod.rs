@@ -1,5 +1,5 @@
 //! The library: a root directory of published `<NOTE_ID>.syncr` files plus
-//! `library.sqlite3` (installation author, notes cache, notebook registry, purge records).
+//! `library.sqlite3` (installation author, notebook registry, purge records).
 //! Every library operation holds the catalog mutex, so library calls are serialized; each
 //! open note serializes its own writes.
 //!
@@ -41,14 +41,13 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError, atomic::AtomicU8},
 };
 
-/// v1: installation + notes cache. v2: `notebooks` registry (names only; note
+/// v1: installation (and a `notes` cache no longer made or written). v2: `notebooks` registry (names only; note
 /// metadata stays authoritative for membership). v3: `purged` record of permanently
 /// deleted note/creation IDs so a stale creation retry cannot recreate them.
 const LIBRARY_VERSION: u32 = 3;
 /// Every version only adds tables, so this one idempotent script migrates any older library.
 const LIBRARY_SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS installation(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, title TEXT NOT NULL, local_sequence BLOB NOT NULL, path TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS notebooks(name TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS purged(note_id TEXT PRIMARY KEY, creation_operation_id TEXT, purged_at_ms INTEGER NOT NULL);";
 const LIBRARY_DB: &str = "library.sqlite3";
@@ -275,7 +274,8 @@ impl SyncrLibrary {
     /// each a separate durable operation with a fresh ID through that note's
     /// serialized writer. Not atomic across notes: on error, retrying the same call
     /// moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-    /// existing name merges the two notebooks.
+    /// existing name merges the two notebooks. A note nobody else holds open is closed
+    /// again.
     pub fn rename_notebook(self: &Arc<Self>, old_name: String, new_name: String) -> CoreResult<()> {
         notebooks::rename_notebook(self, old_name, new_name)
     }
@@ -327,6 +327,29 @@ impl Note {
     }
     pub fn submit(&self, command: Command) -> CoreResult<Receipt> {
         note::submit(self, command)
+    }
+    /// The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
+    /// when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
+    /// sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
+    pub fn plan_add_page(
+        &self,
+        slot: PageSlot,
+        size: Option<PageDims>,
+        operation_id: OperationId,
+        sheet_id: SheetId,
+    ) -> CoreResult<AddPagePlan> {
+        note::plan_add_page(self, slot, size, operation_id, sheet_id)
+    }
+    /// The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
+    /// the page's size), to submit in order as one undo step; none for a whole turn. The first carries
+    /// `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
+    pub fn plan_rotate_pages(
+        &self,
+        sheet_ids: Vec<SheetId>,
+        quarters: i32,
+        operation_id: OperationId,
+    ) -> CoreResult<Vec<Command>> {
+        note::plan_rotate_pages(self, sheet_ids, quarters, operation_id)
     }
     pub fn lookup_operation(&self, operation_id: OperationId) -> CoreResult<OperationLookup> {
         note::lookup_operation(self, operation_id)
@@ -387,42 +410,6 @@ impl Note {
     }
     /// The only agent text write is insertion of an existing drawing's embed line.
     pub fn submit_agent(&self, command: Command) -> CoreResult<Receipt> {
-        match &command.body {
-            CommandBody::ImageMarks { mutations }
-                if mutations
-                    .iter()
-                    .all(|m| matches!(m, ImageMutation::MarkSeen { .. })) => {}
-            CommandBody::CompanionMarks { .. }
-            | CommandBody::Undo { .. }
-            | CommandBody::Redo { .. } => {}
-            CommandBody::Marks { mutations } if mutations.len() == 1 => {
-                let MarkMutation::SpliceText {
-                    delete: 0, insert, ..
-                } = &mutations[0]
-                else {
-                    return Err(invalid("Agent cannot edit user text"));
-                };
-                let id = insert
-                    .strip_prefix("\n![[syncr-drawing:")
-                    .and_then(|s| s.strip_suffix("]]\n"))
-                    .ok_or_else(|| invalid("Agent can insert only a drawing embed"))?;
-                validation::id(id)?;
-                let drawing = MarkId::from(id);
-                let r = lock(&self.runtime)?;
-                r.db()?;
-                if !r.state.companion_items.iter().any(|v| {
-                    v.id == drawing
-                        && !v.tombstone
-                        && matches!(
-                            v.body,
-                            CompanionBody::Drawing { .. } | CompanionBody::Picture { .. }
-                        )
-                }) {
-                    return Err(invalid("Drawing embed must reference a drawing"));
-                }
-            }
-            _ => return Err(invalid("Agent cannot edit user text or settings")),
-        }
-        note::submit_as(self, command, &self.agent_author_id())
+        note::submit_agent(self, command)
     }
 }

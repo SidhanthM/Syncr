@@ -391,7 +391,7 @@ fn attribute(name: &str, key: &str, s: &str) -> Option<String> {
     };
     valid.then(|| s.into())
 }
-fn clean_node(mut node: Node, ids: &mut BTreeSet<String>, count: &mut usize) -> Option<Node> {
+fn clean_node(mut node: Node, ids: &mut BTreeSet<String>) -> Option<Node> {
     if node.name == "#text" {
         return Some(node);
     }
@@ -450,13 +450,10 @@ fn clean_node(mut node: Node, ids: &mut BTreeSet<String>, count: &mut usize) -> 
     if required.iter().any(|k| !node.attrs.contains_key(*k)) {
         return None;
     }
-    if drawn(&node.name) {
-        *count += 1;
-    }
     node.children = node
         .children
         .into_iter()
-        .filter_map(|c| clean_node(c, ids, count))
+        .filter_map(|c| clean_node(c, ids))
         .collect();
     Some(node)
 }
@@ -466,15 +463,20 @@ pub(crate) fn drawn(name: &str) -> bool {
         "use" | "path" | "line" | "polyline" | "polygon" | "rect" | "circle" | "ellipse" | "text"
     )
 }
+/// How many elements under `node`, itself included, draw something.
+fn drawn_count(node: &Node) -> usize {
+    usize::from(drawn(&node.name)) + node.children.iter().map(drawn_count).sum::<usize>()
+}
 fn references(node: &mut Node, ids: &BTreeSet<String>) {
     node.attrs.retain(|k, v| {
-        if k == "href" {
-            ids.contains(&v[1..])
-        } else if matches!(k.as_str(), "marker-start" | "marker-end") {
-            ids.contains(&v[5..v.len() - 1])
-        } else {
-            true
-        }
+        let target = match k.as_str() {
+            "href" => v.strip_prefix('#'),
+            "marker-start" | "marker-end" => {
+                v.strip_prefix("url(#").and_then(|s| s.strip_suffix(')'))
+            }
+            _ => return true,
+        };
+        target.is_some_and(|id| ids.contains(id))
     });
     node.children.retain(|c| {
         c.name != "use" || ids.contains(c.attr("href").strip_prefix('#').unwrap_or(""))
@@ -541,8 +543,7 @@ pub(crate) fn document(svg: &str) -> Result<Node> {
         return Err(PictureError::Canvas);
     }
     let mut ids = BTreeSet::new();
-    let mut count = 0;
-    let mut root = clean_node(root, &mut ids, &mut count).ok_or(PictureError::Canvas)?;
+    let mut root = clean_node(root, &mut ids).ok_or(PictureError::Canvas)?;
     let canvas = numbers(root.attr("viewBox")).ok_or(PictureError::Canvas)?;
     if canvas.len() != 4 || canvas[..3] != [0.0, 0.0, 320.0] || !(60.0..=900.0).contains(&canvas[3])
     {
@@ -609,6 +610,8 @@ pub(crate) fn document(svg: &str) -> Result<Node> {
     if found.is_empty() || found.iter().copied().ne(1..=found.len() as u32) {
         return Err(PictureError::Steps);
     }
+    // Counted last: what pruning and dangling references removed draws nothing.
+    let count = drawn_count(&root);
     if count > MAX_DRAWN {
         return Err(PictureError::Limit);
     }

@@ -54,17 +54,24 @@ macro_rules! image_markers {
         )
     };
 }
+macro_rules! brush_marker {
+    () => {
+        " CREATE TABLE IF NOT EXISTS brush_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO brush_format VALUES (1);"
+    };
+}
 pub(crate) const MARKER_COMPANION: &str = companion_marker!();
 pub(crate) const MARKER_PICTURE: &str = picture_marker!();
 /// What the first image commit creates: the images table and the markers below it.
 pub(crate) const MARKERS_IMAGE: &str = image_markers!();
 /// Every marker table of v5..v8: the chain below v9 is marker-checked, so a lower note gets
 /// all of them at once.
-pub(crate) const MARKERS_V8: &str = concat!(
+pub(crate) const MARKERS_V8: &str = concat!(image_markers!(), brush_marker!());
+/// Every marker table a v9 note must hold.
+pub(crate) const MARKERS_V9: &str = concat!(
     image_markers!(),
-    " CREATE TABLE IF NOT EXISTS brush_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO brush_format VALUES (1);"
+    brush_marker!(),
+    " CREATE TABLE IF NOT EXISTS pages_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO pages_format VALUES (1);"
 );
-pub(crate) const MARKER_V9: &str = "CREATE TABLE IF NOT EXISTS pages_format(singleton INTEGER PRIMARY KEY CHECK(singleton=1)); INSERT OR IGNORE INTO pages_format VALUES (1);";
 /// Copies of notes taken just before their v3 upgrade, inside the library root:
 /// `<root>/.backups/<NOTE_ID>.v<old version>.<unix ms>.syncr`.
 pub(crate) const BACKUP_DIR: &str = ".backups";
@@ -164,9 +171,11 @@ pub(crate) fn check_version_supported(db: &Connection, maximum: u32) -> CoreResu
     }
     Ok(version)
 }
-/// Raises the note's `user_version` to `version`; never lowers it.
-pub(crate) fn raise_version(db: &Connection, version: u32) -> CoreResult<()> {
-    if check_version(db)? < version {
+/// Raises the note's `user_version` to `version`, creating that version's `markers` first. A note already there
+/// holds them (opening it checked), so a later commit costs one pragma; the version is never lowered.
+pub(crate) fn raise_version(db: &Connection, version: u32, markers: &str) -> CoreResult<()> {
+    if user_version(db)? < version {
+        db.execute_batch(markers).map_err(storage)?;
         db.pragma_update(None, "user_version", version)
             .map_err(storage)?;
     }
@@ -411,8 +420,7 @@ pub(crate) fn initialize(
         .map_err(storage)?;
     // A canvas is created at v9; a note keeps v3 until it first needs more.
     if request.kind == NoteKind::Canvas {
-        tx.execute_batch(MARKERS_V8).map_err(storage)?;
-        tx.execute_batch(MARKER_V9).map_err(storage)?;
+        tx.execute_batch(MARKERS_V9).map_err(storage)?;
         tx.pragma_update(None, "user_version", PAGES_NOTE_VERSION)
             .map_err(storage)?;
     } else {
@@ -468,20 +476,20 @@ pub(crate) fn export(
     destination: &Path,
 ) -> CoreResult<()> {
     let temp = files::temporary(staging_dir, temp_prefix)?;
-    let result = backup(source, &temp).and_then(|()| files::publish(&temp, destination));
+    let result = backup(source, &temp).and_then(|_| files::publish(&temp, destination));
     files::discard_temporary(&temp);
     result
 }
 /// Copies `source` into `destination` with SQLite's online backup, verifies the copy and
-/// leaves it as a closed, fsynced DELETE-journal database.
-fn backup(source: &Connection, destination: &Path) -> CoreResult<()> {
+/// leaves it as a closed, fsynced DELETE-journal database. Returns the copy's note, as loading it to verify it read it.
+pub(crate) fn backup(source: &Connection, destination: &Path) -> CoreResult<State> {
     let mut output = Connection::open(destination).map_err(storage)?;
     rusqlite::backup::Backup::new(source, &mut output)
         .map_err(storage)?
         .run_to_completion(128, Duration::ZERO, None)
         .map_err(storage)?;
     check_version(&output)?;
-    load(&output)?;
+    let state = load(&output)?;
     let integrity: String = output
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))
         .map_err(storage)?;
@@ -493,5 +501,6 @@ fn backup(source: &Connection, destination: &Path) -> CoreResult<()> {
         .pragma_update(None, "journal_mode", "DELETE")
         .map_err(storage)?;
     output.close().map_err(|(_, e)| storage(e))?;
-    files::sync(destination)
+    files::sync(destination)?;
+    Ok(state)
 }

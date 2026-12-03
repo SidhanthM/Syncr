@@ -174,7 +174,7 @@ fn image_add_move_delete_restore_undo_redo_seen_reopen_and_export() {
         .unwrap();
     assert!(!payload.contains("bytes"));
     let replay = crate::store::replay(&db).unwrap();
-    assert_eq!(replay.images, reopened.snapshot().unwrap().images);
+    assert_eq!(*replay.images, reopened.snapshot().unwrap().images);
     let imported_root = tempfile::tempdir().unwrap();
     std::fs::copy(&exported, imported_root.path().join("imported.syncr")).unwrap();
     let imported = open_library(imported_root.path().to_str().unwrap().into()).unwrap();
@@ -222,7 +222,7 @@ fn image_namespace_dependencies_atomicity_and_capacity() {
     );
     assert_eq!(note.snapshot().unwrap(), snapshot);
     let mut state = crate::model::reducer::State::new(&r);
-    state.images = vec![snapshot.images[0].clone(); 200];
+    state.images = vec![snapshot.images[0].clone(); 200].into();
     assert!(matches!(
         state.apply_images(
             &[add(&new_id().into(), &r.first_sheet_id)],

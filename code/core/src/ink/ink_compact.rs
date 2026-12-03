@@ -14,7 +14,8 @@
 //!
 //! The phone's core writes one frame a payload ([`Compact::payload`]), each with the running values of the frame before it, so
 //! the phone's carrier packs consecutive frames into one write by keeping the first payload whole and adding only the item of
-//! each one after it ([`HEAD`] bytes in), as long as the shared part ([`SAME`] bytes after [`KEYED`]) is the same.
+//! each one after it ([`HEAD`] bytes in), as long as the shared part ([`SAME`] bytes after [`KEYED`]) is the same. The apps
+//! read those sizes and the characteristic's UUID from [`bluetooth_ink_layout`].
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -291,6 +292,31 @@ pub(crate) fn read(payload: &[u8]) -> Option<(u64, u32, Vec<Vec<u8>>)> {
         frames.push(frame);
     }
     Some((u64::from_be_bytes(key), first, frames))
+}
+
+/// The characteristic inside each connection's service that the Mac takes payloads on (write without response).
+const CHARACTERISTIC: &str = "53796e63-0001-4b8a-9c1e-6c6976652d69";
+
+/// What both apps need to carry payloads over Bluetooth LE and to pack several into one write.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BluetoothInkLayout {
+    pub characteristic: String,
+    /// Bytes of key u64 and first frame number u32 (big-endian) in front of a payload.
+    pub header: u32,
+    /// Bytes after the header for the epoch and IDs: frames go in one write only when these are the same.
+    pub shared: u32,
+    /// Bytes in front of a payload's first frame item: the header, the shared part and the running values.
+    pub head: u32,
+}
+
+#[uniffi::export]
+pub fn bluetooth_ink_layout() -> BluetoothInkLayout {
+    BluetoothInkLayout {
+        characteristic: CHARACTERISTIC.into(),
+        header: crate::shown_u32(KEYED),
+        shared: crate::shown_u32(SAME),
+        head: crate::shown_u32(HEAD),
+    }
 }
 
 /// A Bluetooth LE payload of live ink, read: its key, the number of its first frame, and its frames as they went on the

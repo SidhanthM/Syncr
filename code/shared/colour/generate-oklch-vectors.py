@@ -4,9 +4,9 @@
 Independent of the core: it converts OKLab -> LMS -> XYZ (D65) -> linear sRGB with the standard
 matrices, where the core uses Ottosson's direct LMS -> sRGB matrix. Gamut mapping is the same rule
 (reduce chroma at fixed lightness and hue, bisection), never channel clipping.
-Run: python3 code/shared/colour/generate-oklch-vectors.py
+Run: python3 code/shared/colour/generate-oklch-vectors.py [--check]
 """
-import json, math, os
+import json, math, os, sys
 
 def linear(l, c, h):
     a, b = c * math.cos(math.radians(h)), c * math.sin(math.radians(h))
@@ -67,7 +67,12 @@ doc = {
     "theme": [{"l": l, "c": c, "h": h, "theme_ink": t} for l, c, h, t in THEME],
 }
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "oklch-v1.json")
-with open(out, "w") as f:
-    json.dump(doc, f, indent=1)
-    f.write("\n")
-print("wrote", out, len(doc["convert"]), "convert vectors")
+text = json.dumps(doc, indent=1) + "\n"
+if "--check" in sys.argv:
+    if not os.path.exists(out) or open(out).read() != text:
+        sys.exit(f"Stale generated file: {out}")
+    print("oklch vectors: OK")
+else:
+    with open(out, "w") as f:
+        f.write(text)
+    print("wrote", out, len(doc["convert"]), "convert vectors")

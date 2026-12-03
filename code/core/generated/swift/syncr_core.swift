@@ -2135,6 +2135,20 @@ public protocol NoteProtocol: AnyObject, Sendable {
      */
     func mergeDelta(deltaPath: String) throws  -> DeltaMerge
     
+    /**
+     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
+     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
+     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
+     */
+    func planAddPage(slot: PageSlot, size: PageDims?, operationId: OperationId, sheetId: SheetId) throws  -> AddPagePlan
+    
+    /**
+     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
+     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
+     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
+     */
+    func planRotatePages(sheetIds: [SheetId], quarters: Int32, operationId: OperationId) throws  -> [Command]
+    
     func snapshot() throws  -> NoteSnapshot
     
     /**
@@ -2346,6 +2360,41 @@ open func mergeDelta(deltaPath: String)throws  -> DeltaMerge  {
 })
 }
     
+    /**
+     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
+     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
+     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
+     */
+open func planAddPage(slot: PageSlot, size: PageDims?, operationId: OperationId, sheetId: SheetId)throws  -> AddPagePlan  {
+    return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_note_plan_add_page(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePageSlot_lower(slot),
+        FfiConverterOptionTypePageDims.lower(size),
+        FfiConverterTypeOperationId_lower(operationId),
+        FfiConverterTypeSheetId_lower(sheetId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
+     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
+     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
+     */
+open func planRotatePages(sheetIds: [SheetId], quarters: Int32, operationId: OperationId)throws  -> [Command]  {
+    return try  FfiConverterSequenceTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_note_plan_rotate_pages(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeSheetId.lower(sheetIds),
+        FfiConverterInt32.lower(quarters),
+        FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
+    )
+})
+}
+    
 open func snapshot()throws  -> NoteSnapshot  {
     return try  FfiConverterTypeNoteSnapshot_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -2475,7 +2524,7 @@ public protocol StrokeOutboxProtocol: AnyObject, Sendable {
     /**
      * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
      */
-    func connected(nowMs: UInt64) 
+    func connected() 
     
     func counts()  -> OutboxCounts
     
@@ -2585,11 +2634,10 @@ public static func `open`(dir: String)throws  -> StrokeOutbox  {
     /**
      * A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
      */
-open func connected(nowMs: UInt64)  {try! rustCall() {
+open func connected()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_strokeoutbox_connected(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -2919,7 +2967,7 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     /**
      * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
      */
-    func digestsRead(ticket: UInt64, digests: [OwnDigest], trash: [String]?, nowMs: UInt64)  -> [SyncAction]
+    func digestsRead(ticket: UInt64, digests: [OwnDigest], trash: [String]?)  -> [SyncAction]
     
     /**
      * The result of an `Export`.
@@ -2956,7 +3004,8 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     
     /**
      * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-     * file (`Apply`). Refused ("hash") when it is not.
+     * file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
+     * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
     func incomingHashed(xfer: Int64, sha256: String) throws  -> IncomingStep
     
@@ -2973,39 +3022,39 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
      */
-    func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt64)  -> [SyncAction]
+    func localNotes(notes: [NoteEntry], replace: Bool, first: Bool)  -> [SyncAction]
     
     /**
      * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
      * still needs the note).
      */
-    func outgoingFailed(xfer: Int64, nowMs: UInt64)  -> [SyncAction]
+    func outgoingFailed(xfer: Int64)  -> [SyncAction]
     
     /**
      * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
      * "bad offer" when its numbers do not fit.
      */
-    func peerFile(offer: FileOffer, nowMs: UInt64)  -> [SyncAction]
+    func peerFile(offer: FileOffer)  -> [SyncAction]
     
     /**
      * The peer refused an outgoing transfer (`file_error`).
      */
-    func peerFileError(xfer: Int64, id: String, reason: String, nowMs: UInt64)  -> [SyncAction]
+    func peerFileError(xfer: Int64, id: String, reason: String)  -> [SyncAction]
     
     /**
      * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
      */
-    func peerHave(id: String, seq: Int64, digest: String?, nowMs: UInt64)  -> [SyncAction]
+    func peerHave(id: String, seq: Int64, digest: String?)  -> [SyncAction]
     
     /**
      * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
      */
-    func peerNotes(notes: [NoteEntry], trash: [String]?, nowMs: UInt64)  -> [SyncAction]
+    func peerNotes(notes: [NoteEntry], trash: [String]?)  -> [SyncAction]
     
     /**
      * The peer asked for notes (`want`); `base`: per note, what it already holds.
      */
-    func peerWant(ids: [String], base: [String: [String: String]]?, nowMs: UInt64)  -> [SyncAction]
+    func peerWant(ids: [String], base: [String: [String: String]]?)  -> [SyncAction]
     
     /**
      * A file is arriving, being verified or being merged.
@@ -3036,7 +3085,7 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
      * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */
-    func tryPush(id: String, nowMs: UInt64)  -> PushOutcome
+    func tryPush(id: String)  -> PushOutcome
     
 }
 open class SyncPlan: SyncPlanProtocol, @unchecked Sendable {
@@ -3202,15 +3251,14 @@ open func connected(version: Int32, delta: Bool, push: Bool)  {try! rustCall() {
     /**
      * The digests (and, if it was asked for, the trash) of a `ReadDigests`. A note whose digest could not be read is told without one.
      */
-open func digestsRead(ticket: UInt64, digests: [OwnDigest], trash: [String]?, nowMs: UInt64) -> [SyncAction]  {
+open func digestsRead(ticket: UInt64, digests: [OwnDigest], trash: [String]?) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_digests_read(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(ticket),
         FfiConverterSequenceTypeOwnDigest.lower(digests),
-        FfiConverterOptionSequenceString.lower(trash),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterOptionSequenceString.lower(trash),uniffiCallStatus
     )
 })
 }
@@ -3303,10 +3351,11 @@ open func incomingFailed(xfer: Int64, reason: String) -> [SyncAction]  {
     
     /**
      * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-     * file (`Apply`). Refused ("hash") when it is not.
+     * file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
+     * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
 open func incomingHashed(xfer: Int64, sha256: String)throws  -> IncomingStep  {
-    return try  FfiConverterTypeIncomingStep_lift(try rustCallWithError(FfiConverterTypeSyncOrderError_lift) {
+    return try  FfiConverterTypeIncomingStep_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_incoming_hashed(
             self.uniffiCloneHandle(),
@@ -3338,15 +3387,14 @@ open func isFruitless(id: String, digest: String) -> Bool  {
      * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
      * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
      */
-open func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt64) -> [SyncAction]  {
+open func localNotes(notes: [NoteEntry], replace: Bool, first: Bool) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_local_notes(
             self.uniffiCloneHandle(),
         FfiConverterSequenceTypeNoteEntry.lower(notes),
         FfiConverterBool.lower(replace),
-        FfiConverterBool.lower(first),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterBool.lower(first),uniffiCallStatus
     )
 })
 }
@@ -3355,13 +3403,12 @@ open func localNotes(notes: [NoteEntry], replace: Bool, first: Bool, nowMs: UInt
      * This side could not read the file it was sending: the transfer is over and nothing is retried (the peer asks again if it
      * still needs the note).
      */
-open func outgoingFailed(xfer: Int64, nowMs: UInt64) -> [SyncAction]  {
+open func outgoingFailed(xfer: Int64) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_outgoing_failed(
             self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(xfer),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterInt64.lower(xfer),uniffiCallStatus
     )
 })
 }
@@ -3370,13 +3417,12 @@ open func outgoingFailed(xfer: Int64, nowMs: UInt64) -> [SyncAction]  {
      * The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
      * "bad offer" when its numbers do not fit.
      */
-open func peerFile(offer: FileOffer, nowMs: UInt64) -> [SyncAction]  {
+open func peerFile(offer: FileOffer) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_peer_file(
             self.uniffiCloneHandle(),
-        FfiConverterTypeFileOffer_lower(offer),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterTypeFileOffer_lower(offer),uniffiCallStatus
     )
 })
 }
@@ -3384,15 +3430,14 @@ open func peerFile(offer: FileOffer, nowMs: UInt64) -> [SyncAction]  {
     /**
      * The peer refused an outgoing transfer (`file_error`).
      */
-open func peerFileError(xfer: Int64, id: String, reason: String, nowMs: UInt64) -> [SyncAction]  {
+open func peerFileError(xfer: Int64, id: String, reason: String) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_peer_file_error(
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(xfer),
         FfiConverterString.lower(id),
-        FfiConverterString.lower(reason),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterString.lower(reason),uniffiCallStatus
     )
 })
 }
@@ -3400,15 +3445,14 @@ open func peerFileError(xfer: Int64, id: String, reason: String, nowMs: UInt64) 
     /**
      * The peer's `have`: it holds the note with this operation set. `digest` is absent from a link v0 peer.
      */
-open func peerHave(id: String, seq: Int64, digest: String?, nowMs: UInt64) -> [SyncAction]  {
+open func peerHave(id: String, seq: Int64, digest: String?) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_peer_have(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),
         FfiConverterInt64.lower(seq),
-        FfiConverterOptionString.lower(digest),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterOptionString.lower(digest),uniffiCallStatus
     )
 })
 }
@@ -3416,14 +3460,13 @@ open func peerHave(id: String, seq: Int64, digest: String?, nowMs: UInt64) -> [S
     /**
      * The peer's `notes` message. A link v1 peer's notes with digests go to the platform to compare with its own (`Compare`).
      */
-open func peerNotes(notes: [NoteEntry], trash: [String]?, nowMs: UInt64) -> [SyncAction]  {
+open func peerNotes(notes: [NoteEntry], trash: [String]?) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_peer_notes(
             self.uniffiCloneHandle(),
         FfiConverterSequenceTypeNoteEntry.lower(notes),
-        FfiConverterOptionSequenceString.lower(trash),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterOptionSequenceString.lower(trash),uniffiCallStatus
     )
 })
 }
@@ -3431,14 +3474,13 @@ open func peerNotes(notes: [NoteEntry], trash: [String]?, nowMs: UInt64) -> [Syn
     /**
      * The peer asked for notes (`want`); `base`: per note, what it already holds.
      */
-open func peerWant(ids: [String], base: [String: [String: String]]?, nowMs: UInt64) -> [SyncAction]  {
+open func peerWant(ids: [String], base: [String: [String: String]]?) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_peer_want(
             self.uniffiCloneHandle(),
         FfiConverterSequenceString.lower(ids),
-        FfiConverterOptionDictionaryStringDictionaryStringString.lower(base),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterOptionDictionaryStringDictionaryStringString.lower(base),uniffiCallStatus
     )
 })
 }
@@ -3509,13 +3551,12 @@ open func transferSent(xfer: Int64, nowMs: UInt64)  {try! rustCall() {
      * Sends `id`'s new operations unasked, as if the peer had asked, when it takes pushes and is known to hold everything older.
      * Not pushed: the note is for the platform to announce the ordinary way.
      */
-open func tryPush(id: String, nowMs: UInt64) -> PushOutcome  {
+open func tryPush(id: String) -> PushOutcome  {
     return try!  FfiConverterTypePushOutcome_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_syncplan_try_push(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -3654,7 +3695,8 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
      * each a separate durable operation with a fresh ID through that note's
      * serialized writer. Not atomic across notes: on error, retrying the same call
      * moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-     * existing name merges the two notebooks.
+     * existing name merges the two notebooks. A note nobody else holds open is closed
+     * again.
      */
     func renameNotebook(oldName: String, newName: String) throws 
     
@@ -3922,7 +3964,8 @@ open func rebaseOntoCopy(noteId: NoteId, copyPath: String)throws  -> MergeReport
      * each a separate durable operation with a fresh ID through that note's
      * serialized writer. Not atomic across notes: on error, retrying the same call
      * moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-     * existing name merges the two notebooks.
+     * existing name merges the two notebooks. A note nobody else holds open is closed
+     * again.
      */
 open func renameNotebook(oldName: String, newName: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -4239,6 +4282,89 @@ public func FfiConverterTypeBluetoothInkFrames_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeBluetoothInkFrames_lower(_ value: BluetoothInkFrames) -> RustBuffer {
     return FfiConverterTypeBluetoothInkFrames.lower(value)
+}
+
+
+/**
+ * What both apps need to carry payloads over Bluetooth LE and to pack several into one write.
+ */
+public struct BluetoothInkLayout: Equatable, Hashable {
+    public var characteristic: String
+    /**
+     * Bytes of key u64 and first frame number u32 (big-endian) in front of a payload.
+     */
+    public var header: UInt32
+    /**
+     * Bytes after the header for the epoch and IDs: frames go in one write only when these are the same.
+     */
+    public var shared: UInt32
+    /**
+     * Bytes in front of a payload's first frame item: the header, the shared part and the running values.
+     */
+    public var head: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(characteristic: String, 
+        /**
+         * Bytes of key u64 and first frame number u32 (big-endian) in front of a payload.
+         */header: UInt32, 
+        /**
+         * Bytes after the header for the epoch and IDs: frames go in one write only when these are the same.
+         */shared: UInt32, 
+        /**
+         * Bytes in front of a payload's first frame item: the header, the shared part and the running values.
+         */head: UInt32) {
+        self.characteristic = characteristic
+        self.header = header
+        self.shared = shared
+        self.head = head
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BluetoothInkLayout: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BluetoothInkLayout {
+        return
+            try BluetoothInkLayout(
+                characteristic: FfiConverterString.read(from: &buf), 
+                header: FfiConverterUInt32.read(from: &buf), 
+                shared: FfiConverterUInt32.read(from: &buf), 
+                head: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BluetoothInkLayout, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.characteristic, into: &buf)
+        FfiConverterUInt32.write(value.header, into: &buf)
+        FfiConverterUInt32.write(value.shared, into: &buf)
+        FfiConverterUInt32.write(value.head, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBluetoothInkLayout_lift(_ buf: RustBuffer) throws -> BluetoothInkLayout {
+    return try FfiConverterTypeBluetoothInkLayout.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBluetoothInkLayout_lower(_ value: BluetoothInkLayout) -> RustBuffer {
+    return FfiConverterTypeBluetoothInkLayout.lower(value)
 }
 
 
@@ -17176,83 +17302,6 @@ public func FfiConverterTypeSyncAction_lower(_ value: SyncAction) -> RustBuffer 
 
 
 
-/**
- * A call made out of its order. Stale and repeated calls are not errors: they are expected, and answered with nothing.
- */
-public 
-enum SyncOrderError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
-
-    
-    
-    /**
-     * `incoming_hashed` for the file being received, before `incoming_end` found it whole.
-     */
-    case IncomingNotEnded
-
-    
-
-    
-
-    
-    public var errorDescription: String? {
-        String(reflecting: self)
-    }
-    
-}
-
-#if compiler(>=6)
-extension SyncOrderError: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeSyncOrderError: FfiConverterRustBuffer {
-    typealias SwiftType = SyncOrderError
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncOrderError {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-
-        
-
-        
-        case 1: return .IncomingNotEnded
-
-         default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: SyncOrderError, into buf: inout [UInt8]) {
-        switch value {
-
-        
-
-        
-        
-        case .IncomingNotEnded:
-            writeInt(&buf, Int32(1))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSyncOrderError_lift(_ buf: RustBuffer) throws -> SyncOrderError {
-    return try FfiConverterTypeSyncOrderError.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSyncOrderError_lower(_ value: SyncOrderError) -> RustBuffer {
-    return FfiConverterTypeSyncOrderError.lower(value)
-}
-
-
 
 public enum TextRole: Equatable, Hashable {
     
@@ -17700,30 +17749,6 @@ fileprivate struct FfiConverterOptionTypeCanvasBackgroundView: FfiConverterRustB
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCanvasBackgroundView.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeCommand: FfiConverterRustBuffer {
-    typealias SwiftType = Command?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeCommand.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeCommand.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -18671,6 +18696,31 @@ fileprivate struct FfiConverterSequenceTypeCodeSpan: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCodeSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCommand: FfiConverterRustBuffer {
+    typealias SwiftType = [Command]
+
+    public static func write(_ value: [Command], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCommand.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Command] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Command]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCommand.read(from: &buf))
         }
         return seq
     }
@@ -20095,13 +20145,6 @@ public func highlightCode(language: String, code: String) -> [CodeSpan]  {
     )
 })
 }
-public func highlightLanguages() -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_highlight_languages(uniffiCallStatus
-    )
-})
-}
 /**
  * Splits a stroke into chunk frames, in order. Fails with `InvalidInput` for bad IDs or a
  * sample blob that `decode_samples` would reject, and `ResourceLimit` above 16 MiB of samples.
@@ -20111,6 +20154,13 @@ public func encodeStrokeCommit(commit: StrokeCommit)throws  -> [Data]  {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_encode_stroke_commit(
         FfiConverterTypeStrokeCommit_lower(commit),uniffiCallStatus
+    )
+})
+}
+public func bluetoothInkLayout() -> BluetoothInkLayout  {
+    return try!  FfiConverterTypeBluetoothInkLayout_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_bluetooth_ink_layout(uniffiCallStatus
     )
 })
 }
@@ -20317,19 +20367,6 @@ public func layoutNotePages(pages: [NotePageExtent], mode: PageMode, flip: Bool)
         FfiConverterSequenceTypeNotePageExtent.lower(pages),
         FfiConverterTypePageMode_lower(mode),
         FfiConverterBool.lower(flip),uniffiCallStatus
-    )
-})
-}
-/**
- * Paginated mode: the rows `layout_pages` made, side by side. Every row sits at a fixed pitch of the
- * widest row plus `gap` and starts at the top, each keeping its own horizontal centring.
- */
-public func layoutStrip(rects: [PageRect], gap: Float) -> [PageRect]  {
-    return try!  FfiConverterSequenceTypePageRect.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_layout_strip(
-        FfiConverterSequenceTypePageRect.lower(rects),
-        FfiConverterFloat.lower(gap),uniffiCallStatus
     )
 })
 }
@@ -20548,53 +20585,6 @@ public func pageSizes() -> [PageSize]  {
 })
 }
 /**
- * Page, then note, then default. A page's own style replaces the note's as a whole; parts it
- * leaves out take the defaults.
- */
-public func resolvePageStyle(note: PageStyle?, page: PageStyle?) -> ResolvedPageStyle  {
-    return try!  FfiConverterTypeResolvedPageStyle_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_resolve_page_style(
-        FfiConverterOptionTypePageStyle.lower(note),
-        FfiConverterOptionTypePageStyle.lower(page),uniffiCallStatus
-    )
-})
-}
-/**
- * A page at `slot`, `size` large; without a size, the size of the page before it, or A4 when that is the old
- * auto-height page (or there is none). It depends on the note's first sheet and on the sheet it follows.
- * `operation_id` and `sheet_id` are the new IDs the caller minted.
- */
-public func planAddPage(note: NoteSnapshot, slot: PageSlot, size: PageDims?, operationId: OperationId, sheetId: SheetId)throws  -> AddPagePlan  {
-    return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_plan_add_page(
-        FfiConverterTypeNoteSnapshot_lower(note),
-        FfiConverterTypePageSlot_lower(slot),
-        FfiConverterOptionTypePageDims.lower(size),
-        FfiConverterTypeOperationId_lower(operationId),
-        FfiConverterTypeSheetId_lower(sheetId),uniffiCallStatus
-    )
-})
-}
-/**
- * Turns each of `sheet_ids` by `quarters` quarter turns clockwise (1 clockwise, 2 half, 3 anticlockwise;
- * others wrap). A quarter turn swaps the page's size. Ink turns with the page, keeping its own transform
- * under the turn. A text block stays upright: only its corner follows the page, and its own scale and
- * rotation are kept. None when the turn is a whole one.
- */
-public func planRotatePages(note: NoteSnapshot, sheetIds: [SheetId], quarters: Int32, operationId: OperationId)throws  -> Command?  {
-    return try  FfiConverterOptionTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_plan_rotate_pages(
-        FfiConverterTypeNoteSnapshot_lower(note),
-        FfiConverterSequenceTypeSheetId.lower(sheetIds),
-        FfiConverterInt32.lower(quarters),
-        FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
-    )
-})
-}
-/**
  * Canonical sanitization, with bounded reference expansion checked before admission.
  */
 public func filterPicture(svg: String)throws  -> String  {
@@ -20653,10 +20643,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_highlight_code() != 44673) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_highlight_languages() != 36342) {
+    if (uniffi_syncr_core_checksum_func_encode_stroke_commit() != 4953) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_stroke_commit() != 4953) {
+    if (uniffi_syncr_core_checksum_func_bluetooth_ink_layout() != 9038) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_decode_bluetooth_ink() != 52485) {
@@ -20711,9 +20701,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_layout_note_pages() != 27065) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_layout_strip() != 1574) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_page_rules() != 21469) {
@@ -20771,15 +20758,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_page_sizes() != 52857) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_resolve_page_style() != 63447) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_plan_add_page() != 64572) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_plan_rotate_pages() != 16643) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_filter_picture() != 12158) {
@@ -20938,6 +20916,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_merge_delta() != 48040) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_note_plan_add_page() != 42586) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_note_plan_rotate_pages() != 57947) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_note_snapshot() != 39615) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21004,7 +20988,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 45888) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 6705) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 23457) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 4084) {
@@ -21049,7 +21033,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 33590) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 44731) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_connected() != 38321) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_strokeoutbox_counts() != 64191) {
@@ -21097,7 +21081,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_connected() != 28765) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_digests_read() != 47812) {
+    if (uniffi_syncr_core_checksum_method_syncplan_digests_read() != 53815) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_export_done() != 29730) {
@@ -21118,31 +21102,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 55638) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 6020) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 125) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 7060) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 25546) {
+    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 35624) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 59916) {
+    if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 50882) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_file() != 29951) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_file() != 4638) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_file_error() != 45482) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_file_error() != 26354) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 21312) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_have() != 47606) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 24345) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_notes() != 50724) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_peer_want() != 63635) {
+    if (uniffi_syncr_core_checksum_method_syncplan_peer_want() != 54649) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_receiving() != 34475) {
@@ -21160,7 +21144,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_transfer_sent() != 3647) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 24958) {
+    if (uniffi_syncr_core_checksum_method_syncplan_try_push() != 34318) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_inkin_new() != 14829) {

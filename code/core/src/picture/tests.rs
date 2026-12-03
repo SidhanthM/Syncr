@@ -197,6 +197,14 @@ fn picture_canvas_steps_caption_limits_and_numbers() {
         filter_picture(svg(&"<circle r=\"1\"/>".repeat(401))),
         Err(PictureError::Limit)
     );
+    // What is dropped as dangling is not counted.
+    assert!(
+        filter_picture(svg(&format!(
+            "{}<use href=\"#missing\"/>",
+            "<circle r=\"1\"/>".repeat(400)
+        )))
+        .is_ok()
+    );
 }
 #[test]
 fn all_path_commands_and_transforms_resolve() {

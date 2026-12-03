@@ -41,15 +41,14 @@ impl Dialogue {
         notes: Vec<NoteEntry>,
         replace: bool,
         first: bool,
-        now: u64,
     ) -> Vec<SyncAction> {
-        let mut actions = self.local_notes(notes, replace, first, now);
+        let mut actions = self.local_notes(notes, replace, first);
         let read = actions.iter().find_map(|a| match a {
             SyncAction::ReadDigests { ticket, trash, .. } => Some((*ticket, *trash)),
             _ => None,
         });
         if let Some((ticket, trash)) = read {
-            actions.extend(self.digests_read(ticket, vec![], trash.then(Vec::new), now));
+            actions.extend(self.digests_read(ticket, vec![], trash.then(Vec::new)));
         }
         actions
     }
@@ -57,14 +56,14 @@ impl Dialogue {
     /// The peer announces `n` and the platform says it differs: the actions that follow (a `want`, or a held-back line).
     pub(crate) fn ask_via_notes(&self, n: NoteEntry, now: u64) -> Vec<SyncAction> {
         let id = n.id.clone();
-        let first = self.peer_notes(vec![n], None, now);
+        let first = self.peer_notes(vec![n], None);
         let ticket = first.compare().expect("a v1 peer's notes are compared");
         self.compared(ticket, vec![id], now)
     }
 
     /// The peer confirms `have` with `digest` and the platform says it differs.
     pub(crate) fn ask_via_have(&self, id: &str, digest: &str, now: u64) -> Vec<SyncAction> {
-        let first = self.peer_have(id.into(), 1, Some(digest.into()), now);
+        let first = self.peer_have(id.into(), 1, Some(digest.into()));
         match first.compare() {
             Some(t) => self.compared(t, vec![id.into()], now),
             None => Vec::new(),
@@ -94,7 +93,7 @@ impl Dialogue {
         now: u64,
     ) -> Vec<SyncAction> {
         let xfer = offer.xfer;
-        let accepted = self.peer_file(offer, now);
+        let accepted = self.peer_file(offer);
         assert!(
             matches!(accepted.as_slice(), [SyncAction::AcceptFile { .. }]),
             "accepted: {accepted:?}"
@@ -108,7 +107,7 @@ impl Dialogue {
     /// The peer wants one note, it is exported as a whole copy of `seq`, and this is the offer (the transfer is now
     /// awaiting the peer's answer).
     pub(crate) fn send_note(&self, id: &str, seq: u64, digest: &str, now: u64) -> FileOffer {
-        let started = self.peer_want(vec![id.into()], None, now);
+        let started = self.peer_want(vec![id.into()], None);
         let (ticket, ..) = started.export().expect("a want starts an export");
         let done = self.export_done(ticket, ready(seq, Some(digest), false, None), now);
         done.offer().expect("the export is offered")

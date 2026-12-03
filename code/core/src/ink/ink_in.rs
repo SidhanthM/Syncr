@@ -27,7 +27,10 @@ use crate::{
     StrokeMesh, StrokeStyle,
     ink::commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
     ink::mesh::{CurveMemo, default_stroke_style, tessellate_channels_with},
-    ink::preview::{KIND_PREVIEW, MAX_FRAME_BYTES, PreviewEvent, RecvState, decode_frame},
+    ink::preview::{
+        KIND_PREVIEW, MAX_FRAME_BYTES, PreviewBody, PreviewEvent, PreviewFrame, RecvState,
+        decode_frame,
+    },
     ink::samples,
     lock,
     model::validation,
@@ -152,12 +155,23 @@ struct Run {
 /// At most this many samples of a stroke are drawn ahead of a gap: the race's window.
 pub(crate) const WET_AHEAD: usize = RACE_WINDOW as usize;
 
+/// Whether the Mac draws a live stroke, and how its samples are placed.
+#[derive(Clone, Copy)]
+enum Drawn {
+    /// Not (yet): samples are kept as they came.
+    No,
+    /// Its samples are canvas units already.
+    Canvas,
+    /// View-relative, placed with this view.
+    View(WetView),
+}
+
 /// One live stroke's samples, in canvas units once it is drawn (until then as they came).
 struct Wet {
     style: StrokeStyle,
     overlap: f32,
-    /// None until the Mac says the stroke is drawn ([`InkIn::wet_begin`]); then the view it is placed with, if view-relative.
-    drawn: Option<Option<WetView>>,
+    /// [`Drawn::No`] until the Mac says the stroke is drawn ([`InkIn::wet_begin`]).
+    drawn: Drawn,
     x: Vec<f32>,
     y: Vec<f32>,
     pressure: Vec<f32>,
@@ -188,7 +202,7 @@ impl Wet {
         Wet {
             style,
             overlap,
-            drawn: None,
+            drawn: Drawn::No,
             x: vec![],
             y: vec![],
             pressure: vec![],
@@ -201,10 +215,14 @@ impl Wet {
         }
     }
 
+    fn is_drawn(&self) -> bool {
+        !matches!(self.drawn, Drawn::No)
+    }
+
     fn place(&self, x: f32, y: f32) -> (f32, f32) {
         match self.drawn {
-            Some(Some(v)) => v.canvas(x, y),
-            _ => (x, y),
+            Drawn::View(v) => v.canvas(x, y),
+            Drawn::No | Drawn::Canvas => (x, y),
         }
     }
 
@@ -246,7 +264,7 @@ impl Wet {
         run.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
         self.ahead.insert(first, run);
         self.ahead_samples += n;
-        self.dirty |= self.drawn.is_some();
+        self.dirty |= self.is_drawn();
         true
     }
 
@@ -289,14 +307,14 @@ impl Wet {
         }
         self.pressure.extend_from_slice(&c.pressure[..n]);
         self.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
-        self.dirty |= n > 0 && self.drawn.is_some();
+        self.dirty |= n > 0 && self.is_drawn();
         if !self.ahead.is_empty() {
             self.settle();
         }
     }
 
     fn begin(&mut self, view: Option<WetView>) {
-        if self.drawn.is_some() {
+        if self.is_drawn() {
             return;
         }
         if let Some(v) = view {
@@ -309,7 +327,7 @@ impl Wet {
                 }
             }
         }
-        self.drawn = Some(view);
+        self.drawn = view.map_or(Drawn::Canvas, Drawn::View);
         self.dirty = !self.x.is_empty() || !self.ahead.is_empty();
     }
 
@@ -392,7 +410,31 @@ pub(crate) fn parse_datagram(payload: &[u8]) -> Option<(u32, Vec<&[u8]>)> {
     (!frames.is_empty()).then_some((first, frames))
 }
 
-/// The ordering of the paths. Numbers wrap like the phone's u32 counter.
+/// Whether frame `a` comes before frame `b`. Numbers wrap like the phone's u32 counter, so "before" is less than half the
+/// range behind.
+pub(crate) fn before(a: u32, b: u32) -> bool {
+    b.wrapping_sub(a).wrapping_sub(1) < u32::MAX / 2
+}
+
+/// A frame of the race, read once when it arrives.
+enum Raced {
+    Preview(Box<PreviewFrame>),
+    /// A preview frame that does not read.
+    Unreadable,
+    /// Not a preview frame: it holds its number and nothing is handed on.
+    Other,
+}
+
+impl Raced {
+    fn read(bytes: &[u8]) -> Raced {
+        if bytes.first() != Some(&KIND_PREVIEW) {
+            return Raced::Other;
+        }
+        decode_frame(bytes).map_or(Raced::Unreadable, |f| Raced::Preview(Box::new(f)))
+    }
+}
+
+/// The ordering of the paths.
 #[derive(Default)]
 struct Race {
     /// The next frame to hand on.
@@ -400,7 +442,7 @@ struct Race {
     /// Preview frames read from the connection so far.
     streamed: u32,
     /// Frames past a gap, with the path that brought them.
-    early: HashMap<u32, (Vec<u8>, InkPath)>,
+    early: HashMap<u32, (Raced, InkPath)>,
     /// Frames past a gap whose samples are already drawn and reported (K): handed on later in order, quietly.
     shown: HashSet<u32>,
     from_datagrams: u64,
@@ -520,41 +562,41 @@ impl InState {
         }
     }
 
-    fn frame(&mut self, bytes: &[u8], now_ms: u64, out: &mut Vec<InkEvent>) {
-        match decode_frame(bytes) {
-            Ok(f) => {
-                let events = self.recv.handle(f, now_ms);
+    /// Gives a frame to the receiver.
+    fn deliver(&mut self, frame: Raced, now_ms: u64, out: &mut Vec<InkEvent>) {
+        match frame {
+            Raced::Preview(f) => {
+                let events = self.recv.handle(*f, now_ms);
                 self.absorb(events, out);
             }
-            Err(_) => out.push(InkEvent::Malformed),
+            Raced::Unreadable => out.push(InkEvent::Malformed),
+            Raced::Other => {}
         }
     }
 
     /// A frame of the race, numbered `number`, brought first by `path`.
     fn numbered(
         &mut self,
-        bytes: &[u8],
+        frame: Raced,
         number: u32,
         path: InkPath,
         now_ms: u64,
         out: &mut Vec<InkEvent>,
     ) {
         self.current = Some((number, path));
-        self.frame(bytes, now_ms, out);
+        self.deliver(frame, now_ms, out);
         self.current = None;
     }
 
     /// Hands on the frames held for the gap that just closed.
     fn drain(&mut self, now_ms: u64, out: &mut Vec<InkEvent>) {
-        while let Some((f, path)) = self.race.early.remove(&self.race.next) {
+        while let Some((frame, path)) = self.race.early.remove(&self.race.next) {
             let number = self.race.next;
             self.race.next = number.wrapping_add(1);
             if !self.race.shown.contains(&number) {
                 self.race.count(path);
             }
-            if f.first() == Some(&KIND_PREVIEW) {
-                self.numbered(&f, number, path, now_ms, out);
-            }
+            self.numbered(frame, number, path, now_ms, out);
         }
     }
 
@@ -570,20 +612,20 @@ impl InState {
                 let other = bytes.len() >= 8
                     && u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) != self.epoch;
                 if other {
-                    self.frame(bytes, now_ms, &mut out);
+                    self.deliver(Raced::read(bytes), now_ms, &mut out);
                     return out;
                 }
                 let seq = self.race.streamed;
                 self.race.streamed = seq.wrapping_add(1);
-                if seq < self.race.next {
+                if before(seq, self.race.next) {
                     return out; // a datagram brought it first
                 }
                 self.race.next = seq.wrapping_add(1);
                 let next = self.race.next;
-                self.race.early.retain(|&k, _| k >= next);
+                self.race.early.retain(|&k, _| !before(k, next));
                 // A frame drawn ahead whose stream copy comes now is handed on quietly here; any older mark has no frame left.
-                self.race.shown.retain(|&k| k >= seq);
-                self.numbered(bytes, seq, InkPath::Stream, now_ms, &mut out);
+                self.race.shown.retain(|&k| !before(k, seq));
+                self.numbered(Raced::read(bytes), seq, InkPath::Stream, now_ms, &mut out);
                 self.drain(now_ms, &mut out);
             }
             Some(&KIND_CHUNK) => match self.reassembly.accept(bytes, now_ms) {
@@ -615,7 +657,7 @@ impl InState {
     /// Frame `seq` from a datagram or a Bluetooth payload (`path`): handed on when it is the next, held when it is past a gap,
     /// and its samples drawn at once when they may be (K).
     fn raced(&mut self, seq: u32, f: &[u8], path: InkPath, now_ms: u64, out: &mut Vec<InkEvent>) {
-        if seq < self.race.next {
+        if before(seq, self.race.next) {
             return;
         }
         if seq == self.race.next {
@@ -623,42 +665,40 @@ impl InState {
             if !self.race.shown.contains(&seq) {
                 self.race.count(path);
             }
-            if f[0] == KIND_PREVIEW {
-                self.numbered(f, seq, path, now_ms, out);
-            }
+            self.numbered(Raced::read(f), seq, path, now_ms, out);
             self.drain(now_ms, out);
-        } else if seq - self.race.next <= RACE_WINDOW {
-            if f[0] == KIND_PREVIEW && !self.race.shown.contains(&seq) {
-                self.ahead(seq, f, path, out);
+        } else if seq.wrapping_sub(self.race.next) <= RACE_WINDOW {
+            let frame = Raced::read(f);
+            if let Raced::Preview(read) = &frame
+                && !self.race.shown.contains(&seq)
+            {
+                self.ahead(seq, read, path, out);
             }
-            if self.race.early.len() < RACE_HELD && !self.race.early.contains_key(&seq) {
-                self.race.early.insert(seq, (f.to_vec(), path));
+            if self.race.early.len() < RACE_HELD {
+                self.race.early.entry(seq).or_insert((frame, path));
             }
         }
     }
 
     /// K: a Samples frame past a gap whose stroke is drawing and whose samples could follow is drawn now and reported, once.
-    fn ahead(&mut self, seq: u32, f: &[u8], path: InkPath, out: &mut Vec<InkEvent>) {
-        let Ok(frame) = decode_frame(f) else {
-            return;
-        };
-        if !self.recv.may_draw_ahead(&frame) {
+    fn ahead(&mut self, seq: u32, frame: &PreviewFrame, path: InkPath, out: &mut Vec<InkEvent>) {
+        if !self.recv.may_draw_ahead(frame) {
             return;
         }
         let (
             Some(stroke_id),
-            crate::ink::preview::PreviewBody::Samples {
+            PreviewBody::Samples {
                 first_index,
                 channels,
             },
-        ) = (frame.stroke_id, frame.body)
+        ) = (&frame.stroke_id, &frame.body)
         else {
             return;
         };
-        let Some(w) = self.wet.get_mut(&stroke_id) else {
+        let Some(w) = self.wet.get_mut(stroke_id) else {
             return;
         };
-        if !w.ahead(first_index, &channels) {
+        if !w.ahead(*first_index, channels) {
             return;
         }
         self.race.shown.insert(seq);
@@ -669,8 +709,8 @@ impl InState {
         )]
         let count = channels.x.len() as u32;
         out.push(InkEvent::SamplesAppended {
-            stroke_id,
-            first_index,
+            stroke_id: stroke_id.clone(),
+            first_index: *first_index,
             count,
             sent_ms: frame.sent_ms,
             frame: Some(seq),
@@ -845,11 +885,7 @@ impl InkIn {
         let mut s = lock(&self.state);
         let mut out = vec![];
         let mut failed = vec![];
-        for (id, w) in s
-            .wet
-            .iter_mut()
-            .filter(|(_, w)| w.dirty && w.drawn.is_some())
-        {
+        for (id, w) in s.wet.iter_mut().filter(|(_, w)| w.dirty && w.is_drawn()) {
             let mut frozen = vec![];
             match w.rebuild(&mut frozen) {
                 Ok((tail, work)) => out.push(WetUpdate {

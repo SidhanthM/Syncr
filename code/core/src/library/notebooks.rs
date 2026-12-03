@@ -1,6 +1,6 @@
 //! Flat notebooks. Membership is each note's own metadata (`SetNotebook`) and travels with
 //! the file. The `notebooks` table only registers names, so empty notebooks can exist.
-use super::{SyncrLibrary, lock};
+use super::{Note, SyncrLibrary, lock, note};
 use crate::{error::invalid, error::storage, model::validation, *};
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -89,20 +89,37 @@ pub(super) fn rename_notebook(
     for note_id in members {
         // open_note shares an already-open live writer, so this serializes with
         // the app's own submissions to the same note.
-        let note = library.open_note(note_id)?;
-        let snapshot = note.snapshot()?;
-        if snapshot.notebook.as_deref() != Some(old_name.as_str()) {
-            continue;
-        }
-        let head = snapshot.metadata_head.operation_id;
-        note.submit(Command {
-            operation_id: new_id().into(),
-            dependencies: vec![head.clone()],
-            body: CommandBody::SetNotebook {
-                notebook: Some(new_name.clone()),
-                base: Base::Operation { operation_id: head },
-            },
-        })?;
+        let opened = library.open_note(note_id)?;
+        let moved = move_note(&opened, &old_name, &new_name);
+        let released = release(library, opened);
+        moved.and(released)?;
+    }
+    Ok(())
+}
+
+/// Moves `member` to `new_name` if it is still in `old_name`.
+fn move_note(member: &Note, old_name: &str, new_name: &str) -> CoreResult<()> {
+    let (notebook, head) = note::metadata(member)?;
+    if notebook.as_deref() != Some(old_name) {
+        return Ok(());
+    }
+    member.submit(Command {
+        operation_id: new_id().into(),
+        dependencies: vec![head.clone()],
+        body: CommandBody::SetNotebook {
+            notebook: Some(new_name.into()),
+            base: Base::Operation { operation_id: head },
+        },
+    })?;
+    Ok(())
+}
+
+/// Closes a handle `open_note` gave, unless someone else holds it too. Under the catalog lock, so that nobody can
+/// take the handle while it is judged and closed.
+fn release(library: &SyncrLibrary, handle: Arc<Note>) -> CoreResult<()> {
+    let _catalog = lock(&library.catalog)?;
+    if Arc::strong_count(&handle) == 1 {
+        note::close_note(&handle)?;
     }
     Ok(())
 }

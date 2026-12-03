@@ -2,7 +2,7 @@
 //!
 //! `keep` is memory only and O(1), so the link thread may call it. `persist` writes the files and is called off the link
 //! thread; the disk work happens outside the state lock. One file per stroke in `<dir>/<stroke id>.stroke`, written to a
-//! temporary name, synced, renamed, and the folder synced. File layout (little-endian): version u8 (1), then a body, then the
+//! temporary name, synced, renamed without replacing anything, and the folder synced. File layout (little-endian): version u8 (1), then a body, then the
 //! CRC-32 of version and body. Body: sequence u64, note id [16], sheet id [16], stroke id [16], brush (`ink/brush.rs`), space u8,
 //! rev u64, placement flag u8 (0 or 1) and, when 1, four f64 (left, top, zoom, unbounded), sample length u32, SYNS blob.
 //!
@@ -14,8 +14,9 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    CoreResult, MarkId, NoteId, SheetId, StrokeCommit,
+    CoreError, CoreResult, MarkId, NoteId, SheetId, StrokeCommit,
     error::{invalid, io},
+    files,
     ink::commit::crc32,
     ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
     lock, serialised_u32, shown_u32,
@@ -23,7 +24,6 @@ use crate::{
 use std::{
     collections::{HashSet, VecDeque},
     fs,
-    io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -211,47 +211,38 @@ fn decode_file(bytes: &[u8]) -> CoreResult<(KeptStroke, u64)> {
     ))
 }
 
-/// Writes `bytes` to `<dir>/<name>` through a temporary name: sync, rename, sync the folder.
-fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = dir.join(format!("{name}.{TMP_EXT}"));
+/// Writes `bytes` as the new file `<dir>/<name>` through a temporary name: synced, published without ever replacing a file,
+/// and the folder synced.
+fn write_new(dir: &Path, name: &str, bytes: &[u8]) -> CoreResult<()> {
     let target = dir.join(name);
-    {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
+    // There already, byte for byte: an earlier write whose folder sync failed.
+    if fs::read(&target).is_ok_and(|have| have == bytes) {
+        return files::sync(dir);
     }
-    fs::rename(&tmp, &target)?;
-    sync_dir(dir);
-    Ok(())
+    let tmp = dir.join(format!("{name}.{TMP_EXT}"));
+    fs::write(&tmp, bytes).map_err(io)?;
+    files::publish(&tmp, &target).inspect_err(|_| files::discard_temporary(&tmp))
 }
 
-fn sync_dir(dir: &Path) {
-    #[cfg(unix)]
-    if let Ok(d) = fs::File::open(dir) {
-        let _ = d.sync_all();
-    }
-    #[cfg(not(unix))]
-    let _ = dir;
-}
-
-/// Moves `from` into `<dir>/<sub>/`, never overwriting a file already there.
-fn move_into(dir: &Path, sub: &str, from: &Path) -> std::io::Result<PathBuf> {
+/// Moves `from` into `<dir>/<sub>/` under its own name, or `<name>.1`, `.2`, … when that is taken: nothing is overwritten.
+fn move_into(dir: &Path, sub: &str, from: &Path) -> CoreResult<()> {
     let folder = dir.join(sub);
-    fs::create_dir_all(&folder)?;
+    fs::create_dir_all(&folder).map_err(io)?;
     let name = from
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".into());
     let mut to = folder.join(&name);
     let mut n = 1;
-    while to.exists() {
-        to = folder.join(format!("{name}.{n}"));
-        n += 1;
+    loop {
+        match files::move_noreplace(from, &to) {
+            Err(CoreError::IdCollision { .. }) => {
+                to = folder.join(format!("{name}.{n}"));
+                n += 1;
+            }
+            done => return done,
+        }
     }
-    fs::rename(from, &to)?;
-    sync_dir(&folder);
-    sync_dir(dir);
-    Ok(to)
 }
 
 fn count_refused(dir: &Path) -> u32 {
@@ -413,11 +404,7 @@ impl StrokeOutbox {
         let mut written_ids = Vec::new();
         for (id, stroke, seq) in &writes {
             let result = encode_file(stroke, *seq)
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| {
-                    write_atomic(&self.dir, &file_name(id), &bytes)
-                        .map_err(|e| format!("write failed ({:?})", e.kind()))
-                });
+                .and_then(|bytes| write_new(&self.dir, &file_name(id), &bytes));
             match result {
                 Ok(()) => {
                     report.written += 1;
@@ -448,20 +435,16 @@ impl StrokeOutbox {
         }
         let mut retry_park = Vec::new();
         for p in parks {
-            let refused = self.dir.join("refused");
             let name = file_name(&p.id);
-            let ok = (|| -> std::io::Result<()> {
-                fs::create_dir_all(&refused)?;
+            let ok = (|| -> CoreResult<()> {
                 let from = self.dir.join(&name);
-                if from.exists() {
-                    move_into(&self.dir, "refused", &from)?;
-                } else {
-                    let bytes = encode_file(&p.stroke, p.seq)
-                        .map_err(|_| std::io::Error::other("encode"))?;
-                    write_atomic(&refused, &name, &bytes)?;
+                // A stroke refused before it was ever written is written first, so there is one way into `refused/`.
+                if !from.exists() {
+                    write_new(&self.dir, &name, &encode_file(&p.stroke, p.seq)?)?;
                 }
+                move_into(&self.dir, "refused", &from)?;
                 let _ = fs::write(
-                    refused.join(format!("{}.why", p.id)),
+                    self.dir.join("refused").join(format!("{}.why", p.id)),
                     format!("{}\n", p.reason),
                 );
                 Ok(())
@@ -470,9 +453,8 @@ impl StrokeOutbox {
                 Ok(()) => report.parked += 1,
                 Err(e) => {
                     report.errors.push(format!(
-                        "{}: park failed ({:?})",
-                        &p.id.as_str()[..p.id.as_str().len().min(8)],
-                        e.kind()
+                        "{}: park failed ({e})",
+                        &p.id.as_str()[..p.id.as_str().len().min(8)]
                     ));
                     retry_park.push(p);
                 }
@@ -491,7 +473,7 @@ impl StrokeOutbox {
     }
 
     /// A connection reached `welcome` with a Mac that confirms strokes: every kept stroke is due once on it.
-    pub fn connected(&self, now_ms: u64) {
+    pub fn connected(&self) {
         let mut s = lock(&self.state);
         s.connected = true;
         s.conn += 1;
@@ -500,7 +482,6 @@ impl StrokeOutbox {
             e.retry_at = None;
             e.backoff_ms = LATER_FIRST_MS;
         }
-        let _ = now_ms;
     }
 
     /// The connection ended.

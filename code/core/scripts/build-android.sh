@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# No sdkmanager/rustup installation or device access is performed by this script.
+# No sdkmanager/rustup installation or device access is performed by this script (rustup itself fetches what rust-toolchain.toml pins).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="$PWD/target"
@@ -18,6 +18,8 @@ if [[ "$installed_ndk_version" != "$ndk_version" ]]; then
   echo "BLOCKED: expected pinned NDK $ndk_version, found $installed_ndk_version." >&2
   exit 2
 fi
+# A cargo run first: rustup fetches the pin on it, so a fresh machine has the target by the time it is looked for.
+cargo --version >/dev/null
 if ! rustup target list --installed | grep -qx aarch64-linux-android; then
   echo "BLOCKED: Rust target aarch64-linux-android is not installed. Install explicitly before retrying." >&2
   exit 2

@@ -4,10 +4,10 @@ mod tests;
 
 use crate::{
     error::{collision, invalid, limit, missing, stale},
-    model::reducer::{Action, State, check_base, check_history_head, head, require},
+    model::reducer::{Action, Side, State, check_base, check_history_head, head, require},
     *,
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 pub(crate) const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const MAX_IMAGES: usize = 200;
 pub(crate) fn placement(p: &ImagePlacement) -> CoreResult<()> {
@@ -271,7 +271,7 @@ impl State {
                     ..v.clone()
                 });
                 after.push(v.clone());
-                self.images.push(v);
+                Arc::make_mut(&mut self.images).push(v);
             } else {
                 let (id, base) = match m {
                     ImageMutation::Delete { image_id, base }
@@ -283,12 +283,13 @@ impl State {
                 if let ImageMutation::Move { placement, .. } = m {
                     self.image_reference(placement, deps)?;
                 }
-                let v = self
+                let at = self
                     .images
-                    .iter_mut()
-                    .find(|v| v.id == *id)
+                    .iter()
+                    .position(|v| v.id == *id)
                     .ok_or_else(missing)?;
-                check_base(base, &v.head, deps)?;
+                check_base(base, &self.images[at].head, deps)?;
+                let v = &mut Arc::make_mut(&mut self.images)[at];
                 if matches!(m, ImageMutation::MarkSeen { .. }) {
                     if v.tombstone {
                         return Err(invalid("Deleted images cannot be marked seen"));
@@ -309,14 +310,21 @@ impl State {
         }
         if !after.is_empty() {
             let h = self.histories.entry(author.clone()).or_default();
+            let expected = Arc::make_mut(&mut h.expected);
             for v in &after {
-                h.expected.insert((&v.id).into(), op.clone());
+                expected.insert((&v.id).into(), op.clone());
             }
-            h.undo.push(Action {
-                image_before: before,
-                image_after: after,
-                ..Action::new(op.clone())
-            });
+            h.undo.push(Arc::new(Action {
+                operation: op.clone(),
+                before: Side {
+                    images: before,
+                    ..Side::default()
+                },
+                after: Side {
+                    images: after,
+                    ..Side::default()
+                },
+            }));
             h.redo.clear();
         }
         Ok(())

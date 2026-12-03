@@ -69,16 +69,16 @@ fn a_note_is_not_asked_for_more_than_three_times_a_minute_in_either_direction() 
         // Sending: the same note and operation set is not sent more than three times a minute; a held-back one is exported again later.
         let p = Dialogue::new(role, false, false);
         for i in 0..3u64 {
-            let started = p.peer_want(vec!["c".into()], None, 2_000 + i * 100);
+            let started = p.peer_want(vec!["c".into()], None);
             let (ticket, ..) = started.export().expect("export");
             let offer = p
                 .export_done(ticket, ready(5, Some("D"), false, None), 2_000 + i * 100)
                 .offer()
                 .expect("offered");
-            p.peer_have("c".into(), 5, Some("D".into()), 2_050 + i * 100);
+            p.peer_have("c".into(), 5, Some("D".into()));
             assert_eq!(offer.id, "c");
         }
-        let started = p.peer_want(vec!["c".into()], None, 2_400);
+        let started = p.peer_want(vec!["c".into()], None);
         let (ticket, ..) = started.export().expect("export");
         let refused = p.export_done(ticket, ready(5, Some("D"), false, None), 2_400);
         assert_eq!(refused.logged(), vec!["guard id=c direction=out held-back"]);
@@ -97,16 +97,16 @@ fn a_note_is_not_asked_for_more_than_three_times_a_minute_in_either_direction() 
         // With no digest the key is the sequence.
         let p = Dialogue::new(role, false, false);
         for i in 0..3u64 {
-            let started = p.peer_want(vec!["d".into()], None, 3_000 + i);
+            let started = p.peer_want(vec!["d".into()], None);
             let (ticket, ..) = started.export().expect("export");
             assert!(
                 p.export_done(ticket, ready(9, None, false, None), 3_000 + i)
                     .offer()
                     .is_some()
             );
-            p.peer_have("d".into(), 9, None, 3_000 + i);
+            p.peer_have("d".into(), 9, None);
         }
-        let started = p.peer_want(vec!["d".into()], None, 3_100);
+        let started = p.peer_want(vec!["d".into()], None);
         let (ticket, ..) = started.export().expect("export");
         assert!(
             p.export_done(ticket, ready(9, None, false, None), 3_100)
@@ -125,7 +125,6 @@ fn a_changed_note_is_announced_when_its_digest_differs_and_its_sequence_has_not_
             vec![note("a", 1, Some("D1")), note("b", 1, Some("E1"))],
             true,
             true,
-            100,
         );
         assert_eq!(
             first.announced(),
@@ -134,37 +133,37 @@ fn a_changed_note_is_announced_when_its_digest_differs_and_its_sequence_has_not_
         );
         // A newer sequence with the same digest says nothing new.
         assert!(
-            p.local_notes(vec![note("a", 2, Some("D1"))], false, false, 200)
+            p.local_notes(vec![note("a", 2, Some("D1"))], false, false)
                 .announced()
                 .is_empty(),
             "{role:?}"
         );
         // A different digest does.
-        let changed = p.local_notes(vec![note("a", 3, Some("D2"))], false, false, 300);
+        let changed = p.local_notes(vec![note("a", 3, Some("D2"))], false, false);
         assert_eq!(changed.announced(), vec!["a"]);
         // A listing that lags a save (an older sequence with another digest) says nothing.
         assert!(
-            p.local_notes(vec![note("a", 2, Some("D3"))], false, false, 400)
+            p.local_notes(vec![note("a", 2, Some("D3"))], false, false)
                 .announced()
                 .is_empty(),
             "{role:?} lag"
         );
         // The same digest again, however often it is listed, is silent.
         assert!(
-            p.local_notes(vec![note("a", 3, Some("D2"))], false, false, 500)
+            p.local_notes(vec![note("a", 3, Some("D2"))], false, false)
                 .announced()
                 .is_empty()
         );
         // A digest the peer confirmed with `have` is not announced either.
-        p.peer_have("b".into(), 1, Some("E2".into()), 600);
+        p.peer_have("b".into(), 1, Some("E2".into()));
         assert!(
-            p.local_notes(vec![note("b", 2, Some("E2"))], false, false, 700)
+            p.local_notes(vec![note("b", 2, Some("E2"))], false, false)
                 .announced()
                 .is_empty(),
             "{role:?} confirmed by the peer"
         );
         assert_eq!(
-            p.local_notes(vec![note("b", 3, Some("E3"))], false, false, 800)
+            p.local_notes(vec![note("b", 3, Some("E3"))], false, false)
                 .announced(),
             vec!["b"]
         );
@@ -176,20 +175,20 @@ fn a_note_without_a_digest_is_announced_by_sequence_and_a_v1_phone_has_its_diges
     // A link v0 peer: no digests, by sequence, and both roles that announce at all.
     let p = Dialogue::unconnected(LinkRole::Phone, SyncMemory::new());
     p.connected(0, false, false);
-    let first = p.local_notes(vec![note("a", 1, None)], true, true, 0);
+    let first = p.local_notes(vec![note("a", 1, None)], true, true);
     assert_eq!(first.announced(), vec!["a"]);
     assert!(
-        p.local_notes(vec![note("a", 1, None)], true, false, 1)
+        p.local_notes(vec![note("a", 1, None)], true, false)
             .announced()
             .is_empty()
     );
     assert_eq!(
-        p.local_notes(vec![note("a", 2, None)], true, false, 2)
+        p.local_notes(vec![note("a", 2, None)], true, false)
             .announced(),
         vec!["a"]
     );
     assert!(
-        p.local_notes(vec![note("a", 1, None)], true, false, 3)
+        p.local_notes(vec![note("a", 1, None)], true, false)
             .announced()
             .is_empty(),
         "older sequence"
@@ -198,13 +197,13 @@ fn a_note_without_a_digest_is_announced_by_sequence_and_a_v1_phone_has_its_diges
     let m = Dialogue::unconnected(LinkRole::Mac, SyncMemory::new());
     m.connected(0, false, false);
     assert!(
-        m.local_notes(vec![note("a", 1, Some("D"))], false, true, 0)
+        m.local_notes(vec![note("a", 1, Some("D"))], false, true)
             .is_empty()
     );
 
     // A v1 phone: the first list reads digests and the trash, then goes out trash first and alone.
     let p = Dialogue::new(LinkRole::Phone, false, false);
-    let read = p.local_notes(vec![note("a", 1, None), note("b", 2, None)], true, true, 0);
+    let read = p.local_notes(vec![note("a", 1, None), note("b", 2, None)], true, true);
     let [SyncAction::ReadDigests { ticket, ids, trash }] = read.as_slice() else {
         panic!("digests are read: {read:?}")
     };
@@ -220,7 +219,6 @@ fn a_note_without_a_digest_is_announced_by_sequence_and_a_v1_phone_has_its_diges
             ops: 4,
         }],
         Some(vec!["gone".into()]),
-        1,
     );
     let messages = told.sent();
     assert_eq!(
@@ -241,10 +239,10 @@ fn a_note_without_a_digest_is_announced_by_sequence_and_a_v1_phone_has_its_diges
     );
     // A later change reads only what changed; an unchanged sequence reads nothing.
     assert!(
-        p.local_notes(vec![note("a", 1, None), note("b", 2, None)], true, false, 2)
+        p.local_notes(vec![note("a", 1, None), note("b", 2, None)], true, false)
             .is_empty()
     );
-    let read = p.local_notes(vec![note("a", 1, None), note("b", 3, None)], true, false, 3);
+    let read = p.local_notes(vec![note("a", 1, None), note("b", 3, None)], true, false);
     let [SyncAction::ReadDigests { ids, trash, .. }] = read.as_slice() else {
         panic!("{read:?}")
     };
@@ -259,9 +257,9 @@ fn the_peers_have_does_not_fetch_while_this_side_holds_newer_changes_or_a_push()
     for role in ROLES {
         // Sent and confirmed at sequence 5: a different digest means a fetch.
         let p = Dialogue::new(role, true, true);
-        p.tell(vec![note("a", 5, Some("D5"))], true, true, 0);
+        p.tell(vec![note("a", 5, Some("D5"))], true, true);
         let offer = p.send_note("a", 5, "D5", 10);
-        let confirmed = p.peer_have("a".into(), 5, Some("PEER".into()), 20);
+        let confirmed = p.peer_have("a".into(), 5, Some("PEER".into()));
         assert!(confirmed.contains(&SyncAction::EndTransfer { xfer: offer.xfer }));
         assert!(
             confirmed.compare().is_some(),
@@ -271,10 +269,10 @@ fn the_peers_have_does_not_fetch_while_this_side_holds_newer_changes_or_a_push()
 
         // Typed on since (sequence 6): the digests differ only because this side holds more.
         let p = Dialogue::new(role, true, true);
-        p.tell(vec![note("a", 5, Some("D5"))], true, true, 0);
+        p.tell(vec![note("a", 5, Some("D5"))], true, true);
         p.send_note("a", 5, "D5", 10);
-        p.local_notes(vec![note("a", 6, Some("D6"))], false, false, 15);
-        let typed = p.peer_have("a".into(), 5, Some("PEER".into()), 20);
+        p.local_notes(vec![note("a", 6, Some("D6"))], false, false);
+        let typed = p.peer_have("a".into(), 5, Some("PEER".into()));
         assert!(
             typed.compare().is_none(),
             "{role:?} typed on since the confirmed file"
@@ -282,16 +280,15 @@ fn the_peers_have_does_not_fetch_while_this_side_holds_newer_changes_or_a_push()
 
         // A push waiting (the transfer in flight when a change came in), or in flight: no fetch either.
         let p = Dialogue::new(role, true, true);
-        p.tell(vec![note("a", 5, Some("D5"))], true, true, 0);
+        p.tell(vec![note("a", 5, Some("D5"))], true, true);
         p.peer_want(
             vec!["a".into()],
             Some(HashMap::from([("a".to_string(), heads("x", "1"))])),
-            5,
         );
         // The note is exporting now, so a second state: a push for it queues for after.
-        let pushed = p.try_push("a".into(), 6);
+        let pushed = p.try_push("a".into());
         assert!(pushed.pushed, "{role:?} known heads allow a push");
-        let during = p.peer_have("a".into(), 5, Some("PEER".into()), 7);
+        let during = p.peer_have("a".into(), 5, Some("PEER".into()));
         assert!(
             during.compare().is_none(),
             "{role:?} a push is waiting or in flight"
@@ -299,11 +296,11 @@ fn the_peers_have_does_not_fetch_while_this_side_holds_newer_changes_or_a_push()
 
         // The comparison is repeated when the answer comes back: a change in the meantime wins.
         let p = Dialogue::new(role, true, true);
-        p.tell(vec![note("a", 5, Some("D5"))], true, true, 0);
+        p.tell(vec![note("a", 5, Some("D5"))], true, true);
         p.send_note("a", 5, "D5", 10);
-        let asked = p.peer_have("a".into(), 5, Some("PEER".into()), 20);
+        let asked = p.peer_have("a".into(), 5, Some("PEER".into()));
         let ticket = asked.compare().expect("compared");
-        p.local_notes(vec![note("a", 6, Some("D6"))], false, false, 25);
+        p.local_notes(vec![note("a", 6, Some("D6"))], false, false);
         assert!(
             p.compared(ticket, vec!["a".into()], 30).wanted().is_empty(),
             "{role:?} typed on while the digest was read"
@@ -378,7 +375,7 @@ fn a_refused_transfer_is_retried_once_per_connection_per_note_and_a_short_delta_
     for role in ROLES {
         let p = Dialogue::new(role, false, false);
         let first = p.send_note("a", 1, "D", 0);
-        let again = p.peer_file_error(first.xfer, "a".into(), "hash".into(), 10);
+        let again = p.peer_file_error(first.xfer, "a".into(), "hash".into());
         assert!(again.contains(&SyncAction::EndTransfer { xfer: first.xfer }));
         assert!(again.logged().iter().any(|l| l.contains("retrying once")));
         let (ticket, id, base, _) = again.export().expect("a fresh export");
@@ -392,14 +389,14 @@ fn a_refused_transfer_is_retried_once_per_connection_per_note_and_a_short_delta_
             .offer()
             .expect("offered");
         assert_eq!(second.xfer, first.xfer + 1);
-        let gave_up = p.peer_file_error(second.xfer, "a".into(), "hash".into(), 30);
+        let gave_up = p.peer_file_error(second.xfer, "a".into(), "hash".into());
         assert!(gave_up.export().is_none(), "{role:?} once per connection");
         assert!(gave_up.logged().iter().any(|l| l.contains("giving up")));
         assert!(!p.sending());
         // Another note has its own retry; the next connection starts again.
         let other = p.send_note("b", 1, "E", 40);
         assert!(
-            p.peer_file_error(other.xfer, "b".into(), "x".into(), 50)
+            p.peer_file_error(other.xfer, "b".into(), "x".into())
                 .export()
                 .is_some()
         );
@@ -407,7 +404,7 @@ fn a_refused_transfer_is_retried_once_per_connection_per_note_and_a_short_delta_
         p.connected(1, false, false);
         let fresh = p.send_note("a", 1, "D3", 60);
         assert!(
-            p.peer_file_error(fresh.xfer, "a".into(), "x".into(), 70)
+            p.peer_file_error(fresh.xfer, "a".into(), "x".into())
                 .export()
                 .is_some(),
             "{role:?} per connection"
@@ -418,7 +415,6 @@ fn a_refused_transfer_is_retried_once_per_connection_per_note_and_a_short_delta_
         let started = p.peer_want(
             vec!["a".into()],
             Some(HashMap::from([("a".to_string(), heads("x", "1"))])),
-            0,
         );
         let (ticket, ..) = started.export().expect("export");
         let delta = p
@@ -426,14 +422,105 @@ fn a_refused_transfer_is_retried_once_per_connection_per_note_and_a_short_delta_
             .offer()
             .expect("offered");
         assert!(delta.delta);
-        let short = p.peer_file_error(delta.xfer, "a".into(), "delta short".into(), 10);
+        let short = p.peer_file_error(delta.xfer, "a".into(), "delta short".into());
         assert!(
             short.export().is_none() && short.logged().is_empty(),
             "{role:?} not a refusal"
         );
         assert!(!p.sending());
         // The receiver's request for the whole note then comes as an ordinary want.
-        assert!(p.peer_want(vec!["a".into()], None, 20).export().is_some());
+        assert!(p.peer_want(vec!["a".into()], None).export().is_some());
+    }
+}
+
+#[test]
+fn a_note_that_changed_has_its_one_retry_again() {
+    for role in ROLES {
+        let p = Dialogue::new(role, false, false);
+        p.local_notes(vec![note("a", 1, Some("D1"))], false, false);
+        // Refused twice: given up. Each export has its own digest, so the bounce guard stays out of it.
+        let first = p.send_note("a", 1, "E1", 0);
+        let (ticket, ..) = p
+            .peer_file_error(first.xfer, "a".into(), "hash".into())
+            .export()
+            .expect("retried");
+        let second = p
+            .export_done(ticket, ready(1, Some("E2"), false, None), 1)
+            .offer()
+            .expect("offered");
+        assert!(
+            p.peer_file_error(second.xfer, "a".into(), "hash".into())
+                .export()
+                .is_none()
+        );
+        // The same listing again is no change.
+        p.local_notes(vec![note("a", 1, Some("D1"))], false, false);
+        let third = p.send_note("a", 1, "E3", 2);
+        assert!(
+            p.peer_file_error(third.xfer, "a".into(), "hash".into())
+                .export()
+                .is_none(),
+            "{role:?} unchanged"
+        );
+        // A change is.
+        p.local_notes(vec![note("a", 2, Some("D2"))], false, false);
+        let fourth = p.send_note("a", 2, "E4", 3);
+        assert!(
+            p.peer_file_error(fourth.xfer, "a".into(), "hash".into())
+                .export()
+                .is_some(),
+            "{role:?} changed"
+        );
+    }
+}
+
+#[test]
+fn a_digest_read_that_differs_at_the_same_sequence_gives_the_note_its_retry_again() {
+    for role in ROLES {
+        let p = Dialogue::new(role, false, false);
+        // The platform lists the note without a digest, then reads `digest` for it.
+        let list = |digest: &str| {
+            let asked = p.local_notes(vec![note("a", 1, None)], false, true);
+            let [SyncAction::ReadDigests { ticket, .. }] = asked.as_slice() else {
+                panic!("digests are read: {asked:?}")
+            };
+            let read = OwnDigest {
+                id: "a".into(),
+                digest: digest.into(),
+                ops: 1,
+            };
+            p.digests_read(*ticket, vec![read], None);
+        };
+        list("D1");
+        // Refused twice: given up.
+        let first = p.send_note("a", 1, "E1", 0);
+        let (ticket, ..) = p
+            .peer_file_error(first.xfer, "a".into(), "hash".into())
+            .export()
+            .expect("retried");
+        let second = p
+            .export_done(ticket, ready(1, Some("E2"), false, None), 1)
+            .offer()
+            .expect("offered");
+        p.peer_file_error(second.xfer, "a".into(), "hash".into());
+        // The same digest read again is no change.
+        list("D1");
+        let third = p.send_note("a", 1, "E3", 2);
+        assert!(
+            p.peer_file_error(third.xfer, "a".into(), "hash".into())
+                .export()
+                .is_none(),
+            "{role:?} unchanged"
+        );
+        // Another one is.
+        list("D2");
+        let fourth = p.send_note("a", 1, "E4", 3);
+        assert!(
+            p.peer_file_error(fourth.xfer, "a".into(), "hash".into())
+                .export()
+                .is_some(),
+            "{role:?} changed"
+        );
     }
 }
 
@@ -442,15 +529,15 @@ fn a_file_this_side_cannot_read_ends_the_transfer_without_a_retry() {
     for role in ROLES {
         let p = Dialogue::new(role, false, false);
         let offer = p.send_note("a", 1, "D", 0);
-        p.peer_want(vec!["b".into()], None, 1);
-        let done = p.outgoing_failed(offer.xfer, 2);
+        p.peer_want(vec!["b".into()], None);
+        let done = p.outgoing_failed(offer.xfer);
         assert!(done.contains(&SyncAction::EndTransfer { xfer: offer.xfer }));
         assert_eq!(
             done.export().map(|e| e.1),
             Some("b".into()),
             "{role:?} the next note goes out"
         );
-        assert!(p.outgoing_failed(offer.xfer, 3).is_empty(), "once");
+        assert!(p.outgoing_failed(offer.xfer).is_empty(), "once");
     }
 }
 
@@ -459,7 +546,7 @@ fn no_answer_after_the_last_chunk_ends_the_transfer_after_sixty_seconds() {
     for role in ROLES {
         let p = Dialogue::new(role, false, false);
         let first = p.send_note("a", 1, "D", 1_000);
-        p.peer_want(vec!["b".into()], None, 1_000);
+        p.peer_want(vec!["b".into()], None);
         // Not yet written: the wait has not begun.
         assert!(
             p.tick(500_000).is_empty(),
@@ -503,7 +590,7 @@ fn after_installing_the_peers_file_its_heads_are_trusted_only_if_nothing_was_rej
                 0,
             );
             assert_eq!(
-                p.try_push("a".into(), 10).pushed,
+                p.try_push("a".into()).pushed,
                 trusted,
                 "{role:?} rejected={rejected}"
             );
@@ -516,11 +603,11 @@ fn a_file_offered_while_one_is_being_merged_is_refused_busy() {
     for role in ROLES {
         let p = Dialogue::new(role, false, false);
         assert!(matches!(
-            p.peer_file(incoming("a", 1, false, None), 0).as_slice(),
+            p.peer_file(incoming("a", 1, false, None)).as_slice(),
             [SyncAction::AcceptFile { .. }]
         ));
         // While chunks arrive.
-        let busy = p.peer_file(incoming("b", 2, false, None), 1);
+        let busy = p.peer_file(incoming("b", 2, false, None));
         assert_eq!(
             busy.refused(),
             vec![(2, "b".to_string(), "busy".to_string())]
@@ -528,13 +615,13 @@ fn a_file_offered_while_one_is_being_merged_is_refused_busy() {
         // While it is verified and while it is merged.
         p.arrive(1);
         assert_eq!(
-            p.peer_file(incoming("b", 3, false, None), 2).refused()[0].2,
+            p.peer_file(incoming("b", 3, false, None)).refused()[0].2,
             "busy"
         );
         let apply = p.verify(1);
         let ticket = apply.store().expect("merged");
         assert_eq!(
-            p.peer_file(incoming("b", 4, false, None), 3).refused()[0].2,
+            p.peer_file(incoming("b", 4, false, None)).refused()[0].2,
             "busy"
         );
         assert!(p.receiving());
@@ -543,7 +630,7 @@ fn a_file_offered_while_one_is_being_merged_is_refused_busy() {
         assert!(!p.receiving());
         assert!(
             matches!(
-                p.peer_file(incoming("b", 5, false, None), 5).as_slice(),
+                p.peer_file(incoming("b", 5, false, None)).as_slice(),
                 [SyncAction::AcceptFile { .. }]
             ),
             "{role:?}"
@@ -555,7 +642,7 @@ fn a_file_offered_while_one_is_being_merged_is_refused_busy() {
 fn a_chunk_that_fails_to_write_fails_the_transfer_at_once() {
     for role in ROLES {
         let p = Dialogue::new(role, false, false);
-        p.peer_file(incoming("a", 7, false, None), 0);
+        p.peer_file(incoming("a", 7, false, None));
         let failed = p.incoming_failed(7, "write".into());
         assert_eq!(
             failed.refused(),
@@ -565,7 +652,7 @@ fn a_chunk_that_fails_to_write_fails_the_transfer_at_once() {
         // Failing again, or for another transfer, says nothing.
         assert!(p.incoming_failed(7, "write".into()).is_empty());
         // A file that fails its hash after the chunks.
-        p.peer_file(incoming("a", 8, false, None), 1);
+        p.peer_file(incoming("a", 8, false, None));
         p.arrive(8);
         let Ok(IncomingStep::Refused { actions }) = p.incoming_hashed(8, "0".repeat(64)) else {
             panic!("another hash is refused")
@@ -574,10 +661,10 @@ fn a_chunk_that_fails_to_write_fails_the_transfer_at_once() {
         // A bad offer.
         let mut bad = incoming("a", 9, false, None);
         bad.chunks = 0;
-        assert_eq!(p.peer_file(bad, 2).refused()[0].2, "bad offer");
+        assert_eq!(p.peer_file(bad).refused()[0].2, "bad offer");
         let mut huge = incoming("a", 10, false, None);
         huge.size = 1 << 40;
-        assert_eq!(p.peer_file(huge, 3).refused()[0].2, "bad offer");
+        assert_eq!(p.peer_file(huge).refused()[0].2, "bad offer");
         assert!(!p.receiving());
     }
 }
@@ -671,7 +758,7 @@ fn a_manifest_larger_than_one_message_splits_and_is_all_asked_for() {
                 .map(|i| note(&format!("n{chunk}-{i}"), 1, Some("D")))
                 .collect();
             let ids: Vec<String> = notes.iter().map(|n| n.id.clone()).collect();
-            let first = p.peer_notes(notes, None, 0);
+            let first = p.peer_notes(notes, None);
             asked.extend(
                 p.compared(first.compare().expect("compare"), ids, 0)
                     .wanted(),
@@ -690,7 +777,7 @@ fn a_manifest_larger_than_one_message_splits_and_is_all_asked_for() {
                 ops: Some(1),
             })
             .collect();
-        let told = p.tell(notes, true, true, 0);
+        let told = p.tell(notes, true, true);
         let messages = told.sent();
         assert!(
             messages.len() > 30,
@@ -724,18 +811,17 @@ fn a_push_of_nothing_sends_nothing() {
         let started = p.peer_want(
             vec!["a".into()],
             Some(HashMap::from([("a".to_string(), h.clone())])),
-            0,
         );
         let (ticket, id, base, pushed) = started.export().expect("export");
         assert_eq!((id.as_str(), base, pushed), ("a", Some(h.clone()), false));
         p.export_done(ticket, ready(1, Some("D"), true, Some(h.clone())), 1);
         // The transfer is confirmed: the peer holds what this side held. A change then pushes, with that as its base.
-        let a = p.peer_have("a".into(), 1, Some("D".into()), 2);
+        let a = p.peer_have("a".into(), 1, Some("D".into()));
         assert!(
             a.iter()
                 .any(|x| matches!(x, SyncAction::EndTransfer { .. }))
         );
-        let pushed = p.try_push("a".into(), 3);
+        let pushed = p.try_push("a".into());
         assert!(pushed.pushed);
         let (ticket, id, base, pushed) = pushed.actions.export().expect("a push exports");
         assert_eq!((id.as_str(), base, pushed), ("a", Some(h), true));
@@ -750,18 +836,17 @@ fn a_push_of_nothing_sends_nothing() {
 fn a_change_the_peer_can_be_pushed_goes_without_reading_a_digest() {
     for role in ROLES {
         let p = Dialogue::new(role, true, true);
-        p.tell(vec![note("a", 1, Some("D1"))], true, true, 0);
+        p.tell(vec![note("a", 1, Some("D1"))], true, true);
         let h = heads("x", "5");
         let started = p.peer_want(
             vec!["a".into()],
             Some(HashMap::from([("a".to_string(), h.clone())])),
-            1,
         );
         let (first, ..) = started.export().expect("export");
         p.export_done(first, ready(1, Some("D1"), true, Some(h.clone())), 2);
-        p.peer_have("a".into(), 1, Some("D1".into()), 3);
+        p.peer_have("a".into(), 1, Some("D1".into()));
         // The list names no digest (the phone's never does): a push needs none, so nothing is read and nothing waits.
-        let changed = p.local_notes(vec![note("a", 2, None)], true, false, 4);
+        let changed = p.local_notes(vec![note("a", 2, None)], true, false);
         assert!(
             !changed
                 .iter()
@@ -777,12 +862,11 @@ fn a_change_the_peer_can_be_pushed_goes_without_reading_a_digest() {
 fn a_push_is_announced_the_ordinary_way_when_the_peer_refuses_it() {
     for role in ROLES {
         let p = Dialogue::new(role, true, true);
-        p.tell(vec![note("a", 1, Some("D1"))], true, true, 0);
+        p.tell(vec![note("a", 1, Some("D1"))], true, true);
         let h = heads("x", "5");
         let started = p.peer_want(
             vec!["a".into()],
             Some(HashMap::from([("a".to_string(), h.clone())])),
-            1,
         );
         let (first, ..) = started.export().expect("export");
         assert!(
@@ -790,9 +874,9 @@ fn a_push_is_announced_the_ordinary_way_when_the_peer_refuses_it() {
                 .offer()
                 .is_some()
         );
-        p.peer_have("a".into(), 1, Some("D1".into()), 3);
+        p.peer_have("a".into(), 1, Some("D1".into()));
         // The peer's heads are known: a change is pushed, not announced.
-        let changed = p.local_notes(vec![note("a", 2, Some("D2"))], false, false, 4);
+        let changed = p.local_notes(vec![note("a", 2, Some("D2"))], false, false);
         assert!(changed.announced().is_empty(), "{role:?} {changed:?}");
         let (second, _, base, pushed) = changed.export().expect("a push exports");
         assert_eq!((base, pushed), (Some(h.clone()), true));
@@ -800,7 +884,7 @@ fn a_push_is_announced_the_ordinary_way_when_the_peer_refuses_it() {
             .export_done(second, ready(2, Some("D2"), true, Some(h)), 5)
             .offer()
             .expect("offered");
-        let refused = p.peer_file_error(offer.xfer, "a".into(), "busy".into(), 6);
+        let refused = p.peer_file_error(offer.xfer, "a".into(), "busy".into());
         assert!(
             refused.contains(&SyncAction::PushRefused { id: "a".into() }),
             "{role:?}"
@@ -814,7 +898,7 @@ fn a_push_is_announced_the_ordinary_way_when_the_peer_refuses_it() {
                 Vec::<&str>::new()
             }
         );
-        let again = p.local_notes(vec![note("a", 2, Some("D2"))], false, false, 7);
+        let again = p.local_notes(vec![note("a", 2, Some("D2"))], false, false);
         assert_eq!(
             again.announced(),
             if role == LinkRole::Mac {
@@ -833,7 +917,7 @@ fn trash_and_deleted_notes_are_never_asked_for_or_sent() {
         // Asked for: the platform leaves out what it holds in its own Recently deleted, and what it leaves out is never requested.
         let p = Dialogue::new(role, false, false);
         let list = vec![note("keep", 1, Some("D")), note("trashed", 1, Some("D"))];
-        let first = p.peer_notes(list, None, 0);
+        let first = p.peer_notes(list, None);
         let SyncAction::Compare {
             ticket,
             notes,
@@ -850,7 +934,7 @@ fn trash_and_deleted_notes_are_never_asked_for_or_sent() {
         );
 
         // Sent: a note the platform no longer has is not offered.
-        let started = p.peer_want(vec!["deleted".into()], None, 1);
+        let started = p.peer_want(vec!["deleted".into()], None);
         let (ticket, ..) = started.export().expect("export");
         let done = p.export_done(ticket, ExportResult::Gone, 2);
         assert!(done.offer().is_none() && !p.sending());
@@ -858,16 +942,15 @@ fn trash_and_deleted_notes_are_never_asked_for_or_sent() {
         // The Mac leaves out notes in the phone's trash when it tells its own.
         if role == LinkRole::Mac {
             let m = Dialogue::new(LinkRole::Mac, false, false);
-            m.peer_notes(vec![], Some(vec!["old".into()]), 0);
+            m.peer_notes(vec![], Some(vec!["old".into()]));
             let told = m.local_notes(
                 vec![note("old", 1, Some("D")), note("new", 1, Some("D"))],
                 false,
                 true,
-                1,
             );
             assert_eq!(told.announced(), vec!["new"]);
             assert!(
-                m.local_notes(vec![note("old", 2, Some("D2"))], false, false, 2)
+                m.local_notes(vec![note("old", 2, Some("D2"))], false, false)
                     .announced()
                     .is_empty()
             );
@@ -881,7 +964,7 @@ fn a_closed_connection_drops_its_state_and_keeps_the_nothing_to_gain_set() {
         let memory = SyncMemory::new();
         let p = Dialogue::unconnected(role, memory.clone());
         p.connected(1, true, true);
-        p.tell(vec![note("a", 1, Some("D"))], true, true, 0);
+        p.tell(vec![note("a", 1, Some("D"))], true, true);
         p.ask_via_notes(note("z", 1, Some("PZ")), 1);
         p.receive(
             incoming("z", 5, false, None),
@@ -895,11 +978,11 @@ fn a_closed_connection_drops_its_state_and_keeps_the_nothing_to_gain_set() {
             2,
         );
         // Work in flight in both directions, and a request waiting to be answered.
-        let first = p.peer_notes(vec![note("y", 1, Some("PY"))], None, 3);
+        let first = p.peer_notes(vec![note("y", 1, Some("PY"))], None);
         let compare = first.compare().unwrap();
-        let started = p.peer_want(vec!["a".into(), "b".into()], None, 4);
+        let started = p.peer_want(vec!["a".into(), "b".into()], None);
         let (export, ..) = started.export().unwrap();
-        p.peer_file(incoming("q", 6, false, None), 5);
+        p.peer_file(incoming("q", 6, false, None));
         assert!(p.sending() && p.receiving());
 
         p.closed();
@@ -912,11 +995,11 @@ fn a_closed_connection_drops_its_state_and_keeps_the_nothing_to_gain_set() {
                 .all(|a| matches!(a, SyncAction::Discard { .. }))
         );
         assert!(
-            p.local_notes(vec![note("a", 2, Some("D2"))], true, false, 7)
+            p.local_notes(vec![note("a", 2, Some("D2"))], true, false)
                 .is_empty()
         );
-        assert!(p.peer_want(vec!["a".into()], None, 8).is_empty());
-        assert!(p.peer_file(incoming("q", 7, false, None), 9).is_empty());
+        assert!(p.peer_want(vec!["a".into()], None).is_empty());
+        assert!(p.peer_file(incoming("q", 7, false, None)).is_empty());
         // What outlives it: "nothing to gain" (and what this side holds, for the next connection's list).
         assert!(p.is_fruitless("z".into(), "PZ".into()));
         assert_eq!(memory.fruitless_count(), 1);
@@ -930,7 +1013,7 @@ fn a_closed_connection_drops_its_state_and_keeps_the_nothing_to_gain_set() {
         );
         // A fresh connection starts with nothing announced: the whole list goes again.
         assert_eq!(
-            p.tell(vec![note("a", 2, Some("D2"))], true, true, 11)
+            p.tell(vec![note("a", 2, Some("D2"))], true, true)
                 .announced(),
             vec!["a"]
         );
@@ -943,7 +1026,7 @@ fn a_v0_peer_is_served_by_sequence_and_the_mac_asks_it_without_a_comparison() {
     let p = Dialogue::unconnected(LinkRole::Phone, SyncMemory::new());
     p.connected(0, false, false);
     let offer = p.send_note("a", 5, "ignored", 0);
-    let have = p.peer_have("a".into(), 5, None, 1);
+    let have = p.peer_have("a".into(), 5, None);
     assert!(have.contains(&SyncAction::Delivered {
         id: "a".into(),
         seq: 5
@@ -951,13 +1034,13 @@ fn a_v0_peer_is_served_by_sequence_and_the_mac_asks_it_without_a_comparison() {
     assert!(have.contains(&SyncAction::EndTransfer { xfer: offer.xfer }));
     assert!(have.compare().is_none());
     // A v0 Mac's `notes` are not acted on by a phone.
-    assert!(p.peer_notes(vec![note("a", 1, None)], None, 2).is_empty());
+    assert!(p.peer_notes(vec![note("a", 1, None)], None).is_empty());
 
     // The Mac, with a v0 phone: announces nothing, serves nothing, asks by sequence the platform worked out.
     let m = Dialogue::unconnected(LinkRole::Mac, SyncMemory::new());
     m.connected(0, false, false);
-    assert!(m.peer_notes(vec![note("a", 1, None)], None, 0).is_empty());
-    assert!(m.peer_want(vec!["a".into()], None, 1).is_empty());
+    assert!(m.peer_notes(vec![note("a", 1, None)], None).is_empty());
+    assert!(m.peer_want(vec!["a".into()], None).is_empty());
     assert_eq!(m.ask_for(vec![note("a", 1, None)], 2).wanted(), vec!["a"]);
     // It takes the phone's file and answers with a bare `have`.
     let done = m.receive(
@@ -1028,7 +1111,7 @@ fn an_answer_from_an_earlier_connection_or_given_twice_says_nothing() {
     for role in ROLES {
         let p = Dialogue::new(role, true, false);
         let compare = p
-            .peer_notes(vec![note("a", 4, Some("D1"))], None, 0)
+            .peer_notes(vec![note("a", 4, Some("D1"))], None)
             .compare()
             .expect("compared");
         let heads_read = p
@@ -1041,10 +1124,10 @@ fn an_answer_from_an_earlier_connection_or_given_twice_says_nothing() {
 
         // An export and a merge in flight when the connection ends.
         let export = p
-            .peer_want(vec!["b".into()], None, 3)
+            .peer_want(vec!["b".into()], None)
             .export()
             .expect("export");
-        p.peer_file(incoming("c", 1, false, None), 4);
+        p.peer_file(incoming("c", 1, false, None));
         p.arrive(1);
         let merging = p.verify(1);
         let ticket = merging.store().expect("merged");
@@ -1067,16 +1150,16 @@ fn what_arrives_for_a_transfer_that_is_already_over_says_nothing() {
     for role in ROLES {
         let p = Dialogue::new(role, false, false);
         let offer = p.send_note("a", 2, "D", 0);
-        p.peer_have("a".into(), 2, None, 1);
+        p.peer_have("a".into(), 2, None);
         p.transfer_sent(offer.xfer, 2);
-        assert!(p.outgoing_failed(offer.xfer, 3).is_empty(), "{role:?}");
+        assert!(p.outgoing_failed(offer.xfer).is_empty(), "{role:?}");
         assert!(
-            p.peer_file_error(offer.xfer, "a".into(), "hash".into(), 4)
+            p.peer_file_error(offer.xfer, "a".into(), "hash".into())
                 .is_empty()
         );
         assert!(p.tick(120_000).is_empty());
         // A file being merged can no longer fail.
-        p.peer_file(incoming("b", 7, false, None), 5);
+        p.peer_file(incoming("b", 7, false, None));
         p.arrive(7);
         assert!(!p.verify(7).is_empty());
         assert!(p.verify(7).is_empty(), "verified once");

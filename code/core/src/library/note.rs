@@ -76,6 +76,8 @@ pub(super) struct Runtime {
     /// Sample bounds per stroke `[min_x, min_y, max_x, max_y]` (samples never change), read
     /// lazily for the auto-height page's content bottom.
     ink_bounds: HashMap<MarkId, [f32; 4]>,
+    /// Whether this handle has committed a text effect: the table for them is then there.
+    has_text_effects: bool,
     /// The local sequence of the projection last stored in the file, and when it was stored.
     saved: u64,
     saved_at: std::time::Instant,
@@ -161,6 +163,7 @@ impl Note {
                 events: VecDeque::new(),
                 digest: None,
                 ink_bounds: HashMap::new(),
+                has_text_effects: false,
                 // The sequence of the projection in the file: `state` is that projection caught up by `lag` operations.
                 saved: state_sequence.saturating_sub(lag.operations),
                 saved_at: std::time::Instant::now(),
@@ -198,34 +201,36 @@ fn write_commit(
     mark_effects: &[MarkEffect],
     author: &AuthorId,
     save_projection: bool,
+    has_text_effects: bool,
 ) -> CoreResult<(u64, Option<u64>)> {
     if !candidate.text_effects.is_empty() {
-        tx.execute_batch("CREATE TABLE IF NOT EXISTS text_effects(operation_id TEXT PRIMARY KEY, effects TEXT NOT NULL);")
-            .map_err(storage)?;
+        // Not a marker: a note raised past v4 by something else may have no text yet, so no version says it is there.
+        if !has_text_effects {
+            tx.execute_batch("CREATE TABLE IF NOT EXISTS text_effects(operation_id TEXT PRIMARY KEY, effects TEXT NOT NULL);")
+                .map_err(storage)?;
+        }
         tx.execute(
             "INSERT INTO text_effects VALUES (?1,?2)",
             params![command.operation_id, store::json(&candidate.text_effects)?],
         )
         .map_err(storage)?;
-        store::raise_version(tx, store::TEXT_NOTE_VERSION)?;
+        store::raise_version(tx, store::TEXT_NOTE_VERSION, "")?;
     }
     if matches!(
         command.body,
         CommandBody::CompanionMarks { .. } | CommandBody::SetCompanionSettings { .. }
     ) {
-        tx.execute_batch(store::MARKER_COMPANION).map_err(storage)?;
-        store::raise_version(tx, store::COMPANION_NOTE_VERSION)?;
+        store::raise_version(tx, store::COMPANION_NOTE_VERSION, store::MARKER_COMPANION)?;
         if let CommandBody::CompanionMarks { mutations } = &command.body
             && mutations
                 .iter()
                 .any(|m| matches!(m.body, CompanionBody::Picture { .. }))
         {
-            tx.execute_batch(store::MARKER_PICTURE).map_err(storage)?;
-            store::raise_version(tx, store::PICTURE_NOTE_VERSION)?;
+            store::raise_version(tx, store::PICTURE_NOTE_VERSION, store::MARKER_PICTURE)?;
         }
     }
     if let CommandBody::ImageMarks { mutations } = &command.body {
-        tx.execute_batch(store::MARKERS_IMAGE).map_err(storage)?;
+        store::raise_version(tx, store::IMAGE_NOTE_VERSION, store::MARKERS_IMAGE)?;
         for mutation in mutations {
             if let ImageMutation::Add {
                 image_id, bytes, ..
@@ -238,8 +243,8 @@ fn write_commit(
                 .map_err(storage)?;
             }
         }
-        store::raise_version(tx, store::IMAGE_NOTE_VERSION)?;
     }
+    // The chain below v8 is marker-checked, so a lower note gets every marker at once.
     if let CommandBody::Marks { mutations } = &command.body
         && mutations.iter().any(|m| match m {
             MarkMutation::AddStroke { brush, .. } | MarkMutation::RestyleStroke { brush, .. } => {
@@ -247,18 +252,11 @@ fn write_commit(
             }
             _ => false,
         })
-        && store::check_version(tx)? < store::BRUSH_NOTE_VERSION
     {
-        // The chain below v8 is marker-checked, so a lower note gets every marker at once.
-        tx.execute_batch(store::MARKERS_V8).map_err(storage)?;
-        tx.pragma_update(None, "user_version", store::BRUSH_NOTE_VERSION)
-            .map_err(storage)?;
+        store::raise_version(tx, store::BRUSH_NOTE_VERSION, store::MARKERS_V8)?;
     }
-    if uses_pages(&command.body) && store::check_version(tx)? < store::PAGES_NOTE_VERSION {
-        tx.execute_batch(store::MARKERS_V8).map_err(storage)?;
-        tx.execute_batch(store::MARKER_V9).map_err(storage)?;
-        tx.pragma_update(None, "user_version", store::PAGES_NOTE_VERSION)
-            .map_err(storage)?;
+    if uses_pages(&command.body) {
+        store::raise_version(tx, store::PAGES_NOTE_VERSION, store::MARKERS_V9)?;
     }
     let stored = if save_projection {
         Some(store::save(tx, candidate)?)
@@ -372,6 +370,48 @@ pub(super) fn snapshot(note: &Note) -> CoreResult<NoteSnapshot> {
     r.snapshot_for(&note.library.author)
 }
 
+/// The notebook and the metadata head, without a snapshot.
+pub(super) fn metadata(note: &Note) -> CoreResult<(Option<String>, OperationId)> {
+    let r = lock(&note.runtime)?;
+    r.db()?;
+    Ok((
+        r.state.notebook.clone(),
+        r.state.metadata_head.operation_id.clone(),
+    ))
+}
+
+pub(super) fn plan_add_page(
+    note: &Note,
+    slot: PageSlot,
+    size: Option<PageDims>,
+    operation_id: OperationId,
+    sheet_id: SheetId,
+) -> CoreResult<AddPagePlan> {
+    let r = lock(&note.runtime)?;
+    r.db()?;
+    crate::pages::plan::plan_add_page(&r.state, slot, size, operation_id, sheet_id)
+}
+
+pub(super) fn plan_rotate_pages(
+    note: &Note,
+    sheet_ids: Vec<SheetId>,
+    quarters: i32,
+    operation_id: OperationId,
+) -> CoreResult<Vec<Command>> {
+    let mut r = lock(&note.runtime)?;
+    r.db()?;
+    let mut pages = r.state.page_views(0.0);
+    // The old auto-height page's height comes from its content, which is read only when that page is turned.
+    if pages
+        .iter()
+        .any(|p| p.auto_height && sheet_ids.contains(&p.sheet_id))
+    {
+        let bottom = r.content_bottom()?;
+        pages = r.state.page_views(bottom);
+    }
+    crate::pages::plan::plan_rotate_pages(&r.state, &pages, sheet_ids, quarters, operation_id)
+}
+
 pub(super) fn stroke_target(
     note: &Note,
     mark_id: MarkId,
@@ -433,21 +473,74 @@ pub(super) fn get_image_bytes(note: &Note, image_id: MarkId) -> CoreResult<Vec<u
     .ok_or_else(missing)
 }
 
-pub(super) fn submit(note: &Note, command: Command) -> CoreResult<Receipt> {
-    submit_as(note, command, &note.library.author)
+/// What the companion may submit: its own items, undo and redo, marking pictures seen, and inserting the embed line
+/// of a drawing that exists. The drawing is looked up under the lock the commit then keeps.
+pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt> {
+    let drawing = match &command.body {
+        CommandBody::ImageMarks { mutations }
+            if mutations
+                .iter()
+                .all(|m| matches!(m, ImageMutation::MarkSeen { .. })) =>
+        {
+            None
+        }
+        CommandBody::CompanionMarks { .. }
+        | CommandBody::Undo { .. }
+        | CommandBody::Redo { .. } => None,
+        CommandBody::Marks { mutations } if mutations.len() == 1 => {
+            let MarkMutation::SpliceText {
+                delete: 0, insert, ..
+            } = &mutations[0]
+            else {
+                return Err(invalid("Agent cannot edit user text"));
+            };
+            let id = insert
+                .strip_prefix("\n![[syncr-drawing:")
+                .and_then(|s| s.strip_suffix("]]\n"))
+                .ok_or_else(|| invalid("Agent can insert only a drawing embed"))?;
+            validation::id(id)?;
+            Some(MarkId::from(id))
+        }
+        _ => return Err(invalid("Agent cannot edit user text or settings")),
+    };
+    let mut r = lock(&note.runtime)?;
+    r.db()?;
+    if let Some(drawing) = drawing
+        && !r.state.companion_items.iter().any(|v| {
+            v.id == drawing
+                && !v.tombstone
+                && matches!(
+                    v.body,
+                    CompanionBody::Drawing { .. } | CompanionBody::Picture { .. }
+                )
+        })
+    {
+        return Err(invalid("Drawing embed must reference a drawing"));
+    }
+    submit_locked(note, &mut r, command, &note.agent_author_id(), true)
 }
-pub(super) fn submit_as(note: &Note, command: Command, author: &AuthorId) -> CoreResult<Receipt> {
-    submit_checked(note, command, author, true)
+
+pub(super) fn submit(note: &Note, command: Command) -> CoreResult<Receipt> {
+    submit_checked(note, command, &note.library.author, true)
 }
 /// `enforce_author_policy` is false only for operations merged from another copy of the
 /// note: they already passed admission where they were made.
 pub(super) fn submit_checked(
     note: &Note,
-    mut command: Command,
+    command: Command,
     author: &AuthorId,
     enforce_author_policy: bool,
 ) -> CoreResult<Receipt> {
     let mut r = lock(&note.runtime)?;
+    submit_locked(note, &mut r, command, author, enforce_author_policy)
+}
+fn submit_locked(
+    note: &Note,
+    r: &mut Runtime,
+    mut command: Command,
+    author: &AuthorId,
+    enforce_author_policy: bool,
+) -> CoreResult<Receipt> {
     let db = r.db()?;
     validation::id(command.operation_id.as_str())?;
     command.dependencies.sort();
@@ -498,6 +591,7 @@ pub(super) fn submit_checked(
     let mark_effects = candidate.mark_effects_since(&r.state);
     let save_projection = candidate.sequence - r.saved.min(candidate.sequence) >= SAVE_EVERY
         || r.saved_at.elapsed() >= SAVE_AFTER;
+    let has_text_effects = r.has_text_effects;
     let tx =
         r.db.as_mut()
             .ok_or_else(closed)?
@@ -512,6 +606,7 @@ pub(super) fn submit_checked(
         &mark_effects,
         author,
         save_projection,
+        has_text_effects,
     )?;
     fault::crash_point("command_before_commit");
     tx.commit().map_err(storage)?;
@@ -520,6 +615,7 @@ pub(super) fn submit_checked(
         Some(bytes) => r.stored(candidate.sequence, bytes),
         None => r.tail_bytes += payload,
     }
+    r.has_text_effects |= !candidate.text_effects.is_empty();
     candidate.text_effects.clear();
     r.digest = None;
     r.state = candidate;

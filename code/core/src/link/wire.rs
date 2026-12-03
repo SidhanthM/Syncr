@@ -14,9 +14,13 @@
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap
 )]
-use crate::{BrushSize, CoreResult, PenLook, error::invalid};
+use crate::{BrushSize, CoreError, CoreResult, PenLook, error::invalid};
+use serde::{
+    Serialize, Serializer,
+    ser::{Error as _, SerializeMap},
+};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// First byte of a control message.
 pub const KIND_CONTROL: u8 = 0x4A;
@@ -254,24 +258,30 @@ pub fn wire_limits() -> WireLimits {
 }
 
 /// A rectangle in canvas units.
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record, Serialize)]
 pub struct WireRect {
+    #[serde(serialize_with = "to_tenth")]
     pub x: f64,
+    #[serde(serialize_with = "to_tenth")]
     pub y: f64,
+    #[serde(serialize_with = "to_tenth")]
     pub w: f64,
+    #[serde(serialize_with = "to_tenth")]
     pub h: f64,
 }
 
 /// One note in a manifest. `digest` (SHA-256 hex over the note's sorted operation IDs) and `ops` are link v1; a note announced
 /// without them is wanted by sequence only.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record, Serialize)]
 pub struct NoteEntry {
     pub id: String,
     pub seq: i64,
     pub title: String,
     #[uniffi(default = None)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub digest: Option<String>,
     #[uniffi(default = None)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ops: Option<i64>,
 }
 
@@ -579,7 +589,7 @@ fn bad<T>(why: &'static str) -> R<T> {
     Err(Bad(why))
 }
 
-fn refuse(why: Bad) -> crate::CoreError {
+fn refuse(why: Bad) -> CoreError {
     invalid(why.0)
 }
 
@@ -587,211 +597,25 @@ fn refuse(why: Bad) -> crate::CoreError {
 // Writing
 // ---------------------------------------------------------------------------------------------------------------------------
 
-struct Writer {
-    out: Vec<u8>,
-    ok: bool,
-    why: &'static str,
+/// A finite number. serde_json writes one that is not finite as `null`; the message is refused instead.
+struct Num(f64);
+
+impl Serialize for Num {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        if self.0.is_finite() {
+            s.serialize_f64(self.0)
+        } else {
+            Err(S::Error::custom("a number is not finite"))
+        }
+    }
 }
 
-impl Writer {
-    fn begin(prefix: bool, t: &str) -> Writer {
-        let mut out = Vec::with_capacity(256);
-        if prefix {
-            out.extend_from_slice(&[0, 0, 0, 0]);
-        }
-        out.push(KIND_CONTROL);
-        out.extend_from_slice(b"{\"t\":\"");
-        out.extend_from_slice(t.as_bytes());
-        out.push(b'"');
-        Writer {
-            out,
-            ok: true,
-            why: "a number is not finite",
-        }
-    }
+/// A list of finite numbers.
+struct Nums<'a>(&'a [f64]);
 
-    fn key(&mut self, key: &str) {
-        self.out.extend_from_slice(b",\"");
-        self.out.extend_from_slice(key.as_bytes());
-        self.out.extend_from_slice(b"\":");
-    }
-
-    fn string_value(&mut self, s: &str) {
-        // serde_json escapes quotes, backslashes and control characters and writes everything else as UTF-8.
-        let _ = serde_json::to_writer(&mut self.out, s);
-    }
-
-    fn float_value(&mut self, v: f64) {
-        if v.is_finite() {
-            let _ = serde_json::to_writer(&mut self.out, &v);
-        } else {
-            self.ok = false;
-            self.out.extend_from_slice(b"0");
-        }
-    }
-
-    fn str(&mut self, key: &str, v: &str) -> &mut Self {
-        self.key(key);
-        self.string_value(v);
-        self
-    }
-
-    fn opt_str(&mut self, key: &str, v: &Option<String>) -> &mut Self {
-        self.key(key);
-        match v {
-            Some(s) => self.string_value(s),
-            None => self.out.extend_from_slice(b"null"),
-        }
-        self
-    }
-
-    fn int(&mut self, key: &str, v: i64) -> &mut Self {
-        self.key(key);
-        self.out.extend_from_slice(v.to_string().as_bytes());
-        self
-    }
-
-    fn bool(&mut self, key: &str, v: bool) -> &mut Self {
-        self.key(key);
-        self.out
-            .extend_from_slice(if v { b"true" } else { b"false" });
-        self
-    }
-
-    /// Only when true: a capability an older peer has never seen.
-    fn flag(&mut self, key: &str, v: bool) -> &mut Self {
-        if v {
-            self.bool(key, true);
-        }
-        self
-    }
-
-    fn float(&mut self, key: &str, v: f64) -> &mut Self {
-        self.key(key);
-        self.float_value(v);
-        self
-    }
-
-    fn opt_int(&mut self, key: &str, v: Option<i64>) -> &mut Self {
-        if let Some(v) = v {
-            self.int(key, v);
-        }
-        self
-    }
-
-    fn floats(&mut self, key: &str, v: &[f64]) -> &mut Self {
-        self.key(key);
-        self.out.push(b'[');
-        for (i, f) in v.iter().enumerate() {
-            if i > 0 {
-                self.out.push(b',');
-            }
-            self.float_value(*f);
-        }
-        self.out.push(b']');
-        self
-    }
-
-    fn strings(&mut self, key: &str, v: &[String]) -> &mut Self {
-        self.key(key);
-        self.out.push(b'[');
-        for (i, s) in v.iter().enumerate() {
-            if i > 0 {
-                self.out.push(b',');
-            }
-            self.string_value(s);
-        }
-        self.out.push(b']');
-        self
-    }
-
-    /// A string-to-string map, keys sorted (the order of a hash map is not stable). `first` names keys that come first, in order.
-    fn string_map(
-        &mut self,
-        key: &str,
-        map: &HashMap<String, String>,
-        first: &[&str],
-    ) -> &mut Self {
-        self.key(key);
-        self.map_body(map, first);
-        self
-    }
-
-    /// A map keyed by drawing tool, in the order of `InkTool::ORDER` (the order of a hash map is not stable).
-    fn tool_map<V>(
-        &mut self,
-        key: &str,
-        map: &HashMap<InkTool, V>,
-        value: impl Fn(&V) -> &str,
-    ) -> &mut Self {
-        self.key(key);
-        self.out.push(b'{');
-        let mut first = true;
-        for tool in InkTool::ORDER {
-            let Some(v) = map.get(&tool) else { continue };
-            if !first {
-                self.out.push(b',');
-            }
-            first = false;
-            self.string_value(tool.name());
-            self.out.push(b':');
-            self.string_value(value(v));
-        }
-        self.out.push(b'}');
-        self
-    }
-
-    fn map_body(&mut self, map: &HashMap<String, String>, first: &[&str]) {
-        let mut keys: Vec<&String> = map.keys().collect();
-        keys.sort_by(|a, b| {
-            let rank = |k: &String| {
-                first
-                    .iter()
-                    .position(|f| *f == k.as_str())
-                    .unwrap_or(first.len())
-            };
-            rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
-        });
-        self.out.push(b'{');
-        for (i, k) in keys.into_iter().enumerate() {
-            if i > 0 {
-                self.out.push(b',');
-            }
-            self.string_value(k);
-            self.out.push(b':');
-            self.string_value(&map[k]);
-        }
-        self.out.push(b'}');
-    }
-
-    fn rect(&mut self, key: &str, r: &WireRect) -> &mut Self {
-        self.key(key);
-        self.out.extend_from_slice(b"{\"x\":");
-        self.float_value(tenth(r.x));
-        self.out.extend_from_slice(b",\"y\":");
-        self.float_value(tenth(r.y));
-        self.out.extend_from_slice(b",\"w\":");
-        self.float_value(tenth(r.w));
-        self.out.extend_from_slice(b",\"h\":");
-        self.float_value(tenth(r.h));
-        self.out.push(b'}');
-        self
-    }
-
-    fn finish(mut self, prefix: bool) -> CoreResult<Vec<u8>> {
-        if !self.ok {
-            return Err(invalid(&format!("link message: {}", self.why)));
-        }
-        self.out.push(b'}');
-        let body = self.out.len() - if prefix { 4 } else { 0 };
-        let length = u32::try_from(body)
-            .ok()
-            .filter(|_| body <= MAX_MESSAGE)
-            .ok_or_else(|| invalid("link message: larger than the 64 KiB message limit"))?;
-        if prefix {
-            self.out[..4].copy_from_slice(&length.to_be_bytes());
-        }
-        Ok(self.out)
+impl Serialize for Nums<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.0.iter().map(|v| Num(*v)))
     }
 }
 
@@ -799,350 +623,270 @@ fn tenth(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
-    use LinkMessage as M;
-    let mut w;
-    match message {
-        M::Hello {
-            device,
-            phone_id,
-            token,
-            v,
-            delta,
-            push,
-            keep,
-            ptime,
-            tools,
-        } => {
-            w = Writer::begin(prefix, "hello");
-            w.int("v", *v as i64)
-                .str("device", device)
-                .str("phone_id", phone_id)
-                .opt_str("token", token);
-            w.flag("delta", *delta)
-                .flag("push", *push)
-                .flag("keep", *keep)
-                .flag("ptime", *ptime)
-                .flag("tools", *tools);
-        }
-        M::Welcome {
-            v,
-            mac,
-            mac_id,
-            epoch,
-            delta,
-            push,
-            keep,
-            ptime,
-            tools,
-        } => {
-            w = Writer::begin(prefix, "welcome");
-            w.int("v", *v as i64)
-                .str("mac", mac)
-                .str("mac_id", mac_id)
-                .int("epoch", *epoch);
-            w.flag("delta", *delta)
-                .flag("push", *push)
-                .flag("keep", *keep)
-                .flag("ptime", *ptime)
-                .flag("tools", *tools);
-        }
-        M::PairRequest => w = Writer::begin(prefix, "pair"),
-        M::Code { code } => {
-            w = Writer::begin(prefix, "code");
-            w.str("code", code);
-        }
-        M::Paired { token } => {
-            w = Writer::begin(prefix, "paired");
-            w.str("token", token);
-        }
-        M::Denied { left } => {
-            w = Writer::begin(prefix, "denied");
-            w.int("left", *left as i64);
-        }
-        M::Bye { reason } => {
-            w = Writer::begin(prefix, "bye");
-            w.str("reason", reason);
-        }
-        M::Ping { id, at } => {
-            w = Writer::begin(prefix, "ping");
-            w.int("id", *id).int("at", *at);
-        }
-        M::Pong {
-            id,
-            at,
-            now,
-            got_us,
-            now_us,
-        } => {
-            w = Writer::begin(prefix, "pong");
-            w.int("id", *id)
-                .int("at", *at)
-                .int("now", *now)
-                .opt_int("got_us", *got_us)
-                .opt_int("now_us", *now_us);
-        }
-        M::Notes { notes, trash } => {
-            w = Writer::begin(prefix, "notes");
-            w.key("notes");
-            w.out.push(b'[');
-            for (i, n) in notes.iter().enumerate() {
-                if i > 0 {
-                    w.out.push(b',');
-                }
-                w.out.extend_from_slice(b"{\"id\":");
-                w.string_value(&n.id);
-                w.out.extend_from_slice(b",\"seq\":");
-                w.out.extend_from_slice(n.seq.to_string().as_bytes());
-                w.out.extend_from_slice(b",\"title\":");
-                w.string_value(&n.title);
-                if let Some(d) = &n.digest {
-                    w.out.extend_from_slice(b",\"digest\":");
-                    w.string_value(d);
-                }
-                if let Some(o) = n.ops {
-                    w.out.extend_from_slice(b",\"ops\":");
-                    w.out.extend_from_slice(o.to_string().as_bytes());
-                }
-                w.out.push(b'}');
-            }
-            w.out.push(b']');
-            if let Some(t) = trash {
-                w.strings("trash", t);
-            }
-        }
-        M::Want { ids, base } => {
-            w = Writer::begin(prefix, "want");
-            w.strings("ids", ids);
-            if let Some(base) = base.as_ref().filter(|b| !b.is_empty()) {
-                w.key("base");
-                let mut notes: Vec<&String> = base.keys().collect();
-                notes.sort();
-                w.out.push(b'{');
-                for (i, note) in notes.into_iter().enumerate() {
-                    if i > 0 {
-                        w.out.push(b',');
-                    }
-                    w.string_value(note);
-                    w.out.push(b':');
-                    w.map_body(&base[note], &[]);
-                }
-                w.out.push(b'}');
-            }
-        }
-        M::File { offer } => {
-            w = Writer::begin(prefix, "file");
-            w.int("xfer", offer.xfer)
-                .str("id", &offer.id)
-                .int("seq", offer.seq)
-                .int("size", offer.size)
-                .str("sha256", &offer.sha256)
-                .int("chunks", offer.chunks);
-            w.flag("delta", offer.delta);
-            if let Some(h) = offer.heads.as_ref().filter(|h| !h.is_empty()) {
-                w.string_map("heads", h, &[]);
-            }
-        }
-        M::FileEnd { xfer } => {
-            w = Writer::begin(prefix, "file_end");
-            w.int("xfer", *xfer);
-        }
-        M::Have {
-            id,
-            seq,
-            digest,
-            ops,
-        } => {
-            w = Writer::begin(prefix, "have");
-            w.str("id", id).int("seq", *seq);
-            if let Some(d) = digest {
-                w.str("digest", d);
-            }
-            w.opt_int("ops", *ops);
-        }
-        M::FileError { xfer, id, reason } => {
-            w = Writer::begin(prefix, "file_error");
-            w.int("xfer", *xfer).str("id", id).str("reason", reason);
-        }
-        M::Viewing { id } => {
-            w = Writer::begin(prefix, "viewing");
-            w.opt_str("id", id);
-        }
-        M::Pad { on } => {
-            w = Writer::begin(prefix, "pad");
-            w.bool("on", *on);
-        }
-        M::Target { info } => {
-            w = Writer::begin(prefix, "target");
-            match info {
-                None => {
-                    w.key("note");
-                    w.out.extend_from_slice(b"null");
-                }
-                Some(i) => {
-                    w.str("note", &i.note)
-                        .str("sheet", &i.sheet)
-                        .bool("writable", i.writable)
-                        .int("rev", i.rev);
-                    if let Some(r) = &i.frame {
-                        w.rect("frame", r);
-                    }
-                    if let Some(r) = &i.view {
-                        w.rect("view", r);
-                    }
-                    if let Some(h) = i.page_height {
-                        w.key("page");
-                        w.out.extend_from_slice(b"{\"w\":4800,\"h\":");
-                        w.float_value(tenth(h));
-                        w.out.push(b'}');
-                    }
-                    if let Some(vp) = &i.vp {
-                        w.floats("vp", vp);
-                    }
-                    if let Some(r) = &i.paper {
-                        w.rect("paper", r);
-                    }
-                }
-            }
-        }
-        M::Layout {
-            note,
-            sheet,
-            scale,
-            blocks,
-            cards,
-        } => {
-            w = Writer::begin(prefix, "layout");
-            w.str("note", note).str("sheet", sheet);
-            w.key("scale");
-            w.float_value((scale * 1000.0).round() / 1000.0);
-            write_layout(&mut w, blocks, cards);
-        }
-        M::PadMode {
-            local,
-            aspect,
-            read,
-        } => {
-            w = Writer::begin(prefix, "padmode");
-            w.bool("local", *local)
-                .bool("pics", false)
-                .float("aspect", *aspect)
-                .str("mode", if *read { "read" } else { "edit" });
-        }
-        M::Scroll { dx, dy, zoom } => {
-            w = Writer::begin(prefix, "scroll");
-            w.float("dx", tenth(*dx))
-                .float("dy", tenth(*dy))
-                .float("zoom", *zoom);
-        }
-        M::Frame { rect } => {
-            w = Writer::begin(prefix, "frame");
-            w.float("x", tenth(rect.x))
-                .float("y", tenth(rect.y))
-                .float("w", tenth(rect.w))
-                .float("h", tenth(rect.h));
-        }
-        M::Udp { port, key } => {
-            w = Writer::begin(prefix, "udp");
-            w.int("port", *port as i64).str("key", key);
-        }
-        M::Bluetooth { service, key } => {
-            w = Writer::begin(prefix, "bluetooth");
-            w.str("service", service).str("key", key);
-        }
-        M::PointerMode { v, on } => {
-            w = Writer::begin(prefix, "pointermode");
-            w.int("v", *v as i64).bool("on", *on);
-        }
-        M::PointerState { v, ready, message } => {
-            w = Writer::begin(prefix, "pointerstate");
-            w.int("v", *v as i64)
-                .bool("ready", *ready)
-                .str("message", message);
-        }
-        M::Pointer {
-            seq,
-            dx,
-            dy,
-            sx,
-            sy,
-            buttons,
-            click,
-            scroll_end,
-            ts,
-        } => {
-            w = Writer::begin(prefix, "pointer");
-            w.int("v", 1)
-                .int("seq", *seq)
-                .float("dx", *dx)
-                .float("dy", *dy)
-                .float("sx", *sx)
-                .float("sy", *sy);
-            w.int("buttons", *buttons as i64)
-                .int("click", *click as i64)
-                .flag("se", *scroll_end)
-                .opt_int("ts", *ts);
-        }
-        M::StrokeAck { id, ok, why } => {
-            w = Writer::begin(prefix, "stroke_ack");
-            w.str("id", id).bool("ok", *ok);
-            if let Some(why) = why {
-                w.str("why", why);
-            }
-        }
-        M::StrokeRev { id, rev, vp } => {
-            w = Writer::begin(prefix, "stroke_rev");
-            w.str("id", id).int("rev", *rev);
-            if let Some(vp) = vp {
-                w.floats("vp", vp);
-            }
-        }
-        M::Tool { tool: t } => {
-            w = Writer::begin(prefix, "tool");
-            w.str("tool", t.tool.name()).str("pen", t.pen.name());
-            w.tool_map("sizes", &t.sizes, |size| size.name())
-                .tool_map("inks", &t.inks, |ink| ink.as_str());
-            w.bool("lassoBox", t.lasso_box)
-                .int("n", t.n)
-                .opt_int("ack", t.ack);
-        }
-        M::Path { path: p } => {
-            w = Writer::begin(prefix, "path");
-            w.str("kind", p.kind.name())
-                .str("id", &p.id)
-                .str("note", &p.note)
-                .str("sheet", &p.sheet)
-                .str("space", p.space.name());
-            w.opt_int("rev", p.rev);
-            w.floats("pts", &p.pts).str("phase", p.phase.name());
-        }
-        M::History { redo } => {
-            w = Writer::begin(prefix, "history");
-            w.bool("redo", *redo);
-        }
-    }
-    w.finish(prefix)
+/// `serialize_with` for a number written to 0.1.
+fn to_tenth<S: Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
+    Num(tenth(*v)).serialize(s)
 }
 
-/// The blocks and cards of a `layout`. Lines go as pairs (start, top) of whole numbers, each a difference from the line before (the
-/// first from zero), the top in tenths of a unit: a typical line is about seven bytes. A block that cannot be written (starts that do not
-/// rise, tops that fall, a count over its limit) makes the whole message an error rather than a wrong one.
-fn write_layout(w: &mut Writer, blocks: &[LayoutBlock], cards: &[LayoutCard]) {
+/// A target's `page`: the reference width and the pages' height.
+#[derive(Serialize)]
+struct Page {
+    w: u32,
+    #[serde(serialize_with = "to_tenth")]
+    h: f64,
+}
+
+/// A string-to-value map, keys sorted: the order of a hash map is not stable.
+fn sorted<V>(map: &HashMap<String, V>) -> BTreeMap<&String, &V> {
+    map.iter().collect()
+}
+
+/// An object whose keys are written in the order given.
+struct Ordered<'a>(Vec<(&'static str, &'a str)>);
+
+impl Serialize for Ordered<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.0.iter().copied())
+    }
+}
+
+/// A map keyed by drawing tool, in the order of `InkTool::ORDER`.
+fn by_tool<'a, V>(map: &'a HashMap<InkTool, V>, value: impl Fn(&'a V) -> &'a str) -> Ordered<'a> {
+    Ordered(
+        InkTool::ORDER
+            .into_iter()
+            .filter_map(|tool| map.get(&tool).map(|v| (tool.name(), value(v))))
+            .collect(),
+    )
+}
+
+/// A block's lines go as pairs (start, top) of whole numbers, each a difference from the line before (the first from zero), the
+/// top in tenths of a unit: a typical line is about seven bytes. [`check_layout`] has passed the block before it is written.
+impl Serialize for LayoutBlock {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut lines = Vec::with_capacity(self.starts.len() * 2);
+        let (mut start, mut top) = (0i64, 0i64);
+        for (s, t) in self.starts.iter().zip(&self.tops) {
+            let (s, t) = (i64::from(*s), tenths(*t));
+            lines.extend([s - start, t - top]);
+            (start, top) = (s, t);
+        }
+        let mut m = serializer.serialize_map(None)?;
+        m.serialize_entry("id", &self.id)?;
+        m.serialize_entry("stamp", &self.stamp.to_ascii_lowercase())?;
+        m.serialize_entry("x", &Num(tenth(self.x)))?;
+        m.serialize_entry("w", &Num(tenth(self.w)))?;
+        m.serialize_entry("l", &lines)?;
+        m.end()
+    }
+}
+
+/// A card goes as `[id, x, y, w, h]`.
+impl Serialize for LayoutCard {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let n = |v: f64| Num(tenth(v));
+        (&self.id, n(self.x), n(self.y), n(self.w), n(self.h)).serialize(s)
+    }
+}
+
+/// The message's JSON: `t` first, then the keys in the order the phone has always written them. Absent optional fields and false
+/// capabilities are left out.
+impl Serialize for LinkMessage {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use LinkMessage as M;
+        let mut m = serializer.serialize_map(None)?;
+        // Entries that are always written.
+        macro_rules! put {
+            ($($key:literal: $value:expr),+) => {{ $(m.serialize_entry($key, &$value)?;)+ }};
+        }
+        // Entries written only when there is a value.
+        macro_rules! some {
+            ($($key:literal: $value:expr),+) => {{ $(if let Some(v) = $value { m.serialize_entry($key, &v)?; })+ }};
+        }
+        // Capabilities, written only when true: an older peer has never seen them.
+        macro_rules! flags {
+            ($($key:literal: $on:expr),+) => {{ $(if *$on { m.serialize_entry($key, &true)?; })+ }};
+        }
+        match self {
+            M::Hello {
+                device,
+                phone_id,
+                token,
+                v,
+                delta,
+                push,
+                keep,
+                ptime,
+                tools,
+            } => {
+                put!("t": "hello", "v": v, "device": device, "phone_id": phone_id, "token": token);
+                flags!("delta": delta, "push": push, "keep": keep, "ptime": ptime, "tools": tools);
+            }
+            M::Welcome {
+                v,
+                mac,
+                mac_id,
+                epoch,
+                delta,
+                push,
+                keep,
+                ptime,
+                tools,
+            } => {
+                put!("t": "welcome", "v": v, "mac": mac, "mac_id": mac_id, "epoch": epoch);
+                flags!("delta": delta, "push": push, "keep": keep, "ptime": ptime, "tools": tools);
+            }
+            M::PairRequest => put!("t": "pair"),
+            M::Code { code } => put!("t": "code", "code": code),
+            M::Paired { token } => put!("t": "paired", "token": token),
+            M::Denied { left } => put!("t": "denied", "left": left),
+            M::Bye { reason } => put!("t": "bye", "reason": reason),
+            M::Ping { id, at } => put!("t": "ping", "id": id, "at": at),
+            M::Pong {
+                id,
+                at,
+                now,
+                got_us,
+                now_us,
+            } => {
+                put!("t": "pong", "id": id, "at": at, "now": now);
+                some!("got_us": got_us, "now_us": now_us);
+            }
+            M::Notes { notes, trash } => {
+                put!("t": "notes", "notes": notes);
+                some!("trash": trash);
+            }
+            M::Want { ids, base } => {
+                put!("t": "want", "ids": ids);
+                let base = base.as_ref().filter(|b| !b.is_empty()).map(|b| {
+                    b.iter()
+                        .map(|(note, heads)| (note, sorted(heads)))
+                        .collect::<BTreeMap<_, _>>()
+                });
+                some!("base": base);
+            }
+            M::File { offer } => {
+                put!("t": "file", "xfer": offer.xfer, "id": offer.id, "seq": offer.seq);
+                put!("size": offer.size, "sha256": offer.sha256, "chunks": offer.chunks);
+                flags!("delta": &offer.delta);
+                some!("heads": offer.heads.as_ref().filter(|h| !h.is_empty()).map(sorted));
+            }
+            M::FileEnd { xfer } => put!("t": "file_end", "xfer": xfer),
+            M::Have {
+                id,
+                seq,
+                digest,
+                ops,
+            } => {
+                put!("t": "have", "id": id, "seq": seq);
+                some!("digest": digest, "ops": ops);
+            }
+            M::FileError { xfer, id, reason } => {
+                put!("t": "file_error", "xfer": xfer, "id": id, "reason": reason)
+            }
+            M::Viewing { id } => put!("t": "viewing", "id": id),
+            M::Pad { on } => put!("t": "pad", "on": on),
+            M::Target { info: None } => put!("t": "target", "note": None::<&str>),
+            M::Target { info: Some(i) } => {
+                put!("t": "target", "note": i.note, "sheet": i.sheet);
+                put!("writable": i.writable, "rev": i.rev);
+                some!("frame": i.frame, "view": i.view);
+                some!("page": i.page_height.map(|h| Page { w: 4800, h }));
+                some!("vp": i.vp.as_deref().map(Nums), "paper": i.paper);
+            }
+            M::Layout {
+                note,
+                sheet,
+                scale,
+                blocks,
+                cards,
+            } => {
+                let scale = Num((scale * 1000.0).round() / 1000.0);
+                put!("t": "layout", "note": note, "sheet": sheet, "scale": scale, "blocks": blocks);
+                if !cards.is_empty() {
+                    put!("cards": cards);
+                }
+            }
+            M::PadMode {
+                local,
+                aspect,
+                read,
+            } => {
+                let mode = if *read { "read" } else { "edit" };
+                // `pics` (the removed picture of the pad): an older Mac requires the field, and false asks it for none.
+                put!("t": "padmode", "local": local, "pics": false);
+                put!("aspect": Num(*aspect), "mode": mode);
+            }
+            M::Scroll { dx, dy, zoom } => {
+                put!("t": "scroll", "dx": Num(tenth(*dx)), "dy": Num(tenth(*dy)), "zoom": Num(*zoom))
+            }
+            M::Frame { rect: r } => {
+                put!("t": "frame", "x": Num(tenth(r.x)), "y": Num(tenth(r.y)));
+                put!("w": Num(tenth(r.w)), "h": Num(tenth(r.h)));
+            }
+            M::Udp { port, key } => put!("t": "udp", "port": port, "key": key),
+            M::Bluetooth { service, key } => {
+                put!("t": "bluetooth", "service": service, "key": key)
+            }
+            M::PointerMode { v, on } => put!("t": "pointermode", "v": v, "on": on),
+            M::PointerState { v, ready, message } => {
+                put!("t": "pointerstate", "v": v, "ready": ready, "message": message)
+            }
+            M::Pointer {
+                seq,
+                dx,
+                dy,
+                sx,
+                sy,
+                buttons,
+                click,
+                scroll_end,
+                ts,
+            } => {
+                put!("t": "pointer", "v": 1, "seq": seq);
+                put!("dx": Num(*dx), "dy": Num(*dy), "sx": Num(*sx), "sy": Num(*sy));
+                put!("buttons": buttons, "click": click);
+                flags!("se": scroll_end);
+                some!("ts": ts);
+            }
+            M::StrokeAck { id, ok, why } => {
+                put!("t": "stroke_ack", "id": id, "ok": ok);
+                some!("why": why);
+            }
+            M::StrokeRev { id, rev, vp } => {
+                put!("t": "stroke_rev", "id": id, "rev": rev);
+                some!("vp": vp.as_deref().map(Nums));
+            }
+            M::Tool { tool: t } => {
+                put!("t": "tool", "tool": t.tool.name(), "pen": t.pen.name());
+                put!("sizes": by_tool(&t.sizes, |size| size.name()));
+                put!("inks": by_tool(&t.inks, |ink| ink.as_str()));
+                put!("lassoBox": t.lasso_box, "n": t.n);
+                some!("ack": t.ack);
+            }
+            M::Path { path: p } => {
+                put!("t": "path", "kind": p.kind.name(), "id": p.id);
+                put!("note": p.note, "sheet": p.sheet, "space": p.space.name());
+                some!("rev": p.rev);
+                put!("pts": Nums(&p.pts), "phase": p.phase.name());
+            }
+            M::History { redo } => put!("t": "history", "redo": redo),
+        }
+        m.end()
+    }
+}
+
+/// Why a `layout` cannot be written, if it cannot: a block or card that would be wrong (starts that do not rise, tops that
+/// fall, a count over its limit) makes the whole message an error rather than a wrong one.
+fn check_layout(blocks: &[LayoutBlock], cards: &[LayoutCard]) -> Result<(), &'static str> {
     let lines: usize = blocks.iter().map(|b| b.starts.len()).sum();
     if blocks.len() > MAX_LAYOUT_BLOCKS
         || lines > MAX_LAYOUT_LINES
         || cards.len() > MAX_LAYOUT_CARDS
     {
-        w.ok = false;
-        w.why = "a layout is over its limits";
-        return;
+        return Err("a layout is over its limits");
     }
-    w.key("blocks");
-    w.out.push(b'[');
-    for (n, b) in blocks.iter().enumerate() {
-        if n > 0 {
-            w.out.push(b',');
-        }
+    for b in blocks {
         let rising = b.starts.windows(2).all(|p| p[0] < p[1]);
         let level = b.tops.windows(2).all(|p| tenths(p[0]) <= tenths(p[1]));
         if !valid_id(&b.id)
@@ -1150,46 +894,15 @@ fn write_layout(w: &mut Writer, blocks: &[LayoutBlock], cards: &[LayoutCard]) {
             || b.starts.len() != b.tops.len()
             || !rising
             || !level
-            || b.starts.iter().any(|s| *s as i64 > MAX_LAYOUT_UNITS)
+            || b.starts.iter().any(|s| i64::from(*s) > MAX_LAYOUT_UNITS)
             || b.tops
                 .iter()
                 .any(|t| !t.is_finite() || t.abs() > RECT_BOUND)
         {
-            w.ok = false;
-            w.why = "a layout block is not valid";
-            return;
+            return Err("a layout block is not valid");
         }
-        w.out.extend_from_slice(b"{\"id\":");
-        w.string_value(&b.id);
-        w.out.extend_from_slice(b",\"stamp\":");
-        w.string_value(&b.stamp.to_ascii_lowercase());
-        w.out.extend_from_slice(b",\"x\":");
-        w.float_value(tenth(b.x));
-        w.out.extend_from_slice(b",\"w\":");
-        w.float_value(tenth(b.w));
-        w.out.extend_from_slice(b",\"l\":[");
-        let (mut start, mut top) = (0i64, 0i64);
-        for (i, (s, t)) in b.starts.iter().zip(&b.tops).enumerate() {
-            if i > 0 {
-                w.out.push(b',');
-            }
-            let (s, t) = (*s as i64, tenths(*t));
-            w.out
-                .extend_from_slice(format!("{},{}", s - start, t - top).as_bytes());
-            (start, top) = (s, t);
-        }
-        w.out.extend_from_slice(b"]}");
     }
-    w.out.push(b']');
-    if cards.is_empty() {
-        return;
-    }
-    w.key("cards");
-    w.out.push(b'[');
-    for (n, c) in cards.iter().enumerate() {
-        if n > 0 {
-            w.out.push(b',');
-        }
+    for c in cards {
         if !valid_id(&c.id)
             || c.w <= 0.0
             || c.h <= 0.0
@@ -1197,30 +910,47 @@ fn write_layout(w: &mut Writer, blocks: &[LayoutBlock], cards: &[LayoutCard]) {
                 .iter()
                 .any(|v| !v.is_finite() || v.abs() > RECT_BOUND)
         {
-            w.ok = false;
-            w.why = "a layout card is not valid";
-            return;
+            return Err("a layout card is not valid");
         }
-        w.out.push(b'[');
-        w.string_value(&c.id);
-        for v in [c.x, c.y, c.w, c.h] {
-            w.out.push(b',');
-            w.float_value(tenth(v));
-        }
-        w.out.push(b']');
     }
-    w.out.push(b']');
+    Ok(())
 }
 
-/// In whole tenths of a unit. A float cast saturates at the ends of `i64` and gives 0 for NaN: `write_layout` compares
+/// In whole tenths of a unit. A float cast saturates at the ends of `i64` and gives 0 for NaN: [`check_layout`] compares
 /// tops through this before it has checked them, then refuses the block unless each is finite and within `RECT_BOUND`.
 fn tenths(v: f64) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "write_layout writes a tenth only of a top it found finite and within RECT_BOUND, at most 1e8"
+        reason = "a tenth is written only of a top check_layout found finite and within RECT_BOUND, at most 1e8"
     )]
     let whole = (v * 10.0).round() as i64;
     whole
+}
+
+fn unwritable(why: &str) -> CoreError {
+    invalid(&format!("link message: {why}"))
+}
+
+fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
+    if let LinkMessage::Layout { blocks, cards, .. } = message {
+        check_layout(blocks, cards).map_err(unwritable)?;
+    }
+    let mut out = Vec::with_capacity(256);
+    if prefix {
+        out.extend_from_slice(&[0, 0, 0, 0]);
+    }
+    out.push(KIND_CONTROL);
+    // Writing to memory cannot fail and every key is a string: the one error is `Num`'s.
+    serde_json::to_writer(&mut out, message).map_err(|_| unwritable("a number is not finite"))?;
+    let body = out.len() - if prefix { 4 } else { 0 };
+    let length = u32::try_from(body)
+        .ok()
+        .filter(|_| body <= MAX_MESSAGE)
+        .ok_or_else(|| unwritable("larger than the 64 KiB message limit"))?;
+    if prefix {
+        out[..4].copy_from_slice(&length.to_be_bytes());
+    }
+    Ok(out)
 }
 
 /// A short stamp of a text block's words (16 lowercase hex digits): FNV-1a over its UTF-16 code units, then its length. The Mac stamps

@@ -173,6 +173,8 @@ fn pct(v: &[f64], p: f64) -> f64 {
 fn sync(from: &Lib, to: &Lib, id: &NoteId, delta: &Path) -> SyncDigest {
     let heads = to.lib.note_sync_heads(id.clone()).unwrap();
     let note = from.lib.open_note(id.clone()).unwrap();
+    // A delta is never written over another.
+    let _ = std::fs::remove_file(delta);
     assert!(note.export_delta(heads, path(delta)).unwrap().anchored);
     let digest = note.sync_digest().unwrap();
     note.sync_heads().unwrap();

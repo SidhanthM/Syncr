@@ -80,7 +80,9 @@ fn stale_inverse_heads_abort_the_entire_batch() {
         {
             // Simulate a future foreign-author head without weakening the checked inverse.
             let mut r = note.runtime.lock().unwrap();
-            r.state.strokes[1].head.operation_id = foreign.clone();
+            std::sync::Arc::make_mut(&mut r.state.strokes)[1]
+                .head
+                .operation_id = foreign.clone();
         }
         let before = note.snapshot().unwrap();
         let mut expected = vec![foreign.clone(), expected_head];
@@ -183,10 +185,9 @@ fn close_checkpoint_failure_keeps_handle_open_and_export_failure_is_not_success(
     note.close_note().unwrap();
 }
 #[test]
-fn interrupted_index_update_is_recovered_from_published_metadata() {
+fn a_lost_creation_reply_is_recovered_from_published_metadata() {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(root.path().to_str().unwrap().into()).unwrap();
-    lib.catalog.lock().unwrap().db.execute_batch("CREATE TRIGGER fail_index BEFORE INSERT ON notes BEGIN SELECT RAISE(FAIL,'test'); END;").unwrap();
     let request = CreateNoteRequest {
         operation_id: new_id().into(),
         note_id: new_id().into(),
@@ -195,7 +196,7 @@ fn interrupted_index_update_is_recovered_from_published_metadata() {
         notebook: None,
         kind: NoteKind::Note,
     };
-    // Deliberately lose the successful reply while the cache is still unwritable.
+    // Deliberately lose the successful reply.
     lib.create_note(request.clone()).unwrap();
     assert!(matches!(
         lib.lookup_creation(request.operation_id.clone()).unwrap(),

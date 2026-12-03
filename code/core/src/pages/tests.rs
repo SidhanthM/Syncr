@@ -316,6 +316,152 @@ fn canvas_and_note_commands_are_kept_apart() {
     ));
 }
 
+#[test]
+fn a_new_page_and_a_new_mark_never_share_an_id_in_either_order() {
+    let d = create(NoteKind::Note);
+    let first = d.request.first_sheet_id.clone();
+    let creation = d.request.operation_id.clone();
+    let stroke = |id: &str| {
+        marks(
+            vec![MarkMutation::AddStroke {
+                mark_id: id.into(),
+                sheet_id: first.clone(),
+                samples: ink_at(1.0),
+                brush: brush(),
+            }],
+            vec![creation.clone()],
+        )
+    };
+    let text = |id: &str| {
+        marks(
+            vec![MarkMutation::AddText {
+                mark_id: id.into(),
+                sheet_id: first.clone(),
+                role: TextRole::Free,
+                origin_x: 0.0,
+                origin_y: 0.0,
+                width: 100.0,
+                text: "t".into(),
+                style: TextStyle {
+                    size: BrushSize::Medium,
+                    colour: InkColour::Ink,
+                },
+            }],
+            vec![creation.clone()],
+        )
+    };
+    let page = |id: &str| {
+        marks(
+            vec![MarkMutation::AddPage {
+                sheet_id: id.into(),
+                after: None,
+                width: 900.0,
+                height: 900.0,
+            }],
+            vec![],
+        )
+    };
+    // The page first: no kind of mark may then take its ID.
+    let (taken, added) = add_page(&d, Some(&first), 900.0, 900.0);
+    let anchor = cmd(
+        CommandBody::CompanionMarks {
+            mutations: vec![CompanionMutation {
+                id: taken.as_str().into(),
+                base: Base::Absent,
+                tombstone: false,
+                body: CompanionBody::Anchor {
+                    target: AnchorTarget::Canvas {
+                        sheet_id: first.clone(),
+                        x: 0.0,
+                        y: 0.0,
+                        width: 1.0,
+                        height: 1.0,
+                    },
+                },
+            }],
+        },
+        &[&creation],
+    );
+    let picture = cmd(
+        CommandBody::ImageMarks {
+            mutations: vec![ImageMutation::Add {
+                image_id: taken.as_str().into(),
+                bytes: png(),
+                media_type: ImageMediaType::Png,
+                pixel_width: 1,
+                pixel_height: 1,
+                placement: ImagePlacement::Canvas {
+                    sheet_id: first.clone(),
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                },
+            }],
+        },
+        &[&creation],
+    );
+    for c in [
+        stroke(taken.as_str()),
+        text(taken.as_str()),
+        anchor,
+        picture,
+    ] {
+        assert!(matches!(
+            d.note.submit(c),
+            Err(CoreError::IdCollision { .. })
+        ));
+    }
+    // A log written before may hold such a mark, and replays.
+    let mut state = crate::model::reducer::State::new(&d.request);
+    let author: AuthorId = new_id().into();
+    state.apply_logged(&added, &author).unwrap();
+    state
+        .apply_logged(&stroke(taken.as_str()), &author)
+        .unwrap();
+    // The mark first.
+    let (ink, words) = (new_id(), new_id());
+    d.note.submit(stroke(&ink)).unwrap();
+    d.note.submit(text(&words)).unwrap();
+    for id in [ink, words] {
+        assert!(matches!(
+            d.note.submit(page(&id)),
+            Err(CoreError::IdCollision { .. })
+        ));
+    }
+}
+
+#[test]
+fn ink_on_a_later_pre_canvas_sheet_counts_before_the_first_page_command() {
+    let d = create(NoteKind::Note);
+    // Only an old log makes a second sheet.
+    let mut state = crate::model::reducer::State::new(&d.request);
+    let author: AuthorId = new_id().into();
+    let creation = d.request.operation_id.clone();
+    let second: SheetId = new_id().into();
+    let add_sheet = cmd(
+        CommandBody::AddSheet {
+            sheet_id: second.clone(),
+            base: base(&creation),
+        },
+        &[&creation],
+    );
+    state.apply_logged(&add_sheet, &author).unwrap();
+    state.place_sheets(None);
+    let stroke = marks(
+        vec![MarkMutation::AddStroke {
+            mark_id: new_id().into(),
+            sheet_id: second,
+            samples: vec![],
+            brush: brush(),
+        }],
+        vec![add_sheet.operation_id.clone()],
+    );
+    state.apply_logged(&stroke, &author).unwrap();
+    // The second sheet starts 1000 units down.
+    assert!(state.content_bottom(&mut |_| Some([0.0, 0.0, 10.0, 50.0])) > 1050.0);
+}
+
 // ---- K2: pages ---------------------------------------------------------------------------
 
 #[test]

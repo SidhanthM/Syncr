@@ -6,10 +6,10 @@ a fraction of a unit, closed shapes miss their start by a hair, and every stroke
 a thin, faint, slightly offset second pass, the way a pencil retraces a line. Same seeds, same drawing, every run.
 The result is plain cubic Bezier path data (M and C only), so Android and the Mac read it with a few lines each.
 
-Run: python3 code/shared/brand/generate-empty-art.py
+Run: python3 code/shared/brand/generate-empty-art.py [--check]
 Writes: the Android table (ui/EmptyArtData.kt) and the Mac table (EmptyArtData.swift).
 """
-import math, os, random
+import math, os, random, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -134,6 +134,10 @@ def swift():
 
 if __name__ == "__main__":
     for path, text in ((OUT_KT, kotlin()), (OUT_SWIFT, swift())):
-        with open(path, "w") as f:
-            f.write(text)
-    print("wrote", OUT_KT, OUT_SWIFT)
+        if "--check" in sys.argv:
+            if not os.path.exists(path) or open(path).read() != text:
+                sys.exit(f"Stale generated file: {path}")
+        else:
+            with open(path, "w") as f:
+                f.write(text)
+    print("empty art: OK" if "--check" in sys.argv else f"wrote {OUT_KT} {OUT_SWIFT}")

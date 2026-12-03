@@ -14,17 +14,19 @@
 use super::sync::{Extra, LogRow, apply_row, fill_bytes, log_rows, read_note, table_fetch};
 use super::{Note, SyncrLibrary, lock};
 use crate::{
-    error::{invalid, io, storage},
-    serialised_u32, store, *,
+    error::{invalid, io, limit, storage},
+    files, serialised_u32, store, *,
 };
 use rusqlite::Connection;
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, fs::File, io::Read, path::Path};
 
 const MAGIC: &[u8] = b"SYDL1\n";
 /// A delta bigger than this is refused on read (the wire limit for a file is far lower).
 const MAX_DELTA_BYTES: u64 = 64 * 1024 * 1024;
 /// Authors a peer may list; more and the answer is a copy.
 const MAX_HEADS: usize = 64;
+/// Prefix of a delta being written, beside its destination.
+const TEMP_PREFIX: &str = ".syncr-delta-";
 
 const TOO_LARGE: &str = "Delta is too large";
 
@@ -182,8 +184,14 @@ pub(super) fn export_delta(
     if file_len > 0 && out.len() as u64 >= file_len {
         return Ok(DeltaReceipt::unanchored(sequence));
     }
+    // Whole or absent, as an export: written beside, then published without overwriting.
     let destination = Path::new(&destination_path);
-    std::fs::write(destination, &out).map_err(io)?;
+    let temp = files::temporary(files::parent(destination), TEMP_PREFIX)?;
+    let published = std::fs::write(&temp, &out)
+        .map_err(io)
+        .and_then(|()| files::publish(&temp, destination));
+    files::discard_temporary(&temp);
+    published?;
     Ok(DeltaReceipt {
         anchored: true,
         operations: count,
@@ -233,16 +241,26 @@ fn parse(bytes: &[u8]) -> CoreResult<ParsedDelta> {
             extras,
         });
     }
+    // Every count and length is read from what is left, so a wrong one has failed above; nothing may follow.
+    if !r.0.is_empty() {
+        return Err(invalid("Delta has trailing bytes"));
+    }
     Ok((note_id, counts, rows))
 }
 
 pub(super) fn merge_delta(note: &Note, delta_path: String) -> CoreResult<DeltaMerge> {
     super::path_input(&delta_path, "Delta must be an app-owned filesystem path")?;
     let path = Path::new(&delta_path);
-    if std::fs::metadata(path).map_err(io)?.len() > MAX_DELTA_BYTES {
-        return Err(crate::error::limit("Delta is too large"));
+    // Bounded by the read itself, whatever the file's size is said to be.
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(io)?
+        .take(MAX_DELTA_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io)?;
+    if bytes.len() as u64 > MAX_DELTA_BYTES {
+        return Err(limit(TOO_LARGE));
     }
-    let bytes = std::fs::read(path).map_err(io)?;
     let (delta_note, counts, rows) = parse(&bytes)?;
     let (note_id, creation) = {
         let r = lock(&note.runtime)?;

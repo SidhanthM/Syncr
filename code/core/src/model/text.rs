@@ -6,7 +6,7 @@ use crate::{
     *,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 pub(crate) const MAX_TEXT_BYTES: usize = 1_048_576;
 pub(crate) const MAX_TEXT_BLOCKS: usize = 10_000;
@@ -63,11 +63,12 @@ impl State {
         delete: u32,
         insert: &str,
     ) -> CoreResult<TextChange> {
-        let block = self
+        let at = self
             .text_blocks
-            .iter_mut()
-            .find(|b| b.id == *mark_id)
+            .iter()
+            .position(|b| b.id == *mark_id)
             .ok_or_else(missing)?;
+        let block = &mut Arc::make_mut(&mut self.text_blocks)[at];
         let start = offset as usize;
         let end = start.checked_add(delete as usize).ok_or_else(text_range)?;
         if end > block.text.len()
@@ -152,7 +153,7 @@ impl State {
                 self.text_effects.push(TextEffect::Added {
                     after: block.clone(),
                 });
-                self.text_blocks.push(block);
+                Arc::make_mut(&mut self.text_blocks).push(block);
                 return Ok((
                     TextEdit {
                         mark_id: mark_id.clone(),
@@ -236,11 +237,12 @@ impl State {
         } else {
             None
         };
-        let block = self
+        let at = self
             .text_blocks
-            .iter_mut()
-            .find(|b| b.id == edit.mark_id)
+            .iter()
+            .position(|b| b.id == edit.mark_id)
             .ok_or_else(missing)?;
+        let block = &mut Arc::make_mut(&mut self.text_blocks)[at];
         let change = match &edit.change {
             TextChange::Splice { .. } => splice_inverse.expect("splice inverse was computed"),
             TextChange::Width(width) => {

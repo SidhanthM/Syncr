@@ -503,6 +503,9 @@ pub(crate) fn command(
                 e.image_mutation(mutation)?;
             }
         }
+        // Companion bodies and settings are in SYNO as their serde JSON, not field by field. That JSON is therefore
+        // part of every stored identity: renaming, reordering or adding a field of `CompanionBody`,
+        // `CompanionSettings` or anything in them changes it (`pinned.txt` holds the bytes).
         CommandBody::CompanionMarks { mutations } => {
             e.tag(8);
             e.length(mutations.len())?;
