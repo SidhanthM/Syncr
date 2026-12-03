@@ -60,9 +60,9 @@ object Wire {
 
     fun kind(message: ByteArray): Int = message[0].toInt() and 0xff
 
-    /** `0x46`, transfer ID (u32 BE), chunk index (u32 BE), then up to 65,000 data bytes. */
+    /** `0x46`, transfer ID (u32 BE), chunk index (u32 BE), then 1 to 65,000 data bytes. */
     fun fileChunk(transfer: Long, index: Long, data: ByteArray, length: Int = data.size): ByteArray {
-        require(length in 0..FILE_CHUNK_DATA)
+        require(length in 1..FILE_CHUNK_DATA)
         val out = ByteArray(FILE_HEADER + length)
         out[0] = KIND_FILE.toByte()
         putU32(out, 1, transfer)
@@ -74,7 +74,7 @@ object Wire {
     class FileChunk(val transfer: Long, val index: Long, val data: ByteArray)
 
     fun parseFileChunk(message: ByteArray): FileChunk {
-        if (kind(message) != KIND_FILE || message.size < FILE_HEADER || message.size > FILE_HEADER + FILE_CHUNK_DATA) {
+        if (kind(message) != KIND_FILE || message.size <= FILE_HEADER || message.size > FILE_HEADER + FILE_CHUNK_DATA) {
             throw LinkProtocolException("bad file chunk")
         }
         return FileChunk(getU32(message, 1), getU32(message, 5), message.copyOfRange(FILE_HEADER, message.size))

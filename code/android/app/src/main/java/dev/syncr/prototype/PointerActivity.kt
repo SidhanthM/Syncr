@@ -40,7 +40,7 @@ import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.tablet.LinkStatus
 import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.tablet.PadNoteFeed
-import dev.syncr.prototype.ui.Appearance
+import dev.syncr.prototype.ui.AppPreferencesStore
 import dev.syncr.prototype.tablet.StreamAction
 import dev.syncr.prototype.tablet.StreamPadStatus
 import dev.syncr.prototype.tablet.PadCurrentTool
@@ -262,9 +262,8 @@ class PointerActivity : ComponentActivity() {
 
     /** The theme the pad shows the note in: the phone's own appearance setting, as the notes screen reads it. */
     private fun noteNight(): Boolean {
-        val stored = getSharedPreferences("syncr-settings", MODE_PRIVATE).getString("appearance", null)
         val system = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        return Appearance.fromStored(stored).isDark(system)
+        return AppPreferencesStore.appearance(this).isDark(system)
     }
 
     /** What the pad asks of the Mac: its shape (the pad draws the note itself). Nothing before the shape is known. */

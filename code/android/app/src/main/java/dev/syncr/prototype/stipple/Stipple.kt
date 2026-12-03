@@ -86,7 +86,4 @@ internal object Stipple {
         val d = Math.abs(((u % 1.0) + 1.0) % 1.0 - 0.5) * 2 // 0 at the middle of the band
         return (1.0 - d * 1.6).coerceIn(0.0, 1.0)
     }
-
-    /** `SYNCR` debug builds only: a dissolve stops at this point and stays (screenshots). Null runs normally. */
-    @Volatile var freeze: Float? = null
 }

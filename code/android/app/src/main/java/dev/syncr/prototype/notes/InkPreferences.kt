@@ -62,8 +62,6 @@ data class InkPreferences(
     val taper: Boolean = true,
     /** Draw a short predicted tail ahead of the pen on the wet layer. Never stored, saved or exported. */
     val predictPenMotion: Boolean = true,
-    /** Draw the stroke under the pen straight into the front buffer (experimental; the Ink overlay stays the fallback). */
-    val frontBufferInk: Boolean = false,
     val toolInks: Map<InkTool, Ink> = emptyMap(),
     val toolSizes: Map<InkTool, BrushSize> = emptyMap(),
     val recentInks: List<Oklch> = emptyList(),
@@ -157,9 +155,11 @@ internal object InkCodec {
         text.orEmpty().split(';').filter { it.isNotBlank() }.mapNotNull { decodeOklch(it) }.distinct().take(InkPreferences.MAX_RECENT_INKS)
 }
 
-/** Process-wide store over the shared "syncr-settings" preferences, observable by views and Compose. */
+/** The preferences file the app's settings share. */
+internal const val SETTINGS_FILE = "syncr-settings"
+
+/** Process-wide store over the shared [SETTINGS_FILE] preferences, observable by views and Compose. */
 object InkPreferencesStore {
-    private const val FILE = "syncr-settings"
     private var flow: MutableStateFlow<InkPreferences>? = null
 
     fun state(context: Context): StateFlow<InkPreferences> = synchronized(this) {
@@ -173,13 +173,12 @@ object InkPreferencesStore {
                 recentInks = it.recentInks.take(InkPreferences.MAX_RECENT_INKS),
             )
         }
-        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit {
+        context.applicationContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE).edit {
             putString("ink-pen-look", next.penLook.name)
             putFloat("ink-pressure", next.pressure)
             putFloat("ink-smoothing", next.smoothing)
             putBoolean("ink-taper", next.taper)
             putBoolean("ink-predict", next.predictPenMotion)
-            putBoolean("ink-front-buffer", next.frontBufferInk)
             InkTool.entries.forEach { tool ->
                 next.toolInks[tool]?.let { putString("ink-tool-${tool.name}-ink", InkCodec.encode(it)) }
                 next.toolSizes[tool]?.let { putString("ink-tool-${tool.name}-size", it.name) }
@@ -191,7 +190,7 @@ object InkPreferencesStore {
     }
 
     private fun read(context: Context): InkPreferences {
-        val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
         val defaults = InkPreferences()
         return InkPreferences(
             penLook = PenLook.entries.firstOrNull { it.name == prefs.getString("ink-pen-look", null) } ?: defaults.penLook,
@@ -199,7 +198,6 @@ object InkPreferencesStore {
             smoothing = prefs.getFloat("ink-smoothing", defaults.smoothing),
             taper = prefs.getBoolean("ink-taper", defaults.taper),
             predictPenMotion = prefs.getBoolean("ink-predict", defaults.predictPenMotion),
-            frontBufferInk = prefs.getBoolean("ink-front-buffer", defaults.frontBufferInk),
             toolInks = InkTool.entries.mapNotNull { tool ->
                 InkCodec.decodeInk(prefs.getString("ink-tool-${tool.name}-ink", null))?.let { tool to it }
             }.toMap(),

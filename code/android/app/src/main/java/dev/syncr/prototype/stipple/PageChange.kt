@@ -57,7 +57,7 @@ internal object PageChange {
             return Step(Phase.DONE, 1f)
         }
 
-        /** The phase a frozen debug dissolve ([Stipple.freeze]) shows: the leaving one when there is one, else the arriving one. */
+        /** The phase a frozen debug dissolve ([StippleFreeze]) shows: the leaving one when there is one, else the arriving one. */
         fun frozen(progress: Float): Step =
             if (leaveMs > 0) Step(Phase.LEAVE, progress) else if (arriveMs > 0) Step(Phase.ARRIVE, progress) else Step(Phase.GLIDE, 1f)
     }

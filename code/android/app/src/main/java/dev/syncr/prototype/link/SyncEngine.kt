@@ -1,6 +1,7 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.ApplyResult
+import dev.syncr.core.CoreException
 import dev.syncr.core.ExportResult
 import dev.syncr.core.FileOffer
 import dev.syncr.core.IncomingStep
@@ -9,7 +10,6 @@ import dev.syncr.core.LinkRole
 import dev.syncr.core.OwnDigest
 import dev.syncr.core.SyncAction
 import dev.syncr.core.SyncMemory
-import dev.syncr.core.SyncOrderException
 import dev.syncr.core.SyncPlan
 import java.io.File
 import java.io.FileOutputStream
@@ -111,6 +111,7 @@ internal class SyncEngine(
         scheduler.file?.close()
         scheduler.file = null
         for (file in exports.values) file.delete()
+        exports.clear()
         inbound?.let { discard(it) }
         inbound = null
         staged?.let { discard(it) }
@@ -127,10 +128,10 @@ internal class SyncEngine(
     // ---- this phone's notes ----
 
     /** The first list of a connection: the whole manifest goes to the Mac. */
-    fun manifest(notes: List<NoteMeta>) = run(plan.localNotes(notes, true, true, now()))
+    fun manifest(notes: List<NoteMeta>) = run(plan.localNotes(notes, true, true))
 
     /** The phone's notes changed: what the Mac has not been told goes out, pushed when it can take a push. */
-    fun update(notes: List<NoteMeta>) = run(plan.localNotes(notes, true, false, now()))
+    fun update(notes: List<NoteMeta>) = run(plan.localNotes(notes, true, false))
 
     fun tick() {
         val now = clock.nowMs()
@@ -152,18 +153,18 @@ internal class SyncEngine(
 
     // ---- from the Mac ----
 
-    fun onNotes(notes: List<NoteMeta>) = run(plan.peerNotes(notes, null, now()))
+    fun onNotes(notes: List<NoteMeta>) = run(plan.peerNotes(notes, null))
 
     fun onWant(ids: List<String>, base: Map<String, Map<String, String>>? = null) {
         onWanted(ids)
-        run(plan.peerWant(ids, base, now()))
+        run(plan.peerWant(ids, base))
     }
 
-    fun onHave(id: String, seq: Long, digest: String? = null) = run(plan.peerHave(id, seq, digest, now()))
+    fun onHave(id: String, seq: Long, digest: String? = null) = run(plan.peerHave(id, seq, digest))
 
-    fun onFileError(xfer: Long, id: String, reason: String) = run(plan.peerFileError(xfer, id, reason, now()))
+    fun onFileError(xfer: Long, id: String, reason: String) = run(plan.peerFileError(xfer, id, reason))
 
-    fun onFile(offer: FileOffer) = run(plan.peerFile(offer, now()))
+    fun onFile(offer: FileOffer) = run(plan.peerFile(offer))
 
     fun onChunk(message: ByteArray) {
         val t = inbound ?: return
@@ -219,7 +220,7 @@ internal class SyncEngine(
         if (t.reported) return
         val step = try {
             plan.incomingHashed(t.offer.xfer, sha)
-        } catch (e: SyncOrderException) {
+        } catch (e: CoreException) {
             // Out of order: a fault of this adapter's. It must not reach the link thread, which catches only IO and runtime errors.
             log("incoming-order id=${t.offer.id} error=${e.javaClass.simpleName}")
             return fail(t, "order")
@@ -261,7 +262,7 @@ internal class SyncEngine(
             val digests = try { source.digests(a.ids) } catch (e: Exception) { log("digest read failed: ${e.javaClass.simpleName}"); emptyMap() }
             val trash = if (a.trash) try { source.trash() } catch (e: Exception) { log("trash read failed: ${e.javaClass.simpleName}"); emptyList() } else null
             val read = digests.map { (id, d) -> OwnDigest(id, d.digest, d.ops.toULong()) }
-            loop.post { run(plan.digestsRead(a.ticket, read, trash, now())) }
+            loop.post { run(plan.digestsRead(a.ticket, read, trash)) }
         }
     }
 
@@ -305,6 +306,7 @@ internal class SyncEngine(
                     result = ExportResult.Nothing
                 } else {
                     var asDelta = false
+                    file.delete() // exportDelta refuses an existing file, like exportCopy
                     var seq = base?.let { source.exportDelta(a.id, it, file) }
                     if (seq != null && file.isFile) asDelta = true else { file.delete(); seq = source.exportCopy(a.id, file) }
                     if (seq != null && file.isFile) {
@@ -363,14 +365,13 @@ internal class SyncEngine(
         val id = a.offer.id
         val merge = Runnable {
             // The editor stores typed text several times a second; between a store's staging and its commit a merge is refused.
-            // Wait for a quiet moment and try again, rather than refusing the file and fetching the whole note (which is then
-            // refused too, while the phone's own pushes wait).
+            // The source waits for the editor's saves before it merges; a store staged just after that still refuses it, so try
+            // again, rather than refusing the file and fetching the whole note (which is then refused too, while the phone's own
+            // pushes wait).
             var result: CopyOutcome = CopyOutcome.Refused("not run")
             var attempt = 0
             try {
                 do {
-                    var waited = 0L
-                    while (source.editing(id) && waited < SyncReceiver.EDIT_WAIT_MS && mine == generation) { Thread.sleep(10); waited += 10 }
                     TextTrace.merging(id)
                     result = try {
                         if (t.offer.delta) source.applyDelta(id, t.file) else source.applyCopy(id, t.file)

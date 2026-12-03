@@ -22,13 +22,10 @@ object PointerWire {
 
     fun encode(m: LinkMessage.Pointer): ByteArray = encode(m.seq.toLong(), m.dx, m.dy, m.sx, m.sy, m.buttons.toLong(), m.click.toLong(), m.scrollEnd, m.ts?.toLong())
 
-    /** Link thread only (one scratch buffer is reused; a packet is under 300 bytes). The result is the one array allocated. */
-    private val scratch = ByteArray(512)
-
     /** Throws [IllegalArgumentException] for a number that is not finite, as the core's encoder refuses it. */
     fun encode(seq: Long, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Long, click: Long, scrollEnd: Boolean, ts: Long?): ByteArray {
         require(dx.isFinite() && dy.isFinite() && sx.isFinite() && sy.isFinite()) { "cannot encode Pointer: a number is not finite" }
-        val b = scratch
+        val b = ByteArray(512) // a packet is under 300 bytes
         System.arraycopy(head, 0, b, 0, head.size)
         var n = long(b, head.size, seq)
         n = number(b, n, dxKey, dx)

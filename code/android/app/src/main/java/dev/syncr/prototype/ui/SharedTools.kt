@@ -1,9 +1,8 @@
 package dev.syncr.prototype.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,13 +23,13 @@ object SharedTools {
 /** A Compose state over [SharedTools]: reads follow it, writes go to it. */
 @Composable
 fun rememberSharedTools(): MutableState<ToolState> {
-    val local = remember { mutableStateOf(SharedTools.state.value) }
-    LaunchedEffect(Unit) { SharedTools.state.collect { if (it != local.value) local.value = it } }
-    return remember {
+    val shared = SharedTools.state.collectAsState()
+    return remember(shared) {
         object : MutableState<ToolState> {
             override var value: ToolState
-                get() = local.value
-                set(next) { local.value = next; SharedTools.set(next) }
+                // Reading [shared] subscribes; the flow itself is read, so a write is seen at once rather than a dispatch later.
+                get() { shared.value; return SharedTools.state.value }
+                set(next) = SharedTools.set(next)
             override fun component1() = value
             override fun component2(): (ToolState) -> Unit = { value = it }
         }

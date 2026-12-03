@@ -44,27 +44,6 @@ import dev.syncr.prototype.ui.theme.Syncr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Debug builds only: freeze a dissolve for screenshots, and answer asks from a recorded stream instead of the network. */
-internal object StippleDebug {
-    /** 0..1 stops every dissolve there; null runs normally. */
-    var freeze by mutableStateOf<Float?>(null)
-    var stream by mutableStateOf(false)
-        internal set
-
-    /** `adb shell am broadcast -a dev.syncr.prototype.DEBUG_STIPPLE --ef freeze 0.5 --ez stream true` (`--ef freeze -1` clears). */
-    @Composable
-    fun Listen() {
-        DebugReceiver("dev.syncr.prototype.DEBUG_STIPPLE") { i ->
-            if (i.hasExtra("freeze")) i.getFloatExtra("freeze", -1f).let { v -> freeze = v.takeIf { it >= 0f }?.coerceAtMost(1f); Stipple.freeze = freeze }
-            if (i.hasExtra("stream")) stream = i.getBooleanExtra("stream", false)
-        }
-    }
-
-    /** A recorded answer, played as a stream of small pieces. */
-    const val RECORDED = "Voltage is a difference in electric potential between two points.\n\n" +
-        "It is negative when the first point sits at a lower potential than the second, so a positive charge would move toward it on its own."
-}
-
 /** What a grain mask is for: cells [columns] by [rows], the [front] it spreads from and how much of the pattern it keeps (1.0 is the whole dissolve). */
 internal data class GrainKey(val columns: Int, val rows: Int, val front: Int, val density: Double)
 

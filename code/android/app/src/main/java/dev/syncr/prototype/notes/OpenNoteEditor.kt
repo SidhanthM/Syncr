@@ -1,5 +1,6 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.Affine
 import dev.syncr.core.Base
 import dev.syncr.core.Brush
@@ -7,6 +8,7 @@ import dev.syncr.core.ChangePage
 import dev.syncr.core.Command
 import dev.syncr.core.CommandBody
 import dev.syncr.core.MarkMutation
+import dev.syncr.core.SampleChannels
 import dev.syncr.core.StrokeView
 
 /**
@@ -82,8 +84,15 @@ internal class OpenNoteEditor(
         return true
     }
 
-    /** Operation IDs of eraser commands, by gesture, so history can take a whole gesture as one step. */
-    private val gestures = HashMap<String, String>()
+    /**
+     * Operation IDs of eraser commands, by gesture, so history can take a whole gesture as one step. Staged on one thread and read on
+     * another, so synchronized; bounded, the oldest forgotten first (those undo command by command); emptied when the note closes.
+     */
+    private val gestures: MutableMap<String, String> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_GESTURE_COMMANDS
+    })
+
+    fun forgetGestures() = gestures.clear()
 
     /** The gesture an operation belongs to, if it was one of several eraser commands. */
     fun gestureOf(operationId: String): String? = gestures[operationId]
@@ -190,14 +199,21 @@ internal class OpenNoteEditor(
             message("Too many unsaved changes. Retry saving, export a copy or discard them before writing more.")
             return false
         }
-        val plan = SelectionCommands.add(snapshot, edit.clip, edit.shift, { item -> edit.sheetId ?: item.sheetId },
-            { sheet -> edit.placement[sheet] ?: (0f to 0f) }, edit.newIds, newId, core::encode)
+        // Planned twice under the same IDs: here without the sample codec, for what it adds and skips; on the worker with it.
+        val operations = List(2) { newId() }
+        fun planned(encode: (SampleChannels) -> ByteArray) = SelectionCommands.add(snapshot, edit.clip, edit.shift,
+            { item -> edit.sheetId ?: item.sheetId }, { sheet -> edit.placement[sheet] ?: (0f to 0f) }, edit.newIds, operations.iterator()::next, encode)
+        val plan = planned { ByteArray(0) }
         if (plan.commands.isEmpty()) {
             message("Nothing could be placed here. Nothing changed.")
             return false
         }
         val gesture = newId()
-        for (command in plan.commands) { gestures[command.operationId] = gesture; stage(PendingEdit(command.operationId, command)) }
+        val encoded by lazy { planned(core::encode).commands }
+        plan.commands.forEachIndexed { i, command ->
+            gestures[command.operationId] = gesture
+            stage(PendingEdit(command.operationId, null, dependencies = command.dependencies, build = { encoded[i] }))
+        }
         if (plan.skipped > 0) message(if (plan.skipped == 1) "One item could not be placed here and was left out." else "${plan.skipped} items could not be placed here and were left out.")
         return true
     }
@@ -305,5 +321,17 @@ internal class OpenNoteEditor(
         const val MAX_PENDING_EDITS = 64
         const val MAX_PENDING_SAMPLES = 500_000
         const val MAX_GESTURE_STROKES = 1024
+        const val MAX_GESTURE_COMMANDS = 4096
     }
+}
+
+/**
+ * Whether the pen's Undo (or Redo) may run: not when the step's dependencies include a text block's head, so handwriting history
+ * never changes text, or a batch that mixes text and ink.
+ */
+internal fun handwritingHistoryAvailable(snapshot: NoteSnapshot, redo: Boolean): Boolean {
+    val target = if (redo) snapshot.redoTarget else snapshot.undoTarget
+    if (target == null) return false
+    val dependencies = if (redo) snapshot.redoDependencies else snapshot.undoDependencies
+    return snapshot.textBlocks.none { it.head.operationId in dependencies }
 }

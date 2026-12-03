@@ -168,7 +168,9 @@ class SyncReceiverFilesTest {
     @Test fun anEmptyChunkRefusesTheFile() {
         receiver.onWelcome(v1 = true)
         receiver.onFile(testOffer(5, "n1", 2, 3000, sha256Hex(data), 3, false))
-        listOf(data.copyOfRange(0, 1000), ByteArray(0), data.copyOfRange(1000, 3000)).forEachIndexed { i, part -> receiver.onChunk(Wire.fileChunk(5, i.toLong(), part)) }
+        receiver.onChunk(Wire.fileChunk(5, 0, data.copyOfRange(0, 1000)))
+        receiver.onChunk(Wire.fileChunk(5, 1, ByteArray(1)).copyOf(Wire.FILE_HEADER)) // the header alone: the writer makes none
+        receiver.onChunk(Wire.fileChunk(5, 2, data.copyOfRange(1000, 3000)))
         receiver.onFileEnd(5)
         assertRefused("chunk")
     }
@@ -187,7 +189,7 @@ class SyncReceiverFilesTest {
         r.onFile(offer)
         (0 until 3).forEach { r.onChunk(Wire.fileChunk(5, it.toLong(), data.copyOfRange(it * 1000, (it + 1) * 1000))) }
         r.onFileEnd(5)
-        engine.plan.closed(); engine.plan.connected(1, false, false); engine.plan.peerFile(offer, 0u)
+        engine.plan.closed(); engine.plan.connected(1, false, false); engine.plan.peerFile(offer)
         drainDisk()
         assertEquals(listOf(LinkMessage.FileError(5, "n1", "order")), sent().filterIsInstance<LinkMessage.FileError>())
         assertTrue(logs.toString(), logs.any { it.startsWith("incoming-order id=n1 ") })

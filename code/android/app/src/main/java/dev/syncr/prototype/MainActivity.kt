@@ -11,13 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.core.content.edit
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.syncr.prototype.files.IncomingFiles
 import dev.syncr.prototype.link.PairLink
 import dev.syncr.prototype.link.android.LinkController
-import dev.syncr.prototype.ui.Appearance
+import dev.syncr.prototype.ui.AppPreferencesStore
 import dev.syncr.prototype.ui.SyncrApp
 import dev.syncr.prototype.ui.theme.SyncrTheme
 
@@ -29,8 +28,7 @@ class MainActivity : ComponentActivity() {
         LinkController.get(this).bind(this)
         if (savedInstanceState == null) { openPairLink(intent); IncomingFiles.offer(intent) }
         setContent {
-            val preferences = remember { getSharedPreferences("syncr-settings", MODE_PRIVATE) }
-            var appearance by remember { mutableStateOf(Appearance.fromStored(preferences.getString("appearance", null))) }
+            var appearance by remember { mutableStateOf(AppPreferencesStore.appearance(this)) }
             val dark = appearance.isDark(isSystemInDarkTheme())
             SideEffect {
                 WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -44,7 +42,7 @@ class MainActivity : ComponentActivity() {
                     appearance = appearance,
                     onAppearance = {
                         appearance = it
-                        preferences.edit { putString("appearance", it.name) }
+                        AppPreferencesStore.setAppearance(this, it)
                     },
                     onFinish = { finish() },
                     onPointer = { startActivity(Intent(this, PointerActivity::class.java)) },

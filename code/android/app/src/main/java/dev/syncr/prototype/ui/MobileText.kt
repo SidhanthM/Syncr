@@ -32,6 +32,27 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/**
+ * When typed text is stored (latency-v1 T.2). A throttle, not a debounce: the first keystroke after a quiet spell is
+ * stored at once, then at most one store per [MIN_GAP_MS] while typing goes on, and no unsaved keystroke waits more than
+ * [MAX_WAIT_MS]. A debounce that restarts per keystroke stores nothing at all until the typist pauses.
+ */
+internal object TypingThrottle {
+    private val numbers by lazy { dev.syncr.core.typingThrottle() }
+    val MIN_GAP_MS: Long get() = numbers.minGapMs.toLong()
+    val MAX_WAIT_MS: Long get() = numbers.maxWaitMs.toLong()
+
+    /**
+     * How long to wait before storing, at [now]. [dirtySince] is when the oldest unsaved keystroke arrived and
+     * [lastStore] when the text was last stored (0 for never); all in the same millisecond clock.
+     */
+    fun delayMs(now: Long, dirtySince: Long, lastStore: Long): Long {
+        val gap = lastStore + MIN_GAP_MS - now
+        val cap = dirtySince + MAX_WAIT_MS - now
+        return maxOf(0L, minOf(gap, cap))
+    }
+}
+
 private val draftSaver = listSaver<TextDraft, String>(
     save = { listOf(it.noteId, it.blockId.orEmpty(), it.head.orEmpty(), it.text) + (it.place?.let { p -> listOf(p.sheetId, p.x.toString(), p.y.toString(), p.width.toString(), p.blockId) } ?: emptyList()) },
     restore = { TextDraft(it[0], it[1].ifEmpty { null }, it[2].ifEmpty { null }, it[3],
@@ -46,7 +67,9 @@ private val draftSaver = listSaver<TextDraft, String>(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: NoteCanvasView?, onBarShown: (Boolean) -> Unit = {}, dismiss: () -> Unit) {
+internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: NoteCanvasView?,
+    /** Runs the last save in a scope that outlives this composition (the view model's). */
+    afterwards: (suspend () -> Unit) -> Unit, onBarShown: (Boolean) -> Unit = {}, dismiss: () -> Unit) {
     val context = LocalContext.current
     val initial = rememberSaveable(saver = draftSaver) { repo.textDraft(block, canvas?.takeFreePlace()) }
     var draft by remember { mutableStateOf(initial) }
@@ -65,15 +88,12 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     val scope = rememberCoroutineScope()
     val notes by repo.state.collectAsState()
 
-    /** Waits for the repository to finish with what is already staged: it takes one edit at a time. */
-    suspend fun settle() { withTimeoutOrNull(5000) { repo.state.first { !it.unsaved && !it.busy } } }
-
     /** Stores [text] as a splice of the draft when it differs. False when it could not be stored. */
     suspend fun store(text: String): Boolean = saving.withLock {
         if (conflict) return@withLock false
         val t0 = System.nanoTime(); var t1 = t0; var t2 = t0
         try {
-            settle()
+            repo.settle()
             t1 = System.nanoTime()
             // What is stored now: the same words under a newer head is only this editor's own last save arriving; other
             // words are another device's edit, which this one must never overwrite.
@@ -85,7 +105,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             if (canvas?.startedOnNewLine == true && text == draft.text + "\n") return@withLock true
             try { repo.saveText(draft, text) }
             catch (e: CancellationException) { throw e }
-            catch (e: IllegalStateException) { settle() } // staged but not delivered yet: delivery goes on in the background
+            catch (e: IllegalStateException) { repo.settle() } // staged but not delivered yet: delivery goes on in the background
             t2 = System.nanoTime()
             draft = repo.textDraft(draft.blockId, draft.place)
             if (draft.text != text) { error = "Could not save. Your text is still here."; return@withLock false }
@@ -112,34 +132,13 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             lifecycle?.removeObserver(observer)
             // The note is closing or editing ended elsewhere: store what is typed, outside this composition's scope.
             val last = canvas?.currentText()?.text
+            val addedLine = canvas?.startedOnNewLine == true
             canvas?.endTextEditing()
-            if (last != null) CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch { store(last) }
+            val stopped = conflict
+            if (last != null && !stopped) afterwards { storeLast(repo, saving, { draft }, last, addedLine) }
         }
     }
-    // Debug builds only: a broadcast stores another "device's" edit under the open field, to show the conflict line.
-    DebugReceiver("dev.syncr.prototype.DEBUG_FOREIGN_EDIT", key = initial.noteId) {
-        scope.launch {
-            val stored = repo.textDraft(draft.blockId, draft.place)
-            runCatching { repo.saveText(stored, stored.text + "\nedited elsewhere") }
-        }
-    }
-    // The latency driver (remaining-v1 L.2): bursts of keys typed into this editor at the caret, as a person would.
-    DebugReceiver(TEXT_TYPE_BURST, key = initial.noteId) { i ->
-        val count = i.getIntExtra("count", 15); val interval = i.getIntExtra("interval", 100).toLong()
-        val bursts = i.getIntExtra("bursts", 1); val gap = i.getIntExtra("gap", 1500).toLong()
-        scope.launch {
-            repeat(bursts) {
-                val start = android.os.SystemClock.uptimeMillis()
-                for (k in 0 until count) {
-                    delay(maxOf(0L, start + k * interval - android.os.SystemClock.uptimeMillis()))
-                    val live = canvas?.currentText() ?: return@launch
-                    canvas.applyText(TextSel(live.text.substring(0, live.lo) + "p" + live.text.substring(live.hi), live.lo + 1))
-                }
-                delay(gap)
-            }
-            android.util.Log.i(TEXT_TAG, "typed bursts=$bursts count=$count interval=$interval")
-        }
-    }
+    EditorDebugHooks(repo, canvas, initial.noteId) { draft }
     // [0] is when the oldest unsaved keystroke arrived and [1] when the text was last stored; a keystroke restarts the effect
     // below but not these, so the deadline stays where it was and a long burst is still stored every ~150 ms.
     val clock = remember { longArrayOf(0L, 0L) }
@@ -198,9 +197,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     var imeMax by remember { mutableIntStateOf(0) }
     if (imeBottom > imeMax) imeMax = imeBottom
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    // On an emulator a debug switch (`settings put global syncr_soft_keyboard_only 1`) pretends there is no hardware keyboard.
-    val softOnly = remember { debugHooksAllowed(context) && runCatching {
-        android.provider.Settings.Global.getInt(context.contentResolver, "syncr_soft_keyboard_only", 0) == 1 }.getOrDefault(false) }
+    val softOnly = remember { softKeyboardOnly(context) }
     val hardware = !softOnly && configuration.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS &&
         configuration.hardKeyboardHidden == android.content.res.Configuration.HARDKEYBOARDHIDDEN_NO
     val barShown = TypingBar.visible(true, imeVisible, hardware)
@@ -263,6 +260,27 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         AskCompanion(repo, repo.state.value.snapshot?.title.orEmpty(), saved, state.lo, state.hi, initialPicture = askPicture,
             dismiss = { asking = false }, saved = { asking = false; dismiss() })
     }
+}
+
+/** Waits for the repository to finish with what is already staged: it takes one edit at a time. */
+private suspend fun NotesRepository.settle() { withTimeoutOrNull(5000) { state.first { !it.unsaved && !it.busy } } }
+
+/**
+ * The last words of an editing session, stored once its composition is gone: it writes no Compose state, and says on the banner
+ * what it could not store. [draft] is read after any save still running has finished. Never over another device's newer words.
+ */
+private suspend fun storeLast(repo: NotesRepository, saving: Mutex, draft: () -> TextDraft, text: String, addedLine: Boolean) = saving.withLock {
+    try {
+        repo.settle()
+        val mine = draft()
+        // The tap's own new last line, with nothing typed on it, is not an edit.
+        if (text == mine.text || (addedLine && text == mine.text + "\n") || repo.state.value.snapshot?.noteId != mine.noteId) return@withLock
+        val current = repo.textDraft(mine.blockId, mine.place)
+        if (current.text == text) return@withLock
+        if (current.text != mine.text) repo.message("This text changed on another device, so your last words were not saved over it.")
+        else repo.saveText(current, text)
+    } catch (e: CancellationException) { throw e }
+    catch (e: Exception) { repo.message(e.message ?: "The last words typed could not be saved.") }
 }
 
 @Composable

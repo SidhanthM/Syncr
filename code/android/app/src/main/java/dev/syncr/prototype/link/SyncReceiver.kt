@@ -68,8 +68,7 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
     fun onFileEnd(xfer: Long) = engine.onFileEnd(xfer)
 
     companion object {
-        /** How long a Mac file waits for the editor to store what it has staged, and how often it tries again if refused. */
-        const val EDIT_WAIT_MS = 3_000L
+        /** How often a Mac file refused while the editor still had a change to store is tried again. */
         const val EDIT_RETRIES = 5
         /** Chunks the disk may be behind before the reader stops reading (and TCP tells the Mac to slow down). */
         val MAX_BACKLOG = LINK_TIMINGS.receiveBacklogBytes.toLong()

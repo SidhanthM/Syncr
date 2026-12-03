@@ -1,5 +1,6 @@
 package dev.syncr.prototype.ui
 
+import dev.syncr.prototype.notes.SETTINGS_FILE
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -52,9 +53,9 @@ interface PreferenceWriter {
     fun remove(key: String)
 }
 
-/** Process-wide store over the shared "syncr-settings" preferences, observable by views and Compose. */
+/** Process-wide store over the shared [SETTINGS_FILE] preferences, observable by views and Compose. */
 object AppPreferencesStore {
-    private const val FILE = "syncr-settings"
+    private const val APPEARANCE = "appearance"
     // Bubble keys predate this store (FloatingChrome); keep them so a dragged position survives the update.
     private const val BUBBLE_X = "bubble-x"
     private const val BUBBLE_Y = "bubble-y"
@@ -124,7 +125,12 @@ object AppPreferencesStore {
     /** A stored fraction outside 0..1 (or not finite) is treated as "not moved". */
     private fun Float.fraction() = if (isFinite() && this in 0f..1f) this else Float.NaN
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    /** The phone's appearance setting, as the notes screen and the pad both read it. */
+    fun appearance(context: Context): Appearance = Appearance.fromStored(prefs(context).getString(APPEARANCE, null))
+
+    fun setAppearance(context: Context, value: Appearance) = prefs(context).edit { putString(APPEARANCE, value.name) }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(SETTINGS_FILE, Context.MODE_PRIVATE)
 
     private fun values(prefs: SharedPreferences) = object : PreferenceValues {
         override fun string(key: String) = prefs.getString(key, null)

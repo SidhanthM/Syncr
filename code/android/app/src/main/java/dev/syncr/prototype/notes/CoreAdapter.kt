@@ -1,6 +1,8 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.*
+import dev.syncr.prototype.link.IdPool
+import java.util.concurrent.Executors
 
 /** Blocking consumer boundary. Only NotesRepository's IO worker may call this. */
 interface CoreAdapter {
@@ -48,6 +50,10 @@ interface NoteAccess {
     fun syncHeads(): List<AuthorHead> = throw UnsupportedOperationException("sync")
     fun exportDelta(heads: List<AuthorHead>, path: String): DeltaReceipt = throw UnsupportedOperationException("sync")
     fun mergeDelta(path: String): DeltaMerge = throw UnsupportedOperationException("sync")
+    /** The core's plan for a new page, read from the open note. */
+    fun planAddPage(slot: PageSlot, size: PageDims?, operationId: String, sheetId: String): AddPagePlan = throw UnsupportedOperationException("pages")
+    /** The core's commands that turn pages and what is on them; empty for a whole turn. */
+    fun planRotatePages(sheetIds: List<String>, quarters: Int, operationId: String): List<Command> = throw UnsupportedOperationException("pages")
     /** Fallible durable close THEN reference release. Never release after a failed close. */
     fun closeDurably()
 }
@@ -88,6 +94,8 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun syncHeads() = handle.syncHeads()
         override fun exportDelta(heads: List<AuthorHead>, path: String) = handle.exportDelta(heads, path)
         override fun mergeDelta(path: String) = handle.mergeDelta(path)
+        override fun planAddPage(slot: PageSlot, size: PageDims?, operationId: String, sheetId: String) = handle.planAddPage(slot, size, operationId, sheetId)
+        override fun planRotatePages(sheetIds: List<String>, quarters: Int, operationId: String) = handle.planRotatePages(sheetIds, quarters, operationId)
         override fun closeDurably() { handle.closeNote(); handle.close() }
     }
 }
@@ -114,4 +122,15 @@ fun diagnostic(error: Throwable): String {
         else -> "Local operation failed. Retry or export recovery."
     }
     return "${error.javaClass.simpleName}: $detail"
+}
+
+/** Core IDs made ahead on a thread of their own, so the UI thread takes one without calling the core. */
+internal object ReadyIds {
+    private val pool = IdPool(::newId, 32)
+    private val worker = Executors.newSingleThreadExecutor { work -> Thread(work, "syncr-ids").apply { isDaemon = true } }
+
+    fun warm() = worker.execute(pool::topUp)
+
+    /** A pool drained faster than it refills (a large paste) makes the rest on the calling thread: an ID touches no storage. */
+    fun next(): String = (pool.poll() ?: newId()).also { warm() }
 }

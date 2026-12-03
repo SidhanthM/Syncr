@@ -1,5 +1,7 @@
 package dev.syncr.prototype.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -18,7 +20,6 @@ import android.os.SystemClock
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,13 +31,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,7 +52,7 @@ import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
-import dev.syncr.core.newId
+import dev.syncr.prototype.notes.ReadyIds
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.notes.Ink
 import dev.syncr.prototype.notes.InkPreferencesStore
@@ -61,8 +60,9 @@ import dev.syncr.prototype.notes.InkTool
 import dev.syncr.prototype.notes.strokeArgb
 import dev.syncr.core.Oklch
 import dev.syncr.prototype.notes.InkPreview
+import dev.syncr.prototype.notes.CanvasCallbacks
+import dev.syncr.prototype.notes.CanvasProps
 import dev.syncr.prototype.notes.NoteCanvasView
-import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.notes.TapCommand
@@ -113,82 +113,38 @@ class NoteActions(
 fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings, actions: NoteActions,
     banner: @Composable () -> Unit, reading: Boolean = false, onReading: (Boolean) -> Unit = {}) {
     val snapshot = state.snapshot ?: return
-    val c = Syncr.colors
-    var view by remember { mutableStateOf<NoteCanvasView?>(null) }
-    var selected by remember(snapshot.noteId) { mutableIntStateOf(0) }
-    var box by remember(snapshot.noteId) { mutableStateOf<android.graphics.RectF?>(null) }
-    var dragging by remember(snapshot.noteId) { mutableStateOf(false) }
-    var ink by remember(snapshot.noteId) { mutableStateOf<Brush?>(null) }
-    var styleOpen by remember(snapshot.noteId) { mutableStateOf(false) }
-    var barShown by remember(snapshot.noteId) { mutableStateOf(false) }
-    var paste by remember(snapshot.noteId) { mutableStateOf<Pair<Float, Float>?>(null) }
-    LaunchedEffect(selected) { if (selected == 0) styleOpen = false }
-    var temporaryEraser by remember(snapshot.noteId) { mutableStateOf(false) }
-    var contentId by androidx.compose.runtime.saveable.rememberSaveable(snapshot.noteId) { mutableStateOf<String?>(null) }
-    var response by androidx.compose.runtime.saveable.rememberSaveable(snapshot.noteId) { mutableStateOf(false) }
+    val editor = rememberEditorState(snapshot.noteId)
     var band by remember(snapshot.noteId) { mutableStateOf(TitleBand()) }
     var underTop by remember(snapshot.noteId) { mutableStateOf(false) }
     val bandBottom = with(LocalDensity.current) { (WindowInsets.statusBars.getTop(this) + TITLE_BAND_HEIGHT.toPx()) }
     // The keyboard or the text field opening sends the band away; it returns a beat after both are gone.
-    // Read mode closes an open text field (the view has already let go of its gesture and selection).
-    LaunchedEffect(reading) { if (reading) contentId = null }
-    val typingNow = (contentId != null && !response) || WindowInsets.isImeVisible
+    val typingNow = editor.typingText || WindowInsets.isImeVisible
     LaunchedEffect(typingNow) {
         if (typingNow) band = band.typingOpened()
-        else if (band.typing) band = band.typingClosed(SystemClock.uptimeMillis(), view?.lastWriteY.underBand(bandBottom))
+        else if (band.typing) band = band.typingClosed(SystemClock.uptimeMillis(), editor.view?.lastWriteY.underBand(bandBottom))
     }
     LaunchedEffect(band) {
         val wait = band.wakeInMs(SystemClock.uptimeMillis()) ?: return@LaunchedEffect
         delay(wait)
         band = band.tick(SystemClock.uptimeMillis())
     }
-    Box(Modifier.fillMaxSize().background(c.desk).imePadding()) {
-        NoteCanvas(vm, state, dark, tools, viewSettings, actions, reading = reading, onView = { view = it }, onSelection = { selected = it },
-            onBox = { r, d, i -> box = r; dragging = d; ink = i }, onPasteOffer = { paste = it },
-            onTitle = { band = band.masthead(it) }, onUnderTop = { underTop = it },
-            onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
-            onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), view?.lastWriteY.underBand(bandBottom)) },
-            onTemporaryEraser = { temporaryEraser = it },
-            onContent = { if (contentId == null) { contentId = it.id; response = it.response } },
-            // As from the bubble: another tool ends a typing session.
-            onWheelTool = { next -> if (contentId != null && !response && !next.sameTool(tools)) contentId = null; actions.onTools(next) })
-
-        StatusBarScrim(underTop && !band.visible, Modifier.align(Alignment.TopCenter))
-        val bandPad by animateDpAsState(if (band.visible) TITLE_BAND_HEIGHT else 0.dp, Motion.fade(Syncr.reducedMotion), label = "title band space")
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(top = bandPad)
-            .padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            banner()
-        }
-        SelectionOverlay(view, box, dragging, ink, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
-
-        StickyTitle(band, snapshot.title, snapshot.notebook ?: "Inbox", Modifier.align(Alignment.TopCenter)) { band = band.statusTapped() }
-
-        if (reading) {
-            androidx.compose.animation.AnimatedVisibility(true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = Space.l),
-                enter = Motion.fadeInOnly(Syncr.reducedMotion), exit = Motion.fadeOutOnly(Syncr.reducedMotion)) {
-                ReadingPill(onEdit = { onReading(false) })
+    val screen = CanvasCallbacks(
+        onTitleVisible = { band = band.masthead(it) }, onContentUnderTop = { underTop = it },
+        onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
+        onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), editor.view?.lastWriteY.underBand(bandBottom)) },
+    )
+    EditorShell(vm, state, dark, tools, viewSettings, actions, editor, screen, reading = reading, onReading = onReading,
+        chrome = {
+            StatusBarScrim(underTop && !band.visible, Modifier.align(Alignment.TopCenter))
+            val bandPad by animateDpAsState(if (band.visible) TITLE_BAND_HEIGHT else 0.dp, Motion.fade(Syncr.reducedMotion), label = "title band space")
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(top = bandPad)
+                .padding(horizontal = Space.l, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                banner()
             }
-        } else if (contentId != null && !response) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
-                androidx.compose.runtime.key(snapshot.noteId, contentId) {
-                    MobileTextEditor(vm.repository, contentId?.ifEmpty { null }, view, onBarShown = { barShown = it }) { contentId = null }
-                }
-            }
-        }
-        // The bubble is back whenever the typing bar is away, even with the editing session alive; choosing another tool from it ends the session.
-        val editing = contentId != null && !response
-        if (!reading && TypingBar.bubbleVisible(editing, barShown)) {
-            val bubbleActions = remember(actions, tools, editing) {
-                NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) contentId = null; actions.onTools(next) },
-                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore, onPage = actions.onPage)
-            }
-            NoteBubble(state, tools, bubbleActions, temporaryEraser, onType = { view?.startTyping() })
-        }
-        EditorInput(tools, actions, view, reading, selected > 0, style = styleOpen, onCloseStyle = { styleOpen = false }, onEndEditing = { contentId = null })
-    }
-    contentId?.let { id ->
-        if (response) ResponseInspector(vm.repository, snapshot, id) { contentId = null }
-    }
+        },
+        over = {
+            StickyTitle(band, snapshot.title, snapshot.notebook ?: "Inbox", Modifier.align(Alignment.TopCenter)) { band = band.statusTapped() }
+        })
 }
 
 /** Height of the sticky title band below the status bar. */
@@ -228,18 +184,12 @@ private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifi
     }
 }
 
-/** The canvas view, wired to the repository and the tool state. */
+/** The canvas view, wired to the repository, the tool state and [editor]. [screen] holds what only this editor listens for. */
 @Composable
 internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings, actions: NoteActions,
-    reading: Boolean = false,
-    onView: (NoteCanvasView) -> Unit, onSelection: (Int) -> Unit, onBox: (android.graphics.RectF?, Boolean, Brush?) -> Unit = { _, _, _ -> },
-    onPasteOffer: (Pair<Float, Float>?) -> Unit = {}, onTitle: (Boolean) -> Unit, onUnderTop: (Boolean) -> Unit,
-    onScrolled: (Float) -> Unit, onPenContact: (Boolean) -> Unit, onTemporaryEraser: (Boolean) -> Unit,
-    onContent: (dev.syncr.prototype.notes.ContentTarget) -> Unit,
+    editor: EditorState, screen: CanvasCallbacks, reading: Boolean = false,
     /** Set for a canvas: the view is then unbounded (see the canvas editor). */
-    canvasMode: dev.syncr.prototype.canvas.CanvasMode? = null, onZoom: (Int) -> Unit = {},
-    /** A tool chosen on the S Pen's wheel. */
-    onWheelTool: (ToolState) -> Unit = actions.onTools) {
+    canvasMode: dev.syncr.prototype.canvas.CanvasMode? = null) {
     val repo = vm.repository
     val context = LocalContext.current
     val gestures by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
@@ -253,51 +203,54 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
         if (canvasMode != null) canvas.attachCanvas(canvasMode)
         canvas.restoredViewport = vm.canvasViewport
-        canvas.onViewportChanged = { id, mapping -> vm.canvasViewport = id to mapping }
         wheel = canvas.toolWheel
-        onView(canvas); actions.onPaper(canvas)
+        editor.view = canvas; actions.onPaper(canvas)
     } }, modifier = Modifier.fillMaxSize(),
         update = { canvas ->
-            canvas.reading = reading
-            canvas.brush = tools.brush; canvas.eraser = tools.eraser; canvas.lasso = tools.lasso
-            canvas.typing = tools.typing; canvas.chromeOpen = tools.barOpen; canvas.onTitleVisible = onTitle; canvas.onContentUnderTop = onUnderTop
-            canvas.onScrolled = onScrolled; canvas.onPenContact = onPenContact
-            canvas.onTemporaryEraser = onTemporaryEraser
-            canvas.sideButtonErases = gestures.sideButton == SideButtonAction.ERASE
-            canvas.sideButtonWheel = gestures.sideButton == SideButtonAction.WHEEL
-            canvas.onWheel = { event ->
-                wheelUi.on(event)
-                if (event is dev.syncr.prototype.notes.WheelEvent.Closed) event.chosen?.let { onWheelTool(tools.chosen(it, inkPrefs)) }
-            }
-            canvas.doubleTapFit = gestures.doubleTapFit; canvas.palmMs = gestures.palmDelay.millis
-            canvas.onError = repo::message
-            canvas.viewSettings = viewSettings
-            canvas.onPages = { _, _, sheet -> actions.onPage(sheet) }
-            canvas.onAddPage = { after -> if (!reading) vm.run { repo.addPage(after)?.let(canvas::goToWhenAdded) } }
-            canvas.mirror = mirror
-            canvas.onStroke = { sheetId, channels, usedBrush ->
-                // A mirrored stroke is saved under the ID the Mac's preview already carries.
-                val preview = InkPreview(canvas.mirroredStrokeId ?: newId(), sheetId, channels, usedBrush)
-                if (!reading && repo.stageStroke(preview)) {
-                    vm.run { repo.retry() }; preview
-                } else null
-            }
-            canvas.onMarks = { edit -> !reading && repo.stageMarks(edit).also { staged -> if (staged) vm.run { repo.retry() } } }
-            canvas.onTap = { command ->
-                if (!reading) when (command) {
-                    TapCommand.UNDO -> if (gestures.twoFingerUndo) { canvas.deselect(); vm.run { repo.history(false) } }
-                    TapCommand.REDO -> { canvas.deselect(); vm.run { repo.history(true) } }
-                    TapCommand.FIT -> Unit // already handled by the view
-                }
-            }
-            canvas.onContent = onContent
-            if (canvasMode != null) {
-                canvas.onZoomPercent = onZoom
-            }
-            canvas.onTask = { block, line -> if (!reading) vm.run { try { repo.flipTask(block, line) } catch (e: Exception) { repo.message(e.message ?: "Could not change the box.") } } }
-            canvas.onSelection = onSelection
-            canvas.onSelectionBox = onBox; canvas.onPasteOffer = onPasteOffer; canvas.lassoBox = inkPrefs.lassoBox
-            canvas.onTouchStart = { if (tools.barOpen) actions.onTools(tools.folded()) }
+            // The settings first: what a new one ends (read mode, a gesture in progress) is still reported to the old callbacks.
+            canvas.props = CanvasProps(
+                reading = reading, brush = tools.brush, eraser = tools.eraser, lasso = tools.lasso, typing = tools.typing,
+                chromeOpen = tools.barOpen, sideButtonErases = gestures.sideButton == SideButtonAction.ERASE,
+                sideButtonWheel = gestures.sideButton == SideButtonAction.WHEEL, doubleTapFit = gestures.doubleTapFit,
+                palmMs = gestures.palmDelay.millis, viewSettings = viewSettings, lassoBox = inkPrefs.lassoBox, mirror = mirror)
+            val looking = screen.copy(
+                onViewportChanged = { id, mapping -> vm.canvasViewport = id to mapping },
+                onTemporaryEraser = { editor.temporaryEraser = it },
+                onWheel = { event ->
+                    wheelUi.on(event)
+                    // As from the bubble: another tool ends a typing session.
+                    if (event is dev.syncr.prototype.notes.WheelEvent.Closed) event.chosen?.let {
+                        val next = tools.chosen(it, inkPrefs)
+                        if (editor.typingText && !next.sameTool(tools)) editor.contentId = null
+                        actions.onTools(next)
+                    }
+                },
+                onError = repo::message,
+                onPages = { _, _, sheet -> actions.onPage(sheet) },
+                onContent = { if (editor.contentId == null) { editor.contentId = it.id; editor.response = it.response } },
+                onSelection = { editor.selected = it },
+                onSelectionBox = { r, d, i -> editor.box = r; editor.dragging = d; editor.ink = i },
+                onPasteOffer = { editor.paste = it },
+                onTouchStart = { if (tools.barOpen) actions.onTools(tools.folded()) },
+            )
+            // The one read-mode guard of the screen: the callbacks that edit are left empty. The repository refuses edits besides.
+            canvas.callbacks = if (reading) looking else looking.copy(
+                onStroke = { sheetId, channels, usedBrush ->
+                    // A mirrored stroke is saved under the ID the Mac's preview already carries.
+                    val preview = InkPreview(canvas.mirroredStrokeId ?: ReadyIds.next(), sheetId, channels, usedBrush)
+                    if (repo.stageStroke(preview)) { vm.run { repo.retry() }; preview } else null
+                },
+                onMarks = { edit -> repo.stageMarks(edit).also { staged -> if (staged) vm.run { repo.retry() } } },
+                onTap = { command ->
+                    when (command) {
+                        TapCommand.UNDO -> if (gestures.twoFingerUndo) { canvas.deselect(); vm.run { repo.history(false) } }
+                        TapCommand.REDO -> { canvas.deselect(); vm.run { repo.history(true) } }
+                        TapCommand.FIT -> Unit // already handled by the view
+                    }
+                },
+                onTask = { block, line -> vm.run { try { repo.flipTask(block, line) } catch (e: Exception) { repo.message(e.message ?: "Could not change the box.") } } },
+                onAddPage = { after -> vm.run { repo.addPage(after)?.let(canvas::goToWhenAdded) } },
+            )
             canvas.update(state, dark)
         })
     wheel?.let { ToolWheelOverlay(wheelUi, it, tools.wheelTool, InkTool.of(inkPrefs.penLook).head()) }
@@ -398,4 +351,16 @@ internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: Bu
                     InkPreferencesStore.update(context) { it.withInk(activeTool, Ink.Named(colour)) }
                     onTools(tools.copy(brush = tools.brush.copy(colour = colour, customInk = null)))
                 }) })
+}
+
+/**
+ * The desk colour at 90% behind the status bar, so scrolled text never draws under the clock. It fades in on the
+ * [Motion] fade only while [visible] (content sits beneath it). It takes no touches.
+ */
+@Composable
+fun StatusBarScrim(visible: Boolean, modifier: Modifier = Modifier) {
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, Motion.fade(Syncr.reducedMotion), label = "status scrim")
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    androidx.compose.foundation.layout.Box(modifier.fillMaxWidth().height(top).graphicsLayer { this.alpha = alpha }
+        .background(Syncr.colors.desk.copy(alpha = 0.9f)))
 }

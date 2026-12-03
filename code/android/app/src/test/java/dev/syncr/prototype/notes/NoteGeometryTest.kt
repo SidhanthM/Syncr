@@ -11,9 +11,13 @@ class NoteGeometryTest {
         assertEquals(LegacyPage.WIDTH, PagedGeometry().thumbnailWidth); assertEquals(LegacyPage.VIEW_HEIGHT, PagedGeometry().thumbnailHeight)
     }
     @Test fun aClipTurnsIntoPixelsClampedToTheView() {
-        val px = FrontInkPad.canvasClip(SheetMapping(2f, 40f, -100f), CanvasRect(0f, 0f, 100f, 400f), 1000, 1800)
+        val px = canvasClip(SheetMapping(2f, 40f, -100f), CanvasRect(0f, 0f, 100f, 400f), 1000, 1800)
         assertEquals(PxRect(40, 0, 240, 700), px)
-        assertEquals(PxRect(0, 0, 1000, 1800), FrontInkPad.canvasClip(SheetMapping(2f, 40f, -100f), null, 1000, 1800))
+        assertEquals(PxRect(0, 0, 1000, 1800), canvasClip(SheetMapping(2f, 40f, -100f), null, 1000, 1800))
+    }
+    @Test fun theLegacyColumnsClipHasNoBottomOnScreen() {
+        val px = canvasClip(SheetMapping(2f, 40f, -100f), PagedGeometry().inkClip(0f, 0f), 1000, 1800)
+        assertEquals(PxRect(40, 0, 1000, 1800), px)
     }
     @Test fun theCanvasHasNoEdges() {
         val g = CanvasGeometry

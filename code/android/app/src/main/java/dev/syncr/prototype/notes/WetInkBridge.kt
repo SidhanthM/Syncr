@@ -30,7 +30,7 @@ internal class WetInkBridge(
     /** Hands a finished stroke to dry ink, with the theme it was drawn under. */
     private val onFinished: (InkPreview, Boolean, Stroke) -> Unit,
     private val invalidate: () -> Unit,
-) : WetInk {
+) {
     private class Live(
         val id: InProgressStrokeId,
         val pointerId: Int,
@@ -40,7 +40,7 @@ internal class WetInkBridge(
     )
 
     /** The overlay; it only draws, the canvas view handles all input. */
-    override val view = InProgressStrokesView(context)
+    val view = InProgressStrokesView(context)
 
     private var active: Live? = null
     private val finished = mutableMapOf<InProgressStrokeId, Live>()
@@ -55,21 +55,21 @@ internal class WetInkBridge(
     }
 
     /** Without a window there is no front buffer; the canvas then draws the live stroke itself. */
-    override val isAttached: Boolean get() = view.isAttachedToWindow
+    val isAttached: Boolean get() = view.isAttachedToWindow
 
-    override val isDrawing: Boolean get() = active != null
+    val isDrawing: Boolean get() = active != null
 
     /** Finished on this layer but not yet handed to dry ink, which skips it meanwhile. */
-    override fun isFinishing(previewId: String): Boolean = finished.values.any { it.preview?.id == previewId }
+    fun isFinishing(previewId: String): Boolean = finished.values.any { it.preview?.id == previewId }
 
-    /** Pen-down. [frozen] maps canvas units to the view; the stroke is recorded in canvas units. */
-    override fun start(event: MotionEvent, pointerId: Int, frozen: SheetMapping, width: Int, height: Int, clip: CanvasRect?, brush: InkBrush, dark: Boolean, prefs: InkPreferences) {
+    /** Pen-down. [frozen] maps canvas units to the view; the stroke is recorded in canvas units and clipped to [clip] (canvas units; null = nowhere). */
+    fun start(event: MotionEvent, pointerId: Int, frozen: SheetMapping, width: Int, height: Int, clip: CanvasRect?, brush: InkBrush, dark: Boolean, prefs: InkPreferences) {
         if (!isAttached) return
         trace(TraceNames.WET_START) {
             // Ink outside the paper the pen came down on is clipped; a null clip (no edges) clips nothing.
             view.maskPath = Path().apply {
                 addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
-                val paper = FrontInkPad.canvasClip(frozen, clip, width, height)
+                val paper = canvasClip(frozen, clip, width, height)
                 val area = Path().apply { addRect(paper.left.toFloat(), paper.top.toFloat(), paper.right.toFloat(), paper.bottom.toFloat(), Path.Direction.CW) }
                 op(area, Path.Op.DIFFERENCE)
             }
@@ -88,7 +88,7 @@ internal class WetInkBridge(
     }
 
     /** A pen move. Every event (history included) is consumed oldest-first by Ink and the predictor. */
-    override fun add(event: MotionEvent) {
+    fun add(event: MotionEvent) {
         val live = active ?: return
         trace(TraceNames.WET_ADD) {
             val predicted = predictionFor(live, event)
@@ -101,7 +101,7 @@ internal class WetInkBridge(
     }
 
     /** Pen-up: the stroke stays on screen until Ink hands it over. A null [preview] was not staged. */
-    override fun finish(event: MotionEvent, preview: InkPreview?) {
+    fun finish(event: MotionEvent, preview: InkPreview?) {
         val live = active ?: return
         active = null
         trace(TraceNames.WET_FINISH) {
@@ -127,14 +127,14 @@ internal class WetInkBridge(
         return p.predict()
     }
 
-    override fun cancel() {
+    fun cancel() {
         // Once the overlay has left the window there is nothing on screen to cancel.
         active?.let { if (isAttached) view.cancelStroke(it.id, null) }
         active = null
     }
 
     /** Drops everything, finished strokes included (a different note, or leaving the window). */
-    override fun clear() {
+    fun clear() {
         cancel()
         finished.clear()
         if (isAttached) {
@@ -144,7 +144,7 @@ internal class WetInkBridge(
     }
 
     /** Warms up the front-buffer renderer; call after the overlay is attached. */
-    override fun eagerInit() {
+    fun eagerInit() {
         if (isAttached) view.eagerInit()
     }
 

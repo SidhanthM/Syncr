@@ -41,10 +41,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     onAppearance: (Appearance) -> Unit,
     onFinish: () -> Unit, onPointer: () -> Unit) {
     val repo = vm.repository
-    StippleDebug.Listen()
-    CanvasDebugHooks(vm)
-    HomeDebugHooks(vm)
-    TextDebugHooks()
+    AppDebugHooks(vm)
     val state by repo.state.collectAsStateWithLifecycle()
     val guard = remember(vm) { ClosureGuard(vm) }
     var paper by remember { mutableStateOf<NoteCanvasView?>(null) }

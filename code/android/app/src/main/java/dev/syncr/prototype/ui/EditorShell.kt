@@ -1,0 +1,133 @@
+package dev.syncr.prototype.ui
+
+import android.graphics.RectF
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import dev.syncr.core.Brush
+import dev.syncr.prototype.canvas.CanvasMode
+import dev.syncr.prototype.notes.BackLadder
+import dev.syncr.prototype.notes.BackState
+import dev.syncr.prototype.notes.BackStep
+import dev.syncr.prototype.notes.CanvasCallbacks
+import dev.syncr.prototype.notes.NoteCanvasView
+import dev.syncr.prototype.notes.NotesState
+import dev.syncr.prototype.notes.PageViewSettings
+import dev.syncr.prototype.notes.TypingBar
+import dev.syncr.prototype.ui.theme.Motion
+import dev.syncr.prototype.ui.theme.Space
+import dev.syncr.prototype.ui.theme.Syncr
+
+/** What an open editor holds around its canvas view. All but the view starts again with each note. */
+internal class EditorState(view: MutableState<NoteCanvasView?>, content: MutableState<String?>, response: MutableState<Boolean>) {
+    var view by view
+    /** The content open: a text block's ID, "" for the document; null when nothing is. */
+    var contentId by content
+    /** [contentId] names a companion response to read, not text to type. */
+    var response by response
+    /** A text field is open. */
+    val typingText get() = contentId != null && !response
+    var selected by mutableIntStateOf(0)
+    var box by mutableStateOf<RectF?>(null)
+    var dragging by mutableStateOf(false)
+    var ink by mutableStateOf<Brush?>(null)
+    var styleOpen by mutableStateOf(false)
+    var barShown by mutableStateOf(false)
+    var paste by mutableStateOf<Pair<Float, Float>?>(null)
+    var temporaryEraser by mutableStateOf(false)
+}
+
+@Composable
+internal fun rememberEditorState(noteId: String): EditorState {
+    val view = remember { mutableStateOf<NoteCanvasView?>(null) }
+    val content = rememberSaveable(noteId) { mutableStateOf<String?>(null) }
+    val response = rememberSaveable(noteId) { mutableStateOf(false) }
+    return remember(noteId) { EditorState(view, content, response) }
+}
+
+/**
+ * What the note and the canvas editor are both made of: the canvas view ([NoteCanvas]), the selection's actions, the open text
+ * field, the bubble, the pen's Back rules and a companion response. [chrome] is drawn over the canvas and under the selection's
+ * actions, [over] above them. [screen] is what only this editor wants to hear from the view.
+ */
+@Composable
+internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings,
+    actions: NoteActions, editor: EditorState, screen: CanvasCallbacks = CanvasCallbacks(), canvasMode: CanvasMode? = null,
+    reading: Boolean = false, onReading: (Boolean) -> Unit = {},
+    chrome: @Composable BoxScope.() -> Unit, over: @Composable BoxScope.() -> Unit = {}) {
+    val snapshot = state.snapshot ?: return
+    LaunchedEffect(editor.selected) { if (editor.selected == 0) editor.styleOpen = false }
+    // Read mode closes an open text field (the view has already let go of its gesture and selection).
+    LaunchedEffect(reading) { if (reading) editor.contentId = null }
+    Box(Modifier.fillMaxSize().background(Syncr.colors.desk).imePadding()) {
+        NoteCanvas(vm, state, dark, tools, viewSettings, actions, editor, screen, reading, canvasMode)
+        chrome()
+        SelectionOverlay(editor.view, editor.box, editor.dragging, editor.ink, editor.styleOpen, { editor.styleOpen = it }, editor.paste,
+            { editor.paste = null }, dark)
+        over()
+        if (reading) {
+            androidx.compose.animation.AnimatedVisibility(true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = Space.l),
+                enter = Motion.fadeInOnly(Syncr.reducedMotion), exit = Motion.fadeOutOnly(Syncr.reducedMotion)) {
+                ReadingPill(onEdit = { onReading(false) })
+            }
+        } else if (editor.typingText) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
+                key(snapshot.noteId, editor.contentId) {
+                    MobileTextEditor(vm.repository, editor.contentId?.ifEmpty { null }, editor.view, vm::run,
+                        onBarShown = { editor.barShown = it }) { editor.contentId = null }
+                }
+            }
+        }
+        // The bubble is back whenever the typing bar is away, even with the editing session alive; choosing another tool from it ends the session.
+        val editing = editor.typingText
+        if (!reading && TypingBar.bubbleVisible(editing, editor.barShown)) {
+            val bubbleActions = remember(actions, tools, editing, editor) {
+                NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) editor.contentId = null; actions.onTools(next) },
+                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore, onPage = actions.onPage)
+            }
+            NoteBubble(state, tools, bubbleActions, editor.temporaryEraser, onType = { editor.view?.startTyping() })
+        }
+        EditorInput(tools, actions, editor.view, editor.selected > 0, style = editor.styleOpen, onCloseStyle = { editor.styleOpen = false })
+    }
+    editor.contentId?.let { id ->
+        if (editor.response) ResponseInspector(vm.repository, snapshot, id) { editor.contentId = null }
+    }
+}
+
+/**
+ * The editor's pen and Back rules, composed for the whole editor whether a text field is open or not (flow-v1 I.1, I.3, I.4): the
+ * holster listener and the Back ladder's rungs above the keyboard. The pen's button opens the tool wheel (in the canvas view).
+ */
+@Composable
+private fun EditorInput(tools: ToolState, actions: NoteActions, view: NoteCanvasView?, selection: Boolean,
+    style: Boolean = false, onCloseStyle: () -> Unit = {}) {
+    PenHolsterEffect { inserted -> actions.onTools(tools.holster(inserted)) }
+
+    val step = BackLadder.next(BackState(style = style, selection = selection, tools = tools.barOpen || tools.optionsOpen))
+    BackHandler(enabled = step != BackStep.LEAVE) {
+        when (step) {
+            BackStep.CLOSE_STYLE -> onCloseStyle()
+            BackStep.DESELECT -> view?.deselect()
+            BackStep.FOLD_TOOLS -> actions.onTools(tools.folded())
+            else -> Unit
+        }
+    }
+}

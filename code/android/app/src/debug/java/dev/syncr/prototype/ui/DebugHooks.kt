@@ -38,3 +38,12 @@ internal fun DebugReceiver(vararg actions: String, key: Any? = Unit, onReceive: 
         onDispose { context.unregisterReceiver(receiver) }
     }
 }
+
+/** Every hook that listens while the app is on screen. */
+@Composable
+internal fun AppDebugHooks(vm: NotesViewModel) {
+    StippleDebug.Listen()
+    CanvasDebugHooks(vm)
+    HomeDebugHooks(vm)
+    TextDebugHooks()
+}

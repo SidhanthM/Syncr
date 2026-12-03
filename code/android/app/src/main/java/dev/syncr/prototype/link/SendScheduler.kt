@@ -91,6 +91,7 @@ class FileStream(
             if (got < 0) break
             n += got
         }
+        if (n == 0) throw java.io.IOException("transfer file shorter than offered")
         return Wire.fileChunk(xfer, readIndex++, buffer, n)
     }
 
@@ -208,14 +209,15 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
      */
     fun queuePointer(input: PointerInput) {
         pointerAt = clock.nowNs()
+        pointersWaiting.incrementAndGet() // before the add, so a packet is never taken off a count it is not in yet
         control.add(Pending(null, input, clock.nowMs(), clock.nowNs()))
-        pointersWaiting.incrementAndGet()
         wake?.run()
     }
 
     private fun dropPointers(): Int {
         var dropped = 0
-        control.removeIf { e -> (e.pointer != null).also { if (it) dropped++ } }
+        // `remove` says whether this call took the entry: `removeIf` would also count one the link thread took meanwhile.
+        for (e in control) if (e.pointer != null && control.remove(e)) dropped++
         pointersWaiting.addAndGet(-dropped)
         return dropped
     }
@@ -307,7 +309,13 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, if (gate.pointerStamped) atMs else null)
     }
 
-    fun clearControl() = control.clear()
+    /** Entry by entry, so the pointer count comes back to zero with the queue, even while the trackpad is still adding. */
+    fun clearControl() {
+        while (true) {
+            val head = control.poll() ?: return
+            if (head.pointer != null) pointersWaiting.decrementAndGet()
+        }
+    }
 
     /** For the disconnect line: control messages waiting, and the chunks of the file in flight not yet written. */
     fun queuedControl(): Int = control.size

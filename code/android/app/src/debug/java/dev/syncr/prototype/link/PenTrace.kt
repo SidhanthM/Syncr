@@ -1,9 +1,9 @@
 package dev.syncr.prototype.link
 
 /**
- * Where the phone's pen-to-write time goes (deepen-link-v2 L.1), stage by stage. Debug only: [enabled] is a constant read once
- * from `SYNCR_PEN_TRACE=1` (never set in the app), so in a normal run every stamp below is a branch the JIT removes and nothing
- * is recorded. The pen ring itself (`PenFeed`) is not touched: the harness that plays the pen stamps [flushNs] itself just before
+ * Where the phone's pen-to-write time goes (deepen-link-v2 L.1), stage by stage. Debug builds only (`src/release` holds a no-op of the same name): [enabled] is a constant read
+ * once from `SYNCR_PEN_TRACE=1` (never set in the app), so in a normal run every stamp below is a branch the JIT removes and
+ * nothing is recorded. The pen ring itself (`PenFeed`) is not touched: the harness that plays the pen stamps [flushNs] itself just before
  * it flushes a batch. Stages of one samples frame, each from the one before (µs):
  *  - publish: the last sample's event time to the harness flushing the batch (its own timer overshoot: not a cost of the app);
  *  - wake: publish to the link thread returning from its park (0 when it was not parked);

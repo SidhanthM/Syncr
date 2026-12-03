@@ -7,6 +7,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.net.wifi.WifiManager
+import java.util.concurrent.Executors
 
 /**
  * Development builds only (hitch-hunt-v1 H.2): the phone's half of the hitch recorder. The debug source set only, so a release
@@ -145,24 +146,30 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
 }
 
 /**
- * Installs [HitchTap] when the debug app starts (declared in the debug manifest only). A thread of its own reads the Wi-Fi's
- * signal, link speed and frequency once a second (a system call kept off the link thread); no SSID, address or location.
+ * Installs [HitchTap] when the debug app starts (declared in the debug manifest only). The Wi-Fi's signal, link speed and
+ * frequency are read only while live ink is being written: the tap asks at most once a second, and the read (a system call,
+ * kept off the link's threads, on one made at the first ask) answers the next ask. No SSID, address or location.
  */
 class HitchTapInstaller : ContentProvider() {
-    @Volatile private var latest: IntArray? = null
+    private class Reading(val atNs: Long, val values: IntArray)
+
+    @Volatile private var latest: Reading? = null
+    private val reader by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "syncr-hitch-radio").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
+    }
 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     override fun onCreate(): Boolean {
         val app = context?.applicationContext ?: return true
         val wifi = app.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-        Thread({
-            while (true) {
-                latest = runCatching { wifi?.connectionInfo }.getOrNull()?.let { intArrayOf(it.rssi, it.linkSpeed, it.frequency) }
-                Thread.sleep(1_000)
+        LinkTaps.tap = HitchTap {
+            reader.execute {
+                runCatching { wifi?.connectionInfo }.getOrNull()?.let { latest = Reading(System.nanoTime(), intArrayOf(it.rssi, it.linkSpeed, it.frequency)) }
             }
-        }, "syncr-hitch-radio").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
-        LinkTaps.tap = HitchTap { latest }
+            // A reading from before a pause in writing says nothing about now.
+            latest?.takeIf { System.nanoTime() - it.atNs < STALE_NS }?.values
+        }
         return true
     }
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
@@ -170,4 +177,8 @@ class HitchTapInstaller : ContentProvider() {
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, s: String?, a: Array<out String>?): Int = 0
     override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<out String>?): Int = 0
+
+    private companion object {
+        const val STALE_NS = 3_000_000_000L
+    }
 }

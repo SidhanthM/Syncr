@@ -79,12 +79,13 @@ internal class DraftQueue(
         }
     }
 
-    /** Builds a stroke's command once, including when export precedes the first submit, and retains it. */
+    /** Builds a deferred command once, including when export precedes the first submit, and retains it. */
     private fun prepare(draft: PendingEdit): Command {
         draft.command?.let { return it }
-        val preview = draft.preview!!
-        val stroke = MarkMutation.AddStroke(preview.id, preview.sheetId, core.encode(preview.channels), preview.brush)
-        val prepared = Command(draft.id, draft.dependencies, CommandBody.Marks(listOf(stroke)))
+        val prepared = draft.build?.invoke() ?: draft.preview!!.let { preview ->
+            val stroke = MarkMutation.AddStroke(preview.id, preview.sheetId, core.encode(preview.channels), preview.brush)
+            Command(draft.id, draft.dependencies, CommandBody.Marks(listOf(stroke)))
+        }
         session.update { state ->
             state.copy(pending = state.pending.map { if (it.id == draft.id) it.copy(command = prepared) else it })
         }

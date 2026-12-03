@@ -60,8 +60,9 @@ interface NoteSource {
     fun applyCopy(id: String, file: File): CopyOutcome = CopyOutcome.Refused("not supported")
 
     /**
-     * True while the note on screen is [id] and its editor has a change staged but not yet stored: a merge then is refused, so
-     * a Mac file waits for the editor to be quiet instead of failing (remaining-v1 L.4). Cheap; any thread.
+     * True while the note on screen is [id] and its editor has a change staged but not yet stored: a merge then is refused.
+     * [applyCopy] and [applyDelta] wait for the editor's saves first; one still refused while this is true is tried again
+     * (remaining-v1 L.4). Cheap; any thread.
      */
     fun editing(id: String): Boolean = false
 

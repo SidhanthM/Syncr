@@ -16,7 +16,8 @@ data class InkPreview(val id: String, val sheetId: String, val channels: SampleC
 
 /**
  * An edit retained until a durable core receipt is represented in a snapshot. [command] is built
- * once and retried unchanged; a new stroke's command is prepared lazily from [preview] on the worker.
+ * once and retried unchanged. Where building it runs the sample codec it is prepared on the worker: a new stroke's from
+ * [preview], a paste's or duplicate's by [build].
  */
 data class PendingEdit(
     val id: String,
@@ -29,6 +30,7 @@ data class PendingEdit(
     /** Visual overlay of a staged selection edit until its receipt is in a snapshot. */
     val transforms: Map<String, Affine> = emptyMap(),
     val restyles: Map<String, Brush> = emptyMap(),
+    val build: (() -> Command)? = null,
 )
 
 /**

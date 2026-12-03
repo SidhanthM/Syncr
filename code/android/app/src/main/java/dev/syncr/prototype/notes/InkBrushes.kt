@@ -174,6 +174,14 @@ object InkBrushes {
 
     fun family(style: StrokeStyle): InkFamily = families.getOrPut(style) { build(style) }
 
+    /** Android orientation (0 = up, radians) to Ink's (0 = right, [0, 2 pi)). */
+    private fun inkOrientation(androidRadians: Float): Float {
+        val radians = androidRadians - (Math.PI / 2).toFloat()
+        val turn = (2 * Math.PI).toFloat()
+        val normalized = if (radians < 0) radians + turn else radians
+        return if (normalized >= turn) 0f else normalized
+    }
+
     /** A disposable rendering cache for canonical samples. Never the source of truth. */
     fun stroke(channels: SampleChannels, brush: InkBrush): Stroke {
         val batch = MutableStrokeInputBatch()
@@ -184,7 +192,7 @@ object InkBrushes {
             // Rust retains every measured sample. Ink disallows repeated x/y/time triplets,
             // so deduplicate ONLY this disposable renderer input, never the canonical data.
             if (!seen.add(Triple(channels.x[i], channels.y[i], t))) return@forEach
-            val orientation = channels.orientation?.get(i)?.let(FrontInkPad::inkOrientation)
+            val orientation = channels.orientation?.get(i)?.let(::inkOrientation)
             input.update(channels.x[i], channels.y[i], t, InputToolType.STYLUS,
                 pressure = channels.pressure[i].coerceIn(0f, 1f), tiltRadians = channels.tilt?.get(i) ?: StrokeInput.NO_TILT,
                 orientationRadians = orientation ?: StrokeInput.NO_ORIENTATION)

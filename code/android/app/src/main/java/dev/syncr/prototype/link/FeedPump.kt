@@ -59,10 +59,11 @@ class FeedPump(
         var lost = false
     }
 
-    private var stroke: Stroke? = null
+    /** Written by the link thread; read by the watchdog too ([penActive]), as is [lastPenMs]. */
+    @Volatile private var stroke: Stroke? = null
     private val packer = BatchPacker()
     private var hoverSequence = 0L
-    private var lastPenMs = Long.MIN_VALUE
+    @Volatile private var lastPenMs = Long.MIN_VALUE
 
     /**
      * True while the pen wrote or hovered within [graceMs] (longer inside an open stroke: a pen held still sends
@@ -158,7 +159,7 @@ class FeedPump(
         out.welcomed()
         conn = delivery.nextConnection()
         if (!keep) return
-        delivery.box.connected(clock.nowMs().toULong())
+        delivery.box.connected()
         lastDueMs = clock.nowMs()
         sendDue()
     }

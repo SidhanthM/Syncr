@@ -38,7 +38,7 @@ class StylusInputTest {
     private fun pageX(view: NoteCanvasView, screenX: Float) = view.canvasMapping()!!.toSheet(screenX, 400f).first
     @Test fun fingersNeverInkAndStableStylusIdWinsOverPalmNavigation() = onMain {
         val view = paper(); val completed = mutableListOf<SampleChannels>(); val sheets = mutableListOf<String>()
-        view.onStroke = { sheet, samples, _ -> sheets += sheet; completed += samples; null }
+        view.callbacks = CanvasCallbacks(onStroke = { sheet, samples, _ -> sheets += sheet; completed += samples; null })
         send(view, MotionEvent.ACTION_DOWN, 100, finger())
         send(view, MotionEvent.ACTION_MOVE, 110, finger(x = 120f))
         send(view, MotionEvent.ACTION_UP, 120, finger(x = 120f))
@@ -68,7 +68,7 @@ class StylusInputTest {
     }
     @Test fun historicalSamplesAreOldestFirstAndCancelBackgroundOrLostContactNeverSave() = onMain {
         val view = paper(); val completed = mutableListOf<SampleChannels>()
-        view.onStroke = { _, samples, _ -> completed += samples; null }
+        view.callbacks = CanvasCallbacks(onStroke = { _, samples, _ -> completed += samples; null })
         send(view, MotionEvent.ACTION_DOWN, 100, pen(x = 110f))
         event(MotionEvent.ACTION_MOVE, 110, pen(x = 120f)).useEvent { move ->
             move.addBatch(120, arrayOf(MotionEvent.PointerCoords().apply { x = 130f; y = 400f; pressure = .8f }), 0)
@@ -89,11 +89,11 @@ class StylusInputTest {
         view.layout(0, 0, 1000, 2000)
         view.fit()
         val completed = mutableListOf<SampleChannels>()
-        view.onStroke = { sheet, samples, brush ->
+        view.callbacks = CanvasCallbacks(onStroke = { sheet, samples, brush ->
             assertEquals("sheet", sheet)
             completed += samples
             InkPreview("wide", sheet, samples, brush)
-        }
+        })
         val initial = view.canvasMapping()!!
         assertEquals(1600f, initial.toSheet(1000f, 0f).first, .001f)
         // Drag paper left to reveal the portion to its right. Three moves pass slop and establish focus.

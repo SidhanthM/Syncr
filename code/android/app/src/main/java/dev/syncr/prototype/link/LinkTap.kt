@@ -1,9 +1,9 @@
 package dev.syncr.prototype.link
 
 /**
- * A listener on the live ink writes, for development builds' instruments. Nothing in this source set installs
- * one: [LinkTaps.tap] stays null in a release build and every call site is one null check. [pass] is called on the link thread;
- * the rest on the stream's writer thread ([StreamWriter]), around the socket write, in frame order.
+ * A listener on the live ink writes, for development builds' instruments. It is held by `LinkTaps.tap`, which each build type
+ * defines: settable in `src/debug`, always null in `src/release`. [pass] is called on the link thread; the rest on the
+ * stream's writer thread ([StreamWriter]), around the socket write, in frame order.
  */
 interface LinkTap {
     /** The top of each pass of the link thread's loop ([nowNs]); [parked]: the pass began by returning from a park. */
@@ -17,8 +17,4 @@ interface LinkTap {
 
     /** Bluetooth ink v1: this frame's Bluetooth payload was offered on the link thread ([sent]: the carrier took it), from [startNs] to [endNs]; told just before [written]. */
     fun bluetooth(number: Int, sent: Boolean, startNs: Long, endNs: Long) {}
-}
-
-object LinkTaps {
-    @JvmField @Volatile var tap: LinkTap? = null
 }

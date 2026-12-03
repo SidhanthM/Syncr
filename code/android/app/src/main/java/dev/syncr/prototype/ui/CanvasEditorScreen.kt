@@ -1,17 +1,19 @@
 package dev.syncr.prototype.ui
 
-import android.os.SystemClock
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
+import dev.syncr.prototype.notes.CanvasCallbacks
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -22,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,10 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.notes.PageViewSettings
-import dev.syncr.prototype.notes.NoteCanvasView
-import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.notes.NotesState
-import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
@@ -52,69 +50,27 @@ private enum class CanvasPopup { NONE, WAYPOINTS }
 fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, actions: NoteActions,
     banner: @Composable () -> Unit) {
     val snapshot = state.snapshot ?: return
-    val c = Syncr.colors
     val context = LocalContext.current
     val mode = remember(context) { CanvasMode(context) }
-    var view by remember { mutableStateOf<NoteCanvasView?>(null) }
-    var selected by remember(snapshot.noteId) { mutableIntStateOf(0) }
-    var box by remember(snapshot.noteId) { mutableStateOf<android.graphics.RectF?>(null) }
-    var dragging by remember(snapshot.noteId) { mutableStateOf(false) }
-    var ink by remember(snapshot.noteId) { mutableStateOf<dev.syncr.core.Brush?>(null) }
-    var styleOpen by remember(snapshot.noteId) { mutableStateOf(false) }
-    var barShown by remember(snapshot.noteId) { mutableStateOf(false) }
-    var paste by remember(snapshot.noteId) { mutableStateOf<Pair<Float, Float>?>(null) }
-    androidx.compose.runtime.LaunchedEffect(selected) { if (selected == 0) styleOpen = false }
-    var temporaryEraser by remember(snapshot.noteId) { mutableStateOf(false) }
-    var contentId by rememberSaveable(snapshot.noteId) { mutableStateOf<String?>(null) }
-    var response by rememberSaveable(snapshot.noteId) { mutableStateOf(false) }
+    val editor = rememberEditorState(snapshot.noteId)
     var percent by remember(snapshot.noteId) { mutableIntStateOf(100) }
     var minimap by remember { mutableStateOf(mode.minimapOn) }
     var popup by remember { mutableStateOf(CanvasPopup.NONE) }
 
-    Box(Modifier.fillMaxSize().background(c.desk).imePadding()) {
-        NoteCanvas(vm, state, dark, tools, PageViewSettings(), actions, onView = { view = it }, onSelection = { selected = it },
-            onBox = { r, d, i -> box = r; dragging = d; ink = i }, onPasteOffer = { paste = it },
-            onTitle = {}, onUnderTop = {}, onScrolled = {}, onPenContact = {},
-            onTemporaryEraser = { temporaryEraser = it },
-            onContent = { if (contentId == null) { contentId = it.id; response = it.response } },
-            canvasMode = mode, onZoom = { percent = it },
-            onWheelTool = { next -> if (contentId != null && !response && !next.sameTool(tools)) contentId = null; actions.onTools(next) })
-
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s),
-            verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            banner()
-            if (contentId == null && selected == 0) CanvasBar(percent, minimap,
-                onOut = { view?.zoomStep(false) }, onIn = { view?.zoomStep(true) }, onFit = { view?.fitAll() },
-                onMinimap = { minimap = !minimap; view?.setMinimap(minimap) },
-                onWaypoints = { popup = CanvasPopup.WAYPOINTS },
-                modifier = Modifier.align(Alignment.End))
-        }
-
-        SelectionOverlay(view, box, dragging, ink, styleOpen, { styleOpen = it }, paste, { paste = null }, dark)
-
-        if (contentId != null && !response) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
-                androidx.compose.runtime.key(snapshot.noteId, contentId) {
-                    MobileTextEditor(vm.repository, contentId?.ifEmpty { null }, view, onBarShown = { barShown = it }) { contentId = null }
-                }
+    EditorShell(vm, state, dark, tools, PageViewSettings(), actions, editor, CanvasCallbacks(onZoomPercent = { percent = it }), canvasMode = mode,
+        chrome = {
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                banner()
+                if (editor.contentId == null && editor.selected == 0) CanvasBar(percent, minimap,
+                    onOut = { editor.view?.zoomStep(false) }, onIn = { editor.view?.zoomStep(true) }, onFit = { editor.view?.fitAll() },
+                    onMinimap = { minimap = !minimap; editor.view?.setMinimap(minimap) },
+                    onWaypoints = { popup = CanvasPopup.WAYPOINTS },
+                    modifier = Modifier.align(Alignment.End))
             }
-        }
-        // The bubble is back whenever the typing bar is away, even with the editing session alive; choosing another tool from it ends the session.
-        val editing = contentId != null && !response
-        if (TypingBar.bubbleVisible(editing, barShown)) {
-            val bubbleActions = remember(actions, tools, editing) {
-                NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) contentId = null; actions.onTools(next) },
-                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore, onPage = actions.onPage)
-            }
-            NoteBubble(state, tools, bubbleActions, temporaryEraser, onType = { view?.startTyping() })
-        }
-        EditorInput(tools, actions, view, false, selected > 0, style = styleOpen, onCloseStyle = { styleOpen = false }, onEndEditing = { contentId = null })
-    }
-    contentId?.let { id ->
-        if (response) ResponseInspector(vm.repository, snapshot, id) { contentId = null }
-    }
+        })
     when (popup) {
-        CanvasPopup.WAYPOINTS -> WaypointsSheet(vm, snapshot, view) { popup = CanvasPopup.NONE }
+        CanvasPopup.WAYPOINTS -> WaypointsSheet(vm, snapshot, editor.view) { popup = CanvasPopup.NONE }
         CanvasPopup.NONE -> Unit
     }
 }
@@ -143,5 +99,23 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         if (art != null) PenAction(art, if (on) c.accent else c.ink, size = 26.dp)
         else SyncrIcon(icon, if (on) c.accent else c.ink, size = 22.dp)
+    }
+}
+
+/** The canvas editor's glyphs, in the app's vocabulary (24 x 24, 1.5 stroke, round caps): straight and centred, no wobble. */
+private object CanvasIcons {
+    /** The minimap: a frame and the view inside it. */
+    val Map = icon("Map", "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5z",
+        "M9 9.5h6v5H9z")
+    /** A waypoint: a flag on a pole. */
+    val Waypoint = icon("Waypoint", "M7 20V4", "M7 5h10.5l-2.5 3.5 2.5 3.5H7")
+
+    private fun icon(name: String, vararg strokes: String): ImageVector {
+        val builder = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        strokes.forEach {
+            builder.addPath(addPathNodes(it), stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        return builder.build()
     }
 }

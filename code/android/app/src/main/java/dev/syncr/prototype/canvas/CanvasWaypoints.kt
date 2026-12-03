@@ -7,16 +7,18 @@ internal object CanvasWaypoints {
     const val MAX = 100
     const val MAX_NAME = 48
 
-    /** The next free "View n" name, so Save needs no typing. */
+    /** The next free "Waypoint n" name, so Save needs no typing (the Mac's rule). */
     fun nextName(items: List<Waypoint>): String {
         var n = items.size + 1
-        while (items.any { it.name.equals("View $n", ignoreCase = true) }) n++
-        return "View $n"
+        while (items.any { it.name.equals("Waypoint $n", ignoreCase = true) }) n++
+        return "Waypoint $n"
     }
+
+    fun cleanName(name: String): String = name.trim().take(MAX_NAME).trim()
 
     /** The list after saving [view]; null when the name is empty or the list is full of other names. */
     fun saved(items: List<Waypoint>, view: Waypoint): List<Waypoint>? {
-        val name = view.name.trim().take(MAX_NAME)
+        val name = cleanName(view.name)
         if (name.isEmpty() || !view.zoom.isFinite() || view.zoom <= 0f) return null
         val clean = view.copy(name = name)
         val at = items.indexOfFirst { it.name.equals(name, ignoreCase = true) }
@@ -27,5 +29,5 @@ internal object CanvasWaypoints {
         }
     }
 
-    fun removed(items: List<Waypoint>, name: String): List<Waypoint> = items.filterNot { it.name == name }
+    fun removed(items: List<Waypoint>, name: String): List<Waypoint> = items.filterNot { it.name.equals(name, ignoreCase = true) }
 }

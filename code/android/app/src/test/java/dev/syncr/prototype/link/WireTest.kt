@@ -70,6 +70,8 @@ class WireTest {
         assertEquals(Wire.FILE_HEADER + 65_000, full.size)
         assertTrue(full.size <= Wire.MAX_MESSAGE)
         try { Wire.fileChunk(1, 0, ByteArray(65_001)); fail() } catch (_: IllegalArgumentException) { }
+        try { Wire.fileChunk(1, 0, ByteArray(0)); fail() } catch (_: IllegalArgumentException) { }
+        try { Wire.parseFileChunk(full.copyOf(Wire.FILE_HEADER)); fail() } catch (_: LinkProtocolException) { }
         try { Wire.parseFileChunk(byteArrayOf(0x46, 0, 0)); fail() } catch (_: LinkProtocolException) { }
         try { Wire.parseFileChunk(ByteArray(Wire.FILE_HEADER + 65_001).also { it[0] = 0x46 }); fail() } catch (_: LinkProtocolException) { }
     }
@@ -194,6 +196,8 @@ class WireTest {
             val name = v["name"] as String
             val message = hex(v["message_hex"] as String)
             val data = hex(v["data_hex"] as String)
+            // Neither side takes a chunk with no data, as the core judges it.
+            if (data.isEmpty()) { try { Wire.parseFileChunk(message); fail(name) } catch (_: LinkProtocolException) { }; continue }
             assertArrayEquals(name, message, Wire.fileChunk(v["transfer"] as Long, v["index"] as Long, data))
             val parsed = Wire.parseFileChunk(message)
             assertEquals(name, v["transfer"] as Long, parsed.transfer)

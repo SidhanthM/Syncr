@@ -22,6 +22,7 @@ import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.PictureDisplayList
 import dev.syncr.core.PictureItem
 import dev.syncr.core.pictureDisplayList
+import dev.syncr.prototype.stipple.StippleFreeze
 import dev.syncr.prototype.stipple.PageChange
 import dev.syncr.prototype.stipple.Stipple
 import dev.syncr.prototype.ui.theme.CodeColours
@@ -118,7 +119,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
                 // animations are off: then the new page simply lands finished. A newer scene ends what was running.
                 running = null
                 val change = result.change
-                if (change != null && !reduced && (Stipple.freeze != null || !penBusy())) {
+                if (change != null && !reduced && (StippleFreeze.value != null || !penBusy())) {
                     val timeline = PageChange.Timeline(change.leaving.isNotEmpty(), change.plan.glides, change.arriving.isNotEmpty())
                     running = Running(change, timeline, SystemClock.uptimeMillis())
                 }
@@ -160,7 +161,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
         val current = done ?: return
         val run = running
         if (run == null) { drawBands(canvas, view, current.bands); return }
-        val frozen = Stipple.freeze
+        val frozen = StippleFreeze.value
         // A pen going down ends the animation where it stands: the page is drawn finished.
         if (frozen == null && penBusy()) { running = null; drawBands(canvas, view, current.bands); return }
         val step = if (frozen != null) run.timeline.frozen(frozen) else run.timeline.at(SystemClock.uptimeMillis() - run.start)

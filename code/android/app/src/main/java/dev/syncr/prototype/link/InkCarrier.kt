@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.bluetoothInkLayout
+
 /**
  * Bluetooth ink v1 B.2: a third carrier of live preview frames beside the connection and the datagrams. The connection still
  * carries every frame; this only races it, so a carrier that is off, out of range or refused only means one carrier fewer.
@@ -27,8 +29,11 @@ fun interface InkCarrierFactory {
     fun open(service: String, log: (String) -> Unit): InkCarrier?
 }
 
-/** The characteristic the Mac takes payloads on (write without response), inside the per-connection service. Same in both apps. */
-const val BLUETOOTH_INK_CHARACTERISTIC = "53796e63-0001-4b8a-9c1e-6c6976652d69"
+/** The core's Bluetooth layout (`ink/ink_compact.rs`) and characteristic, the same in both apps, read once. */
+private val LAYOUT = bluetoothInkLayout()
+
+/** The characteristic the Mac takes payloads on (write without response), inside the per-connection service. */
+val BLUETOOTH_INK_CHARACTERISTIC = LAYOUT.characteristic
 
 /**
  * Packs the frames waiting for the radio into one write: the first payload whole, then each payload after it without its head
@@ -52,20 +57,19 @@ fun packInkPayloads(queue: ArrayDeque<ByteArray>, limit: Int): Pair<ByteArray, I
 }
 
 /** Key u64 and first frame number u32 (big-endian) in front of a payload. */
-const val INK_PAYLOAD_HEADER = 12
+private val INK_PAYLOAD_HEADER = LAYOUT.header.toInt()
 
 /** After the header: the epoch and the note, sheet and stroke IDs. Frames go in one write only when these are the same. */
-const val INK_PAYLOAD_SAME = 52
+private val INK_PAYLOAD_SAME = LAYOUT.shared.toInt()
 
 /**
- * Everything in front of a payload's own frame: the header, the shared part, and 17 bytes of running values (where the frame
- * before it left off), which a frame packed after that one does not need. The core's `ink/ink_compact.rs` defines the layout.
+ * Everything in front of a payload's own frame: the header, the shared part, and the running values (where the frame before it
+ * left off), which a frame packed after that one does not need.
  */
-const val INK_PAYLOAD_HEAD = INK_PAYLOAD_HEADER + INK_PAYLOAD_SAME + 17
+val INK_PAYLOAD_HEAD = LAYOUT.head.toInt()
 
 /** The first frame number of a payload. */
-fun inkPayloadNumber(p: ByteArray): Int =
-    ((p[8].toInt() and 0xff) shl 24) or ((p[9].toInt() and 0xff) shl 16) or ((p[10].toInt() and 0xff) shl 8) or (p[11].toInt() and 0xff)
+fun inkPayloadNumber(p: ByteArray): Int = java.nio.ByteBuffer.wrap(p).getInt(INK_PAYLOAD_HEADER - 4)
 
 private fun sameInk(a: ByteArray, b: ByteArray): Boolean {
     if (a.size < INK_PAYLOAD_HEAD || b.size < INK_PAYLOAD_HEAD) return false

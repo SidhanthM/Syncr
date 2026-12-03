@@ -1,3 +1,5 @@
+import java.util.concurrent.Callable
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -94,7 +96,7 @@ tasks.register<JavaExec>("linkProbe") {
     // The classpath is the unit tests' (the app's classes packed as a jar, and the compiled tests with `src/linkProbe`). Callers skip the test task itself
     // (`-x :app:testDebugUnitTest`), which also skipped the tasks that build that classpath, so after a branch switch the probe ran
     // old classes (NoClassDefFoundError). Everything the test task needs first is needed here, without running the tests.
-    dependsOn(unitTests.get().taskDependencies)
+    dependsOn(Callable { unitTests.get().taskDependencies })
     mainClass.set("dev.syncr.prototype.link.ProbeMainKt")
     systemProperty("jna.library.path", rootProject.file("../core/generated/host").absolutePath)
     workingDir = projectDir

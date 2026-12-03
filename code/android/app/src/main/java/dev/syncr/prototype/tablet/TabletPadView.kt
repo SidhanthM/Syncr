@@ -34,6 +34,7 @@ import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.SheetMapping
 import dev.syncr.prototype.notes.FingerTapClassifier
 import dev.syncr.prototype.notes.TapCommand
+import dev.syncr.prototype.notes.feed
 import dev.syncr.prototype.notes.WetInkBridge
 import dev.syncr.prototype.notes.CanvasRect as SheetRect
 
@@ -172,21 +173,10 @@ class TabletPadView(
 
     /** Feeds the finger-tap classifier (the notes screen's): a clean two- or three-finger tap with no pen down is undo or redo. */
     private fun trackTaps(e: MotionEvent) {
-        val i = e.actionIndex
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> taps.down(e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime,
-                finger = e.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER && penId == -1, first = e.actionMasked == MotionEvent.ACTION_DOWN)
-            MotionEvent.ACTION_MOVE -> {
-                if (penId != -1) taps.penContact()
-                for (p in 0 until e.pointerCount) taps.move(e.getPointerId(p), e.getX(p), e.getY(p), e.eventTime)
-            }
-            MotionEvent.ACTION_POINTER_UP -> taps.up(e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime)
-            MotionEvent.ACTION_UP -> when (taps.up(e.getPointerId(i), e.getX(i), e.getY(i), e.eventTime)?.command) {
-                TapCommand.UNDO -> onHistory(false)
-                TapCommand.REDO -> onHistory(true)
-                else -> Unit
-            }
-            MotionEvent.ACTION_CANCEL -> taps.cancel()
+        when (taps.feed(e, penDown = penId != -1)?.command) {
+            TapCommand.UNDO -> onHistory(false)
+            TapCommand.REDO -> onHistory(true)
+            else -> Unit
         }
     }
 
@@ -608,14 +598,7 @@ class TabletPadView(
         recordWet(e, i)
     }
 
-    /** After the pen ring has the batch: the wet layer draws it, and its samples are kept for the finished stroke. */
-    private fun wetMove(e: MotionEvent, i: Int) {
-        if (wetStroke == null) return
-        if (e.actionMasked == MotionEvent.ACTION_MOVE) wet.add(e) // a pen-up event is the wet layer's in [finishWet]
-        recordWet(e, i)
-    }
-
-    /** Reads the batch again, after the pen ring has it, rather than holding the stream's reads back from the ring. */
+    /** The pen-down event's samples, read again for the wet stroke: the pen ring already has the first. */
     private fun recordWet(e: MotionEvent, i: Int) {
         val g = wetStroke?.samples ?: return
         val s = sampler
@@ -629,17 +612,21 @@ class TabletPadView(
         val m = mapper ?: return
         val f = strokeFrame
         penInput.event = e
+        val kept = wetStroke?.samples
+        for (h in 0 until e.historySize) streamSample(pen, m, f, i, h, kept)
+        streamSample(pen, m, f, i, PenSampler.CURRENT, kept)
+        pen.flush()
+        // The pen ring has the batch; only now the wet layer draws it. A pen-up event is the wet layer's in [finishWet].
+        if (kept != null && e.actionMasked == MotionEvent.ACTION_MOVE) wet.add(e)
+    }
+
+    /** One sample, read once: to the pen ring, then into the wet stroke's [kept] samples. */
+    private fun streamSample(pen: StreamPen, m: TabletMapper, f: CanvasRect?, i: Int, history: Int, kept: MeasuredGesture?) {
         val s = sampler
-        for (h in 0 until e.historySize) {
-            s.read(penInput, i, h)
-            lastX = s.x; lastY = s.y
-            pen.move(streamX(m, f, s.x), streamY(m, f, s.y), s.pressure, s.tilt, s.orientation, s.timeMs, s.timeNs)
-        }
-        s.read(penInput, i, PenSampler.CURRENT)
+        s.read(penInput, i, history)
         lastX = s.x; lastY = s.y
         pen.move(streamX(m, f, s.x), streamY(m, f, s.y), s.pressure, s.tilt, s.orientation, s.timeMs, s.timeNs)
-        pen.flush()
-        wetMove(e, i)
+        kept?.add(s.x, s.y, s.pressure, s.timeMs, s.tilt, s.orientation)
     }
 
     // Pad pixel to what Stream sends: canvas units through the pen frame [f] (the maths of [FrameMapping.toCanvas], without its

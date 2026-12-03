@@ -119,7 +119,8 @@ class InfiniteViewportTest {
         val full = (1..100).map { Waypoint("w$it", 0f, 0f, 1f) }
         assertNull(CanvasWaypoints.saved(full, Waypoint("new", 0f, 0f, 1f)))
         assertEquals(100, CanvasWaypoints.saved(full, Waypoint("W7", 1f, 1f, 1f))!!.size)
-        assertEquals("View 2", CanvasWaypoints.nextName(list))
-        assertEquals(emptyList<Waypoint>(), CanvasWaypoints.removed(list, "Desk"))
+        assertEquals("Waypoint 2", CanvasWaypoints.nextName(list))
+        assertEquals("Waypoint 3", CanvasWaypoints.nextName(listOf(Waypoint("waypoint 2", 0f, 0f, 1f))))
+        assertEquals(emptyList<Waypoint>(), CanvasWaypoints.removed(list, "desk"))
     }
 }

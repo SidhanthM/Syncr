@@ -8,6 +8,17 @@ data class CanvasRect(val left: Float, val top: Float, val right: Float, val bot
     fun contains(x: Float, y: Float) = x in left..right && y in top..bottom
 }
 
+/** A whole-pixel box in view pixels, y down; right and bottom are exclusive. */
+data class PxRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+/** The paper [paper] covers on screen under [frozen], clamped to the view; a null paper (no edges) is the whole view. */
+fun canvasClip(frozen: SheetMapping, paper: CanvasRect?, width: Int, height: Int): PxRect {
+    if (paper == null) return PxRect(0, 0, width, height)
+    fun edge(units: Float, offset: Float, limit: Int) =
+        if (units.isInfinite()) (if (units > 0) limit else 0) else Math.round(offset + units * frozen.scale).coerceIn(0, limit)
+    return PxRect(edge(paper.left, frozen.tx, width), edge(paper.top, frozen.ty, height), edge(paper.right, frozen.tx, width), edge(paper.bottom, frozen.ty, height))
+}
+
 /** The fixed numbers of a note written before pages: one column 4,800 wide, the phone column 1,600 of it. */
 object LegacyPage {
     val WIDTH get() = pageRules.legacyWidth

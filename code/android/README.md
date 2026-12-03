@@ -67,48 +67,21 @@ What to look for in the Perfetto UI:
 - Prediction and smoothing feel can only be judged on the device; compare against Samsung Notes
   side by side at Raw and Default smoothing.
 
-## Direct ink
-
-An experimental second wet-ink path (`FrontInkPad`, adapted from xnotes, see `THIRD_PARTY_NOTICES.md`). It
-draws the stroke under the pen straight into the buffer the panel is scanning out
-(`EGL_KHR_mutable_render_buffer`, `EGL_SINGLE_BUFFER`) and publishes with a `glFlush`, with no buffer
-queue. Off by default; the Ink overlay (`WetInkBridge`) stays the fallback.
-
-- **Turn it on:** Settings, Ink, "Direct ink (experimental)". Off, or a phone that cannot do it, behaves
-  exactly as before. Pen-down picks the path per stroke; highlighters always use the overlay.
-- **Prediction** is off on the pad (v0), whatever "Predict pen motion" says.
-- **Did it start?** `adb logcat -s SyncrFrontInk` prints one probe line (`probe ok: ...` or
-  `pad unavailable: <why>`; the full EGL extension list is at debug level). While writing it prints every
-  200 samples `p50=... p95=... max=... n=200 ms (input-to-flush)`: pen event to the `glFlush` that put it in
-  the front buffer. That is **not** input-to-photon; the panel's scanout is not in it.
-- **Slices:** `syncr.front.present`, `syncr.front.flush`, `syncr.front.handoff` (pad), next to the existing
-  `syncr.wet.*` (overlay). One Perfetto capture shows both paths:
-
-```sh
-adb shell perfetto -o /data/misc/perfetto-traces/front.pftrace -t 15s \
-  -a dev.syncr.prototype sched gfx view input am wm
-adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "syncr.front" and "syncr.wet"
-```
-
-- **Camera test (owner):** film the pen tip and the ink with a second device's slow-motion camera (240 fps)
-  and count the frames between the tip and the ink's leading edge. Do it for the old path (Direct ink off)
-  with prediction on and off, then Direct ink on. Also watch pen-up: a one-frame blink or a doubled edge
-  where the stroke moves from the pad to dry ink.
-
 ## Map
 
 | Path | What |
 | --- | --- |
 | `MainActivity.kt` | Compose host, theme/appearance, system bar colours. |
-| `ui/` | Compose screens: library, note screen and chrome, settings, dialogs, `NotesViewModel`. |
-| `notes/NotesRepository.kt` | The only door to the core. Public API used by `ui/`. |
+| `ui/` | Compose screens: library, note screen and chrome, settings, dialogs, `NotesViewModel`. `EditorShell.kt` is what the note and canvas editors share. Emulator-only debug hooks are in `src/debug`, with no-ops of the same names in `src/release`. |
+| `notes/NotesRepository.kt` | The only door to the core. Public API used by `ui/`. One per app (`NotesRepository.get`), shared by the notes screen and the Mac link. |
 | `notes/CoreSession.kt` | Published state, core handles, the one serialized IO worker. |
 | `notes/OpenNoteEditor.kt` | Stages strokes, Marks commands, metadata and history; snapshot refresh. |
 | `notes/DraftQueue.kt` | Submit/lookup/retry of retained commands; recovery export. |
 | `notes/LibraryOperations.kt` | Library tasks on closed notes, 30-day purge, card thumbnails. |
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
-| `notes/NoteCanvasView.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`. |
+| `notes/NoteCanvasView.kt`, `CanvasBindings.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`, which sets it with `CanvasProps` and hears it through `CanvasCallbacks`. |
+| `notes/CanvasTyping.kt`, `CanvasPull.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, pulling past the end, and the S Pen's button, wheel and hover pointer. |
 | `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
 | `notes/NoteRenderer.kt` | Draws a note's paper, pages, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
 | `notes/NoteLayout.kt` | Where a note's sheets and text sit once its pages are placed (placements, text offset, paper colour, light/dark ink), shared by the notes screen and the pad. |
@@ -122,10 +95,10 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `notes/DryInkLayer.kt` / `WetInkBridge.kt` | Dry-ink cache and renderer / front-buffer wet ink. |
 | `notes/StylusHoverIcon.kt` | Brush-sized system hover pointer for the stylus. |
 | `notes/PageLayout.kt`, `SheetGeometry.kt`, `Selection.kt` | Pure canvas geometry, measured samples (`MeasuredGesture`: primitive arrays, one per view reused across strokes, boxed only when the stroke is handed out), affine math. |
-| `notes/PageNavigation.kt`, `PagePull.kt` | The note view's page navigation (layout, focused row and its glide, go-to-page, page report) and its pull past the end (add a page, flip a row), as plain classes; the view keeps the animators and scroller. |
+| `notes/PageNavigation.kt`, `PagePull.kt` | The note view's page navigation (layout, focused row and its glide, go-to-page, page report) and its pull past the end (add a page, flip a row), as plain classes; `CanvasPull` and the view keep the animators and scroller. |
 | `notes/NoteGeometry.kt` | `NoteGeometry`: where the paper is. `PagedGeometry` (a legacy column, or the note's pages), `CanvasGeometry` (no edges). The viewport, wet-ink clips, paper drawing and cards ask it; nothing else reads 4800 or the lowest ink. |
 | `notes/PageSpots.kt`, `PageNav.kt`, `PagePaper.kt` | Live pages placed by the core's `layout_note_pages` (Single, Double, Cover, or a paginated strip); `Xn` and `LegacyPage` read the core's `page_rules()`; current page, fits and sheet places; paper, template and hairline per page. |
-| `notes/PageCommands.kt` | Page commands from a snapshot (add and rotate are the core's `plan_add_page` and `plan_rotate_pages`; size, duplicate, delete, move, new-note layout are built here); `NotesRepository` stages them. |
+| `notes/PageCommands.kt` | Page commands (add and rotate are planned by the core from the open note, `plan_add_page` and `plan_rotate_pages`; the others are built from a snapshot: size, duplicate, delete, move, new-note layout are built here); `NotesRepository` stages them. |
 | `notes/NoteViewStore.kt` | Per-note reading settings kept on this device. The flip and pull-to-add decision is the core's `pull_thresholds` and `flip_decision`, called from `PagePull`. |
 | `ui/NewNoteScreen.kt`, `ui/PageSidebar.kt` | The New note screen; the page thumbnails sidebar. |
 | `notes/InkBrushes.kt`, `InkPreferences.kt` | Brush styles and Ink families; local rendering prefs. |
@@ -136,7 +109,7 @@ adb pull /data/misc/perfetto-traces/front.pftrace   # ui.perfetto.dev; search "s
 | `files/` | Sharing, saving a copy of, and importing or opening document files. |
 | `stipple/` | The ordered-dither stipple, page-change effects and feathered lines. |
 | `PointerActivity.kt`, `tablet/` | Portrait/landscape Pen and finger Trackpad modes; see [POINTER.md](POINTER.md). |
-| `link/` | The Mac link, plain JVM (no Android imports): wire framing and control messages, session state machine, sync sender, send scheduler, pen ring and frame pump, reconnect. |
+| `link/` | The Mac link, plain JVM (no Android imports): wire framing and control messages, session state machine, sync sender, send scheduler, pen ring and frame pump, reconnect. The link's development instruments (`LinkTaps`, `PenTrace`, `TextTrace`, the hitch recorder) are in `src/debug`; `src/release` holds no-ops of the same names. |
 | `link/android/` | The Android shell of the link: `LinkController` (lifecycle, Wi-Fi lock, notes bridge), `NsdFinder`, `PrefsPairingStore`. UI: `ui/MacLink.kt`. |
 
 ## Mac link
@@ -237,13 +210,14 @@ It prints one line per result, all starting `PROBE`: `library`, `status phase=â€
 
 ## Rules
 
-**Threading.** Every core call (FFI, storage, codec, close) runs inside `CoreSession.work`/`background`:
-one IO dispatcher behind one mutex. Nothing touches the core on the UI thread. Staging edits only
+**Threading.** Every core call that touches storage, the codec or a handle (and close) runs inside `CoreSession.work`/`background`:
+one IO dispatcher behind one mutex; none runs on the UI thread. The UI thread calls only the core's pure rules (page numbers,
+page layout, pull thresholds and the flip decision), and takes new IDs from `ReadyIds`, a pool filled off it. Staging edits only
 appends to state; delivery happens on the worker.
 
 **Text.** The phone draws and edits text blocks (`notes/TextCommands.kt`, `notes/CanvasTextInput.kt`). Stroke commands and core
 `export_copy` preserve text blocks and their history. The note's undo/redo is disabled when its exact dependency set touches a text head
-(including a mixed text/ink batch; `notes/TextCompatibility.kt`); an editing session has its own history (`editor/EditHistory.kt`).
+(including a mixed text/ink batch; `handwritingHistoryAvailable` in `notes/OpenNoteEditor.kt`); an editing session has its own history (`editor/EditHistory.kt`).
 The recovery export writes text mutations as well as stroke ones.
 
 **Durability.**

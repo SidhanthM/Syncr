@@ -168,7 +168,7 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
     var job by remember { mutableStateOf<Job?>(null) }
     val reduced = Syncr.reducedMotion
     val presence = remember { Presence(reduced) }
-    val recorded = StippleDebug.stream && debugHooksAllowed(LocalContext.current) // debug builds: answer from a recorded stream, no sign-in and no network
+    val recorded = StippleDebug.answersFromRecording(context) // debug builds only
     val canAsk = !busy && (model != null || recorded) && (passage != null || question.isNotBlank())
 
     fun ask() {
@@ -180,12 +180,8 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 // An answer already shown dissolves out (two thirds of the time it took to arrive) before the next one comes.
                 if (streamed.isNotEmpty() || answer != null) presence.leave()
                 streamed = ""; answer = null
-                val raw = if (using == null) {
-                    var shown = 0
-                    kotlinx.coroutines.delay(2500) // the waiting band, as before a model's first words
-                    while (shown < StippleDebug.RECORDED.length) { shown = minOf(StippleDebug.RECORDED.length, shown + 6); streamed = StippleDebug.RECORDED.substring(0, shown); kotlinx.coroutines.delay(35) }
-                    StippleDebug.RECORDED
-                } else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question, picture)) { streamed = it }
+                val raw = if (using == null) StippleDebug.playRecording { streamed = it }
+                else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question, picture)) { streamed = it }
                 val parsed = PhoneCompanion.parse(raw)
                 answer = parsed
                 status = "Saving…"

@@ -208,12 +208,12 @@ class LinkController private constructor(private val app: Application) {
     /** [chosenBrush] as a stroke is stored: with the pen look and feel in the current ink preferences. */
     val penBrush: Brush get() = InkPreferencesStore.state(app).value.drawn(chosenBrush)
 
-    private var client: LinkClient? = null
+    /** Set under the monitor ([reconcile]); read by the UI, discovery, network and link threads. */
+    @Volatile private var client: LinkClient? = null
     private var foreground = 0
     @Volatile private var wifiLock: WifiManager.WifiLock? = null
     /** Created only when the link first runs: with the link off, nothing here ever touches NsdManager. */
     private var finder: NsdFinder? = null
-    private var found: List<FoundMac> = emptyList()
 
     @Volatile private var latest: Projection = Projection(emptyList(), null)
 
@@ -331,20 +331,10 @@ class LinkController private constructor(private val app: Application) {
     }
 
     /**
-     * The phone's notes, made once and kept for the app's life. The link owns them (native pad N.2a), so sync applies Mac changes
-     * whichever screen is in front, the notes screen or the pad, and in a process the system restored straight into the pad. The
-     * notes screen's view model takes this same repository; it no longer attaches or detaches anything.
+     * The app's repository ([NotesRepository.get]), which the link follows from its first use: sync applies Mac changes whichever
+     * screen is in front, the notes screen or the pad, and in a process the system restored straight into the pad (native pad N.2a).
      */
-    val notes: NotesRepository by lazy {
-        NotesRepository(File(app.filesDir, "syncr-library").absolutePath, thumbnailDir = File(app.cacheDir, "thumbnails")).also { made ->
-            attachNotes(made)
-            // The library list is what `list()` answers the Mac with; read it now, not when a notes screen first happens to.
-            scope.launch { made.loadLibrary() }
-        }
-    }
-
-    /** The notes screen is gone for good: close the note it had open (unsaved work keeps it open), and keep syncing. */
-    fun notesScreenGone() { scope.launch { notes.leave() } }
+    val notes: NotesRepository by lazy { NotesRepository.get(app).also(::attachNotes) }
 
     /** Sync and mirror work from the notes in [repo]. */
     private fun attachNotes(repo: NotesRepository) {
@@ -483,7 +473,7 @@ class LinkController private constructor(private val app: Application) {
                         updateWifiLock()
                     }
                 }
-                is LinkEvent.Target -> {
+                is LinkEvent.Target -> if (client === self) {
                     val target = event.target
                     this@LinkController.target = target
                     if (layoutFlow.value?.note != target.noteId) layoutFlow.value = null

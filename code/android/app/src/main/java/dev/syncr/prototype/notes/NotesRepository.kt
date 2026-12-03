@@ -1,19 +1,24 @@
 package dev.syncr.prototype.notes
 
+import android.content.Context
 import dev.syncr.core.AuthorHead
 import dev.syncr.core.CommandBody
 import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.NoteKind
 import dev.syncr.core.documentFileName
-import dev.syncr.core.newId
 import dev.syncr.prototype.files.DocumentTypes
 import dev.syncr.prototype.files.StagedDocument
 import dev.syncr.prototype.files.StagedFiles
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The app's only door to the Rust core. Every blocking call runs on one serialized IO worker
@@ -29,7 +34,7 @@ class NotesRepository(
     io: CoroutineDispatcher = Dispatchers.IO,
     thumbnailDir: File? = null,
     now: () -> Long = System::currentTimeMillis,
-    private val id: () -> String = ::newId,
+    private val id: () -> String = ReadyIds::next,
 ) {
     private val session = CoreSession(root, core, io)
     private val editor = OpenNoteEditor(session, core, id)
@@ -150,31 +155,46 @@ class NotesRepository(
         return staged && !state.value.unsaved
     }
 
+    /**
+     * Page commands built and staged on the worker, unlike [stagePage]'s: add and rotate are planned by the core from the open
+     * note itself, and duplicate runs the sample codec. What one plan returns is one undo step.
+     */
+    private suspend fun stagePlanned(plan: (NoteAccess, dev.syncr.core.NoteSnapshot) -> List<dev.syncr.core.Command>): Boolean {
+        val noteId = state.value.snapshot?.noteId ?: return false
+        var staged = false
+        session.background {
+            try {
+                staged = editor.stageContents(noteId, id()) { snapshot -> plan(checkNotNull(session.note), snapshot) }
+            } catch (e: IllegalArgumentException) { // [PageCommands.Refused] is one
+                message(e.message ?: "That page action is not possible.")
+            } catch (e: CoreException) {
+                message(diagnostic(e))
+            }
+        }
+        if (staged) retry()
+        return staged && !state.value.unsaved
+    }
+
     /** A page after [after] (null: first), [width] by [height] (neither: the core's choice, the size of the page it follows); the new page's sheet ID, or null if nothing was added. */
     suspend fun addPage(after: String?, width: Float? = null, height: Float? = null): String? {
         var added: String? = null
         val size = if (width != null && height != null) dev.syncr.core.PageDims(width, height) else null
-        val ok = stagePage { note -> PageCommands.add(note, after, size, id).let { (command, sheet) -> added = sheet; command } }
+        val ok = stagePlanned { note, _ -> PageCommands.add(note, after, size, id).let { (command, sheet) -> added = sheet; listOf(command) } }
         return added.takeIf { ok }
     }
 
     suspend fun resizePage(sheetId: String, width: Float, height: Float) = stagePage { PageCommands.resize(it, sheetId, width, height, id) }
 
-    suspend fun rotatePages(sheetIds: List<String>, turn: PageTurn) = stagePage { PageCommands.rotate(it, sheetIds, turn, id) }
+    suspend fun rotatePages(sheetIds: List<String>, turn: PageTurn) = stagePlanned { note, _ -> PageCommands.rotate(note, sheetIds, turn, id) }
 
     /** Copies after the last picked page; the copies' sheet IDs. */
     suspend fun duplicatePages(sheetIds: List<String>): List<String> {
-        val noteId = state.value.snapshot?.noteId ?: return emptyList()
         var made = emptyList<String>()
-        val staged = try {
-            editor.stageContents(noteId, id()) { note ->
-                val (commands, ids) = PageCommands.duplicate(note, sheetIds, state.value.samples::get, core::encode, id)
-                made = ids; commands
-            }
-        } catch (e: PageCommands.Refused) { message(e.message ?: "That page action is not possible."); return emptyList()
-        } catch (e: IllegalArgumentException) { message(e.message ?: "Wait for the current changes to finish saving."); return emptyList() }
-        if (staged) retry()
-        return made.takeIf { staged && !state.value.unsaved }.orEmpty()
+        val ok = stagePlanned { _, snapshot ->
+            val (commands, ids) = PageCommands.duplicate(snapshot, sheetIds, state.value.samples::get, core::encode, id)
+            made = ids; commands
+        }
+        return made.takeIf { ok }.orEmpty()
     }
 
     suspend fun deletePages(sheetIds: List<String>) = stagePage { PageCommands.delete(it, sheetIds, id) }
@@ -316,6 +336,7 @@ class NotesRepository(
                 val closing = current.snapshot
                 val thumbnail = closing?.let { buildThumbnail(it, current.samples::get, geometry = geometryOf(it)) }
                 session.closeNote()
+                editor.forgetGestures()
                 session.update {
                     it.copy(
                         snapshot = null,
@@ -446,8 +467,7 @@ class NotesRepository(
 
     /** Delta sync: merges the Mac's delta for [noteId]. Waits a few seconds for the open note's own saves first, like [applyCopy]. */
     suspend fun applyDelta(noteId: String, path: String): AppliedCopy {
-        var waited = 0
-        while (state.value.unsaved && waited < 50) { kotlinx.coroutines.delay(100); waited++ }
+        awaitSaved()
         var result: Result<AppliedCopy> = Result.failure(IllegalStateException("not run"))
         session.background { result = runCatching { sync.applyDelta(noteId, path) }.recoverCatching { throw IllegalStateException(diagnostic(it)) } }
         return result.getOrThrow()
@@ -499,16 +519,40 @@ class NotesRepository(
      * silently. The library and the open note's snapshot are read back when it succeeds.
      */
     suspend fun applyCopy(noteId: String, path: String): AppliedCopy {
-        var waited = 0
-        while (state.value.unsaved && waited < 50) { kotlinx.coroutines.delay(100); waited++ }
+        awaitSaved()
         var result: Result<AppliedCopy> = Result.failure(IllegalStateException("not run"))
         session.background { result = runCatching { sync.apply(noteId, path) }.recoverCatching { throw IllegalStateException(diagnostic(it)) } }
         return result.getOrThrow()
     }
 
+    /** Waits a few seconds for the open note's own saves, so a merge from the Mac is not refused while they are on their way. */
+    private suspend fun awaitSaved() { withTimeoutOrNull(SAVE_WAIT_MS) { state.first { !it.unsaved } } }
+
+    /** The notes screen is gone for good: close the note it had open (unsaved work keeps it open). */
+    fun screenGone() { appScope.launch { leave() } }
+
     /** Called only after screen closure; no note handle may be released here. */
     suspend fun releaseLibrary() = session.work {
         check(session.note == null && !session.current.unsaved)
         session.releaseLibrary()
+    }
+
+    companion object {
+        private const val SAVE_WAIT_MS = 5_000L
+        private val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+        @Volatile private var shared: NotesRepository? = null
+
+        /**
+         * The app's one repository, made once and kept for the app's life, with the Mac link on or off: the notes screen, the pad
+         * and the link's sync all use it. Its library is read at once, since the link answers the Mac from that list.
+         */
+        fun get(context: Context): NotesRepository = shared ?: synchronized(this) {
+            shared ?: context.applicationContext.let { app ->
+                NotesRepository(File(app.filesDir, "syncr-library").absolutePath, thumbnailDir = File(app.cacheDir, "thumbnails"))
+            }.also { made ->
+                shared = made
+                appScope.launch { made.loadLibrary() }
+            }
+        }
     }
 }
