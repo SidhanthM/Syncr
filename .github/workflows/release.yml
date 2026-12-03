@@ -33,7 +33,8 @@ jobs:
   mac:
     name: Mac app
     needs: guard
-    runs-on: macos-15
+    # Swift 6.4 (Xcode 27), as on the development Mac; macos-15's older compiler rejects the package.
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.guard.outputs.version }}
