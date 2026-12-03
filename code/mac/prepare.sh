@@ -8,7 +8,8 @@ core=../core/generated
 profile=${SYNCR_CORE_PROFILE:-release}
 if [ "$profile" = release ]; then
     # ld-prime pads nothing after an odd indirect symbol table and the dylib is rejected; a 14.0 target makes it use chained fixups.
-    (cd ../core && MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --release --locked)
+    # Only the core's own link takes it: as MACOSX_DEPLOYMENT_TARGET it reaches the proc-macro crates too, and a clean build then fails on them.
+    (cd ../core && cargo rustc --release --locked --lib -- -C link-arg=-mmacosx-version-min=14.0)
     lib=../core/target/release/libsyncr_core.dylib
 else
     lib="$core/host/libsyncr_core.dylib"
@@ -31,6 +32,6 @@ cp "$lib" Native/
 install_name_tool -id @rpath/libsyncr_core.dylib Native/libsyncr_core.dylib
 stroff=$(otool -l Native/libsyncr_core.dylib | awk '/LC_SYMTAB/ {f=1} f && $1=="stroff" {print $2; exit}')
 if [ $((stroff % 8)) -ne 0 ]; then
-    echo "prepare.sh: Native/libsyncr_core.dylib has a mis-aligned string pool (LC_SYMTAB stroff $stroff is not 8-aligned): the ld-prime legacy LC_DYLD_INFO bug. Build the core with MACOSX_DEPLOYMENT_TARGET=14.0." >&2
+    echo "prepare.sh: Native/libsyncr_core.dylib has a mis-aligned string pool (LC_SYMTAB stroff $stroff is not 8-aligned): the ld-prime legacy LC_DYLD_INFO bug. Link the core with -mmacosx-version-min=14.0 (see above)." >&2
     exit 1
 fi
