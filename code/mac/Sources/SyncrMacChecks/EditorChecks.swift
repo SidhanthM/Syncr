@@ -297,7 +297,8 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     let view = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)); view.wantsLayer = true
     let page = PenPage(frame: view.frame); page.addSubview(view)
     Dither.reveal(view)
-    try check(view.layer?.mask != nil, "pen rule: with the pen up a card dissolves in (mask on)")
+    // The system's Reduce Motion setting (on in hosted CI machines) rightly lands the card finished.
+    try check(view.layer?.mask != nil || AppPreferences.shared.reducedMotion, "pen rule: with the pen up a card dissolves in (mask on)")
     view.layer?.mask = nil; view.layer?.removeAllAnimations()
     page.penBusy = true
     Dither.reveal(view)
