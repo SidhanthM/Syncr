@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor protocol SidebarDelegate: AnyObject {
-    func sidebarOpen(note id: String, newTab: Bool)
+    func sidebarOpen(note id: String)
     func sidebarSelectNotebook(_ name: String?)
     func sidebarFilterChanged(_ text: String)
     func sidebarExpanded(_ key: String, _ expanded: Bool)
@@ -254,7 +254,7 @@ private final class Outline: NSOutlineView {
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !quiet, outline.selectedRow >= 0, let item = outline.item(atRow: outline.selectedRow) as? Item else { return }
         if let note = item.note {
-            if item.section.kind != .trash { delegate?.sidebarOpen(note: note.id, newTab: NSEvent.modifierFlags.contains(.command)) }
+            if item.section.kind != .trash { delegate?.sidebarOpen(note: note.id) }
             return
         }
         switch item.section.kind {
@@ -328,8 +328,7 @@ private final class Outline: NSOutlineView {
                 menu.addItem(sidebarAction("Delete Permanently", symbol: "trash.slash") { d.sidebarPurge(note: note.id) })
                 return menu
             }
-            menu.addItem(sidebarAction("Open", symbol: "doc.text") { d.sidebarOpen(note: note.id, newTab: false) })
-            menu.addItem(sidebarAction("Open in New Tab", symbol: "plus.square.on.square") { d.sidebarOpen(note: note.id, newTab: true) })
+            menu.addItem(sidebarAction("Open", symbol: "doc.text") { d.sidebarOpen(note: note.id) })
             menu.addItem(.separator())
             menu.addItem(sidebarAction("Rename", symbol: "pencil", enabled: !note.readOnly) { [weak self] in self?.beginRename(note: note.id) })
             let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")

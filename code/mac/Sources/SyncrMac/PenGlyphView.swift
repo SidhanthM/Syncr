@@ -2,7 +2,7 @@ import AppKit
 import SyncrCore
 
 /// A pen head drawn from the generated strands (`PenArtData`): feathered, filled and monochrome in the theme's ink, centred by its
-/// visual bounds. Still, small and quiet; it sits in the status bar's device pill while the pad is on.
+/// visual bounds. Still, small and quiet.
 @MainActor package final class PenGlyphView: NSView {
     package private(set) var art: PenArtData.Art?
     private let height: CGFloat
@@ -28,10 +28,6 @@ import SyncrCore
         needsDisplay = true
     }
 
-    package func show(brush: Brush?) {
-        show(brush.map(Self.art), spoken: brush.map { "Last used \(Self.spoken(for: $0))" } ?? "")
-    }
-
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
@@ -44,15 +40,6 @@ import SyncrCore
         case .some(.ballpoint): return PenArtData.ballpoint
         case .some(.fineliner): return PenArtData.fineliner
         default: return PenArtData.fountain
-        }
-    }
-
-    static func spoken(for brush: Brush) -> String {
-        if brush.family == .highlighter { return "Highlighter" }
-        switch brush.look {
-        case .some(.ballpoint): return "Ballpoint pen"
-        case .some(.fineliner): return "Fineliner pen"
-        default: return "Fountain pen"
         }
     }
 

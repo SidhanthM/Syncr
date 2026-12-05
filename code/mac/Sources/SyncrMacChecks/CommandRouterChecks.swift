@@ -36,6 +36,7 @@ import SyncrMacKit
     var pageView = NoteGeometry.View()
     var pageViews: [NoteGeometry.View] = []
     func flushText() { calls.append("flush") }
+    func focusBody() { calls.append("focus-body") }
     func documentView() { calls.append("document-view") }
     func zoomIn() { calls.append("zoom-in") }
     func zoomOut() { calls.append("zoom-out") }
@@ -74,9 +75,9 @@ import SyncrMacKit
         .bold: ["shortcut bold"], .italic: ["shortcut italic"], .insertLink: ["shortcut link"], .toggleTask: ["shortcut task"],
         .findInNote: ["find"], .searchNotes: ["open searchNotes"], .documentView: ["document-view"],
         .importMarkdown: ["open importMarkdown"], .exportMarkdown: ["open exportMarkdown"], .slashMenu: ["open slashMenu"], .freeText: [],
-        .newNote: ["open newNote"], .newCanvas: ["open newCanvas"], .newNotebook: ["open newNotebook"], .quickSwitcher: ["open quickSwitcher"],
+        .newPagedNote: ["open newPagedNote"], .newCanvas: ["open newCanvas"], .newNotebook: ["open newNotebook"], .quickSwitcher: ["open quickSwitcher"],
         .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [], .restoreNote: ["open restoreNote"],
-        .closeTab: [], .nextTab: [], .previousTab: [],
+        .goBack: [], .goForward: [],
         .zoomIn: ["zoom-in"], .zoomOut: ["zoom-out"], .fit: ["fit"],
         .fitPage: ["fit-page whole"], .fitPageWidth: ["fit-page width"], .fitPageHeight: ["fit-page height"],
         .addPage: ["add-page"], .nextPage: ["step 1"], .previousPage: ["step -1"],
@@ -86,7 +87,7 @@ import SyncrMacKit
         .replayTestStroke: [], .replayHighlighter: [], .replayCancelled: [], .replayViewRelative: [], .simulateDisconnect: [],
     ]
     // These keep state from one run to the next, or write to the library: checked on their own.
-    let apart: Set<AppCommand> = [.toggleSidebar, .toggleThumbnails, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .dailyNote]
+    let apart: Set<AppCommand> = [.toggleSidebar, .toggleThumbnails, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .newNote]
     try withRouter { router, host, _, _ in
         for command in AppCommand.allCases where !apart.contains(command) {
             guard let expected = want[command] else { throw CheckFailure(description: "no expectation for the command \(command.rawValue)") }
@@ -134,10 +135,10 @@ private final class UndoTextView: NSTextView {
 @MainActor private func routerWorkspaceChecks() throws {
     try withRouter { router, host, model, workspace in
         let first = try workspace.newNote(), second = try workspace.newNote()
-        router.run(.nextTab)
-        try check(workspace.active == first, "next tab wraps")
-        router.run(.previousTab)
-        try check(workspace.active == second, "previous tab goes back")
+        router.run(.goBack)
+        try check(workspace.active == first, "Go Back")
+        router.run(.goForward)
+        try check(workspace.active == second, "Go Forward")
         router.run(.renameNote)
         try check(host.take() == ["open rename(note: \"\(second)\")"], "rename names the active note")
 
@@ -159,13 +160,15 @@ private final class UndoTextView: NSTextView {
         try check(redone.value == 1 && host.take().isEmpty, "redo goes to the field and the note is left alone")
         host.fieldEditor = nil
 
-        router.run(.closeTab)
-        try check(workspace.tabs == [first] && workspace.active == first, "close tab closes the active one")
         router.run(.deleteNote)
-        try check(workspace.tabs.isEmpty && model.deleted.map(\.id) == [first], "delete takes the active note away")
-        router.run(.dailyNote)
-        try check(workspace.active.map { workspace.title(of: $0) } == NotebookIndex.dailyTitle(), "the daily note opens")
-        try check(!host.take().contains { $0.hasPrefix("fail") }, "no failure was reported")
+        try check(workspace.active == first && model.deleted.map(\.id) == [second], "delete takes the shown note away and goes back")
+        router.run(.deleteNote)
+        try check(workspace.active == nil && model.deleted.count == 2, "and then to nothing")
+        router.run(.newNote)
+        let today = workspace.active
+        try check(today.map { workspace.title(of: $0) } == NotebookIndex.dailyTitle() && host.take() == ["focus-body"], "New Note opens today's note, cursor in the text")
+        router.run(.newNote)
+        try check(workspace.active == today && host.take() == ["focus-body"], "and again opens the same one")
     }
 }
 

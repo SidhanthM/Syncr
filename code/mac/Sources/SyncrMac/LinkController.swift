@@ -211,8 +211,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The phone has Trackpad control of the Mac right now (else the pad is the pen).
     var trackpadOn: Bool { remotePointer.isOn }
     package var toolsOn: Bool { pad.toolsOn }
-    /// The pen the phone last began a stroke with (look and ink); nil until it has written something this session.
-    private(set) var penBrush: Brush?
     package var padMode: (local: Bool, aspect: CGFloat, read: Bool)? { pad.mode }
     package var padFrame: PadFrame? { pad.frame }
     /// The note the phone is writing in right now: the pad's target while it is open, else the note it views.
@@ -239,8 +237,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private var latestClock = ClockSync()
     /// The phone that was connected last: its recorded views survive a drop, another phone's start empty.
     private var lastPhoneId: String?
-    /// The pen the last phone wrote with: it shows again at once when that phone comes back after a drop.
-    private var lastPenBrush: Brush?
     #if SYNCR_DEBUG_CONTROL
     private var latencyLog: DispatchWorkItem?
     #endif
@@ -291,12 +287,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.scheduleLatencyLog() } }
         }
         #endif
-        live.engine.onPenSeen = { [weak self] brush in
-            DispatchQueue.main.async { MainActor.assumeIsolated {
-                guard let self, !self.registry.isEmpty, self.penBrush != brush else { return }
-                self.penBrush = brush; self.lastPenBrush = brush; self.onStatus?()
-            } }
-        }
     }
 
     // MARK: Switches
@@ -528,9 +518,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             old.onExecutor { old.close(bye: "replaced") }
         }
         // The revisions the phone was told about stay good for the same phone: a stroke it sends again after a drop names one.
-        if lastPhoneId != id { live.engine.clearRecordedViews(); lastPenBrush = nil }
+        if lastPhoneId != id { live.engine.clearRecordedViews() }
         lastPhoneId = id
-        penBrush = lastPenBrush
         live.mirrorEnabled = true
         pad.newPeer()
         log("link: connected phone=\"\(session.phoneName)\" id=\(id) epoch=\(session.config.epoch)")
@@ -574,7 +563,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         live.engine.reset(onlyIfEpoch: epoch)
         live.engine.setClockOffset(nil)
         latestClock = ClockSync()
-        viewing = nil; pendingFollow = nil; penBrush = nil
+        viewing = nil; pendingFollow = nil
         pad.disconnected()
     }
 
@@ -734,13 +723,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     private func followViewing() {
         guard settings.follow, !padOn, let id = viewing else { return }
-        if model.notes.contains(where: { $0.id == id }) { workspace.open(id, newTab: true) }
+        if model.notes.contains(where: { $0.id == id }) { workspace.open(id) }
         else { pendingFollow = id }
     }
 
     // MARK: Tablet Stream
 
-    /// Call when the active tab, its writability, the shown note or the viewport may have changed.
+    /// Call when the shown note, its writability, the shown note or the viewport may have changed.
     package func stateChanged() {
         pad.noteKindChanged(); live.syncTarget(); publishTarget()
         if padOn { onStatus?() }

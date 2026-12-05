@@ -40,18 +40,18 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try check(names(w)["Work"] == [] && w.selectedNotebook == "Work", "created notebook appears empty and is selected")
     try expectError({ try w.createNotebook("   ") }, "blank notebook name refused")
 
-    // Notes: create goes to the selected notebook, opens in a tab.
+    // Notes: create goes to the selected notebook and opens.
     let a = try w.newNote()
-    try check(names(w)["Work"] == ["Untitled"] && w.tabs == [a] && w.active == a && activations.last == a, "new note lands in selected notebook and opens")
+    try check(names(w)["Work"] == ["Untitled"] && w.back.isEmpty && w.active == a && activations.last == a, "new note lands in selected notebook and opens")
     try check(w.activeIsWritable && model.isWritable(a), "Mac-created note is writable")
     try w.rename(a, to: "Plan")
-    try check(names(w)["Work"] == ["Plan"] && w.title(of: a) == "Plan", "rename updates sidebar and tab title")
+    try check(names(w)["Work"] == ["Plan"] && w.title(of: a) == "Plan", "rename updates sidebar and title")
     try w.rename(a, to: "  ")
     try check(w.title(of: a) == "Untitled", "blank rename falls back to Untitled")
     try w.rename(a, to: "Plan")
     w.selectNotebook(nil)
     let b = try w.newNote()
-    try check(names(w)["Inbox"] == ["Untitled"] && w.tabs == [a, b], "note created with Inbox selected goes to the Inbox, new tab")
+    try check(names(w)["Inbox"] == ["Untitled"] && w.active == b && w.back == [a], "note created with Inbox selected goes to the Inbox and is shown")
     try w.rename(b, to: "Alpha")
     try w.move(b, to: "Work")
     try check(names(w)["Work"] == ["Alpha", "Plan"] && names(w)["Inbox"] == [], "move updates both sections, alphabetical")
@@ -64,18 +64,18 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try w.renameNotebook("Work", to: "Projects")
     try check(names(w)["Projects"] == ["Plan"] && names(w)["Work"] == nil && w.selectedNotebook == "Projects", "notebook rename moves notes and selection")
 
-    // Delete to trash closes the tab; restore brings it back.
+    // Delete to trash takes the note out of Back; restore brings it back.
     try w.delete(a)
-    try check(!w.tabs.contains(a) && names(w)["Projects"] == [] && names(w)["Recently deleted"] == ["Plan"], "delete closes tab and fills trash")
-    try check(w.active == b, "active moves to the surviving tab")
+    try check(w.back.isEmpty && names(w)["Projects"] == [] && names(w)["Recently deleted"] == ["Plan"], "delete drops it from Back and fills trash")
+    try check(w.active == b, "the shown note stays")
     try w.restore(a, open: false)
     try check(names(w)["Projects"] == ["Plan"] && w.sidebar.last?.kind != .trash, "restore returns note to its notebook; trash hides when empty")
     try w.delete(a); try w.delete(b)
-    try check(w.tabs.isEmpty && w.active == nil && activations.last == .some(nil), "closing last tab clears the open note")
+    try check(w.back.isEmpty && w.active == nil && activations.last == .some(nil), "deleting the last note clears the open note")
     try w.purge(a)
     try check(!model.isWritable(a) && model.deleted.map(\.id) == [b], "purge removes note and its ownership record")
     try w.restore(b)
-    try check(w.tabs == [b], "restore with open reopens in a tab")
+    try check(w.active == b && w.back.isEmpty, "restore with open reopens it")
 
     // Deleting a notebook moves its notes to the Inbox first.
     try w.move(b, to: "Projects")
@@ -110,21 +110,39 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try check(titles("bgt") == ["Budget"], "in-order letters still match")
     try check(titles("zzz").isEmpty, "no match is empty")
 
-    // Open in current tab versus new tab.
-    w.open(ids["Budget"]!)
-    w.open(ids["meet"]!)
-    try check(w.tabs == [ids["meet"]!], "Enter replaces the current tab")
-    w.open(ids["Budget"]!, newTab: true)
-    try check(w.tabs == [ids["meet"]!, ids["Budget"]!] && w.active == ids["Budget"]!, "Cmd-Enter opens a new tab")
-    w.open(ids["meet"]!, newTab: true)
-    try check(w.tabs.count == 2 && w.active == ids["meet"]!, "already open note is only activated")
+    // One note at a time, with Back and Forward.
+    let (budget, meet, list) = (ids["Budget"]!, ids["meet"]!, ids["Reading list"]!)
+    w.open(budget)
+    try check(w.active == budget && w.back.isEmpty && !w.availableCommands().contains(.goBack), "the first note has nowhere to go back to")
+    w.open(meet)
+    w.open(meet)
+    try check(w.active == meet && w.back == [budget], "opening another replaces it; opening the shown one again adds nothing")
+    w.goBack()
+    try check(w.active == budget && w.back.isEmpty && w.forward == [meet] && w.availableCommands().contains(.goForward), "Back")
+    w.goForward()
+    try check(w.active == meet && w.back == [budget] && w.forward.isEmpty, "Forward")
+    w.goBack(); w.open(list)
+    try check(w.active == list && w.back == [budget] && w.forward.isEmpty, "opening clears Forward")
+    w.open(budget); w.open(meet)
+    try w.delete(list)
+    try check(w.active == meet && w.back == [budget], "a deleted note leaves Back, and the two visits it separated become one")
+    try w.delete(meet)
+    try check(w.active == budget && w.back.isEmpty, "deleting the shown note goes back")
+    try w.purge(meet)
+    try w.delete(budget)
+    try check(w.active == nil && w.back.isEmpty && w.forward.isEmpty, "and to nothing when there is nowhere to go")
+    try w.restore(budget, open: false); try w.restore(list, open: false)
+    w.open(list); w.open(budget); w.goBack()
+    try w.delete(budget)
+    try check(w.active == list && w.forward.isEmpty, "a deleted note leaves Forward too")
+    try w.restore(budget)
 
     // Command palette: filtering honours availability.
     let none = AppCommand.matching("", available: Workspace(model: LibraryModel(folder: dir.appendingPathComponent("empty"))).availableCommands())
-    try check(!none.contains(.renameNote) && !none.contains(.closeTab) && none.contains(.newNote), "no note open: only global commands")
+    try check(!none.contains(.renameNote) && !none.contains(.goBack) && none.contains(.newNote), "no note open: only global commands")
     let open = AppCommand.matching("", available: w.availableCommands())
-    try check(open.contains(.renameNote) && open.contains(.nextTab) && !open.contains(.restoreNote), "note open: note commands; no restore without trash")
-    try check(AppCommand.matching("new", available: w.availableCommands()).prefix(3) == [.newNote, .newCanvas, .newNotebook], "palette orders prefix matches by declaration")
+    try check(open.contains(.renameNote) && open.contains(.goBack) && !open.contains(.restoreNote), "note open: note commands; no restore without trash")
+    try check(AppCommand.matching("new", available: w.availableCommands()).prefix(3) == [.newNote, .newPagedNote, .newCanvas], "palette orders prefix matches by declaration")
     try check(Set(AppCommand.matching("import", available: w.availableCommands())) == [.importExport, .importMarkdown], "import lives in the palette")
     try check(Set(AppCommand.matching("sidebar", available: w.availableCommands())) == [.toggleSidebar], "left sidebar is a single toggle command")
     try check(AppCommand.matching("right sidebar", available: w.availableCommands()).isEmpty, "removed right sidebar actions are absent from the palette")
@@ -135,7 +153,7 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     defer { try? FileManager.default.removeItem(at: dir) }
     let folder = dir.appendingPathComponent("lib")
     // The first model is scoped so its library handle (one writer per folder) closes before reopening.
-    var mac = "", beforeTabs: [String] = []
+    var mac = ""
     var phoneID = ""
     do {
     let model = LibraryModel(folder: folder)
@@ -153,8 +171,8 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try w.rename(phone.id, to: "From phone, renamed")
     try check(model.notes.first { $0.id == phone.id }?.title == "From phone, renamed", "an imported copy can be renamed on the Mac")
     try w.rename(phone.id, to: "From phone")
-    w.open(phone.id, newTab: true)
-    try check(w.availableCommands().contains(.renameNote) && w.availableCommands().contains(.deleteNote), "imported copy tab: rename, move and delete available")
+    w.open(phone.id)
+    try check(w.availableCommands().contains(.renameNote) && w.availableCommands().contains(.deleteNote), "imported copy: rename, move and delete available")
 
     // A different note under a Mac-created note's ID must not replace it (the merge refuses a different creation).
     let source = try openLibrary(rootPath: dir.appendingPathComponent("clash").path)
@@ -165,10 +183,9 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try expectError({ _ = try model.importCopy(from: clash) }, "import never replaces a Mac-created note")
 
     // Ownership and session survive a restart; stale IDs drop out.
-    w.open(mac, newTab: true)
+    w.open(mac)
     try w.createNotebook("Ideas")
     w.setExpanded("nb:Ideas", false)
-    beforeTabs = w.tabs
     }
     // A library has one writer, so each "restart" is a scope that releases its handle on return.
     @MainActor func restarted(_ body: (Workspace, LibraryModel) throws -> Void) throws {
@@ -180,16 +197,20 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     }
     try restarted { again, reopened in
         try check(reopened.isWritable(mac) && reopened.isWritable(phoneID) && reopened.owned.contains(mac) && !reopened.owned.contains(phoneID), "ownership record survives restart")
-        try check(again.tabs == beforeTabs && again.active == mac && again.selectedNotebook == "Ideas", "tabs, active tab and selected notebook restored")
+        try check(again.active == mac && again.back.isEmpty && again.selectedNotebook == "Ideas", "shown note and selected notebook restored; history is not")
         try check(again.sidebar.first { $0.title == "Ideas" }?.expanded == false && again.sidebar.first { $0.title == "Inbox" }?.expanded == true, "collapsed folders restored")
+        again.open(phoneID)
         try again.delete(phoneID)
+        try check(again.active == mac, "back on the note before")
     }
+    // A session file from the tabbed window opens its active note.
+    try Data(#"{"tabs":["\#(phoneID)","\#(mac)"],"active":"\#(mac)","collapsed":[]}"#.utf8).write(to: folder.appendingPathComponent(".mac/session.json"))
     try restarted { third, _ in
-        try check(!third.tabs.contains(phoneID) && third.tabs.contains(mac), "tab for a deleted note is dropped on restore")
+        try check(third.active == mac && third.back.isEmpty, "a tabbed session opens its active note")
     }
     try Data("not json".utf8).write(to: folder.appendingPathComponent(".mac/session.json"))
     try restarted { fourth, _ in
-        try check(fourth.tabs.isEmpty && fourth.active == nil, "corrupt session file starts empty")
+        try check(fourth.active == nil && fourth.back.isEmpty, "corrupt session file starts empty")
     }
     try check(FileManager.default.fileExists(atPath: folder.appendingPathComponent(".mac/owned.json").path), "owned record is a file in the library folder")
 }

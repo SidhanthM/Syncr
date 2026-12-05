@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCore
 
-// The tool state the pad and the Mac share (tablet-tools-v1 B.6). One model: the bar, the hotkeys, the status bar's pen pill and
+// The tool state the pad and the Mac share (tablet-tools-v1 B.6). One model: the bar, the hotkeys and
 // the ink-editing parts read it. It is updated from `tool` messages and from the bar, and tells its owner about local changes only
 // (`onLocalChange`), so a received message is never echoed. No UI and no sockets.
 

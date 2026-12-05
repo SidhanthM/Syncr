@@ -15,7 +15,7 @@ extension Viewport {
     package func canvasPoint(_ x: Float, _ y: Float) -> (Float, Float) { (unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom) }
 }
 
-/// What a live-ink frame is allowed to draw into: the note open in the active tab, if writable. A frame for
+/// What a live-ink frame is allowed to draw into: the shown note, if writable. A frame for
 /// anything else is dropped and counted.
 struct LiveTarget: Equatable, Sendable {
     var noteId: String?
@@ -266,8 +266,6 @@ package final class LiveInk: @unchecked Sendable {
     private var tickScheduled = false
     private var pendingSent: [UInt64] = []
 
-    /// A stroke began with this brush (ingest queue): the pen the phone is writing with now. For the status bar's pen glyph.
-    var onPenSeen: (@Sendable (Brush) -> Void)?
 
     package init(device: MTLDevice) { self.device = device }
 
@@ -667,7 +665,6 @@ package final class LiveInk: @unchecked Sendable {
                 // The core keeps the samples; it is told once how this stroke is placed.
                 ink.wetBegin(strokeId: id, view: placed)
                 order.append(id)
-                onPenSeen?(brush)
                 PenProbe.strokeStarted(id, readNs: item.ns)
             case .samplesAppended(let id, _, _, _, _, _):
                 guard wet[id] != nil else { continue }

@@ -29,19 +29,20 @@ package struct SidebarSection: Equatable {
 
 /// What is restored at next launch. Only IDs and names: titles and permissions are re-read.
 struct SessionState: Codable, Equatable {
-    var tabs: [String] = []
     var active: String?
     var notebook: String?
     var collapsed: [String] = ["trash"]
 }
 
-/// Notebook, tab and filter state over a `LibraryModel`; no window involved. The UI mirrors it
+/// Notebook, shown note, Back/Forward and filter state over a `LibraryModel`; no window involved. The UI mirrors it
 /// through `onChange` and reacts to the open note changing through `onActivate`.
 @MainActor package final class Workspace {
     let model: LibraryModel
-    package private(set) var tabs: [String] = []
     package private(set) var active: String?
-    /// Where Cmd-N puts a note; nil is the Inbox.
+    /// The notes Back and Forward go to, the nearest last. Not saved.
+    package private(set) var back: [String] = []
+    package private(set) var forward: [String] = []
+    /// Where a new note goes; nil is the Inbox.
     package private(set) var selectedNotebook: String?
     private(set) var collapsed: Set<String> = ["trash"]
     package var filter = "" { didSet { if filter != oldValue { changed(save: false) } } }
@@ -64,7 +65,6 @@ struct SessionState: Codable, Equatable {
     package func title(of id: String) -> String { displayTitle(note(id)?.title ?? "") }
     func displayTitle(_ title: String) -> String { title.isEmpty ? "Untitled" : title }
     func isReadOnly(_ id: String) -> Bool { !model.isWritable(id) }
-    var activeIndex: Int? { active.flatMap { tabs.firstIndex(of: $0) } }
     package var activeIsWritable: Bool { active.map(model.isWritable) ?? false }
     package func isReading(_ id: String) -> Bool { preferences.values.readingNotes.contains(id) }
     var activeIsReading: Bool { active.map(isReading) ?? false }
@@ -135,36 +135,58 @@ struct SessionState: Codable, Equatable {
     }
 
     package func availableCommands() -> Set<AppCommand> {
-        var set: Set<AppCommand> = [.newNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
+        var set: Set<AppCommand> = [.newNote, .newPagedNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
         set.formUnion([.settings, .hotkeys, .commandPalette,
-                       .searchNotes, .dailyNote, .importMarkdown, .browseTags])
+                       .searchNotes, .importMarkdown, .browseTags])
         if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleReading]) }
         let editing = activeIsWritable && !activeIsReading
         if editing { set.formUnion([.askSyncr, .drawSelection, .askAllReaders, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
         if hasPairedPhones { set.insert(.forgetPhone) }
-        if active != nil { set.formUnion([.deleteNote, .closeTab, .zoomIn, .zoomOut, .fit, .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight,
+        if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit, .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight,
                                            .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .nextPage, .previousPage]) }
         if editing { set.insert(.addPage) }
         if editing { set.formUnion([.renameNote, .moveNote]) }
         if debugCommands && active != nil { set.formUnion([.replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect]) }
-        if tabs.count > 1 { set.formUnion([.nextTab, .previousTab]) }
+        if !back.isEmpty { set.insert(.goBack) }
+        if !forward.isEmpty { set.insert(.goForward) }
         if !model.deleted.isEmpty { set.insert(.restoreNote) }
         return set
     }
 
-    // MARK: Tabs
+    // MARK: The shown note
 
-    /// Opens in the active tab, or in a new tab. An already open note is just activated.
-    package func open(_ id: String, newTab: Bool = false) {
+    /// Shows a note in place of the one shown, which goes onto the Back list.
+    package func open(_ id: String) {
         guard note(id) != nil else { return }
-        if tabs.contains(id) { activate(id); return }
-        if newTab || active == nil { tabs.append(id) }
-        else if let i = activeIndex { tabs[i] = id }
-        activate(id)
+        if active != id {
+            if let active { back.append(active) }
+            forward = []
+        }
+        show(id)
     }
 
-    func activate(_ id: String) {
-        guard tabs.contains(id) else { return }
+    package func goBack() {
+        guard let id = back.popLast() else { return }
+        if let active { forward.append(active) }
+        show(id)
+    }
+
+    package func goForward() {
+        guard let id = forward.popLast() else { return }
+        if let active { back.append(active) }
+        show(id)
+    }
+
+    #if SYNCR_DEBUG_CONTROL
+    /// Debug tools and checks only: no note shown and no history.
+    package func closeNote() {
+        guard active != nil else { return }
+        active = nil; back = []; forward = []
+        changed(); onActivate?(nil)
+    }
+    #endif
+
+    private func show(_ id: String) {
         let changedNote = active != id
         active = id
         if let nb = note(id) { selectedNotebook = nb.notebook }
@@ -172,38 +194,25 @@ struct SessionState: Codable, Equatable {
         if changedNote { onActivate?(id) }
     }
 
-    package func closeTab(_ id: String) {
-        guard let index = tabs.firstIndex(of: id) else { return }
-        tabs.remove(at: index)
-        guard active == id else { changed(); return }
-        if tabs.isEmpty { active = nil; changed(); onActivate?(nil) }
-        else { active = nil; activate(tabs[min(index, tabs.count - 1)]) }
-    }
-
-    func cycleTab(_ step: Int) {
-        guard tabs.count > 1, let i = activeIndex else { return }
-        activate(tabs[(i + step + tabs.count) % tabs.count])
-    }
-
-    // MARK: Operations (each keeps tabs, selection and sidebar consistent)
+    // MARK: Operations (each keeps history, selection and sidebar consistent)
 
     @discardableResult package func newNote() throws -> String {
         let id = try model.createNote(notebook: selectedNotebook)
-        open(id, newTab: true)
+        open(id)
         return id
     }
 
     /// A paged note, as the New note sheet chose it.
     @discardableResult package func newNote(_ options: NewNoteOptions) throws -> String {
         let id = try model.createPagedNote(options, notebook: selectedNotebook)
-        open(id, newTab: true)
+        open(id)
         return id
     }
 
-    /// A canvas: name only, opened in a new tab (xnotes does not open it; Syncr does).
+    /// A canvas: name only, opened (xnotes does not open it; Syncr does).
     @discardableResult package func newCanvas(title: String) throws -> String {
         let id = try model.createCanvas(title: title, notebook: selectedNotebook)
-        open(id, newTab: true)
+        open(id)
         return id
     }
 
@@ -216,14 +225,13 @@ struct SessionState: Codable, Equatable {
     }
 
     package func delete(_ id: String) throws {
-        let wasOpen = tabs.contains(id)
         try model.deleteNote(id: id)
-        if wasOpen { closeTab(id) } else { changed() }
+        changed()
     }
 
     package func restore(_ id: String, open reopen: Bool = true) throws {
         try model.restoreNote(id: id)
-        if reopen { open(id, newTab: true) } else { changed() }
+        if reopen { open(id) } else { changed() }
     }
 
     package func purge(_ id: String) throws { try model.purgeNote(id: id); changed() }
@@ -248,29 +256,42 @@ struct SessionState: Codable, Equatable {
         changed()
     }
 
-    /// After an import: the library changed underneath the tabs.
+    /// After an import: the library changed underneath the shown note.
     package func libraryChanged() { changed() }
 
     // MARK: Session
 
-    private func reconcile() {
+    /// Drops notes that are gone from Back and Forward. A shown note that is gone gives way to the one Back
+    /// would reach, or to nothing; true then.
+    private func reconcile() -> Bool {
         let live = Set(model.notes.map(\.id))
-        let kept = tabs.filter(live.contains)
-        guard kept != tabs || (active.map { !live.contains($0) } ?? false) else { return }
+        back.removeAll { !live.contains($0) }
+        forward.removeAll { !live.contains($0) }
         let gone = active.map { !live.contains($0) } ?? false
-        tabs = kept
-        if gone { active = tabs.last; onActivate?(active) }
+        if gone { active = back.popLast() }
+        // A removal can leave a note next to itself: a step that would show the same note is no step.
+        back = Self.steps(back, from: active)
+        forward = Self.steps(forward, from: active)
+        return gone
+    }
+
+    private static func steps(_ list: [String], from shown: String?) -> [String] {
+        var result: [String] = []
+        for id in list where id != result.last { result.append(id) }
+        if !result.isEmpty, result.last == shown { result.removeLast() }
+        return result
     }
 
     private func changed(save: Bool = true) {
-        reconcile()
+        let moved = reconcile()
         if let nb = selectedNotebook, !model.notebooks.contains(where: { $0.name == nb }) { selectedNotebook = nil }
         if save { saveSession() }
         onChange?()
+        if moved { onActivate?(active) }
     }
 
     var session: SessionState {
-        SessionState(tabs: tabs, active: active, notebook: selectedNotebook, collapsed: collapsed.sorted())
+        SessionState(active: active, notebook: selectedNotebook, collapsed: collapsed.sorted())
     }
 
     package func saveSession() {
@@ -280,17 +301,13 @@ struct SessionState: Codable, Equatable {
     /// Applies the saved state, dropping notes that no longer exist. Call once after init, and
     /// after the library folder changes (resets first).
     package func restoreSession() {
-        tabs = []; active = nil; selectedNotebook = nil; collapsed = ["trash"]; filter = ""
+        active = nil; back = []; forward = []; selectedNotebook = nil; collapsed = ["trash"]; filter = ""
         guard let data = model.readState(Self.sessionFile),
               let saved = try? JSONDecoder().decode(SessionState.self, from: data) else { changed(save: false); return }
-        let live = Set(model.notes.map(\.id))
-        var seen = Set<String>()
-        tabs = saved.tabs.filter { live.contains($0) && seen.insert($0).inserted }
         collapsed = Set(saved.collapsed)
         selectedNotebook = saved.notebook
-        let target = saved.active.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.last
         changed(save: false)
-        if let target { activate(target) }
+        if let target = saved.active, note(target) != nil { show(target) }
         selectedNotebook = saved.notebook
         changed(save: false)
     }

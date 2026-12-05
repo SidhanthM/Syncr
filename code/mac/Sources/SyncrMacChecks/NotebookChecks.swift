@@ -43,7 +43,6 @@ import SyncrMacKit
     try check(index.search("hidden").count == 1 && index.search("Phone").first?.id == "c", "phone title-only search")
     try check(NotebookIndex.outline(index.notes[0].text) == [OutlineHeading(title: "Start", level: 1, offset: 0)], "outline excludes fences")
     try check(Markdown.rewriteLinks("[[Note]] [[NOTE|shown]] ![[Note]] `[[Note]]`", from: "note", to: "Renamed") == "[[Renamed]] [[Renamed|shown]] ![[Note]] `[[Note]]`", "rename preserves aliases and plain code/embeds")
-    try check(NotebookIndex.dailyTitle(Date(timeIntervalSince1970: 0), timeZone: TimeZone(secondsFromGMT: 0)!) == "1970-01-01", "daily naming")
     let page = DocumentPage(title: "Title", text: text)
     let layout = DocumentLayout.lines(note: page, width: 1400)
     try check(layout.count >= lines.count - 1 && layout[0].rect.minX == 100 && layout[0].rect.minY >= 260, "offscreen layout canvas coordinates")
@@ -99,4 +98,20 @@ import SyncrMacKit
     try FileManager.default.createSymbolicLink(at: vault.appendingPathComponent("linked.md"), withDestinationURL: export)
     try check(try MarkdownImport.map(vault).skipped.contains("linked.md"), "symlink skipped without reading target")
     print("Markdown mapping checks: OK (vault, nested notebooks, skipped attachment, byte roundtrip)")
+}
+
+/// Today's note is titled as Logseq titles a journal page, `MMM do, yyyy`, in the local time zone.
+@MainActor func dailyTitleChecks() throws {
+    let utc = TimeZone(secondsFromGMT: 0)!
+    var calendar = Calendar(identifier: .gregorian); calendar.timeZone = utc
+    let days = [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (11, "11th"), (12, "12th"), (13, "13th"),
+                (21, "21st"), (22, "22nd"), (23, "23rd"), (31, "31st")]
+    for (day, ordinal) in days {
+        let date = calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: 12))!
+        let title = NotebookIndex.dailyTitle(date, timeZone: utc)
+        try check(title == "Dec \(ordinal), 2026", "day \(day) is titled \(title)")
+    }
+    let midnight = Date(timeIntervalSince1970: 0)
+    try check(NotebookIndex.dailyTitle(midnight, timeZone: utc) == "Jan 1st, 1970"
+              && NotebookIndex.dailyTitle(midnight, timeZone: TimeZone(secondsFromGMT: -3600)!) == "Dec 31st, 1969", "the day is the time zone's own")
 }

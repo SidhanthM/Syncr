@@ -40,7 +40,7 @@ extension MacPadHost {
 @MainActor package final class MacPadSession {
     package weak var host: MacPadHost?
     package private(set) var on = false
-    /// The tool state shared with the phone (tablet-tools-v1): the bar, the hotkeys, the status bar and ink editing read it.
+    /// The tool state shared with the phone (tablet-tools-v1): the bar, the hotkeys and ink editing read it.
     package let tools = PadTools()
     /// Every `path` the phone sends while its pad is on and the tool is Eraser, Lasso or Typing (the pad's pen, not ink), in order.
     /// Ink editing sets this.

@@ -2,10 +2,9 @@ import AppKit
 import MetalKit
 import SyncrCore
 
-/// The note workspace: tab bar and the full-width Metal canvas.
+/// The note workspace: the full-width Metal canvas and what sits over it.
 /// Pan and zoom are gestures; Fit and zoom are commands.
 @MainActor package final class NoteDetailView: NSView, MTKViewDelegate {
-    let tabBar = TabBarView()
     private let model: LibraryModel
     private let canvas: CanvasView
     package let renderer: MeshRenderer?
@@ -90,7 +89,7 @@ import SyncrCore
     var onFreeMove: ((String, CGFloat, CGFloat) -> Void)?
     var onFreeEnd: ((String) -> Void)?
     private weak var live: LiveInkCoordinator?
-    /// Live-ink status for the window's status bar.
+    /// Live-ink status for the window's bottom bar.
     var onLiveStatus: ((String?) -> Void)?
     /// Takes an ink edit's message off the status bar again.
     private let bannerClear = Coalescer()
@@ -168,15 +167,13 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [tabBar, strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, emptyArt, empty, pairingCard] as [NSView] {
+        for view in [strip, canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, emptyArt, empty, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            strip.topAnchor.constraint(equalTo: tabBar.bottomAnchor), strip.leadingAnchor.constraint(equalTo: leadingAnchor), strip.bottomAnchor.constraint(equalTo: bottomAnchor),
-            tabBar.topAnchor.constraint(equalTo: topAnchor), tabBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            tabBar.trailingAnchor.constraint(equalTo: trailingAnchor), tabBar.heightAnchor.constraint(equalToConstant: 32),
-            canvas.topAnchor.constraint(equalTo: tabBar.bottomAnchor), stripToEdge,
+            strip.topAnchor.constraint(equalTo: topAnchor), strip.leadingAnchor.constraint(equalTo: leadingAnchor), strip.bottomAnchor.constraint(equalTo: bottomAnchor),
+            canvas.topAnchor.constraint(equalTo: topAnchor), stripToEdge,
             canvas.trailingAnchor.constraint(equalTo: trailingAnchor), canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
             textLayer.topAnchor.constraint(equalTo: canvas.topAnchor), textLayer.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             textLayer.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), textLayer.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
@@ -195,7 +192,7 @@ import SyncrCore
             empty.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), empty.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 40),
             emptyArt.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), emptyArt.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -14),
             emptyArt.widthAnchor.constraint(equalToConstant: EmptyArtData.size.width), emptyArt.heightAnchor.constraint(equalToConstant: EmptyArtData.size.height),
-            pairingCard.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), pairingCard.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 56),
+            pairingCard.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), pairingCard.topAnchor.constraint(equalTo: topAnchor, constant: 56),
             pairingCard.widthAnchor.constraint(equalToConstant: 340)
         ])
         wireInkEdit()
@@ -278,6 +275,9 @@ import SyncrCore
         }
         empty.stringValue = "No note open\n" + hints.joined(separator: "   ")
     }
+
+    /// Puts the cursor in the note's text, if it is on screen and may be typed in; a note still opening gets it when it arrives.
+    package func focusBody() { if !documentEditor.isHidden && !reading { window?.makeFirstResponder(documentEditor.textView) } }
 
     /// Reading view for the open note: the text editors stop taking changes, the rest of the page is unchanged.
     private(set) var reading = false

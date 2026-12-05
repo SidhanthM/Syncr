@@ -7,26 +7,21 @@ struct PaletteItem {
 }
 
 private final class PalettePanel: NSPanel {
-    var onCommandReturn: (() -> Void)?
     var onResign: (() -> Void)?
     override var canBecomeKey: Bool { true }
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.keyCode == 36, event.modifierFlags.contains(.command) { onCommandReturn?(); return true }
-        return super.performKeyEquivalent(with: event)
-    }
     override func resignKey() { super.resignKey(); onResign?() }
 }
 
 /// One floating list with a filter field, used for the quick switcher, the command palette and
 /// the notebook/trash pickers. `items` is asked again on every keystroke, so ordering stays with
-/// the model. Enter chooses; Cmd-Enter chooses with `newTab` true; Escape or clicking away closes.
+/// the model. Enter chooses; Escape or clicking away closes.
 @MainActor final class PaletteController: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let panel: PalettePanel
     private let field = NSTextField()
     private let table = NSTableView()
     private var results: [PaletteItem] = []
     private var source: ((String) -> [PaletteItem])?
-    private var choose: ((PaletteItem, Bool) -> Void)?
+    private var choose: ((PaletteItem) -> Void)?
 
     override init() {
         panel = PalettePanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 330),
@@ -36,7 +31,6 @@ private final class PalettePanel: NSPanel {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .floating
-        panel.onCommandReturn = { [weak self] in self?.accept(newTab: true) }
         panel.onResign = { [weak self] in self?.dismiss() }
 
         let card = ThemedView(frame: panel.contentView!.bounds)
@@ -87,10 +81,10 @@ private final class PalettePanel: NSPanel {
 
     var isVisible: Bool { panel.isVisible }
     func debugQuery(_ text: String) { field.stringValue = text; reload() }
-    func debugAccept() { accept(newTab: false) }
+    func debugAccept() { accept() }
 
     func present(over window: NSWindow, placeholder: String, items: @escaping (String) -> [PaletteItem],
-                 choose: @escaping (PaletteItem, Bool) -> Void) {
+                 choose: @escaping (PaletteItem) -> Void) {
         source = items
         self.choose = choose
         field.placeholderString = placeholder
@@ -114,17 +108,17 @@ private final class PalettePanel: NSPanel {
         if !results.isEmpty { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     }
 
-    private func accept(newTab: Bool) {
+    private func accept() {
         guard table.selectedRow >= 0, table.selectedRow < results.count, let choose else { return }
         let item = results[table.selectedRow]
         dismiss()
-        choose(item, newTab)
+        choose(item)
     }
 
     @objc private func clicked() {
         guard table.clickedRow >= 0 else { return }
         table.selectRowIndexes(IndexSet(integer: table.clickedRow), byExtendingSelection: false)
-        accept(newTab: NSEvent.modifierFlags.contains(.command))
+        accept()
     }
 
     func controlTextDidChange(_ obj: Notification) { reload() }
@@ -133,7 +127,7 @@ private final class PalettePanel: NSPanel {
         switch selector {
         case #selector(NSResponder.moveDown(_:)): step(1)
         case #selector(NSResponder.moveUp(_:)): step(-1)
-        case #selector(NSResponder.insertNewline(_:)): accept(newTab: false)
+        case #selector(NSResponder.insertNewline(_:)): accept()
         case #selector(NSResponder.cancelOperation(_:)): dismiss()
         default: return false
         }

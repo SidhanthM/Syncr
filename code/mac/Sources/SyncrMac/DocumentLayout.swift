@@ -29,7 +29,7 @@ package struct DocumentLayoutLine: Equatable {
         let scale: CGFloat = [1.5, 1.3, 1.15][safe: level - 1] ?? 1.05
         return NSFont.systemFont(ofSize: (bodySize * scale).rounded(), weight: .medium)
     }
-    static var titleFont: NSFont { .systemFont(ofSize: 76 * AppPreferences.shared.textScale, weight: .medium) }
+    static var titleFont: NSFont { .systemFont(ofSize: 76 * AppPreferences.shared.textScale, weight: .semibold) }
     static func page(note: NoteSnapshot, width: CGFloat) -> DocumentPage? {
         guard let block = note.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { return nil }
         return DocumentPage(title: note.title, text: block.text,

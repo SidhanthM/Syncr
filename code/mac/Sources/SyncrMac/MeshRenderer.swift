@@ -92,7 +92,7 @@ package final class MeshRenderer {
     /// The attachments of the size drawn before this one, so going back to it rebuilds nothing.
     private var spareTargets: (colour: MTLTexture, stencil: MTLTexture)?
     private var drawingID: UUID?
-    /// Weak handle to the drawing `uploads` belong to: if it is still retained (e.g. cached tab), its GPU buffers stay cached;
+    /// Weak handle to the drawing `uploads` belong to: if it is still retained (e.g. a cached note), its GPU buffers stay cached;
     /// if a reload replaced and released it, its deleted strokes' buffers are dropped immediately.
     private weak var currentDrawing: Drawing?
     /// What the core makes of each writer's own ink, asked once rather than for every stroke of every frame.
@@ -207,7 +207,7 @@ package final class MeshRenderer {
         }
         // A drawing that replaces another (a reload, another note) takes over the buffers of the meshes it shares with it. A buffer holds
         // a mesh's bytes and nothing else, so it is kept by the mesh's identity; where the stroke is placed, its colour and whether it
-        // shows come from the new stroke and drawing at each frame. Recent drawings stay cached so switching tabs rebuilds nothing.
+        // shows come from the new stroke and drawing at each frame. Recent drawings stay cached so switching notes rebuilds nothing.
         var held: [ObjectIdentifier: Upload] = [:]
         if drawingID != drawing?.id {
             // Drop any cached GPU buffers whose `Drawing` has been evicted or replaced.
@@ -305,10 +305,12 @@ package final class MeshRenderer {
         guard let buffer = queue.makeCommandBuffer() else { throw RendererError.unavailable }
         let visible = viewport.visibleSize(CGSize(width: target.width, height: target.height))
         let geometry = drawing?.geometry ?? .legacy
+        // Whether pages rule what is drawn (hidden sheets, clipping), and whether their sheets are drawn on a desk.
         let showPaper = geometry.drawsPaper && !paperless
+        let showSheets = showPaper && !geometry.isBarePage
         let pageColour = NotePalette.rgba(ThemeTokens.page(dark))
-        // With pages the window behind them is the desk; without (a drawing with no snapshot) the whole view is paper.
-        let paper = showPaper ? NotePalette.rgba(ThemeTokens.well(dark)) : pageColour
+        // With sheets the window behind them is the desk; without (one auto-height page, or a drawing with no snapshot) the whole view is paper.
+        let paper = showSheets ? NotePalette.rgba(ThemeTokens.well(dark)) : pageColour
         let overlay = drawing?.overlay ?? InkOverlay()
         let origins = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
         let target0 = SIMD2<Float>(Float(target.width), Float(target.height))
@@ -381,7 +383,7 @@ package final class MeshRenderer {
                 encoder.setScissorRect(MTLScissorRect(x: Int(x0), y: Int(y0), width: Int(x1 - x0), height: Int(y1 - y0)))
                 return true
             }
-            if committed && showPaper {
+            if committed && showSheets {
                 let unitsPerPixel = visible.x / target0.x
                 var borders: [PagePaper.Mesh] = []
                 let line = max(1, unitsPerPixel)

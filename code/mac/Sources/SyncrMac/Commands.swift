@@ -4,12 +4,12 @@ import Foundation
 /// filtering live here so they can be checked without a window.
 package enum AppCommand: String, CaseIterable, Sendable {
     case settings, hotkeys, commandPalette
-    case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
-    case closeTab, nextTab, previousTab, toggleSidebar, zoomIn, zoomOut, fit
+    case newNote, newPagedNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
+    case goBack, goForward, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
     case askSyncr, drawSelection, askAllReaders, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
-    case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, dailyNote, documentView
+    case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
     case importMarkdown, exportMarkdown, slashMenu, freeText
     /// Pages of a Note: the thumbnail sidebar, adding a page, the fit commands, layout and flip, and moving between pages.
     case toggleThumbnails, addPage, fitPage, fitPageWidth, fitPageHeight
@@ -45,7 +45,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .toggleTask: "Toggle Task"
         case .findInNote: "Find in Note"
         case .searchNotes: "Search All Notes"
-        case .dailyNote: "Open Daily Note"
         case .documentView: "Document View"
         case .importMarkdown: "Import Markdown File or Vault…"
         case .exportMarkdown: "Export Markdown…"
@@ -62,7 +61,8 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .toggleFlip: "Pages: Scroll or Flip"
         case .nextPage: "Next Page"
         case .previousPage: "Previous Page"
-        case .newNote: "New Note…"
+        case .newNote: "New Note"
+        case .newPagedNote: "New Paged Note…"
         case .newCanvas: "New canvas…"
         case .newNotebook: "New Notebook"
         case .quickSwitcher: "Open Note…"
@@ -70,9 +70,8 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .moveNote: "Move Note to Notebook…"
         case .deleteNote: "Delete Note"
         case .restoreNote: "Restore Deleted Note…"
-        case .closeTab: "Close Tab"
-        case .nextTab: "Next Tab"
-        case .previousTab: "Previous Tab"
+        case .goBack: "Go Back"
+        case .goForward: "Go Forward"
         case .toggleSidebar: "Toggle Left Sidebar"
         case .zoomIn: "Zoom In"
         case .zoomOut: "Zoom Out"
@@ -126,7 +125,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     var category: String {
         switch self {
         case .settings, .hotkeys, .commandPalette: "Application"
-        case .toggleSidebar, .nextTab, .previousTab, .zoomIn, .zoomOut, .fit, .documentView,
+        case .toggleSidebar, .goBack, .goForward, .zoomIn, .zoomOut, .fit, .documentView,
              .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .nextPage, .previousPage: "Workspace"
         case .pairPhone, .phoneLink, .followPhone, .forgetPhone, .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: "Phone"
         case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .toggleReading: "Editor"

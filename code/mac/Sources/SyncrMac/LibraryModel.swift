@@ -404,7 +404,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         try refresh()
     }
 
-    /// Stop showing the current note (last tab closed).
+    /// Stop showing the current note.
     package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; error = nil; onChange?() }
 
     func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false }
@@ -553,7 +553,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     // MARK: Notebook text work
 
     /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
-    /// A save is queued immediately; tab changes queue their load behind it. Failures return to the
+    /// A save is queued immediately; note changes queue their load behind it. Failures return to the
     /// retained editor session instead of replacing its buffer with a stale snapshot.
     package func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
                   completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {

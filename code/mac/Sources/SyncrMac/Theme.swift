@@ -9,11 +9,11 @@ import AppKit
             return NSColor(argb: argb(dark))
         }
     }
-    /// The note's background.
+    /// The note's background, and the title bar's over it.
     package static let page = dynamic(ThemeTokens.page)
-    /// Right pane, status bar, title bar.
+    /// Panels and the bottom bar.
     package static let panel = dynamic(ThemeTokens.panel)
-    /// Ribbon, file tree, tab strip.
+    /// File tree, the desk behind pages.
     static let well = dynamic(ThemeTokens.well)
     /// The selected row in the file tree.
     static let raise = dynamic(ThemeTokens.raise)

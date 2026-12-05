@@ -8,6 +8,8 @@ import AppKit
     var thumbnailsShown: Bool { get }
     var pageView: NoteGeometry.View { get }
     func flushText()
+    /// Puts the cursor in the note's text.
+    func focusBody()
     func documentView()
     func zoomIn()
     func zoomOut()
@@ -30,7 +32,7 @@ import AppKit
 package enum CommandScreen: Equatable, Sendable {
     case settings, hotkeys, pairPhone
     case commandPalette, tags, outline, quickSwitcher, searchNotes, slashMenu, moveNote, restoreNote, forgetPhone
-    case newNote, newCanvas, newNotebook, rename(note: String)
+    case newPagedNote, newCanvas, newNotebook, rename(note: String)
     case importMarkdown, exportMarkdown, importCopy, exportCopy, chooseFolder
 }
 
@@ -112,13 +114,13 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .toggleTask: host.editorShortcut("task")
         case .findInNote: host.findInEditor()
         case .searchNotes: host.open(.searchNotes)
-        case .dailyNote: attempt { try notebook.daily() }
         case .documentView: host.noteView.documentView()
         case .importMarkdown: host.open(.importMarkdown)
         case .exportMarkdown: host.open(.exportMarkdown)
         case .slashMenu: host.open(.slashMenu)
         case .freeText: addFreeText()
-        case .newNote: host.open(.newNote)
+        case .newNote: attempt { try notebook.openToday(); host.noteView.focusBody() }
+        case .newPagedNote: host.open(.newPagedNote)
         case .newCanvas: host.open(.newCanvas)
         case .newNotebook: host.open(.newNotebook)
         case .quickSwitcher: host.open(.quickSwitcher)
@@ -126,9 +128,8 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .moveNote: host.open(.moveNote)
         case .deleteNote: if let id = workspace.active { attempt { try workspace.delete(id) } }
         case .restoreNote: host.open(.restoreNote)
-        case .closeTab: if let id = workspace.active { workspace.closeTab(id) }
-        case .nextTab: workspace.cycleTab(1)
-        case .previousTab: workspace.cycleTab(-1)
+        case .goBack: workspace.goBack()
+        case .goForward: workspace.goForward()
         case .toggleSidebar: host.setSidebarCollapsed(!host.sidebarCollapsed)
         case .zoomIn: host.noteView.zoomIn()
         case .zoomOut: host.noteView.zoomOut()

@@ -24,7 +24,7 @@ enum StrictTimer {
     }
 }
 
-/// Retained across tabs: a failed write cannot discard what the user typed. Saving is asynchronous;
+/// Retained across notes: a failed write cannot discard what the user typed. Saving is asynchronous;
 /// the callback is main-thread only. A pause coalesces to one changed-middle splice in the adapter.
 @MainActor package final class TextSession: TextDocument {
     package private(set) var text: String

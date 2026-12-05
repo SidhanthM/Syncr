@@ -80,15 +80,18 @@ import SyncrMacKit
     let changing = AppCommand.changesNote
     try check(changing.isSubset(of: Set(AppCommand.allCases)) && changing.contains(.undo) && changing.contains(.freeText) && !changing.contains(.toggleReading), "the commands refused while reading")
 
-    // The control at the right of the tab row.
-    let tabs = TabBarView(frame: CGRect(x: 0, y: 0, width: 900, height: 32))
-    try check(tabs.debugModeTitle == nil, "no note, no control")
-    tabs.showMode(reading: false)
-    try check(tabs.debugModeTitle == "Editing", "the control says Editing")
+    // The pill in the title bar.
+    let mode = ModeButton()
+    try check(mode.debugTitle == nil, "no note, no pill")
+    mode.show(reading: false)
+    try check(mode.debugTitle == "Editing", "the pill says Editing")
     var clicks = 0
-    tabs.onToggleReading = { clicks += 1 }
-    tabs.debugClickMode()
-    tabs.showMode(reading: true)
-    try check(tabs.debugModeTitle == "Reading" && clicks == 1, "the control says Reading and a click asks to switch")
-    print("Reading view checks: OK (no edit by typing, paste, shortcut, slash, undo or drag; task box toggles; kept per note across reopen; Cmd-E; tab-row control)")
+    mode.onClick = { clicks += 1 }
+    mode.debugClick()
+    mode.show(reading: true)
+    try check(mode.debugTitle == "Reading" && clicks == 1, "the pill says Reading and a click asks to switch")
+    mode.show(reading: false, readOnly: true)
+    mode.debugClick()
+    try check(mode.debugTitle == "Read-only" && clicks == 1, "a note that cannot be written says so and takes no click")
+    print("Reading view checks: OK (no edit by typing, paste, shortcut, slash, undo or drag; task box toggles; kept per note across reopen; Cmd-E; title-bar pill)")
 }

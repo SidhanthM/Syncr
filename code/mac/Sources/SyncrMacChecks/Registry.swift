@@ -5,6 +5,7 @@ import SyncrCheckKit
 @MainActor let allChecks: [Check] = [
     [
         Check("notebook.logic") { try notebookLogicChecks() },
+        Check("notebook.daily-title") { try dailyTitleChecks() },
         Check("notebook.markdown-mapping") { try markdownMappingChecks() },
     ],
     notebookCoreSuite,

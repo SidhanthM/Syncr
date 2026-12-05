@@ -81,7 +81,7 @@ import SyncrMacKit
     try check(link.padFrame != nil && abs(link.padFrame!.aspect - 1.5) < 0.001 && shownFrame != nil, "pad: on again brings the mode back")
     // Closing the last note hides both the pen frame and the pad tool bar until a note is open again.
     if let open = rig.workspace.active {
-        rig.workspace.closeTab(open)
+        rig.workspace.closeNote()
         link.stateChanged()
         try check(!link.toolsOn && shownFrame == nil, "pad: closing the last note hides the tool bar and pen frame")
         rig.workspace.open(open)

@@ -106,6 +106,9 @@ package struct NoteGeometry: Equatable, Sendable {
     /// The first page is the note's old single page: the document column lives on it.
     package var hasLegacyPage: Bool { pages.first?.autoHeight == true }
 
+    /// The note is that one page and nothing more: no sheet is drawn on a desk for it, the whole view is its paper.
+    package var isBarePage: Bool { hasLegacyPage && pages.count == 1 }
+
     package func page(forSheet id: String) -> Page? { pages.first { $0.sheetId == id } }
 
     /// Where a sheet's own coordinates start in the note. A sheet that is no page is drawn inside the first one.

@@ -26,9 +26,9 @@ import SyncrCore
     private let phone: PadLinkBinding
     package var live: LiveInkCoordinator? { phone.live }
     package var link: LinkController? { phone.link }
-    private let ribbon = RibbonView()
     private let statusBar = StatusBarView()
-    private lazy var leftSidebarToggle = SidebarToggle { [weak self] in self?.run(.toggleSidebar) }
+    private let titleLeading = TitleBarLeading()
+    private let titleTrailing = TitleBarTrailing()
     private var sidebarObservation: NSKeyValueObservation?
 
     /// The main menu is the executable's (`MainMenu`): it is built again whenever the hotkeys change.
@@ -52,25 +52,23 @@ import SyncrCore
         let split = NSSplitViewController()
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(NSSplitViewItem(viewController: detailVC))
-        // Ribbon | file tree | note, with one status bar under all of it.
+        // File tree | note, with one status bar under both.
         let root = NSViewController()
         let dropView = DocumentDropView()
         root.view = dropView
         root.addChild(split)
-        for view in [ribbon, split.view, statusBar] {
+        for view in [split.view, statusBar] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.view.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            ribbon.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), ribbon.topAnchor.constraint(equalTo: root.view.topAnchor),
-            ribbon.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
-            split.view.leadingAnchor.constraint(equalTo: ribbon.trailingAnchor), split.view.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
+            split.view.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), split.view.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
             split.view.topAnchor.constraint(equalTo: root.view.topAnchor), split.view.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
             statusBar.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), statusBar.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
         ])
         phone = PadLinkBinding(model: model, workspace: workspace, notebook: notebook, detail: detail,
-                               ribbon: ribbon, statusBar: statusBar, sidebar: sidebar, hotkeys: hotkeys)
+                               titleBar: titleTrailing, sidebar: sidebar, hotkeys: hotkeys)
         super.init()
         // Note and canvas files dropped on the window (sidebar, canvas) or the editor are imported and opened.
         dropView.onDrop = { [weak self] urls in self?.importAndOpen(urls) }
@@ -79,23 +77,23 @@ import SyncrCore
         window.contentViewController = root
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = Theme.panel
+        window.backgroundColor = Theme.page
         window.setContentSize(NSSize(width: 1280, height: 820))
         window.minSize = NSSize(width: 720, height: 480)
         window.center()
         window.delegate = self
         window.setFrameAutosaveName("SyncrMainWindow")
-        window.addTitlebarAccessoryViewController(leftSidebarToggle)
+        window.addTitlebarAccessoryViewController(titleLeading)
+        window.addTitlebarAccessoryViewController(titleTrailing)
         sidebarObservation = sidebarItem.observe(\.isCollapsed, options: [.initial, .new]) { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.leftSidebarToggle.show(collapsed: self.sidebarItem.isCollapsed)
+                self.titleLeading.show(collapsed: self.sidebarItem.isCollapsed)
             }
         }
         settingsWindow.onCommand = { [weak self] in self?.run($0) }
         settingsWindow.companionContent = { [weak self] in self?.companion.makeSettingsView() }
         settingsWindow.libraryFolder = { [weak self] in self?.model.folder ?? FileManager.default.homeDirectoryForCurrentUser }
-        ribbon.onSettings = { [weak self] in self?.run(.settings) }
         hotkeys.onChange = { [weak self] in self?.hotkeysChanged() }
         hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated {
@@ -121,11 +119,10 @@ import SyncrCore
         NotificationCenter.default.addObserver(self, selector: #selector(presentationChanged), name: AppPreferences.didChange, object: AppPreferences.shared)
 
         phone.connect()
-        ribbon.onFiles = { [weak self] in self?.run(.toggleSidebar) }
-        ribbon.onSearch = { [weak self] in self?.run(.searchNotes) }
-        ribbon.onDaily = { [weak self] in self?.run(.dailyNote) }
-        ribbon.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
-        statusBar.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
+        titleLeading.onToggleSidebar = { [weak self] in self?.run(.toggleSidebar) }
+        titleLeading.onSearch = { [weak self] in self?.run(.searchNotes) }
+        titleTrailing.onMore = { [weak self] in self?.moreMenu(at: $0) }
+        titleTrailing.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
         detail.onLiveStatus = { [weak self] in self?.statusBar.show(live: $0) }
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
         sidebar.delegate = self
@@ -137,9 +134,9 @@ import SyncrCore
         }
         detail.onPageAction = { [weak self] action, ids in if self?.reading != true { self?.pageAction(action, ids) } }
         detail.onMovePages = { [weak self] ids, after in if self?.reading != true { self?.movePages(ids, after: after) } }
-        detail.tabBar.onSelect = { [weak self] in self?.workspace.activate($0) }
-        detail.tabBar.onClose = { [weak self] in self?.workspace.closeTab($0) }
-        detail.tabBar.onToggleReading = { [weak self] in self?.run(.toggleReading) }
+        titleTrailing.onBack = { [weak self] in self?.run(.goBack) }
+        titleTrailing.onForward = { [weak self] in self?.run(.goForward) }
+        titleTrailing.mode.onClick = { [weak self] in self?.run(.toggleReading) }
         workspace.onChange = { [weak self] in self?.refresh() }
         workspace.onActivate = { [weak self] id in
             guard let self else { return }
@@ -179,7 +176,7 @@ import SyncrCore
         detail.documentEditor.complete = { [weak self] in self?.model.notebookIndex.completions($0).map(\.title) ?? [] }
         detail.documentEditor.slashCommands = notebook.slashCommands
         detail.documentEditor.onAsk = { [weak self] draw in self?.companion.ask(draw: draw) }
-        detail.documentEditor.onLink = { [weak self] title, newTab in self?.attempt { try self?.notebook.openLink(title, newTab: newTab) } }
+        detail.documentEditor.onLink = { [weak self] title in self?.attempt { try self?.notebook.openLink(title) } }
         detail.onCanvasWaypoints = { [weak self] in self?.saveCanvasWaypoints($0) }
         detail.onFreeText = { [weak self] x, y in
             guard let self, !self.reading, let id = self.workspace.active else { return }
@@ -242,7 +239,21 @@ import SyncrCore
         statusBar.show(save: text, words: words)
     }
 
-    /// The phone's controls, from the ribbon or the status bar's pill.
+    /// The title bar's "more" menu: what makes a note or acts on the shown one, then Settings.
+    private func moreMenu(at view: NSView) {
+        let menu = NSMenu()
+        for (command, title) in [(AppCommand.newPagedNote, "New Paged Note…"), (.newCanvas, "New Canvas…"), (.renameNote, "Rename"),
+                                 (.moveNote, "Move to…"), (.deleteNote, "Delete"), (nil, ""), (.settings, "Settings…")] as [(AppCommand?, String)] {
+            guard let command else { menu.addItem(.separator()); continue }
+            let item = NSMenuItem(title: title, action: #selector(runMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = command.rawValue
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    /// The phone's controls, from the title bar.
     private func phoneMenu(at view: NSView) { phone.phoneMenu(at: view, target: self, action: #selector(runMenu(_:))) }
 
     package func quit() {
@@ -269,9 +280,9 @@ import SyncrCore
     private func hotkeysChanged() {
         // Menus and hints reflect the same effective registry used by keyboard dispatch.
         NSApplication.shared.mainMenu = makeMenu(self)
-        leftSidebarToggle.shortcut = hotkeys.binding(for: .toggleSidebar)?.compact ?? ""
-        leftSidebarToggle.show(collapsed: sidebarItem.isCollapsed)
-        ribbon.updateHotkeys(hotkeys)
+        titleLeading.updateHotkeys(hotkeys)
+        titleLeading.show(collapsed: sidebarItem.isCollapsed)
+        titleTrailing.updateHotkeys(hotkeys)
         sidebar.updateHotkeys(hotkeys)
         detail.updateHotkeys(hotkeys)
         settingsWindow.reload()
@@ -312,18 +323,15 @@ import SyncrCore
         live?.syncTarget()
         link?.stateChanged()
         sidebar.update(workspace.sidebar, active: workspace.active, live: link?.liveNote)
-        detail.tabBar.update(workspace.tabs.map { TabInfo(id: $0, title: workspace.title(of: $0), readOnly: workspace.isReadOnly($0)) },
-                             active: workspace.active)
         detail.setReading(workspace.activeIsReading)
-        detail.tabBar.showMode(reading: workspace.active.map { workspace.isReading($0) })
+        titleTrailing.show(canGoBack: !workspace.back.isEmpty, canGoForward: !workspace.forward.isEmpty)
+        titleTrailing.mode.show(reading: workspace.active.map { workspace.isReading($0) }, readOnly: workspace.active.map { workspace.isReadOnly($0) } ?? false)
         if let id = workspace.active {
             window.title = workspace.title(of: id)
             detail.show(title: workspace.title(of: id), readOnly: workspace.isReadOnly(id))
-            statusBar.show(note: workspace.isReadOnly(id) ? "From the phone · read-only until sync" : nil)
         } else {
             window.title = "Syncr"
             detail.show(title: nil, readOnly: false)
-            statusBar.show(note: nil)
             statusBar.show(save: "", words: nil)
         }
     }
@@ -337,16 +345,11 @@ import SyncrCore
     // MARK: Commands
 
     @objc package func runMenu(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let command = AppCommand(rawValue: raw) {
-            if command == .closeTab, let keyWindow = NSApplication.shared.keyWindow, keyWindow !== window {
-                keyWindow.performClose(nil)
-            } else { run(command) }
-        }
+        if let raw = sender.representedObject as? String, let command = AppCommand(rawValue: raw) { run(command) }
     }
 
     package func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let raw = item.representedObject as? String, let command = AppCommand(rawValue: raw) else { return true }
-        if command == .closeTab, let keyWindow = NSApplication.shared.keyWindow, keyWindow !== window { return keyWindow.styleMask.contains(.closable) }
         if [.undo, .redo].contains(command), let field = NSApplication.shared.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor {
             return command == .undo ? field.undoManager?.canUndo == true : field.undoManager?.canRedo == true
         }
@@ -424,7 +427,7 @@ import SyncrCore
                                         case "pair-shot": self.phone.pairWindow?.writeSnapshot(to: argument)
                                         case "palette": self.palettes.palette.debugQuery(argument)
                                         case "accept": self.palettes.palette.debugAccept()
-                                        case "tag-open": self.sidebarOpen(note: "tag:" + argument, newTab: false)
+                                        case "tag-open": self.sidebarOpen(note: "tag:" + argument)
                                         case "pageop", "pages", "strip", "fit", "layout", "go", "scrollby", "scrollend": self.debugPages(action, argument)
                                         default: break
                                         }
@@ -532,9 +535,9 @@ import SyncrCore
     }
     #endif
 
-    /// The New note sheet (sidebar button, Cmd-N, the palette). Creating opens the note in a new tab.
+    /// The New note sheet (New Paged Note: the File menu and the palette). Creating opens the note.
     private var newNoteSheet: NewNoteSheet?
-    private func newNote() {
+    private func newPagedNote() {
         guard newNoteSheet == nil else { return }
         let sheet = NewNoteSheet(options: model.newNoteOptions(), notebook: workspace.selectedNotebook)
         newNoteSheet = sheet
@@ -545,7 +548,7 @@ import SyncrCore
         }
     }
 
-    /// Shift-Cmd-N and the palette's "New canvas…": a name and nothing else, then the canvas opens in a new tab.
+    /// Shift-Cmd-N and the palette's "New canvas…": a name and nothing else, then the canvas opens.
     private func newCanvas() {
         SheetDialog.prompt(over: window, title: "New canvas", initial: model.nextUntitledCanvas(), placeholder: "Canvas name", ok: "Create") { [weak self] name in
             guard let self, let name else { return }
@@ -590,13 +593,13 @@ import SyncrCore
 
     // MARK: SidebarDelegate
 
-    func sidebarOpen(note id: String, newTab: Bool) {
-        if id.hasPrefix("tag:") { palettes.tagged(String(id.dropFirst(4))) } else { workspace.open(id, newTab: newTab) }
+    func sidebarOpen(note id: String) {
+        if id.hasPrefix("tag:") { palettes.tagged(String(id.dropFirst(4))) } else { workspace.open(id) }
     }
     func sidebarSelectNotebook(_ name: String?) { workspace.selectNotebook(name) }
     func sidebarFilterChanged(_ text: String) { workspace.filter = text; refresh() }
     func sidebarExpanded(_ key: String, _ expanded: Bool) { workspace.setExpanded(key, expanded) }
-    func sidebarNewNote() { newNote() }
+    func sidebarNewNote() { run(.newNote) }
     func sidebarNewNotebook() { newNotebook() }
     func sidebarRename(note id: String, to title: String) { notebook.rename(id, to: title); refresh() }
     func sidebarRename(notebook name: String, to new: String) {
@@ -649,7 +652,7 @@ extension MainWindowController: CommandHost {
         case .moveNote: palettes.moveToNotebook(fail: { [weak self] in self?.fail($0) })
         case .restoreNote: palettes.restoreDeleted(fail: { [weak self] in self?.fail($0) })
         case .forgetPhone: if let link { palettes.forgetPhone(link, forgotten: { [weak self] in self?.phone.linkChanged() }) }
-        case .newNote: newNote()
+        case .newPagedNote: newPagedNote()
         case .newCanvas: newCanvas()
         case .newNotebook: newNotebook()
         case .rename(let id): rename(note: id)

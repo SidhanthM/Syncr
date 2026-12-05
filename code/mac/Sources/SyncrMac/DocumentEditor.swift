@@ -59,7 +59,7 @@ import AppKit
     /// When the oldest keystroke not yet committed arrived, and when the text was last committed (seconds, `uptime`); 0 for none.
     private var dirtySince = 0.0, lastCommit = 0.0
     var onRename: ((String) -> Void)?
-    var onLink: ((String, Bool) -> Void)?
+    var onLink: ((String) -> Void)?
     var onReveal: ((Int) -> Void)?
     var onFind: (() -> Void)?
     /// The owner released a border: the new left and right edge in canvas units, nil where reset to the default.
@@ -121,7 +121,7 @@ import AppKit
         textView.insertionPointColor = Theme.ink
         textView.onScroll = { [weak self] x, y in self?.onScroll?(x, y) }
         textView.onReveal = { [weak self] in self?.onReveal?($0) }
-        textView.onLinkClick = { [weak self] link, newTab in self?.followLink(link, newTab: newTab) ?? false }
+        textView.onLinkClick = { [weak self] link in self?.followLink(link) ?? false }
         textView.onHistory = { [weak self] redo in guard self?.canEdit == true else { return }; self?.flush(); self?.document?.history(redo: redo) }
         textView.onTask = { [weak self] offset in self?.flipBox(at: offset) }
         textView.onPasteLink = { [weak self] pasted in
@@ -314,12 +314,12 @@ import AppKit
     }
     package func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
     package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-        followLink(link, newTab: NSEvent.modifierFlags.contains(.command))
+        followLink(link)
     }
-    private func followLink(_ link: Any, newTab: Bool) -> Bool {
+    private func followLink(_ link: Any) -> Bool {
         let raw = String(describing: link)
         let value = raw.removingPercentEncoding ?? raw
-        if value.hasPrefix("syncr-wiki:") { onLink?(String(value.dropFirst(11)), newTab); return true }
+        if value.hasPrefix("syncr-wiki:") { onLink?(String(value.dropFirst(11))); return true }
         if let url = URL(string: value), ["https", "http", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url); return true }
         return false
     }
@@ -566,13 +566,13 @@ import AppKit
     var onScroll: ((Float, Float) -> Void)?
     package var onHistory: ((Bool) -> Void)?
     package var onTask: ((Int) -> Void)?
-    var onLinkClick: ((Any, Bool) -> Bool)?
+    var onLinkClick: ((Any) -> Bool)?
     #if SYNCR_DEBUG_CONTROL
-    func debugClick(_ offset: Int, newTab: Bool) {
+    func debugClick(_ offset: Int) {
         guard offset < string.utf16.count, let manager = layoutManager, let container = textContainer, let window else { return }
         let glyph = manager.glyphIndexForCharacter(at: offset)
         let rect = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-        if let event = NSEvent.mouseEvent(with: .leftMouseDown, location: convert(CGPoint(x: rect.midX, y: rect.midY), to: nil), modifierFlags: newTab ? .command : [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) { mouseDown(with: event) }
+        if let event = NSEvent.mouseEvent(with: .leftMouseDown, location: convert(CGPoint(x: rect.midX, y: rect.midY), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) { mouseDown(with: event) }
     }
     #endif
     var onReveal: ((Int) -> Void)?
@@ -611,7 +611,7 @@ import AppKit
             if glyph < manager.numberOfGlyphs {
                 let offset = manager.characterIndexForGlyph(at: glyph)
                 let rect = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-                if rect.contains(p), let storage = textStorage, offset < storage.length, let link = storage.attribute(.link, at: offset, effectiveRange: nil), onLinkClick?(link, event.modifierFlags.contains(.command)) == true { return }
+                if rect.contains(p), let storage = textStorage, offset < storage.length, let link = storage.attribute(.link, at: offset, effectiveRange: nil), onLinkClick?(link) == true { return }
                 if let line = markdownLines.first(where: { NSLocationInRange(offset, $0.range) }), case .task = line.kind {
                     let indent = CGFloat(line.text.prefix(while: { $0 == " " || $0 == "\t" }).count) * 12
                     if p.x >= indent && p.x <= indent + 50 { onTask?(line.range.location); return }

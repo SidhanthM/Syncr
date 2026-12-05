@@ -2,14 +2,13 @@ import AppKit
 import SyncrCore
 
 /// The phone link and its pad, wired to the window: makes the live-ink engine and the link, connects them to the note view and the
-/// pad tool bar, and shows their state in the status bar, ribbon and sidebar.
+/// pad tool bar, and shows their state in the title bar and sidebar.
 @MainActor final class PadLinkBinding {
     private let model: LibraryModel
     private let workspace: Workspace
     private let notebook: NotebookController
     private let detail: NoteDetailView
-    private let ribbon: RibbonView
-    private let statusBar: StatusBarView
+    private let titleBar: TitleBarTrailing
     private let sidebar: SidebarView
     private let hotkeys: HotkeyStore
     private(set) var live: LiveInkCoordinator?
@@ -17,9 +16,9 @@ import SyncrCore
     private(set) var pairWindow: PairingWindowController?
 
     init(model: LibraryModel, workspace: Workspace, notebook: NotebookController, detail: NoteDetailView,
-         ribbon: RibbonView, statusBar: StatusBarView, sidebar: SidebarView, hotkeys: HotkeyStore) {
+         titleBar: TitleBarTrailing, sidebar: SidebarView, hotkeys: HotkeyStore) {
         self.model = model; self.workspace = workspace; self.notebook = notebook; self.detail = detail
-        self.ribbon = ribbon; self.statusBar = statusBar; self.sidebar = sidebar; self.hotkeys = hotkeys
+        self.titleBar = titleBar; self.sidebar = sidebar; self.hotkeys = hotkeys
     }
 
     /// Makes the engine and the link when there is a GPU.
@@ -36,7 +35,7 @@ import SyncrCore
         detail.padBar.onUndo = { [weak self] in self?.history(redo: false) }
         detail.padBar.onRedo = { [weak self] in self?.history(redo: true) }
         detail.padBar.onMore = { [weak self] in self?.moreMenu(at: $0) }
-        link.tools.onChange = { [weak self] in self?.toolsChanged() }
+        link.tools.onChange = { [weak self] in self?.detail.padBar.refresh() }
         link.onPadHistory = { [weak self] in self?.history(redo: $0) }
         link.onPadPath = { [weak self] in self?.detail.padPath($0) }
         link.textLayout = { [weak self] lines, cards in self?.detail.padLayout(lines: lines, cards: cards) }
@@ -49,24 +48,14 @@ import SyncrCore
 
     func linkChanged() {
         guard let link else {
-            statusBar.show(phone: "No phone link", state: .off)
+            titleBar.showPhone(colour: Theme.muted, tip: "No phone link")
             return
         }
         workspace.hasPairedPhones = link.hasPairedPhones
-        let (text, state): (String, StatusBarView.Phone) = switch link.status {
-        case .off: ("Phone link off", .off)
-        case .starting: ("Phone link starting", .waiting)
-        case .waiting: (link.hasPairedPhones ? "Phone not connected" : "No phone paired", .waiting)
-        case .pairing(let phone): ("Pairing with \(phone)", .needsYou)
-        case .connected(let phone): (link.padOn ? "\(phone) · pen ready" : "\(phone) · connected", .connected)
-        case .failed: ("Phone link could not listen", .needsYou)
-        }
-        statusBar.show(phone: text, state: state)
-        showPadTool()
         detail.padBar.setShown(link.toolsOn, reducedMotion: AppPreferences.shared.reducedMotion)
         if link.toolsOn { refreshHistory() } else { detail.inkEdit.padEnded() }
-        let colour: NSColor = switch state { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
-        ribbon.showPhone(colour: colour, tip: link.statusText)
+        let colour: NSColor = switch link.status { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
+        titleBar.showPhone(colour: colour, tip: link.statusText)
         sidebar.update(workspace.sidebar, active: workspace.active, live: link.liveNote)
     }
 
@@ -82,21 +71,6 @@ import SyncrCore
         if bare && (!link.toolsOn || editingText) { return false }
         if !event.isARepeat { link.tools.choose(tool) }
         return true
-    }
-
-    private func toolsChanged() {
-        detail.padBar.refresh()
-        showPadTool()
-    }
-
-    private func showPadTool() {
-        guard let link else { return }
-        if link.toolsOn {
-            let state = link.tools.state
-            statusBar.show(tool: PadToolBarView.art(for: state.tool, pen: state.pen), spoken: "Tool: \(state.tool.title)")
-        } else {
-            statusBar.show(brush: link.padOn ? link.penBrush : nil)
-        }
     }
 
     /// The pad's Undo or Redo, or the bar's: one step on the note the pad is writing into.
@@ -146,7 +120,7 @@ import SyncrCore
         menu.popUp(positioning: nil, at: NSPoint(x: view.bounds.width + 6, y: 0), in: view)
     }
 
-    /// The phone's controls, from the ribbon or the status bar's pill. Choosing one runs `action` on `target`, the command sent
+    /// The phone's controls, from the title bar's glyph. Choosing one runs `action` on `target`, the command sent
     /// as the item's represented object.
     func phoneMenu(at view: NSView, target: AnyObject, action: Selector) {
         let menu = NSMenu()

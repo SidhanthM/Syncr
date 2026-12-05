@@ -194,16 +194,16 @@ import SyncrCore
     package func refreshIndex(force: Bool = false) {
         indexUpdater.refresh(force: force)
     }
-    package func openLink(_ title: String, newTab: Bool) throws {
-        if let found = model.notebookIndex.resolve(title) { workspace.open(found.id, newTab: newTab) }
-        else if let found = model.notes.sorted(by: { $0.id < $1.id }).first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) { workspace.open(found.id, newTab: newTab) }
-        else { workspace.open(try model.createNote(title: title, notebook: workspace.selectedNotebook), newTab: newTab) }
+    package func openLink(_ title: String) throws {
+        if let found = model.notebookIndex.resolve(title) { workspace.open(found.id) }
+        else if let found = model.notes.sorted(by: { $0.id < $1.id }).first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) { workspace.open(found.id) }
+        else { workspace.open(try model.createNote(title: title, notebook: workspace.selectedNotebook)) }
     }
-    package func daily() throws {
+    /// Today's note (New Note): the live note titled with today's date, else a new one in the selected notebook.
+    package func openToday() throws {
         let title = NotebookIndex.dailyTitle()
-        if let note = model.notes.first(where: { $0.title == title && $0.notebook == "Daily" }) { workspace.open(note.id); return }
-        if !model.notebooks.contains(where: { $0.name == "Daily" }) { try model.createNotebook(name: "Daily") }
-        workspace.open(try model.createNote(title: title, notebook: "Daily"))
+        if let note = model.notes.first(where: { $0.title == title && $0.kind == .note }) { workspace.open(note.id) }
+        else { workspace.open(try model.createNote(title: title, notebook: workspace.selectedNotebook)) }
     }
     /// Metadata rename remains the workspace's operation. Every rewritten document is a normal core edit.
     package func rename(_ id: String, to title: String, done: @escaping @MainActor (Bool) -> Void = { _ in }) {

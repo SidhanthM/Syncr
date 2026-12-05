@@ -215,7 +215,7 @@ import SyncrMacKit
     try check(model.nextUntitledCanvas() == "Untitled canvas", "first name offered")
     let note = try w.newNote()
     let id = try w.newCanvas(title: model.nextUntitledCanvas())
-    try check(w.tabs == [note, id] && w.active == id && activations.last == id, "a canvas opens in a new tab")
+    try check(w.back == [note] && w.active == id && activations.last == id, "a canvas opens")
     try check(model.notes.first { $0.id == id }?.kind == .canvas && model.notes.first { $0.id == note }?.kind == .note, "the library knows its kind")
     try check(model.nextUntitledCanvas() == "Untitled canvas 2", "next name skips taken ones")
     let blank = try w.newCanvas(title: "   ")

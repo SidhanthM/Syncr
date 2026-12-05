@@ -365,13 +365,13 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     try check(model.notes.contains { $0.id == source.noteId } && workspace.sidebar.contains { $0.notes.contains { $0.id == source.noteId } }, "the synced note is in the library and the sidebar")
     try check((try? FileManager.default.contentsOfDirectory(atPath: rig.model.folder.appendingPathComponent(".incoming-link").path))?.isEmpty ?? true, "staging area is empty")
 
-    // Follow phone: viewing opens it in a tab.
+    // Follow phone: viewing opens it.
     phone.send(.viewing(source.noteId))
     try linkPump("follow") { workspace.active == source.noteId && model.shownNote == source.noteId && model.drawing?.sheetId != nil }
     try linkPump("target for the copy") { phone.take { isTarget($0, note: source.noteId, writable: true) } != nil }
-    try check(link.follow && workspace.tabs.contains(source.noteId), "Follow phone opened the note in a tab")
+    try check(link.follow && workspace.active == source.noteId, "Follow phone opened the note")
     // With Follow off the note is not opened; back on, it is.
-    workspace.closeTab(source.noteId)
+    workspace.closeNote()
     link.setFollow(false)
     phone.send(.viewing(nil)); phone.send(.viewing(source.noteId))
     try linkPump("viewing seen") { link.viewing == source.noteId }
@@ -424,7 +424,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
 
     // Tablet Stream: the pad opens, the Mac makes a note, the phone draws into it.
     // A phone note is writable on the Mac now, so with it open the pad would write into it: close it so the pad makes a note.
-    workspace.closeTab(source.noteId)
+    workspace.closeNote()
     phone.send(.pad(on: true))
     var target: TargetInfo?
     try linkPump("stream target") {

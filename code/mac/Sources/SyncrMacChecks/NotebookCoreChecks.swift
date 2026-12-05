@@ -284,11 +284,17 @@ import SyncrCheckKit
     var undone = false; notebook.onHistory = { undone = true }; notebook.history(note: source.id, redo: false)
     try pump("undo rename rewrite") { undone }
     try check(try storedSnapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "rewrite has ordinary core undo")
-    try notebook.openLink("Missing", newTab: true)
+    try notebook.openLink("Missing")
     try check(workspace.title(of: workspace.active!) == "Missing", "missing wikilink creates and opens")
-    try notebook.daily(); let daily = workspace.active
-    try notebook.daily()
-    try check(workspace.active == daily && workspace.note(daily!)?.notebook == "Daily", "daily creates once in Daily notebook")
+    workspace.selectNotebook("Vault")
+    try notebook.openToday(); let today = workspace.active!
+    try check(workspace.title(of: today) == NotebookIndex.dailyTitle() && workspace.note(today)?.notebook == "Vault", "today's note is made in the selected notebook")
+    workspace.open(source.id)
+    try notebook.openToday()
+    try check(workspace.active == today, "and only once")
+    try workspace.delete(today)
+    try notebook.openToday()
+    try check(workspace.active != today && workspace.title(of: workspace.active!) == NotebookIndex.dailyTitle(), "a deleted one is not opened: a new one is made")
     model.notebookIndex = NotebookIndex(); notebook.refreshIndex(force: true)
     try pump("index rebuild from nothing") { model.notebookIndex.notes.count == model.notes.count }
     try check(model.notebookIndex.search("bytes").first?.id == source.id, "full text search rebuilt")
@@ -301,7 +307,7 @@ import SyncrCheckKit
     let again = model.notes.first { $0.title == "out" }!
     try check(try storedSnapshot(model, again.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "export reimport core byte roundtrip")
     try check(try Data(contentsOf: vault.appendingPathComponent("Source.md")) == Data(text.utf8), "vault source unchanged")
-    print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/backlinks/search rebuild, daily, vault/core/export roundtrip)")
+    print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/backlinks/search rebuild, today, vault/core/export roundtrip)")
 }
 
 @MainActor let notebookCoreSuite: [Check] = [

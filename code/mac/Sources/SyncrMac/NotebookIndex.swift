@@ -153,8 +153,13 @@ package struct NotebookIndex {
             return OutlineHeading(title: String(line.text.dropFirst(line.prefix.length)), level: level, offset: line.range.location)
         }
     }
+    /// Logseq's default journal title, `MMM do, yyyy`: "Dec 4th, 2026".
     package static func dailyTitle(_ date: Date = Date(), timeZone: TimeZone = .current) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = timeZone; f.dateFormat = "yyyy-MM-dd"
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = timeZone
+        let day = calendar.component(.day, from: date)
+        let ordinal = (11...13).contains(day) ? "th" : [1: "st", 2: "nd", 3: "rd"][day % 10] ?? "th"
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = calendar; f.timeZone = timeZone
+        f.dateFormat = "MMM d'\(ordinal)', yyyy"
         return f.string(from: date)
     }
 }

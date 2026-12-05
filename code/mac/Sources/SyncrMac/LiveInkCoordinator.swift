@@ -91,7 +91,7 @@ package enum StrokeAnswer: Equatable, Sendable {
         syncTarget()
     }
 
-    /// Call whenever the active tab or its writability may have changed.
+    /// Call whenever the shown note or its writability may have changed.
     package func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
     package func viewChanged(_ v: Viewport) { engine.setView(v); onViewport?(v) }
     /// The shown note or its pages changed: live ink sent for a later page is placed on that page.
@@ -104,7 +104,7 @@ package enum StrokeAnswer: Equatable, Sendable {
 
     private func commit(_ commit: StrokeCommit, _ frozen: Viewport?) {
         // The live target decides only what is drawn as live ink. A commit is judged against the library: the note must exist, not be in
-        // the trash and be writable. Then it is written into that note, whichever tab is open.
+        // the trash and be writable. Then it is written into that note, whichever note is shown.
         if let why = refusalWhy(for: commit.noteId) {
             engine.finishCommit(strokeId: commit.strokeId, .refused); onWake?()
             onStrokeResolved?(commit.strokeId, .refused(why))
@@ -150,8 +150,8 @@ package enum StrokeAnswer: Equatable, Sendable {
         if model.library == nil { return nil } // unavailable: the write fails and the answer is "later"
         if model.isWritable(noteId) { return nil }
         if model.deleted.contains(where: { $0.id == noteId }) { return "gone" }
-        // A read-only copy is one the Mac shows (an open tab) without owning it in its library; anything else is not a note here.
-        return workspace.tabs.contains(noteId) ? "readonly" : "gone"
+        // A read-only copy is one the Mac shows without owning it in its library; anything else is not a note here.
+        return workspace.active == noteId ? "readonly" : "gone"
     }
 
     private func answer(for error: Error, noteId: String) -> StrokeAnswer {

@@ -32,7 +32,7 @@ import SyncrCompanion
     package private(set) var voicePreferences = VoicePreferences()
     private var spoken = Set<String>()
     private var threads: [String: CompanionThread] = [:]
-    /// One engine per open note tab whose companion is on: created when the note is first used, shut down when the tab closes or the
+    /// One engine per shown note whose companion is on: created when the note is first used, shut down when another is shown or the
     /// note's companion is turned off.
     private var engines: [String: CompanionEngine] = [:]
     private var pass: CompanionPass?
@@ -175,8 +175,8 @@ import SyncrCompanion
             settingsView?.reloadFromSource()
             if settingsView?.window?.isVisible == true { refreshModels() }
         }
-        // A closed tab takes its engine (and its pi child) with it.
-        closeEngines(except: Set(workspace.tabs).union(noteID.map { [$0] } ?? []))
+        // A note that is no longer shown takes its engine (and its pi child) with it.
+        closeEngines(except: Set([workspace.active, noteID].compactMap { $0 }))
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
             if noteID != nil { discardPass(); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1 }
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)

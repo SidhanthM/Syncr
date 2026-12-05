@@ -10,6 +10,7 @@ import SyncrMacKit
     try check(store.binding(for: .toggleSidebar) == KeyBinding("\\"), "left sidebar default")
     try check(store.binding(for: .settings) == KeyBinding(","), "settings default")
     try check(store.binding(for: .browseTags) == nil, "browse tags starts empty")
+    try check(store.binding(for: .newNote) == KeyBinding("n") && store.binding(for: .newPagedNote) == nil, "New Note keeps Cmd-N; New Paged Note starts empty")
     try check(!HotkeyStore.commands.contains(where: \.isDebug), "debug commands excluded")
     var defaults: Set<KeyBinding> = []
     for command in HotkeyStore.commands {
@@ -68,7 +69,8 @@ import SyncrMacKit
     let old = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil, characters: "\\", charactersIgnoringModifiers: "\\", isARepeat: false, keyCode: 42)!
     try check(store.command(for: old) == nil, "old shortcut no longer dispatches")
     let shifted = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: 0, context: nil, characters: "}", charactersIgnoringModifiers: "}", isARepeat: false, keyCode: 30)!
-    try check(store.command(for: shifted) == .nextTab, "shifted bracket event matches default")
+    try check(store.command(for: shifted) == nil, "the retired tab shortcut does nothing")
+    try check(store.binding(for: .goBack) == KeyBinding("[") && store.binding(for: .goForward) == KeyBinding("]"), "Back and Forward defaults")
     let plus = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: 0, context: nil, characters: "+", charactersIgnoringModifiers: "+", isARepeat: false, keyCode: 24)!
     try check(store.command(for: plus) == .zoomIn, "shifted plus event matches default")
     let obstacle = temp.appendingPathComponent("file")
@@ -83,13 +85,14 @@ import SyncrMacKit
     try JSONEncoder().encode(duplicates).write(to: url)
     try check(HotkeyStore(url: url).loadWarning != nil, "hand-edited conflicting settings rejected")
 
-    let retired = ["toggleBacklinks", "showRightSidebar", "hideRightSidebar", "showLeftSidebar", "hideLeftSidebar"]
+    let retired = ["toggleBacklinks", "showRightSidebar", "hideRightSidebar", "showLeftSidebar", "hideLeftSidebar", "closeTab", "nextTab", "previousTab", "dailyNote"]
     try check(retired.allSatisfy { AppCommand(rawValue: $0) == nil }, "retired sidebar commands removed from hotkey discovery")
     let legacyURL = temp.appendingPathComponent("legacy-hotkeys.json")
     let legacy = HotkeyStore.File(overrides: [
         "toggleBacklinks": [KeyBinding("b", [.command, .option])],
         "showRightSidebar": [custom], "hideRightSidebar": [],
         "showLeftSidebar": [KeyBinding("l", [.control, .shift])], "hideLeftSidebar": [],
+        "closeTab": [KeyBinding("b", [.control, .shift])], "nextTab": [], "dailyNote": [KeyBinding("d")],
         AppCommand.bold.rawValue: [KeyBinding("b", [.control, .shift])]
     ])
     try JSONEncoder().encode(legacy).write(to: legacyURL)

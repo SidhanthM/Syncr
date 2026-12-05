@@ -229,7 +229,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try source.closeNote()
     try rig.model.importCopy(from: file)
     rig.workspace.libraryChanged()
-    rig.workspace.open(importedId, newTab: true)
+    rig.workspace.open(importedId)
     try rig.model.open(id: importedId)
     rig.live.syncTarget(); rig.engine.waitIdle()
     try check(rig.workspace.activeIsWritable, "an imported copy is writable on the Mac (link v1)")
@@ -245,7 +245,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(rig.model.drawing?.strokes.count == 1, "the library's verdict decides: the stroke is in the note")
 
     // No note open at all.
-    rig.workspace.closeTab(importedId); rig.workspace.closeTab(rig.noteId)
+    rig.workspace.closeNote()
     rig.live.syncTarget(); rig.engine.waitIdle()
     let fresh = try rig.plan(.pen, noteId: importedId, sheetId: sheet)
     try rig.feed(previewSteps(fresh).prefix(10))

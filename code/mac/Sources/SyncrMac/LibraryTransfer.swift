@@ -68,7 +68,7 @@ import UniformTypeIdentifiers
         do {
             let added = try model.importCopy(from: url)
             workspace.libraryChanged()
-            if workspace.tabs.contains(added.id) { model.openAsync(id: added.id); detail.resetViewport(opening: true) }
+            if workspace.active == added.id { model.openAsync(id: added.id); detail.resetViewport(opening: true) }
             else { workspace.open(added.id) }
         } catch { fail(error) }
     }

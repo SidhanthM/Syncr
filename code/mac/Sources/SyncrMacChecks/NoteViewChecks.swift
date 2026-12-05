@@ -12,7 +12,8 @@ import SyncrCheckKit
     var model: LibraryModel { rig.model }
     var addedAtEnd = 0
     private(set) var lines: [String] = []
-    private let size = NSRect(x: 0, y: 0, width: 1200, height: 800)
+    /// 768 high: the canvas the transcripts were recorded at, when a 32-point tab strip sat above it in an 800-point view.
+    private let size = NSRect(x: 0, y: 0, width: 1200, height: 768)
 
     init() throws {
         rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
@@ -79,9 +80,9 @@ import SyncrCheckKit
     let document = MemoryTextDocument(text)
     view.showDocument(document, title: "Pinned", opening: true); r.mark("document opened")
     view.zoomIn(); r.mark("document zoom in"); view.zoomOut(); r.mark("document zoom out")
-    view.frame = NSRect(x: 0, y: 0, width: 1500, height: 800); view.layoutSubtreeIfNeeded(); r.mark("window wider")
+    view.frame = NSRect(x: 0, y: 0, width: 1500, height: 768); view.layoutSubtreeIfNeeded(); r.mark("window wider")
     view.debug.scroll(x: -50, y: 200); r.mark("document scrolled")
-    view.frame = NSRect(x: 0, y: 0, width: 1200, height: 800); view.layoutSubtreeIfNeeded(); r.mark("window back, no longer centred")
+    view.frame = NSRect(x: 0, y: 0, width: 1200, height: 768); view.layoutSubtreeIfNeeded(); r.mark("window back, no longer centred")
     view.documentView(); r.mark("document view")
     view.revealText(text.utf16.count - 4); r.mark("revealed the end"); view.revealText(0); r.mark("revealed the start")
     view.debug.scroll(x: -100_000, y: 0); r.mark("document, far left")
@@ -199,7 +200,7 @@ import SyncrCheckKit
 @MainActor private func stillFrameChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let view = NoteDetailView(model: rig.model)
-    view.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+    view.frame = NSRect(x: 0, y: 0, width: 1200, height: 768)
     view.layoutSubtreeIfNeeded()
     let id = try rig.workspace.newNote()
     try rig.model.open(id: id)

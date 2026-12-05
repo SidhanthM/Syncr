@@ -22,9 +22,9 @@ import SyncrMacKit
         }
         add("Syncr", [command(.settings), command(.hotkeys), .separator(), plain("Quit Syncr", #selector(NSApplication.terminate(_:)), "q")])
         add("File", [
-            command(.newNote), command(.newCanvas), command(.newNotebook), command(.quickSwitcher), .separator(),
-            command(.renameNote), command(.deleteNote), command(.closeTab), .separator(),
-            command(.restoreNote), command(.dailyNote), .separator(),
+            command(.newNote), command(.newPagedNote), command(.newCanvas), command(.newNotebook), command(.quickSwitcher), .separator(),
+            command(.renameNote), command(.deleteNote), plain("Close Window", #selector(NSWindow.performClose(_:)), "w"), .separator(),
+            command(.restoreNote), .separator(),
             command(.importMarkdown), command(.exportMarkdown), command(.importExport), command(.exportCopy), command(.chooseFolder)
         ])
         add("Edit", [
@@ -35,7 +35,7 @@ import SyncrMacKit
         ])
         add("View", [
             command(.toggleSidebar), command(.commandPalette), .separator(),
-            command(.nextTab), command(.previousTab), .separator(),
+            command(.goBack), command(.goForward), .separator(),
             command(.zoomIn), command(.zoomOut), command(.fit), command(.fitPageWidth), command(.fitPageHeight), command(.documentView), .separator(),
             command(.toggleThumbnails), command(.layoutSingle), command(.layoutDouble), command(.layoutCover), command(.toggleFlip), command(.nextPage), command(.previousPage), command(.addPage)
         ])

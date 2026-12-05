@@ -7,7 +7,7 @@ import SyncrCore
 /// as `DebugControl`. Every edit is one ordinary core command through `LibraryModel.editNote`, so it is committed (and
 /// announced to a v1 phone) exactly like a typed or drawn change.
 ///
-///   sync-close-tabs                 close every tab (no note open)
+///   sync-close-tabs                 close the shown note (no note open)
 ///   sync-stroke <note> <x> [row]    one stroke at x (a short curve, `row` units lower), first sheet
 ///   sync-move <note> first|last <tx>  move the first or last live stroke right by tx
 ///   sync-text <note> <word>         a text block holding the word
@@ -20,8 +20,8 @@ import SyncrCore
 @MainActor final class DebugSync {
     private let model: LibraryModel
     private let say: (String) -> Void
-    private let closeTabs: () -> Void
-    init(model: LibraryModel, closeTabs: @escaping () -> Void, say: @escaping (String) -> Void) { self.model = model; self.closeTabs = closeTabs; self.say = say }
+    private let closeNote: () -> Void
+    init(model: LibraryModel, closeNote: @escaping () -> Void, say: @escaping (String) -> Void) { self.model = model; self.closeNote = closeNote; self.say = say }
 
     static let commands: Set<String> = ["sync-close-tabs", "sync-stroke", "sync-move", "sync-text", "sync-margin", "sync-bulk", "sync-count", "sync-strokes", "sync-fixture"]
 
@@ -35,7 +35,7 @@ import SyncrCore
     }
 
     func handle(_ words: [String]) {
-        if words[0] == "sync-close-tabs" { closeTabs(); say("ack sync-close-tabs"); return }
+        if words[0] == "sync-close-tabs" { closeNote(); say("ack sync-close-tabs"); return }
         guard words.count >= 2 else { say("sync-usage"); return }
         let note = words[1]
         let name = words[0]

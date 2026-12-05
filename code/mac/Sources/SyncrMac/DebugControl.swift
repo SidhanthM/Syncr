@@ -12,7 +12,7 @@ import SyncrCore
 ///   layout-dump <path>       the shown note's text lines and cards as drawn, JSON (native pad N.0)
 ///   text-size <85|100|115|130>  the Text size setting (native pad N.3)
 ///   reflow                   the companion's cards placed again from the text as it is now (native pad N.0)
-///   open <note id>           open the note in the active tab (as clicking it in the sidebar does)
+///   open <note id>           open the note (as clicking it in the sidebar does)
 ///   reading <on|off>         Reading view for the open note (Cmd-E)
 ///   view <left> <top> <zoom> set the viewport exactly (no clamping), as scrolling and zooming would
 ///   newnote                  Cmd-N
@@ -46,7 +46,7 @@ import SyncrCore
     private var partial = ""
     private var timer: Timer?
     private var napGuard: NSObjectProtocol?
-    private lazy var sync = DebugSync(model: model, closeTabs: { [weak self] in guard let self else { return }; for tab in self.workspace.tabs { self.workspace.closeTab(tab) } }, say: { [weak self] in self?.say($0) })
+    private lazy var sync = DebugSync(model: model, closeNote: { [weak self] in self?.workspace.closeNote() }, say: { [weak self] in self?.say($0) })
 
     init(path: String, model: LibraryModel, workspace: Workspace, live: LiveInkCoordinator, link: LinkController,
          detail: NoteDetailView, notebook: NotebookController, companion: CompanionController, notebookAction: @escaping (String, String) -> Void, forgetPhones: @escaping () -> Void) {
@@ -274,7 +274,7 @@ import SyncrCore
         case "insert":
             let raw = String(line.dropFirst(7))
             if let data = raw.data(using: .utf8), let text = try? JSONDecoder().decode(String.self, from: data) { detail.documentEditor.textView.insertText(text, replacementRange: detail.documentEditor.textView.selectedRange()); say("ack insert") }
-        case "click-link": if words.count >= 2, let offset = Int(words[1]) { detail.documentEditor.textView.debugClick(offset, newTab: words.count > 2 && words[2] == "newtab"); say("ack click-link") }
+        case "click-link": if words.count >= 2, let offset = Int(words[1]) { detail.documentEditor.textView.debugClick(offset); say("ack click-link") }
         case "caret":
             if words.count == 2, let offset = Int(words[1]) { detail.revealText(offset); say("ack caret") }
         case "key":
@@ -350,8 +350,7 @@ import SyncrCore
             }
         case "rename":
             if let id = workspace.active { notebook.rename(id, to: String(line.dropFirst(7))) { ok in self.say("renamed ok=\(ok)") } }
-        case "wikilink": do { try notebook.openLink(String(line.dropFirst(9)), newTab: true); say("ack wikilink") } catch { say("error \(error.localizedDescription)") }
-        case "daily": do { try notebook.daily(); say("ack daily") } catch { say("error \(error.localizedDescription)") }
+        case "wikilink": do { try notebook.openLink(String(line.dropFirst(9))); say("ack wikilink") } catch { say("error \(error.localizedDescription)") }
         case "search": say("search results=" + model.notebookIndex.search(String(line.dropFirst(7))).map { $0.title + ":" + $0.line }.joined(separator: "|"))
         case "tag": say("tag results=" + model.notebookIndex.tagged(String(line.dropFirst(4))).map(\.title).joined(separator: "|"))
         case "text-report":
