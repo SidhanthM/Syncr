@@ -160,13 +160,13 @@ extension NoteGeometry {
 
     /// What the view's `left` and `top` may be for a view `size` units across. `scrollBottom` is the old page's bottom (the
     /// lowest ink or text); `region` limits a flipped note to the row it shows. Nil for a Canvas: no limits.
-    func scrollRange(size: SIMD2<Float>, scrollBottom: Float, minLeft: Float = 0, region: CGRect? = nil) -> (left: ClosedRange<Float>, top: ClosedRange<Float>)? {
+    func scrollRange(size: SIMD2<Float>, scrollBottom: Float, minLeft: Float = 0, maxRight: Float = 0, region: CGRect? = nil) -> (left: ClosedRange<Float>, top: ClosedRange<Float>)? {
         guard !isCanvas else { return nil }
         if hasLegacyPage {
             // The old page keeps its old limits (the view stops with the lowest content at its top), except that the end of
             // the page can always be brought into view so a page can be pulled on below it.
             let end = Float(bounds.maxY + Self.verticalMargin) - size.y
-            let right = Float(bounds.maxX)
+            let right = max(Float(bounds.maxX), maxRight)
             return (minLeft...max(minLeft, right - size.x), 0...max(0, scrollBottom, end))
         }
         let box = region ?? bounds
@@ -180,10 +180,10 @@ extension NoteGeometry {
 extension Viewport {
     /// Keeps the view on the paper. A Canvas has no edge. A Note's right edge is its pages' (4800 for the old page), the
     /// bottom is `scrollBottom` (the lowest ink or text, as it always was), and `minLeft` below zero lets the view show
-    /// space left of the page (the centred document view). Pages other than the old one are centred when narrower than the
+    /// space left of the page (the centred document view) and `maxRight` past the old page's right edge (a wide column's cards). Pages other than the old one are centred when narrower than the
     /// view. `stretch` lets the view go that many units past the bottom, and `stretchX` past the side (the pulls that add a page or flip).
-    package mutating func clamp(pixels: CGSize, geometry: NoteGeometry, scrollBottom: Float, minLeft: Float = 0, region: CGRect? = nil, stretch: Float = 0, stretchX: Float = 0) {
-        guard let range = geometry.scrollRange(size: visibleSize(pixels), scrollBottom: scrollBottom, minLeft: minLeft, region: region) else { return }
+    package mutating func clamp(pixels: CGSize, geometry: NoteGeometry, scrollBottom: Float, minLeft: Float = 0, maxRight: Float = 0, region: CGRect? = nil, stretch: Float = 0, stretchX: Float = 0) {
+        guard let range = geometry.scrollRange(size: visibleSize(pixels), scrollBottom: scrollBottom, minLeft: minLeft, maxRight: maxRight, region: region) else { return }
         left = min(max(range.left.lowerBound - max(0, -stretchX), left), range.left.upperBound + max(0, stretchX))
         top = min(max(range.top.lowerBound, top), range.top.upperBound + max(0, stretch))
     }

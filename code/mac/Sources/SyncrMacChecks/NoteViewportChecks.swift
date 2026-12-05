@@ -8,6 +8,7 @@ import SyncrMacKit
     var viewSize = CGSize(width: 1200, height: 800)
     var drawableSize: CGSize { CGSize(width: viewSize.width * 2, height: viewSize.height * 2) }
     var documentColumn: NoteDocumentColumn?
+    var documentPointsPerUnit: CGFloat?
     var lowestInk: Float = 0
     var hasWindow = false
     var scrollIsMomentum = false
@@ -119,6 +120,25 @@ private func pagedGeometry(flip: Bool = false) -> NoteGeometry {
     let panned = mover.viewport.left
     host.viewSize = CGSize(width: 1200, height: 800); mover.recentre()
     try check(mover.viewport.left == panned, "viewport: once the reader has scrolled, the view stops following")
+    // A column nearly as wide as the page (readable line length off): the view still reaches its right-hand cards.
+    host.documentColumn = NoteDocumentColumn(left: 100, right: 4708, textBottom: 4000)
+    mover.move(100_000, 0)
+    let reach = mover.viewport.left + mover.viewport.visibleSize(host.drawableSize).x
+    try check(abs(reach - Float(4708 + 140 + MarginCard.width + 20)) < 1, "viewport: the right-hand cards of a wide column can be panned to (\(reach))")
+    // Readable line length off: the document view shows text at its normal size, and a resize keeps it there.
+    host.documentPointsPerUnit = DocumentLayout.normalPointsPerUnit
+    host.viewSize = CGSize(width: 1200, height: 800); mover.documentView()
+    func onScreen() -> CGFloat { host.viewSize.width / CGFloat(mover.viewport.visibleSize(host.viewSize).x) }
+    try check(abs(onScreen() - DocumentLayout.normalPointsPerUnit) < 0.0005, "viewport: the document view holds the text at normal size (\(onScreen()))")
+    for next in [CGSize(width: 700, height: 800), CGSize(width: 1900, height: 700)] {
+        let old = host.viewSize; host.viewSize = next; mover.viewResized(from: old); mover.recentre()
+        try check(abs(onScreen() - DocumentLayout.normalPointsPerUnit) < 0.0005, "viewport: and keeps it at \(next.width) wide (\(onScreen()))")
+    }
+    mover.zoomIn()
+    let zoomed = onScreen()
+    let old = host.viewSize; host.viewSize = CGSize(width: 1000, height: 800); mover.viewResized(from: old)
+    try check(abs(onScreen() - zoomed) < 0.0005, "viewport: a size the reader zoomed to is kept through a resize too")
+    host.documentPointsPerUnit = nil; host.viewSize = CGSize(width: 1200, height: 800)
     host.documentColumn = nil; mover.documentClosed()
     try check(mover.viewport.left >= 0, "viewport: with the document gone no space is shown left of the paper")
     // The line the caret is on is brought in only when it is within 30 units of an edge or past it.

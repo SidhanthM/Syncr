@@ -58,6 +58,8 @@ import SyncrCore
         session.save = { [weak self] value, done in
             guard let self else { done(.failure(ViewerError.unavailable)); return }
             let wantedBlock = self.blockIDs[key], free = block?.role == .free
+            // The phone lays the document out in the block's width less 200: this is the Mac's column.
+            let wide = Float((DocumentLayout.columnWidth + 200).rounded())
             let made = WorkerBox<[String]>([])
             self.model.editNote(id: note, work: { handle in
                 var snapshot = try handle.snapshot()
@@ -69,7 +71,7 @@ import SyncrCore
                     guard !free, let sheet = snapshot.sheets.first else { throw ViewerError.unknownSheet }
                     let id = newId()
                     _ = try handle.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
-                        .addText(markId: id, sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: "", style: TextStyle(size: .medium, colour: .ink))
+                        .addText(markId: id, sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: wide, text: "", style: TextStyle(size: .medium, colour: .ink))
                     ])))
                     snapshot = try handle.snapshot(); mark = snapshot.textBlocks.first { $0.id == id }
                 }
@@ -82,10 +84,18 @@ import SyncrCore
                     let command = Self.command(mark.head, .spliceText(markId: mark.id, base: Self.base(mark.head), offset: UInt32(splice.offset), delete: UInt32(splice.delete), insert: splice.insert))
                     made.set([command.operationId])
                     _ = try handle.submit(command: command)
+                    // The width travels only with a text edit made here (decision 55): the edit has moved the block's head already,
+                    // while a width written alone would have sync reject a phone edit it had not merged yet.
+                    if !free, abs(mark.width - wide) > 0.5, let head = try handle.snapshot().textBlocks.first(where: { $0.id == mark.id })?.head {
+                        let resize = Self.command(head, .setTextWidth(markId: mark.id, base: Self.base(head), width: wide))
+                        _ = try handle.submit(command: resize)
+                        made.set([command.operationId, resize.operationId])
+                    }
                 }
             }, completion: { [weak self] result in
                 switch result {
                 case .success(let snapshot):
+                    self?.groupHistory(made.get())
                     for id in made.get() { self?.sessions[key]?.recordCommit(id) }
                     self?.model.publishText(snapshot); self?.refreshIndex()
                     done(.success(()))

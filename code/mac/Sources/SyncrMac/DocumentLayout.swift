@@ -24,21 +24,34 @@ package struct DocumentLayoutLine: Equatable {
 
 @MainActor package enum DocumentLayout {
     static var bodySize: CGFloat { 48 * AppPreferences.shared.textScale }
+    /// The text column of a note, in canvas units, so zooming never rewraps it. Readable line length on: 43.75 body sizes wide
+    /// (Obsidian's 700 px at its 16 px body), whatever the window. Off: from the left edge to the window's right edge less two
+    /// body sizes, with the text at its normal size, so resizing the window rewraps it.
+    static let columnLeft: CGFloat = 100
+    /// Normal text size, which the window keeps with readable line length off: the 48-unit body is 16 points (Obsidian's 16 px).
+    package static let normalPointsPerUnit: CGFloat = 1.0 / 3
+    /// The note view's width in points; 0 before there is a view, when the width Fit shows stands in for the window.
+    package static var viewWidth: CGFloat = 0
+    package static var columnWidth: CGFloat {
+        guard !AppPreferences.shared.values.readableLineLength else { return 43.75 * bodySize }
+        let window = viewWidth > 0 ? viewWidth / normalPointsPerUnit : CGFloat(referenceCanvas.width)
+        return max(600, window - columnLeft - 2 * bodySize)
+    }
     /// Headings are only a little larger than the body, medium weight and tightly tracked (rework-v1 §T).
     static func headingFont(_ level: Int) -> NSFont {
         let scale: CGFloat = [1.5, 1.3, 1.15][safe: level - 1] ?? 1.05
         return NSFont.systemFont(ofSize: (bodySize * scale).rounded(), weight: .medium)
     }
     static var titleFont: NSFont { .systemFont(ofSize: 76 * AppPreferences.shared.textScale, weight: .semibold) }
-    static func page(note: NoteSnapshot, width: CGFloat) -> DocumentPage? {
+    static func page(note: NoteSnapshot) -> DocumentPage? {
         guard let block = note.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { return nil }
         return DocumentPage(title: note.title, text: block.text,
-                            x: CGFloat(block.originX) + CGFloat(block.transform.tx) + 100,
+                            x: CGFloat(block.originX) + CGFloat(block.transform.tx) + columnLeft,
                             y: CGFloat(block.originY) + CGFloat(block.transform.ty) + 260,
-                            width: max(1, width - 200))
+                            width: columnWidth)
     }
-    package static func image(note: NoteSnapshot, width: CGFloat, scale: CGFloat = 0.5) -> NSImage? {
-        guard let page = page(note: note, width: width) else { return nil }
+    package static func image(note: NoteSnapshot, scale: CGFloat = 0.5) -> NSImage? {
+        guard let page = page(note: note) else { return nil }
         return image(note: page, width: page.width, scale: scale)
     }
     /// Which lines show their syntax: every line the selection (or the caret) touches, and the whole of a fenced block

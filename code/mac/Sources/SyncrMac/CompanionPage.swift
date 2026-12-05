@@ -8,15 +8,14 @@ import SyncrCompanion
 /// run on a utility task using immutable meshes, without waiting on the live renderer or its GPU.
 package enum CompanionPage {
     @MainActor static func region(snapshot:NoteSnapshot,selection:ByteSpan?) -> CanvasRegion {
-        let width = CGFloat(snapshot.textBlocks.first { $0.role == .document && !$0.tombstone }?.width ?? 1600)
-        let page = DocumentLayout.page(note:snapshot,width:width)
+        let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth + 100
+        let page = DocumentLayout.page(note:snapshot)
         let utf16 = selection.map { String(decoding:Array((page?.text ?? "").utf8).prefix($0.start),as:UTF8.self).utf16.count } ?? 0
         let y = page.flatMap { page in DocumentLayout.lines(note:page,width:page.width).first { NSLocationInRange(utf16,$0.range) || $0.range.location == utf16 }?.rect.minY } ?? 260
         return CanvasRegion(x:0,y:max(0,y-500),width:max(3200,width+1600),height:1800)
     }
     @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],region:CanvasRegion? = nil) async -> Data? {
-        let width = CGFloat(snapshot.textBlocks.first { $0.role == .document && !$0.tombstone }?.width ?? 1600)
-        let page = DocumentLayout.page(note:snapshot,width:width) ?? DocumentPage(title:snapshot.title,text:"")
+        let page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
         let region = region ?? Self.region(snapshot:snapshot,selection:selection)
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(0.4,1280/region.width)
         let base = DocumentLayout.image(note:page,width:page.width,scale:scale,region:crop)

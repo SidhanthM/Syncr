@@ -14,7 +14,7 @@ types='DebugControl|DebugSync|NoteViewDebug|Hitch|ReplayKind|ReplayStep|ReplayPl
 # Members that must be absent from types the release app keeps, by their whole name. Not every `debug…` member: the card layer's
 # and `LiveInkCoordinator.debugRequested` stay in release. A private name is demangled as `(name in _HASH)`, hence `\(?`.
 members='CompanionController\.\(?(debugMode|debugScript|debugStrip|debugRecord|debugCancel|debugCanvasCard|debugHour|debugReport|debugProvider|debugScriptSource|bindScript|scriptProvider)'
-members="$members"'|DocumentEditor\.\(?(debugDragWidth|debugDragFree|debugSetText|debugMenu|debugPanel|onTextReplaced)'
+members="$members"'|DocumentEditor\.\(?(debugDragFree|debugSetText|debugMenu|debugPanel|onTextReplaced)'
 members="$members"'|MarkdownTextView\.\(?debugClick'
 members="$members"'|LiveInk\.\(?(latency|phoneLatency|stages|recordPresented|recordStage|resetLatency|describeStages)'
 members="$members"'|LiveInkCoordinator\.\(?(driver|replay|disconnect)'

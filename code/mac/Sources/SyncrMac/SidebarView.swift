@@ -346,15 +346,13 @@ private final class Outline: NSOutlineView {
             return menu
         }
         switch item.section.kind {
-        case .inbox:
-            menu.addItem(sidebarAction("New Note Here", symbol: "square.and.pencil") { d.sidebarSelectNotebook(nil); d.sidebarNewNote() })
+        case .inbox: break
         case .notebook(let name):
-            menu.addItem(sidebarAction("New Note Here", symbol: "square.and.pencil") { d.sidebarSelectNotebook(name); d.sidebarNewNote() })
             menu.addItem(sidebarAction("Rename Notebook", symbol: "pencil") { [weak self] in self?.beginRename(notebook: name) })
             menu.addItem(sidebarAction("Delete Notebook", symbol: "trash") { d.sidebarDelete(notebook: name) })
+            menu.addItem(.separator())
         case .tags, .trash: return nil
         }
-        menu.addItem(.separator())
         menu.addItem(sidebarAction("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
         return menu
     }

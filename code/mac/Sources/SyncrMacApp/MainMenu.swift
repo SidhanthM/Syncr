@@ -20,10 +20,12 @@ import SyncrMacKit
         func plain(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {
             NSMenuItem(title: title, action: action, keyEquivalent: key)
         }
+        let close = plain("Close Window", #selector(MainWindowController.closeWindow(_:)), "w")
+        close.target = target
         add("Syncr", [command(.settings), command(.hotkeys), .separator(), plain("Quit Syncr", #selector(NSApplication.terminate(_:)), "q")])
         add("File", [
             command(.newNote), command(.newPagedNote), command(.newCanvas), command(.newNotebook), command(.quickSwitcher), .separator(),
-            command(.renameNote), command(.deleteNote), plain("Close Window", #selector(NSWindow.performClose(_:)), "w"), .separator(),
+            command(.renameNote), command(.deleteNote), close, .separator(),
             command(.restoreNote), .separator(),
             command(.importMarkdown), command(.exportMarkdown), command(.importExport), command(.exportCopy), command(.chooseFolder)
         ])

@@ -107,17 +107,24 @@ import SyncrMacKit
     defer { try? FileManager.default.removeItem(at: root) }
     let preferences = AppPreferences(url: root.appendingPathComponent("preferences.json"))
     let store = HotkeyStore(url: root.appendingPathComponent("hotkeys.json"))
-    let settings = SettingsWindow(store: store, preferences: preferences)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 848), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let content = NSView(); window.contentView = content
+    defer { window.close() }
+    // A field of the window the panel covers, as the note is.
+    let behind = NSTextField(); content.addSubview(behind)
+    let settings = SettingsWindow(store: store, preferences: preferences, host: window)
     var created = 0
     settings.companionContent = { created += 1; return view }
     let windowsBefore = NSApp.windows.count
     settings.show(page: .companion)
-    guard let window = NSApp.windows.first(where: { $0.title == "Syncr Settings" }), let content = window.contentView else {
-        throw NSError(domain: "InlineSettings", code: 4)
-    }
-    defer { window.close() }
-    window.contentView?.layoutSubtreeIfNeeded()
-    try check(view.window === window && created == 1 && NSApp.windows.count <= windowsBefore + 1 && !NSApp.windows.contains(where: { $0.title == "Companion Settings" }), "Companion uses the existing Settings window only")
+    content.layoutSubtreeIfNeeded()
+    try check(settings.isShown && view.window === window && created == 1 && NSApp.windows.count <= windowsBefore, "Settings and its Companion page are a panel in the window, not another window")
+    let panel = settings.overlay.panelFrame
+    try check(settings.overlay.frame == content.bounds && panel.minX >= 40 && panel.minY >= 28 && panel.width > 900
+              && abs(panel.midX - content.bounds.midX) < 1 && abs(panel.midY - content.bounds.midY) < 1, "the cover fills the window and the panel sits centred with a margin (\(panel))")
+    window.makeFirstResponder(behind)
+    try spinMainLoop("focus held", timeout: 5) { (window.firstResponder as? NSView)?.isDescendant(of: settings.overlay) == true || window.firstResponder === settings.overlay }
     try check(!descendants(content).compactMap { $0 as? NSButton }.contains { $0.title.contains("Configure") }, "no Configure launchers remain")
     let search = try find(NSSearchField.self, "Search all settings", in: content)
     search.stringValue = "voice"; try act(search)
@@ -135,7 +142,7 @@ import SyncrMacKit
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             settings.show(page: .companion)
             window.appearance = NSAppearance(named: appearance)
-            window.setContentSize(NSSize(width: 1060, height: 900))
+            window.setContentSize(NSSize(width: 1280, height: 848))
             content.layoutSubtreeIfNeeded(); window.displayIfNeeded()
             if let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
                 content.cacheDisplay(in: content.bounds, to: bitmap)
@@ -157,8 +164,48 @@ import SyncrMacKit
     let removeOnly = try find(NSButton.self, "Remove reader only-reader", in: view)
     try check(onlyReader.stringValue == "Only reader" && key.stringValue.isEmpty && !removeOnly.isEnabled,
               "library reload discards old drafts, clears key input and prevents removing the last reader")
+    @MainActor func click(_ at: NSPoint) {
+        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: settings.overlay.convert(at, to: nil), modifierFlags: [], timestamp: 0,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        settings.overlay.mouseDown(with: event)
+    }
     key.stringValue = "unsaved-key-placeholder"
-    window.close()
+    click(NSPoint(x: settings.overlay.panelFrame.midX, y: settings.overlay.panelFrame.midY))
+    try check(settings.isShown, "a click on the panel keeps it")
+    click(NSPoint(x: 5, y: 5))
+    try check(!settings.isShown && view.window == nil, "a click on the dimmed window closes it")
     try check(key.stringValue.isEmpty, "closing Settings clears unsaved secure input")
-    print("Inline Companion settings: OK (single window, models/provider, secure input, limits, pictures, voice, reader drafts/save/failure, search)")
+    settings.show(page: .general)
+    try find(NSButton.self, "Close Settings", in: content).performClick(nil)
+    try check(!settings.isShown, "and so does the close button")
+
+    // Reopened where it was left.
+    func scroller(_ root: NSView) throws -> NSScrollView {
+        guard let found = descendants(root).compactMap({ $0 as? NSScrollView }).first(where: { !$0.isHiddenOrHasHiddenAncestor && $0.documentView != nil }) else {
+            throw NSError(domain: "InlineSettings", code: 4, userInfo: [NSLocalizedDescriptionKey: "No page scroller"])
+        }
+        return found
+    }
+    window.setContentSize(NSSize(width: 800, height: 420))
+    settings.show(page: .editor)
+    content.layoutSubtreeIfNeeded()
+    let page = try scroller(settings.overlay)
+    page.contentView.scroll(to: NSPoint(x: 0, y: 90)); page.reflectScrolledClipView(page.contentView)
+    let query = try find(NSSearchField.self, "Search all settings", in: content)
+    settings.close(); settings.show()
+    content.layoutSubtreeIfNeeded()
+    try check(try find(NSButton.self, "Editor", in: content).state == .on && abs(page.contentView.bounds.minY - 90) < 1 && query.stringValue.isEmpty,
+              "with no page named: the last page, scrolled as it was left (\(page.contentView.bounds.minY)), search empty")
+    settings.close(); settings.show(page: .editor)
+    try check(page.contentView.bounds.minY < 1, "a named page opens at its top")
+    query.stringValue = "voice"; try act(query)
+    settings.close(); settings.show()
+    try check(query.stringValue.isEmpty && (try find(NSButton.self, "Editor", in: content)).state == .on, "a search is not kept")
+    settings.show(page: .hotkeys); settings.close()
+    try check(AppPreferences(url: root.appendingPathComponent("preferences.json")).values.settingsPage == "hotkeys", "a named opening counts as the last page, kept across launches")
+    let relaunched = SettingsWindow(store: store, preferences: AppPreferences(url: root.appendingPathComponent("preferences.json")), host: window)
+    relaunched.show()
+    try check(try find(NSButton.self, "Hotkeys", in: relaunched.overlay).state == .on, "and the next launch opens there")
+    relaunched.close()
+    print("Inline Companion settings: OK (panel in the window, models/provider, secure input, limits, pictures, voice, reader drafts/save/failure, search)")
 }

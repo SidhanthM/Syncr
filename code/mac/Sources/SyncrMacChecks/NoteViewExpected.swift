@@ -1,5 +1,5 @@
 import SyncrMacKit
-// Recorded from the note view (updated after removing the companion strip above the canvas). A line changes only when the view is meant to behave differently.
+// Recorded from the note view (updated for the readable-line-length column, 100 to 2200). A line changes only when the view is meant to behave differently.
 let expectedViewport = """
 opened: 0.0,0.0 x1.000 page 1
 scrolled down: 0.0,1200.0 x1.000 page 1
@@ -40,15 +40,15 @@ double: 2691.1,306.6 x1.287 page 1
 single: 0.0,0.0 x1.000 page 1
 reset: 0.0,0.0 x1.000 page 1
 set exactly: 321.0,654.0 x2.250 page 1
-document opened: -800.0,0.0 x1.500 page 1
-document zoom in: -480.0,0.0 x1.875 page 1
-document zoom out: -800.0,0.0 x1.500 page 1
-window wider: -1153.1,0.0 x1.500 page 1
-document scrolled: -1153.1,520.8 x1.500 page 1
-window back, no longer centred: -1153.1,520.8 x1.500 page 1
-document view: -800.0,0.0 x1.500 page 1
-revealed the end: -800.0,2740.0 x1.500 page 2
-revealed the start: -800.0,0.0 x1.500 page 1
+document opened: -450.0,0.0 x1.500 page 1
+document zoom in: -130.0,0.0 x1.875 page 1
+document zoom out: -450.0,0.0 x1.500 page 1
+window wider: -803.1,0.0 x1.500 page 1
+document scrolled: -933.3,520.8 x1.500 page 1
+window back, no longer centred: -933.3,520.8 x1.500 page 1
+document view: -450.0,0.0 x1.500 page 1
+revealed the end: -450.0,2740.0 x1.500 page 2
+revealed the start: -450.0,0.0 x1.500 page 1
 document, far left: -1060.0,0.0 x1.500 page 1
 document closed: 0.0,0.0 x1.500 page 1
 canvas opened: -774.1,-495.4 x3.100 unbounded page -
@@ -65,21 +65,21 @@ back to the note: 0.0,0.0 x1.000 page 1
 let expectedCards = """
 no cards: cards [] line tops [260.0 343.0 425.0 508.0 590.0 673.0 755.0]
 no cards, for the pad: nothing
-three cards: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 1640.0,879.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,1400.0,249.0] line tops [260.0 343.0 425.0 797.0 879.0 962.0 1044.0]
-three cards, for the pad: 0 blocks, m1 -1040.0,264.0; m2 1640.0,879.0; q1 100.0,514.0
+three cards: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 2340.0,819.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,2100.0,189.0] line tops [260.0 343.0 425.0 737.0 819.0 902.0 984.0]
+three cards, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,819.0; q1 100.0,514.0
 layout news after the cards: true
-scrolled: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 1640.0,879.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,1400.0,249.0] line tops [260.0 343.0 425.0 797.0 879.0 962.0 1044.0]
-scrolled, for the pad: 0 blocks, m1 -1040.0,264.0; m2 1640.0,879.0; q1 100.0,514.0
-an answer starts: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 1640.0,879.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,1400.0,249.0] line tops [260.0 343.0 425.0 797.0 879.0 1258.0 1340.0]
-an answer starts, for the pad: 0 blocks, m1 -1040.0,264.0; m2 1640.0,879.0; q1 100.0,514.0
+scrolled: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 2340.0,819.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,2100.0,189.0] line tops [260.0 343.0 425.0 737.0 819.0 902.0 984.0]
+scrolled, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,819.0; q1 100.0,514.0
+an answer starts: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 2340.0,819.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,2100.0,189.0] line tops [260.0 343.0 425.0 737.0 819.0 1198.0 1280.0]
+an answer starts, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,819.0; q1 100.0,514.0
 answering: q2
-the answer grows: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 1640.0,879.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,1400.0,249.0] line tops [260.0 343.0 425.0 797.0 879.0 1147.0 1229.0]
-the answer grows, for the pad: 0 blocks, m1 -1040.0,264.0; m2 1640.0,879.0; q1 100.0,514.0
-the stream cleared: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 1640.0,879.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,1400.0,249.0] line tops [260.0 343.0 425.0 797.0 879.0 962.0 1044.0]
-the stream cleared, for the pad: 0 blocks, m1 -1040.0,264.0; m2 1640.0,879.0; q1 100.0,514.0
+the answer grows: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 2340.0,819.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,2100.0,189.0] line tops [260.0 343.0 425.0 737.0 819.0 1087.0 1169.0]
+the answer grows, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,819.0; q1 100.0,514.0
+the stream cleared: cards [m1 MarginCard -1040.0,264.0,1000.0,146.0; m2 MarginCard 2340.0,819.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,2100.0,189.0] line tops [260.0 343.0 425.0 737.0 819.0 902.0 984.0]
+the stream cleared, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,819.0; q1 100.0,514.0
 answering: -
-one dismissed: cards [m2 MarginCard -1040.0,879.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,1400.0,249.0] line tops [260.0 343.0 425.0 797.0 879.0 962.0 1044.0]
-one dismissed, for the pad: 0 blocks, m2 -1040.0,879.0; q1 100.0,514.0
+one dismissed: cards [m2 MarginCard -1040.0,819.0,1000.0,146.0; q1 AnswerCard 100.0,514.0,2100.0,189.0] line tops [260.0 343.0 425.0 737.0 819.0 902.0 984.0]
+one dismissed, for the pad: 0 blocks, m2 -1040.0,819.0; q1 100.0,514.0
 none left: cards [] line tops [260.0 343.0 425.0 508.0 590.0 673.0 755.0]
 none left, for the pad: nothing
 """

@@ -62,9 +62,8 @@ import AppKit
     var onLink: ((String) -> Void)?
     var onReveal: ((Int) -> Void)?
     var onFind: (() -> Void)?
-    /// The owner released a border: the new left and right edge in canvas units, nil where reset to the default.
-    package var onColumn: ((CGFloat?, CGFloat?) -> Void)?
-    var onWidthPreview: (() -> Void)?
+    /// The setting that shapes the column changed it.
+    var onColumnChanged: (() -> Void)?
     /// The text was laid out again (typing, a new width, a text setting, room for an answer): the pad's `layout` may have changed.
     var onLayout: (() -> Void)?
     var onScroll: ((Float, Float) -> Void)?
@@ -74,14 +73,8 @@ import AppKit
     var slashCommands: [SlashCommand] = []
     /// `/ask` and `/draw`: the companion asks about the paragraph the caret is in.
     var onAsk: ((Bool) -> Void)?
-    private var resizing = false
-    private var resizingLeft = false
-    private var resizeStartX: CGFloat = 0
-    private var resizeStartEdge: CGFloat = 0
-    /// The text column in canvas units. Defaults are today's layout (100 and the block width less 100); the
-    /// owner's dragged edges are Mac preferences and never part of a note.
-    static let defaultLeft: CGFloat = 100
-    package private(set) var columnLeft: CGFloat = 100
+    /// The text column in canvas units (`DocumentLayout.columnWidth`): the left edge stays, the setting moves the right one.
+    package let columnLeft = DocumentLayout.columnLeft
     package private(set) var columnRight: CGFloat = 1500
     private var blockWidth: CGFloat = 1600
     package var pageWidth: CGFloat = 1600
@@ -90,10 +83,15 @@ import AppKit
     package var textWidth: CGFloat { isFree ? max(200, pageWidth) : max(200, columnRight - columnLeft) }
     private func loadColumn() {
         guard !isFree else { pageWidth = blockWidth; return }
-        let values = AppPreferences.shared.values
-        let right = min(3000, max(800, values.columnRight.map { CGFloat($0) } ?? blockWidth - 100))
-        let left = min(max(Self.defaultLeft, values.columnLeft.map { CGFloat($0) } ?? Self.defaultLeft), right - 600)
-        columnLeft = left; columnRight = right; pageWidth = right + 100
+        columnRight = columnLeft + DocumentLayout.columnWidth; pageWidth = columnRight + 100
+    }
+    /// The window was resized: true when that reshaped the column (readable line length off).
+    func fitColumn() -> Bool {
+        let old = columnRight
+        loadColumn()
+        guard columnRight != old else { return false }
+        resizeText()
+        return true
     }
     package override var isFlipped: Bool { true }
 
@@ -140,8 +138,9 @@ import AppKit
     @objc private func preferencesChanged() {
         textView.isContinuousSpellCheckingEnabled = AppPreferences.shared.values.spellCheck
         textView.insertionPointColor = Theme.ink
-        if !resizing { loadColumn() }
-        style(); onWidthPreview?()
+        let old = columnRight
+        loadColumn(); style()
+        if columnRight != old { onColumnChanged?() }
     }
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -159,7 +158,7 @@ import AppKit
         let changedDocument = self.document !== document
         if changedDocument { flush() }
         let oldWidth = textWidth
-        self.document = document; if !resizing { blockWidth = width; loadColumn() }
+        self.document = document; blockWidth = width; loadColumn()
         if title.currentEditor() == nil { title.stringValue = name }
         let permissionChanged = textView.isEditable != canEdit
         title.isEditable = canEdit && !isFree
@@ -181,17 +180,6 @@ import AppKit
         if !styled && (textWidth != oldWidth || textWidth != lastLayoutWidth) { resizeText() }
     }
     #if SYNCR_DEBUG_CONTROL
-    /// Drags a border to canvas x `edge` the way the mouse would.
-    package func debugDragWidth(_ edge: CGFloat, left: Bool = false) {
-        guard let window else { return }
-        func event(_ type: NSEvent.EventType, x: CGFloat) -> NSEvent? {
-            NSEvent.mouseEvent(with: type, location: convert(CGPoint(x: x, y: 400), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
-        }
-        let from = left ? columnLeft - 90 : columnRight + 90
-        if let e = event(.leftMouseDown, x: from) { mouseDown(with: e) }
-        if let e = event(.leftMouseDragged, x: from + (edge - (left ? columnLeft : columnRight))) { mouseDragged(with: e) }
-        if let e = event(.leftMouseUp, x: from + (edge - (left ? columnLeft : columnRight))) { mouseUp(with: e) }
-    }
     func debugDragFree(dx: CGFloat, dy: CGFloat) {
         guard let window else { return }
         func event(_ type: NSEvent.EventType, x: CGFloat, y: CGFloat) -> NSEvent? {
@@ -392,7 +380,7 @@ import AppKit
     }
     /// Typing opens the menu; moving the caret only keeps it open or closes it.
     private func updateMenu(typing: Bool) {
-        guard canEdit, !textView.hasMarkedText(), !resizing else { closeMenu(); return }
+        guard canEdit, !textView.hasMarkedText() else { closeMenu(); return }
         let t = textView.string, s = textView.selectedRange()
         if let d = dismissedSlash, (t as NSString).length <= d || (t as NSString).substring(with: NSRange(location: d, length: 1)) != "/" { dismissedSlash = nil }
         if let token = SlashEngine.token(t, selection: s, parsed: { self.textView.markdownLines }) {
@@ -472,49 +460,8 @@ import AppKit
         case nil: break
         }
     }
-    package override func draw(_ dirtyRect: NSRect) {
-        guard !isFree else { return }
-        NSColor.separatorColor.setStroke()
-        let path = NSBezierPath()
-        let top: CGFloat = resizing ? 0 : 40, bottom: CGFloat = resizing ? bounds.height : 100
-        for x in [columnLeft - 90, columnRight + 90] { path.move(to: CGPoint(x: x, y: top)); path.line(to: CGPoint(x: x, y: bottom)) }
-        path.lineWidth = 6; path.stroke()
-    }
-    /// Left of the left border mark and right of the right one: the strips that move the column's edges.
-    private func border(at p: CGPoint) -> Bool? {
-        guard !isFree else { return nil }
-        if p.x < columnLeft - 50 { return true }
-        if p.x > columnRight + 50 { return false }
-        return nil
-    }
-    package override func resetCursorRects() {
-        guard !isFree else { return }
-        addCursorRect(CGRect(x: 0, y: 0, width: max(0, columnLeft - 50), height: bounds.height), cursor: .resizeLeftRight)
-        addCursorRect(CGRect(x: columnRight + 50, y: 0, width: 50, height: bounds.height), cursor: .resizeLeftRight)
-    }
     package override func mouseDown(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
-        if let left = border(at: p) {
-            if event.clickCount == 2 { resetBorder(left: left) }
-            else { resizing = true; resizingLeft = left; resizeStartX = p.x; resizeStartEdge = left ? columnLeft : columnRight; needsDisplay = true }
-        } else if p.y > 180 { window?.makeFirstResponder(textView) }
-    }
-    private func resetBorder(left: Bool) {
-        // Back to the default edge, saved as "no preference" for that edge only.
-        try? AppPreferences.shared.update { if left { $0.columnLeft = nil } else { $0.columnRight = nil } }
-    }
-    package override func mouseDragged(with event: NSEvent) {
-        guard resizing else { return }
-        let x = convert(event.locationInWindow, from: nil).x, moved = resizeStartEdge + (x - resizeStartX)
-        if resizingLeft { columnLeft = min(max(Self.defaultLeft, moved), columnRight - 600) }
-        else { columnRight = min(3000, max(columnLeft + 600, moved)) }
-        pageWidth = columnRight + 100
-        resizeText(); needsDisplay = true; window?.invalidateCursorRects(for: self); onWidthPreview?()
-    }
-    package override func mouseUp(with event: NSEvent) {
-        guard resizing else { return }
-        resizing = false; needsDisplay = true
-        onColumn?(resizingLeft ? columnLeft : nil, resizingLeft ? nil : columnRight)
+        if convert(event.locationInWindow, from: nil).y > 180 { window?.makeFirstResponder(textView) }
     }
     package override func scrollWheel(with event: NSEvent) {
         let (x, y) = AppPreferences.shared.canvasScroll(event)

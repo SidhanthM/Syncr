@@ -1,6 +1,6 @@
 import AppKit
 
-/// The typed column of a shown document, in canvas units: its borders and how far down its text goes.
+/// The typed column of a shown document, in canvas units: its edges and how far down its text goes.
 package struct NoteDocumentColumn: Equatable {
     var left: CGFloat, right: CGFloat, textBottom: CGFloat
     package init(left: CGFloat, right: CGFloat, textBottom: CGFloat) { self.left = left; self.right = right; self.textBottom = textBottom }
@@ -14,6 +14,8 @@ package struct NoteDocumentColumn: Equatable {
     var drawableSize: CGSize { get }
     /// Nil when no document is shown.
     var documentColumn: NoteDocumentColumn? { get }
+    /// The size the document view holds the text at (readable line length off); nil for its usual zoom.
+    var documentPointsPerUnit: CGFloat? { get }
     var lowestInk: Float { get }
     var hasWindow: Bool { get }
     /// The scroll being handled is the trackpad coasting after the fingers left.
@@ -74,7 +76,7 @@ package struct NoteDocumentColumn: Equatable {
     /// The document view keeps the text column in the middle of the window by showing space left of the canvas (a
     /// negative `left`): ink and text shift together, so nothing moves relative to anything else. The side notes keep
     /// their room on the right, so in a narrow view the column sits left of the middle rather than pushing them off.
-    /// The view follows the window, the zoom and the column's borders until the owner pans sideways.
+    /// The view follows the window, the zoom and the column until the owner pans sideways.
     private var centred = false
     private var slide: Timer?
     /// The view is gliding somewhere.
@@ -129,7 +131,34 @@ package struct NoteDocumentColumn: Equatable {
         guard !isCanvas else { return }   // a canvas has no document to centre
         slide?.invalidate(); slide = nil
         centred = column != nil
-        viewport = Viewport(left: centredLeft(zoom: 1.5), zoom: 1.5); requestRedraw()
+        givenZoom = documentZoom
+        viewport = Viewport(left: centredLeft(zoom: givenZoom), zoom: givenZoom); requestRedraw()
+    }
+    private static let readingZoom: Float = 1.5
+    /// The zoom the document view was last given, so a changed setting moves a view still at it and no other.
+    private var givenZoom = readingZoom
+    /// The document view's zoom: 1.5 of the view's fit, or with readable line length off whatever shows the text at its normal size.
+    private var documentZoom: Float {
+        guard let size = host?.documentPointsPerUnit, viewSize.width > 0, viewSize.height > 0 else { return Self.readingZoom }
+        return Float(size) / NoteGeometry.fit(viewSize)
+    }
+    /// The setting reshaped the column: a centred view still at the document view's zoom takes the one that suits it now.
+    func columnChanged() {
+        guard centred, viewport.zoom == givenZoom else { return }
+        givenZoom = documentZoom
+        var next = viewport
+        next.zoom = givenZoom; next.left = centredLeft(zoom: givenZoom)
+        if next != viewport { viewport = next; requestRedraw() }
+    }
+    /// With readable line length off, text keeps its size on screen through a resize: the zoom makes up for the view's own fit.
+    package func viewResized(from old: CGSize) {
+        guard !isCanvas, column != nil, host?.documentPointsPerUnit != nil, viewSize.width > 0, viewSize.height > 0 else { return }
+        var next = viewport
+        if old.width > 0, old.height > 0 {
+            let kept = NoteGeometry.fit(old) / NoteGeometry.fit(viewSize)
+            givenZoom *= kept; next.zoom *= kept
+        } else if centred { givenZoom = documentZoom; next.zoom = givenZoom }
+        if next != viewport { viewport = next; requestRedraw() }
     }
     /// Center the document itself, leaving equal usable annotation space on either side.
     private func centredLeft(zoom: Float) -> Float {
@@ -142,7 +171,7 @@ package struct NoteDocumentColumn: Equatable {
         stopCentring()
         if viewport.left < 0 { viewport.left = 0 }
     }
-    /// Puts a centred view back in the middle after the window, the zoom or a border changed.
+    /// Puts a centred view back in the middle after the window, the zoom or the column changed.
     package func recentre(animated: Bool = false) {
         guard centred else { return }
         let target = centredLeft(zoom: viewport.zoom)
@@ -179,8 +208,10 @@ package struct NoteDocumentColumn: Equatable {
         next.top += y
         let minLeft = column.map { min(centredLeft(zoom: next.zoom), Float($0.left - 140 - MarginCard.width - 20)) } ?? 0
         let stretch = next.scrollOffset(x: Float(pullX), y: Float(pullY), viewSize: viewSize)
+        // With the column near the page's full width (readable line length off) the right-hand cards lie past the old page.
+        let maxRight = column.map { Float($0.right + 140 + MarginCard.width + 20) } ?? 0
         next.clamp(pixels: host?.drawableSize ?? .zero, geometry: geometry, scrollBottom: contentBottom,
-                   minLeft: minLeft, region: flipRegion, stretch: stretch.y, stretchX: stretch.x)
+                   minLeft: minLeft, maxRight: maxRight, region: flipRegion, stretch: stretch.y, stretchX: stretch.x)
         if next != viewport { viewport = next }
         requestRedraw()
     }

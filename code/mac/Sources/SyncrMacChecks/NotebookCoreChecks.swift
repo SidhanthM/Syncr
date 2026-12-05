@@ -151,6 +151,22 @@ import SyncrCheckKit
         notebook.setWidth(note: id, width: 1250)
         var drained = false; model.drainNotebookWork { drained = true }; try pump("width") { drained }
         try check(try storedSnapshot(model, id).textBlocks[0].width == 1250, "document width persisted")
+        // The Mac's column goes into the block only with a text edit made here, and one undo takes both back.
+        let column = Float((DocumentLayout.columnWidth + 200).rounded())
+        let beforeOpen = try storedSnapshot(model, id).localSequence
+        var flushed = false; notebook.document(note: id).flush { _ in flushed = true }; try pump("flush with nothing typed") { flushed }
+        try check(try storedSnapshot(model, id).localSequence == beforeOpen, "opening and flushing write no width")
+        let typedBefore = try storedSnapshot(model, id).textBlocks[0].text
+        try save(doc, typedBefore + " wide")
+        s = try storedSnapshot(model, id)
+        try check(s.textBlocks[0].width == column && s.localSequence == beforeOpen + 2, "a text edit carries the column's width (\(s.textBlocks[0].width))")
+        undone = false; doc.history(redo: false); try pump("undo edit with width") { undone }
+        s = try storedSnapshot(model, id)
+        try check(s.textBlocks[0].width == 1250 && s.textBlocks[0].text == typedBefore, "one undo takes the edit and its width back")
+        undone = false; doc.history(redo: true); try pump("redo edit with width") { undone }
+        s = try storedSnapshot(model, id)
+        try check(s.textBlocks[0].width == column && s.textBlocks[0].text == typedBefore + " wide", "and one redo brings both back")
+        exact = s.textBlocks[0].text
         notebook.addFree(note: id, x: 1800, y: 300, text: "free")
         drained = false; model.drainNotebookWork { drained = true }; try pump("free add") { drained }
         s = try storedSnapshot(model, id)

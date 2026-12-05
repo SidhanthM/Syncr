@@ -1,10 +1,17 @@
 import AppKit
 
-@MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
+/// Settings, as a panel laid over the main window (`SettingsOverlay`): not a window of its own.
+@MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package typealias Page = SettingsCategory
     private enum Filter: String, CaseIterable { case all = "All", assigned = "Assigned", customized = "Customized", unassigned = "Unassigned" }
     private let store: HotkeyStore
-    private let window: NSWindow
+    private unowned let host: NSWindow
+    package let overlay = SettingsOverlay()
+    package var isShown: Bool { overlay.superview != nil }
+    /// The panel came up or went away.
+    var onVisibility: ((Bool) -> Void)?
+    private var focusWatch: NSKeyValueObservation?
+    private weak var returnFocus: NSResponder?
     private let search = NSSearchField()
     private let table = NSTableView()
     private let count = NSTextField(labelWithString: "")
@@ -20,46 +27,43 @@ import AppKit
     private let contentScroll = NSScrollView()
     private let preferences: AppPreferences
     private var selectedPage: Page = .general
+    private let hotkeysScroll = NSScrollView()
+    /// Where the page showing at the last close was scrolled; kept while the app runs.
+    private var leftAt: (page: Page, at: NSPoint)?
     var onCommand: ((AppCommand) -> Void)?
     var libraryFolder: (() -> URL)?
     package var companionContent: (() -> CompanionSettingsView?)?
     private var companionPage: CompanionSettingsView?
 
-    package init(store: HotkeyStore, preferences: AppPreferences = .shared) {
-        self.store = store; self.preferences = preferences
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 760), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+    package init(store: HotkeyStore, preferences: AppPreferences = .shared, host: NSWindow) {
+        self.store = store; self.preferences = preferences; self.host = host
         super.init()
-        window.title = "Syncr Settings"
-        window.titlebarAppearsTransparent = true
-        window.backgroundColor = Theme.panel
-        window.minSize = NSSize(width: 940, height: 620)
-        window.isReleasedWhenClosed = false
-        window.delegate = self
-        window.setFrameAutosaveName("SyncrSettingsWindow")
-        let root = ThemedView(); root.fill = Theme.panel
+        let root = overlay.card
         let sidebar = ThemedView(); sidebar.fill = Theme.well; sidebar.rightLine = true
-        let brand = label("syncr", size: 25)
-        brand.font = Theme.serif(27, weight: .medium)
+        let heading = label("Settings", size: 26)
         globalSearch.placeholderString = "Search settings…"
         globalSearch.font = Theme.font; globalSearch.focusRingType = .none
         globalSearch.controlSize = .large; globalSearch.delegate = self
         globalSearch.sendsSearchStringImmediately = true
         globalSearch.target = self; globalSearch.action = #selector(globalSearchChanged)
         globalSearch.setAccessibilityLabel("Search all settings")
-        let navTitle = label("PREFERENCES", size: 10, colour: Theme.muted)
         nav = Page.allCases.map { category in
             let button = SettingsNavButton(category)
             button.onClick = { [weak self] in self?.select(category) }
             return button
         }
-        let navStack = NSStackView(views: [brand, globalSearch, navTitle] + nav)
+        let navStack = NSStackView(views: [heading, globalSearch] + nav)
         navStack.orientation = .vertical; navStack.alignment = .leading; navStack.spacing = 6
-        navStack.setCustomSpacing(22, after: brand)
-        navStack.setCustomSpacing(25, after: globalSearch); navStack.setCustomSpacing(10, after: navTitle)
+        navStack.setCustomSpacing(18, after: heading)
+        navStack.setCustomSpacing(18, after: globalSearch)
         navStack.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(navStack)
         let footer = SettingsUI.label("Preferences stay on this Mac.", size: 10.5, colour: Theme.muted)
         footer.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(footer)
-        for view in [sidebar, hotkeysPage, generalPage] {
+        let close = ChromeIconButton(symbol: "xmark", label: "Close Settings")
+        close.toolTip = "Close Settings (Esc)"
+        close.onClick = { [weak self] in self?.close() }
+        overlay.onDismiss = { [weak self] in self?.close() }
+        for view in [sidebar, hotkeysPage, generalPage, close] {
             view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view)
         }
         NSLayoutConstraint.activate([
@@ -69,19 +73,20 @@ import AppKit
             navStack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -16),
             globalSearch.widthAnchor.constraint(equalTo: navStack.widthAnchor), globalSearch.heightAnchor.constraint(equalToConstant: 32),
             footer.leadingAnchor.constraint(equalTo: navStack.leadingAnchor), footer.trailingAnchor.constraint(equalTo: navStack.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -22)
+            footer.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -16),
+            close.topAnchor.constraint(equalTo: root.topAnchor, constant: 10), close.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            close.widthAnchor.constraint(equalToConstant: 30), close.heightAnchor.constraint(equalToConstant: 28)
         ])
         for button in nav { button.widthAnchor.constraint(equalTo: navStack.widthAnchor).isActive = true }
         for page in [hotkeysPage, generalPage] {
             page.fill = Theme.panel
             NSLayoutConstraint.activate([
                 page.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor), page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                page.topAnchor.constraint(equalTo: root.topAnchor), page.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+                page.topAnchor.constraint(equalTo: close.bottomAnchor), page.bottomAnchor.constraint(equalTo: root.bottomAnchor)
             ])
         }
         buildHotkeys(); buildContentScroll()
-        window.contentView = root
-        select(.general)
+        globalSearchChanged()
     }
     private func label(_ text: String, size: CGFloat, colour: NSColor = Theme.ink) -> NSTextField {
         let field = NSTextField(labelWithString: text)
@@ -101,7 +106,7 @@ import AppKit
             contentScroll.topAnchor.constraint(equalTo: generalPage.topAnchor), contentScroll.bottomAnchor.constraint(equalTo: generalPage.bottomAnchor),
             document.widthAnchor.constraint(equalTo: contentScroll.contentView.widthAnchor),
             contentStack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 32), contentStack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -32),
-            contentStack.topAnchor.constraint(equalTo: document.topAnchor, constant: 30), contentStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -32)
+            contentStack.topAnchor.constraint(equalTo: document.topAnchor, constant: 6), contentStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -32)
         ])
     }
     private func addContent(_ view: NSView) {
@@ -183,6 +188,7 @@ import AppKit
         case .restoreSession: return toggle(item, value: values.restoreSession) { $0.restoreSession = $1 }
         case .reduceMotion: return toggle(item, value: values.reduceMotion) { $0.reduceMotion = $1 }
         case .spellCheck: return toggle(item, value: values.spellCheck) { $0.spellCheck = $1 }
+        case .readableLineLength: return toggle(item, value: values.readableLineLength) { $0.readableLineLength = $1 }
         case .naturalScroll: return toggle(item, value: values.naturalScroll) { $0.naturalScroll = $1 }
         case .appearance:
             return SettingsPopup(titles: AppPreferenceValues.Appearance.allCases.map(\.title), selected: AppPreferenceValues.Appearance.allCases.firstIndex(of: values.appearance)!, label: item.title) { [weak self] index in
@@ -214,7 +220,7 @@ import AppKit
     }
     private func changePreference(_ change: (inout AppPreferenceValues) -> Void) {
         do { try preferences.update(change); preferences.applyAppearance() }
-        catch { renderContent(); SheetDialog.error(error, over: window) }
+        catch { renderContent(); SheetDialog.error(error, over: host) }
     }
     private func activate(_ id: SettingItem.ID) {
         switch id {
@@ -264,7 +270,7 @@ import AppKit
         table.rowHeight = 68; table.intercellSpacing = .zero
         table.selectionHighlightStyle = .none
         table.dataSource = self; table.delegate = self
-        let scroll = NSScrollView(); scroll.drawsBackground = false
+        let scroll = hotkeysScroll; scroll.drawsBackground = false
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -273,7 +279,7 @@ import AppKit
         footer.font = Theme.smallFont; footer.textColor = Theme.muted
         footer.translatesAutoresizingMaskIntoConstraints = false; hotkeysPage.addSubview(footer)
         NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: hotkeysPage.topAnchor, constant: 26),
+            toolbar.topAnchor.constraint(equalTo: hotkeysPage.topAnchor, constant: 4),
             toolbar.leadingAnchor.constraint(equalTo: hotkeysPage.leadingAnchor, constant: 28), toolbar.trailingAnchor.constraint(equalTo: hotkeysPage.trailingAnchor, constant: -28),
             header.widthAnchor.constraint(equalTo: toolbar.widthAnchor), search.widthAnchor.constraint(equalTo: toolbar.widthAnchor), search.heightAnchor.constraint(equalToConstant: 34),
             scroll.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
@@ -283,16 +289,65 @@ import AppKit
         ])
         reload()
     }
-    package func show(page: Page = .general) {
-        select(page)
-        if !window.isVisible { window.center() }
-        window.makeKeyAndOrderFront(nil)
+    /// With no page named: the page that was open last, scrolled as it was left. A named page opens at its top.
+    package func show(page named: Page? = nil) {
+        guard let content = host.contentView else { return }
+        let opening = !isShown
+        let page = named ?? preferences.values.settingsPage.flatMap(Page.init(rawValue:)) ?? .general
+        if opening {
+            // A field editor goes away with its field: remember the field.
+            let first = host.firstResponder
+            returnFocus = (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : nil } ?? first
+            overlay.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(overlay)
+            NSLayoutConstraint.activate([
+                overlay.leadingAnchor.constraint(equalTo: content.leadingAnchor), overlay.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+                overlay.topAnchor.constraint(equalTo: content.topAnchor), overlay.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+            ])
+        }
+        if opening || named != nil { select(page) }
+        if opening {
+            if named == nil, let leftAt, leftAt.page == page {
+                content.layoutSubtreeIfNeeded()
+                let scroll = scroll(of: page)
+                scroll.contentView.scroll(to: leftAt.at); scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            if page != .hotkeys { host.makeFirstResponder(globalSearch) }
+            // Nothing behind the panel takes the keys while it is up: not by Tab, and not by a note that opens under it.
+            focusWatch = host.observe(\.firstResponder) { [weak self] _, _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.holdFocus() } }
+            }
+            onVisibility?(true)
+        }
+        host.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+    /// ×, Escape, Cmd-W and a click on the dimmed window. A key typed but not saved is cleared.
+    package func close() {
+        guard isShown else { return }
+        // Search results are not a place to come back to.
+        leftAt = query.isEmpty ? (selectedPage, scroll(of: selectedPage).contentView.bounds.origin) : nil
+        globalSearch.stringValue = ""
+        focusWatch = nil
+        recorder?.finish()
+        host.makeFirstResponder(nil)
+        companionPage?.clearSensitiveInput()
+        overlay.removeFromSuperview()
+        if let view = returnFocus as? NSView, view.window === host { host.makeFirstResponder(view) }
+        onVisibility?(false)
+    }
+    private func scroll(of page: Page) -> NSScrollView { page == .hotkeys ? hotkeysScroll : contentScroll }
+    private func holdFocus() {
+        guard isShown, let first = host.firstResponder as? NSView else { return }
+        let view = (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : nil } ?? first
+        if !view.isDescendant(of: overlay) { host.makeFirstResponder(overlay) }
     }
     private func select(_ page: Page) {
         selectedPage = page; globalSearch.stringValue = ""
+        // Going to a page must not write over a preferences file that could not be read.
+        if preferences.loadWarning == nil { try? preferences.update(quietly: true) { $0.settingsPage = page.rawValue } }
         globalSearchChanged()
-        if page == .hotkeys { reload(); window.makeFirstResponder(search) }
+        if page == .hotkeys { reload(); if isShown { host.makeFirstResponder(search) } }
     }
     func reload() {
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -351,14 +406,14 @@ import AppKit
         let recorder = HotkeyRecorder(command: command, store: store)
         self.recorder = recorder
         recorder.onFinish = { [weak self] in self?.recorder = nil; self?.reload() }
-        recorder.show(over: window)
+        recorder.show(over: host)
     }
     private func change(_ action: () throws -> Void) {
         do { try action(); reload() }
-        catch { SheetDialog.error(error, over: window) }
+        catch { SheetDialog.error(error, over: host) }
     }
     private func resetAll() {
-        SheetDialog.confirm(over: window, title: "Restore all default hotkeys?",
+        SheetDialog.confirm(over: host, title: "Restore all default hotkeys?",
                             detail: "Your custom bindings and cleared shortcuts will be replaced with Syncr’s defaults.", ok: "Restore Defaults") { [weak self] ok in
             if ok { self?.change { try self?.store.resetAll() } }
         }
@@ -367,10 +422,55 @@ import AppKit
     package func controlTextDidChange(_ obj: Notification) {
         if obj.object as? NSSearchField === globalSearch { globalSearchChanged() } else { reload() }
     }
-    package func windowWillClose(_ notification: Notification) {
-        recorder?.finish()
-        companionPage?.clearSensitiveInput()
+}
+
+/// The dimmed cover over the main window and the panel on it. It takes every click and scroll that misses the panel;
+/// a click there closes it.
+package final class SettingsOverlay: NSView {
+    fileprivate let card: NSView = SettingsPanelView()
+    var onDismiss: (() -> Void)?
+    package var panelFrame: NSRect { card.frame }
+    package override var acceptsFirstResponder: Bool { true }
+
+    package override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        // A file or picture dragged over the panel must not land in the note behind it.
+        registerForDraggedTypes([.fileURL, .png, .tiff, .string])
+        card.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(card)
+        let wide = card.widthAnchor.constraint(equalToConstant: 1120), tall = card.heightAnchor.constraint(equalToConstant: 820)
+        // Strong enough to beat the contents' own hugging, too weak to make the window grow.
+        wide.priority = .dragThatCannotResizeWindow; tall.priority = .dragThatCannotResizeWindow
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: centerXAnchor), card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 40),
+            card.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 28),
+            wide, tall
+        ])
+        setAccessibilityLabel("Settings")
+        setAccessibilityModal(true)
     }
+    package required init?(coder: NSCoder) { fatalError("not used") }
+
+    package override func draw(_ dirtyRect: NSRect) { Theme.scrim.setFill(); bounds.fill() }
+    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    package override func mouseDown(with event: NSEvent) {
+        if !card.frame.contains(convert(event.locationInWindow, from: nil)) { onDismiss?() }
+    }
+    package override func rightMouseDown(with event: NSEvent) {}
+    package override func scrollWheel(with event: NSEvent) {}
+}
+
+private final class SettingsPanelView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 12; layer?.borderWidth = 1; layer?.masksToBounds = true
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override func updateLayer() { layer?.backgroundColor = Theme.panel.cgColor; layer?.borderColor = Theme.hairlineStrong.cgColor }
 }
 
 private final class FilterChip: NSButton {

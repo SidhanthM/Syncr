@@ -19,14 +19,15 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var spellCheck = true
     package var restoreSession = true
     package var naturalScroll = true
-    /// Text column edges in canvas units, set by dragging the borders; nil is the default layout.
-    package var columnLeft: Double?
-    package var columnRight: Double?
+    /// "Limit maximum line length" (`DocumentLayout.columnWidth`).
+    package var readableLineLength = true
+    /// The Settings page that was open last (`SettingsCategory`); nil before the first opening.
+    package var settingsPage: String?
     /// Notes shown in Reading view, by id. Presentation only, like the rest: nothing about it is in a note.
     package var readingNotes: [String] = []
 
     package init() {}
-    private enum CodingKeys: CodingKey { case appearance, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, columnLeft, columnRight, readingNotes }
+    private enum CodingKeys: CodingKey { case appearance, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, settingsPage, readingNotes }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? .system
@@ -36,8 +37,8 @@ package struct AppPreferenceValues: Codable, Equatable {
         spellCheck = (try? c.decode(Bool.self, forKey: .spellCheck)) ?? true
         restoreSession = (try? c.decode(Bool.self, forKey: .restoreSession)) ?? true
         naturalScroll = (try? c.decode(Bool.self, forKey: .naturalScroll)) ?? true
-        columnLeft = try? c.decodeIfPresent(Double.self, forKey: .columnLeft)
-        columnRight = try? c.decodeIfPresent(Double.self, forKey: .columnRight)
+        readableLineLength = (try? c.decode(Bool.self, forKey: .readableLineLength)) ?? true
+        settingsPage = try? c.decodeIfPresent(String.self, forKey: .settingsPage)
         readingNotes = (try? c.decodeIfPresent([String].self, forKey: .readingNotes)) ?? []
     }
 }
@@ -78,7 +79,8 @@ package struct AppPreferenceValues: Codable, Equatable {
     }
     package var reducedMotion: Bool { values.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    package func update(_ change: (inout AppPreferenceValues) -> Void) throws {
+    /// `quietly`: saved without telling the editors, for what changes nothing they show.
+    package func update(quietly: Bool = false, _ change: (inout AppPreferenceValues) -> Void) throws {
         guard !unsupportedVersion else { throw NSError(domain: "SyncrPreferences", code: 1, userInfo: [NSLocalizedDescriptionKey: loadWarning!]) }
         var next = values; change(&next)
         guard next != values else { return }
@@ -86,7 +88,7 @@ package struct AppPreferenceValues: Codable, Equatable {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
         values = next; loadWarning = nil
-        NotificationCenter.default.post(name: Self.didChange, object: self)
+        if !quietly { NotificationCenter.default.post(name: Self.didChange, object: self) }
     }
     package func applyAppearance() {
         NSApp?.appearance = switch values.appearance {

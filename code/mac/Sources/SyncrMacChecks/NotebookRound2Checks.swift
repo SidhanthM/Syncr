@@ -71,36 +71,31 @@ private let rotatedSVG = """
     try check(NSApplication.shared.windows.contains { $0.title == "Syncr" && $0.isVisible }, "long answer opens in a popup window")
     NSApplication.shared.windows.filter { $0.title == "Syncr" }.forEach { $0.close() }
 
-    // Text column: defaults are today's layout; borders are preferences; each border independent.
+    // Text column: readable line length, on by default; the left edge stays and only the right one moves.
     let editor = DocumentEditor(frame: .zero)
     let memory = MemoryTextDocument("One line of text.")
     editor.show(document: memory, title: "T", width: 1600)
-    try check(editor.columnLeft == 100 && editor.columnRight == 1500 && editor.pageWidth == 1600 && editor.textWidth == 1400, "default column is today's 100 to 1500")
-    try check(editor.textView.frame.minX == 100 && editor.textView.frame.minY == 260 && editor.textView.frame.width == 1400, "text sits where it always has")
-    try AppPreferences.shared.update { $0.columnLeft = 400 }
-    try check(editor.columnLeft == 400 && editor.columnRight == 1500 && editor.textView.frame.minX == 400 && editor.textView.frame.width == 1100, "left border moves alone")
-    try AppPreferences.shared.update { $0.columnRight = 2000 }
-    try check(editor.columnRight == 2000 && editor.pageWidth == 2100 && editor.textWidth == 1600, "right border moves alone, page width follows")
-    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1400, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
-    editor.frame = CGRect(x: 0, y: 0, width: 2100, height: 4000); window.contentView = editor
-    var saved: (CGFloat?, CGFloat?)?
-    editor.onColumn = { saved = ($0, $1) }
-    editor.debugDragWidth(1800)
-    try check(editor.columnRight == 1800 && saved?.1 == 1800 && saved?.0 == nil, "dragging the right border reports only that edge (\(editor.columnRight))")
-    editor.debugDragWidth(700, left: true)
-    try check(editor.columnLeft == 700 && saved?.0 == 700, "dragging the left border (\(editor.columnLeft))")
-    editor.debugDragWidth(5000)
-    try check(editor.columnRight == 3000, "right border stops at its limit")
-    editor.debugDragWidth(0, left: true)
-    try check(editor.columnLeft == 100, "left border stops at the default edge")
-    try AppPreferences.shared.update { $0.columnLeft = nil; $0.columnRight = nil }
-    try check(editor.columnLeft == 100 && editor.columnRight == 1500, "resetting returns to the defaults")
-    try AppPreferences.shared.update { $0.columnLeft = 300; $0.columnRight = 1900 }
-    let reread = AppPreferenceValues()
-    try check(reread.columnLeft == nil && AppPreferences.shared.values.columnLeft == 300, "borders live in preferences, off by default")
-    let decoded = try JSONDecoder().decode(AppPreferenceValues.self, from: Data("{\"appearance\":\"system\"}".utf8))
-    try check(decoded.columnLeft == nil && decoded.columnRight == nil, "old preference files decode with default borders")
-    try AppPreferences.shared.update { $0.columnLeft = nil; $0.columnRight = nil }
+    try check(AppPreferenceValues().readableLineLength, "readable line length is on by default")
+    try check(editor.columnLeft == 100 && editor.columnRight == 2200 && editor.pageWidth == 2300 && editor.textWidth == 2100, "on: 43.75 body sizes, 2100 units (got \(editor.textWidth))")
+    try check(editor.textView.frame.minX == 100 && editor.textView.frame.minY == 260 && editor.textView.frame.width == 2100 && editor.title.frame.width == 2100, "text and title follow the column")
+    let window = DocumentLayout.viewWidth
+    defer { DocumentLayout.viewWidth = window }
+    DocumentLayout.viewWidth = 1000
+    try AppPreferences.shared.update { $0.readableLineLength = false }
+    try check(editor.columnLeft == 100 && abs(editor.columnRight - (3000 - 2 * 48)) < 0.01 && abs(editor.textView.frame.width - editor.textWidth) < 0.01,
+              "off: to the window's right edge less 2 em, at normal size (got \(editor.columnRight))")
+    DocumentLayout.viewWidth = 600
+    try AppPreferences.shared.update { $0.lineSpacing = .compact }
+    try check(abs(editor.columnRight - (1800 - 2 * 48)) < 0.01, "a narrower window, a narrower column (got \(editor.columnRight))")
+    try AppPreferences.shared.update { $0.lineSpacing = .standard }
+    try AppPreferences.shared.update { $0.readableLineLength = true; $0.textSize = .large }
+    try check(abs(editor.textWidth - 43.75 * 48 * 1.15) < 0.01, "the column scales with the text (got \(editor.textWidth))")
+    try AppPreferences.shared.update { $0.textSize = .standard }
+    let decoded = try JSONDecoder().decode(AppPreferenceValues.self, from: Data(#"{"appearance":"system","columnLeft":400,"columnRight":2000}"#.utf8))
+    try check(decoded == AppPreferenceValues(), "old dragged column edges are ignored")
+    for query in ["line width", "column", "readable", "wide"] {
+        try check(SettingsCatalog.results(query).contains { $0.id == .readableLineLength }, "\(query) finds Readable line length")
+    }
 
     // Ask threads: stored with what the core has, shown under the passage, not in the margin.
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-r2-" + UUID().uuidString)

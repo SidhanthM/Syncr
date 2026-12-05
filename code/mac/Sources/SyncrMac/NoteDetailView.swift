@@ -127,7 +127,7 @@ import SyncrCore
         let pinch = NSMagnificationGestureRecognizer(target: self, action: #selector(magnifyNote(_:)))
         addGestureRecognizer(pinch)
         documentEditor.onScroll = canvas.onScroll
-        documentEditor.onWidthPreview = { [weak self] in self?.positionText() }
+        documentEditor.onColumnChanged = { [weak self] in self?.mover.columnChanged(); self?.positionText() }
         documentEditor.onLayout = { [weak self] in self?.textLaidOut() }
         documentEditor.onReveal = { [weak self] in self?.ensureTextVisible($0) }
         canvas.onDoubleClick = { [weak self] point in
@@ -214,7 +214,11 @@ import SyncrCore
     }
 
     /// The four digits a phone must type to pair, or nil to hide them.
-    func showPairing(_ info: (phone: String, code: String)?) { pairingCard.show(info) }
+    func showPairing(_ info: (phone: String, code: String)?) {
+        // A code to type has to be seen, even with the window put away.
+        if info != nil, let window, !window.isVisible { window.makeKeyAndOrderFront(nil) }
+        pairingCard.show(info)
+    }
 
     package func noteChanged() {
         inkEdit.drawingChanged()
@@ -326,7 +330,7 @@ import SyncrCore
     }
     func refreshTextPreview() {
         documentEditor.refreshPreview(); freeEditors.forEach { $0.editor.refreshPreview() }
-        // A border was let go or reset: the column glides back to the middle.
+        // The column changed: it glides back to the middle.
         mover.recentre(animated: true)
         positionText()
     }
@@ -371,7 +375,25 @@ import SyncrCore
         super.mouseMoved(with: event)
         sticky.mouseMoved()
     }
-    package override func layout() { super.layout(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
+    package override func layout() { super.layout(); fitWindow(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
+
+    /// The page area as it was last laid out.
+    private var fittedSize = CGSize.zero
+    /// A resize has stopped changing the column.
+    private let columnSettle = Coalescer()
+    var onColumnSettled: (() -> Void)?
+    /// With readable line length off a resize keeps the text's size on screen and gives the column the new width.
+    private func fitWindow() {
+        let size = canvas.bounds.size
+        guard size.width > 0, size.height > 0, size != fittedSize else { return }
+        let old = fittedSize
+        fittedSize = size
+        DocumentLayout.viewWidth = size.width
+        guard documentVisible, !AppPreferences.shared.values.readableLineLength else { return }
+        let reshaped = documentEditor.fitColumn()
+        mover.viewResized(from: old)
+        if reshaped { columnSettle.restart(afterMs: 300) { [weak self] in self?.onColumnSettled?() } }
+    }
     private func textLaidOut() {
         textPositionsDirty = true
         onTextLayoutChanged?()
@@ -741,6 +763,7 @@ extension NoteDetailView: NoteViewportHost {
     package var documentColumn: NoteDocumentColumn? {
         documentVisible ? NoteDocumentColumn(left: documentEditor.columnLeft, right: documentEditor.columnRight, textBottom: documentEditor.textView.frame.maxY) : nil
     }
+    package var documentPointsPerUnit: CGFloat? { AppPreferences.shared.values.readableLineLength ? nil : DocumentLayout.normalPointsPerUnit }
     package var lowestInk: Float { model.drawing?.lowestInk ?? 0 }
     package var hasWindow: Bool { window != nil }
     package var scrollIsMomentum: Bool { canvas.scrollIsMomentum }

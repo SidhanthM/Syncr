@@ -6,7 +6,7 @@ import SyncrCore
     let model: LibraryModel
     let workspace: Workspace
     package let hotkeys = HotkeyStore()
-    private lazy var settingsWindow = SettingsWindow(store: hotkeys)
+    private lazy var settingsWindow = SettingsWindow(store: hotkeys, host: window)
     private var hotkeyMonitor: Any?
     /// ⌘V on ink: taken only when the pad's selection or clipboard has ink and no text is being edited (or a selection is up).
     private var inkPasteMonitor: Any?
@@ -92,14 +92,18 @@ import SyncrCore
             }
         }
         settingsWindow.onCommand = { [weak self] in self?.run($0) }
+        settingsWindow.onVisibility = { [weak self] shown in
+            self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.inkEdit.covered = shown
+        }
         settingsWindow.companionContent = { [weak self] in self?.companion.makeSettingsView() }
         settingsWindow.libraryFolder = { [weak self] in self?.model.folder ?? FileManager.default.homeDirectoryForCurrentUser }
         hotkeys.onChange = { [weak self] in self?.hotkeysChanged() }
         hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated {
                 guard let self, event.window === self.window, self.window.isKeyWindow,
-                      self.window.attachedSheet == nil,
-                      let command = self.hotkeys.command(for: event) else { return false }
+                      self.window.attachedSheet == nil else { return false }
+                if self.settingsWindow.isShown { return self.settingsKey(event) }
+                guard let command = self.hotkeys.command(for: event) else { return false }
                 if command.padTool != nil { return self.phone.toolKey(command, event, in: self.window) }
                 guard self.workspace.availableCommands().contains(command) else { return false }
                 if !event.isARepeat || [.zoomIn, .zoomOut].contains(command) { self.run(command) }
@@ -109,7 +113,7 @@ import SyncrCore
         }
         inkPasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let taken = MainActor.assumeIsolated {
-                guard let self, event.window === self.window, self.window.isKeyWindow, self.window.attachedSheet == nil,
+                guard let self, event.window === self.window, self.window.isKeyWindow, self.window.attachedSheet == nil, !self.settingsWindow.isShown,
                       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.charactersIgnoringModifiers == "v" else { return false }
                 return self.detail.inkEdit.pasteFromKeyboard(responder: self.window.firstResponder)
             }
@@ -168,10 +172,7 @@ import SyncrCore
             guard let self, let id = self.workspace.active else { return }
             self.notebook.rename(id, to: title)
         }
-        detail.documentEditor.onColumn = { [weak self] left, right in
-            do { try AppPreferences.shared.update { if let left { $0.columnLeft = Double(left) }; if let right { $0.columnRight = Double(right) } } }
-            catch { self?.fail(error) }
-        }
+        detail.onColumnSettled = { [weak self] in self?.companion.refreshPresentation() }
         detail.documentEditor.resolve = { [weak self] in self?.model.notebookIndex.resolve($0) != nil }
         detail.documentEditor.complete = { [weak self] in self?.model.notebookIndex.completions($0).map(\.title) ?? [] }
         detail.documentEditor.slashCommands = notebook.slashCommands
@@ -277,6 +278,23 @@ import SyncrCore
         }
     }
 
+    /// The commands that still act while Settings covers the window: they only turn its pages.
+    private static let settingsCommands: Set<AppCommand> = [.settings, .hotkeys, .companionSettings]
+
+    /// A key while Settings is up. Escape closes it; no hotkey reaches the note behind; the rest goes on to the panel.
+    private func settingsKey(_ event: NSEvent) -> Bool {
+        if event.keyCode == 53, (window.firstResponder as? NSTextView)?.hasMarkedText() != true { settingsWindow.close(); return true }
+        guard let command = hotkeys.command(for: event), Self.settingsCommands.contains(command) else { return false }
+        run(command)
+        return true
+    }
+
+    /// File > Close Window (Cmd-W): the Settings panel first, else the key window.
+    @objc package func closeWindow(_ sender: Any?) {
+        if settingsWindow.isShown, NSApplication.shared.keyWindow === window { settingsWindow.close() }
+        else { NSApplication.shared.keyWindow?.performClose(sender) }
+    }
+
     private func hotkeysChanged() {
         // Menus and hints reflect the same effective registry used by keyboard dispatch.
         NSApplication.shared.mainMenu = makeMenu(self)
@@ -298,11 +316,16 @@ import SyncrCore
     private var activeEditor: DocumentEditor {
         (window.firstResponder as? MarkdownTextView)?.superview as? DocumentEditor ?? detail.documentEditor
     }
-    private var closingReady = false
+    /// Cmd-W and the close button put the window away, its edits saved; Syncr and the phone link go on until Quit.
     package func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if closingReady { return true }
-        flushBeforeQuit { [weak self] ok in if ok { self?.closingReady = true; self?.window.performClose(nil) } }
+        settingsWindow.close()
+        flushBeforeQuit { [weak self] ok in if ok { self?.window.orderOut(nil) } }
         return false
+    }
+    /// Brings the window back: the Dock icon, or anything that needs it seen.
+    package func reveal() {
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
     }
 
     package func show() {
@@ -338,6 +361,7 @@ import SyncrCore
 
     package func fail(_ error: Error) {
         if live?.debug == true { FileHandle.standardError.write(Data("link: error \(error.localizedDescription)\n".utf8)) }
+        if !window.isVisible { reveal() }
         SheetDialog.error(error, over: window)
     }
     private func attempt(_ work: () throws -> Void) { do { try work() } catch { fail(error) } }
@@ -345,7 +369,11 @@ import SyncrCore
     // MARK: Commands
 
     @objc package func runMenu(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let command = AppCommand(rawValue: raw) { run(command) }
+        if let raw = sender.representedObject as? String, let command = AppCommand(rawValue: raw) {
+            // A command given with the window away brings it back; the phone link's switches work without it.
+            if !window.isVisible && ![.phoneLink, .followPhone].contains(command) { reveal() }
+            run(command)
+        }
     }
 
     package func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -353,6 +381,7 @@ import SyncrCore
         if [.undo, .redo].contains(command), let field = NSApplication.shared.keyWindow?.firstResponder as? NSTextView, field.isFieldEditor {
             return command == .undo ? field.undoManager?.canUndo == true : field.undoManager?.canRedo == true
         }
+        if settingsWindow.isShown && !Self.settingsCommands.contains(command) { return false }
         switch command {
         case .toggleSidebar: item.title = sidebarItem.isCollapsed ? "Show Left Sidebar" : "Hide Left Sidebar"
         case .toggleThumbnails: item.title = detail.thumbnailsShown ? "Hide Page Thumbnails" : "Show Page Thumbnails"
@@ -588,8 +617,8 @@ import SyncrCore
     }
 
     /// Finder's Open, a drop and the Import panel.
-    package func importAndOpen(_ urls: [URL]) { transfer.importAndOpen(urls) }
-    package func importAndOpen(_ url: URL) { transfer.importAndOpen(url) }
+    package func importAndOpen(_ urls: [URL]) { reveal(); transfer.importAndOpen(urls) }
+    package func importAndOpen(_ url: URL) { reveal(); transfer.importAndOpen(url) }
 
     // MARK: SidebarDelegate
 

@@ -47,6 +47,11 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
         controller?.flushBeforeQuit { ok in DispatchQueue.main.async { sender.reply(toApplicationShouldTerminate: ok) } }
         return .terminateLater
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Closing the window only hides it: Syncr runs on, with the phone link up, and the Dock icon brings the window back.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        controller?.reveal()
+        return true
+    }
     func applicationWillTerminate(_ notification: Notification) { workspace.saveSession(); controller?.quit() }
 }

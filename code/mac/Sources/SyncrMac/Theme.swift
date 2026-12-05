@@ -28,6 +28,8 @@ import AppKit
     static let wash = dynamic { ThemeTokens.ink($0) & 0x00ffffff | 0x12000000 }
     static let voice = dynamic(ThemeTokens.soft)
     static let hover = dynamic { ThemeTokens.ink($0) & 0x00ffffff | 0x0f000000 }
+    /// What dims the window behind the Settings panel: each theme's darkest colour.
+    static let scrim = dynamic { $0 ? ThemeTokens.well(true) & 0x00ffffff | 0xb3000000 : ThemeTokens.ink(false) & 0x00ffffff | 0x4d000000 }
     /// The companion is working, and its mode mark.
     static let thinking = dynamic(ThemeTokens.thinking)
     static let connected = dynamic(ThemeTokens.connected)

@@ -317,7 +317,6 @@ import SyncrCore
         case "pageop", "pages", "strip", "fit", "layout", "go", "scrollby", "scrollend":
             notebookAction(words[0], words.dropFirst().joined(separator: " "))
         case "save": detail.flushText(); notebook.flushAll { ok in self.say("saved ok=\(ok)") }
-        case "drag-width": if words.count >= 2, let width = Double(words[1]) { detail.documentEditor.debugDragWidth(width, left: words.count > 2 && words[2] == "left"); say("ack drag-width") }
         case "drag-free": if words.count == 4, let index = Int(words[1]), let dx = Double(words[2]), let dy = Double(words[3]) { detail.debug.dragFree(index, dx: dx, dy: dy); say("ack drag-free") }
         case "native-export":
             if let id = workspace.active, words.count == 2 {
@@ -343,7 +342,7 @@ import SyncrCore
             if let id = workspace.active, words.count == 2 {
                 model.readSnapshot(id: id) { result in
                     guard case .success(let snapshot) = result, let block = snapshot.textBlocks.first(where: { $0.role == .document && !$0.tombstone }),
-                          let image = DocumentLayout.image(note: snapshot, width: CGFloat(block.width)), let tiff = image.tiffRepresentation,
+                          let image = DocumentLayout.image(note: snapshot), let tiff = image.tiffRepresentation,
                           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { self.say("page-image failed"); return }
                     do { try png.write(to: URL(fileURLWithPath: words[1])); self.say("page-image ok") } catch { self.say("page-image failed") }
                 }

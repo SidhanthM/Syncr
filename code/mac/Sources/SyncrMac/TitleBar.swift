@@ -49,6 +49,8 @@ import AppKit
     private let search = ChromeIconButton(symbol: "magnifyingglass", label: "Search All Notes")
     private var sidebarShortcut = ""
     private var collapsed = false
+    /// Greyed and dead while Settings covers the window.
+    var inert = false { didSet { sidebar.isEnabled = !inert; search.isEnabled = !inert } }
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -86,6 +88,9 @@ import AppKit
     private let forwardButton = ChromeIconButton(symbol: "arrow.right", label: "Go Forward")
     private let more = ChromeIconButton(symbol: "ellipsis", label: "More")
     private let phone = ChromeIconButton(symbol: "iphone", label: "Phone link")
+    private var steps = (back: false, forward: false)
+    /// Greyed and dead while Settings covers the window.
+    var inert = false { didSet { mode.inert = inert; more.isEnabled = !inert; phone.isEnabled = !inert; show(canGoBack: steps.back, canGoForward: steps.forward) } }
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -102,8 +107,9 @@ import AppKit
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func show(canGoBack: Bool, canGoForward: Bool) {
-        backButton.isEnabled = canGoBack
-        forwardButton.isEnabled = canGoForward
+        steps = (canGoBack, canGoForward)
+        backButton.isEnabled = canGoBack && !inert
+        forwardButton.isEnabled = canGoForward && !inert
     }
     func showPhone(colour: NSColor, tip: String) {
         phone.contentTintColor = colour
@@ -141,6 +147,7 @@ import AppKit
 package final class ModeButton: NSView {
     package var onClick: (() -> Void)?
     var shortcut = "⌘E" { didSet { update() } }
+    var inert = false { didSet { alphaValue = inert ? 0.35 : 1; hover = false } }
     private let label = NSTextField(labelWithString: "")
     private let icon = NSImageView()
     private var hover = false { didSet { needsDisplay = true; update() } }
@@ -184,7 +191,7 @@ package final class ModeButton: NSView {
         toolTip = readOnly ? "From the phone · read-only until sync"
             : (reading ? "Reading view: nothing can be changed. Switch to editing" : "Editing: switch to Reading view") + hint
         setAccessibilityLabel(label.stringValue)
-        setAccessibilityEnabled(!readOnly)
+        setAccessibilityEnabled(!readOnly && !inert)
         let colour = readOnly || reading || hover ? Theme.ink : Theme.muted
         label.textColor = colour; icon.contentTintColor = colour
     }
@@ -199,11 +206,11 @@ package final class ModeButton: NSView {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
     }
-    package override func mouseEntered(with event: NSEvent) { hover = true }
+    package override func mouseEntered(with event: NSEvent) { hover = !inert }
     package override func mouseExited(with event: NSEvent) { hover = false }
     // The title bar would otherwise take the press to drag the window.
     package override var mouseDownCanMoveWindow: Bool { false }
     package override func mouseDown(with event: NSEvent) { click() }
     package override func accessibilityPerformPress() -> Bool { click(); return true }
-    private func click() { if !readOnly { onClick?() } }
+    private func click() { if !readOnly && !inert { onClick?() } }
 }
