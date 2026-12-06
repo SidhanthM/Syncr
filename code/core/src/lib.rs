@@ -107,10 +107,22 @@ pub(crate) fn shown_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// A new ID, for whatever kind the caller is making.
+/// A new ID, for whatever kind the caller is making. Each is greater than every one this process made before: delta sync
+/// takes an author's newest operation ID as "has everything up to here", and the phone makes IDs ahead in bursts that fall
+/// within one millisecond, where plain ULIDs sort at random (erase-gaps-v1 E1).
 #[uniffi::export]
 pub fn new_id() -> String {
-    ulid::Ulid::generate().to_string()
+    static GENERATOR: std::sync::Mutex<ulid::Generator> =
+        std::sync::Mutex::new(ulid::Generator::new());
+    let mut generator = GENERATOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match generator.generate() {
+        Ok(id) => id,
+        // 2^80 IDs in one millisecond: carry into the next one.
+        Err(overflow) => overflow.commit_overflow_increment(),
+    }
+    .to_string()
 }
 
 /// The file extension (no dot) a new document of `kind` is stored under.

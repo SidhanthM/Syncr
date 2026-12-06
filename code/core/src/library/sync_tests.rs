@@ -829,6 +829,52 @@ fn a_delta_carries_only_the_new_operations_and_converges() {
     assert_eq!((again.applied, again.rejected.len()), (0, 0));
 }
 
+/// The phone makes operation IDs ahead in bursts and spends them in order, and a push of nothing trusts the newest ID
+/// per author: so every commit must move it, even when a whole burst was made in one millisecond (erase-gaps-v1 E1).
+#[test]
+fn operation_ids_made_in_one_burst_each_move_the_newest_id_in_commit_order() {
+    let (a, b, r) = pair();
+    let mut ids = (0..16).map(|_| new_id()).collect::<Vec<_>>().into_iter();
+    let mut submit = |mutations: Vec<MarkMutation>, dependencies: Vec<OperationId>| {
+        let operation_id: OperationId = ids.next().unwrap().into();
+        let command = Command {
+            operation_id: operation_id.clone(),
+            dependencies,
+            body: CommandBody::Marks { mutations },
+        };
+        a.note.submit(command).unwrap();
+        operation_id
+    };
+    let mut strokes = Vec::new();
+    for x in 0..4 {
+        let id: MarkId = new_id().into();
+        let add = add_stroke(id.clone(), r.first_sheet_id.clone(), short(x as f32));
+        submit(vec![add], vec![r.operation_id.clone()]);
+        strokes.push(id);
+    }
+    converge(&a, &b);
+    // One erase gesture: a delete commit per stroke, each made from the same burst.
+    let mut held = b.note.sync_heads().unwrap();
+    for id in &strokes {
+        let h = head(&a, id);
+        let delete = MarkMutation::DeleteStroke {
+            mark_id: id.clone(),
+            base: base(&h),
+        };
+        submit(vec![delete], vec![h]);
+        let now = a.note.sync_heads().unwrap();
+        assert_ne!(
+            now, held,
+            "a commit the peer lacks left the newest ID where it was"
+        );
+        let (receipt, _) = delta(&a, &b);
+        assert!(receipt.anchored && receipt.operations >= 1);
+        held = b.note.sync_heads().unwrap();
+        assert_eq!(held, now);
+    }
+    assert_eq!(a.note.sync_digest().unwrap(), b.note.sync_digest().unwrap());
+}
+
 #[test]
 fn deltas_both_ways_after_independent_edits_converge() {
     let (a, b, r) = pair();

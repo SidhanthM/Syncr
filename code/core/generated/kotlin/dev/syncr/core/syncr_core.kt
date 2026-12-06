@@ -1583,7 +1583,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_document_file_name() and 0xFFFF) != 44626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 15131) {
+    if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 45355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 36239) {
@@ -22756,7 +22756,9 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * A new ID, for whatever kind the caller is making.
+         * A new ID, for whatever kind the caller is making. Each is greater than every one this process made before: delta sync
+         * takes an author's newest operation ID as "has everything up to here", and the phone makes IDs ahead in bursts that fall
+         * within one millisecond, where plain ULIDs sort at random (erase-gaps-v1 E1).
          */ fun `newId`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->

@@ -19447,7 +19447,9 @@ public func documentFileName(title: String, kind: NoteKind) -> String  {
 })
 }
 /**
- * A new ID, for whatever kind the caller is making.
+ * A new ID, for whatever kind the caller is making. Each is greater than every one this process made before: delta sync
+ * takes an author's newest operation ID as "has everything up to here", and the phone makes IDs ahead in bursts that fall
+ * within one millisecond, where plain ULIDs sort at random (erase-gaps-v1 E1).
  */
 public func newId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -19947,7 +19949,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_document_file_name() != 44626) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_new_id() != 15131) {
+    if (uniffi_syncr_core_checksum_func_new_id() != 45355) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_slash_commands() != 36239) {

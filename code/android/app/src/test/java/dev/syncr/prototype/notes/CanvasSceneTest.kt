@@ -137,6 +137,21 @@ class CanvasSceneTest {
         assertTrue(scene.strokesSwept(35f to 50f, 35f to 60f, exclude = emptySet()).isEmpty())
     }
 
+    @Test fun eraserSweepErasesADotSizedStrokeOfManySamples() {
+        // erase-gaps-v1 E2: the 18-sample, 5-unit speck (x 738..743, y 817..829) from the owner's note.
+        val dot = line(*Array(18) { i -> (738f + (i % 6)) to (817f + i * 12f / 17f) })
+        val scene = scene(state(listOf(stroke("dot")), mapOf("dot" to dot)))
+        val none = emptySet<String>()
+        // Through it, either way, from a long way off, and the pen merely landing on it.
+        assertEquals(listOf("dot"), scene.strokesSwept(0f to 823f, 4000f to 823f, none))
+        assertEquals(listOf("dot"), scene.strokesSwept(740f to 3000f, 741f to 0f, none))
+        assertEquals(listOf("dot"), scene.strokesSwept(741f to 823f, 741f to 823f, none))
+        // Passing at the eraser's reach from the dot's edge (the dot's half-width is 2 for a medium pen).
+        val reach = CanvasScene.ERASER_RADIUS + 2f
+        assertEquals(listOf("dot"), scene.strokesSwept(743f + reach - 1f to 800f, 743f + reach - 1f to 850f, none))
+        assertTrue(scene.strokesSwept(743f + reach + 1f to 800f, 743f + reach + 1f to 850f, none).isEmpty())
+    }
+
     @Test fun eraserAlsoHitsInkStillSavingButNeverInkAlreadyErased() {
         val vertical = line(50f to 0f, 50f to 100f)
         val brush = Brush(pen.family, pen.size, pen.colour)
