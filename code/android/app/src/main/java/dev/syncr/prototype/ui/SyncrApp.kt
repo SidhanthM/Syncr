@@ -24,7 +24,6 @@ import dev.syncr.core.NoteKind
 import dev.syncr.prototype.notes.LibraryFilter
 import dev.syncr.prototype.notes.NoteCanvasView
 import dev.syncr.prototype.notes.NoteViewStore
-import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NotesState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,8 +47,6 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     var filter by remember { mutableStateOf<LibraryFilter>(LibraryFilter.All) }
     var tools by rememberSharedTools()
     var overlay by remember { mutableStateOf(Overlay.NONE) }
-    var sidebar by remember { mutableStateOf(false) }
-    var currentSheet by remember { mutableStateOf<String?>(null) }
     val libraryReady = rememberLibraryReady(state)
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.export(uri)
@@ -90,8 +87,6 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
 
     val snapshot = state.snapshot
     val context = androidx.compose.ui.platform.LocalContext.current
-    // How this note's pages are laid out and read on this phone: kept on the device, never in the note.
-    var viewSettings by remember(snapshot?.noteId) { mutableStateOf(snapshot?.let { NoteViewStore.get(context, it.noteId) } ?: PageViewSettings()) }
     // Read mode for this note on this device: kept with the page view, never in the note.
     var reading by remember(snapshot?.noteId) { mutableStateOf(snapshot?.takeIf { it.kind == NoteKind.NOTE }?.let { NoteViewStore.reading(context, it.noteId) } ?: false) }
     val setReading: (Boolean) -> Unit = { on ->
@@ -104,7 +99,6 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     LaunchedEffect(snapshot == null) {
         if (snapshot == null) {
             if (overlay != Overlay.SETTINGS) overlay = Overlay.NONE
-            sidebar = false; currentSheet = null
             paper = null; vm.canvasViewport = null
             tools = tools.folded()
         }
@@ -140,23 +134,9 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onTools = { tools = it }, onPaper = { paper = it },
             onUndo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(false) } },
             onRedo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(true) } },
-            onMore = { tools = tools.folded(); overlay = Overlay.MORE }, onPage = { currentSheet = it })
+            onMore = { tools = tools.folded(); overlay = Overlay.MORE })
         if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasEditorScreen(vm, state, dark, tools, actions, banner = banner)
-        else NoteScreen(vm, state, dark, tools, viewSettings, actions, banner = banner, reading = reading, onReading = setReading)
-        if (sidebar && snapshot.kind == NoteKind.NOTE) {
-            BackHandler { sidebar = false }
-            PageSidebar(state, currentSheet ?: snapshot.pages.firstOrNull { !it.tombstone }?.sheetId, dark, PageSidebarActions(
-                onClose = { sidebar = false },
-                onGoTo = { paper?.goToPage(it) },
-                onAdd = { after ->
-                    if (!reading) vm.run { repo.addPage(after)?.let { paper?.goToWhenAdded(it) } }
-                },
-                onDuplicate = { ids -> if (!reading) vm.run { repo.duplicatePages(ids) } },
-                onRotate = { ids, turn -> if (!reading) vm.run { repo.rotatePages(ids, turn) } },
-                onSize = { id, w, h -> if (!reading) vm.run { repo.resizePage(id, w, h) } },
-                onDelete = { ids -> if (!reading) vm.run { repo.deletePages(ids) } },
-                onMove = { ids, after -> if (!reading) vm.run { repo.movePages(ids, after) } }))
-        }
+        else NoteScreen(vm, state, dark, tools, actions, banner = banner, reading = reading, onReading = setReading)
         }
     }
     LeavingShot(openClose, closed = snapshot == null)
@@ -177,19 +157,17 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onArchive = { archived -> vm.run { repo.archiveOpenNote(archived) } },
             // Close through the guard (unsaved changes), then delete the now-closed note; the library offers Undo.
             onDelete = { val id = snapshot.noteId; overlay = Overlay.NONE; closeNote { vm.run { repo.deleteNote(id) } } },
-            view = viewSettings,
-            onView = { next -> viewSettings = next; NoteViewStore.set(context, snapshot.noteId, next) },
-            onAddPage = { overlay = Overlay.NONE; paper?.addPage() },
-            onFitPage = { fit -> overlay = Overlay.NONE; paper?.fitPage(fit) },
             onZoom = { up -> paper?.zoomStep(up) },
             zoomPercent = { paper?.zoomPercent() ?: 100 },
-            onPageList = { overlay = Overlay.NONE; sidebar = true },
             reading = reading, onReading = { on -> overlay = Overlay.NONE; setReading(on) }))
         overlay == Overlay.RENAME -> RenameDialog(snapshot.title, onDismiss = { overlay = Overlay.NONE },
             onSave = { title -> overlay = Overlay.NONE; vm.run { repo.rename(title) } })
         overlay == Overlay.MOVE -> MoveNoteDialog(snapshot.title, snapshot.notebook, state.notebooks.map { it.name },
             onDismiss = { overlay = Overlay.NONE },
             onPick = { target -> overlay = Overlay.NONE; if (target != snapshot.notebook) vm.run { repo.moveOpenNote(target) } })
+    }
+    state.refused?.takeIf { snapshot == null }?.let { refused ->
+        FixedPagesDialog(refused.title, onClose = { repo.dismissRefused() }, onDelete = { vm.run { repo.deleteRefused() } })
     }
     PairingHost()
     ClosureGuardDialogs(guard, state, onChooseExport = {
@@ -203,7 +181,7 @@ private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: 
     val repo = vm.repository
     return LibraryActions(
         onFilter = onFilter,
-        onCreateNote = { title, layout -> vm.run { repo.create(title, filter.newNoteNotebook, NoteKind.NOTE, layout) } },
+        onCreateNote = { title -> vm.run { repo.create(title, filter.newNoteNotebook, NoteKind.NOTE) } },
         onCreateCanvas = { title -> vm.run { repo.create(title, filter.newNoteNotebook, NoteKind.CANVAS) } },
         onOpen = { id -> vm.run { repo.open(id) } },
         onPointer = onPointer,
@@ -222,6 +200,8 @@ private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: 
         onPurgeNote = { id -> vm.run { repo.purgeNote(id) } },
         onUndoDelete = { vm.run { repo.undoDelete() } },
         onDismissDeleted = { repo.dismissDeleted() },
+        onFindFixedPages = { repo.notesWithFixedPages() },
+        onDeleteNotes = { ids -> vm.run { repo.deleteNotes(ids) } },
         onShare = documentFiles.onShare,
         onSaveCopy = documentFiles.onSaveCopy,
         onImport = documentFiles.onImport,

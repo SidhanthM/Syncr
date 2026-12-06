@@ -63,7 +63,6 @@ import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.CanvasCallbacks
 import dev.syncr.prototype.notes.CanvasProps
 import dev.syncr.prototype.notes.NoteCanvasView
-import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.notes.TapCommand
 import dev.syncr.prototype.notes.inkColour
@@ -99,8 +98,6 @@ class NoteActions(
     val onUndo: () -> Unit,
     val onRedo: () -> Unit,
     val onMore: () -> Unit,
-    /** The page in view changed (its sheet ID), for the sidebar's current page. */
-    val onPage: (String?) -> Unit = {},
 )
 
 /**
@@ -110,7 +107,7 @@ class NoteActions(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings, actions: NoteActions,
+fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, actions: NoteActions,
     banner: @Composable () -> Unit, reading: Boolean = false, onReading: (Boolean) -> Unit = {}) {
     val snapshot = state.snapshot ?: return
     val editor = rememberEditorState(snapshot.noteId)
@@ -133,7 +130,7 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
         onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
         onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), editor.view?.lastWriteY.underBand(bandBottom)) },
     )
-    EditorShell(vm, state, dark, tools, viewSettings, actions, editor, screen, reading = reading, onReading = onReading,
+    EditorShell(vm, state, dark, tools, actions, editor, screen, reading = reading, onReading = onReading,
         chrome = {
             StatusBarScrim(underTop && !band.visible, Modifier.align(Alignment.TopCenter))
             val bandPad by animateDpAsState(if (band.visible) TITLE_BAND_HEIGHT else 0.dp, Motion.fade(Syncr.reducedMotion), label = "title band space")
@@ -186,7 +183,7 @@ private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifi
 
 /** The canvas view, wired to the repository, the tool state and [editor]. [screen] holds what only this editor listens for. */
 @Composable
-internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings, actions: NoteActions,
+internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, actions: NoteActions,
     editor: EditorState, screen: CanvasCallbacks, reading: Boolean = false,
     /** Set for a canvas: the view is then unbounded (see the canvas editor). */
     canvasMode: dev.syncr.prototype.canvas.CanvasMode? = null) {
@@ -212,7 +209,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 reading = reading, brush = tools.brush, eraser = tools.eraser, lasso = tools.lasso, typing = tools.typing,
                 chromeOpen = tools.barOpen, sideButtonErases = gestures.sideButton == SideButtonAction.ERASE,
                 sideButtonWheel = gestures.sideButton == SideButtonAction.WHEEL, doubleTapFit = gestures.doubleTapFit,
-                palmMs = gestures.palmDelay.millis, viewSettings = viewSettings, lassoBox = inkPrefs.lassoBox, mirror = mirror)
+                palmMs = gestures.palmDelay.millis, lassoBox = inkPrefs.lassoBox, mirror = mirror)
             val looking = screen.copy(
                 onViewportChanged = { id, mapping -> vm.canvasViewport = id to mapping },
                 onTemporaryEraser = { editor.temporaryEraser = it },
@@ -226,7 +223,6 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                     }
                 },
                 onError = repo::message,
-                onPages = { _, _, sheet -> actions.onPage(sheet) },
                 onContent = { if (editor.contentId == null) { editor.contentId = it.id; editor.response = it.response } },
                 onSelection = { editor.selected = it },
                 onSelectionBox = { r, d, i -> editor.box = r; editor.dragging = d; editor.ink = i },
@@ -249,7 +245,6 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                     }
                 },
                 onTask = { block, line -> vm.run { try { repo.flipTask(block, line) } catch (e: Exception) { repo.message(e.message ?: "Could not change the box.") } } },
-                onAddPage = { after -> vm.run { repo.addPage(after)?.let(canvas::goToWhenAdded) } },
             )
             canvas.update(state, dark)
         })

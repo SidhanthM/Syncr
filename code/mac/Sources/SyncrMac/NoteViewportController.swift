@@ -22,15 +22,11 @@ package struct NoteDocumentColumn: Equatable {
     var hasWindow: Bool { get }
     /// The scroll being handled is the trackpad coasting after the fingers left.
     var scrollIsMomentum: Bool { get }
-    var shownNote: String? { get }
-    func keepPageView(_ view: NoteGeometry.View, for note: String)
     func viewportChanged()
     func requestRedraw()
-    func currentSheetChanged()
 }
 
-/// Where a Note's view is and every way it moves: scrolling, the pull past the end, zoom and pinch, the fits, page navigation and the
-/// flip, the glides between them and the centred document view. A Canvas's own camera is the `CanvasSession`'s; what a gesture or a
+/// Where a Note's view is and every way it moves: scrolling, zoom and pinch, the fit, the glides between them and the centred document view. A Canvas's own camera is the `CanvasSession`'s; what a gesture or a
 /// command does to a canvas is handed to it from here. It draws nothing: it tells its host what changed.
 @MainActor package final class NoteViewportController {
     package weak var host: NoteViewportHost?
@@ -41,7 +37,6 @@ package struct NoteDocumentColumn: Equatable {
     package var viewport = Viewport() {
         didSet {
             host?.viewportChanged()
-            notePage()
         }
     }
     private var geometry: NoteGeometry { host?.geometry ?? .legacy }
@@ -52,27 +47,6 @@ package struct NoteDocumentColumn: Equatable {
     private var contentBottom: Float { max(host?.lowestInk ?? 0, column.map { Float($0.textBottom) } ?? 0) }
     private func requestRedraw() { host?.requestRedraw() }
 
-    /// A note was just opened: its first view is fitted to the page width as soon as its pages are known (old notes keep the
-    /// centred document view instead).
-    private var pendingFit = false
-    /// The row a flipped (paginated) note shows.
-    private var flipRow = 0
-    /// The pull past the end that adds a page: how far the view is stretched (points), whether the trigger was passed.
-    private var pullY: CGFloat = 0, pullX: CGFloat = 0
-    private var pullArmed = false
-    private var pullTimer: Timer?
-    /// The numbers this pull is judged by, taken from the core when it starts and dropped when the fingers lift.
-    private var pullNumbers: PagePull?
-    private var pullRule: PagePull {
-        if let pullNumbers { return pullNumbers }
-        let made = PagePull(width: viewSize.width, zoomPercent: NoteGeometry.percent(zoom: viewport.zoom, view: viewSize))
-        pullNumbers = made
-        return made
-    }
-    /// Add a page after the last one (the pull past the end).
-    package var onAddPageAtEnd: (() -> Void)?
-    /// The page most in view, as the strip and the page commands see it.
-    package private(set) var currentSheet: String? { didSet { if currentSheet != oldValue { host?.currentSheetChanged() } } }
     private var pinchStart: Viewport?
     private var pinchAnchor = SIMD2<Float>(0.5, 0.5)
     /// The document view keeps the text column in the middle of the window by showing space left of the canvas (a
@@ -87,12 +61,6 @@ package struct NoteDocumentColumn: Equatable {
     /// The view stops following the column and any glide stops where it is.
     func stopCentring() { centred = false; slide?.invalidate(); slide = nil }
 
-    /// The page most in view.
-    func notePage() {
-        let g = geometry
-        currentSheet = g.currentPage(in: visibleCanvasRect)?.sheetId
-    }
-
     /// What the view shows, in canvas units.
     var visibleCanvasRect: CGRect {
         // A canvas's camera is the truth; the viewport copy of it can lag a note switch by a step.
@@ -103,20 +71,10 @@ package struct NoteDocumentColumn: Equatable {
 
     // MARK: Opening
 
-    /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
-    package func reset(opening: Bool) {
-        stopCentring(); viewport = Viewport(); flipRow = 0; pullY = 0; pullX = 0; pullNumbers = nil
-        pendingFit = opening
+    /// A note was just activated, or the view is put back: the first view of the page.
+    package func reset() {
+        stopCentring(); viewport = Viewport()
         requestRedraw()
-    }
-    /// The note's pages are known (or changed): a note just opened is fitted to its first page's width.
-    package func pagesKnown(_ pages: NoteGeometry) {
-        guard pendingFit, pages.drawsPaper else { return }
-        pendingFit = false
-        if !pages.hasLegacyPage, let first = pages.pages.first {
-            stopCentring()
-            viewport = pages.fitting(first, .width, view: viewSize); move(0, 0)
-        }
     }
 
     /// The camera moved: the viewport follows, the text and the ink with it.
@@ -209,19 +167,12 @@ package struct NoteDocumentColumn: Equatable {
         next.left += x
         next.top += y
         let minLeft = column.map { min(centredLeft(zoom: next.zoom), Float($0.left - 140 - MarginCard.width - 20)) } ?? 0
-        let stretch = next.scrollOffset(x: Float(pullX), y: Float(pullY), viewSize: viewSize)
         // With the column near the page's full width (readable line length off) the right-hand cards lie past the old page.
         let maxRight = column.map { Float($0.right + 140 + MarginCard.width + 20) } ?? 0
         next.clamp(pixels: host?.drawableSize ?? .zero, geometry: geometry, scrollBottom: contentBottom,
-                   minLeft: minLeft, maxRight: maxRight, inkAcross: host?.inkAcross ?? 0...0, inkInMargins: AppPreferences.shared.values.inkInMargins, region: flipRegion, stretch: stretch.y, stretchX: stretch.x)
+                   minLeft: minLeft, maxRight: maxRight, inkAcross: host?.inkAcross ?? 0...0, inkInMargins: AppPreferences.shared.values.inkInMargins)
         if next != viewport { viewport = next }
         requestRedraw()
-    }
-    /// The row a flipped note is on: the view stays inside it.
-    private var flipRegion: CGRect? {
-        guard geometry.view.flip, !geometry.isCanvas else { return nil }
-        let rows = geometry.rows
-        return rows.isEmpty ? nil : rows[min(flipRow, rows.count - 1)]
     }
     /// A scroll gesture's deltas, in points.
     package func scroll(x: Float, y: Float) {
@@ -230,7 +181,6 @@ package struct NoteDocumentColumn: Equatable {
         guard x != 0 || y != 0 else { return }
         if isCanvas { canvasSession.scroll(points: Double(x), Double(y)); return }
         stopCentring()
-        if pull(x: x, y: y) { return }
         // NSEvent deltas are logical points, not backing pixels. Using drawableSize
         // here makes a Retina canvas travel at 1 / backingScaleFactor of the gesture.
         let offset = viewport.scrollOffset(x: x, y: y, viewSize: viewSize)
@@ -248,151 +198,6 @@ package struct NoteDocumentColumn: Equatable {
     func padZoom(_ factor: CGFloat) {
         guard factor.isFinite, factor > 0 else { return }
         if isCanvas { canvasSession.zoom(to: canvasSession.camera.zoom * Double(factor)) } else { zoom(to: viewport.zoom * Float(factor)) }
-    }
-
-    // MARK: Pull past the end (adds a page) and the flip of a paginated note
-
-    /// Whether the view is against the last bit of the document it may show, in each direction.
-    private var edges: (right: Bool, left: Bool, bottom: Bool) {
-        guard let r = geometry.scrollRange(size: viewport.visibleSize(viewSize), scrollBottom: contentBottom,
-                                           minLeft: 0, region: flipRegion) else { return (false, false, false) }
-        return (viewport.left >= r.left.upperBound - 0.5, viewport.left <= r.left.lowerBound + 0.5, viewport.top >= r.top.upperBound - 0.5)
-    }
-
-    /// A gesture that goes on past an edge stretches the view instead (resisting by half) until it is let go. Returns true when
-    /// it took the movement. A scroll note adds a page after a long pull at its end; a flipped note flips (or adds a page at
-    /// its last row) after a long pull sideways.
-    private func pull(x: Float, y: Float) -> Bool {
-        guard !geometry.isCanvas else { return false }
-        let touching = host?.scrollIsMomentum != true
-        let e = edges
-        if geometry.view.flip {
-            let towards = CGFloat(x)
-            if pullX != 0 || (touching && ((towards > 0 && e.right) || (towards < 0 && e.left)) && abs(x) >= abs(y)) {
-                guard touching || pullX != 0 else { return false }
-                pullX = pullRule.sideways(pullX, by: towards)
-                move(0, 0)
-                return true
-            }
-            return false
-        }
-        guard y != 0 else { return false }
-        if pullY > 0 || (touching && y > 0 && e.bottom && abs(y) >= abs(x)) {
-            guard touching || pullY > 0 else { return false }
-            pullY = pullRule.down(pullY, by: CGFloat(y))
-            if pullRule.armed(down: pullY), !pullArmed {
-                pullArmed = true
-                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-            } else if !pullRule.armed(down: pullY) { pullArmed = false }
-            move(0, 0)
-            return true
-        }
-        return false
-    }
-
-    /// The fingers came off the trackpad: a pull that passed its trigger acts, and the view springs back either way.
-    package func scrollEnded() {
-        let y = pullY, x = pullX
-        guard y != 0 || x != 0 else { return }
-        pullArmed = false
-        let outcome = pullRule.ending(x: x, y: y, row: flipRow, rows: geometry.rows.count)
-        pullNumbers = nil
-        if outcome.addPage { onAddPageAtEnd?() }
-        if let row = outcome.showRow { showRow(row) }
-        springBack()
-    }
-    private func springBack() {
-        pullTimer?.invalidate()
-        let fromY = pullY, fromX = pullX, start = CACurrentMediaTime()
-        guard !AppPreferences.shared.reducedMotion else { pullY = 0; pullX = 0; move(0, 0); return }
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-            let done = MainActor.assumeIsolated { () -> Bool in
-                guard let self else { return true }
-                let t = min(1, (CACurrentMediaTime() - start) / 0.2), k = CGFloat(1 - (1 - t) * (1 - t) * (1 - t))
-                self.pullY = fromY * (1 - k); self.pullX = fromX * (1 - k)
-                if t >= 1 { self.pullY = 0; self.pullX = 0 }
-                self.move(0, 0)
-                return t >= 1
-            }
-            if done { timer.invalidate() }
-        }
-        RunLoop.main.add(timer, forMode: .common); pullTimer = timer
-    }
-
-    // MARK: Pages: fit, go to, layout
-
-    /// The page the view treats as current (the one most in view), or the first.
-    var activePage: NoteGeometry.Page? { geometry.currentPage(in: visibleCanvasRect) ?? geometry.pages.first }
-
-    /// Fit whole page, fit page width or fit page height, on the current page.
-    func fitPage(_ fit: NoteGeometry.Fit) {
-        guard let page = activePage, viewSize.width > 0 else { return }
-        stopCentring()
-        if geometry.hasLegacyPage, page.autoHeight, fit != .height { reset(opening: false); return }
-        glide(to: geometry.fitting(page, fit, view: viewSize))
-    }
-
-    /// Brings a page into view at the current zoom (scrolling down to it, or flipping to its row).
-    package func goToPage(_ sheet: String) {
-        guard let page = geometry.page(forSheet: sheet) else { return }
-        stopCentring()
-        if geometry.view.flip { showRow(page.row, animated: true); return }
-        var target = viewport
-        let size = viewport.visibleSize(viewSize)
-        target.top = Float(page.rect.minY - NoteGeometry.verticalMargin)
-        target.left = Float(page.rect.midX) - size.x / 2
-        if page.rect.height + 2 * NoteGeometry.verticalMargin < CGFloat(size.y) { target.top = Float(page.rect.midY) - size.y / 2 }
-        glide(to: target)
-    }
-    package func stepPage(_ delta: Int) {
-        guard let current = currentSheet, let i = geometry.index(ofSheet: current) else { return }
-        let next = min(max(0, i + delta), geometry.pages.count - 1)
-        goToPage(geometry.pages[next].sheetId)
-    }
-    /// A flipped note shows one row: fit to it.
-    private func showRow(_ row: Int, animated: Bool = true) {
-        let rows = geometry.rows
-        guard !rows.isEmpty else { return }
-        flipRow = min(max(0, row), rows.count - 1)
-        let r = rows[flipRow]
-        let probe = NoteGeometry.Page(sheetId: "", rect: r, row: flipRow, autoHeight: false)
-        var target = geometry.fitting(probe, .whole, view: viewSize)
-        // Keep the zoom the reader chose when it is closer than the fit; the row is centred.
-        if viewport.zoom > target.zoom {
-            target.zoom = viewport.zoom
-            let size = target.visibleSize(viewSize)
-            target.left = Float(r.midX) - size.x / 2; target.top = Float(r.minY - NoteGeometry.verticalMargin)
-        }
-        if animated { glide(to: target) } else { viewport = target; move(0, 0) }
-    }
-
-    /// Eases the view to `target` (or jumps with reduced motion).
-    private func glide(to target: Viewport) {
-        slide?.invalidate(); slide = nil
-        let from = viewport, start = CACurrentMediaTime()
-        guard host?.hasWindow == true, !AppPreferences.shared.reducedMotion else { viewport = target; move(0, 0); return }
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-            let done = MainActor.assumeIsolated { () -> Bool in
-                guard let self else { return true }
-                let t = min(1, (CACurrentMediaTime() - start) / 0.24), k = Float(1 - pow(1 - t, 3))
-                var v = from
-                v.left = from.left + (target.left - from.left) * k; v.top = from.top + (target.top - from.top) * k
-                v.zoom = from.zoom + (target.zoom - from.zoom) * k
-                self.viewport = v; self.move(0, 0)
-                if t >= 1 { self.slide = nil }
-                return t >= 1
-            }
-            if done { timer.invalidate() }
-        }
-        RunLoop.main.add(timer, forMode: .common); slide = timer
-    }
-
-    /// The layout (single, double, cover) and the flip are per note, per device. The view stays on the current page.
-    package func setPageView(_ view: NoteGeometry.View) {
-        guard let id = host?.shownNote, let page = currentSheet else { return }
-        host?.keepPageView(view, for: id)
-        if let p = geometry.page(forSheet: page) { flipRow = p.row }
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.fitPage(.whole); self?.goToPage(page) } }
     }
 
     // MARK: Pinch and zoom
@@ -422,39 +227,25 @@ package struct NoteDocumentColumn: Equatable {
     package func pinchEnded() {
         if isCanvas { canvasSession.pinchEnded(); return }
         pinchStart = nil
-        // Let go near the page width and the view settles on it.
-        if !geometry.hasLegacyPage, !geometry.isCanvas {
-            let snapped = limited(viewport.zoom)
-            if snapped != viewport.zoom { viewport = viewport.zoomed(to: snapped, around: pinchAnchor, pixels: viewSize, limits: geometry.zoomRange(view: viewSize)); move(0, 0) }
-        }
     }
     package func zoomIn() { if isCanvas { canvasSession.step(1) } else { zoom(to: viewport.zoom * NoteGeometry.zoomStep) } }
     func zoomOut() { if isCanvas { canvasSession.step(-1) } else { zoom(to: viewport.zoom / NoteGeometry.zoomStep) } }
-    /// The zoom within the limits; within 5% of fitting the current page's width it snaps to the fit (not on the old page, whose
-    /// width is the window's own zoom 1).
+    /// The zoom within the limits.
     private func limited(_ value: Float) -> Float {
         let range = geometry.zoomRange(view: viewSize)
-        var zoom = min(range.upperBound, max(range.lowerBound, value))
-        if !geometry.isCanvas, !geometry.hasLegacyPage, let page = activePage {
-            let fit = NoteGeometry.zoom(visibleWidth: Float(page.rect.width + 2 * NoteGeometry.sideMargin), view: viewSize)
-            if abs(zoom / fit - 1) < PageNumbers.rules.fitSnap { zoom = fit }
-        }
-        return zoom
+        return min(range.upperBound, max(range.lowerBound, value))
     }
     private func zoom(to value: Float) {
         slide?.invalidate(); slide = nil
         let value = limited(value)
-        if geometry.hasLegacyPage || geometry.isCanvas {
-            var next = viewport
-            next.zoom = value
-            if centred { next.left = centredLeft(zoom: value) }
-            viewport = next
-        } else {
-            // About the middle of the view, so the page stays where the reader is looking.
-            viewport = viewport.zoomed(to: value, around: SIMD2(0.5, 0.5), pixels: viewSize, limits: geometry.zoomRange(view: viewSize))
-        }
+        var next = viewport
+        next.zoom = value
+        if centred { next.left = centredLeft(zoom: value) }
+        viewport = next
         move(0, 0)
     }
-    /// Fit to window: the whole page of a Note (the old page keeps its zoom 1 view); a Canvas fits all its content.
-    func fit() { if isCanvas { canvasSession.fitAll() } else { fitPage(.whole) } }
+    /// Fit to window: a Note goes back to its first view (the page's own zoom 1); a Canvas fits all its content.
+    func fit() {
+        if isCanvas { canvasSession.fitAll() } else if viewSize.width > 0 { stopCentring(); reset() }
+    }
 }

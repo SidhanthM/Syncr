@@ -50,10 +50,6 @@ interface NoteAccess {
     fun syncHeads(): List<AuthorHead> = throw UnsupportedOperationException("sync")
     fun exportDelta(heads: List<AuthorHead>, path: String): DeltaReceipt = throw UnsupportedOperationException("sync")
     fun mergeDelta(path: String): DeltaMerge = throw UnsupportedOperationException("sync")
-    /** The core's plan for a new page, read from the open note. */
-    fun planAddPage(slot: PageSlot, size: PageDims?, operationId: String, sheetId: String): AddPagePlan = throw UnsupportedOperationException("pages")
-    /** The core's commands that turn pages and what is on them; empty for a whole turn. */
-    fun planRotatePages(sheetIds: List<String>, quarters: Int, operationId: String): List<Command> = throw UnsupportedOperationException("pages")
     /** Fallible durable close THEN reference release. Never release after a failed close. */
     fun closeDurably()
 }
@@ -94,8 +90,6 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun syncHeads() = handle.syncHeads()
         override fun exportDelta(heads: List<AuthorHead>, path: String) = handle.exportDelta(heads, path)
         override fun mergeDelta(path: String) = handle.mergeDelta(path)
-        override fun planAddPage(slot: PageSlot, size: PageDims?, operationId: String, sheetId: String) = handle.planAddPage(slot, size, operationId, sheetId)
-        override fun planRotatePages(sheetIds: List<String>, quarters: Int, operationId: String) = handle.planRotatePages(sheetIds, quarters, operationId)
         override fun closeDurably() { handle.closeNote(); handle.close() }
     }
 }

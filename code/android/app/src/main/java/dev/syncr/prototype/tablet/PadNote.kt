@@ -12,15 +12,12 @@ import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.NoteCopy
 import dev.syncr.prototype.notes.NoteFrame
-import dev.syncr.prototype.notes.NoteLayout
+import dev.syncr.prototype.notes.NoteTitle
 import dev.syncr.prototype.notes.NoteOverlay
 import dev.syncr.prototype.notes.NoteRenderer
 import dev.syncr.prototype.notes.NotesRepository
 import dev.syncr.prototype.notes.NotesState
-import dev.syncr.prototype.notes.PageSpot
-import dev.syncr.prototype.notes.PageSpots
-import dev.syncr.prototype.notes.PageViewSettings
-import dev.syncr.prototype.notes.PagedGeometry
+import dev.syncr.prototype.notes.OpenPageGeometry
 import dev.syncr.prototype.notes.SheetMapping
 import dev.syncr.prototype.notes.TextLayer
 import dev.syncr.prototype.ui.theme.PaperPalette
@@ -60,14 +57,11 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     private val renderer = NoteRenderer(scene, text, dry, requestFrame = invalidate)
     private val frame = NoteFrame()
     private val density = context.resources.displayMetrics.density
-    private val column = PagedGeometry().paper
+    private val column = OpenPageGeometry().paper
     private var canvasMode: CanvasMode? = null
 
     private var shown: NoteCopy? = null
     private var shownMac: MacLayout? = null
-    private var spots = emptyList<PageSpot>()
-    private var spotsKey: Pair<Any, Any>? = null
-    private var layout = NoteLayout.of(null, emptyList())
     /** The pen's own strokes the pad draws until the copy holds them. */
     private var kept = emptyList<PadKeptInk>()
     private val overlay = object : NoteOverlay {
@@ -77,7 +71,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     /** The theme the pad shows the note in (the phone's, decision 42). */
     var night = true
         private set
-    /** Whether ink and text are the dark theme's colours: the theme's, unless the page has its own paper colour. */
+    /** Whether ink and text are the dark theme's colours. */
     var contentDark = true
         private set
 
@@ -108,9 +102,6 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
      */
     fun sweep(from: Pair<Float, Float>, to: Pair<Float, Float>): List<String> = scene.strokesSwept(from, to, emptySet())
 
-    /** Where sheet [sheetId] sits on the paper, which [draw] adds to the Mac's canvas units; zero with no copy. */
-    fun placeOf(sheetId: String?): Pair<Float, Float> = if (shown == null || sheetId == null) (0f to 0f) else layout.placement[sheetId] ?: (0f to 0f)
-
     /**
      * Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads.
      * [mac] is where the Mac put the text lines and cards of the sheet it shows: the text is set by it where the copy's words are the Mac's,
@@ -123,31 +114,26 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         if (snapshot?.noteId != scene.noteId) { scene.clearHandoffs(); dry.clearHandoffInk() }
         shown = copy
         if (snapshot == null) {
-            spots = emptyList(); spotsKey = null; layout = NoteLayout.of(null, spots); contentDark = night
+            contentDark = night
             scene.load(NotesState()); text.show(null, night); dry.show(emptyList(), night)
             return
         }
-        val key = snapshot.kind to snapshot.pages
-        if (key != spotsKey) { spots = PageSpots.of(snapshot, PageViewSettings()); spotsKey = key }
-        layout = NoteLayout.of(snapshot, spots)
-        scene.placement = layout.placement
-        contentDark = NoteLayout.contentDark(spots, night)
+        contentDark = night
         val canvas = snapshot.kind == dev.syncr.core.NoteKind.CANVAS
         text.canvasMode = canvas
         if (canvas && canvasMode == null) canvasMode = CanvasMode(context)
         scene.load(NotesState(snapshot = snapshot, samples = copy.samples))
-        text.paper = layout.paper
-        val title = NoteLayout.titleDisplay(context, snapshot.title, snapshot.notebook, copy.modifiedAtMs)
-        text.show(snapshot, contentDark, null, title, layout.textOffsets, mac?.takeIf { it.noteId == snapshot.noteId })
+        val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, copy.modifiedAtMs)
+        text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId })
         dry.show(scene.previews, contentDark)
     }
 
     /**
-     * Draws [source], a rectangle of sheet [sheetId]'s canvas, into [dest] on [canvas]. With no copy ([haveCopy] false) it is blank
+     * Draws [source], a rectangle of the note's canvas, into [dest] on [canvas]. With no copy ([haveCopy] false) it is blank
      * paper. The mapping is one scale across the width; a destination of another shape (the whole Mac view on the pad's fixed shape)
      * is stretched in y, as the pen's own mapping stretches it.
      */
-    fun draw(canvas: Canvas, dest: RectF, source: CanvasRect, sheetId: String?, haveCopy: Boolean) {
+    fun draw(canvas: Canvas, dest: RectF, source: CanvasRect, haveCopy: Boolean) {
         if (source.w <= 0.0 || source.h <= 0.0 || dest.width() <= 0f || dest.height() <= 0f) return
         canvas.save()
         canvas.clipRect(dest)
@@ -159,12 +145,10 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         val stretch = dest.height() / source.h.toFloat() / kx
         if (abs(stretch - 1f) > 1e-3f) canvas.scale(1f, stretch)
         if (bare) { drawKeptBare(canvas, source, kx); canvas.restore(); return }
-        val place = layout.placement[sheetId] ?: (0f to 0f)
-        frame.mapping = SheetMapping(kx, -(source.x.toFloat() + place.first) * kx, -(source.y.toFloat() + place.second) * kx)
+        frame.mapping = SheetMapping(kx, -source.x.toFloat() * kx, -source.y.toFloat() * kx)
         frame.width = ceil(dest.width()).toInt(); frame.height = ceil(dest.height() / stretch).toInt()
         frame.density = density; frame.dark = night
-        frame.spots = spots; frame.textOffset = layout.textOffset
-        frame.columnPaper = if (mode == null && spots.isEmpty()) column else emptyList()
+        frame.columnPaper = if (mode == null) column else emptyList()
         frame.canvasMode = mode
         mode?.sync(scene, text.boxes(), text.version)
         renderer.draw(canvas, frame, overlay)

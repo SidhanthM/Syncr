@@ -121,3 +121,32 @@ fun PurgeDialog(title: String, onCancel: () -> Unit, onDelete: () -> Unit) {
         DialogText("The note and its handwriting are removed from this phone. This can't be undone.")
     }
 }
+
+/** What a note with fixed pages is replaced by when it is opened: Syncr no longer has fixed pages (decision 57). */
+@Composable
+fun FixedPagesDialog(title: String, onClose: () -> Unit, onDelete: () -> Unit) {
+    SyncrDialog(onClose, title = quoted(title),
+        confirm = { TextAction("Delete", onDelete, tone = ActionTone.DESTRUCTIVE) },
+        dismiss = { TextAction("Close", onClose) }) {
+        DialogText("This note has fixed pages, which Syncr no longer has.")
+        DialogDetail("Delete moves it to Recently deleted, where it stays for 30 days.")
+    }
+}
+
+/** "Delete Notes with Fixed Pages…": null [titles] while the library is being read, then every such note by title, and nothing is deleted before the yes. */
+@Composable
+fun DeleteFixedPagesDialog(titles: List<String>?, onClose: () -> Unit, onDelete: () -> Unit) {
+    SyncrDialog(onClose, title = "Delete notes with fixed pages?",
+        confirm = { TextAction("Delete ${titles?.size ?: 0}", onDelete, enabled = !titles.isNullOrEmpty(), tone = ActionTone.DESTRUCTIVE) },
+        dismiss = { TextAction("Cancel", onClose) }) {
+        when {
+            titles == null -> DialogText("Looking through your notes…")
+            titles.isEmpty() -> DialogText("No note has fixed pages.")
+            else -> {
+                DialogText("Syncr no longer has fixed pages. These notes can't be opened and go to Recently deleted, where they stay for 30 days:")
+                for (t in titles.take(12)) DialogDetail(quoted(t))
+                if (titles.size > 12) DialogDetail("and ${titles.size - 12} more")
+            }
+        }
+    }
+}

@@ -200,3 +200,6 @@ private fun JsonWriter.affine(t: Affine) {
     name("transform").beginObject().name("a").value(t.a).name("b").value(t.b)
         .name("c").value(t.c).name("d").value(t.d).name("tx").value(t.tx).name("ty").value(t.ty).endObject()
 }
+
+/** An [Rgba] as an ARGB int. */
+private fun Rgba.argb(): Int = (a.toInt() shl 24) or (r.toInt() shl 16) or (g.toInt() shl 8) or b.toInt()

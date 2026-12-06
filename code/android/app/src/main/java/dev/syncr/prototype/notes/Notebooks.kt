@@ -42,3 +42,12 @@ sealed interface LibraryFilter {
     /** Archived and Recently deleted are views of existing notes, not places to write. */
     val allowsNewNotes get() = this != Archived && this != Deleted
 }
+
+/** "Untitled canvas", then "Untitled canvas 2" and so on: the first name that no existing title already uses (ignoring case). */
+fun nextUntitled(existing: Collection<String>, base: String = "Untitled canvas"): String {
+    val taken = existing.map { it.trim().lowercase() }.toSet()
+    if (base.lowercase() !in taken) return base
+    var n = 2
+    while ("$base $n".lowercase() in taken) n++
+    return "$base $n"
+}

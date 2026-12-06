@@ -135,16 +135,14 @@ struct SessionState: Codable, Equatable {
     }
 
     package func availableCommands() -> Set<AppCommand> {
-        var set: Set<AppCommand> = [.newNote, .newPagedNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
+        var set: Set<AppCommand> = [.newNote, .newCanvas, .deleteFixedPages, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
         set.formUnion([.settings, .hotkeys, .commandPalette,
                        .searchNotes, .importMarkdown, .browseTags])
         if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleReading]) }
         let editing = activeIsWritable && !activeIsReading
         if editing { set.formUnion([.askSyncr, .drawSelection, .askAllReaders, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
         if hasPairedPhones { set.insert(.forgetPhone) }
-        if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit, .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight,
-                                           .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .nextPage, .previousPage]) }
-        if editing { set.insert(.addPage) }
+        if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit]) }
         if editing { set.formUnion([.renameNote, .moveNote]) }
         if debugCommands && active != nil { set.formUnion([.replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect]) }
         if !back.isEmpty { set.insert(.goBack) }
@@ -202,13 +200,6 @@ struct SessionState: Codable, Equatable {
         return id
     }
 
-    /// A paged note, as the New note sheet chose it.
-    @discardableResult package func newNote(_ options: NewNoteOptions) throws -> String {
-        let id = try model.createPagedNote(options, notebook: selectedNotebook)
-        open(id)
-        return id
-    }
-
     /// A canvas: name only, opened (xnotes does not open it; Syncr does).
     @discardableResult package func newCanvas(title: String) throws -> String {
         let id = try model.createCanvas(title: title, notebook: selectedNotebook)
@@ -226,6 +217,12 @@ struct SessionState: Codable, Equatable {
 
     package func delete(_ id: String) throws {
         try model.deleteNote(id: id)
+        changed()
+    }
+
+    /// The notes the owner agreed to delete (fixed pages): moved to Recently deleted together.
+    package func delete(ids: [String]) throws {
+        try model.deleteNotes(ids: ids)
         changed()
     }
 

@@ -326,55 +326,7 @@ import SyncrCheckKit
     print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/backlinks/search rebuild, today, vault/core/export roundtrip)")
 }
 
-/// L13: on a note whose first page is fixed-size (a 1600-wide A4 sheet) the text column stays inside the page, readable line
-/// length on or off, and the width a Mac text edit writes into the block stays inside it too. A bare page is unchanged.
-@MainActor func columnInFixedPageChecks() throws {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-fixed-page-" + UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let window = DocumentLayout.viewWidth
-    defer { DocumentLayout.viewWidth = window; try? AppPreferences.shared.update { $0.readableLineLength = true } }
-    let model = LibraryModel(folder: dir), workspace = Workspace(model: model)
-    let notebook = NotebookController(model: model, workspace: workspace)
-    let id = try model.createPagedNote(NewNoteOptions(), notebook: nil)
-    var drained = false; model.drainNotebookWork { drained = true }; try pump("paged note") { drained }
-    try model.open(id: id)
-    var s = try storedSnapshot(model, id)
-    let page = DocumentLayout.fixedPageWidth(s)
-    try check(page != nil && abs(page! - 1600) < 0.1, "an A4 note's first page is fixed-size, 1600 wide (got \(String(describing: page)))")
-    let limit = page.map { CGFloat(($0).rounded()) }
-    let editor = DocumentEditor(frame: .zero)
-    for (readable, view) in [(true, CGFloat(1000)), (false, 1000), (false, 8000)] {
-        DocumentLayout.viewWidth = view
-        try AppPreferences.shared.update { $0.readableLineLength = readable }
-        editor.show(document: MemoryTextDocument("A line of text."), title: "T", width: 1600, pageLimit: limit)
-        try check(editor.columnLeft == 100 && editor.columnRight <= 1500 && editor.pageWidth <= 1600 && editor.textView.frame.maxX <= 1500,
-                  "readable \(readable), view \(view): the column stays inside the page (right edge \(editor.columnRight))")
-    }
-    // Readable line length can only make it narrower: a narrow window with the setting off is narrower than the page.
-    DocumentLayout.viewWidth = 300
-    editor.show(document: MemoryTextDocument("A line of text."), title: "T", width: 1600, pageLimit: limit)
-    try check(abs(editor.columnRight - (900 - 2 * 48)) < 0.01, "a narrow window still narrows it (got \(editor.columnRight))")
-    // The width a Mac text edit writes stays inside the page, with the setting on (2300) or off in a wide window (4800).
-    TextSession.runGap = 0; defer { TextSession.runGap = 0.3 }
-    for (readable, view) in [(true, CGFloat(1000)), (false, 8000)] {
-        DocumentLayout.viewWidth = view
-        try AppPreferences.shared.update { $0.readableLineLength = readable }
-        let doc = notebook.document(note: id)
-        try save(doc, doc.text + "x")
-        s = try storedSnapshot(model, id)
-        let block = s.textBlocks.first { $0.role == TextRole.document }
-        try check(block != nil && block!.width <= 1600 && block!.width >= 1599, "readable \(readable): a text edit writes a width no wider than the page (\(block?.width ?? 0))")
-    }
-    // A bare page has no limit: the column is the setting's.
-    DocumentLayout.viewWidth = 1000
-    try AppPreferences.shared.update { $0.readableLineLength = true }
-    editor.show(document: MemoryTextDocument("A line of text."), title: "T", width: 1600, pageLimit: nil)
-    try check(editor.columnRight == 2200, "a bare page keeps the 2100-unit column")
-    print("Fixed-page column: OK (right edge at most 1500 on a 1600 page, readable line length on and off; written width capped; bare page unchanged)")
-}
-
 @MainActor let notebookCoreSuite: [Check] = [
-    Check("notebook.fixed-page-column") { try columnInFixedPageChecks() },
     Check("notebook.core-n1") { try notebookCoreN1Checks() },
     Check("notebook.run") { try notebookRunChecks() },
     Check("notebook.index-incremental") { try incrementalIndexChecks() },

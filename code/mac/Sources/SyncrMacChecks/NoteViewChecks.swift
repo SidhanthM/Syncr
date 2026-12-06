@@ -10,7 +10,6 @@ import SyncrCheckKit
     let rig: InkRig
     let view: NoteDetailView
     var model: LibraryModel { rig.model }
-    var addedAtEnd = 0
     private(set) var lines: [String] = []
     /// 768 high: the canvas the transcripts were recorded at, when a 32-point tab strip sat above it in an 800-point view.
     private let size = NSRect(x: 0, y: 0, width: 1200, height: 768)
@@ -20,15 +19,12 @@ import SyncrCheckKit
         view = NoteDetailView(model: rig.model)
         view.frame = size
         view.layoutSubtreeIfNeeded()
-        view.onAddPageAtEnd = { [unowned self] in addedAtEnd += 1 }
     }
     static func round(_ v: Double) -> String { let r = (v * 10).rounded() / 10; return String(format: "%.1f", r == 0 ? 0 : r) }
     func note(_ line: String) { lines.append(line) }
     func mark(_ step: String) {
         let v = view.debug.viewport
-        let pages = model.drawing?.geometry.pages ?? []
-        let page = view.currentSheet.flatMap { id in pages.firstIndex { $0.sheetId == id } }.map { "\($0 + 1)" } ?? "-"
-        note("\(step): \(Self.round(Double(v.left))),\(Self.round(Double(v.top))) x\(String(format: "%.3f", v.zoom))\(v.unbounded ? " unbounded" : "") page \(page)")
+        note("\(step): \(Self.round(Double(v.left))),\(Self.round(Double(v.top))) x\(String(format: "%.3f", v.zoom))\(v.unbounded ? " unbounded" : "")")
     }
     /// Lets the view's timers run (the spring back after a pull).
     func settle(_ seconds: Double = 0.5) {
@@ -40,39 +36,27 @@ import SyncrCheckKit
 @MainActor private func noteViewportTranscript() throws -> [String] {
     let r = try ViewRig()
     let id = try r.rig.workspace.newNote()
-    try r.model.open(id: id)
-    for _ in 0..<2 { _ = try editAndWait(r.model, id) { _ = try PageActions.add($0, after: nil) } }
+    // A stroke low on the page: the view may scroll down to it.
+    _ = try editAndWait(r.model, id) { note in
+        let sheet = try note.snapshot().sheets[0]
+        let samples = try encodeSamples(channels: SampleChannels(x: (0..<8).map { 400 + Float($0) * 60 }, y: (0..<8).map { 5800 + Float($0) * 30 },
+            pressure: [Float](repeating: 0.8, count: 8), elapsedMs: (0..<8).map { UInt32($0 * 4) }, tilt: nil, orientation: nil))
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId],
+            body: .marks(mutations: [.addStroke(markId: newId(), sheetId: sheet.id, samples: samples, brush: Brush(family: .pen, size: .large, colour: .blue))])))
+    }
     try r.model.open(id: id)
     let view = r.view
-    view.resetViewport(opening: true); view.noteChanged(); r.mark("opened")
+    view.resetViewport(); view.noteChanged(); r.mark("opened")
     view.debug.scroll(x: 0, y: 300); r.mark("scrolled down")
     view.debug.scroll(x: 120, y: 0); r.mark("scrolled right")
-    view.debug.scroll(x: 0, y: -100_000); view.debug.scrollEnd(); r.settle(); r.mark("past the top, let go")
+    view.debug.scroll(x: 0, y: -100_000); r.mark("past the top")
     view.debug.scroll(x: 0, y: 100_000); r.mark("to the bottom")
-    for _ in 0..<20 { view.debug.scroll(x: 0, y: 100) }
-    r.mark("pulled past the end")
-    view.debug.scrollEnd(); r.settle(); r.mark("let go after the pull"); r.note("pages asked for at the end: \(r.addedAtEnd)")
-    view.debug.scroll(x: 0, y: 30); view.debug.scrollEnd(); r.settle(); r.note("after a short pull: \(r.addedAtEnd)")
+    view.debug.scroll(x: 0, y: 100); r.mark("pushed past the bottom")
     view.zoomIn(); r.mark("zoom in"); view.zoomIn(); r.mark("zoom in again"); view.zoomOut(); r.mark("zoom out")
-    view.fitPage(.width); r.mark("fit width"); view.fitPage(.height); r.mark("fit height"); view.fitPage(.whole); r.mark("fit page"); view.fit(); r.mark("fit")
-    let pages = r.model.drawing!.geometry.pages.map(\.sheetId)
-    view.goToPage(pages[2]); r.mark("go to page 3"); view.stepPage(-1); r.mark("step back"); view.stepPage(5); r.mark("step past the end"); view.goToPage(pages[0]); r.mark("go to page 1")
+    view.fit(); r.mark("fit")
     view.padScroll(dx: 40, dy: 90); r.mark("pad scroll"); view.padZoom(1.5); r.mark("pad zoom"); view.padZoom(0); view.padZoom(.infinity); r.mark("pad zoom of nothing")
     let visible = view.visibleCanvasRect
     r.note("visible: \(ViewRig.round(visible.minX)),\(ViewRig.round(visible.minY)) \(ViewRig.round(visible.width))x\(ViewRig.round(visible.height))")
-    view.setThumbnails(true); view.layoutSubtreeIfNeeded(); view.fitPage(.width); r.mark("with thumbnails, fit width")
-    view.setThumbnails(false); view.layoutSubtreeIfNeeded(); view.fitPage(.width); r.mark("without, fit width")
-    // A flipped note: one row at a time, turned by a pull sideways.
-    view.setPageView(NoteGeometry.View(mode: .single, flip: true)); r.settle(0.1); view.noteChanged(); r.mark("flipped")
-    view.goToPage(pages[1]); r.mark("flip to page 2")
-    view.debug.scroll(x: 0, y: 100_000); view.debug.scrollEnd(); r.settle(); r.mark("flipped, to the row's bottom")
-    view.debug.scroll(x: 100_000, y: 0); r.mark("flipped, to the row's side")
-    for _ in 0..<12 { view.debug.scroll(x: 80, y: 0) }
-    r.mark("pulled sideways"); view.debug.scrollEnd(); r.settle(); r.mark("turned"); r.note("pages asked for at the end: \(r.addedAtEnd)")
-    for _ in 0..<12 { view.debug.scroll(x: -80, y: 0) }
-    view.debug.scrollEnd(); r.settle(); r.mark("turned back"); r.note("pages asked for at the end: \(r.addedAtEnd)")
-    view.setPageView(NoteGeometry.View(mode: .double, flip: false)); r.settle(0.1); view.noteChanged(); r.mark("double")
-    view.setPageView(NoteGeometry.View(mode: .single, flip: false)); r.settle(0.1); view.noteChanged(); r.mark("single")
     view.resetViewport(); r.mark("reset")
     view.debug.viewport = Viewport(left: 321, top: 654, zoom: 2.25); r.mark("set exactly")
     // With the document shown, the column is centred and follows the zoom until the reader pans.
@@ -92,9 +76,9 @@ import SyncrCheckKit
     view.resetViewport(); try r.model.open(id: board); view.noteChanged(); r.mark("canvas opened")
     view.debug.scroll(x: 200, y: 150); r.mark("canvas scrolled"); view.zoomIn(); r.mark("canvas zoom in"); view.zoomOut(); view.zoomOut(); r.mark("canvas zoom out")
     view.padScroll(dx: 100, dy: -60); r.mark("canvas pad scroll"); view.padZoom(2); r.mark("canvas pad zoom")
-    view.debug.scroll(x: 0, y: 100_000); view.debug.scrollEnd(); r.settle(0.1); r.mark("canvas has no end")
+    view.debug.scroll(x: 0, y: 100_000); r.settle(0.1); r.mark("canvas has no end")
     view.fit(); r.settle(); r.mark("canvas fit")
-    try r.model.open(id: id); view.resetViewport(opening: true); view.noteChanged(); r.mark("back to the note")
+    try r.model.open(id: id); view.resetViewport(); view.noteChanged(); r.mark("back to the note")
     return r.lines
 }
 
@@ -103,7 +87,7 @@ import SyncrCheckKit
     let id = try r.rig.workspace.newNote()
     try r.model.open(id: id)
     let view = r.view
-    view.resetViewport(opening: true); view.noteChanged()
+    view.resetViewport(); view.noteChanged()
     let text = "First paragraph with a claim to check.\n\nSecond paragraph, asked about here.\n\nThird paragraph follows.\n\nFourth."
     view.showDocument(MemoryTextDocument(text), title: "Cards", opening: true)
     func item(_ id: String, _ body: CompanionBody, gone: Bool = false) -> CompanionItemView {
@@ -162,7 +146,7 @@ import SyncrCheckKit
     let id = try r.rig.workspace.newNote()
     try r.model.open(id: id)
     let view = r.view
-    view.resetViewport(opening: true); view.noteChanged()
+    view.resetViewport(); view.noteChanged()
     try check(view.debug.inkPixels() == 0, "note view: an empty note has no ink pixels")
     _ = try editAndWait(r.model, id) { note in
         let sheet = try note.snapshot().sheets[0]

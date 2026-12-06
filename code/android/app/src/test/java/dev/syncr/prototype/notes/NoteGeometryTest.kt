@@ -5,21 +5,21 @@ import org.junit.Test
 
 class NoteGeometryTest {
     @Test fun theLegacyColumnClipsInkOnlyAboveItsTop() {
-        val clip = PagedGeometry(500f).inkClip(10f, 10f)!!
+        val clip = OpenPageGeometry(500f).inkClip(10f, 10f)!!
         assertEquals(CanvasRect(Float.NEGATIVE_INFINITY, 0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY), clip)
-        assertEquals(listOf(clip), PagedGeometry().paper)
-        assertEquals(LegacyPage.WIDTH, PagedGeometry().thumbnailWidth); assertEquals(LegacyPage.VIEW_HEIGHT, PagedGeometry().thumbnailHeight)
+        assertEquals(listOf(clip), OpenPageGeometry().paper)
+        assertEquals(LegacyPage.WIDTH, OpenPageGeometry().thumbnailWidth); assertEquals(LegacyPage.VIEW_HEIGHT, OpenPageGeometry().thumbnailHeight)
     }
     @Test fun inkInMarginsOffBoundsNewInkButStillReachesInkAlreadyThere() {
-        val off = PagedGeometry(inkInMargins = false)
+        val off = OpenPageGeometry(inkInMargins = false)
         assertEquals(0f..LegacyPage.WIDTH, off.newInkAcross)
         assertEquals(CanvasRect(0f, 0f, 4800f, Float.POSITIVE_INFINITY), off.inkClip(10f, 10f))
         assertEquals(0f, off.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
         assertEquals(-1400f, off.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
-        val inked = PagedGeometry(inkLeft = -3000f, inkRight = 6000f, inkInMargins = false)
+        val inked = OpenPageGeometry(inkLeft = -3000f, inkRight = 6000f, inkInMargins = false)
         assertEquals(1500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
         assertEquals(-2000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
-        assertNull(PagedGeometry().newInkAcross); assertNull(CanvasGeometry.newInkAcross)
+        assertNull(OpenPageGeometry().newInkAcross); assertNull(CanvasGeometry.newInkAcross)
     }
     @Test fun aClipTurnsIntoPixelsClampedToTheView() {
         val px = canvasClip(SheetMapping(2f, 40f, -100f), CanvasRect(0f, 0f, 100f, 400f), 1000, 1800)
@@ -27,15 +27,15 @@ class NoteGeometryTest {
         assertEquals(PxRect(0, 0, 1000, 1800), canvasClip(SheetMapping(2f, 40f, -100f), null, 1000, 1800))
     }
     @Test fun theLegacyColumnsClipHasNoBottomOnScreen() {
-        val px = canvasClip(SheetMapping(2f, 40f, -100f), PagedGeometry().inkClip(0f, 0f), 1000, 1800)
+        val px = canvasClip(SheetMapping(2f, 40f, -100f), OpenPageGeometry().inkClip(0f, 0f), 1000, 1800)
         assertEquals(PxRect(0, 0, 1000, 1800), px)
     }
     @Test fun theLegacyColumnsMarginsAreReachedByPanAndPen() {
         // At scale 0.5 a 1000 px view shows 2000 units: one view past either edge of the column, and past ink further out.
-        val g = PagedGeometry()
+        val g = OpenPageGeometry()
         assertEquals(1000f, g.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
         assertEquals(-2400f, g.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
-        val inked = PagedGeometry(inkLeft = -3000f, inkRight = 6000f)
+        val inked = OpenPageGeometry(inkLeft = -3000f, inkRight = 6000f)
         assertEquals(2500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
         assertEquals(-3000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
         val fling = inked.flingBounds(SheetMapping(0.5f, 0f, 0f), 1000, 1800)

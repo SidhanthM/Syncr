@@ -27,6 +27,9 @@ class NotesRepositoryTest {
     /** Test-only fake, deliberately no operation reducer or storage implementation. */
     private inner class Fake : CoreAdapter, LibraryAccess, NoteAccess {
         var current = this@NotesRepositoryTest.snapshot()
+        /** Notes whose pages are fixed (one 1600 by 2263 page, not auto-height) when opened. */
+        val fixed = mutableSetOf<String>()
+        private var opened = ""
         var failSubmit: Exception? = null
         var failSnapshot: Exception? = null
         var failClose = false
@@ -94,9 +97,11 @@ class NotesRepositoryTest {
             return Receipt(request.operationId, 1u, current.cursor, false)
         }
         override fun lookupCreation(id: String): OperationLookup { worker(); return if (creationCommitted) OperationLookup.Committed(Receipt(id, 1u, current.cursor, false)) else OperationLookup.NotRecorded }
-        override fun openNote(id: String): NoteAccess { worker(); opens++; return this }
+        override fun openNote(id: String): NoteAccess { worker(); opens++; opened = id; return this }
         override fun release() { worker(); releases++ }
-        override fun snapshot(): NoteSnapshot { worker(); failSnapshot?.let { throw it }; return current }
+        override fun snapshot(): NoteSnapshot { worker(); failSnapshot?.let { throw it }
+            return if (opened in fixed) current.copy(pages = listOf(PageView("sheet", 1600f, 2262.9f, false, false, EntityHead("page", null), null, EntityHead("style", null),
+                ResolvedPageStyle(PagePattern.NONE, null, Rgba(150u, 150u, 150u, 128u), 82.6f)))) else current }
         override fun samples(id: String): ByteArray { worker(); sampleReads++; return byteArrayOf(1) }
         override fun submit(command: Command): Receipt {
             worker(); commands += command; failSubmit?.let { throw it }
@@ -661,8 +666,6 @@ class NotesRepositoryTest {
         repo.saveText(repo.textDraft(), "typed in read mode")
         repo.rename("Renamed"); repo.archiveOpenNote(true); repo.moveOpenNote("Physics")
         repo.history(false); repo.history(true)
-        assertNull(repo.addPage(null, 1000f, 1000f))
-        repo.resizePage("sheet", 800f, 800f); repo.deletePages(listOf("sheet")); repo.movePages(listOf("sheet"), null)
         repo.retry()
         assertTrue("nothing was submitted to the core", fake.commands.isEmpty())
         val after = repo.state.value
@@ -672,5 +675,39 @@ class NotesRepositoryTest {
         repo.readOnly = false
         assertTrue(repo.stageStroke(preview())); repo.retry()
         assertEquals(1, fake.commands.size)
+    }
+
+    @Test fun aNoteWithFixedPagesIsRefusedOnOpenAndNothingIsChangedOrDeleted() = runTest {
+        val fake = Fake(); fake.fixed += "note"; val repo = repo(fake, StandardTestDispatcher(testScheduler))
+        repo.open("note")
+        val state = repo.state.value
+        assertNull(state.snapshot); assertEquals(RefusedNote("note", "Test"), state.refused); assertNull(state.error)
+        assertEquals(1, fake.closes) // the handle it looked through is closed again
+        assertTrue(fake.commands.isEmpty()); assertTrue(fake.trashCalls.isEmpty())
+        // An open-page note opens as before, and clears an earlier refusal.
+        fake.fixed.clear(); repo.open("note")
+        assertNull(repo.state.value.refused); assertEquals("note", repo.state.value.snapshot!!.noteId)
+    }
+
+    @Test fun theRefusedNotesDeleteButtonMovesItToRecentlyDeleted() = runTest {
+        val fake = Fake(); fake.fixed += "note"; val repo = repo(fake, StandardTestDispatcher(testScheduler))
+        repo.loadLibrary(); repo.open("note")
+        repo.deleteRefused()
+        assertNull(repo.state.value.refused)
+        assertEquals(listOf("delete:note"), fake.trashCalls.filter { it.startsWith("delete") })
+        assertEquals(listOf("note"), repo.state.value.deleted.map { it.id })
+    }
+
+    @Test fun theCommandListsNotesWithFixedPagesAndDeletesOnlyWhatItIsGiven() = runTest {
+        val fake = Fake(); fake.fixed += "old"; val repo = repo(fake, StandardTestDispatcher(testScheduler))
+        repo.loadLibrary()
+        val found = repo.notesWithFixedPages()
+        assertEquals(listOf("old"), found.map { it.id })
+        assertTrue("listing deletes nothing", fake.trashCalls.none { it.startsWith("delete") })
+        assertNull(repo.state.value.snapshot)
+        repo.deleteNotes(found.map { it.id })
+        assertEquals(listOf("delete:old"), fake.trashCalls.filter { it.startsWith("delete") })
+        assertEquals(listOf("note"), repo.state.value.notes.map { it.id })
+        assertNull(repo.state.value.recentlyDeleted)
     }
 }

@@ -14,7 +14,6 @@ import SyncrMacKit
     var redraws = 0, gestures: [String] = []
     func requestRedraw() { redraws += 1 }
     func scrollGesture(x: Float, y: Float) { gestures.append("scroll \(x),\(y)") }
-    func scrollGestureEnded() { gestures.append("end") }
     func openInkStylePanel() { gestures.append("style") }
 }
 
@@ -56,7 +55,7 @@ import SyncrMacKit
     try check(seen.names.count == 8, "debug driver: every stage reaches the callback underneath")
     try check(line!.hasPrefix("pan-bench strokes=0 frames=4 interval p50 20.00 p95 20.00 max 20.00 ms") && line!.hasSuffix("over-16.7ms=3 presented-fallback=1"), "debug driver: \(line!)")
     debug.viewport = Viewport(left: 1, top: 2, zoom: 3)
-    debug.scroll(x: 4, y: 5); debug.scrollEnd(); debug.openStylePanel()
-    try check(mover.viewport == Viewport(left: 1, top: 2, zoom: 3) && host.redraws > 0 && host.gestures == ["scroll 4.0,5.0", "end", "style"], "debug driver: it sets the view and passes gestures to it")
+    debug.scroll(x: 4, y: 5); debug.openStylePanel()
+    try check(mover.viewport == Viewport(left: 1, top: 2, zoom: 3) && host.redraws > 0 && host.gestures == ["scroll 4.0,5.0", "style"], "debug driver: it sets the view and passes gestures to it")
     try check(debug.camera == nil && debug.inkPixels() == nil, "debug driver: no camera on a note, and nothing to draw with no GPU")
 }

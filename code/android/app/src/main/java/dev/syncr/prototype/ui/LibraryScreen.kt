@@ -30,7 +30,6 @@ import dev.syncr.prototype.stipple.Front
 import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import dev.syncr.prototype.notes.NewNoteChoice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import dev.syncr.core.DeletedNoteSummary
 import dev.syncr.core.NoteSummary
 import dev.syncr.prototype.notes.LibraryFilter
-import dev.syncr.prototype.notes.NewNoteChoiceCodec
-import dev.syncr.prototype.notes.NewNoteLayout
 import dev.syncr.prototype.notes.nextUntitled
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.ui.theme.Motion
@@ -63,8 +60,8 @@ import kotlinx.coroutines.delay
 /** Library actions; all storage happens in the repository's worker. */
 class LibraryActions(
     val onFilter: (LibraryFilter) -> Unit,
-    /** Creates a note with its first page's size and look, or a canvas; each opens what it made. */
-    val onCreateNote: (title: String, layout: NewNoteLayout) -> Unit,
+    /** Creates an open-page note, or a canvas; each opens what it made. */
+    val onCreateNote: (title: String) -> Unit,
     val onCreateCanvas: (title: String) -> Unit,
     val onOpen: (String) -> Unit,
     val onPointer: () -> Unit,
@@ -88,6 +85,10 @@ class LibraryActions(
     val onSaveCopy: (String) -> Unit = {},
     /** File types: pick a note or canvas file to bring in; it opens when it arrives. */
     val onImport: () -> Unit = {},
+    /** Every note with fixed pages, read from the library; deletes nothing. */
+    val onFindFixedPages: suspend () -> List<NoteSummary> = { emptyList() },
+    /** Moves these notes to Recently deleted, after the owner's yes. */
+    val onDeleteNotes: (List<String>) -> Unit = {},
 )
 
 /** Which library dialog is open; one at a time. */
@@ -98,7 +99,7 @@ private sealed interface LibraryDialog {
     data class MoveNote(val note: NoteSummary) : LibraryDialog
     data class RenameNote(val note: NoteSummary) : LibraryDialog
     data class Purge(val note: DeletedNoteSummary) : LibraryDialog
-    data object NewNote : LibraryDialog
+    data object FixedPages : LibraryDialog
 }
 
 /**
@@ -144,10 +145,9 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     val content = PaddingValues(start = Space.page, end = Space.page, top = Space.xs, bottom = lift + NewDisc + Space.xxl + Space.l)
 
     fun createNote(title: String, from: Offset) {
-        val layout = (NewNoteChoiceCodec.get(context).layout() ?: NewNoteChoice().layout()) ?: return
         home.query.value = ""; focusManager.clearFocus()
         onOpenFrom(null, from)
-        actions.onCreateNote(title, layout)
+        actions.onCreateNote(title)
     }
     fun createCanvas(title: String, from: Offset) {
         home.query.value = ""; focusManager.clearFocus()
@@ -203,7 +203,7 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             onCanvas = { from -> createCanvas(nextUntitled(state.notes.map { it.title }), from) },
             more = { dismiss ->
                 SyncrMenu(true, dismiss) {
-                    GlyphMenuItem("Note with page setup\u2026", PenArtData.NOTE, { dismiss(); dialog = LibraryDialog.NewNote }, enabled)
+                    GlyphMenuItem("Delete Notes with Fixed Pages\u2026", PenArtData.NOTE, { dismiss(); dialog = LibraryDialog.FixedPages }, enabled)
                     GlyphMenuItem("Import a file\u2026", PenArtData.IMPORT, { dismiss(); actions.onImport() }, enabled)
                 }
             },
@@ -225,16 +225,13 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
 @Composable
 private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: LibraryFilter, onClose: () -> Unit, actions: LibraryActions) {
     val names = state.notebooks.map { it.name }
-    val context = androidx.compose.ui.platform.LocalContext.current
     when (dialog) {
         null -> Unit
-        LibraryDialog.NewNote -> NewNoteScreen(filter.newNoteNotebook ?: "Inbox", defaultNoteTitle(System.currentTimeMillis()),
-            remember { NewNoteChoiceCodec.get(context) }, onClose = onClose,
-            onCreate = { name, choice ->
-                val layout = choice.layout() ?: return@NewNoteScreen
-                NewNoteChoiceCodec.set(context, choice) // the last choices are the next defaults
-                onClose(); actions.onCreateNote(name, layout)
-            })
+        LibraryDialog.FixedPages -> {
+            var found by remember { mutableStateOf<List<NoteSummary>?>(null) }
+            LaunchedEffect(Unit) { found = actions.onFindFixedPages() }
+            DeleteFixedPagesDialog(found?.map { it.title }, onClose = onClose, onDelete = { val ids = found.orEmpty().map { it.id }; onClose(); actions.onDeleteNotes(ids) })
+        }
         LibraryDialog.NewNotebook -> NotebookNameDialog("New notebook", "", names, null,
             onDismiss = onClose, onSave = { onClose(); actions.onCreateNotebook(it) })
         is LibraryDialog.RenameNotebook -> NotebookNameDialog("Rename notebook", dialog.name, names, dialog.name,

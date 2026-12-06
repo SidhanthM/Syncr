@@ -68,14 +68,14 @@ package final class Drawing {
     private var kind = NoteKind.note
     /// A Canvas's saved views and waypoints, from the snapshot; nil for a Note.
     package var canvas: CanvasState?
-    /// Takes the pages of a snapshot, laid out in `view`.
-    func adopt(_ snapshot: NoteSnapshot, view: NoteGeometry.View) {
+    /// Takes the page of a snapshot.
+    func adopt(_ snapshot: NoteSnapshot) {
         pages = snapshot.pages; kind = snapshot.kind
         canvas = CanvasState(snapshot: snapshot)
-        relayout(view)
+        relayout()
     }
-    func relayout(_ view: NoteGeometry.View) {
-        var next = NoteGeometry(kind: kind, pages: pages, view: view)
+    func relayout() {
+        var next = NoteGeometry(kind: kind, pages: pages)
         // The old page is as tall as its content really is, which only the editor knows.
         if let h = legacyHeight, next.hasLegacyPage { next.setLegacyHeight(h) }
         geometry = next
@@ -125,6 +125,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package private(set) var owned: Set<String> = []
     /// Every live note, archived ones included (`notes` leaves archived ones out). Sync and writability use this.
     private(set) var liveIds: Set<String> = []
+    /// Every live note's summary, archived ones included: what the fixed-pages scan walks.
+    private var liveSummaries: [NoteSummary] = []
     /// A note was committed on this Mac (typing, ink, companion, pad, rename, menu import). Main thread. Operations merged from a
     /// phone are not reported here: the phone already holds them, so nothing is announced back.
     var onCommit: ((String) -> Void)?
@@ -137,6 +139,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package private(set) var generation = 0
     /// The note `drawing` belongs to (set as soon as it is opened, before its strokes arrive).
     package private(set) var shownNote: String?
+    /// The shown note when it has fixed pages and so is not opened (`drawing` stays nil); the note view says so.
+    package private(set) var refusedNote: String?
     private struct CachedDrawing { var sequence: UInt64; var snapshot: NoteSnapshot; var drawing: Drawing }
     private var drawingCache: [String: CachedDrawing] = [:]
     private var cacheOrder: [String] = []
@@ -191,6 +195,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
     func adopt(_ listing: Listing) {
         liveIds = Set(listing.notes.map(\.id))
+        liveSummaries = listing.notes
         notes = listing.notes.filter { !$0.archived }
         notebooks = listing.notebooks
         deleted = listing.deleted
@@ -278,50 +283,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         return id
     }
 
-    /// A Note of one page of the chosen size, ruled as chosen. The note is made like any other, then its first page is
-    /// resized and the note's page style set; both queue behind each other on the worker, so opening it afterwards sees them.
-    @discardableResult package func createPagedNote(_ options: NewNoteOptions, notebook: String?) throws -> String {
-        guard let extent = options.extent else { throw ViewerError.badName }
-        let id = try createNote(title: options.title, notebook: notebook)
-        saveNewNoteOptions(options)
-        editNote(id: id, work: { note in
-            guard let first = try note.snapshot().pages.first(where: { !$0.tombstone }) else { throw ViewerError.unknownSheet }
-            try PageActions.resize(note, sheet: first.sheetId, width: extent.width, height: extent.height)
-            try PageActions.setStyle(note, template: options.pattern, paper: options.paperColour,
-                                     patternColour: options.pattern == .none ? nil : options.ruleColour, spacing: nil)
-        }, completion: { [weak self] result in
-            switch result {
-            case .success(let snapshot): self?.publishPages(snapshot)
-            case .failure(let error): self?.error = error.localizedDescription; self?.onChange?()
-            }
-        })
-        return id
-    }
-    func newNoteOptions() -> NewNoteOptions {
-        readState("newnote.json").flatMap { try? JSONDecoder().decode(NewNoteOptions.self, from: $0) } ?? NewNoteOptions()
-    }
-    private func saveNewNoteOptions(_ options: NewNoteOptions) {
-        var remembered = options; remembered.title = "Untitled"
-        if let data = try? JSONEncoder().encode(remembered) { writeState("newnote.json", data) }
-    }
-
-    /// Runs a page command on a note; the shown note then takes the new pages (and, for commands that change ink, reloads).
-    func editPages(id: String, reloadInk: Bool = false, work: @escaping @Sendable (Note) throws -> Void,
-                   completion: @escaping @MainActor (Result<Void, Error>) -> Void = { _ in }) {
-        editNote(id: id, work: work, completion: { [weak self] result in
-            switch result {
-            case .success(let snapshot):
-                self?.publishPages(snapshot)
-                if reloadInk { self?.reloadInPlace(id: id) }
-                completion(.success(()))
-            case .failure(let error): completion(.failure(error))
-            }
-        })
-    }
-
     func publishPages(_ snapshot: NoteSnapshot) {
         publishText(snapshot)
-        if shownNote == snapshot.noteId { drawing?.adopt(snapshot, view: pageView(for: snapshot.noteId)); onChange?() }
+        if shownNote == snapshot.noteId { drawing?.adopt(snapshot); onChange?() }
     }
 
     /// A canvas: one sheet at the origin and no edges, on plain paper.
@@ -374,6 +338,30 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         try refresh()
     }
 
+    /// Every live note with fixed pages, by title, read on the worker. Nothing is changed.
+    package func fixedPageNotes(completion: @escaping @MainActor (Result<[(id: String, title: String)], Error>) -> Void) {
+        guard let library else { completion(.failure(ViewerError.unavailable)); return }
+        let summaries = liveSummaries
+        worker.async {
+            let result = Result { () -> [(id: String, title: String)] in
+                try summaries.compactMap { summary in
+                    let note = try library.openNote(noteId: summary.id)
+                    defer { try? note.closeNote() }
+                    return try note.snapshot().hasFixedPages ? (summary.id, summary.title) : nil
+                }
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(result) } }
+        }
+    }
+
+    /// Moves the notes to Recently deleted (restorable), as `deleteNote` does for one.
+    package func deleteNotes(ids: [String]) throws {
+        let library = try requireLibrary()
+        cancelLoad(); worker.sync {}
+        defer { try? refresh() }
+        for id in ids { try library.deleteNote(noteId: id) }
+    }
+
     func restoreNote(id: String) throws {
         try requireLibrary().restoreNote(noteId: id)
         try refresh()
@@ -415,7 +403,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     /// Stop showing the current note.
-    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; error = nil; onChange?() }
+    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; refusedNote = nil; error = nil; onChange?() }
 
     func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false }
 
@@ -427,28 +415,30 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let note = try library.openNote(noteId: id)
         defer { try? note.closeNote() }
         let snapshot = try note.snapshot()
-        let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
-        let strokes = try snapshot.strokes.filter { !$0.tombstone }.map { try Self.stroke($0, note: note, sheets: sheets) }
         shownNote = id
         shownSnapshot = nil
+        refusedNote = snapshot.hasFixedPages ? id : nil
+        if refusedNote != nil { drawing = nil; error = nil; return }
+        let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
+        let strokes = try snapshot.strokes.filter { !$0.tombstone }.map { try Self.stroke($0, note: note, sheets: sheets) }
         drawing = Drawing(title: snapshot.title, strokes: strokes,
                           lowestInk: strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
         drawing?.sheetId = snapshot.sheets.first?.id
-        drawing?.adopt(snapshot, view: pageView(for: id))
+        drawing?.adopt(snapshot)
         drawing?.textBlocks = snapshot.textBlocks
         error = nil
     }
 
     package func openAsync(id: String) {
         generation += 1
-        cancelLoad(); shownNote = id; error = nil
+        cancelLoad(); shownNote = id; refusedNote = nil; error = nil
         guard let library else { drawing = nil; shownSnapshot = nil; error = ViewerError.unavailable.localizedDescription; onChange?(); return }
         if let cached = drawingCache[id],
            let currentSeq = notes.first(where: { $0.id == id })?.localSequence,
            cached.sequence == currentSeq {
             cacheOrder.removeAll { $0 == id }
             cacheOrder.append(id)
-            cached.drawing.relayout(pageView(for: id))
+            cached.drawing.relayout()
             drawing = cached.drawing
             shownSnapshot = cached.snapshot
             loading = false
@@ -463,12 +453,19 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 let note = try library.openNote(noteId: id)
                 defer { try? note.closeNote() }
                 let snapshot = try note.snapshot()
+                if snapshot.hasFixedPages {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, !token.cancelled else { return }
+                        self.refusedNote = id; self.loading = false; self.onChange?()
+                    }
+                    return
+                }
                 let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !token.cancelled else { return }
                     let made = Drawing(title: snapshot.title, strokes: [], lowestInk: 0)
                     made.sheetId = snapshot.sheets.first?.id
-                    made.adopt(snapshot, view: self.pageView(for: id))
+                    made.adopt(snapshot)
                     made.textBlocks = snapshot.textBlocks
                     self.drawing = made
                     self.shownSnapshot = snapshot
@@ -496,27 +493,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         onChange?()
     }
 
-    // MARK: Page view (single, double or cover; scroll or flip), per note and per device, never in the note
-
-    private var pageViews: [String: NoteGeometry.View]?
-    package func pageView(for id: String) -> NoteGeometry.View {
-        if pageViews == nil {
-            let raw = readState("pageview.json").flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0) } ?? [:]
-            pageViews = raw.compactMapValues { v in
-                guard let mode = v.first.flatMap(NoteGeometry.LayoutMode.init(rawValue:)) else { return nil }
-                return NoteGeometry.View(mode: mode, flip: v.dropFirst().first == "flip")
-            }
-        }
-        return pageViews?[id] ?? NoteGeometry.View()
-    }
-    func setPageView(_ view: NoteGeometry.View, for id: String) {
-        _ = pageView(for: id)
-        pageViews?[id] = view
-        let raw = (pageViews ?? [:]).mapValues { [$0.mode.rawValue, $0.flip ? "flip" : "scroll"] }
-        if let data = try? JSONEncoder().encode(raw) { writeState("pageview.json", data) }
-        if shownNote == id { drawing?.relayout(view); onChange?() }
-    }
-
     // MARK: Reload in place
 
     /// Reads the note again (after a newer copy was installed) on the tessellation queue and swaps the
@@ -525,7 +501,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// copy contains, live or deleted, so the caller can drop their previews before the next draw. Nothing happens if the
     /// shown note changed meanwhile. The caller keeps the viewport: this does not touch it.
     package func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
-        guard let library, shownNote == id else { return }
+        guard let library, shownNote == id, refusedNote != id else { return }
         cancelLoad()
         let started = generation
         let token = LoadToken(); loadToken = token
@@ -547,7 +523,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 switch built {
                 case .success(let b):
                     let new = Drawing(title: b.title, strokes: b.strokes, lowestInk: b.strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
-                    new.sheetId = b.sheet; new.textBlocks = b.text; new.adopt(b.snapshot, view: self.pageView(for: id))
+                    new.sheetId = b.sheet; new.textBlocks = b.text; new.adopt(b.snapshot)
                     self.generation += 1
                     self.drawing = new; self.shownSnapshot = b.snapshot; self.loading = false; self.error = nil
                     self.rememberDrawing(id: id, snapshot: b.snapshot, drawing: new)
@@ -626,23 +602,18 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         guard let library, isWritable(commit.noteId) else {
             completion(.failure(library == nil ? ViewerError.unavailable : ViewerError.readOnly)); return
         }
-        // The page the pen came down on is read now, from the layout on screen. A note that is not shown gets the layout opening it would
-        // give (its stored pages in its saved page view), built from the stored note when it is written.
-        let geometry = shownNote == commit.noteId ? drawing?.geometry : nil
-        let pages = pageView(for: commit.noteId)
         let prepare = prepareStroke
         worker.async {
-            let result = Result { try Self.write(commit, view: view, library: library, geometry: geometry, pageView: pages, prepare: prepare) }
+            let result = Result { try Self.write(commit, view: view, library: library, prepare: prepare) }
             DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.invalidateDrawingCache(commit.noteId); self.onCommit?(commit.noteId) }; completion(result) } }
         }
     }
 
-    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, geometry shown: NoteGeometry?, pageView: NoteGeometry.View,
-                                          prepare: PrepareStroke) throws -> LiveWrite {
+    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, prepare: PrepareStroke) throws -> LiveWrite {
         let note = try library.openNote(noteId: commit.noteId)
         defer { try? note.closeNote() }
-        // Not a snapshot, which lifts every stroke across the binding. The pages come only for a note with no layout on screen.
-        let stored = try note.strokeTarget(markId: commit.strokeId, withPages: shown == nil)
+        // Not a snapshot, which lifts every stroke across the binding.
+        let stored = try note.strokeTarget(markId: commit.strokeId, withPages: false)
         // The same stroke ID again (the phone sends a stroke again when a drop cost it the confirmation, even across a Mac restart):
         // it is in the note once, or it was deleted there on purpose and stays deleted.
         if stored.known { return .alreadyInNote }
@@ -652,21 +623,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         for i in 0..<channels.x.count where commit.space == .viewRelative {
             (canvas.x[i], canvas.y[i]) = view.canvasPoint(channels.x[i], channels.y[i])
         }
-        // With pages the ink belongs to the page under the pen's first point (the nearest one when it came down off the paper),
-        // and its samples are relative to that page's corner. The old page and a note without pages: the sheet it was sent to.
-        var place = CGPoint.zero
-        var target = commit.sheetId
-        let geometry = shown ?? NoteGeometry(kind: stored.kind, pages: stored.pages, view: pageView)
-        if geometry.drawsPaper, !geometry.hasLegacyPage || geometry.pages.count > 1, let first = canvas.x.first, let y = canvas.y.first,
-           let page = geometry.page(at: CGPoint(x: CGFloat(first), y: CGFloat(y))), stored.sheets.contains(where: { $0.id == page.sheetId }) {
-            target = page.sheetId; place = page.rect.origin
-        }
-        guard let sheet = stored.sheets.first(where: { $0.id == target }) else { throw ViewerError.unknownSheet }
-        for i in 0..<channels.x.count {
-            channels.x[i] = canvas.x[i] - Float(place.x); channels.y[i] = canvas.y[i] - Float(place.y)
-        }
-        let blob = commit.space == .canvas && place == .zero
-            ? commit.samples : try encodeSamples(channels: channels)
+        // The page's corner is the origin: the ink lands on the sheet it was sent to, as it is.
+        guard let sheet = stored.sheets.first(where: { $0.id == commit.sheetId }) else { throw ViewerError.unknownSheet }
+        let blob = commit.space == .canvas ? commit.samples : try encodeSamples(channels: canvas)
         let operation = newId()
         _ = try note.submit(command: Command(operationId: operation, dependencies: [sheet.creationOperationId],
             body: .marks(mutations: [.addStroke(markId: commit.strokeId, sheetId: sheet.id, samples: blob, brush: commit.brush)])))

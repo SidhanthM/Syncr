@@ -305,16 +305,7 @@ import SyncrCore
                 view.cacheDisplay(in: view.bounds, to: rep)
                 do { try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: words[1])); say("snapshot ok") } catch { say("snapshot failed") }
             }
-        case "newpaged":
-            // `newpaged <size> <landscape 0|1> <template none|lines|dots|grid> [paper rrggbb] [title…]`
-            var o = NewNoteOptions()
-            if words.count >= 2 { o.size = words[1].replacingOccurrences(of: "_", with: " ") }
-            if words.count >= 3 { o.landscape = words[2] == "1" }
-            if words.count >= 4 { o.template = words[3] }
-            if words.count >= 5, words[4].count == 6, let v = UInt32(words[4], radix: 16) { o.paper = [UInt8(v >> 16 & 255), UInt8(v >> 8 & 255), UInt8(v & 255)] }
-            if words.count >= 6 { o.title = words.dropFirst(5).joined(separator: " ") }
-            do { let id = try workspace.newNote(o); say("ack newpaged \(id)") } catch { say("newpaged-failed \(error.localizedDescription)") }
-        case "pageop", "pages", "strip", "fit", "layout", "go", "scrollby", "scrollend":
+        case "scrollby":
             notebookAction(words[0], words.dropFirst().joined(separator: " "))
         case "save": detail.flushText(); notebook.flushAll { ok in self.say("saved ok=\(ok)") }
         case "drag-free": if words.count == 4, let index = Int(words[1]), let dx = Double(words[2]), let dy = Double(words[3]) { detail.debug.dragFree(index, dx: dx, dy: dy); say("ack drag-free") }

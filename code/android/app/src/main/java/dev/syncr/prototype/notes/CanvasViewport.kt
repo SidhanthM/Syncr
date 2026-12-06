@@ -12,7 +12,7 @@ internal class CanvasViewport {
     var mapping: SheetMapping? = null
         private set
 
-    var geometry: NoteGeometry = PagedGeometry()
+    var geometry: NoteGeometry = OpenPageGeometry()
         private set
 
     var width = 0
@@ -56,7 +56,7 @@ internal class CanvasViewport {
         mapping = Viewport.fitColumn(geometry, mapping, width, height)
     }
 
-    /** Jumps to [m] (a page, a fit), kept on the paper. */
+    /** Jumps to [m] (a fit), kept on the paper. */
     fun setMapping(m: SheetMapping) { mapping = clamp(m) }
 
     /** Zooms to [scale] about a screen point, without the pinch scale limits. */
@@ -70,42 +70,15 @@ internal class CanvasViewport {
         mapping = clamp(SheetMapping(scale, tx, anchorScreenY - anchorSheetY * scale))
     }
 
-    /**
-     * How far (px) the finger has dragged past the end of the paper without the paper following: [pullX] is positive toward
-     * the end (the next page), negative toward the start; [pullY] is positive past the bottom. Only a pan with no zoom adds to
-     * them, and dragging back takes them off first. They feed the pull-to-add and the page flip, and are drawn as a stretch.
-     */
-    var pullX = 0f
-        private set
-    var pullY = 0f
-        private set
-
-    fun setPull(x: Float, y: Float) { pullX = x; pullY = y }
-
     /** Pan by ([dx], [dy]) and zoom by [factor] about a screen point, within the geometry's scale range. */
-    fun navigate(dx: Float, dy: Float, factor: Float, focusX: Float, focusY: Float, track: Boolean = false) {
+    fun navigate(dx: Float, dy: Float, factor: Float, focusX: Float, focusY: Float) {
         val m = mapping ?: return
-        var mx = dx; var my = dy
-        if (factor == 1f && track) {
-            // Dragging back from a pull first takes the pull off.
-            if (pullX > 0f && mx > 0f) { val a = minOf(pullX, mx); pullX -= a; mx -= a }
-            if (pullX < 0f && mx < 0f) { val a = minOf(-pullX, -mx); pullX += a; mx += a }
-            if (pullY > 0f && my > 0f) { val a = minOf(pullY, my); pullY -= a; my -= a }
-        }
         val next = (m.scale * factor).coerceIn(geometry.scaleRange(fitScale))
-        val moved = m.navigate(mx, my, next / m.scale, focusX, focusY)
-        val clamped = clamp(moved)
-        if (factor == 1f && track) {
-            // What the paper refused to move is the finger's pull past its end.
-            pullX -= moved.tx - clamped.tx
-            if (moved.ty < clamped.ty) pullY += clamped.ty - moved.ty
-        }
-        mapping = clamped
+        mapping = clamp(m.navigate(dx, dy, next / m.scale, focusX, focusY))
     }
 
     /**
-     * Where a pinch that ends here settles: fit-width (and, on a legacy column, 100%) when close. Pages settle at fit-width
-     * within 5%; a canvas, which has no fit, at 100% within 3%. Null when it stays put.
+     * Where a pinch that ends here settles: fit-width and 100% when close; a canvas, which has no fit, at 100% within 3%. Null when it stays put.
      */
     fun snapTarget(): Float? {
         val m = mapping ?: return null
@@ -114,9 +87,7 @@ internal class CanvasViewport {
             val off = abs(Xn.zoomOf(m.scale) - 1f)
             return whole.takeIf { off > 1e-4f && off <= CANVAS_SNAP }
         }
-        val paged = (geometry as? PagedGeometry)?.spots?.isNotEmpty() == true
-        val target = if (paged) PageNav.snapToFit(m.scale, fitScale) else Viewport.snapScale(m.scale, fitScale)
-        return target.takeIf { it != m.scale }
+        return Viewport.snapScale(m.scale, fitScale).takeIf { it != m.scale }
     }
 
     /** Double-tap at fit zooms in to at least 100%. Returns false when not at fit, so the caller fits instead. */
@@ -230,7 +201,7 @@ internal class PanZoomTracker(private val zoomSlop: Float = 0f, private val minS
                     span = next
                 }
             }
-            viewport.navigate(dx, dy, factor, previous.first, previous.second, track = true)
+            viewport.navigate(dx, dy, factor, previous.first, previous.second)
         }
         focus = x to y
         if (!zooming) span = spread

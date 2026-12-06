@@ -4,9 +4,6 @@ import AppKit
 @MainActor package protocol CommandNoteView: AnyObject {
     var showsCanvas: Bool { get }
     var visibleCanvasRect: CGRect { get }
-    var currentPageForText: NoteGeometry.Page? { get }
-    var thumbnailsShown: Bool { get }
-    var pageView: NoteGeometry.View { get }
     func flushText()
     /// Puts the cursor in the note's text.
     func focusBody()
@@ -14,10 +11,6 @@ import AppKit
     func zoomIn()
     func zoomOut()
     func fit()
-    func fitPage(_ fit: NoteGeometry.Fit)
-    func setThumbnails(_ on: Bool)
-    func setPageView(_ view: NoteGeometry.View)
-    func stepPage(_ delta: Int)
 }
 
 /// What a command asks the companion for.
@@ -32,7 +25,7 @@ import AppKit
 package enum CommandScreen: Equatable, Sendable {
     case settings, hotkeys, pairPhone
     case commandPalette, tags, outline, quickSwitcher, searchNotes, slashMenu, moveNote, restoreNote, forgetPhone
-    case newPagedNote, newCanvas, newNotebook, rename(note: String)
+    case newCanvas, newNotebook, rename(note: String), deleteFixedPages
     case importMarkdown, exportMarkdown, importCopy, exportCopy, chooseFolder
 }
 
@@ -51,32 +44,25 @@ package enum CommandScreen: Equatable, Sendable {
     /// A formatting shortcut, or Find, on the text editor that has the keys.
     func editorShortcut(_ name: String)
     func findInEditor()
-    func addPage()
     func fail(_ error: Error)
 }
 
-/// Where a New free text block goes: canvas units, on `sheet` when the box belongs to a page.
+/// Where a New free text block goes, in canvas units.
 package struct FreeTextPlacement: Equatable, Sendable {
     package var x, y: CGFloat
-    package var sheet: String?
     /// The view fits the note afterwards, so that the box is in sight.
     package var fitAfter = false
 
-    package init(x: CGFloat, y: CGFloat, sheet: String? = nil, fitAfter: Bool = false) {
-        self.x = x; self.y = y; self.sheet = sheet; self.fitAfter = fitAfter
+    package init(x: CGFloat, y: CGFloat, fitAfter: Bool = false) {
+        self.x = x; self.y = y; self.fitAfter = fitAfter
     }
 
-    package static func place(canvas: Bool, visible: () -> CGRect, geometry: NoteGeometry?, currentPage: () -> NoteGeometry.Page?) -> FreeTextPlacement {
+    package static func place(canvas: Bool, visible: () -> CGRect) -> FreeTextPlacement {
         if canvas {
             let view = visible()   // a canvas: at the left third of what you are looking at
             return FreeTextPlacement(x: view.minX + view.width / 3, y: view.midY - 40)
         }
-        if let g = geometry, g.drawsPaper, !g.hasLegacyPage || g.pages.count > 1, let page = currentPage() {
-            let at = visible()
-            return FreeTextPlacement(x: min(max(0, at.midX - page.rect.minX - 300), page.rect.width - 400),
-                                     y: min(max(0, at.midY - page.rect.minY - 100), page.rect.height - 200), sheet: page.sheetId)
-        }
-        return FreeTextPlacement(x: 3400, y: 200, fitAfter: true)
+        return FreeTextPlacement(x: 3400, y: 200, fitAfter: true)   // a page: beside the column
     }
 }
 
@@ -120,7 +106,6 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .slashMenu: host.open(.slashMenu)
         case .freeText: addFreeText()
         case .newNote: attempt { try notebook.openToday(); host.noteView.focusBody() }
-        case .newPagedNote: host.open(.newPagedNote)
         case .newCanvas: host.open(.newCanvas)
         case .newNotebook: host.open(.newNotebook)
         case .quickSwitcher: host.open(.quickSwitcher)
@@ -128,23 +113,13 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .moveNote: host.open(.moveNote)
         case .deleteNote: if let id = workspace.active { attempt { try workspace.delete(id) } }
         case .restoreNote: host.open(.restoreNote)
+        case .deleteFixedPages: host.open(.deleteFixedPages)
         case .goBack: workspace.goBack()
         case .goForward: workspace.goForward()
         case .toggleSidebar: host.setSidebarCollapsed(!host.sidebarCollapsed)
         case .zoomIn: host.noteView.zoomIn()
         case .zoomOut: host.noteView.zoomOut()
         case .fit: host.noteView.fit()
-        case .fitPage: host.noteView.fitPage(.whole)
-        case .fitPageWidth: host.noteView.fitPage(.width)
-        case .fitPageHeight: host.noteView.fitPage(.height)
-        case .toggleThumbnails: host.noteView.setThumbnails(!host.noteView.thumbnailsShown)
-        case .addPage: host.addPage()
-        case .layoutSingle: changePageView { $0.mode = .single }
-        case .layoutDouble: changePageView { $0.mode = .double }
-        case .layoutCover: changePageView { $0.mode = .cover }
-        case .toggleFlip: changePageView { $0.flip.toggle() }
-        case .nextPage: host.noteView.stepPage(1)
-        case .previousPage: host.noteView.stepPage(-1)
         case .pairPhone: host.open(.pairPhone)
         case .phoneLink: host.link?.setEnabled(!(host.link?.enabled ?? true))
         case .followPhone: host.link?.setFollow(!(host.link?.follow ?? true))
@@ -186,15 +161,8 @@ package struct FreeTextPlacement: Equatable, Sendable {
     private func addFreeText() {
         guard let id = workspace.active else { return }
         let view = host.noteView
-        let at = FreeTextPlacement.place(canvas: view.showsCanvas, visible: { view.visibleCanvasRect },
-                                         geometry: model.drawing?.geometry, currentPage: { view.currentPageForText })
-        notebook.addFree(note: id, x: at.x, y: at.y, sheet: at.sheet)
+        let at = FreeTextPlacement.place(canvas: view.showsCanvas, visible: { view.visibleCanvasRect })
+        notebook.addFree(note: id, x: at.x, y: at.y)
         if at.fitAfter { view.fit() }
-    }
-
-    private func changePageView(_ change: (inout NoteGeometry.View) -> Void) {
-        var view = host.noteView.pageView
-        change(&view)
-        host.noteView.setPageView(view)
     }
 }

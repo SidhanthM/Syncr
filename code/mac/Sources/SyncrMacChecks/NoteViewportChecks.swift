@@ -13,47 +13,22 @@ import SyncrMacKit
     var inkAcross: ClosedRange<Float> = 0...0
     var hasWindow = false
     var scrollIsMomentum = false
-    var shownNote: String? = "note"
-    var kept: NoteGeometry.View?
-    var viewportChanges = 0, redraws = 0, sheetChanges = 0
+    var viewportChanges = 0, redraws = 0
     init(_ geometry: NoteGeometry) { self.geometry = geometry }
-    func keepPageView(_ view: NoteGeometry.View, for note: String) { kept = view; geometry.view = view }
     func viewportChanged() { viewportChanges += 1 }
     func requestRedraw() { redraws += 1 }
-    func currentSheetChanged() { sheetChanges += 1 }
 }
 
-/// Lets timers and queued work run for `seconds`.
-@MainActor private func settle(_ seconds: Double = 0.4) {
-    let end = Date().addingTimeInterval(seconds)
-    while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
-}
-
-private func pagedGeometry(flip: Bool = false) -> NoteGeometry {
-    let pages = (0..<3).map { i in
-        NoteGeometry.Page(sheetId: "p\(i + 1)", rect: flip ? CGRect(x: i * 2000, y: 0, width: 1600, height: 2300) : CGRect(x: 0, y: i * 2400, width: 1600, height: 2300),
-                          row: i, autoHeight: false)
-    }
-    return NoteGeometry(pages: pages, view: NoteGeometry.View(flip: flip))
-}
-
-/// The pinch, the pull, the flip and the centring, driven as numbers: no view, no window, no event.
+/// The pinch and the centring, driven as numbers: no view, no window, no event.
 @MainActor func noteViewportControllerChecks() throws {
-    let host = FakeViewportHost(pagedGeometry())
+    let host = FakeViewportHost(.legacy)
     let mover = NoteViewportController(canvasSession: CanvasSession())
     mover.host = host
-    var added = 0
-    mover.onAddPageAtEnd = { added += 1 }
     func close(_ a: Float, _ b: Float, _ tolerance: Float = 0.05) -> Bool { abs(a - b) <= tolerance }
-    mover.reset(opening: true)
-    mover.pagesKnown(host.geometry)
-    let fitWidth = NoteGeometry.zoom(visibleWidth: Float(1600 + 2 * NoteGeometry.sideMargin), view: host.viewSize)
-    try check(close(mover.viewport.zoom, fitWidth, 0.001) && mover.currentSheet == "p1", "viewport: a note just opened is fitted to its first page's width")
-    let opened = mover.viewport
-    mover.pagesKnown(host.geometry)
-    try check(mover.viewport == opened && host.viewportChanges > 0 && host.sheetChanges == 1, "viewport: fitted once, and the host was told")
+    mover.reset()
+    try check(mover.viewport == Viewport() && host.viewportChanges > 0, "viewport: a note just opened starts at its first view, and the host was told")
 
-    // A pinch keeps the point under it where it was, and one let go near the page's width settles on it.
+    // A pinch keeps the point under it where it was.
     mover.move(0, 500)
     let size = host.viewSize, point = CGPoint(x: 900, y: 200)
     func under(_ v: Viewport) -> (Float, Float) {
@@ -64,46 +39,10 @@ private func pagedGeometry(flip: Bool = false) -> NoteGeometry {
     mover.pinchBegan(at: point); mover.pinchChanged(magnification: 0.5)
     try check(close(mover.viewport.zoom, from * 1.5, 0.001) && close(under(mover.viewport).0, anchor.0, 0.5) && close(under(mover.viewport).1, anchor.1, 0.5),
               "viewport: a pinch zooms about the point under the fingers")
-    mover.pinchChanged(magnification: 0.03); mover.pinchEnded()
-    try check(close(mover.viewport.zoom, from, 0.001), "viewport: a pinch let go near the page's width snaps to it")
+    mover.pinchEnded()
     let still = mover.viewport
     mover.pinchBegan(at: CGPoint(x: -5, y: 200)); mover.pinchChanged(magnification: 1); mover.pinchEnded()
     try check(mover.viewport == still, "viewport: a pinch that begins outside the page area does nothing")
-
-    // The pull past the end: coasting does not pull, a short pull asks for nothing, a long one for one page.
-    mover.move(0, 100_000)
-    host.scrollIsMomentum = true
-    for _ in 0..<20 { mover.scroll(x: 0, y: 100) }
-    mover.scrollEnded()
-    try check(added == 0, "viewport: the trackpad's coasting pulls nothing")
-    host.scrollIsMomentum = false
-    mover.scroll(x: 0, y: 30); mover.scrollEnded()
-    try check(added == 0, "viewport: a short pull asks for no page")
-    for _ in 0..<20 { mover.scroll(x: 0, y: 100) }
-    mover.scrollEnded()
-    try spinMainLoop("spring back", timeout: 2) { added == 1 }
-    settle()   // the spring back
-
-    // Page navigation, the layout and the flip.
-    mover.goToPage("p1"); try check(mover.currentSheet == "p1", "viewport: go to a page")
-    mover.stepPage(1); try check(mover.currentSheet == "p2", "viewport: step a page")
-    mover.stepPage(10); try check(mover.currentSheet == "p3", "viewport: stepping stops at the last page")
-    host.geometry = pagedGeometry(flip: true)
-    mover.goToPage("p1")
-    try check(mover.currentSheet == "p1", "viewport: a flipped note shows the first row")
-    // A row fitted whole is against both of its sides, so a sideways gesture on it is a pull from the first movement.
-    func pullSideways(_ dx: Float) {
-        for _ in 0..<14 { mover.scroll(x: dx, y: 0) }
-        mover.scrollEnded()
-        settle()
-    }
-    pullSideways(80); try check(mover.currentSheet == "p2" && added == 1, "viewport: a pull sideways turns to the next row (\(mover.currentSheet ?? "-"), \(added))")
-    pullSideways(-80); try check(mover.currentSheet == "p1", "viewport: and back")
-    pullSideways(80); pullSideways(80); pullSideways(80)
-    try check(mover.currentSheet == "p3" && added == 2, "viewport: past the last row a pull asks for a page (\(added))")
-    mover.setPageView(NoteGeometry.View(mode: .double, flip: false))
-    try check(host.kept == NoteGeometry.View(mode: .double, flip: false), "viewport: the layout is kept for the note")
-    settle(0.1)
 
     // The centred document view follows the view's size until the reader pans.
     host.geometry = .legacy

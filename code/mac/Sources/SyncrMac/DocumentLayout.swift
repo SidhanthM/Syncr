@@ -32,17 +32,11 @@ package struct DocumentLayoutLine: Equatable {
     package static let normalPointsPerUnit: CGFloat = 1.0 / 3
     /// The note view's width in points; 0 before there is a view, when the width Fit shows stands in for the window.
     package static var viewWidth: CGFloat = 0
-    /// A note whose first page is fixed-size keeps its column inside that page (`pageWidth`), 100 units of room each side; the
-    /// setting can only make it narrower. `nil` for a bare page, which has no width of its own.
-    package static func columnWidth(pageWidth: CGFloat? = nil) -> CGFloat {
-        let cap = pageWidth.map { $0 - 2 * columnLeft } ?? .infinity
-        guard !AppPreferences.shared.values.readableLineLength else { return min(cap, 43.75 * bodySize) }
+    /// The text column's width: readable line length, or the window's.
+    package static func columnWidth() -> CGFloat {
+        guard !AppPreferences.shared.values.readableLineLength else { return 43.75 * bodySize }
         let window = viewWidth > 0 ? viewWidth / normalPointsPerUnit : CGFloat(referenceCanvas.width)
-        return min(cap, max(600, window - columnLeft - 2 * bodySize))
-    }
-    /// The width of the note's first page when that page is fixed-size (not the bare auto-height one); the column's limit.
-    nonisolated package static func fixedPageWidth(_ snapshot: NoteSnapshot) -> CGFloat? {
-        snapshot.pages.first { !$0.tombstone }.flatMap { $0.autoHeight ? nil : CGFloat($0.width) }
+        return max(600, window - columnLeft - 2 * bodySize)
     }
     /// Headings are only a little larger than the body, medium weight and tightly tracked (rework-v1 §T).
     static func headingFont(_ level: Int) -> NSFont {
@@ -55,7 +49,7 @@ package struct DocumentLayoutLine: Equatable {
         return DocumentPage(title: note.title, text: block.text,
                             x: CGFloat(block.originX) + CGFloat(block.transform.tx) + columnLeft,
                             y: CGFloat(block.originY) + CGFloat(block.transform.ty) + 260,
-                            width: columnWidth(pageWidth: fixedPageWidth(note)))
+                            width: columnWidth())
     }
     package static func image(note: NoteSnapshot, scale: CGFloat = 0.5) -> NSImage? {
         guard let page = page(note: note) else { return nil }

@@ -88,6 +88,9 @@ sealed interface LibraryTask {
     data class PurgeNote(val noteId: String) : LibraryTask
 }
 
+/** A note with fixed pages, which the app no longer opens. */
+data class RefusedNote(val noteId: String, val title: String)
+
 /** Recently deleted notes are purged after this long, on library load. */
 const val DELETED_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
 
@@ -104,8 +107,8 @@ data class NotesState(
     val samples: Map<String, SampleChannels> = emptyMap(),
     val pending: List<PendingEdit> = emptyList(),
     val creation: CreateNoteRequest? = null,
-    /** The page size and look to give the new note once it exists; consumed with [creation]. */
-    val creationLayout: NewNoteLayout? = null,
+    /** A note that was asked for and refused because it has fixed pages (decision 57); shown as a message with a Delete button. */
+    val refused: RefusedNote? = null,
     val authorId: String? = null,
     val busy: Boolean = false,
     val closing: Boolean = false,

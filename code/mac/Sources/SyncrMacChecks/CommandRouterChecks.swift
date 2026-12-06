@@ -26,25 +26,16 @@ import SyncrMacKit
     func open(_ screen: CommandScreen) { calls.append("open \(screen)") }
     func editorShortcut(_ name: String) { calls.append("shortcut \(name)") }
     func findInEditor() { calls.append("find") }
-    func addPage() { calls.append("add-page") }
     func fail(_ error: Error) { calls.append("fail \(error.localizedDescription)") }
 
     var showsCanvas = false
     var visibleCanvasRect = CGRect.zero
-    var currentPageForText: NoteGeometry.Page?
-    var thumbnailsShown = false
-    var pageView = NoteGeometry.View()
-    var pageViews: [NoteGeometry.View] = []
     func flushText() { calls.append("flush") }
     func focusBody() { calls.append("focus-body") }
     func documentView() { calls.append("document-view") }
     func zoomIn() { calls.append("zoom-in") }
     func zoomOut() { calls.append("zoom-out") }
     func fit() { calls.append("fit") }
-    func fitPage(_ fit: NoteGeometry.Fit) { calls.append("fit-page \(fit)") }
-    func setThumbnails(_ on: Bool) { thumbnailsShown = on; calls.append("thumbnails \(on)") }
-    func setPageView(_ view: NoteGeometry.View) { pageView = view; pageViews.append(view) }
-    func stepPage(_ delta: Int) { calls.append("step \(delta)") }
 
     func ask(draw: Bool, all: Bool) { calls.append("ask draw=\(draw) all=\(all)") }
     func showSettings() { calls.append("companion-settings") }
@@ -75,19 +66,17 @@ import SyncrMacKit
         .bold: ["shortcut bold"], .italic: ["shortcut italic"], .insertLink: ["shortcut link"], .toggleTask: ["shortcut task"],
         .findInNote: ["find"], .searchNotes: ["open searchNotes"], .documentView: ["document-view"],
         .importMarkdown: ["open importMarkdown"], .exportMarkdown: ["open exportMarkdown"], .slashMenu: ["open slashMenu"], .freeText: [],
-        .newPagedNote: ["open newPagedNote"], .newCanvas: ["open newCanvas"], .newNotebook: ["open newNotebook"], .quickSwitcher: ["open quickSwitcher"],
-        .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [], .restoreNote: ["open restoreNote"],
+        .newCanvas: ["open newCanvas"], .newNotebook: ["open newNotebook"], .quickSwitcher: ["open quickSwitcher"],
+        .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [], .restoreNote: ["open restoreNote"], .deleteFixedPages: ["open deleteFixedPages"],
         .goBack: [], .goForward: [],
         .zoomIn: ["zoom-in"], .zoomOut: ["zoom-out"], .fit: ["fit"],
-        .fitPage: ["fit-page whole"], .fitPageWidth: ["fit-page width"], .fitPageHeight: ["fit-page height"],
-        .addPage: ["add-page"], .nextPage: ["step 1"], .previousPage: ["step -1"],
         .pairPhone: ["open pairPhone"], .phoneLink: [], .followPhone: [], .forgetPhone: ["open forgetPhone"],
         .toolPen: [], .toolHighlighter: [], .toolEraser: [], .toolLasso: [], .toolTyping: [],
         .importExport: ["open importCopy"], .exportCopy: ["open exportCopy"], .chooseFolder: ["open chooseFolder"],
         .replayTestStroke: [], .replayHighlighter: [], .replayCancelled: [], .replayViewRelative: [], .simulateDisconnect: [],
     ]
     // These keep state from one run to the next, or write to the library: checked on their own.
-    let apart: Set<AppCommand> = [.toggleSidebar, .toggleThumbnails, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .newNote]
+    let apart: Set<AppCommand> = [.toggleSidebar, .newNote]
     try withRouter { router, host, _, _ in
         for command in AppCommand.allCases where !apart.contains(command) {
             guard let expected = want[command] else { throw CheckFailure(description: "no expectation for the command \(command.rawValue)") }
@@ -98,12 +87,6 @@ import SyncrMacKit
         host.sidebarCollapsed = false
         router.run(.toggleSidebar); router.run(.toggleSidebar)
         try check(host.take() == ["sidebar true", "sidebar false"], "the sidebar toggles from where it is")
-        router.run(.toggleThumbnails); router.run(.toggleThumbnails)
-        try check(host.take() == ["thumbnails true", "thumbnails false"], "thumbnails toggle from where they are")
-        for command in [AppCommand.layoutDouble, .toggleFlip, .layoutCover, .layoutSingle, .toggleFlip] { router.run(command) }
-        typealias View = NoteGeometry.View
-        try check(host.pageViews == [View(mode: .double), View(mode: .double, flip: true), View(mode: .cover, flip: true),
-                                     View(mode: .single, flip: true), View(mode: .single)] && host.take().isEmpty, "layout and flip each keep the other")
     }
 }
 
@@ -173,31 +156,16 @@ private final class UndoTextView: NSTextView {
 }
 
 @MainActor private func routerFreeTextChecks() throws {
-    var visibleReads = 0, pageReads = 0
-    func place(canvas: Bool, geometry: NoteGeometry?, page: NoteGeometry.Page?, visible: CGRect) -> FreeTextPlacement {
-        FreeTextPlacement.place(canvas: canvas, visible: { visibleReads += 1; return visible }, geometry: geometry, currentPage: { pageReads += 1; return page })
+    var visibleReads = 0
+    func place(canvas: Bool, visible: CGRect) -> FreeTextPlacement {
+        FreeTextPlacement.place(canvas: canvas, visible: { visibleReads += 1; return visible })
     }
     let visible = CGRect(x: 4000, y: 1000, width: 1200, height: 800)
-    try check(place(canvas: true, geometry: .canvas, page: nil, visible: visible) == FreeTextPlacement(x: 4400, y: 1360),
+    try check(place(canvas: true, visible: visible) == FreeTextPlacement(x: 4400, y: 1360),
               "on a canvas: a third across what is in view, a little above its middle")
-    try check(pageReads == 0, "a canvas asks for no page")
-
-    let one = NoteGeometry.Page(sheetId: "a", rect: CGRect(x: 0, y: 0, width: 1600, height: 2262), row: 0, autoHeight: false)
-    let two = NoteGeometry.Page(sheetId: "b", rect: CGRect(x: 4820, y: 369, width: 1600, height: 2262), row: 0, autoHeight: false)
-    let paged = NoteGeometry(pages: [one, two])
-    try check(place(canvas: false, geometry: paged, page: two, visible: visible) == FreeTextPlacement(x: 0, y: 931, sheet: "b"),
-              "on a page: from the middle of the view, in the page's own units, kept inside its left edge")
-    try check(place(canvas: false, geometry: paged, page: one, visible: CGRect(x: 6000, y: 6000, width: 100, height: 100))
-              == FreeTextPlacement(x: 1200, y: 2062, sheet: "a"), "and kept inside its far edges")
-
-    let oldPage = NoteGeometry.Page(sheetId: "old", rect: CGRect(x: 0, y: 0, width: 4800, height: 3000), row: 0, autoHeight: true)
-    visibleReads = 0; pageReads = 0
-    let fallback = FreeTextPlacement(x: 3400, y: 200, fitAfter: true)
-    try check(place(canvas: false, geometry: NoteGeometry(pages: [oldPage]), page: oldPage, visible: visible) == fallback,
-              "a note that is only the old page: beside its column, then fit")
-    try check(place(canvas: false, geometry: nil, page: one, visible: visible) == fallback, "and so with nothing drawn yet")
-    try check(visibleReads == 0 && pageReads == 0, "neither the view nor the page is asked for then")
-    try check(place(canvas: false, geometry: paged, page: nil, visible: visible) == fallback, "and with no page in view")
+    visibleReads = 0
+    try check(place(canvas: false, visible: visible) == FreeTextPlacement(x: 3400, y: 200, fitAfter: true), "on a note: beside its column, then fit")
+    try check(visibleReads == 0, "and the view is not asked for")
 
     // Through the command, the box is stored where it was placed.
     try withRouter { router, host, model, workspace in

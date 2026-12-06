@@ -10,7 +10,7 @@ import SyncrMacKit
     try check(store.binding(for: .toggleSidebar) == KeyBinding("\\"), "left sidebar default")
     try check(store.binding(for: .settings) == KeyBinding(","), "settings default")
     try check(store.binding(for: .browseTags) == nil, "browse tags starts empty")
-    try check(store.binding(for: .newNote) == KeyBinding("n") && store.binding(for: .newPagedNote) == nil, "New Note keeps Cmd-N; New Paged Note starts empty")
+    try check(store.binding(for: .newNote) == KeyBinding("n") && store.binding(for: .deleteFixedPages) == nil, "New Note keeps Cmd-N; Delete Notes with Fixed Pages starts empty")
     try check(!HotkeyStore.commands.contains(where: \.isDebug), "debug commands excluded")
     var defaults: Set<KeyBinding> = []
     for command in HotkeyStore.commands {
@@ -85,7 +85,8 @@ import SyncrMacKit
     try JSONEncoder().encode(duplicates).write(to: url)
     try check(HotkeyStore(url: url).loadWarning != nil, "hand-edited conflicting settings rejected")
 
-    let retired = ["toggleBacklinks", "showRightSidebar", "hideRightSidebar", "showLeftSidebar", "hideLeftSidebar", "closeTab", "nextTab", "previousTab", "dailyNote"]
+    let retired = ["toggleBacklinks", "showRightSidebar", "hideRightSidebar", "showLeftSidebar", "hideLeftSidebar", "closeTab", "nextTab", "previousTab", "dailyNote",
+                   "newPagedNote", "toggleThumbnails", "addPage", "fitPage", "fitPageWidth", "fitPageHeight", "layoutSingle", "layoutDouble", "layoutCover", "toggleFlip", "nextPage", "previousPage"]
     try check(retired.allSatisfy { AppCommand(rawValue: $0) == nil }, "retired sidebar commands removed from hotkey discovery")
     let legacyURL = temp.appendingPathComponent("legacy-hotkeys.json")
     let legacy = HotkeyStore.File(overrides: [
@@ -93,6 +94,7 @@ import SyncrMacKit
         "showRightSidebar": [custom], "hideRightSidebar": [],
         "showLeftSidebar": [KeyBinding("l", [.control, .shift])], "hideLeftSidebar": [],
         "closeTab": [KeyBinding("b", [.control, .shift])], "nextTab": [], "dailyNote": [KeyBinding("d")],
+        "addPage": [KeyBinding("\r", [.command, .shift])], "toggleThumbnails": [KeyBinding("1", [.command, .option])], "newPagedNote": [KeyBinding("p", [.command, .shift])],
         AppCommand.bold.rawValue: [KeyBinding("b", [.control, .shift])]
     ])
     try JSONEncoder().encode(legacy).write(to: legacyURL)

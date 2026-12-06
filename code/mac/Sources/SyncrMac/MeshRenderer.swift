@@ -260,30 +260,6 @@ package final class MeshRenderer {
         }
     }
 
-    /// The paper of one page size and ruling, uploaded once: the sheet quad first, then the ruling's triangles.
-    private struct PaperKey: Hashable { var width: UInt32; var height: UInt32; var pattern: UInt8; var spacing: UInt32 }
-    private struct PaperBuffers { let positions: MTLBuffer; let sheetIndices: MTLBuffer; let ruling: (indices: MTLBuffer, count: Int)? }
-    private var paperCache: [PaperKey: PaperBuffers] = [:]
-    private func paperMesh(width: Float, height: Float, style: NoteGeometry.Style) -> PaperBuffers {
-        let key = PaperKey(width: width.bitPattern, height: height.bitPattern, pattern: style.pattern, spacing: style.spacing.bitPattern)
-        if let cached = paperCache[key] { return cached }
-        var mesh = PagePaper.sheet(width: width, height: height)
-        let sheetIndices = mesh.indices
-        var ruling: [UInt32] = []
-        if let extra = PagePaper.ruling(pattern: style.pattern, width: width, height: height, spacing: style.spacing) {
-            let base = UInt32(mesh.positions.count)
-            mesh.positions += extra.positions
-            ruling = extra.indices.map { $0 + base }
-        }
-        let positions = device.makeBuffer(bytes: mesh.positions, length: mesh.positions.count * MemoryLayout<SIMD2<Float>>.stride)!
-        let sheet = device.makeBuffer(bytes: sheetIndices, length: sheetIndices.count * 4)!
-        let rulingBuffer = ruling.isEmpty ? nil : device.makeBuffer(bytes: ruling, length: ruling.count * 4)
-        let made = PaperBuffers(positions: positions, sheetIndices: sheet, ruling: rulingBuffer.map { ($0, ruling.count) })
-        if paperCache.count > 48 { paperCache.removeAll() }
-        paperCache[key] = made
-        return made
-    }
-
     /// A single 4x MSAA pass for either output. Pass a drawable to present without blocking, or `completion` alone to draw
     /// offscreen without blocking; with neither, wait for offscreen pixel inspection. No per-stroke render passes.
     /// `wet` is the live-ink layer: drawn after the committed strokes in this same pass, continuing
@@ -305,15 +281,12 @@ package final class MeshRenderer {
         guard let buffer = queue.makeCommandBuffer() else { throw RendererError.unavailable }
         let visible = viewport.visibleSize(CGSize(width: target.width, height: target.height))
         let geometry = drawing?.geometry ?? .legacy
-        // Whether pages rule what is drawn (hidden sheets, clipping), and whether their sheets are drawn on a desk.
+        // Whether the pages rule what is drawn: the ink of a deleted page is not.
         let showPaper = geometry.drawsPaper && !paperless
-        let showSheets = showPaper && !geometry.isBarePage
-        let pageColour = NotePalette.rgba(ThemeTokens.page(dark))
-        // With sheets the window behind them is the desk; without (one auto-height page, or a drawing with no snapshot) the whole view is paper.
-        let paper = showSheets ? NotePalette.rgba(ThemeTokens.well(dark)) : pageColour
+        // The whole view is paper: a note is one auto-height page with no box.
+        let paper = NotePalette.rgba(ThemeTokens.page(dark))
         let overlay = drawing?.overlay ?? InkOverlay()
         let origins = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
-        let target0 = SIMD2<Float>(Float(target.width), Float(target.height))
         func passDescriptor(resolving resolve: MTLTexture, clearing: Bool) -> MTLRenderPassDescriptor {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = colourTarget
@@ -371,53 +344,6 @@ package final class MeshRenderer {
                 encoder.setVertexBytes(&uniforms, length: MemoryLayout<MeshUniforms>.stride, index: 2)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             }
-            let full = MTLScissorRect(x: 0, y: 0, width: target.width, height: target.height)
-            /// Confines drawing to a page's rectangle (ink outside a page is kept but clipped); false when none of it is on screen.
-            func clip(to rect: CGRect?) -> Bool {
-                guard let rect else { encoder.setScissorRect(full); return true }
-                let x0 = max(0, ((Float(rect.minX) - viewport.left) / visible.x * target0.x).rounded(.down))
-                let y0 = max(0, ((Float(rect.minY) - viewport.top) / visible.y * target0.y).rounded(.down))
-                let x1 = min(target0.x, ((Float(rect.maxX) - viewport.left) / visible.x * target0.x).rounded(.up))
-                let y1 = min(target0.y, ((Float(rect.maxY) - viewport.top) / visible.y * target0.y).rounded(.up))
-                guard x1 > x0, y1 > y0 else { return false }
-                encoder.setScissorRect(MTLScissorRect(x: Int(x0), y: Int(y0), width: Int(x1 - x0), height: Int(y1 - y0)))
-                return true
-            }
-            if committed && showSheets {
-                let unitsPerPixel = visible.x / target0.x
-                var borders: [PagePaper.Mesh] = []
-                let line = max(1, unitsPerPixel)
-                for page in geometry.pages where visibleBounds(Float(page.rect.minX), Float(page.rect.minY), Float(page.rect.maxX), Float(page.rect.maxY)) {
-                    let sheet = paperMesh(width: Float(page.rect.width), height: Float(page.rect.height), style: page.style)
-                    let origin = SIMD2(Float(page.rect.minX), Float(page.rect.minY))
-                    let fill = page.style.paper.map { NotePalette.rgba(UInt32($0.w) << 24 | UInt32($0.x) << 16 | UInt32($0.y) << 8 | UInt32($0.z)) } ?? pageColour
-                    bind(false)
-                    draw(sheet.positions, sheet.sheetIndices, count: 6, origin: origin, colour: SIMD4(fill.x, fill.y, fill.z, 1))
-                    if let ruling = sheet.ruling {
-                        let c = page.style.patternColour
-                        bind(true)   // one stencil reference per page: crossings of a grid do not blend twice
-                        encoder.setVertexBuffer(sheet.positions, offset: 0, index: 0)
-                        encoder.setVertexBuffer(ruling.indices, offset: 0, index: 1)
-                        var u = MeshUniforms(origin: origin, viewport: SIMD2(viewport.left, viewport.top), size: visible,
-                                             colour: SIMD4(Float(c.x), Float(c.y), Float(c.z), Float(c.w)) / 255)
-                        encoder.setVertexBytes(&u, length: MemoryLayout<MeshUniforms>.stride, index: 2)
-                        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: ruling.count)
-                    }
-                    let r = page.rect
-                    var border = PagePaper.Mesh()
-                    border.quad(Float(r.minX) - line, Float(r.minY) - line, Float(r.maxX) + line, Float(r.minY))
-                    border.quad(Float(r.minX) - line, Float(r.maxY), Float(r.maxX) + line, Float(r.maxY) + line)
-                    border.quad(Float(r.minX) - line, Float(r.minY), Float(r.minX), Float(r.maxY))
-                    border.quad(Float(r.maxX), Float(r.minY), Float(r.maxX) + line, Float(r.maxY))
-                    borders.append(border)
-                }
-                if !borders.isEmpty {
-                    let edge = NotePalette.rgba(ThemeTokens.muted(dark))
-                    // One stencil reference for all of them, so borders that overlap do not blend twice.
-                    bind(true)
-                    for border in borders { drawBytes(border.positions, count: border.positions.count, border.indices, colour: SIMD4(edge.x, edge.y, edge.z, 0.45)) }
-                }
-            }
             if committed {
                 func drawUpload(_ upload: Upload) {
                     let stroke = upload.stroke, mesh = stroke.mesh
@@ -428,8 +354,6 @@ package final class MeshRenderer {
                     let ox = stroke.originX + place.x, oy = stroke.originY + place.y
                     // Ink being moved is drawn through the gesture's transform, so it is not culled by its stored place.
                     guard marked == 2 || visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
-                    // A page clips its ink; an auto-height page does not.
-                    if showPaper { guard clip(to: geometry.page(forSheet: stroke.sheetId).flatMap { $0.autoHeight ? nil : $0.rect }) else { return } }
                     bind(stroke.highlighter)
                     draw(upload.vertices, upload.indices, count: mesh.indices.count / 4, origin: SIMD2(ox, oy),
                          colour: inkColour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter),
@@ -444,26 +368,17 @@ package final class MeshRenderer {
                 } else {
                     for upload in uploads { drawUpload(upload) }
                 }
-                if showPaper { _ = clip(to: nil) }
             }
             guard wetLayer else { return }
-            // Wet layer, in note units. The first sheet of an old note takes live ink as it always did; with pages the ink
-            // belongs to the page under the pen's first point and is clipped to it.
+            // Wet layer, in note units: live ink lands on the page and is not clipped.
             for stroke in wet?.strokes ?? [] {
                 var bound = false
                 for piece in stroke.pieces where visibleBounds(piece.minX, piece.minY, piece.maxX, piece.maxY) {
-                    if !bound {
-                        if showPaper {
-                            let first = CGPoint(x: Double(piece.minX + piece.maxX) / 2, y: Double(piece.minY + piece.maxY) / 2)
-                            guard clip(to: geometry.page(at: first).flatMap { $0.autoHeight ? nil : $0.rect }) else { break }
-                        }
-                        bind(stroke.highlighter); bound = true
-                    }
+                    if !bound { bind(stroke.highlighter); bound = true }
                     draw(piece.vertices, piece.indices, count: piece.indexCount, origin: .zero,
                          colour: inkColour(stroke.colour, custom: stroke.custom, dark: dark, highlighter: stroke.highlighter))
                 }
             }
-            if showPaper { _ = clip(to: nil) }
             if let hover = wet?.hover {
                 // A fixed on-screen size whatever the zoom: 5 px radius.
                 let radius = 5 * visible.x / Float(target.width)

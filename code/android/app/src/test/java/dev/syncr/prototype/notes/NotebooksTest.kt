@@ -43,4 +43,10 @@ class NotebooksTest {
         assertFalse(LibraryFilter.Archived.allowsNewNotes); assertFalse(LibraryFilter.Deleted.allowsNewNotes)
         assertNull(LibraryFilter.Archived.newNoteNotebook)
     }
+
+    @Test fun nextUntitledSkipsTakenNames() {
+        assertEquals("Untitled canvas", nextUntitled(listOf("Other")))
+        assertEquals("Untitled canvas 2", nextUntitled(listOf("untitled canvas")))
+        assertEquals("Untitled canvas 3", nextUntitled(listOf("Untitled canvas", "Untitled canvas 2")))
+    }
 }

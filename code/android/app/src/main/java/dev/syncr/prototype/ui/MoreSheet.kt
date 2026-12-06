@@ -22,9 +22,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.syncr.core.NoteKind
 import dev.syncr.prototype.notes.NotesState
-import dev.syncr.prototype.notes.PageArrangement
-import dev.syncr.prototype.notes.PageFit
-import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
@@ -38,14 +35,8 @@ class MoreActions(
     val onLibrary: () -> Unit,
     val onArchive: (Boolean) -> Unit,
     val onDelete: () -> Unit,
-    /** Pages (a Note only): reading settings for this note on this device, and what the page chrome asks of the editor. */
-    val view: PageViewSettings = PageViewSettings(),
-    val onView: (PageViewSettings) -> Unit = {},
-    val onAddPage: () -> Unit = {},
-    val onFitPage: (PageFit) -> Unit = {},
     val onZoom: (Boolean) -> Unit = {},
     val zoomPercent: () -> Int = { 100 },
-    val onPageList: (() -> Unit)? = null,
     /** Read mode (a Note only): nothing can be changed by pen or finger; kept per note on this device. */
     val reading: Boolean = false,
     val onReading: (Boolean) -> Unit = {},
@@ -89,7 +80,7 @@ fun MoreSheet(state: NotesState, actions: MoreActions) {
         if (snapshot.kind == NoteKind.NOTE) {
             if (actions.reading) MenuRow("Edit this note", "Reading view is on: the pen only scrolls and zooms", icon = SyncrIcons.Pencil) { actions.onReading(false) }
             else MenuRow("Reading view", "The pen scrolls and zooms; nothing can be written, erased or typed", icon = SyncrIcons.Eye) { actions.onReading(true) }
-            PagesSection(actions, editable)
+            ZoomRow(actions)
         }
         MenuRow("Fit page to screen", "Double-tap empty paper does the same", icon = SyncrIcons.Fit, onClick = actions.onFit)
         MenuRow("Move to notebook…", enabled = editable, icon = SyncrIcons.Folder, onClick = actions.onMove)
@@ -119,27 +110,11 @@ fun MoreSheet(state: NotesState, actions: MoreActions) {
     }
 }
 
-/** Pages: add one, see them all, how they are laid out and read, how to fit them, and the zoom. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** The zoom buttons and the percentage. */
 @Composable
-private fun PagesSection(actions: MoreActions, editable: Boolean) {
+private fun ZoomRow(actions: MoreActions) {
     val c = Syncr.colors
     var percent by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(actions.zoomPercent()) }
-    MenuRow("Add page", "After this page, the same size", editable, icon = SyncrIcons.Plus, onClick = actions.onAddPage)
-    actions.onPageList?.let { MenuRow("Pages", "Thumbnails: reorder, duplicate, rotate, resize, delete", icon = SyncrIcons.NotePage, onClick = it) }
-    Text("Layout", style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.s))
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
-        for ((label, mode) in listOf("Single" to PageArrangement.SINGLE, "Double" to PageArrangement.DOUBLE, "Cover" to PageArrangement.COVER))
-            Chip(label, actions.view.mode == mode, description = "$label page layout") { actions.onView(actions.view.copy(mode = mode)) }
-        Chip("Scroll", !actions.view.flip, description = "Scroll pages vertically") { actions.onView(actions.view.copy(flip = false)) }
-        Chip("Flip", actions.view.flip, description = "Flip between pages") { actions.onView(actions.view.copy(flip = true)) }
-    }
-    Text("Fit", style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.s))
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
-        Chip("Whole page", false, description = "Fit whole page") { actions.onFitPage(PageFit.WHOLE) }
-        Chip("Page width", false, description = "Fit page width") { actions.onFitPage(PageFit.WIDTH) }
-        Chip("Page height", false, description = "Fit page height") { actions.onFitPage(PageFit.HEIGHT) }
-    }
     Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Text("Zoom", style = Syncr.type.body, color = c.ink, modifier = Modifier.weight(1f))
         IconAction(SyncrIcons.Minus, "Zoom out", { actions.onZoom(false); percent = actions.zoomPercent() })

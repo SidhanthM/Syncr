@@ -15,7 +15,7 @@ class SelectionHostTest {
         val repo = NotesRepository(root.absolutePath)
         try {
             repo.loadLibrary()
-            repo.create("Selection", null, NoteKind.NOTE, NewNoteLayout(1600f, 2262.9f))
+            repo.create("Selection", null, NoteKind.NOTE)
             assertNull(repo.state.value.error)
             block(repo)
         } finally { repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively() }

@@ -32,14 +32,14 @@ import kotlinx.coroutines.launch
 
 /**
  * One continuous note canvas. Fingers navigate; the pen draws, erases or lassos. New ink freezes the
- * canvas mapping at pen-down and goes on the page under the pen (the first sheet where there is none);
+ * canvas mapping at pen-down and goes on the note's first sheet;
  * existing ink keeps its sheet-local samples. AndroidX Ink strokes are disposable caches: canonical samples and sheet origins come from
  * the core, and new samples go out through [CanvasCallbacks.onStroke].
  *
  * This view routes input and draws; the screen sets it with [props] and [callbacks]. The work is in its collaborators:
  * [CanvasScene] (what to show), [CanvasViewport] and [PanZoomTracker] (navigation), [PenCapture] (pen gestures),
  * [CanvasSelection], [DryInkLayer] (rendering cache), [WetInkBridge] (front-buffer wet ink), [CanvasTyping] (typing on the
- * page), [CanvasPull] (pulling past the end) and [CanvasStylus] (the pen's button and hover).
+ * page) and [CanvasStylus] (the pen's button and hover).
  */
 class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** What the view reports to the screen and asks of it. Set it after [props], so what a new setting ends is still reported to the old ones. */
@@ -54,41 +54,18 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (!value.sideButtonErases) stylus.setTemporaryEraser(false)
             if (!value.sideButtonWheel) stylus.closeWheel(null)
             if (value.reading && !before.reading) { cancelGesture(); selection.clear(); stylus.closeWheel(null); if (typer.input.active) endTextEditing() }
-            if (value.viewSettings != before.viewSettings) relayout()
             if (value.reading != before.reading || value.lassoBox != before.lassoBox) invalidate()
         }
 
-    /** Where the text sits on the paper (its sheet's page place), and the other sheets' places relative to it, for free text. */
-    internal var textOffset: Placement = 0f to 0f
-        private set
-    internal var textOffsets: Map<String, Placement> = emptyMap()
-        private set
     internal var textSnapshot: dev.syncr.core.NoteSnapshot? = null
         private set
 
-    /** The note's pages as laid out for these settings, and where the reader is among them. */
-    internal val pages = PageNavigation()
-    private val spots: List<PageSpot> get() = pages.spots
-    private var inkSheet: String? = null
-    private var inkShift: Placement = 0f to 0f
     private var titleDisplay: TitleDisplay? = null
 
     private val typer = CanvasTyping(this)
     private val stylus = CanvasStylus(context, { props }, { callbacks })
     /** The wheel's geometry, for the overlay that draws it. */
     val toolWheel: ToolWheel get() = stylus.wheel
-
-    private fun relayout() {
-        val before = currentPage()?.sheetId
-        shown.forget() // the text and ink move with their pages: the next [update] rebuilds them
-        layoutPages(); refreshGeometry()
-        // A new layout shows the whole row of the page you were on (both pages of a pair), fitted to the width.
-        before?.let { id ->
-            goToPage(id)
-            val spot = pages.spot(id)
-            if (spot != null && width > 0) viewport.setMapping(PageNav.fitRow(spots.filter { it.row == spot.row }, width, height))
-        }
-    }
 
     /** Starts typing in block [draft] (see [CanvasTyping.begin]). */
     internal fun beginTextEditing(draft: TextDraft, value: String, state: (dev.syncr.prototype.editor.TextSel, Boolean, Boolean) -> Unit) = typer.begin(draft, value, state)
@@ -108,7 +85,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun setTextEditingEnabled(enabled: Boolean) = typer.input.setEnabled(enabled)
 
     /** The text layer shows the note as it is, leaving out the words of [editing], which the field above it shows. */
-    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay, textOffsets) } }
+    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay) } }
 
     /** Transient viewport retained by the ViewModel across Activity recreation, never note data. */
     var restoredViewport: Pair<String, SheetMapping>? = null
@@ -132,7 +109,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val accent = DustyRose.toArgb()
     private var dark = false
-    /** Whether what is written on the paper (ink and text) uses the dark theme's colours: the theme's, unless a page has a custom paper colour, which decides. */
+    /** Whether what is written on the paper (ink and text) uses the dark theme's colours. */
     internal var contentDark = false
         private set
 
@@ -177,7 +154,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val blocks = scene.liveTexts()
         if (blocks.isEmpty()) return emptyMap()
         return buildMap {
-            for (block in blocks) text.bounds(block.id)?.let { put(block.id, Bounds(it.left + textOffset.first, it.top + textOffset.second, it.right + textOffset.first, it.bottom + textOffset.second)) }
+            for (block in blocks) text.bounds(block.id)?.let { put(block.id, Bounds(it.left, it.top, it.right, it.bottom)) }
         }
     }
     private val taps = ViewConfiguration.get(context).let {
@@ -213,17 +190,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             selection.gesture?.let { gesture -> if (id in selection.ids) placed = compose(gesture, placed) }
             return placed
         }
-        override fun drawLive(canvas: Canvas, sheetId: String?, scale: Float) {
+        override fun drawLive(canvas: Canvas, scale: Float) {
             if (pen.mode == PenMode.INK && !wet.isDrawing && !wet.isAttached) {
-                if (sheetId == null) pen.inkChannels()?.let { dry.drawLive(canvas, it, pen.brush, scale) }
-                else if (inkSheet == sheetId) {
-                    pen.inkChannels()?.let {
-                        canvas.save()
-                        canvas.translate(inkShift.first, inkShift.second)
-                        dry.drawLive(canvas, it, pen.brush, scale)
-                        canvas.restore()
-                    }
-                }
+                pen.inkChannels()?.let { dry.drawLive(canvas, it, pen.brush, scale) }
             }
         }
     }
@@ -250,7 +219,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private var velocity: VelocityTracker? = null
     private val scroller = OverScroller(context)
     private val longPress = Runnable { onLongPress() }
-    private val pull: CanvasPull = CanvasPull(this, viewport, pages, scroller, { props.viewSettings.flip }, ::refreshGeometry, ::addPageAtEnd)
 
     // Drawing: the note itself is drawn by [renderer]; what stays here is the pen's, selection's and lasso's.
     private val outlinePath = Path()
@@ -353,23 +321,21 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     // ---- API ----
 
     fun update(state: NotesState, night: Boolean) {
-        val title = state.snapshot?.let { snap -> NoteLayout.titleDisplay(context, snap.title, snap.notebook, state.notes.firstOrNull { it.id == snap.noteId }?.modifiedAtMs) }
+        val title = state.snapshot?.let { snap -> NoteTitle.display(context, snap.title, snap.notebook, state.notes.firstOrNull { it.id == snap.noteId }?.modifiedAtMs) }
         if (!shown.changed(state, night, title)) return
         val noteId = state.snapshot?.noteId
         if (noteId != scene.noteId) startNote(noteId)
         dark = night
         textSnapshot = state.snapshot
-        layoutPages()
-        contentDark = NoteLayout.contentDark(spots, night)
+        contentDark = night
         titleDisplay = title
         scene.load(state)
         selection.dropIfStale()
         refreshGeometry()
-        goToPending()
         text.penBusy = { activePointer != -1 || android.os.SystemClock.uptimeMillis() - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS }
         text.reduced = runCatching { dev.syncr.prototype.ui.theme.Motion.reducedMotion(context) }.getOrDefault(false)
         text.cellUnits = dev.syncr.prototype.stipple.Stipple.cellUnits(viewport.mapping?.scale ?: 1f, density)
-        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay, textOffsets)
+        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay)
         dry.show(scene.previews, contentDark)
         canvasMode?.let {
             canvasContentChanged()
@@ -378,65 +344,17 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    // ---- Pages ----
-
-    /** Places the note's pages (the core's layout) and every sheet's offset. Cheap; the geometry follows in [refreshGeometry]. */
-    private fun layoutPages() {
-        val snapshot = textSnapshot
-        pages.layout(snapshot, props.viewSettings)
-        val layout = NoteLayout.of(snapshot, spots)
-        scene.placement = layout.placement
-        textOffset = layout.textOffset
-        text.paper = layout.paper
-        textOffsets = layout.textOffsets
-    }
-
-    /** The paper's rules for the viewport: the legacy column, the page list, or the canvas, whichever the note is. */
+    /** The paper's rules for the viewport: the open page or the canvas, whichever the note is. */
     internal fun refreshGeometry() {
-        val next = when {
-            textSnapshot?.kind == dev.syncr.core.NoteKind.CANVAS -> CanvasGeometry
-            spots.isEmpty() -> scene.inkReach().let { PagedGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins) }
-            else -> PagedGeometry(0f, spots, pages.closedRow(props.viewSettings.flip))
-        }
+        val next = if (textSnapshot?.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry
+            else scene.inkReach().let { OpenPageGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins) }
         viewport.setGeometry(next)
     }
 
     /** Text space (the text's own coordinates) to screen. */
-    internal fun textMapping(m: SheetMapping? = viewport.mapping): SheetMapping? =
-        m?.let { SheetMapping(it.scale, it.tx + textOffset.first * it.scale, it.ty + textOffset.second * it.scale) }
+    internal fun textMapping(m: SheetMapping? = viewport.mapping): SheetMapping? = m
 
-    private fun SheetMapping.shifted(by: Placement) = SheetMapping(scale, tx + by.first * scale, ty + by.second * scale)
-
-    /** The page in view, or null on a legacy column or a canvas. */
-    fun currentPage(): PageSpot? = viewport.mapping?.let { pages.currentPage(it, width, height) }
-
-    /** Shows page [sheetId] from its top at the current zoom. */
-    fun goToPage(sheetId: String) {
-        val m = viewport.mapping ?: return
-        val target = pages.goTo(sheetId, m.scale, props.viewSettings.flip, width, height) ?: return
-        scroller.forceFinished(true)
-        if (props.viewSettings.flip) refreshGeometry()
-        viewport.setMapping(target)
-        invalidate()
-    }
-
-    /** Asks for the page to be shown once the next snapshot has it (a page that was just added). */
-    fun goToWhenAdded(sheetId: String) { pages.goToWhenAdded(sheetId); goToPending() }
-
-    private fun goToPending() {
-        val id = pages.takeArrived(hasSize = width != 0) ?: return
-        goToPage(id)
-    }
-
-    fun fitPage(fit: PageFit) {
-        val page = currentPage() ?: run { fit(); return }
-        if (activePointer != -1) return
-        scroller.forceFinished(true)
-        viewport.setMapping(PageNav.showing(page, PageNav.fitScale(page, fit, width, height), width, height))
-        invalidate()
-    }
-
-    /** One zoom button (on a canvas: the canvas's own step): ×1.25 about the view's centre, within 12%..1600%, snapping to fit-width within 5%. */
+    /** One zoom button (on a canvas: the canvas's own step): about the view's centre, within the geometry's range. */
     fun zoomStep(up: Boolean) {
         val m = viewport.mapping ?: return
         canvasMode?.let { mode ->
@@ -449,26 +367,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (activePointer != -1) return
         scroller.forceFinished(true)
         val range = viewport.geometry.scaleRange(viewport.fitScale)
-        var target = (m.scale * (if (up) Xn.ZOOM_STEP else 1f / Xn.ZOOM_STEP)).coerceIn(range)
-        if (spots.isNotEmpty()) target = PageNav.snapToFit(target, viewport.fitScale)
+        val target = (m.scale * (if (up) Xn.ZOOM_STEP else 1f / Xn.ZOOM_STEP)).coerceIn(range)
         viewport.zoomTo(target, width / 2f, height / 2f)
         invalidate()
     }
 
     /** Zoom as xnotes percent, for the label. */
     fun zoomPercent(): Int = Math.round(Xn.zoomOf(viewport.mapping?.scale ?: 1f) * 100f)
-
-    /** Adds a page after the current one, sized like it (A4 under a legacy column). */
-    fun addPage() = requestAddPage(currentPage())
-
-    private fun requestAddPage(after: PageSpot?) {
-        if (props.reading) return
-        val last = after ?: spots.lastOrNull()
-        val sheet = last?.sheetId ?: scene.firstSheet ?: return
-        callbacks.onAddPage(sheet)
-    }
-
-    private fun addPageAtEnd() = requestAddPage(spots.lastOrNull())
 
     /** Back to the phone column. Ignored while the pen is down. */
     fun fit() {
@@ -534,14 +439,12 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun cutSelection() { selection.cut(); invalidate() }
     fun duplicateSelection() { selection.duplicate(ReadyIds::next); invalidate() }
 
-    /** Pastes Syncr's clipboard centred at a screen point, on the page there (kept on it when it fits). */
+    /** Pastes Syncr's clipboard centred at a screen point. */
     fun pasteAt(sx: Float, sy: Float) {
         val m = viewport.mapping ?: return
         val at = m.toSheet(sx, sy)
-        val page = if (canvasMode == null) pageAt(sx, sy) else null
-        val sheet = page?.sheetId ?: scene.firstSheet ?: return
-        val clamp = page?.let { Bounds(it.x, it.y, it.x + it.width, it.y + it.height) }
-        selection.paste(at, sheet, clamp, ReadyIds::next)
+        val sheet = scene.firstSheet ?: return
+        selection.paste(at, sheet, null, ReadyIds::next)
         callbacks.onPasteOffer(null)
         invalidate()
     }
@@ -563,7 +466,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         cancelGesture()
-        pull.forgetNumbers()
         viewport.resize(w, h, oldw)
         placeInitialView()
         if (typer.input.active) post { typer.input.ensureCaretVisible() }
@@ -589,7 +491,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         removeCallbacks(saveView); saveViewNow()
         typer.detached()
         zoomAnimator?.cancel()
-        pull.cancelAnimation()
         text.clear()
         shown.forget() // the text and, after a re-attach, the dry ink are rebuilt by the next [update]
         cancelGesture()
@@ -602,9 +503,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {
             viewport.scrollTo(scroller.currX.toFloat(), scroller.currY.toFloat())
-            postInvalidateOnAnimation()
-        } else if (pages.glideEnded()) {
-            refreshGeometry()
             postInvalidateOnAnimation()
         }
     }
@@ -619,18 +517,17 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (mode != null) viewChanged(real)
         else {
         // The page's own title (canvas y 70 to about 165) hides the floating title chip while any of it is on screen.
-        val titleShown = real.toScreen(textOffset.first, textOffset.second + MacMetrics.TITLE_Y + 100f).second > 24f * density
+        val titleShown = real.toScreen(0f, MacMetrics.TITLE_Y + 100f).second > 24f * density
         if (titleShown != titleVisible) { titleVisible = titleShown; post { callbacks.onTitleVisible(titleShown) } }
         if (!lastTy.isNaN() && real.ty != lastTy) callbacks.onScrolled(lastTy - real.ty)
         lastTy = real.ty
         val under = real.ty < -1f
         if (under != underTop) { underTop = under; post { callbacks.onContentUnderTop(under) } }
         }
-        // A finger pulling past the end of the paper stretches what is drawn; the real mapping stays put.
-        val m = pull.stretched(real)
-        typer.input.position(m.shifted(textOffset), contentDark)
+        val m = real
+        typer.input.position(m, contentDark)
         frame.mapping = m; frame.width = width; frame.height = height; frame.density = density; frame.dark = dark
-        frame.spots = spots; frame.textOffset = textOffset; frame.columnPaper = if (mode == null && spots.isEmpty()) viewport.geometry.paper else emptyList(); frame.canvasMode = mode
+        frame.columnPaper = if (mode == null) viewport.geometry.paper else emptyList(); frame.canvasMode = mode
         renderer.draw(canvas, frame, overlay)
         if (mode != null) {
             drawLassoAndSelection(canvas, m)
@@ -638,13 +535,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             return
         }
         drawLassoAndSelection(canvas, m)
-        pull.drawHint(canvas, dark)
-        reportPage(real)
-    }
-
-    private fun reportPage(real: SheetMapping) {
-        val now = pages.pageChange(real, width, height) ?: return
-        post { callbacks.onPages(now.first, now.second, now.third) }
     }
 
     /** What changed in the view since the last frame: the zoom for the toolbar, and a kept view once the finger rests. */
@@ -861,14 +751,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (!props.lasso) selection.clear()
         penInput.event = event
         sampler.begin(penInput) // the device's channels, once for the gesture
-        // Ink is recorded in the local space of the page under the pen: the frozen mapping is shifted to that page, so the
-        // wet layers, the mirror and the samples all work in sheet units, and the paper clip is that page's rect.
-        val page = if (mode == PenMode.INK) pageAt(x, y) else null
-        inkSheet = page?.sheetId ?: scene.firstSheet
-        inkShift = page?.let { it.x to it.y } ?: (0f to 0f)
         pen.start(
             mode,
-            if (mode == PenMode.INK) viewport.mapping!!.shifted(inkShift) else viewport.mapping!!,
+            viewport.mapping!!,
             hasTilt = sampler.hasTilt,
             hasOrientation = sampler.hasOrientation,
         )
@@ -880,7 +765,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (mode == PenMode.INK && !pen.rejected) {
             val inkBrush = InkBrushes.brush(pen.brush, contentDark)
             val (penX, penY) = viewport.mapping!!.toSheet(x, y)
-            val clip = viewport.geometry.inkClip(penX, penY)?.let { CanvasRect(it.left - inkShift.first, it.top - inkShift.second, it.right - inkShift.first, it.bottom - inkShift.second) }
+            val clip = viewport.geometry.inkClip(penX, penY)
             wet.start(event, event.getPointerId(index), pen.frozen, width, height, clip, inkBrush, contentDark, prefs)
             startMirror(index)
         }
@@ -890,8 +775,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun startMirror(index: Int) {
         val target = props.mirror ?: return
         val note = scene.noteId ?: return
-        // The page under the pen, in its own units: the Mac places the live ink on that page (or drops it while it has no such page yet).
-        val sheet = inkSheet ?: scene.firstSheet ?: return
+        val sheet = scene.firstSheet ?: return
         val id = target.begin(
             note, sheet, pen.brush, pen.frozen.scale, pen.frozen.tx, pen.frozen.ty,
             hasTilt = sampler.hasTilt,
@@ -921,7 +805,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             when (pen.mode) {
                 PenMode.INK -> {
                     val preview = pen.inkChannels()?.let { channels ->
-                        inkSheet?.let { sheet -> callbacks.onStroke(sheet, channels, pen.brush)?.also(scene::handOffStroke) }
+                        scene.firstSheet?.let { sheet -> callbacks.onStroke(sheet, channels, pen.brush)?.also(scene::handOffStroke) }
                     }
                     wet.finish(event, preview)
                 }
@@ -995,7 +879,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun finger(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                pull.fingerDown()
                 if (canvasMode?.hitsMinimap(event.x, event.y, width, height) == true) {
                     // The minimap: a touch (and a drag) centres the view on that spot, and is nothing else.
                     minimapDrag = true; tapCandidate = false; fingerMode = FingerMode.NONE
@@ -1050,7 +933,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 when (fingerMode) {
                     FingerMode.SELECTION -> selection.updateGesture(event.x, event.y)
                     FingerMode.PINCH -> if (event.pointerCount >= 2) selection.updatePinch(event.getX(0), event.getY(0), event.getX(1), event.getY(1))
-                    FingerMode.PAN -> { pan(event); pull.panned(event.eventTime) }
+                    FingerMode.PAN -> pan(event)
                     FingerMode.NONE -> Unit
                 }
             }
@@ -1062,7 +945,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 } else if (fingerMode == FingerMode.PAN) {
                     if (panZoom.zoomed) {
                         val (fx, fy) = panZoom.focus ?: (width / 2f to height / 2f)
-                        viewport.setPull(0f, 0f)
                         settleZoom(fx, fy)
                     } else if (!tapCandidate) {
                         // One finger, or two that only scrolled: the page carries on at the speed it was let go.
@@ -1072,7 +954,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                             val pair = pairVelocity?.takeIf { event.eventTime - it.third <= PAIR_LIFT_MS }
                             val vx = pair?.first ?: v.xVelocity
                             val vy = pair?.second ?: v.yVelocity
-                            if (!pull.lift(vx, event.eventTime)) fling(vx, vy)
+                            fling(vx, vy)
                         }
                     }
                 }
@@ -1080,7 +962,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 if (tapCandidate && !props.reading && start != null && event.eventTime - start.third < ViewConfiguration.getTapTimeout() * 3L) {
                     viewport.mapping?.let { mapping ->
                         val (cx, cy) = mapping.toSheet(event.x, event.y)
-                        val x = cx - textOffset.first; val y = cy - textOffset.second
+                        val x = cx; val y = cy
                         val textTools = props.typing || (!props.lasso && !props.eraser)
                         val onStroke = strokeAt(event.x, event.y) != null
                         val action = TapRouter.route(y, TapContext(
@@ -1176,13 +1058,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     private fun isOnCanvas(x: Float, y: Float) = scene.firstSheet != null && viewport.contains(x, y)
-
-    /** The page under a screen point, or null (a legacy column, a canvas, or the desk). */
-    private fun pageAt(x: Float, y: Float): PageSpot? {
-        if (spots.isEmpty()) return null
-        val (cx, cy) = viewport.mapping?.toSheet(x, y) ?: return null
-        return pages.pageAt(cx, cy)
-    }
 
     /** Topmost visible stroke near a screen point. */
     private fun strokeAt(x: Float, y: Float): String? {

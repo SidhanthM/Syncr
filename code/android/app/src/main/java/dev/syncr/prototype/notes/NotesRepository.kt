@@ -6,6 +6,7 @@ import dev.syncr.core.CommandBody
 import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.NoteKind
+import dev.syncr.core.NoteSummary
 import dev.syncr.core.documentFileName
 import dev.syncr.prototype.files.DocumentTypes
 import dev.syncr.prototype.files.StagedDocument
@@ -128,83 +129,62 @@ class NotesRepository(
 
     // ---- Open note ----
 
-    suspend fun create(title: String, notebook: String? = null, kind: NoteKind = NoteKind.NOTE, layout: NewNoteLayout? = null) {
+    suspend fun create(title: String, notebook: String? = null, kind: NoteKind = NoteKind.NOTE) {
         // IDs are allocated once, before dispatch, so a failed or lost reply retries the same request.
         if (state.value.creation == null) {
             session.update {
                 val request = CreateNoteRequest(id(), id(), id(), title, notebook, kind)
-                it.copy(creation = request, creationLayout = layout.takeIf { kind == NoteKind.NOTE }, error = null, recoveryExported = false)
+                it.copy(creation = request, error = null, recoveryExported = false)
             }
         }
         retry()
     }
 
-    // ---- Pages ----
-
-    /** Stages one page command built from the open note, delivers it, and says what the core thought. Returns whether it was saved. */
-    private suspend fun stagePage(build: (dev.syncr.core.NoteSnapshot) -> dev.syncr.core.Command?): Boolean {
-        val noteId = state.value.snapshot?.noteId ?: return false
-        val staged = try {
-            editor.stageContent(noteId, build)
-        } catch (e: PageCommands.Refused) {
-            message(e.message ?: "That page action is not possible."); return false
-        } catch (e: IllegalArgumentException) {
-            message(e.message ?: "Wait for the current changes to finish saving."); return false
+    /** Opens [noteId], unless it has fixed pages: then nothing opens and [NotesState.refused] says so (nothing is changed or deleted). */
+    suspend fun open(noteId: String) = session.work {
+        check(session.note == null && !session.current.unsaved)
+        session.update { it.copy(refused = null) }
+        session.openNote(noteId)
+        val snapshot = checkNotNull(session.note).snapshot()
+        if (OpenPage.hasFixedPages(snapshot)) {
+            session.closeNote()
+            session.update { it.copy(refused = RefusedNote(noteId, snapshot.title)) }
+            return@work
         }
-        if (staged) retry()
-        return staged && !state.value.unsaved
+        editor.refresh()
+    }
+
+    fun dismissRefused() = session.update { it.copy(refused = null) }
+
+    /** The refused note's Delete button: it goes to Recently deleted like any note, and the library offers Undo. */
+    suspend fun deleteRefused() {
+        val id = state.value.refused?.noteId ?: return
+        dismissRefused()
+        deleteNote(id)
     }
 
     /**
-     * Page commands built and staged on the worker, unlike [stagePage]'s: add and rotate are planned by the core from the open
-     * note itself, and duplicate runs the sample codec. What one plan returns is one undo step.
+     * Every note in the library whose pages are not one open page, read through a side handle each (the library does not list pages).
+     * Silent, on the worker; empty while a note is open or anything is unsaved. Deletes nothing.
      */
-    private suspend fun stagePlanned(plan: (NoteAccess, dev.syncr.core.NoteSnapshot) -> List<dev.syncr.core.Command>): Boolean {
-        val noteId = state.value.snapshot?.noteId ?: return false
-        var staged = false
+    suspend fun notesWithFixedPages(): List<NoteSummary> {
+        var found = emptyList<NoteSummary>()
         session.background {
+            if (session.note != null || session.current.unsaved) return@background
             try {
-                staged = editor.stageContents(noteId, id()) { snapshot -> plan(checkNotNull(session.note), snapshot) }
-            } catch (e: IllegalArgumentException) { // [PageCommands.Refused] is one
-                message(e.message ?: "That page action is not possible.")
-            } catch (e: CoreException) {
-                message(diagnostic(e))
-            }
+                found = session.current.notes.filter { it.kind == NoteKind.NOTE && OpenPage.hasFixedPages(session.openSide(it.id).snapshot()) }
+            } finally { session.closeSide() }
         }
-        if (staged) retry()
-        return staged && !state.value.unsaved
+        return found
     }
 
-    /** A page after [after] (null: first), [width] by [height] (neither: the core's choice, the size of the page it follows); the new page's sheet ID, or null if nothing was added. */
-    suspend fun addPage(after: String?, width: Float? = null, height: Float? = null): String? {
-        var added: String? = null
-        val size = if (width != null && height != null) dev.syncr.core.PageDims(width, height) else null
-        val ok = stagePlanned { note, _ -> PageCommands.add(note, after, size, id).let { (command, sheet) -> added = sheet; listOf(command) } }
-        return added.takeIf { ok }
-    }
-
-    suspend fun resizePage(sheetId: String, width: Float, height: Float) = stagePage { PageCommands.resize(it, sheetId, width, height, id) }
-
-    suspend fun rotatePages(sheetIds: List<String>, turn: PageTurn) = stagePlanned { note, _ -> PageCommands.rotate(note, sheetIds, turn, id) }
-
-    /** Copies after the last picked page; the copies' sheet IDs. */
-    suspend fun duplicatePages(sheetIds: List<String>): List<String> {
-        var made = emptyList<String>()
-        val ok = stagePlanned { _, snapshot ->
-            val (commands, ids) = PageCommands.duplicate(snapshot, sheetIds, state.value.samples::get, core::encode, id)
-            made = ids; commands
+    /** Moves [noteIds] to Recently deleted, once the owner has confirmed the list; restorable there. Stops at the first failure (Retry repeats it). */
+    suspend fun deleteNotes(noteIds: List<String>) {
+        for (id in noteIds) {
+            deleteNote(id)
+            if (state.value.libraryTask != null) return
         }
-        return made.takeIf { ok }.orEmpty()
-    }
-
-    suspend fun deletePages(sheetIds: List<String>) = stagePage { PageCommands.delete(it, sheetIds, id) }
-
-    suspend fun movePages(sheetIds: List<String>, after: String?) = stagePage { PageCommands.move(it, sheetIds, after, id) }
-
-    suspend fun open(noteId: String) = session.work {
-        check(session.note == null && !session.current.unsaved)
-        session.openNote(noteId)
-        editor.refresh()
+        dismissDeleted() // an Undo for only the last of several would mislead
     }
 
     /** Retains the complete measured stroke before any asynchronous codec or submit. */
@@ -343,7 +323,6 @@ class NotesRepository(
                         samples = emptyMap(),
                         pending = emptyList(),
                         creation = null,
-                        creationLayout = null,
                         error = null,
                         recoveryExported = false,
                     )

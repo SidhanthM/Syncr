@@ -18,19 +18,12 @@ class ThumbStroke(val points: FloatArray, val brush: Brush, val pressure: FloatA
 class Thumbnail(val localSequence: ULong, val width: Float, val viewHeight: Float, val strokes: List<ThumbStroke>)
 
 /** The paper a note's card is drawn for. */
-fun geometryOf(snapshot: NoteSnapshot): NoteGeometry = if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry else PagedGeometry()
+fun geometryOf(snapshot: NoteSnapshot): NoteGeometry = if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry else OpenPageGeometry()
 
-/**
- * Pure: keeps at most about [maxPoints] points overall by taking every k-th sample (and each last one). [onlySheet] limits it
- * to one page's ink (the sidebar's page thumbnails); the width is then that page's.
- */
-fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?, maxPoints: Int = 4000, geometry: NoteGeometry = PagedGeometry(),
-    onlySheet: String? = null): Thumbnail {
+/** Pure: keeps at most about [maxPoints] points overall by taking every k-th sample (and each last one). */
+fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?, maxPoints: Int = 4000, geometry: NoteGeometry = OpenPageGeometry()): Thumbnail {
     val sheets = snapshot.sheets.mapTo(HashSet()) { it.id }
-    // A note of pages shows its first page, at the page's own width; a legacy column shows the top of the column.
-    val firstPage = if (onlySheet != null) snapshot.pages.firstOrNull { it.sheetId == onlySheet }
-        else if (PageSpots.isLegacy(snapshot) || snapshot.kind == dev.syncr.core.NoteKind.CANVAS) null else snapshot.pages.firstOrNull { !it.tombstone }
-    val strokes = snapshot.strokes.filter { !it.tombstone && it.sheetId in sheets && (firstPage == null || it.sheetId == firstPage.sheetId) }
+    val strokes = snapshot.strokes.filter { !it.tombstone && it.sheetId in sheets }
         .mapNotNull { s -> samples(s.id)?.let { s to it } }
     val total = strokes.sumOf { it.second.x.size }
     val step = maxOf(1, (total + maxPoints - 1) / maxPoints)
@@ -45,7 +38,7 @@ fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?,
         ThumbStroke(points, stroke.brush.copy(), FloatArray(kept.size) { channels.pressure[kept[it]] },
             IntArray(kept.size) { channels.elapsedMs[kept[it]].toInt() })
     }
-    if (geometry !== CanvasGeometry) return Thumbnail(snapshot.localSequence, firstPage?.width ?: geometry.thumbnailWidth, geometry.thumbnailHeight, built)
+    if (geometry !== CanvasGeometry) return Thumbnail(snapshot.localSequence, geometry.thumbnailWidth, geometry.thumbnailHeight, built)
     return contentThumbnail(snapshot.localSequence, built)
 }
 

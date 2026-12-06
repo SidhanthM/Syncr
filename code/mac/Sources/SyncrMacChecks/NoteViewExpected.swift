@@ -1,65 +1,42 @@
 import SyncrMacKit
-// Recorded from the note view (updated for the readable-line-length column, 100 to 2200). A line changes only when the view is meant to behave differently.
+// Recorded from the note view (updated for the readable-line-length column, 100 to 2200, and for open pages: one page per note, no paged tools). A line changes only when the view is meant to behave differently.
 let expectedViewport = """
-opened: 0.0,0.0 x1.000 page 1
-scrolled down: 0.0,1200.0 x1.000 page 1
-scrolled right: 0.0,1200.0 x1.000 page 1
-past the top, let go: 0.0,0.0 x1.000 page 1
-to the bottom: 0.0,4556.9 x1.000 page 3
-pulled past the end: 0.0,4556.9 x1.000 page 3
-let go after the pull: 0.0,4556.9 x1.000 page 3
-pages asked for at the end: 1
-after a short pull: 1
-zoom in: 0.0,4556.9 x1.250 page 3
-zoom in again: 0.0,4556.9 x1.562 page 3
-zoom out: 0.0,4556.9 x1.250 page 3
-fit width: 0.0,5242.1 x2.925 page 3
-fit height: 0.0,5242.1 x1.287 page 3
-fit page: 0.0,5242.1 x1.287 page 3
-fit: 0.0,5242.1 x1.287 page 3
-go to page 3: 0.0,5242.1 x1.287 page 3
-step back: 0.0,2958.6 x1.287 page 2
-step past the end: 0.0,5242.1 x1.287 page 3
-go to page 1: 535.3,0.0 x1.287 page 1
-pad scroll: 575.3,90.0 x1.287 page 1
-pad zoom: 575.3,90.0 x1.931 page 1
-pad zoom of nothing: 575.3,90.0 x1.931 page 1
-visible: 575.3,90.0 2486.3x1591.2
-with thumbnails, fit width: 0.0,0.0 x1.000 page 1
-without, fit width: 0.0,0.0 x1.000 page 1
-flipped: 0.0,0.0 x1.000 page 1
-flip to page 2: 4135.3,0.0 x1.287 page 2
-flipped, to the row's bottom: 4135.3,675.1 x1.287 page 2
-flipped, to the row's side: 8270.5,675.1 x1.287 page 3
-pulled sideways: 8270.5,675.1 x1.287 page 3
-turned: 8270.5,0.0 x1.287 page 3
-pages asked for at the end: 1
-turned back: 5287.0,0.0 x1.287 page 2
-pages asked for at the end: 1
-double: 2691.1,306.6 x1.287 page 1
-single: 0.0,0.0 x1.000 page 1
-reset: 0.0,0.0 x1.000 page 1
-set exactly: 321.0,654.0 x2.250 page 1
-document opened: -450.0,0.0 x1.500 page 1
-document zoom in: -130.0,0.0 x1.875 page 1
-document zoom out: -450.0,0.0 x1.500 page 1
-window wider: -803.1,0.0 x1.500 page 1
-document scrolled: -933.3,520.8 x1.500 page 1
-window back, no longer centred: -933.3,520.8 x1.500 page 1
-document view: -450.0,0.0 x1.500 page 1
-revealed the end: -450.0,2740.0 x1.500 page 2
-revealed the start: -450.0,0.0 x1.500 page 1
-document, far left: -1060.0,0.0 x1.500 page 1
-document closed: 0.0,0.0 x1.500 page 1
-canvas opened: -774.1,-495.4 x3.100 unbounded page -
-canvas scrolled: -516.1,-301.9 x3.100 unbounded page -
-canvas zoom in: -361.2,-202.8 x3.875 unbounded page -
-canvas zoom out: -709.6,-425.8 x2.480 unbounded page -
-canvas pad scroll: -609.6,-485.8 x2.480 unbounded page -
-canvas pad zoom: -125.8,-176.1 x4.961 unbounded page -
-canvas has no end: -125.8,80458.8 x4.961 unbounded page -
-canvas fit: -774.1,-495.4 x3.100 unbounded page -
-back to the note: 0.0,0.0 x1.000 page 1
+opened: 0.0,0.0 x1.000
+scrolled down: 0.0,1200.0 x1.000
+scrolled right: 480.0,1200.0 x1.000
+past the top: 480.0,0.0 x1.000
+to the bottom: 480.0,6010.9 x1.000
+pushed past the bottom: 480.0,6010.9 x1.000
+zoom in: 480.0,6010.9 x1.250
+zoom in again: 480.0,6010.9 x1.562
+zoom out: 480.0,6010.9 x1.250
+fit: 0.0,0.0 x1.000
+pad scroll: 40.0,90.0 x1.000
+pad zoom: 40.0,90.0 x1.500
+pad zoom of nothing: 40.0,90.0 x1.500
+visible: 40.0,90.0 3200.0x2048.0
+reset: 0.0,0.0 x1.000
+set exactly: 321.0,654.0 x2.250
+document opened: -450.0,0.0 x1.500
+document zoom in: -130.0,0.0 x1.875
+document zoom out: -450.0,0.0 x1.500
+window wider: -803.1,0.0 x1.500
+document scrolled: -933.3,520.8 x1.500
+window back, no longer centred: -933.3,520.8 x1.500
+document view: -450.0,0.0 x1.500
+revealed the end: -450.0,2740.0 x1.500
+revealed the start: -450.0,0.0 x1.500
+document, far left: -3200.0,0.0 x1.500
+document closed: 0.0,0.0 x1.500
+canvas opened: -774.1,-495.4 x3.100 unbounded
+canvas scrolled: -516.1,-301.9 x3.100 unbounded
+canvas zoom in: -361.2,-202.8 x3.875 unbounded
+canvas zoom out: -709.6,-425.8 x2.480 unbounded
+canvas pad scroll: -609.6,-485.8 x2.480 unbounded
+canvas pad zoom: -125.8,-176.1 x4.961 unbounded
+canvas has no end: -125.8,80458.8 x4.961 unbounded
+canvas fit: -774.1,-495.4 x3.100 unbounded
+back to the note: 0.0,0.0 x1.000
 """
 
 let expectedCards = """

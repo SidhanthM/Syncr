@@ -4,16 +4,13 @@ import Foundation
 /// filtering live here so they can be checked without a window.
 package enum AppCommand: String, CaseIterable, Sendable {
     case settings, hotkeys, commandPalette
-    case newNote, newPagedNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
+    case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote, deleteFixedPages
     case goBack, goForward, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
     case askSyncr, drawSelection, askAllReaders, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
     case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
     case importMarkdown, exportMarkdown, slashMenu, freeText
-    /// Pages of a Note: the thumbnail sidebar, adding a page, the fit commands, layout and flip, and moving between pages.
-    case toggleThumbnails, addPage, fitPage, fitPageWidth, fitPageHeight
-    case layoutSingle, layoutDouble, layoutCover, toggleFlip, nextPage, previousPage
     /// The phone link: on/off, Follow phone, and forgetting a paired phone.
     case pairPhone, phoneLink, followPhone, forgetPhone
     /// The pad's tool bar (tablet-tools-v1 B.3): choose the tool. Bare letters by default, so they act only while the bar is showing
@@ -50,19 +47,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .exportMarkdown: "Export Markdown…"
         case .slashMenu: "Insert Slash Command…"
         case .freeText: "New Free Text Block"
-        case .toggleThumbnails: "Toggle Page Thumbnails"
-        case .addPage: "Add Page"
-        case .fitPage: "Fit Whole Page"
-        case .fitPageWidth: "Fit Page Width"
-        case .fitPageHeight: "Fit Page Height"
-        case .layoutSingle: "Pages: Single"
-        case .layoutDouble: "Pages: Double"
-        case .layoutCover: "Pages: Cover"
-        case .toggleFlip: "Pages: Scroll or Flip"
-        case .nextPage: "Next Page"
-        case .previousPage: "Previous Page"
         case .newNote: "New Note"
-        case .newPagedNote: "New Paged Note…"
         case .newCanvas: "New canvas…"
         case .newNotebook: "New Notebook"
         case .quickSwitcher: "Open Note…"
@@ -70,6 +55,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .moveNote: "Move Note to Notebook…"
         case .deleteNote: "Delete Note"
         case .restoreNote: "Restore Deleted Note…"
+        case .deleteFixedPages: "Delete Notes with Fixed Pages…"
         case .goBack: "Go Back"
         case .goForward: "Go Forward"
         case .toggleSidebar: "Toggle Left Sidebar"
@@ -100,7 +86,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     package var shortcut: String { KeyBinding.defaultBinding(for: self)?.compact ?? "" }
 
     /// Commands that would change the open note: refused in Reading view, wherever they come from.
-    package static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .renameNote, .moveNote,
+    package static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .renameNote, .moveNote,
                                                .askSyncr, .drawSelection, .askAllReaders, .undoCompanion, .redoCompanion]
 
     /// The tool a pad-tool command chooses.
@@ -125,10 +111,9 @@ package enum AppCommand: String, CaseIterable, Sendable {
     var category: String {
         switch self {
         case .settings, .hotkeys, .commandPalette: "Application"
-        case .toggleSidebar, .goBack, .goForward, .zoomIn, .zoomOut, .fit, .documentView,
-             .toggleThumbnails, .fitPage, .fitPageWidth, .fitPageHeight, .layoutSingle, .layoutDouble, .layoutCover, .toggleFlip, .nextPage, .previousPage: "Workspace"
+        case .toggleSidebar, .goBack, .goForward, .zoomIn, .zoomOut, .fit, .documentView: "Workspace"
         case .pairPhone, .phoneLink, .followPhone, .forgetPhone, .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: "Phone"
-        case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .addPage, .toggleReading: "Editor"
+        case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .toggleReading: "Editor"
         default: "Notes"
         }
     }

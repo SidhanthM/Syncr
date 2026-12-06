@@ -8,7 +8,7 @@ import SyncrCompanion
 /// run on a utility task using immutable meshes, without waiting on the live renderer or its GPU.
 package enum CompanionPage {
     @MainActor static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = []) -> CanvasRegion {
-        let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth(pageWidth: DocumentLayout.fixedPageWidth(snapshot)) + 100
+        let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth() + 100
         let page = DocumentLayout.page(note:snapshot)
         let utf16 = selection.map { String(decoding:Array((page?.text ?? "").utf8).prefix($0.start),as:UTF8.self).utf16.count } ?? 0
         let y = page.flatMap { page in DocumentLayout.lines(note:page,width:page.width).first { NSLocationInRange(utf16,$0.range) || $0.range.location == utf16 }?.rect.minY } ?? 260

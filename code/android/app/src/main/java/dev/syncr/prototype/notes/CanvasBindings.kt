@@ -10,7 +10,7 @@ import dev.syncr.prototype.link.InkMirror
 /** How the screen sets [NoteCanvasView]: the tool and the settings, handed over whole as [NoteCanvasView.props]. */
 data class CanvasProps(
     /**
-     * Read mode: the pen pans and zooms like a finger and nothing is written, erased, selected, typed or flipped. Set by the screen
+     * Read mode: the pen pans and zooms like a finger and nothing is written, erased, selected, or typed. Set by the screen
      * from the note's per-device choice; turning it on abandons whatever gesture, selection or open field there was.
      */
     val reading: Boolean = false,
@@ -27,8 +27,6 @@ data class CanvasProps(
     val sideButtonWheel: Boolean = false,
     val doubleTapFit: Boolean = true,
     val palmMs: Long = NoteCanvasView.PALM_MS,
-    /** Reading settings for this note on this device (Single, Double, Cover; scroll or flip); a change lays the pages out again. */
-    val viewSettings: PageViewSettings = PageViewSettings(),
     /** The Lasso tool selects by dragging a rectangle instead of drawing a path (remembered by the tool's options). */
     val lassoBox: Boolean = false,
     /**
@@ -50,10 +48,6 @@ data class CanvasCallbacks(
     val onContent: (ContentTarget) -> Unit = {},
     /** A tap on a rendered task box: the text block and the line to flip. */
     val onTask: (String, Int) -> Unit = { _, _ -> },
-    /** Hears the page in view (index, count, sheet ID) whenever it changes. */
-    val onPages: (Int, Int, String?) -> Unit = { _, _, _ -> },
-    /** The page after which a new one goes; the core sizes it like that page (A4 under the legacy column). */
-    val onAddPage: (after: String?) -> Unit = { _ -> },
     /** Hears whether the page's own title is on screen (the title chip hides while it is). */
     val onTitleVisible: (Boolean) -> Unit = {},
     /** Hears whether the page is scrolled, so that content sits under the status bar. */

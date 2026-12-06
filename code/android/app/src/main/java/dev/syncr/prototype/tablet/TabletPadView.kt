@@ -133,7 +133,6 @@ class TabletPadView(
     private val eraseHide: PadEraseHide = PadEraseHide(sweep = { a, b -> noteLayer.sweep(a, b) }, live = { copy?.takeIf { it.noteId == target.noteId }?.liveStrokeIds.orEmpty() })
     /** The Eraser's pad pixels in the shown note's canvas units, frozen at pen-down like the path's own mapping; null: nothing is hidden. */
     private var eraseSource: CanvasRect? = null
-    private var erasePlace = 0f to 0f
     /** The notes screen's wet layer: the pen's stroke under the pen, on the front buffer, until Ink hands it over. */
     private val wet = WetInkBridge(context, onFinished = { preview, _, stroke -> wetHandedOver(preview.id, stroke) }, invalidate = ::invalidate)
     /** The stroke on the wet layer now, with its samples in its sheet's units (for the kept stroke). */
@@ -507,14 +506,13 @@ class TabletPadView(
         val src = f ?: t.view
         if (send != null && gestureTool == PenTool.ERASE && src != null && src.w > 0 && src.h > 0 && (noteLayer.noteId == null || noteLayer.noteId == t.noteId)) {
             eraseSource = src
-            erasePlace = noteLayer.placeOf(if (hasCopy()) t.sheetId else null)
             if (eraseHide.down(t.noteId!!, erasePoint(m, src, e.getX(i), e.getY(i)))) invalidate()
         }
     }
 
-    /** A pad pixel in the shown note's canvas units: the path's own coordinates (the pen frame's, or the Mac's view's) plus the sheet's place. */
+    /** A pad pixel in the shown note's canvas units: the path's own coordinates (the pen frame's, or the Mac's view's)  */
     private fun erasePoint(m: TabletMapper, src: CanvasRect, x: Float, y: Float): Pair<Float, Float> =
-        (streamX(m, src, x) + erasePlace.first) to (streamY(m, src, y) + erasePlace.second)
+        streamX(m, src, x) to streamY(m, src, y)
 
     private fun pathMove(e: MotionEvent, i: Int) {
         for (h in 0 until e.historySize) pathPen.point(gestureTool, e.getHistoricalX(i, h), e.getHistoricalY(i, h))
@@ -726,7 +724,7 @@ class TabletPadView(
             readRect.set(x, y, x + w, y + h)
             noteBounds.set(readRect)
         } else noteBounds.set(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
-        noteLayer.draw(canvas, noteBounds, source, t.sheetId, hasCopy())
+        noteLayer.draw(canvas, noteBounds, source, hasCopy())
     }
 
     /** One quiet line, top left, once the target note has had no copy here for a second. */

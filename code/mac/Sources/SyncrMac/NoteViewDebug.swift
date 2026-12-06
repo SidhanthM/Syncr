@@ -13,9 +13,8 @@ import SyncrCore
     var documentShown: Bool { get }
     var freeTextEditors: [(x: CGFloat, y: CGFloat, width: CGFloat, editor: DocumentEditor)] { get }
     func requestRedraw()
-    /// A scroll gesture's deltas (points), the fingers still down, and the fingers coming off.
+    /// A scroll gesture's deltas (points).
     func scrollGesture(x: Float, y: Float)
-    func scrollGestureEnded()
     func openInkStylePanel()
 }
 
@@ -43,7 +42,6 @@ import SyncrCore
         else if name == "minimap" { canvasSession.showsMinimap.toggle() }
     }
     package func scroll(x: Float, y: Float) { host?.scrollGesture(x: x, y: y) }
-    package func scrollEnd() { host?.scrollGestureEnded() }
     package func openStylePanel() { host?.openInkStylePanel() }
     func companionDrawing(_ action: String) { cards.debugDrawing(action) }
     func dragFree(_ index: Int, dx: CGFloat, dy: CGFloat) {

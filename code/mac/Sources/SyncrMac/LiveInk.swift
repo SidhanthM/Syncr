@@ -9,8 +9,8 @@ package func monotonicNs() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 extension Viewport {
     /// View-relative units are the 4800 x 3000 reference window at this zoom, anchored at the
     /// viewport's top-left. Independent of the actual pixel size of the view. The centred document
-    /// view shows space left of the paper (`left` below zero). On a paged note a point there lands
-    /// on the paper's left edge; a canvas and a bare page have no left edge to land on: `unbounded`
+    /// view shows space left of the paper (`left` below zero). With Ink in margins off a point there lands
+    /// on the paper's left edge; a canvas and a bare page with it on have no left edge to land on: `unbounded`
     /// lets the point go below zero.
     package func canvasPoint(_ x: Float, _ y: Float) -> (Float, Float) { (unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom) }
 }

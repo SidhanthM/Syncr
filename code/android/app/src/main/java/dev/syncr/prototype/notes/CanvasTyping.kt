@@ -27,7 +27,6 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         private set
     /** A new free text block the next editor opens on (set by a tap on a page other than the one the document lives on). */
     private var freePlace: FreePlace? = null
-    private var pendingFreeTap: FreePlace? = null
     private var pendingWish: CaretWish? = null
     /** This touch's double tap already zoomed, so its taps open no field. */
     private var fitTookTap = false
@@ -48,8 +47,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         val place = draft.place?.takeIf { draft.blockId == null }
         val rect = draft.blockId?.let(view.text::bounds) ?: if (place != null) {
             // A new free block: its field sits where the tap was, the text 45 units below the block's origin as drawn.
-            val (dx, dy) = view.textOffsets[place.sheetId] ?: (0f to 0f)
-            RectF(place.x + dx, place.y + dy + 45f, place.x + dx + place.width, place.y + dy + 45f + 64f)
+            RectF(place.x, place.y + 45f, place.x + place.width, place.y + 45f + 64f)
         } else if (document) {
             RectF(100f, 260f, (block?.width ?: 1600f) - 100f, 324f)
         } else {
@@ -76,7 +74,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         if (MacMetrics.BODY * m.scale / density >= LEGIBLE_SP) return
         val target = (view.width - 2f * GUTTER_DP * density) / rect.width()
         if (target <= m.scale) return
-        view.viewport.fitText(target, GUTTER_DP * density - (rect.left + view.textOffset.first) * target, anchor.second + view.textOffset.second, tm.toScreen(anchor.first, anchor.second).second)
+        view.viewport.fitText(target, GUTTER_DP * density - rect.left * target, anchor.second, tm.toScreen(anchor.first, anchor.second).second)
         view.invalidate()
     }
 
@@ -112,7 +110,6 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
     fun tappedEmpty(sx: Float, sy: Float, cx: Float, cy: Float, wish: CaretWish) {
         lastTap = sx to sy
         if (view.canvasMode != null) { newFreeText(cx, cy); return }
-        pendingFreeTap = freePlaceAt(sx, sy)
         if (fitTookTap) return
         val wait = typingWaitMs(view.props.doubleTapFit, view.props.typing, ViewConfiguration.getDoubleTapTimeout().toLong())
         pendingWish = wish
@@ -134,23 +131,11 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         val wish = pendingWish ?: return
         pendingWish = null
         if (input.active) return
-        freePlace = pendingFreeTap; pendingFreeTap = null
-        caretWish = if (freePlace != null) null else wish
+        caretWish = wish
         open()
     }
 
     private fun open() = view.callbacks.onContent(ContentTarget("", false))
-
-    /** Where a tap on empty paper makes a free block: on a page that does not hold the document, at the tap. */
-    private fun freePlaceAt(x: Float, y: Float): FreePlace? {
-        val snapshot = view.textSnapshot ?: return null
-        val (cx, cy) = view.viewport.mapping?.toSheet(x, y) ?: return null
-        val page = view.pages.pageAt(cx, cy) ?: return null
-        if (page.sheetId == PageNav.textSheet(snapshot, view.pages.spots)) return null
-        val ox = (cx - page.x).coerceIn(40f, maxOf(40f, page.width - 340f))
-        val oy = (cy - page.y - 45f).coerceIn(0f, maxOf(0f, page.height - 140f))
-        return FreePlace(page.sheetId, ox, oy, minOf(900f, page.width - ox - 40f).coerceAtLeast(300f), ReadyIds.next())
-    }
 
     /** A new free text block whose editor opens at ([x], [y]) in canvas units. */
     private fun newFreeText(x: Float, y: Float) {

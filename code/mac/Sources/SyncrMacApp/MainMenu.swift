@@ -24,9 +24,9 @@ import SyncrMacKit
         close.target = target
         add("Syncr", [command(.settings), command(.hotkeys), .separator(), plain("Quit Syncr", #selector(NSApplication.terminate(_:)), "q")])
         add("File", [
-            command(.newNote), command(.newPagedNote), command(.newCanvas), command(.newNotebook), command(.quickSwitcher), .separator(),
+            command(.newNote), command(.newCanvas), command(.newNotebook), command(.quickSwitcher), .separator(),
             command(.renameNote), command(.deleteNote), close, .separator(),
-            command(.restoreNote), .separator(),
+            command(.restoreNote), command(.deleteFixedPages), .separator(),
             command(.importMarkdown), command(.exportMarkdown), command(.importExport), command(.exportCopy), command(.chooseFolder)
         ])
         add("Edit", [
@@ -38,8 +38,7 @@ import SyncrMacKit
         add("View", [
             command(.toggleSidebar), command(.commandPalette), .separator(),
             command(.goBack), command(.goForward), .separator(),
-            command(.zoomIn), command(.zoomOut), command(.fit), command(.fitPageWidth), command(.fitPageHeight), command(.documentView), .separator(),
-            command(.toggleThumbnails), command(.layoutSingle), command(.layoutDouble), command(.layoutCover), command(.toggleFlip), command(.nextPage), command(.previousPage), command(.addPage)
+            command(.zoomIn), command(.zoomOut), command(.fit), command(.documentView)
         ])
         add("Companion", [command(.askSyncr), command(.drawSelection), command(.askAllReaders), .separator(), command(.undoCompanion), command(.redoCompanion), .separator(), command(.lastCompanionRequest), command(.companionSettings)])
         add("Phone", [command(.pairPhone), command(.phoneLink), command(.followPhone), .separator(), command(.forgetPhone)])

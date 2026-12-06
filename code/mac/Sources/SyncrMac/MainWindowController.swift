@@ -131,13 +131,7 @@ import SyncrCore
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
         sidebar.delegate = self
         detail.onError = { [weak self] in self?.fail($0) }
-        detail.onAddPageAtEnd = { [weak self] in
-            if self?.reading == true { return }
-            if self?.live?.debug == true { FileHandle.standardError.write(Data("link: pull-add\n".utf8)) }
-            self?.addPage(after: self?.model.drawing?.geometry.pages.last?.sheetId)
-        }
-        detail.onPageAction = { [weak self] action, ids in if self?.reading != true { self?.pageAction(action, ids) } }
-        detail.onMovePages = { [weak self] ids, after in if self?.reading != true { self?.movePages(ids, after: after) } }
+        detail.onDeleteRefused = { [weak self] id in self?.attempt { try self?.workspace.delete(id) } }
         titleTrailing.onBack = { [weak self] in self?.run(.goBack) }
         titleTrailing.onForward = { [weak self] in self?.run(.goForward) }
         titleTrailing.mode.onClick = { [weak self] in self?.run(.toggleReading) }
@@ -147,7 +141,7 @@ import SyncrCore
             self.detail.flushText(); self.notebook.flushAll()
             self.displayedDocument = nil; self.documentRevision = ""; self.freeRevision = ""
             self.detail.showDocument(nil, title: ""); self.detail.showFree([])
-            if let id { self.detail.resetViewport(opening: true); self.model.openAsync(id: id) } else { self.model.clearDrawing() }
+            if let id { self.detail.resetViewport(); self.model.openAsync(id: id) } else { self.model.clearDrawing() }
         }
         model.onChange = { [weak self] in
             guard let self else { return }
@@ -207,11 +201,10 @@ import SyncrCore
         displayedDocument = id
         let title = workspace.title(of: id)
         let width = CGFloat(block?.width ?? 1600)
-        let limit = drawing.geometry.isCanvas || drawing.geometry.hasLegacyPage ? nil : drawing.geometry.pages.first?.rect.width
-        let docRevision = "\(id)|\(show)|\(model.isWritable(id))|\(title)|\(width)|\(limit ?? 0)|\(block?.id ?? "")|\(block?.head.operationId ?? "")"
+        let docRevision = "\(id)|\(show)|\(model.isWritable(id))|\(title)|\(width)|\(block?.id ?? "")|\(block?.head.operationId ?? "")"
         if opening || docRevision != documentRevision {
             documentRevision = docRevision
-            detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, pageLimit: limit, opening: opening)
+            detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, opening: opening)
             showSaveState(notebook.status(note: id))
         }
         if opening && model.isWritable(id) && !reading && show { window.makeFirstResponder(detail.documentEditor.textView) }
@@ -244,8 +237,8 @@ import SyncrCore
     /// The title bar's "more" menu: what makes a note or acts on the shown one, then Settings.
     private func moreMenu(at view: NSView) {
         let menu = NSMenu()
-        for (command, title) in [(AppCommand.newPagedNote, "New Paged Note…"), (.newCanvas, "New Canvas…"), (.renameNote, "Rename"),
-                                 (.moveNote, "Move to…"), (.deleteNote, "Delete"), (nil, ""), (.settings, "Settings…")] as [(AppCommand?, String)] {
+        for (command, title) in [(AppCommand.newCanvas, "New Canvas…"), (.renameNote, "Rename"),
+                                 (.moveNote, "Move to…"), (.deleteNote, "Delete"), (.deleteFixedPages, "Delete Notes with Fixed Pages…"), (nil, ""), (.settings, "Settings…")] as [(AppCommand?, String)] {
             guard let command else { menu.addItem(.separator()); continue }
             let item = NSMenuItem(title: title, action: #selector(runMenu(_:)), keyEquivalent: "")
             item.target = self
@@ -386,9 +379,7 @@ import SyncrCore
         if settingsWindow.isShown && !Self.settingsCommands.contains(command) { return false }
         switch command {
         case .toggleSidebar: item.title = sidebarItem.isCollapsed ? "Show Left Sidebar" : "Hide Left Sidebar"
-        case .toggleThumbnails: item.title = detail.thumbnailsShown ? "Hide Page Thumbnails" : "Show Page Thumbnails"
         case .toggleReading: item.title = workspace.activeIsReading ? "Switch to Editing" : "Switch to Reading"
-        case .toggleFlip: item.title = detail.pageView.flip ? "Pages: Switch to Scroll" : "Pages: Switch to Flip"
         default: break
         }
         if let link {
@@ -459,123 +450,43 @@ import SyncrCore
                                         case "palette": self.palettes.palette.debugQuery(argument)
                                         case "accept": self.palettes.palette.debugAccept()
                                         case "tag-open": self.sidebarOpen(note: "tag:" + argument)
-                                        case "pageop", "pages", "strip", "fit", "layout", "go", "scrollby", "scrollend": self.debugPages(action, argument)
+                                        case "scrollby": self.debugScroll(argument)
                                         default: break
                                         }
                                     }, forgetPhones: { [weak self] in self?.debugForgetAllPhones() })
     }
     #endif
 
-    // MARK: Pages
-
-    /// Adds a page after `sheet` (the page in view when nil) and goes to it.
-    func addPage(after sheet: String?) {
-        guard let id = workspace.active, model.isWritable(id) else { return }
-        flushText()
-        let after = sheet ?? detail.currentSheet
-        let made = WorkerBox<String?>(nil)
-        model.editPages(id: id, work: { note in made.set(try PageActions.add(note, after: after)) }, completion: { [weak self] result in
-            switch result {
-            case .success: if let new = made.get() { DispatchQueue.main.async { MainActor.assumeIsolated { self?.detail.goToPage(new) } } }
-            case .failure(let error): self?.fail(error)
-            }
-        })
-    }
     private func flushText() { detail.flushText(); notebook.flushAll() }
 
-    /// What the thumbnail sidebar's menu and the multi-select bar ask for.
-    private func pageAction(_ action: PageStripAction, _ ids: [String]) {
-        guard let id = workspace.active, model.isWritable(id), !ids.isEmpty else { return }
-        flushText()
-        let done: @MainActor (Result<Void, Error>) -> Void = { [weak self] result in if case .failure(let error) = result { self?.fail(error) } }
-        switch action {
-        case .add: addPage(after: ids.last)
-        case .duplicate: model.editPages(id: id, reloadInk: true, work: { try PageActions.duplicate($0, sheets: ids) }, completion: done)
-        case .rotate(let quarters):
-            let turned = WorkerBox<[[String]]>([])
-            model.editPages(id: id, reloadInk: true, work: { note in turned.set(try ids.map { try PageActions.rotate(note, sheet: $0, quarters: quarters) }) }, completion: { [weak self] result in
-                turned.get().forEach { self?.notebook.groupHistory($0) }
-                done(result)
-            })
-        case .delete: model.editPages(id: id, work: { try PageActions.delete($0, sheets: ids) }, completion: done)
-        case .size:
-            askPageSize { [weak self] extent in
-                self?.model.editPages(id: id, work: { note in for s in ids { try PageActions.resize(note, sheet: s, width: extent.0, height: extent.1) } }, completion: done)
-            }
-        }
-    }
-    func movePages(_ ids: [String], after: String?) {
-        guard let id = workspace.active, model.isWritable(id) else { return }
-        flushText()
-        model.editPages(id: id, work: { try PageActions.move($0, sheets: ids, after: after) }, completion: { [weak self] result in
-            if case .failure(let error) = result { self?.fail(error) }
-        })
-    }
-
-    /// "Page size…": a named size and orientation, or millimetres, as a sheet; `done` gets the new extent in note units.
-    private var pageSizeSheet: PageSizeSheet?
-    private func askPageSize(_ done: @escaping ((Float, Float)) -> Void) {
-        guard pageSizeSheet == nil else { return }
-        let sheet = PageSizeSheet()
-        pageSizeSheet = sheet
-        sheet.present(over: window) { [weak self] extent in
-            self?.pageSizeSheet = nil
-            if let extent { done(extent) }
-        }
-    }
-
     #if SYNCR_DEBUG_CONTROL
-    /// Debug control only: drives the page features without a pointer. Indices count pages from 1.
-    private func debugPages(_ action: String, _ argument: String) {
+    /// Debug control only: scrolls the note view without a pointer (`scrollby <x> <y>`, points).
+    private func debugScroll(_ argument: String) {
         let words = argument.split(separator: " ").map(String.init)
-        let pages = model.drawing?.geometry.pages ?? []
-        func sheet(_ w: String) -> String? { Int(w).flatMap { $0 >= 1 && $0 <= pages.count ? pages[$0 - 1].sheetId : nil } }
-        func say(_ line: String) { FileHandle.standardError.write(Data(("link: " + line + "\n").utf8)) }
-        switch action {
-        case "pages":
-            let g = model.drawing?.geometry
-            say("pages kind=\(g?.isCanvas == true ? "canvas" : "note") legacy=\(g?.hasLegacyPage == true) flip=\(g?.view.flip == true) mode=\(g?.view.mode.rawValue ?? "-") current=\(detail.currentSheet.flatMap { id in pages.firstIndex { $0.sheetId == id }.map { $0 + 1 } } ?? 0) " +
-                pages.enumerated().map { i, p in "\(i + 1):\(Int(p.rect.minX)),\(Int(p.rect.minY)),\(Int(p.rect.width))x\(Int(p.rect.height))\(p.autoHeight ? "a" : "")p\(p.style.pattern)" }.joined(separator: " "))
-        case "strip": detail.setThumbnails(words.first != "off"); say("ack strip")
-        case "fit": detail.fitPage(words.first == "width" ? .width : words.first == "height" ? .height : .whole); say("ack fit")
-        case "layout":
-            var v = detail.pageView
-            switch words.first { case "double": v.mode = .double; case "cover": v.mode = .cover; case "single": v.mode = .single; case "flip": v.flip = true; case "scroll": v.flip = false; default: break }
-            detail.setPageView(v); say("ack layout")
-        case "go": if let id = words.first.flatMap(sheet) { detail.goToPage(id); say("ack go") }
-        case "scrollby": if words.count == 2, let x = Float(words[0]), let y = Float(words[1]) { detail.debug.scroll(x: x, y: y); say("ack scrollby") }
-        case "scrollend": detail.debug.scrollEnd(); say("ack scrollend")
-        default:  // pageop
-            guard let op = words.first else { return }
-            let rest = Array(words.dropFirst())
-            switch op {
-            case "add": addPage(after: rest.first.flatMap(sheet))
-            case "dup": pageAction(.duplicate, rest.compactMap(sheet))
-            case "delete": pageAction(.delete, rest.compactMap(sheet))
-            case "rotate": if let id = rest.first.flatMap(sheet), rest.count == 2, let q = Int(rest[1]) { pageAction(.rotate(q), [id]) }
-            case "size":
-                if let id = rest.first.flatMap(sheet), rest.count == 3, let w = Float(rest[1]), let h = Float(rest[2]), let note = workspace.active {
-                    model.editPages(id: note, work: { try PageActions.resize($0, sheet: id, width: w * NewNoteOptions.unitsPerMM, height: h * NewNoteOptions.unitsPerMM) }) { r in say("size \(r)") }
-                }
-            case "move":  // move <i,j,k> <after index | 0>
-                if rest.count == 2 { movePages(rest[0].split(separator: ",").compactMap { sheet(String($0)) }, after: sheet(rest[1])) }
-            default: break
-            }
-            say("ack pageop \(op)")
+        if words.count == 2, let x = Float(words[0]), let y = Float(words[1]) {
+            detail.debug.scroll(x: x, y: y)
+            FileHandle.standardError.write(Data("link: ack scrollby\n".utf8))
         }
     }
     #endif
 
-    /// The New note sheet (New Paged Note: the File menu and the palette). Creating opens the note.
-    private var newNoteSheet: NewNoteSheet?
-    private func newPagedNote() {
-        guard newNoteSheet == nil else { return }
-        let sheet = NewNoteSheet(options: model.newNoteOptions(), notebook: workspace.selectedNotebook)
-        newNoteSheet = sheet
-        sheet.present(over: window) { [weak self] options in
+    /// Delete Notes with Fixed Pages…: lists them, and moves them to Recently deleted only after the owner agrees.
+    private func deleteFixedPages() {
+        model.fixedPageNotes { [weak self] result in
             guard let self else { return }
-            self.newNoteSheet = nil
-            if let options { self.attempt { _ = try self.workspace.newNote(options) } }
+            switch result {
+            case .failure(let error): self.fail(error)
+            case .success(let found):
+                if found.isEmpty {
+                    SheetDialog.notice(over: self.window, title: "No notes have fixed pages.")
+                    return
+                }
+                SheetDialog.confirm(over: self.window, title: FixedPagesList.title(found.count), detail: FixedPagesList.detail(found.map(\.title)),
+                                    ok: "Move to Recently Deleted", destructive: true) { [weak self] ok in
+                    guard ok, let self else { return }
+                    self.attempt { try self.workspace.delete(ids: found.map(\.id)) }
+                }
+            }
         }
     }
 
@@ -667,7 +578,6 @@ extension MainWindowController: CommandHost {
     }
     package func editorShortcut(_ name: String) { activeEditor.shortcut(name) }
     package func findInEditor() { palettes.find(in: activeEditor) }
-    package func addPage() { addPage(after: nil) }
 
     package func open(_ screen: CommandScreen) {
         switch screen {
@@ -683,7 +593,7 @@ extension MainWindowController: CommandHost {
         case .moveNote: palettes.moveToNotebook(fail: { [weak self] in self?.fail($0) })
         case .restoreNote: palettes.restoreDeleted(fail: { [weak self] in self?.fail($0) })
         case .forgetPhone: if let link { palettes.forgetPhone(link, forgotten: { [weak self] in self?.phone.linkChanged() }) }
-        case .newPagedNote: newPagedNote()
+        case .deleteFixedPages: deleteFixedPages()
         case .newCanvas: newCanvas()
         case .newNotebook: newNotebook()
         case .rename(let id): rename(note: id)

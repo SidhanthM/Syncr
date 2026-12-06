@@ -81,10 +81,10 @@ What to look for in the Perfetto UI:
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
 | `notes/NoteCanvasView.kt`, `CanvasBindings.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`, which sets it with `CanvasProps` and hears it through `CanvasCallbacks`. |
-| `notes/CanvasTyping.kt`, `CanvasPull.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, pulling past the end, and the S Pen's button, wheel and hover pointer. |
+| `notes/CanvasTyping.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, and the S Pen's button, wheel and hover pointer. |
 | `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
-| `notes/NoteRenderer.kt` | Draws a note's paper, pages, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
-| `notes/NoteLayout.kt` | Where a note's sheets and text sit once its pages are placed (placements, text offset, paper colour, light/dark ink), shared by the notes screen and the pad. |
+| `notes/NoteRenderer.kt` | Draws a note's open-page paper, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
+| `notes/NoteTitle.kt` | The title band's words (the note's title or date, its notebook and when it was edited), shared by the notes screen and the pad. |
 | `notes/NoteCopy.kt` | The phone's read-only copy of a note as the pad draws it (`NotesRepository.peek`); never the editor's state. |
 | `tablet/PadNote.kt` | The pad's note: `PadNoteLayer` draws a rectangle of the copy with `NoteRenderer`; `PadNoteFeed` keeps the copy of the Mac's target note current as sync changes it. |
 | `notes/CanvasScene.kt` | What to draw: snapshot + staged edits + local handoffs; hit-testing. |
@@ -95,12 +95,9 @@ What to look for in the Perfetto UI:
 | `notes/DryInkLayer.kt` / `WetInkBridge.kt` | Dry-ink cache and renderer / front-buffer wet ink. |
 | `notes/StylusHoverIcon.kt` | Brush-sized system hover pointer for the stylus. |
 | `notes/PageLayout.kt`, `SheetGeometry.kt`, `Selection.kt` | Pure canvas geometry, measured samples (`MeasuredGesture`: primitive arrays, one per view reused across strokes, boxed only when the stroke is handed out), affine math. |
-| `notes/PageNavigation.kt`, `PagePull.kt` | The note view's page navigation (layout, focused row and its glide, go-to-page, page report) and its pull past the end (add a page, flip a row), as plain classes; `CanvasPull` and the view keep the animators and scroller. |
-| `notes/NoteGeometry.kt` | `NoteGeometry`: where the paper is. `PagedGeometry` (a legacy column, or the note's pages), `CanvasGeometry` (no edges). The viewport, wet-ink clips, paper drawing and cards ask it; nothing else reads 4800 or the lowest ink. The one-page column has no sides: with Settings > Ink > Ink in margins on (the default) pan and pen go past its edges; off, new ink is held to 0..4800 and the view reaches only that and ink already beyond. The Tablet pad is never bounded by it: the Mac's setting sets the pen frame. |
-| `notes/PageSpots.kt`, `PageNav.kt`, `PagePaper.kt` | Live pages placed by the core's `layout_note_pages` (Single, Double, Cover, or a paginated strip); `Xn` and `LegacyPage` read the core's `page_rules()`; current page, fits and sheet places; paper, template and hairline per page. |
-| `notes/PageCommands.kt` | Page commands (add and rotate are planned by the core from the open note, `plan_add_page` and `plan_rotate_pages`; the others are built from a snapshot: size, duplicate, delete, move, new-note layout are built here); `NotesRepository` stages them. |
-| `notes/NoteViewStore.kt` | Per-note reading settings kept on this device. The flip and pull-to-add decision is the core's `pull_thresholds` and `flip_decision`, called from `PagePull`. |
-| `ui/NewNoteScreen.kt`, `ui/PageSidebar.kt` | The New note screen; the page thumbnails sidebar. |
+| `notes/NoteGeometry.kt` | `NoteGeometry`: where the paper is. `OpenPageGeometry` (the open page: one column with no bottom), `CanvasGeometry` (no edges). The viewport, wet-ink clips, paper drawing and cards ask it; nothing else reads 4800 or the lowest ink. The one-page column has no sides: with Settings > Ink > Ink in margins on (the default) pan and pen go past its edges; off, new ink is held to 0..4800 and the view reaches only that and ink already beyond. The Tablet pad is never bounded by it: the Mac's setting sets the pen frame. |
+| `notes/OpenPage.kt` | `Xn` and `LegacyPage` read the core's `page_rules()`; `OpenPage.hasFixedPages` recognises a note whose pages are not one auto-height sheet, which the app refuses to open (below). |
+| `notes/NoteViewStore.kt` | Per-note Read mode kept on this device. |
 | `notes/InkBrushes.kt`, `InkPreferences.kt` | Brush styles and Ink families; local rendering prefs. |
 | `notes/Thumbnails.kt`, `RecoveryExport.kt`, `Notebooks.kt`, `FingerTaps.kt` | Cards, recovery JSON, notebook names/filters, tap classifier. |
 | `editor/` | Typing rules, the slash menu, `[[` completion and one editing session's undo, as plain Kotlin. |
@@ -207,11 +204,22 @@ It prints one line per result, all starting `PROBE`: `library`, `status phase=â€
 
 **Link off by default.** `LinkPolicy.ENABLED_BY_DEFAULT` is false; `LinkController` creates the client (sockets), the discovery object and the Wi-Fi lock only when the link is switched on in Settings and an activity is started (`LinkPolicy.shouldRun`), and holds the lock only while connected (`LinkPolicy.wantsWifiLock`). Tested on the host in `MacLinkTextTest`; the Android-side wiring itself is read, not run.
 
+## Notes are open pages
+
+Every note is one open page: one auto-height sheet with no box, no fixed size, and margins that take ink. New note makes it at
+once (no size screen), as do imports and every other path that makes a note. Syncr has no page thumbnails, flip, Add page, Page
+size, page templates or paper colours. Canvases are separate and unchanged.
+
+A note that already has fixed pages (any fixed size, or more than one page) is not opened: opening it, from the library, a link or
+an import, shows "This note has fixed pages, which Syncr no longer has." with a Delete button (`NotesRepository.open`,
+`NotesState.refused`). **Delete Notes with Fixed Pagesâ€¦** (the library's New menu) lists every such note by title and, after a
+yes, moves them to Recently deleted (restorable for 30 days); nothing is deleted without that yes. Deletes do not travel between
+devices yet, so run it on the Mac too. The core still reads pages, which is how these notes are recognised.
+
 ## Rules
 
 **Threading.** Every core call that touches storage, the codec or a handle (and close) runs inside `CoreSession.work`/`background`:
-one IO dispatcher behind one mutex; none runs on the UI thread. The UI thread calls only the core's pure rules (page numbers,
-page layout, pull thresholds and the flip decision), and takes new IDs from `ReadyIds`, a pool filled off it. Staging edits only
+one IO dispatcher behind one mutex; none runs on the UI thread. The UI thread calls only the core's pure rules (the page numbers), and takes new IDs from `ReadyIds`, a pool filled off it. Staging edits only
 appends to state; delivery happens on the worker.
 
 **Text.** The phone draws and edits text blocks (`notes/TextCommands.kt`, `notes/CanvasTextInput.kt`). Stroke commands and core
@@ -235,8 +243,8 @@ The recovery export writes text mutations as well as stroke ones.
 **Input.**
 - Fingers never ink: they pan, pinch, tap (2 = undo, 3 = redo, double = fit, if enabled) and
   long-press to select. The pen draws, erases or lassos.
-- Each stroke freezes the canvas mapping at pen-down. New ink goes to the live page under the pen
-  (a canvas has one sheet).
+- Each stroke freezes the canvas mapping at pen-down. New ink goes to the note's one sheet
+  (a canvas has one sheet too).
 - Palm rule: a finger landing within `palmMs` (setting, default 300 ms) of pen-up is ignored until
   it lifts. Pen contact abandons any finger gesture.
 - The eraser end, or the side button held while Settings' "Side button" is "Hold to erase" (the default), erases whole strokes.

@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.syncr.prototype.canvas.CanvasMode
-import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -57,7 +56,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
     var minimap by remember { mutableStateOf(mode.minimapOn) }
     var popup by remember { mutableStateOf(CanvasPopup.NONE) }
 
-    EditorShell(vm, state, dark, tools, PageViewSettings(), actions, editor, CanvasCallbacks(onZoomPercent = { percent = it }), canvasMode = mode,
+    EditorShell(vm, state, dark, tools, actions, editor, CanvasCallbacks(onZoomPercent = { percent = it }), canvasMode = mode,
         chrome = {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s),
                 verticalArrangement = Arrangement.spacedBy(Space.s)) {

@@ -30,7 +30,6 @@ import dev.syncr.prototype.notes.BackStep
 import dev.syncr.prototype.notes.CanvasCallbacks
 import dev.syncr.prototype.notes.NoteCanvasView
 import dev.syncr.prototype.notes.NotesState
-import dev.syncr.prototype.notes.PageViewSettings
 import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Space
@@ -69,7 +68,7 @@ internal fun rememberEditorState(noteId: String): EditorState {
  * actions, [over] above them. [screen] is what only this editor wants to hear from the view.
  */
 @Composable
-internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, viewSettings: PageViewSettings,
+internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState,
     actions: NoteActions, editor: EditorState, screen: CanvasCallbacks = CanvasCallbacks(), canvasMode: CanvasMode? = null,
     reading: Boolean = false, onReading: (Boolean) -> Unit = {},
     chrome: @Composable BoxScope.() -> Unit, over: @Composable BoxScope.() -> Unit = {}) {
@@ -78,7 +77,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
     // Read mode closes an open text field (the view has already let go of its gesture and selection).
     LaunchedEffect(reading) { if (reading) editor.contentId = null }
     Box(Modifier.fillMaxSize().background(Syncr.colors.desk).imePadding()) {
-        NoteCanvas(vm, state, dark, tools, viewSettings, actions, editor, screen, reading, canvasMode)
+        NoteCanvas(vm, state, dark, tools, actions, editor, screen, reading, canvasMode)
         chrome()
         SelectionOverlay(editor.view, editor.box, editor.dragging, editor.ink, editor.styleOpen, { editor.styleOpen = it }, editor.paste,
             { editor.paste = null }, dark)
@@ -101,7 +100,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         if (!reading && TypingBar.bubbleVisible(editing, editor.barShown)) {
             val bubbleActions = remember(actions, tools, editing, editor) {
                 NoteActions(onTools = { next -> if (editing && !next.sameTool(tools)) editor.contentId = null; actions.onTools(next) },
-                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore, onPage = actions.onPage)
+                    onPaper = actions.onPaper, onUndo = actions.onUndo, onRedo = actions.onRedo, onMore = actions.onMore)
             }
             NoteBubble(state, tools, bubbleActions, editor.temporaryEraser, onType = { editor.view?.startTyping() })
         }

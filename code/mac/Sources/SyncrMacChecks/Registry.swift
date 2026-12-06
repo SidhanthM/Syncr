@@ -35,7 +35,6 @@ import SyncrCheckKit
         Check("hotkeys", "hotkeys") { try hotkeyChecks() },
         Check("settings.margin-layout", "settings") { try marginLayoutChecks() },
         Check("settings.note-geometry", "settings") { try noteGeometryChecks() },
-        Check("settings.page-decisions", "settings") { try pageDecisionChecks() },
         Check("settings.window", "settings") { try settingsChecks() },
         Check("settings.companion-inline", "settings") { try inlineCompanionSettingsChecks() },
         Check("canvas.rules", "canvas") { try canvasChecks() },
@@ -58,9 +57,9 @@ import SyncrCheckKit
         Check("pad-session.session", "pad-session") { try padSessionChecks() },
     ],
     pairingSuite,
-    sheetSuite,
     pointerSuite,
     commandRouterSuite,
+    fixedPagesSuite,
     companionRequestSuite,
     [
         Check("art.pen-glyphs") { try penGlyphChecks() },
