@@ -21,13 +21,15 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var naturalScroll = true
     /// "Limit maximum line length" (`DocumentLayout.columnWidth`).
     package var readableLineLength = true
+    /// New ink may go beside the edges of a one-page note; off holds it to the page's width. Ink already out there always shows.
+    package var inkInMargins = true
     /// The Settings page that was open last (`SettingsCategory`); nil before the first opening.
     package var settingsPage: String?
     /// Notes shown in Reading view, by id. Presentation only, like the rest: nothing about it is in a note.
     package var readingNotes: [String] = []
 
     package init() {}
-    private enum CodingKeys: CodingKey { case appearance, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, settingsPage, readingNotes }
+    private enum CodingKeys: CodingKey { case appearance, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, settingsPage, readingNotes }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? .system
@@ -38,6 +40,7 @@ package struct AppPreferenceValues: Codable, Equatable {
         restoreSession = (try? c.decode(Bool.self, forKey: .restoreSession)) ?? true
         naturalScroll = (try? c.decode(Bool.self, forKey: .naturalScroll)) ?? true
         readableLineLength = (try? c.decode(Bool.self, forKey: .readableLineLength)) ?? true
+        inkInMargins = (try? c.decode(Bool.self, forKey: .inkInMargins)) ?? true
         settingsPage = try? c.decodeIfPresent(String.self, forKey: .settingsPage)
         readingNotes = (try? c.decodeIfPresent([String].self, forKey: .readingNotes)) ?? []
     }

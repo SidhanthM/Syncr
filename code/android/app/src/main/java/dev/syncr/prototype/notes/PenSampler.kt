@@ -47,6 +47,9 @@ internal class PenSampler {
     var hasOrientation = false
         private set
 
+    /** The view pixels x is held to, for a stroke bounded to its page's width; null leaves it as the pen gave it. */
+    var heldAcross: ClosedFloatingPointRange<Float>? = null
+
     // The sample [read] last read.
     var x = 0f
         private set
@@ -71,7 +74,7 @@ internal class PenSampler {
 
     /** Reads every axis of pointer [index]'s sample [history] (or [CURRENT]). */
     fun read(input: PenInput, index: Int, history: Int) {
-        x = input.x(index, history)
+        x = input.x(index, history).let { raw -> heldAcross?.let(raw::coerceIn) ?: raw }
         y = input.y(index, history)
         pressure = input.pressure(index, history)
         tilt = input.axis(MotionEvent.AXIS_TILT, index, history)

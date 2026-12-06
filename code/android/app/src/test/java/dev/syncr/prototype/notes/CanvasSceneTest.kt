@@ -98,6 +98,15 @@ class CanvasSceneTest {
         assertEquals(204f, scaled.lowestInk(), 1e-4f)
     }
 
+    @Test fun inkReachTakesInTheMarginsEitherSide() {
+        val none = scene(state()).inkReach()
+        assertEquals(CanvasRect(0f, 0f, 0f, 0f), none)
+        val reach = scene(state(listOf(stroke("a")), mapOf("a" to line(-500f to 100f, 5200f to 100f)))).inkReach()
+        assertEquals(-502f, reach.left, 1e-3f)
+        assertEquals(5202f, reach.right, 1e-3f)
+        assertEquals(102f, reach.bottom, 1e-3f)
+    }
+
     @Test fun strokeAtPicksTheTopmostVisibleStroke() {
         val samples = mapOf("a" to line(0f to 0f, 100f to 0f), "b" to line(50f to -50f, 50f to 50f))
         val scene = scene(state(listOf(stroke("a"), stroke("b")), samples))

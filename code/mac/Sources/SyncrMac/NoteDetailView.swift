@@ -290,7 +290,7 @@ import SyncrCore
         documentEditor.reading = on
         freeEditors.forEach { $0.editor.reading = on }
     }
-    package func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, opening: Bool = false) {
+    package func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, pageLimit: CGFloat? = nil, opening: Bool = false) {
         let wasVisible = documentVisible
         documentVisible = document != nil
         documentEditor.isHidden = document == nil
@@ -299,7 +299,7 @@ import SyncrCore
             // Only when a shown document goes away: paged notes have none and pass here on every change (each stroke).
             if wasVisible { mover.documentClosed() }
         }
-        if let document { documentEditor.show(document: document, title: title, width: width) }
+        if let document { documentEditor.show(document: document, title: title, width: width, pageLimit: pageLimit) }
         if opening && document != nil { documentView() } else { mover.recentre() }
         positionText()
         stickyScrolled()
@@ -328,7 +328,17 @@ import SyncrCore
             window?.makeFirstResponder(last.editor.textView)
         }
     }
+    /// Ink in margins as the view last applied it.
+    private var inkInMargins = AppPreferences.shared.values.inkInMargins
+    private func applyMargins() {
+        guard inkInMargins != AppPreferences.shared.values.inkInMargins else { return }
+        inkInMargins.toggle()
+        // The next stroke is placed by it, and a view panned out into a margin that closed comes back.
+        live?.marginsChanged()
+        mover.move(0, 0)
+    }
     func refreshTextPreview() {
+        applyMargins()
         documentEditor.refreshPreview(); freeEditors.forEach { $0.editor.refreshPreview() }
         // The column changed: it glides back to the middle.
         mover.recentre(animated: true)
@@ -765,6 +775,7 @@ extension NoteDetailView: NoteViewportHost {
     }
     package var documentPointsPerUnit: CGFloat? { AppPreferences.shared.values.readableLineLength ? nil : DocumentLayout.normalPointsPerUnit }
     package var lowestInk: Float { model.drawing?.lowestInk ?? 0 }
+    package var inkAcross: ClosedRange<Float> { model.drawing?.inkAcross ?? 0...0 }
     package var hasWindow: Bool { window != nil }
     package var scrollIsMomentum: Bool { canvas.scrollIsMomentum }
     package var shownNote: String? { model.shownNote }

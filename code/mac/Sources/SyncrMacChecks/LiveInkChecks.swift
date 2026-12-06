@@ -561,6 +561,41 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(try rig.strokesOnDisk == 1, "clean stroke saves after hostile input")
 }
 
+/// A bare page's margins are paper: view-relative ink left of x = 0 is drawn live, stored where it was written and read back so.
+@MainActor private func liveInkMargins() throws {
+    let rig = try LiveRig()
+    let geometry = rig.model.drawing!.geometry
+    try check(geometry.isBarePage, "a new note is one bare page")
+    rig.live.sheetsChanged(first: rig.model.drawing!.sheetId, geometry: geometry)
+    rig.viewport = Viewport(left: -1500, top: 0, zoom: 1)
+    let plan = try rig.plan(.viewRelative)
+    try rig.feed(previewSteps(plan))
+    let wet = rig.engine.currentFrame.strokes.first?.pieces.map(\.minX).min() ?? .nan
+    try check(abs(wet - (-1500 + plan.channels.x.min()!)) < 80 && wet < 0, "the live stroke goes left of the page's edge (\(wet))")
+    try rig.feed([commitStep(plan)])
+    try pump("margin commit") { rig.engine.stats.commitsSaved == 1 }
+    try rig.model.open(id: rig.noteId)
+    try pump("margin note read back") { !rig.model.loading && rig.model.drawing?.strokes.count == 1 }
+    let stored = rig.model.drawing!.strokes[0].mesh
+    try check(abs(stored.minX - (-1500 + plan.channels.x.min()!)) < 80 && abs(stored.maxX - (-1500 + plan.channels.x.max()!)) < 80,
+              "and is stored whole (\(stored.minX)...\(stored.maxX))")
+    try check(rig.model.drawing!.inkAcross.lowerBound == stored.minX, "the view knows how far out it went")
+
+    // Ink in margins off: the next stroke is held to the page's left edge, and the one already out there stays.
+    try AppPreferences.shared.update { $0.inkInMargins = false }
+    defer { try? AppPreferences.shared.update { $0.inkInMargins = true } }
+    rig.live.sheetsChanged(first: rig.model.drawing!.sheetId, geometry: rig.model.drawing!.geometry)
+    rig.viewport = Viewport(left: -1500, top: 800, zoom: 1)
+    let held = try rig.plan(.viewRelative)
+    try rig.feed([commitStep(held)])
+    try pump("bounded commit") { rig.engine.stats.commitsSaved == 2 }
+    try rig.model.open(id: rig.noteId)
+    try pump("both read back") { !rig.model.loading && rig.model.drawing?.strokes.count == 2 }
+    let meshes = rig.model.drawing!.strokes.map(\.mesh)
+    try check(meshes[0].minX == stored.minX, "the margin ink already written is not touched")
+    try check(meshes[1].minX > -100, "a new stroke is held to the page (\(meshes[1].minX))")
+}
+
 @MainActor private func liveInkViewRelative() throws {
     let rig = try LiveRig()
     rig.viewport = Viewport(left: 1000, top: 500, zoom: 2)
@@ -783,6 +818,7 @@ private final class DoneFlag: @unchecked Sendable {
     Check("live-ink.placement", "live-ink") { try liveInkPlacement() },
     Check("live-ink.malformed", "live-ink") { try liveInkMalformed() },
     Check("live-ink.view-relative", "live-ink") { try liveInkViewRelative() },
+    Check("live-ink.margins", "live-ink") { try liveInkMargins() },
     Check("live-ink.highlighter", "live-ink") { try liveInkHighlighter() },
     Check("live-ink.incremental-bounded", "live-ink") { try liveInkIncrementalBounded() },
     Check("live-ink.hover", "live-ink") { try liveInkHover() },

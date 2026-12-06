@@ -73,17 +73,19 @@ import AppKit
     var slashCommands: [SlashCommand] = []
     /// `/ask` and `/draw`: the companion asks about the paragraph the caret is in.
     var onAsk: ((Bool) -> Void)?
-    /// The text column in canvas units (`DocumentLayout.columnWidth`): the left edge stays, the setting moves the right one.
+    /// The text column in canvas units (`DocumentLayout.columnWidth(pageWidth:)`): the left edge stays, the setting moves the right one.
     package let columnLeft = DocumentLayout.columnLeft
     package private(set) var columnRight: CGFloat = 1500
     private var blockWidth: CGFloat = 1600
+    /// The width of the fixed-size first page the column must stay inside; nil on a bare page.
+    package var pageLimit: CGFloat?
     package var pageWidth: CGFloat = 1600
     private var lastLayoutWidth: CGFloat = -1
     var textLeft: CGFloat { isFree ? 0 : columnLeft }
     package var textWidth: CGFloat { isFree ? max(200, pageWidth) : max(200, columnRight - columnLeft) }
     private func loadColumn() {
         guard !isFree else { pageWidth = blockWidth; return }
-        columnRight = columnLeft + DocumentLayout.columnWidth; pageWidth = columnRight + 100
+        columnRight = columnLeft + DocumentLayout.columnWidth(pageWidth: pageLimit); pageWidth = columnRight + 100
     }
     /// The window was resized: true when that reshaped the column (readable line length off).
     func fitColumn() -> Bool {
@@ -154,11 +156,11 @@ import AppKit
     nonisolated(unsafe) static var onTextReplaced: ((Int) -> Void)?
     #endif
 
-    package func show(document: any TextDocument, title name: String, width: CGFloat) {
+    package func show(document: any TextDocument, title name: String, width: CGFloat, pageLimit: CGFloat? = nil) {
         let changedDocument = self.document !== document
         if changedDocument { flush() }
         let oldWidth = textWidth
-        self.document = document; blockWidth = width; loadColumn()
+        self.document = document; blockWidth = width; self.pageLimit = pageLimit; loadColumn()
         if title.currentEditor() == nil { title.stringValue = name }
         let permissionChanged = textView.isEditable != canEdit
         title.isEditable = canEdit && !isFree

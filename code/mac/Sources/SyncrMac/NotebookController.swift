@@ -58,11 +58,14 @@ import SyncrCore
         session.save = { [weak self] value, done in
             guard let self else { done(.failure(ViewerError.unavailable)); return }
             let wantedBlock = self.blockIDs[key], free = block?.role == .free
-            // The phone lays the document out in the block's width less 200: this is the Mac's column.
-            let wide = Float((DocumentLayout.columnWidth + 200).rounded())
+            // The phone lays the document out in the block's width less 200: this is the Mac's column, no wider than the one-page
+            // column the phone keeps its text to (a very wide window with readable line length off).
+            let column = min(referenceCanvas.width, Float((DocumentLayout.columnWidth() + 200).rounded()))
             let made = WorkerBox<[String]>([])
             self.model.editNote(id: note, work: { handle in
                 var snapshot = try handle.snapshot()
+                // On a fixed-size page the column, and so the width written, stays inside the page.
+                let wide = DocumentLayout.fixedPageWidth(snapshot).map { min(column, Float($0)) } ?? column
                 var mark: TextBlockView?
                 if let wantedBlock { mark = snapshot.textBlocks.first { $0.id == wantedBlock && !$0.tombstone } }
                 else { mark = snapshot.textBlocks.first { $0.role == .document && !$0.tombstone } }

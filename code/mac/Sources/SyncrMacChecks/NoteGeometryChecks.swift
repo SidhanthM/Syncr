@@ -14,6 +14,14 @@ import SyncrMacKit
     let two = NoteGeometry(pages: pages.map { NoteGeometry.Page(sheetId: $0.sheetId, rect: CGRect(x: CGFloat($0.x), y: CGFloat($0.y), width: CGFloat($0.width), height: CGFloat($0.height)), row: Int($0.row), autoHeight: false) })
     try check(two.page(forSheet: "p3")?.row == 1 && !two.hasLegacyPage, "double layout puts page 3 on the second row")
     try check(!two.isBarePage && !NoteGeometry.canvas.isBarePage, "paged notes and canvases keep their drawing")
+    let sheet = NoteGeometry(pages: [NoteGeometry.Page(sheetId: "s", rect: CGRect(x: 0, y: 0, width: 4800, height: 3000), row: 0, autoHeight: true)])
+    let open = sheet.penPaper(inkInMargins: true)!
+    try check(open.minX < -100_000 && open.maxX > 100_000 && open.minY == 0, "the pen frame has no sides on a bare page, and keeps its top")
+    try check(sheet.penPaper(inkInMargins: false) == nil, "with ink in margins off the frame keeps the old 0...4800")
+    try check(two.penPaper(inkInMargins: true) == two.bounds && two.penPaper(inkInMargins: false) == two.bounds && NoteGeometry.canvas.penPaper(inkInMargins: false) == nil,
+              "paged notes keep their paper either way; a canvas has none")
+    try check(PadFrame.usable(CGRect(x: -2000, y: -300, width: 3000, height: 2000), paper: open) == CGRect(x: -2000, y: 0, width: 3000, height: 1700),
+              "so the frame follows the view into the left margin")
     try check(two.page(at: CGPoint(x: 1700, y: 100))?.sheetId == "p2" && two.page(at: CGPoint(x: -500, y: 9000))?.sheetId == "p3", "the page under a point, else the nearest")
     try check(abs(two.bounds.width - 3220.6) < 0.1, "bounds are the union of the rows")
 

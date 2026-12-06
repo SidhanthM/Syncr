@@ -156,6 +156,8 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
             SettingsSlider("Smoothing", ink.smoothing, "Raw", "Smooth") { v -> ink { it.copy(smoothing = v) } }
             SettingsSwitch("Tapered ends", null, ink.taper) { on -> ink { it.copy(taper = on) } }
             SettingsSwitch("Predict pen motion", "The guess ahead of the pen is never saved.", ink.predictPenMotion) { on -> ink { it.copy(predictPenMotion = on) } }
+            SettingsSwitch("Ink in margins", "Write beside the edges of a one-page note. Off bounds new ink to the page's width. In Tablet mode the Mac's setting applies.",
+                ink.inkInMargins) { on -> ink { it.copy(inkInMargins = on) } }
         }
         SettingsPage.PEN -> {
             SettingsChoices("Side button", SideButtonAction.entries, app.sideButton, label = {

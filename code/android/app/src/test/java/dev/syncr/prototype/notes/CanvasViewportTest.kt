@@ -59,8 +59,10 @@ class CanvasViewportTest {
         assertEquals(4.05f, viewport.mapping!!.scale, 1e-5f)
         viewport.navigate(0f, 0f, 0.001f, 500f, 1000f)
         assertEquals(0.3375f, viewport.mapping!!.scale, 1e-5f)
+        // Zooming about the middle may leave a margin showing at the side; a pan moves from there.
+        val left = viewport.mapping!!.tx
         viewport.navigate(-100f, -50f, 1f, 0f, 0f)
-        assertEquals(-100f, viewport.mapping!!.tx, 1e-3f)
+        assertEquals(left - 100f, viewport.mapping!!.tx, 1e-3f)
         assertEquals(-50f, viewport.mapping!!.ty, 1e-3f)
     }
 
@@ -111,9 +113,9 @@ class CanvasViewportTest {
     @Test fun flingTravelsWithinTheCanvasWidthAndDownToTheLowestInk() {
         val viewport = portrait(lowestInk = 9000f)
         viewport.navigate(-100f, -200f, 1f, 0f, 0f)
-        assertEquals(FlingBounds(-100, -200, (1080 - 4800 * 0.675f).toInt(), (-9000 * 0.675f).toInt()), viewport.flingBounds())
+        assertEquals(FlingBounds(-100, -200, (-4800 * 0.675f).toInt(), (-9000 * 0.675f).toInt(), 1080), viewport.flingBounds())
         viewport.scrollTo(-1e7f, -1e7f)
-        assertEquals(1080f - 4800f * 0.675f, viewport.mapping!!.tx, 1e-3f)
+        assertEquals(-4800f * 0.675f, viewport.mapping!!.tx, 1e-3f) // one view past the column's right edge
         assertEquals(-9000f * 0.675f, viewport.mapping!!.ty, 1e-3f)
         assertNull(CanvasViewport().flingBounds())
     }
@@ -123,7 +125,8 @@ class CanvasViewportTest {
         assertTrue(viewport.contains(10f, 10f))
         viewport.navigate(0f, 0f, 0.001f, 0f, 0f)
         val right = 4800f * viewport.mapping!!.scale
-        assertFalse(viewport.contains(right + 5f, 10f))
+        assertTrue(viewport.contains(right + 5f, 10f)) // a one-page column's margins are paper
+        assertFalse(viewport.contains(10f, -5f))
         assertFalse(CanvasViewport().contains(10f, 10f))
     }
 }

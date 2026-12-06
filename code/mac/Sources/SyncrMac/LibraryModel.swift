@@ -51,6 +51,15 @@ package final class Drawing {
     package let title: String
     package var strokes: [DrawStroke]
     package var lowestInk: Float
+    /// How far left and right the ink goes, 0 included: what a bare page's view may be panned out to.
+    package private(set) var inkAcross: ClosedRange<Float> = 0...0
+    /// Counts new strokes into the ink's reach.
+    func reach(_ added: [DrawStroke]) {
+        for s in added {
+            lowestInk = max(lowestInk, s.originY + s.mesh.maxY)
+            inkAcross = min(inkAcross.lowerBound, s.originX + s.mesh.minX)...max(inkAcross.upperBound, s.originX + s.mesh.maxX)
+        }
+    }
     /// The sheet live ink lands on (the first sheet), once known.
     package var sheetId: String?
     /// Where the paper is; `.legacy` (which draws no paper) until the snapshot says otherwise.
@@ -92,6 +101,7 @@ package final class Drawing {
     }
     package init(title: String, strokes: [DrawStroke], lowestInk: Float) {
         self.title = title; self.strokes = strokes; self.lowestInk = lowestInk
+        reach(strokes)
     }
 }
 
@@ -270,7 +280,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     /// A Note of one page of the chosen size, ruled as chosen. The note is made like any other, then its first page is
     /// resized and the note's page style set; both queue behind each other on the worker, so opening it afterwards sees them.
-    @discardableResult func createPagedNote(_ options: NewNoteOptions, notebook: String?) throws -> String {
+    @discardableResult package func createPagedNote(_ options: NewNoteOptions, notebook: String?) throws -> String {
         guard let extent = options.extent else { throw ViewerError.badName }
         let id = try createNote(title: options.title, notebook: notebook)
         saveNewNoteOptions(options)
@@ -672,7 +682,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     func insert(_ stroke: DrawStroke) {
         guard let drawing else { return }
         drawing.strokes.append(stroke)
-        drawing.lowestInk = max(drawing.lowestInk, stroke.originY + stroke.mesh.maxY)
+        drawing.reach([stroke])
         onChange?()
     }
 
@@ -701,7 +711,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     private func append(_ strokes: [DrawStroke], token: LoadToken) {
         guard !token.cancelled, let drawing else { return }
         drawing.strokes.append(contentsOf: strokes)
-        drawing.lowestInk = max(drawing.lowestInk, strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
+        drawing.reach(strokes)
         onChange?()
     }
 }

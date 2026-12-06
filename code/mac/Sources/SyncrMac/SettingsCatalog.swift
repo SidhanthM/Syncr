@@ -17,7 +17,7 @@ package enum SettingsCategory: String, CaseIterable, Identifiable {
 }
 
 package struct SettingItem: Identifiable {
-    package enum ID: String { case pairPhone, restoreSession, appearance, reduceMotion, textSize, lineSpacing, readableLineLength, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
+    package enum ID: String { case pairPhone, restoreSession, appearance, reduceMotion, textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
     package let id: ID
     package let category: SettingsCategory
     let title: String
@@ -37,6 +37,7 @@ package enum SettingsCatalog {
         .init(id: .textSize, category: .editor, title: "Text size", detail: "Scale the document preview and editor on this Mac. Your note’s text and ink are not changed.", keywords: "font typography zoom size reading"),
         .init(id: .lineSpacing, category: .editor, title: "Line spacing", detail: "Set the spacing between lines to compact, default or relaxed.", keywords: "line height paragraph leading density"),
         .init(id: .readableLineLength, category: .editor, title: "Readable line length", detail: "Limit maximum line length.", keywords: "line width column readable wide"),
+        .init(id: .inkInMargins, category: .editor, title: "Ink in margins", detail: "Write beside the edges of a one-page note. Off bounds new ink to the page’s width.", keywords: "margin bounded page edge ink edge sides"),
         .init(id: .spellCheck, category: .editor, title: "Check spelling as you type", detail: "Underline possible spelling mistakes without replacing your words.", keywords: "spellcheck spelling language proofread"),
         .init(id: .naturalScroll, category: .editor, title: "Natural canvas scrolling", detail: "Move the note with your fingers when scrolling. Turn off for the opposite direction. Pinch-to-zoom stays the same.", keywords: "trackpad gestures scroll direction invert pan zoom"),
         .init(id: .hotkeys, category: .hotkeys, title: "Customize hotkeys", detail: "Find any command, record a shortcut or restore its default.", keywords: "keyboard shortcuts bindings keys commands"),

@@ -100,7 +100,8 @@ func viewportAndOffscreenMeshPixels() throws {
     var viewport = Viewport(left: 9000, top: 500, zoom: 2)
     let short = NoteGeometry(pages: [NoteGeometry.Page(sheetId: "s", rect: CGRect(x: 0, y: 0, width: 4800, height: 600), row: 0, autoHeight: true)])
     viewport.clamp(pixels: CGSize(width: 480, height: 300), geometry: short, scrollBottom: 400)
-    try check(viewport.left == 2400 && viewport.top == 400, "viewport clamp")
+    // A bare page: sideways the view goes one view past the page, down to the lowest content.
+    try check(viewport.left == 4800 && viewport.top == 400, "viewport clamp")
     var free = Viewport(left: 9000, top: -500, zoom: 2)
     free.clamp(pixels: CGSize(width: 480, height: 300), geometry: .canvas, scrollBottom: 400)
     try check(free.left == 9000 && free.top == -500, "a canvas has no edge to clamp to")

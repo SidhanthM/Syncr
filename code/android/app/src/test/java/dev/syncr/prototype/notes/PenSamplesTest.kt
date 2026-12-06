@@ -209,6 +209,15 @@ class PenSamplesTest {
         assertEquals(listOf(noNanos(pen.last())), ViewsAt9140124.padWet(down(), 1))
     }
 
+    @Test fun aSamplerHeldToAPageKeepsXInsideItAndNothingElse() {
+        val pen = RecordedPen(listOf(listOf(Sample(0f, 0f, 0f, 0f, 0f, 0L, 0L)), listOf(Sample(-40f, 7f, 0.5f, 0f, 0f, 1L, 1_000_000L))))
+        val s = PenSampler().apply { heldAcross = 10f..90f }
+        s.read(pen, 1, PenSampler.CURRENT)
+        assertEquals(10f, s.x, 0f); assertEquals(7f, s.y, 0f)
+        s.heldAcross = null; s.read(pen, 1, PenSampler.CURRENT)
+        assertEquals(-40f, s.x, 0f)
+    }
+
     @Test fun bothViewsLookUpTheSameChannels() {
         for (t in listOf(true, false)) for (o in listOf(true, false)) {
             assertEquals(t to o, ViewsAt9140124.noteChannels(move(t, o)))

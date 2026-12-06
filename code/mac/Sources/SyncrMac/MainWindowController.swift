@@ -207,10 +207,11 @@ import SyncrCore
         displayedDocument = id
         let title = workspace.title(of: id)
         let width = CGFloat(block?.width ?? 1600)
-        let docRevision = "\(id)|\(show)|\(model.isWritable(id))|\(title)|\(width)|\(block?.id ?? "")|\(block?.head.operationId ?? "")"
+        let limit = drawing.geometry.isCanvas || drawing.geometry.hasLegacyPage ? nil : drawing.geometry.pages.first?.rect.width
+        let docRevision = "\(id)|\(show)|\(model.isWritable(id))|\(title)|\(width)|\(limit ?? 0)|\(block?.id ?? "")|\(block?.head.operationId ?? "")"
         if opening || docRevision != documentRevision {
             documentRevision = docRevision
-            detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, opening: opening)
+            detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, pageLimit: limit, opening: opening)
             showSaveState(notebook.status(note: id))
         }
         if opening && model.isWritable(id) && !reading && show { window.makeFirstResponder(detail.documentEditor.textView) }
@@ -265,6 +266,7 @@ import SyncrCore
 
     @objc private func presentationChanged() {
         detail.refreshTextPreview()
+        link?.stateChanged()   // the pen frame's paper follows Ink in margins
         companion.refreshPresentation()
     }
 

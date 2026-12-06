@@ -352,8 +352,9 @@ import SyncrCompanion
         Task { [weak self] in
             guard let self, self.pass === state else { return }
             if !s.strokes.allSatisfy(\.tombstone) {
-                let region = CompanionPage.region(snapshot:s,selection:input.selection)
-                input.pagePNG = await CompanionPage.image(snapshot:s,selection:input.selection,strokes:self.model.drawing?.strokes ?? [],region:region)
+                let strokes = self.model.drawing?.strokes ?? []
+                let region = CompanionPage.region(snapshot:s,selection:input.selection,strokes:strokes)
+                input.pagePNG = await CompanionPage.image(snapshot:s,selection:input.selection,strokes:strokes,region:region)
                 if input.pagePNG != nil { input.pageRegion = region; state.pageRegion = region }
             }
             guard CompanionRequestBuilder.hasSubject(input) else {

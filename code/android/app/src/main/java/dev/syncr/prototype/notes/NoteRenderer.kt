@@ -33,6 +33,9 @@ internal class NoteFrame {
     var canvasMode: CanvasMode? = null
 }
 
+/** How far past the view's sides a one-page column's paper is drawn, px, so its edge lines stay out of sight. */
+private const val OFF_SCREEN = 8f
+
 /**
  * What a drawn note asks of the screen that owns its editing state. The editing view fills this in with its pen, wet-ink,
  * selection and text-field state; a view-only user passes [NONE]. Nothing here is owned by the renderer.
@@ -108,17 +111,20 @@ internal class NoteRenderer(
         if (frame.spots.isEmpty()) drawColumn(canvas, frame, overlay) else drawPages(canvas, frame, overlay)
     }
 
-    /** A legacy column: the paper from its top edge down past the bottom of the screen, today's drawing. */
+    /** A one-page column: paper from its top edge down past the bottom of the screen and across the whole view, its margins included. */
     private fun drawColumn(canvas: Canvas, f: NoteFrame, overlay: NoteOverlay) {
         val m = f.mapping
-        for (page in f.columnPaper) paper.draw(canvas, m, page, null, f.dark, f.width, f.height, f.density, edges = false)
-        pageRect.set(m.tx, m.ty, m.tx + LegacyPage.WIDTH * m.scale, f.height.toFloat())
+        // The column has no sides: its paper is drawn for what the view shows, and a little past it so no edge line is on screen.
+        for (page in f.columnPaper) paper.draw(canvas, m, page.copy(left = (-m.tx - OFF_SCREEN) / m.scale, right = (f.width - m.tx + OFF_SCREEN) / m.scale),
+            null, f.dark, f.width, f.height, f.density, edges = false)
+        pageRect.set(0f, m.ty, f.width.toFloat(), f.height.toFloat())
         canvas.withClip(pageRect) {
             translate(m.tx, m.ty)
             scale(m.scale, m.scale)
             save()
             // Until the page's own copy of the words has been rebuilt without them, the field covers them.
             overlay.fieldBounds?.let { if (!text.hides(overlay.editingBlock)) clipOutRect(it) }
+            clipRect(0f, 0f, LegacyPage.WIDTH, viewRect.bottom) // the margins are for ink; the text keeps to its column
             text.draw(this, viewRect) // finished bands only; never waits for layout
             if (text.drawDissolves()) requestFrame()
             restore()

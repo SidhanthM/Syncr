@@ -395,7 +395,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     internal fun refreshGeometry() {
         val next = when {
             textSnapshot?.kind == dev.syncr.core.NoteKind.CANVAS -> CanvasGeometry
-            spots.isEmpty() -> PagedGeometry(maxOf(scene.lowestInk(), textBottom, typer.editorBottom))
+            spots.isEmpty() -> scene.inkReach().let { PagedGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins) }
             else -> PagedGeometry(0f, spots, pages.closedRow(props.viewSettings.flip))
         }
         viewport.setGeometry(next)
@@ -575,7 +575,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             scope = mainScope()
             dry.forgetPreviews()
         }
-        scope.launch { InkPreferencesStore.state(context).collect { prefs = it } }
+        scope.launch {
+            InkPreferencesStore.state(context).collect {
+                val margins = prefs.inkInMargins != it.inkInMargins
+                prefs = it
+                if (margins) { refreshGeometry(); invalidate() } // at once on the open note
+            }
+        }
         post { wet.eagerInit() } // children attach after this callback
     }
 
@@ -844,10 +850,14 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             pen.startSelectionGesture()
             return
         }
-        if (!isOnCanvas(x, y)) {
+        // Ink bounded to the page's width starts only inside it; erasing and selecting still reach what is already beyond.
+        val bounded = if (mode == PenMode.INK) viewport.geometry.newInkAcross else null
+        val across = viewport.mapping?.let { m -> bounded?.let { (m.tx + it.start * m.scale)..(m.tx + it.endInclusive * m.scale) } }
+        if (!isOnCanvas(x, y) || (across != null && x !in across)) {
             pen.ignore()
             return
         }
+        sampler.heldAcross = across
         if (!props.lasso) selection.clear()
         penInput.event = event
         sampler.begin(penInput) // the device's channels, once for the gesture

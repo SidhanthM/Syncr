@@ -93,11 +93,23 @@ package enum StrokeAnswer: Equatable, Sendable {
 
     /// Call whenever the shown note or its writability may have changed.
     package func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
-    package func viewChanged(_ v: Viewport) { engine.setView(v); onViewport?(v) }
+    package func viewChanged(_ v: Viewport) { view = v; placeView(); onViewport?(v) }
+    /// The Ink in margins setting changed: the next stroke is placed by it, and the phone is told.
+    func marginsChanged() { viewChanged(view) }
+    /// The Mac's view as last told, and whether the shown note is one auto-height page.
+    private var view = Viewport(), barePage = false
+    /// What view-relative ink is placed with: on a canvas, and on a bare page with ink in its margins, there is no left edge for
+    /// a point to land on.
+    private func placeView() {
+        var placed = view
+        placed.unbounded = placed.unbounded || (barePage && AppPreferences.shared.values.inkInMargins)
+        engine.setView(placed)
+    }
     /// The shown note or its pages changed: live ink sent for a later page is placed on that page.
     package func sheetsChanged(first: String?, geometry: NoteGeometry) {
         let places = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
         engine.setSheets(first: first, places: geometry.drawsPaper ? places : [:])
+        if barePage != geometry.isBarePage { barePage = geometry.isBarePage; placeView() }
     }
 
     // MARK: Commit

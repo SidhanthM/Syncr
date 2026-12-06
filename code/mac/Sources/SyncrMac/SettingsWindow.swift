@@ -188,6 +188,7 @@ import AppKit
         case .restoreSession: return toggle(item, value: values.restoreSession) { $0.restoreSession = $1 }
         case .reduceMotion: return toggle(item, value: values.reduceMotion) { $0.reduceMotion = $1 }
         case .spellCheck: return toggle(item, value: values.spellCheck) { $0.spellCheck = $1 }
+        case .inkInMargins: return toggle(item, value: values.inkInMargins) { $0.inkInMargins = $1 }
         case .readableLineLength: return toggle(item, value: values.readableLineLength) { $0.readableLineLength = $1 }
         case .naturalScroll: return toggle(item, value: values.naturalScroll) { $0.naturalScroll = $1 }
         case .appearance:

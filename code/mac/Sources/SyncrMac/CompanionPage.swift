@@ -7,16 +7,20 @@ import SyncrCompanion
 /// Bounded context for this note only. TextKit is main-confined; triangle rasterization/PNG encoding
 /// run on a utility task using immutable meshes, without waiting on the live renderer or its GPU.
 package enum CompanionPage {
-    @MainActor static func region(snapshot:NoteSnapshot,selection:ByteSpan?) -> CanvasRegion {
-        let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth + 100
+    @MainActor static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = []) -> CanvasRegion {
+        let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth(pageWidth: DocumentLayout.fixedPageWidth(snapshot)) + 100
         let page = DocumentLayout.page(note:snapshot)
         let utf16 = selection.map { String(decoding:Array((page?.text ?? "").utf8).prefix($0.start),as:UTF8.self).utf16.count } ?? 0
         let y = page.flatMap { page in DocumentLayout.lines(note:page,width:page.width).first { NSLocationInRange(utf16,$0.range) || $0.range.location == utf16 }?.rect.minY } ?? 260
-        return CanvasRegion(x:0,y:max(0,y-500),width:max(3200,width+1600),height:1800)
+        let top = max(0,y-500)
+        // Ink in the margin left of x = 0 beside this part of the page belongs in the picture.
+        let beside = strokes.filter { CGFloat($0.originY+$0.mesh.maxY) >= top && CGFloat($0.originY+$0.mesh.minY) <= top+1800 }
+        let left = min(0, beside.map { CGFloat($0.originX+$0.mesh.minX) }.min() ?? 0)
+        return CanvasRegion(x:left,y:top,width:max(3200,width+1600)-left,height:1800)
     }
     @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],region:CanvasRegion? = nil) async -> Data? {
         let page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
-        let region = region ?? Self.region(snapshot:snapshot,selection:selection)
+        let region = region ?? Self.region(snapshot:snapshot,selection:selection,strokes:strokes)
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(0.4,1280/region.width)
         let base = DocumentLayout.image(note:page,width:page.width,scale:scale,region:crop)
         guard let cg = base.cgImage(forProposedRect:nil,context:nil,hints:nil) else { return nil }

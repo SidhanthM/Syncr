@@ -4,11 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NoteGeometryTest {
-    @Test fun theLegacyColumnClipsInkToItsEdgesAndHasNoBottom() {
+    @Test fun theLegacyColumnClipsInkOnlyAboveItsTop() {
         val clip = PagedGeometry(500f).inkClip(10f, 10f)!!
-        assertEquals(CanvasRect(0f, 0f, 4800f, Float.POSITIVE_INFINITY), clip)
+        assertEquals(CanvasRect(Float.NEGATIVE_INFINITY, 0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY), clip)
         assertEquals(listOf(clip), PagedGeometry().paper)
         assertEquals(LegacyPage.WIDTH, PagedGeometry().thumbnailWidth); assertEquals(LegacyPage.VIEW_HEIGHT, PagedGeometry().thumbnailHeight)
+    }
+    @Test fun inkInMarginsOffBoundsNewInkButStillReachesInkAlreadyThere() {
+        val off = PagedGeometry(inkInMargins = false)
+        assertEquals(0f..LegacyPage.WIDTH, off.newInkAcross)
+        assertEquals(CanvasRect(0f, 0f, 4800f, Float.POSITIVE_INFINITY), off.inkClip(10f, 10f))
+        assertEquals(0f, off.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(-1400f, off.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        val inked = PagedGeometry(inkLeft = -3000f, inkRight = 6000f, inkInMargins = false)
+        assertEquals(1500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(-2000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        assertNull(PagedGeometry().newInkAcross); assertNull(CanvasGeometry.newInkAcross)
     }
     @Test fun aClipTurnsIntoPixelsClampedToTheView() {
         val px = canvasClip(SheetMapping(2f, 40f, -100f), CanvasRect(0f, 0f, 100f, 400f), 1000, 1800)
@@ -17,7 +28,20 @@ class NoteGeometryTest {
     }
     @Test fun theLegacyColumnsClipHasNoBottomOnScreen() {
         val px = canvasClip(SheetMapping(2f, 40f, -100f), PagedGeometry().inkClip(0f, 0f), 1000, 1800)
-        assertEquals(PxRect(40, 0, 1000, 1800), px)
+        assertEquals(PxRect(0, 0, 1000, 1800), px)
+    }
+    @Test fun theLegacyColumnsMarginsAreReachedByPanAndPen() {
+        // At scale 0.5 a 1000 px view shows 2000 units: one view past either edge of the column, and past ink further out.
+        val g = PagedGeometry()
+        assertEquals(1000f, g.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(-2400f, g.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        val inked = PagedGeometry(inkLeft = -3000f, inkRight = 6000f)
+        assertEquals(2500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(-3000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        val fling = inked.flingBounds(SheetMapping(0.5f, 0f, 0f), 1000, 1800)
+        assertEquals(-3000, fling.minX); assertEquals(2500, fling.maxX); assertEquals(0, fling.maxY)
+        assertTrue(g.contains(-900f, 10f) && g.contains(9000f, 10f))
+        assertFalse(g.contains(10f, -1f))
     }
     @Test fun theCanvasHasNoEdges() {
         val g = CanvasGeometry

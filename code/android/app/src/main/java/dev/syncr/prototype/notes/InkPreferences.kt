@@ -67,6 +67,8 @@ data class InkPreferences(
     val recentInks: List<Oklch> = emptyList(),
     /** The Lasso tool selects by dragging a rectangle (true) or by drawing a path around things (false). */
     val lassoBox: Boolean = false,
+    /** New ink may go beside the edges of a one-page note; off holds it to the page's width. Ink already out there always shows. */
+    val inkInMargins: Boolean = true,
 ) {
     /** The ink this tool last used (a named ink until the writer picks otherwise). */
     fun inkFor(tool: InkTool): Ink = toolInks[tool] ?: Ink.Named(defaultColour(tool))
@@ -185,6 +187,7 @@ object InkPreferencesStore {
             }
             putString("ink-recent", InkCodec.encodeRecents(next.recentInks))
             putBoolean("ink-lasso-box", next.lassoBox)
+            putBoolean("ink-margins", next.inkInMargins)
         }
         synchronized(this) { flow!!.value = next }
     }
@@ -206,6 +209,7 @@ object InkPreferencesStore {
             }.toMap(),
             recentInks = InkCodec.decodeRecents(prefs.getString("ink-recent", null)),
             lassoBox = prefs.getBoolean("ink-lasso-box", defaults.lassoBox),
+            inkInMargins = prefs.getBoolean("ink-margins", defaults.inkInMargins),
         )
     }
 }

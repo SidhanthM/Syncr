@@ -773,7 +773,8 @@ package struct ThicknessPreview {
         if geometry.drawsPaper, let page = geometry.page(at: CGPoint(x: CGFloat(at.x), y: CGFloat(at.y))) ?? geometry.pages.first {
             sheet = page.sheetId
             let clamp = InkBounds(page.rect)
-            if bounds.width <= clamp.width { dx = min(max(dx, clamp.left - bounds.left), clamp.right - bounds.right) }
+            // A bare page with ink in its margins has no sides to be pushed back inside.
+            if !(geometry.isBarePage && AppPreferences.shared.values.inkInMargins), bounds.width <= clamp.width { dx = min(max(dx, clamp.left - bounds.left), clamp.right - bounds.right) }
             if bounds.height <= clamp.height { dy = min(max(dy, clamp.top - bounds.top), clamp.bottom - bounds.bottom) }
         }
         pastePrompt = nil

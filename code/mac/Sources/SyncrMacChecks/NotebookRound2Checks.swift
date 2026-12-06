@@ -93,6 +93,10 @@ private let rotatedSVG = """
     try AppPreferences.shared.update { $0.textSize = .standard }
     let decoded = try JSONDecoder().decode(AppPreferenceValues.self, from: Data(#"{"appearance":"system","columnLeft":400,"columnRight":2000}"#.utf8))
     try check(decoded == AppPreferenceValues(), "old dragged column edges are ignored")
+    for query in ["margin", "bounded", "page edge", "ink edge"] {
+        try check(SettingsCatalog.results(query).contains { $0.id == .inkInMargins }, "\(query) finds Ink in margins")
+    }
+    try check(AppPreferenceValues().inkInMargins && decoded.inkInMargins, "ink in margins is on by default")
     for query in ["line width", "column", "readable", "wide"] {
         try check(SettingsCatalog.results(query).contains { $0.id == .readableLineLength }, "\(query) finds Readable line length")
     }

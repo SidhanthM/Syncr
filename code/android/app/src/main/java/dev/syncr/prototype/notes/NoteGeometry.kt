@@ -47,6 +47,9 @@ interface NoteGeometry {
     /** Whether a canvas point lies on the paper. */
     fun contains(x: Float, y: Float): Boolean
 
+    /** The canvas x a new stroke is held to; null where it may go anywhere the paper does. */
+    val newInkAcross: ClosedFloatingPointRange<Float>? get() = null
+
     /** The paper that wet ink starting at a canvas point is clipped to; null means no clip at all. */
     fun inkClip(x: Float, y: Float): CanvasRect?
 
@@ -59,12 +62,15 @@ interface NoteGeometry {
 }
 
 /**
- * Paper in pages. With no [spots] it is today's note: one column 4,800 wide with no bottom edge, panned down to the lowest
- * ink plus one screen (visible bounds stay inside x = 0..4800, y = 0..[lowestInk] + one current screen). With [spots] it is
+ * Paper in pages. With no [spots] it is today's note: one column with no bottom and no sides, 4,800 wide to fit by, panned
+ * down to the lowest ink plus one screen and sideways one screen past either edge of the column or of the ink beyond it
+ * ([inkLeft], [inkRight]), so its margins are written in like the rest; nothing is above its top. With [inkInMargins] off new
+ * ink is held to the column and the view reaches only the column and the ink already beyond it, which is still drawn. With [spots] it is
  * the note's live pages as `layout_pages` placed them: the visible bounds stay on the pages plus a margin, and a document
  * smaller than the view is centred.
  */
-data class PagedGeometry(val lowestInk: Float = 0f, val spots: List<PageSpot> = emptyList(), val focusRow: Int? = null) : NoteGeometry {
+data class PagedGeometry(val lowestInk: Float = 0f, val spots: List<PageSpot> = emptyList(), val focusRow: Int? = null,
+    val inkLeft: Float = 0f, val inkRight: Float = 0f, val inkInMargins: Boolean = true) : NoteGeometry {
     private val legacy get() = spots.isEmpty()
     /** What the view may pan over: every page, or in paginated mode only the row being read. */
     private val region = focusRow?.let { r -> spots.filter { it.row == r } }?.takeIf { it.isNotEmpty() } ?: spots
@@ -104,9 +110,9 @@ data class PagedGeometry(val lowestInk: Float = 0f, val spots: List<PageSpot> = 
         if (legacy) {
             val minScale = viewWidth / LegacyPage.WIDTH
             val scale = max(m.scale, minScale)
-            val minX = min(0f, viewWidth - LegacyPage.WIDTH * scale)
+            val across = sideways(scale, viewWidth)
             val minY = -max(0f, lowestInk) * scale
-            return SheetMapping(scale, m.tx.coerceIn(minX, 0f), m.ty.coerceIn(minY, 0f))
+            return SheetMapping(scale, m.tx.coerceIn(across.start, across.endInclusive), m.ty.coerceIn(minY, 0f))
         }
         val range = scaleRange(0f)
         val scale = m.scale.coerceIn(range.start, range.endInclusive)
@@ -116,17 +122,27 @@ data class PagedGeometry(val lowestInk: Float = 0f, val spots: List<PageSpot> = 
 
     override fun flingBounds(m: SheetMapping, viewWidth: Int, viewHeight: Int): FlingBounds {
         if (legacy) {
-            val minX = minOf(0f, viewWidth - LegacyPage.WIDTH * m.scale)
+            val across = sideways(m.scale, viewWidth)
             val minY = -lowestInk * m.scale
-            return FlingBounds(m.tx.toInt(), m.ty.toInt(), minX.toInt(), minY.toInt())
+            return FlingBounds(m.tx.toInt(), m.ty.toInt(), across.start.toInt(), minY.toInt(), across.endInclusive.toInt())
         }
         val l = limits(m.scale, viewWidth, viewHeight)
         return FlingBounds(m.tx.toInt(), m.ty.toInt(), l[0].toInt(), l[2].toInt(), l[1].toInt(), l[3].toInt())
     }
 
-    override fun contains(x: Float, y: Float) = if (legacy) x in 0f..LegacyPage.WIDTH && y >= 0f else spots.any { it.contains(x, y) }
+    /** The `tx` a one-page column's view may have: one screen past either edge of the column or of the ink beyond it, or with ink in margins off only as far as those. */
+    private fun sideways(scale: Float, viewWidth: Int): ClosedFloatingPointRange<Float> {
+        val left = -min(0f, inkLeft) * scale
+        val right = -max(LegacyPage.WIDTH, inkRight) * scale
+        return if (inkInMargins) right..(viewWidth + left) else min(left, viewWidth + right)..left
+    }
 
-    override fun inkClip(x: Float, y: Float): CanvasRect? = if (legacy) column else spots.firstOrNull { it.contains(x, y) }?.rect
+    override val newInkAcross get() = if (legacy && !inkInMargins) 0f..LegacyPage.WIDTH else null
+
+    override fun contains(x: Float, y: Float) = if (legacy) y >= 0f else spots.any { it.contains(x, y) }
+
+    override fun inkClip(x: Float, y: Float): CanvasRect? = if (legacy) newInkAcross?.let { column.copy(left = it.start, right = it.endInclusive) } ?: column
+        else spots.firstOrNull { it.contains(x, y) }?.rect
 
     override val paper: List<CanvasRect> get() = if (legacy) listOf(column) else spots.map { it.rect }
 
@@ -136,7 +152,7 @@ data class PagedGeometry(val lowestInk: Float = 0f, val spots: List<PageSpot> = 
     override val thumbnailWidth get() = spots.firstOrNull()?.width ?: LegacyPage.WIDTH
     override val thumbnailHeight get() = LegacyPage.VIEW_HEIGHT
 
-    private val column get() = CanvasRect(0f, 0f, LegacyPage.WIDTH, Float.POSITIVE_INFINITY)
+    private val column get() = CanvasRect(Float.NEGATIVE_INFINITY, 0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
 }
 
 /** No edges: pan anywhere, no paper to draw, ink clipped by nothing. The canvas editor fills in its own zoom range and fit. */

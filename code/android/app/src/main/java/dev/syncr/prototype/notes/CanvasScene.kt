@@ -151,25 +151,37 @@ internal class CanvasScene {
         return bounds
     }
 
+    /** The lowest visible ink edge, including brush radius; 0 for an empty canvas. */
+    fun lowestInk(): Float = inkReach().bottom
+
     /**
-     * The lowest visible ink edge, including brush radius; 0 for an empty canvas. Each stroke's
-     * sample bounds are computed once, so this is O(strokes) per call. The edge comes from the
+     * The visible ink's left, right and lowest edges, brush radius included, each from 0 (so an empty canvas is all zeros; the
+     * top is always 0). Each stroke's sample bounds are computed once, so this is O(strokes) per call. The edges come from the
      * transformed bounds corners, which is exact for the move and scale transforms strokes get.
      */
-    fun lowestInk(): Float {
+    fun inkReach(): CanvasRect {
+        var left = 0f
+        var right = 0f
         var lowest = 0f
         val used = IdentityHashMap<SampleChannels, Bounds?>()
         fun visit(preview: InkPreview) {
             val bounds = boundsOf(preview.channels, used)
             if (bounds == null || isHidden(preview.id)) return
             val affine = canvasTransformOf(preview.id, preview.sheetId)
-            val radius = brushWidth(preview.brush) / 2 * hypot(affine.b, affine.d).toFloat()
-            for ((x, y) in bounds.corners()) lowest = maxOf(lowest, transformedPoint(x, y, affine).second + radius)
+            val half = brushWidth(preview.brush) / 2
+            val across = half * hypot(affine.a, affine.c).toFloat()
+            val down = half * hypot(affine.b, affine.d).toFloat()
+            for ((x, y) in bounds.corners()) {
+                val (px, py) = transformedPoint(x, y, affine)
+                left = minOf(left, px - across)
+                right = maxOf(right, px + across)
+                lowest = maxOf(lowest, py + down)
+            }
         }
         previews.forEach(::visit)
         handedOffStrokes.forEach(::visit)
         sampleBounds = used // forgets strokes that are gone
-        return lowest
+        return CanvasRect(left, 0f, right, lowest)
     }
 
     /**

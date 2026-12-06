@@ -10,6 +10,7 @@ import SyncrMacKit
     var documentColumn: NoteDocumentColumn?
     var documentPointsPerUnit: CGFloat?
     var lowestInk: Float = 0
+    var inkAcross: ClosedRange<Float> = 0...0
     var hasWindow = false
     var scrollIsMomentum = false
     var shownNote: String? = "note"
@@ -124,7 +125,28 @@ private func pagedGeometry(flip: Bool = false) -> NoteGeometry {
     host.documentColumn = NoteDocumentColumn(left: 100, right: 4708, textBottom: 4000)
     mover.move(100_000, 0)
     let reach = mover.viewport.left + mover.viewport.visibleSize(host.drawableSize).x
-    try check(abs(reach - Float(4708 + 140 + MarginCard.width + 20)) < 1, "viewport: the right-hand cards of a wide column can be panned to (\(reach))")
+    try check(reach >= Float(4708 + 140 + MarginCard.width + 20) - 1, "viewport: the right-hand cards of a wide column can be panned to (\(reach))")
+    // A bare page's margins: one view past either edge of the page, or of the ink out there.
+    host.geometry = .legacy
+    func across() -> (Float, Float, Float) {
+        mover.move(-1_000_000, 0); let lo = mover.viewport.left
+        mover.move(1_000_000, 0); return (lo, mover.viewport.left, mover.viewport.visibleSize(host.drawableSize).x)
+    }
+    var (lo, hi, width) = across()
+    try check(abs(lo - min(-width, 100 - 140 - Float(MarginCard.width) - 20)) < 1 && abs(hi - 4800) < 1, "viewport: a bare page pans into both margins (\(lo), \(hi), \(width))")
+    host.inkAcross = -9000...12_000
+    (lo, hi, width) = across()
+    try check(abs(lo - (-9000 - width)) < 1 && abs(hi - 12_000) < 1, "viewport: and a view past the ink out there (\(lo), \(hi))")
+    host.inkAcross = 0...0
+    // Ink in margins off: only as far as the page, and the ink already beyond it.
+    try AppPreferences.shared.update { $0.inkInMargins = false }
+    (lo, hi, width) = across()
+    try check(abs(lo - (100 - 140 - Float(MarginCard.width) - 20)) < 1 && hi + width <= max(4800, 4708 + 140 + Float(MarginCard.width) + 20) + 1, "viewport: margins closed (\(lo), \(hi))")
+    host.inkAcross = -9000...12_000
+    (lo, hi, width) = across()
+    try check(abs(lo - -9000) < 1 && abs(hi + width - 12_000) < 1, "viewport: but the ink already out there can still be reached (\(lo), \(hi))")
+    host.inkAcross = 0...0
+    try AppPreferences.shared.update { $0.inkInMargins = true }
     // Readable line length off: the document view shows text at its normal size, and a resize keeps it there.
     host.documentPointsPerUnit = DocumentLayout.normalPointsPerUnit
     host.viewSize = CGSize(width: 1200, height: 800); mover.documentView()

@@ -17,6 +17,8 @@ package struct NoteDocumentColumn: Equatable {
     /// The size the document view holds the text at (readable line length off); nil for its usual zoom.
     var documentPointsPerUnit: CGFloat? { get }
     var lowestInk: Float { get }
+    /// How far left and right the ink goes, 0 included.
+    var inkAcross: ClosedRange<Float> { get }
     var hasWindow: Bool { get }
     /// The scroll being handled is the trackpad coasting after the fingers left.
     var scrollIsMomentum: Bool { get }
@@ -211,7 +213,7 @@ package struct NoteDocumentColumn: Equatable {
         // With the column near the page's full width (readable line length off) the right-hand cards lie past the old page.
         let maxRight = column.map { Float($0.right + 140 + MarginCard.width + 20) } ?? 0
         next.clamp(pixels: host?.drawableSize ?? .zero, geometry: geometry, scrollBottom: contentBottom,
-                   minLeft: minLeft, maxRight: maxRight, region: flipRegion, stretch: stretch.y, stretchX: stretch.x)
+                   minLeft: minLeft, maxRight: maxRight, inkAcross: host?.inkAcross ?? 0...0, inkInMargins: AppPreferences.shared.values.inkInMargins, region: flipRegion, stretch: stretch.y, stretchX: stretch.x)
         if next != viewport { viewport = next }
         requestRedraw()
     }
