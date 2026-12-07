@@ -599,6 +599,7 @@ import SyncrCore
         live.onStatus = { [weak self] text in self?.showStatus(text) }
         live.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
         live.scrollBy = { [weak self] dx, dy in self?.padScroll(dx: dx, dy: dy) }
+        live.sidewaysSpan = { [weak self] in self?.mover.sidewaysSpan }
         live.zoomBy = { [weak self] factor in self?.padZoom(factor) }
         live.showPadFrame = { [weak self] rect in self?.padFrame = rect }
         PenProbe.redraws { [weak self] in self?.requestRedraw() }
@@ -748,7 +749,7 @@ extension NoteDetailView: NoteViewportHost {
     }
     package var documentPointsPerUnit: CGFloat? { AppPreferences.shared.values.readableLineLength ? nil : DocumentLayout.normalPointsPerUnit }
     package var lowestInk: Float { model.drawing?.lowestInk ?? 0 }
-    package var inkAcross: ClosedRange<Float> { model.drawing?.inkAcross ?? 0...0 }
+    package var inkAcross: ClosedRange<Float>? { model.drawing?.inkAcross }
     package var hasWindow: Bool { window != nil }
     package var scrollIsMomentum: Bool { canvas.scrollIsMomentum }
     package var shownNote: String? { model.shownNote }

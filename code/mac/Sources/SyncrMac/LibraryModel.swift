@@ -51,13 +51,14 @@ package final class Drawing {
     package let title: String
     package var strokes: [DrawStroke]
     package var lowestInk: Float
-    /// How far left and right the ink goes, 0 included: what a bare page's view may be panned out to.
-    package private(set) var inkAcross: ClosedRange<Float> = 0...0
+    /// How far left and right the ink goes (nil: none yet): what a bare page's view may be panned out to, past its width.
+    package private(set) var inkAcross: ClosedRange<Float>?
     /// Counts new strokes into the ink's reach.
     func reach(_ added: [DrawStroke]) {
         for s in added {
             lowestInk = max(lowestInk, s.originY + s.mesh.maxY)
-            inkAcross = min(inkAcross.lowerBound, s.originX + s.mesh.minX)...max(inkAcross.upperBound, s.originX + s.mesh.maxX)
+            let (lo, hi) = (s.originX + s.mesh.minX, s.originX + s.mesh.maxX)
+            inkAcross = min(inkAcross?.lowerBound ?? lo, lo)...max(inkAcross?.upperBound ?? hi, hi)
         }
     }
     /// The sheet live ink lands on (the first sheet), once known.

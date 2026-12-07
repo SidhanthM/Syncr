@@ -14,6 +14,8 @@ import SyncrMacKit
     let sheet = NoteGeometry(pages: [NoteGeometry.Page(sheetId: "s", rect: CGRect(x: 0, y: 0, width: 4800, height: 3000), row: 0, autoHeight: true)])
     let open = sheet.penPaper(inkInMargins: true)!
     try check(open.minX < -100_000 && open.maxX > 100_000 && open.minY == 0, "the pen frame has no sides on a bare page, and keeps its top")
+    let held = sheet.penPaper(inkInMargins: true, across: -450...2750)!
+    try check(held.minX == -450 && held.maxX == 2750 && held.minY == 0, "held to a width, the pen frame has that width for sides")
     try check(sheet.penPaper(inkInMargins: false) == nil && NoteGeometry.canvas.penPaper(inkInMargins: true) == nil, "with ink in margins off the frame keeps the old 0...4800; a canvas has none")
     try check(PadFrame.usable(CGRect(x: -2000, y: -300, width: 3000, height: 2000), paper: open) == CGRect(x: -2000, y: 0, width: 3000, height: 1700),
               "so the frame follows the view into the left margin")

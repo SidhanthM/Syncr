@@ -17,8 +17,8 @@ package struct NoteDocumentColumn: Equatable {
     /// The size the document view holds the text at (readable line length off); nil for its usual zoom.
     var documentPointsPerUnit: CGFloat? { get }
     var lowestInk: Float { get }
-    /// How far left and right the ink goes, 0 included.
-    var inkAcross: ClosedRange<Float> { get }
+    /// How far left and right the ink goes; nil when there is none.
+    var inkAcross: ClosedRange<Float>? { get }
     var hasWindow: Bool { get }
     /// The scroll being handled is the trackpad coasting after the fingers left.
     var scrollIsMomentum: Bool { get }
@@ -133,7 +133,12 @@ package struct NoteDocumentColumn: Equatable {
     }
     /// Puts a centred view back in the middle after the window, the zoom or the column changed.
     package func recentre(animated: Bool = false) {
-        guard centred else { return }
+        guard centred else {
+            // The window or the sidebar changed the width: a view panned off it comes back.
+            let next = held(viewport)
+            if next != viewport { viewport = next; requestRedraw() }
+            return
+        }
         let target = centredLeft(zoom: viewport.zoom)
         guard abs(target - viewport.left) > 0.5 else { return }
         slide?.invalidate(); slide = nil
@@ -171,8 +176,28 @@ package struct NoteDocumentColumn: Equatable {
         let maxRight = column.map { Float($0.right + 140 + MarginCard.width + 20) } ?? 0
         next.clamp(pixels: host?.drawableSize ?? .zero, geometry: geometry, scrollBottom: contentBottom,
                    minLeft: minLeft, maxRight: maxRight, inkAcross: host?.inkAcross ?? 0...0, inkInMargins: AppPreferences.shared.values.inkInMargins)
+        next = held(next)
         if next != viewport { viewport = next }
         requestRedraw()
+    }
+    /// How far across a bare page's view may go, as Obsidian's note does: what the window shows at the document view's zoom, centred
+    /// on the column, joined with any ink beyond it (written on the phone or in a wider window, so it stays reachable). Nil with no
+    /// document, and for notes with fixed pages and canvases, which keep their own bounds.
+    package var sidewaysSpan: ClosedRange<Float>? {
+        guard column != nil, geometry.isBarePage, viewSize.width > 0, viewSize.height > 0 else { return nil }
+        let zoom = documentZoom
+        let lo = centredLeft(zoom: zoom), hi = lo + Viewport(zoom: zoom).visibleSize(viewSize).x
+        guard let ink = host?.inkAcross else { return lo...hi }
+        return min(lo, ink.lowerBound)...max(hi, ink.upperBound)
+    }
+    /// The view held inside `sidewaysSpan`: it pans within it when zoomed in, and stays centred on it when the zoom shows all of it or more.
+    private func held(_ view: Viewport) -> Viewport {
+        guard let span = sidewaysSpan else { return view }
+        var view = view
+        let size = view.visibleSize(viewSize).x
+        view.left = size >= span.upperBound - span.lowerBound - 0.5
+            ? (span.lowerBound + span.upperBound - size) / 2 : min(max(span.lowerBound, view.left), span.upperBound - size)
+        return view
     }
     /// A scroll gesture's deltas, in points.
     package func scroll(x: Float, y: Float) {
@@ -188,7 +213,7 @@ package struct NoteDocumentColumn: Equatable {
     }
 
     /// The pad's pen frame reached the edge of the view: the view follows it, by canvas units.
-    func padScroll(dx: CGFloat, dy: CGFloat) {
+    package func padScroll(dx: CGFloat, dy: CGFloat) {
         if isCanvas { let k = canvasSession.camera.pointsPerUnit; canvasSession.scroll(points: Double(dx) * k, Double(dy) * k); return }
         if dx != 0 { stopCentring() }
         move(Float(dx), Float(dy))
@@ -229,7 +254,7 @@ package struct NoteDocumentColumn: Equatable {
         pinchStart = nil
     }
     package func zoomIn() { if isCanvas { canvasSession.step(1) } else { zoom(to: viewport.zoom * NoteGeometry.zoomStep) } }
-    func zoomOut() { if isCanvas { canvasSession.step(-1) } else { zoom(to: viewport.zoom / NoteGeometry.zoomStep) } }
+    package func zoomOut() { if isCanvas { canvasSession.step(-1) } else { zoom(to: viewport.zoom / NoteGeometry.zoomStep) } }
     /// The zoom within the limits.
     private func limited(_ value: Float) -> Float {
         let range = geometry.zoomRange(view: viewSize)

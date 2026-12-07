@@ -507,7 +507,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     let stored = rig.model.drawing!.strokes[0].mesh
     try check(abs(stored.minX - (-1500 + plan.channels.x.min()!)) < 80 && abs(stored.maxX - (-1500 + plan.channels.x.max()!)) < 80,
               "and is stored whole (\(stored.minX)...\(stored.maxX))")
-    try check(rig.model.drawing!.inkAcross.lowerBound == stored.minX, "the view knows how far out it went")
+    try check(rig.model.drawing!.inkAcross?.lowerBound == stored.minX, "the view knows how far out it went")
 
     // Ink in margins off: the next stroke is held to the page's left edge, and the one already out there stays.
     try AppPreferences.shared.update { $0.inkInMargins = false }

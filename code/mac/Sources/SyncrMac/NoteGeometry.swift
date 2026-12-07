@@ -73,9 +73,11 @@ package struct NoteGeometry: Equatable, Sendable {
 
     /// What the pad's pen frame must stay on, sent to the phone as `paper`; nil is the old 0...4800 across and 0 down. A bare
     /// page with ink in its margins has no sides (its margins are paper too), said as a rectangle too wide to meet. A canvas has no paper at all.
-    package func penPaper(inkInMargins: Bool) -> CGRect? {
+    /// `across` is the width the view is held to (`NoteViewportController.sidewaysSpan`); without it the margins have no limit.
+    package func penPaper(inkInMargins: Bool, across: ClosedRange<Float>? = nil) -> CGRect? {
         guard !isCanvas, !pages.isEmpty, inkInMargins else { return nil }
-        return CGRect(x: -Self.noSides, y: bounds.minY, width: 2 * Self.noSides, height: bounds.height)
+        let sides = across.map { CGFloat($0.lowerBound)...CGFloat($0.upperBound) } ?? -Self.noSides...Self.noSides
+        return CGRect(x: sides.lowerBound, y: bounds.minY, width: sides.upperBound - sides.lowerBound, height: bounds.height)
     }
     /// Within what the link's rectangles may hold.
     private static let noSides: CGFloat = 1_000_000

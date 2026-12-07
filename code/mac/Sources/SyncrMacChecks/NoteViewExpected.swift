@@ -1,5 +1,5 @@
 import SyncrMacKit
-// Recorded from the note view (updated for the readable-line-length column, 100 to 2200, and for open pages: one page per note, no paged tools). A line changes only when the view is meant to behave differently.
+// Recorded from the note view (updated for no sideways scrolling at the document view's width, for the readable-line-length column, 100 to 2200, and for open pages: one page per note, no paged tools). A line changes only when the view is meant to behave differently.
 let expectedViewport = """
 opened: 0.0,0.0 x1.000
 scrolled down: 0.0,1200.0 x1.000
@@ -21,12 +21,12 @@ document opened: -450.0,0.0 x1.500
 document zoom in: -130.0,0.0 x1.875
 document zoom out: -450.0,0.0 x1.500
 window wider: -803.1,0.0 x1.500
-document scrolled: -933.3,520.8 x1.500
-window back, no longer centred: -933.3,520.8 x1.500
+document scrolled: -803.1,520.8 x1.500
+window back, no longer centred: -450.0,520.8 x1.500
 document view: -450.0,0.0 x1.500
 revealed the end: -450.0,2740.0 x1.500
 revealed the start: -450.0,0.0 x1.500
-document, far left: -3200.0,0.0 x1.500
+document, far left: -450.0,0.0 x1.500
 document closed: 0.0,0.0 x1.500
 canvas opened: -774.1,-495.4 x3.100 unbounded
 canvas scrolled: -516.1,-301.9 x3.100 unbounded

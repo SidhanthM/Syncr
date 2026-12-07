@@ -52,6 +52,8 @@ package enum StrokeAnswer: Equatable, Sendable {
     package var zoomBy: (CGFloat) -> Void = { _ in }
     package var showPadFrame: (CGRect?) -> Void = { _ in }
     package var pageBottom: () -> CGFloat = { 0 }
+    /// How far across the shown bare page the view may go; nil for any other note.
+    package var sidewaysSpan: () -> ClosedRange<Float>? = { nil }
     /// A phone is connected: previews for the shown read-only phone copy are drawn (mirror mode).
     package var mirrorEnabled = false { didSet { if mirrorEnabled != oldValue { syncTarget() } } }
 
