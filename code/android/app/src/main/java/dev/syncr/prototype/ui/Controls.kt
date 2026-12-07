@@ -211,7 +211,7 @@ private class MenuPosition(private val gap: Int) : PopupPositionProvider {
 
 /**
  * A popover menu on [surface3]: it opens under the composable it sits in, with the slash menu's row style
- * ([MenuItem]), and dissolves in and out on the stipple ([Motion.DISSOLVE_MS]). It stays composed while it leaves.
+ * ([MenuItem]), and comes and goes behind a soft front ([Motion.DISSOLVE_MS]). It stays composed while it leaves.
  */
 @Composable
 fun SyncrMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -242,7 +242,7 @@ fun MenuItem(title: String, onClick: () -> Unit, icon: ImageVector? = null, enab
         tone == ActionTone.DESTRUCTIVE -> c.destructive
         else -> c.ink
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).pressSonar(Radius.s, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         if (icon != null) SyncrIcon(icon, colour, size = 20.dp)
         Text(title, style = Syncr.type.body, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)

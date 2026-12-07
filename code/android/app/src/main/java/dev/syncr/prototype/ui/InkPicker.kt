@@ -151,7 +151,7 @@ private suspend fun fieldImage(h: Float, size: Int, dp: Float, paper: Int, dotCo
 /**
  * The OKLCH picker: a hue ring around a lightness-by-chroma field for that hue. The field's out-of-gamut part is a quiet
  * dither; a touch there snaps to the gamut boundary by reducing chroma. Five named inks stay as one-tap presets, with the
- * recent custom inks after them. Nothing loops; it dissolves in and out with the house stipple, in one 240 ms pass.
+ * recent custom inks after them. Nothing loops; it comes and goes behind the house soft front, in one 240 ms pass.
  *
  * [current] is the ink being edited, [onCommit] hears a finished choice (lifting the finger, a recent ink), [onNamed] a preset,
  * and [onClose] runs after the closing dissolve.

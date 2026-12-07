@@ -27,7 +27,6 @@ class StrandsTest {
 
     @Test fun theSameIdGivesTheSameStrands() {
         val seed = Strands.seedOf("note-42")
-        same(Strands.roundedRect(0f, 0f, 160f, 200f, 8f, seed), Strands.roundedRect(0f, 0f, 160f, 200f, 8f, seed))
         same(Strands.rule(0f, 4f, 300f, seed), Strands.rule(0f, 4f, 300f, seed))
         val path = Strands.rectPath(0f, 0f, 100f, 60f)
         same(Strands.dashes(path, 14f, 8f, seed), Strands.dashes(path, 14f, 8f, seed))
@@ -47,12 +46,6 @@ class StrandsTest {
         assertTrue("y ${b[1]}..${b[3]}", b[1] >= 50f - margin && b[3] <= 50f + margin)
     }
 
-    @Test fun aRoundedRectStaysInsideItsBoundsPlusTheOvershoot() {
-        val b = bounds(Strands.roundedRect(20f, 30f, 150f, 190f, 10f, Strands.seedOf("card")))
-        assertTrue(b[0] >= 20f - margin && b[1] >= 30f - margin && b[2] <= 170f + margin && b[3] <= 220f + margin)
-        assertTrue(b[0] <= 21f && b[1] <= 31f && b[2] >= 169f && b[3] >= 219f)
-    }
-
     @Test fun dashesAreSeveralAndStayOnThePath() {
         val d = Strands.dashes(Strands.rectPath(0f, 0f, 120f, 80f), 14f, 8f, Strands.seedOf("lasso"))
         assertTrue(d.size > 8)
@@ -61,7 +54,7 @@ class StrandsTest {
     }
 
     @Test fun strandsComeLongestFirstAndAreWholeTriples() {
-        val s = Strands.roundedRect(0f, 0f, 150f, 190f, 10f, Strands.seedOf("order"))
+        val s = Strands.dashes(Strands.rectPath(0f, 0f, 150f, 190f), 14f, 8f, Strands.seedOf("order"))
         for (i in 1 until s.size) assertTrue(s[i - 1].length >= s[i].length - 0.07f)
         s.forEach { assertEquals(0, it.xyh.size % 3); assertTrue(it.count >= 3); assertTrue(it.length > 0f) }
     }

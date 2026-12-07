@@ -14,7 +14,7 @@ struct PanelRow {
 /// size at every page zoom. Up to eight rows show, the rest scroll, and the chosen row is always in view.
 @MainActor package final class CommandPanel: NSView {
     package static let width: CGFloat = 320, rowHeight: CGFloat = 30, headerHeight: CGFloat = 24, visibleRows = 8
-    /// The 150 ms fade of the app's own surfaces (never the stipple: that is the companion's).
+    /// The 150 ms fade of the app's own surfaces (never the soft front: that is the companion's).
     static let fadeSeconds: CFTimeInterval = Motion.menu
     private enum Item { case header(String), row(Int) }
     private(set) var rows: [PanelRow] = []

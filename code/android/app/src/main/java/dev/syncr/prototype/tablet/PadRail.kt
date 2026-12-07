@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import dev.syncr.prototype.ui.Chip
 import dev.syncr.prototype.ui.MenuRow
 import dev.syncr.prototype.ui.SyncrIcons
-import dev.syncr.prototype.ui.pressGrain
+import dev.syncr.prototype.ui.pressSonar
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -140,7 +140,7 @@ private fun RailButton(art: PenArt, on: Boolean, label: String, onClick: () -> U
         .shadow(if (enabled) 6.dp else 0.dp, Radius.pill, clip = false)
         .background(fill, Radius.pill)
         .border(if (on) 1.5.dp else 1.25.dp, rim, Radius.pill)
-        .pressGrain(Radius.pill, enabled = enabled)
+        .pressSonar(Radius.pill, enabled = enabled)
         .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; selected = on }, contentAlignment = Alignment.Center) {
         PenAction(art, glyph, size = 24.dp)

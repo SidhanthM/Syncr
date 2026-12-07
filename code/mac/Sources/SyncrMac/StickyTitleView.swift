@@ -1,7 +1,7 @@
 import AppKit
 
-/// A quiet band at the top of the page area that names the note once its own title has scrolled away. It dissolves in
-/// and out on the house stipple ([Motion.title]); with Reduce motion it just appears. It takes no clicks.
+/// A quiet band at the top of the page area that names the note once its own title has scrolled away. It comes and goes
+/// behind the house soft front ([Motion.title]); with Reduce motion it just appears. It takes no clicks.
 @MainActor final class StickyTitleView: NSView {
     private let label = NSTextField(labelWithString: "")
     private(set) var shown = false

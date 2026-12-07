@@ -71,14 +71,14 @@ import dev.syncr.prototype.ui.theme.floatingSurface
 /** One action of the pill: a feathered glyph and what it is called. */
 private class PillAction(val art: PenArt, val label: String, val on: Boolean = false, val tint: Color? = null, val onClick: () -> Unit)
 
-/** A pill's surface: arrives and leaves as grain (flow-v1 A.1), is not composed once gone, and stands still at rest. */
+/** A pill's surface: arrives and leaves behind a soft front (flow-v1 A.1), is not composed once gone, and stands still at rest. */
 @Composable
-private fun GrainSurface(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+private fun FrontSurface(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     val reduced = Syncr.reducedMotion
     val p = remember { Animatable(if (visible) 1f else 0f) }
     LaunchedEffect(visible, reduced) {
         val target = if (visible) 1f else 0f
-        if (reduced) p.snapTo(target) else p.animateTo(target, Motion.grain())
+        if (reduced) p.snapTo(target) else p.animateTo(target, Motion.softFront())
     }
     if (visible || p.value > 0f) Box(modifier.dissolve(Front.Writing) { p.value }) { content() }
 }
@@ -104,7 +104,7 @@ internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Bool
         val rect = box?.let { Bounds(it.left, it.top, it.right, it.bottom) }
         val pillAt = rect?.let { PillPlacement.place(it, pill.width.toFloat(), pill.height.toFloat(), frame, gap, inset, gapAbove) }
         if (rect != null && pillAt != null) {
-            GrainSurface(visible, Modifier.offset { IntOffset(pillAt.first.toInt(), pillAt.second.toInt()) }.onSizeChanged { pill = it }) {
+            FrontSurface(visible, Modifier.offset { IntOffset(pillAt.first.toInt(), pillAt.second.toInt()) }.onSizeChanged { pill = it }) {
                 SelectionPill(
                     listOf(
                         PillAction(PenArtData.STYLE, "Style", styleOpen, tint = ink?.let { Color(inkColour(it, dark)) } ?: Syncr.colors.accent) { onStyleOpen(!styleOpen) },
@@ -127,7 +127,7 @@ internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Bool
         if (paste != null) {
             var size by remember { mutableStateOf(IntSize.Zero) }
             val at = PillPlacement.pasteAt(paste, size.width.toFloat(), size.height.toFloat(), frame, inset)
-            GrainSurface(true, Modifier.offset { IntOffset(at.first.toInt(), at.second.toInt()) }.onSizeChanged { size = it }) {
+            FrontSurface(true, Modifier.offset { IntOffset(at.first.toInt(), at.second.toInt()) }.onSizeChanged { size = it }) {
                 SelectionPill(listOf(PillAction(PenArtData.PASTE, "Paste") { view?.pasteAt(paste.first, paste.second); onPasted() }), label = "Paste")
             }
         }

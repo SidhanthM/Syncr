@@ -24,6 +24,8 @@ import dev.syncr.core.PictureItem
 import dev.syncr.core.pictureDisplayList
 import dev.syncr.prototype.stipple.StippleFreeze
 import dev.syncr.prototype.stipple.PageChange
+import dev.syncr.prototype.stipple.Front
+import dev.syncr.prototype.stipple.SoftFront
 import dev.syncr.prototype.stipple.Stipple
 import dev.syncr.prototype.ui.theme.CodeColours
 import dev.syncr.prototype.ui.theme.Motion
@@ -48,7 +50,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
         /** What differs from the scene on screen before it (items that came or went), to animate; null when nothing did. */
         val change: Change? = null)
 
-    /** Paper-coloured stipple over an item's [box], from full (step 0) to none (the last step). */
+    /** Paper-coloured covers over an item's [box], a soft front from full (step 0) to none (the last step). */
     private class Cover(val box: ItemBox, val frames: List<Bitmap>)
 
     /** Companion items that came and went between two scenes: [old] is the page they left, drawn while they dissolve out. */
@@ -70,7 +72,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     private val main = Handler(Looper.getMainLooper())
     /** The change animating on screen, if any (main thread only). */
     private var running: Running? = null
-    private val coverPaint = Paint()
+    private val coverPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /** The unbounded canvas: free text and cards anywhere, recorded in tiles instead of bands the width of a page. */
     var canvasMode = false
@@ -221,12 +223,14 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     /** True while a change is still animating, so the view must draw again ([draw] steps it and ends it). */
     fun drawDissolves(): Boolean = running != null
 
-    /** Paper-coloured covers of [box], from hiding everything to hiding nothing, one cell about 3 dp. */
+    /** Paper-coloured covers of [box], from hiding everything to hiding nothing behind a soft front from the top, one cell about 3 dp. */
     private fun cover(box: ItemBox, paper: Int, cell: Float): Cover {
         val columns = Stipple.columns(box.w, cell); val rows = Stipple.rows(box.h, cell)
         return Cover(box, (0..Motion.STIPPLE_FRAMES).map { k ->
-            val shown = Stipple.mask(columns, rows, k)
-            Bitmap.createBitmap(IntArray(columns * rows) { if (shown[it]) 0 else paper }, columns, rows, Bitmap.Config.ARGB_8888)
+            Bitmap.createBitmap(IntArray(columns * rows) { i ->
+                val shown = SoftFront.alphaAt(Front.Down, columns.toFloat(), rows.toFloat(), i % columns + 0.5f, i / columns + 0.5f, k.toFloat() / Motion.STIPPLE_FRAMES)
+                ((1f - shown) * 255f + 0.5f).toInt() shl 24 or (paper and 0xFFFFFF)
+            }, columns, rows, Bitmap.Config.ARGB_8888)
         })
     }
 

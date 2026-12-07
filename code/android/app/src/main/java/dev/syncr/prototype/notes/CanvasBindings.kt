@@ -23,8 +23,8 @@ data class CanvasProps(
     val chromeOpen: Boolean = false,
     // Settings → Pen & gestures (ui/AppPreferences.kt).
     val sideButtonErases: Boolean = true,
-    /** The side button opens the tool wheel instead of erasing while held. */
-    val sideButtonWheel: Boolean = false,
+    /** The side button opens the tool fan instead of erasing while held. */
+    val sideButtonFan: Boolean = false,
     val doubleTapFit: Boolean = true,
     val palmMs: Long = NoteCanvasView.PALM_MS,
     /** The Lasso tool selects by dragging a rectangle instead of drawing a path (remembered by the tool's options). */
@@ -58,8 +58,8 @@ data class CanvasCallbacks(
     val onPenContact: (down: Boolean) -> Unit = {},
     /** Transient hardware override only; never changes the owner's selected tool. */
     val onTemporaryEraser: (Boolean) -> Unit = {},
-    /** The tool wheel's moves, for the overlay that draws it; [WheelEvent.Closed] carries the tool chosen. */
-    val onWheel: (WheelEvent) -> Unit = {},
+    /** The tool fan's moves, for the overlay that draws it; [FanEvent.Closed] carries the tool chosen. */
+    val onFan: (FanEvent) -> Unit = {},
     /** Hears the zoom of a canvas as a percentage whenever it changes, for the toolbar. */
     val onZoomPercent: (Int) -> Unit = {},
     /** Any new touch on the paper, e.g. to collapse floating tool chrome. */

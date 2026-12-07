@@ -113,7 +113,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
 
 /**
  * The editor's pen and Back rules, composed for the whole editor whether a text field is open or not (flow-v1 I.1, I.3, I.4): the
- * holster listener and the Back ladder's rungs above the keyboard. The pen's button opens the tool wheel (in the canvas view).
+ * holster listener and the Back ladder's rungs above the keyboard. The pen's button opens the tool fan (in the canvas view).
  */
 @Composable
 private fun EditorInput(tools: ToolState, actions: NoteActions, view: NoteCanvasView?, selection: Boolean,

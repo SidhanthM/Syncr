@@ -152,7 +152,7 @@ private fun Float?.underBand(bottom: Float) = this != null && this >= 0f && this
 
 /**
  * The sticky title: the note's name in the display style and the quiet notebook line, on the desk colour under the status
- * bar. It dissolves in and out on the stipple ([Motion.TITLE_MS]); while hidden, a tap on the status strip brings it back.
+ * bar. It comes and goes behind a soft front ([Motion.TITLE_MS]); while hidden, a tap on the status strip brings it back.
  */
 @Composable
 private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifier: Modifier, onStatusTap: () -> Unit) {
@@ -194,13 +194,11 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     val inkPrefs by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
     val mirror = link.mirror
     LaunchedEffect(tools.brush) { link.usePen(tools.brush) }
-    val wheelUi = remember { ToolWheelUi() }
-    var wheel by remember { mutableStateOf<dev.syncr.prototype.notes.ToolWheel?>(null) }
+    val fanUi = remember { PenFanUi() }
     Box(Modifier.fillMaxSize()) {
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
         if (canvasMode != null) canvas.attachCanvas(canvasMode)
         canvas.restoredViewport = vm.canvasViewport
-        wheel = canvas.toolWheel
         editor.view = canvas; actions.onPaper(canvas)
     } }, modifier = Modifier.fillMaxSize(),
         update = { canvas ->
@@ -208,15 +206,15 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.props = CanvasProps(
                 reading = reading, brush = tools.brush, eraser = tools.eraser, lasso = tools.lasso, typing = tools.typing,
                 chromeOpen = tools.barOpen, sideButtonErases = gestures.sideButton == SideButtonAction.ERASE,
-                sideButtonWheel = gestures.sideButton == SideButtonAction.WHEEL, doubleTapFit = gestures.doubleTapFit,
+                sideButtonFan = gestures.sideButton == SideButtonAction.FAN, doubleTapFit = gestures.doubleTapFit,
                 palmMs = gestures.palmDelay.millis, lassoBox = inkPrefs.lassoBox, mirror = mirror)
             val looking = screen.copy(
                 onViewportChanged = { id, mapping -> vm.canvasViewport = id to mapping },
                 onTemporaryEraser = { editor.temporaryEraser = it },
-                onWheel = { event ->
-                    wheelUi.on(event)
+                onFan = { event ->
+                    fanUi.on(event)
                     // As from the bubble: another tool ends a typing session.
-                    if (event is dev.syncr.prototype.notes.WheelEvent.Closed) event.chosen?.let {
+                    if (event is dev.syncr.prototype.notes.FanEvent.Closed) event.chosen?.let {
                         val next = tools.chosen(it, inkPrefs)
                         if (editor.typingText && !next.sameTool(tools)) editor.contentId = null
                         actions.onTools(next)
@@ -248,7 +246,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             )
             canvas.update(state, dark)
         })
-    wheel?.let { ToolWheelOverlay(wheelUi, it, tools.wheelTool, InkTool.of(inkPrefs.penLook).head()) }
+    PenFanOverlay(fanUi, InkTool.of(inkPrefs.penLook).head())
     }
 }
 

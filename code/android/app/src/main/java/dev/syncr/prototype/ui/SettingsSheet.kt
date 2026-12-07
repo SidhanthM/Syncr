@@ -95,7 +95,7 @@ private fun SettingsList(appearance: Appearance, open: (SettingsPage) -> Unit) {
     SettingsEntry(SettingsPage.INK, listOfNotNull(if (ink.taper) "Tapered" else null, if (ink.predictPenMotion) "Predicted" else null)
         .joinToString(", ").ifEmpty { "Plain" }, open)
     SettingsEntry(SettingsPage.PEN, when (app.sideButton) {
-        SideButtonAction.WHEEL -> "Side button opens the tool wheel"; SideButtonAction.ERASE -> "Side button erases"; SideButtonAction.OFF -> "Side button off"
+        SideButtonAction.FAN -> "Side button opens the tool fan"; SideButtonAction.ERASE -> "Side button erases"; SideButtonAction.OFF -> "Side button off"
     }, open)
     SettingsEntry(SettingsPage.BUBBLE, if (app.leftHanded) "Left-handed" else "Right-handed", open)
     SettingsEntry(SettingsPage.COMPANION, remember(context) { SubscriptionClient.get(context).model?.name } ?: "Not set up", open)
@@ -161,8 +161,8 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
         }
         SettingsPage.PEN -> {
             SettingsChoices("Side button", SideButtonAction.entries, app.sideButton, label = {
-                when (it) { SideButtonAction.WHEEL -> "Tool wheel"; SideButtonAction.ERASE -> "Hold to erase"; SideButtonAction.OFF -> "Off" }
-            }, detail = { if (it == SideButtonAction.WHEEL) "Press it with the pen near the page, then rest the pen on a tool" else null }) { choice -> app { it.copy(sideButton = choice) } }
+                when (it) { SideButtonAction.FAN -> "Tool fan"; SideButtonAction.ERASE -> "Hold to erase"; SideButtonAction.OFF -> "Off" }
+            }, detail = { if (it == SideButtonAction.FAN) "Press it with the pen near the page, then rest the pen on a tool" else null }) { choice -> app { it.copy(sideButton = choice) } }
             SettingsSwitch("Two-finger tap to undo", null, app.twoFingerUndo) { on -> app { it.copy(twoFingerUndo = on) } }
             SettingsSwitch("Double-tap to fit", null, app.doubleTapFit) { on -> app { it.copy(doubleTapFit = on) } }
             SettingsChoices("Palm rejection", PalmDelay.entries, app.palmDelay, label = {

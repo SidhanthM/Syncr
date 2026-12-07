@@ -31,15 +31,12 @@ import dev.syncr.prototype.stipple.Front
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Syncr
 import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Opening and closing a document (flow-v1 H.8): the editor is revealed as grain from the card that was tapped, in
+ * Opening and closing a document (flow-v1 H.8): the editor is revealed behind a soft front from the card that was tapped, in
  * [Motion.OPEN_MS], with the home page beneath until it finishes. Closing sends a picture of the editor away the same way,
  * toward its card, over the home page. The picture is taken before the document is left ([capture]), so it already covers
  * the home page on the first frame that page is back: the page never shows through and then hides again. A new document
@@ -66,10 +63,10 @@ internal class OpenClose(private val window: () -> android.view.Window?) {
         if (point == null || point == Offset.Zero || size.width < 1) Front.From(0.5f, 0.5f) else Front.From(point.x / size.width, point.y / size.height)
 
     /**
-     * Takes a picture of the window for the way out, toward [toward], and builds the grain it leaves by. Returns when both
-     * are ready, or after [CAPTURE_WAIT_MS] without a picture: the close that follows then simply happens.
+     * Takes a picture of the window for the way out, toward [toward]. Returns when it is ready, or after [CAPTURE_WAIT_MS]
+     * without one: the close that follows then simply happens.
      */
-    suspend fun capture(toward: Offset?, cellPx: Float) {
+    suspend fun capture(toward: Offset?) {
         shot = null
         val w = window() ?: return
         val width = w.decorView.width; val height = w.decorView.height
@@ -77,17 +74,13 @@ internal class OpenClose(private val window: () -> android.view.Window?) {
         capturing = true
         try {
             leaveTo = toward
-            val front = frontFor(toward)
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val taken = withTimeoutOrNull(CAPTURE_WAIT_MS) {
-                coroutineScope {
-                    launch(Dispatchers.Default) { GrainMasks.build(GrainMasks.key(size, cellPx, front), front) }
-                    suspendCancellableCoroutine { waiting ->
-                        try {
-                            PixelCopy.request(w, bitmap, { result -> if (waiting.isActive) waiting.resume(result == PixelCopy.SUCCESS) },
-                                Handler(Looper.getMainLooper()))
-                        } catch (_: Exception) { if (waiting.isActive) waiting.resume(false) }
-                    }
+                suspendCancellableCoroutine { waiting ->
+                    try {
+                        PixelCopy.request(w, bitmap, { result -> if (waiting.isActive) waiting.resume(result == PixelCopy.SUCCESS) },
+                            Handler(Looper.getMainLooper()))
+                    } catch (_: Exception) { if (waiting.isActive) waiting.resume(false) }
                 }
             } ?: false
             if (taken) { leave.snapTo(1f); shot = bitmap.asImageBitmap() }
@@ -133,7 +126,7 @@ internal fun rememberOpenClose(noteId: String?): OpenClose {
 internal fun LeavingShot(oc: OpenClose, closed: Boolean) {
     val shot = oc.shot
     if (closed && shot != null) {
-        Box(Modifier.fillMaxSize().dissolve(oc.frontFor(oc.leaveTo), whole = true) { oc.leave.value }) {
+        Box(Modifier.fillMaxSize().dissolve(oc.frontFor(oc.leaveTo), Syncr.colors.ink) { oc.leave.value }) {
             Image(shot, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Low)
         }
     }

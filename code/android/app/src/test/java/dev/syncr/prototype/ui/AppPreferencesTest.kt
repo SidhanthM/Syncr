@@ -20,7 +20,7 @@ class AppPreferencesTest {
     @Test fun emptyStoreGivesDefaults() {
         val p = AppPreferencesStore.read(MapValues())
         assertEquals(AppPreferences().copy(bubbleX = p.bubbleX, bubbleY = p.bubbleY, padBubbleX = p.padBubbleX, padBubbleY = p.padBubbleY), p)
-        assertEquals(SideButtonAction.WHEEL, p.sideButton)
+        assertEquals(SideButtonAction.FAN, p.sideButton)
         assertTrue(p.twoFingerUndo)
         assertTrue(p.doubleTapFit)
         assertEquals(PalmDelay.NORMAL, p.palmDelay)
@@ -44,7 +44,7 @@ class AppPreferencesTest {
     @Test fun unknownStoredChoicesFallBackToDefaults() {
         val store = MapValues(mutableMapOf("pen-side-button-2" to "SQUEEZE", "pen-palm-delay" to "FOREVER"))
         val p = AppPreferencesStore.read(store)
-        assertEquals(SideButtonAction.WHEEL, p.sideButton)
+        assertEquals(SideButtonAction.FAN, p.sideButton)
         assertEquals(PalmDelay.NORMAL, p.palmDelay)
     }
 

@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -57,7 +56,6 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val tileCentres = remember { TileCentres() }
     var openedFrom by remember { mutableStateOf<Pair<String?, Offset?>>(null to null) }
     val closing = androidx.compose.runtime.rememberCoroutineScope()
-    val grainCellPx = with(androidx.compose.ui.platform.LocalDensity.current) { dev.syncr.prototype.ui.theme.Motion.STIPPLE_CELL_DP.dp.toPx() }
     val reducedMotion = dev.syncr.prototype.ui.theme.Syncr.reducedMotion
     fun closeNote(after: () -> Unit) {
         paper?.cancelGesture()
@@ -66,7 +64,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
         if (openClose.capturing) return
         // The picture first, then the leaving: the home page is never seen before the picture covers it.
         closing.launch {
-            openClose.capture(tileCentres.centre(open.noteId) ?: openedFrom.second, grainCellPx)
+            openClose.capture(tileCentres.centre(open.noteId) ?: openedFrom.second)
             guard.close(state, after)
         }
     }
@@ -128,7 +126,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     if (snapshot != null) {
         val revealing = openClose.revealing(snapshot.noteId)
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()
-            .then(if (revealing) androidx.compose.ui.Modifier.dissolve(openClose.frontFor(openClose.origin)) { openClose.progress(snapshot.noteId) }
+            .then(if (revealing) androidx.compose.ui.Modifier.dissolve(openClose.frontFor(openClose.origin), dev.syncr.prototype.ui.theme.Syncr.colors.ink) { openClose.progress(snapshot.noteId) }
                 .pointerInput(Unit) { } else androidx.compose.ui.Modifier)) {
         val actions = NoteActions(
             onTools = { tools = it }, onPaper = { paper = it },

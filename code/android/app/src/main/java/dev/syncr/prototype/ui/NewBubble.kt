@@ -43,8 +43,8 @@ private val ItemWidth = 72.dp
 /**
  * New (flow-v1 H.6): a bubble at the bottom right, built like the editor's tool bubble (a raised disc with a strong edge that
  * stretches into a pill on the shape curve). Tap: it opens into Note, Canvas and More, the disc's own place showing Close.
- * Note and Canvas make one at once and open it; More holds the page-setup screen and Import. The nib's lines leave as
- * grain as it opens and Close is written in; nothing moves at rest.
+ * Note and Canvas make one at once and open it; More holds the page-setup screen and Import. The nib's lines fade
+ * as it opens and Close is written in; nothing moves at rest.
  */
 @Composable
 internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolean, onNote: (Offset) -> Unit, onCanvas: (Offset) -> Unit,
@@ -75,17 +75,17 @@ internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolea
                 BubbleItem(2, progress, "More: note with page setup, import a file", "More", PenArtData.MORE, enabled) { moreOpen = true }
                 if (moreOpen) more { moreOpen = false; onOpen(false) }
             }
-            Box(Modifier.size(NewDisc).pressGrain(Radius.pill)
+            Box(Modifier.size(NewDisc).pressSonar(Radius.pill)
                 .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onOpen(false) }
                 .semantics { contentDescription = "Close"; stateDescription = "New menu is open" }, contentAlignment = Alignment.Center) {
                 InkGlyph(PenArtData.CLOSE, c.ink, size = 28.dp, playKey = open, playOnFirst = open)
             }
         }
-        // The resting disc: the nib with a plus. Its lines leave as grain as the pill opens.
-        if (!open || progress.value < 0.5f) Box(Modifier.align(Alignment.CenterEnd).size(NewDisc).pressGrain(Radius.pill, enabled = enabled)
+        // The resting disc: the nib with a plus. Its lines fade as the pill opens.
+        if (!open || progress.value < 0.5f) Box(Modifier.align(Alignment.CenterEnd).size(NewDisc).pressSonar(Radius.pill, enabled = enabled)
             .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled && !open, role = Role.Button) { onOpen(true) }
             .semantics { contentDescription = "New, note or canvas"; stateDescription = "Opens a short menu" }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(38.dp).dissolve { 1f - (progress.value / 0.4f).coerceIn(0f, 1f) }) {
+            Box(Modifier.size(38.dp).graphicsLayer { alpha = 1f - (progress.value / 0.4f).coerceIn(0f, 1f) }) {
                 PenAction(PenArtData.NIBPLUS, if (enabled) c.ink else c.faint, size = 38.dp)
             }
         }
@@ -98,7 +98,7 @@ private fun BubbleItem(index: Int, progress: Animatable<Float, androidx.compose.
     val c = Syncr.colors
     Column(Modifier.width(ItemWidth).fillMaxHeight()
         .graphicsLayer { alpha = ((progress.value - 0.25f - index * 0.12f) / 0.4f).coerceIn(0f, 1f) }
-        .pressGrain(Radius.pill, enabled = enabled)
+        .pressSonar(Radius.pill, enabled = enabled)
         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {

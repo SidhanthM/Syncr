@@ -2,7 +2,6 @@ package dev.syncr.prototype.stipple
 
 import dev.syncr.prototype.ui.PenStrand
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -10,7 +9,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Feathered lines for the "ink and grain" motion style (flow-v1 A): rules, rounded outlines and uneven dashes made of a few
+ * Feathered lines for the "ink and grain" motion style (flow-v1 A): rules and uneven dashes made of a few
  * thin, tapered, nearly straight strands that fan at one end and flick a little past corners, the same recipe as the glyphs
  * (`code/shared/brand/generate-pens.py`, `strand()`), applied to any polyline. Pure Kotlin, no Android types: the Compose
  * side and the editor's View canvas both fill the polygons that `PenOutline` builds from these strands.
@@ -45,32 +44,6 @@ object Strands {
     fun polyline(xy: FloatArray, seed: Long, look: Look = DEFAULT, strands: Int = strandsFor(length(xy) / look.unit)): List<PenStrand> {
         val rng = Random(seed)
         return ordered(edge(xy, rng, look, strands, over = 0.3f to 1.6f, fan = 0.58f))
-    }
-
-    /** A rounded rectangle's outline: four edges that flick past into short corner arcs. */
-    fun roundedRect(left: Float, top: Float, width: Float, height: Float, radius: Float, seed: Long, look: Look = DEFAULT): List<PenStrand> {
-        val rng = Random(seed)
-        val r = min(radius, min(width, height) / 2f)
-        val right = left + width; val bottom = top + height
-        val out = ArrayList<PenStrand>()
-        fun side(x0: Float, y0: Float, x1: Float, y1: Float) {
-            val len = hypot(x1 - x0, y1 - y0)
-            if (len < look.unit) return
-            out += edge(floatArrayOf(x0, y0, x1, y1), rng, look, strandsFor(len / look.unit), over = 0.2f to 1.1f, fan = 0.5f)
-        }
-        side(left + r, top, right - r, top)
-        side(right, top + r, right, bottom - r)
-        side(right - r, bottom, left + r, bottom)
-        side(left, bottom - r, left, top + r)
-        if (r > look.unit) {
-            fun corner(cx: Float, cy: Float, a0: Float) {
-                val n = 8
-                val pts = FloatArray((n + 1) * 2) { i -> val a = (a0 + 90f * (i / 2) / n) * PI.toFloat() / 180f; if (i % 2 == 0) cx + r * cos(a) else cy + r * sin(a) }
-                out += edge(pts, rng, look, 2, over = 0.0f to 0.4f, fan = 0.3f)
-            }
-            corner(right - r, top + r, -90f); corner(right - r, bottom - r, 0f); corner(left + r, bottom - r, 90f); corner(left + r, top + r, 180f)
-        }
-        return ordered(out)
     }
 
     /** Uneven dashes along a polyline of x, y pairs: each dash and gap varies by up to a third around [dash] and [gap]. */

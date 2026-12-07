@@ -18,13 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,63 +37,54 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.ImageBitmap
-import dev.syncr.prototype.stipple.BoundedCache
 import dev.syncr.prototype.stipple.Front
+import dev.syncr.prototype.stipple.SoftFront
 import dev.syncr.prototype.stipple.Stipple
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Syncr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** What a grain mask is for: cells [columns] by [rows], the [front] it spreads from and how much of the pattern it keeps (1.0 is the whole dissolve). */
-internal data class GrainKey(val columns: Int, val rows: Int, val front: Int, val density: Double)
-
 /**
- * The cached mask images of the grain (one per step of [Motion.STIPPLE_FRAMES], plus the empty first), by size, front and
- * density, under a memory cap, so a frame costs one draw call and nothing is built while drawing. Build off the main thread.
+ * Shows the content only behind a soft front at [progress] (0 nothing, 1 everything), travelling from [front] (the top edge down
+ * by default: the companion's reveal): whole behind the front, fading to nothing over its last [SoftFront.SOFT]. The front is a
+ * gradient drawn over the content, so a frame costs one draw call and builds nothing. With [ring] set (and a [Front.From]), a
+ * very light ring of sonar dots in that colour rides the front's edge until the content has landed (opening a note).
  */
-internal object GrainMasks {
-    private val cache = BoundedCache<GrainKey, List<ImageBitmap>>(8L shl 20) { m -> m.sumOf { it.width.toLong() * it.height * 4 } }
-
-    fun key(size: IntSize, cellPx: Float, front: Front, density: Double = 1.0) = GrainKey(
-        Stipple.columns(size.width.toFloat(), cellPx), Stipple.rows(size.height.toFloat(), cellPx), front.key, density)
-
-    fun peek(key: GrainKey): List<ImageBitmap>? = cache[key]
-
-    /** Built for the front's key, so every [Front.From] that rounds to the same eighth shares one set. */
-    fun build(key: GrainKey, front: Front): List<ImageBitmap> = cache[key] ?: (0..Motion.STIPPLE_FRAMES).map { k ->
-        val shown = Stipple.mask(key.columns, key.rows, k, front, key.density)
-        Bitmap.createBitmap(IntArray(key.columns * key.rows) { if (shown[it]) -1 else 0 }, key.columns, key.rows, Bitmap.Config.ARGB_8888).asImageBitmap()
-    }.also { cache.put(key, it) }
-}
-
-/**
- * Shows the content only through the grain at [progress] (0 nothing, 1 everything), spreading from [front] (the top edge down
- * by default: the companion's dissolve). Drawn as one small mask image per step, so a frame costs one draw call, nothing is laid out.
- */
-internal fun Modifier.dissolve(front: Front = Front.Down, whole: Boolean = false, progress: () -> Float): Modifier = composed {
-    val cellPx = with(LocalDensity.current) { Motion.STIPPLE_CELL_DP.dp.toPx() }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val key = if (size.width < 1 || size.height < 1) null else GrainMasks.key(size, cellPx, front)
-    var masks by remember(key) { mutableStateOf(key?.let(GrainMasks::peek)) }
-    LaunchedEffect(key) {
-        if (key != null && masks == null) masks = withContext(Dispatchers.Default) { GrainMasks.build(key, front) }
-    }
-    this.onSizeChanged { size = it }.graphicsLayer { compositingStrategy = if ((StippleDebug.freeze ?: progress()) >= 1f) CompositingStrategy.Auto else CompositingStrategy.Offscreen }.drawWithContent {
+internal fun Modifier.dissolve(front: Front = Front.Down, ring: Color? = null, progress: () -> Float): Modifier =
+    this.drawWithContent {
+        drawContent()
         val p = StippleDebug.freeze ?: progress()
-        val k = Stipple.frame(p)
-        val frames = masks
-        when {
-            p >= 1f -> drawContent()
-            // Not built yet: nothing shows rather than everything, unless it was all there and is on its way out ([whole]).
-            frames == null -> if (whole) drawContent()
-            k >= Motion.STIPPLE_FRAMES -> drawContent()
-            else -> {
-                drawContent()
-                drawImage(frames[k], dstSize = IntSize(size.width, size.height), filterQuality = FilterQuality.None, blendMode = BlendMode.DstIn)
+        if (ring != null && front is Front.From && p > 0f && p < 1f) {
+            val axis = SoftFront.axis(front, size.width, size.height)
+            drawSonar(ring, Offset(axis.ox, axis.oy), ripple = RING_AT * axis.front(p), hold = 0f, alpha = RING_ALPHA * minOf(1f, (1f - p) * 4f), scale = RING_SIZE)
+        }
+    }.graphicsLayer { compositingStrategy = if ((StippleDebug.freeze ?: progress()) >= 1f) CompositingStrategy.Auto else CompositingStrategy.Offscreen }
+        .drawWithContent {
+            val p = StippleDebug.freeze ?: progress()
+            when {
+                p >= 1f -> drawContent()
+                p <= 0f -> Unit
+                else -> {
+                    drawContent()
+                    drawRect(softMask(front, size.width, size.height, p), blendMode = BlendMode.DstIn)
+                }
             }
         }
-    }
+
+/** The opening ring: at this share of the front's radius, this strong and this large, next to a press. */
+private const val RING_AT = 0.9f
+private const val RING_ALPHA = 0.3f
+private const val RING_SIZE = 0.6f
+
+private val SoftStops = arrayOf(0f to Color.Black, 1f - SoftFront.SOFT to Color.Black, 1f to Color.Transparent)
+
+/** The opacity the soft [front] leaves at [progress], as a brush that keeps what it covers (draw it with `DstIn`). */
+private fun softMask(front: Front, w: Float, h: Float, progress: Float): Brush {
+    val axis = SoftFront.axis(front, w, h)
+    val at = axis.front(progress)
+    return if (axis.radial) Brush.radialGradient(*SoftStops, center = Offset(axis.ox, axis.oy), radius = at)
+    else Brush.linearGradient(*SoftStops, start = Offset.Zero, end = axis.gradientEnd(at).let { (x, y) -> Offset(x, y) })
 }
 
 /** A companion item arriving: dissolves in over [Motion.REVEAL_MS] each time [key] changes to a new value, or shows at once with animations off. */

@@ -3,7 +3,9 @@ package dev.syncr.prototype.ui
 import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -18,9 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -51,9 +54,8 @@ import dev.syncr.core.NoteKind
 import dev.syncr.core.NoteSummary
 import dev.syncr.prototype.notes.Thumbnail
 import dev.syncr.prototype.notes.drawThumbnail
-import dev.syncr.prototype.stipple.Front
 import dev.syncr.prototype.stipple.Stipple
-import dev.syncr.prototype.stipple.Strands
+import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -80,39 +82,39 @@ internal class TileCentres { private val map = HashMap<String, LayoutCoordinates
     fun centre(id: String): Offset? = map[id]?.takeIf { it.isAttached }?.let { it.localToWindow(Offset(it.size.width / 2f, it.size.height / 2f)) }
 }
 
-/** An item of the first entrance: its progress (1 once played or when there is none) and whether it is still running. */
-internal class TileEntrance(val progress: () -> Float, val playing: Boolean)
+/** One item of the first entrance: its progress (1 once played or when there is none). The find line's rule is written on with it. */
+internal class TileEntrance(val progress: () -> Float)
 
 @Composable
-internal fun tileEntrance(index: Int): TileEntrance {
-    val play = remember { HomeEntrance.active() }
-    val anim = rememberEntrance(play, index)
-    val playing by remember(anim) { derivedStateOf { anim.value < 1f } }
-    return TileEntrance({ anim.value }, playing)
+internal fun tileEntrance(): TileEntrance {
+    val anim = rememberEntrance(remember { HomeEntrance.active() })
+    return TileEntrance { anim.value }
 }
 
 private val SheetRadius = 8.dp
-/** The written outline of a sheet: lighter than a rule, so a page of sheets stays quiet. */
-private const val SHEET_LINE = 1f
 
 /**
- * The picture of a document: a sheet (a note: its own paper, a written outline) or a plane with no edge (a canvas: ink on the
- * page, breaking into grain over its outer 14 %), 4:5.
+ * The picture of a document: a sheet (a note: its own paper inside one even hairline) or a plane with no edge (a canvas: ink on
+ * the page, breaking into grain over its outer 14 %), 4:5. It stands still: at launch the pictures of a first entrance fade in
+ * together, and that is all.
  */
 @Composable
-internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: TileEntrance, modifier: Modifier = Modifier, aspect: Float = CARD_ASPECT,
+internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, modifier: Modifier = Modifier, aspect: Float = CARD_ASPECT,
     pressable: Boolean = false) {
     val c = Syncr.colors
     val canvas = note.kind == NoteKind.CANVAS
     val image = rememberThumbnail(note.id, thumbnail, c.dark, canvas)
-    val seed = remember(note.id) { Strands.seedOf(note.id) }
-    val outline = c.ink.copy(alpha = if (c.dark) 0.45f else 0.55f)
+    val reduced = Syncr.reducedMotion
+    val fade = remember { Animatable(if (HomeEntrance.active() && !reduced) 0f else 1f) }
+    val fading by remember(fade) { derivedStateOf { fade.value < 1f } }
+    LaunchedEffect(Unit) { if (fade.value < 1f) fade.animateTo(1f, Motion.fade()) }
     val frame = modifier.fillMaxWidth().aspectRatio(aspect)
-        .pressGrain(if (canvas) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius), enabled = pressable)
+        .pressSonar(if (canvas) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius), enabled = pressable,
+            crossMs = (Motion.FAN_HOLD_MS - Motion.PRESS_HOLD_MS).toInt())
+        .then(if (fading) Modifier.graphicsLayer { alpha = fade.value } else Modifier)
     if (canvas) {
-        val framed = if (entrance.playing) frame.dissolve(Front.Writing) { entrance.progress() } else frame
-        Box(framed) {
-            Box(Modifier.fillMaxSize().grainsInWhenReady(image != null)) {
+        Box(frame) {
+            Box(Modifier.fillMaxSize().revealsWhenReady(image != null)) {
                 if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             }
             // Nothing drawn yet: a quiet plate with the canvas mark, so the card is not a hole in the row. Still no edge.
@@ -124,13 +126,13 @@ internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, entrance: Tile
         }
     } else {
         val shape = androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius)
-        val framed = if (entrance.playing) frame.writtenIn({ entrance.progress() }, seed, SheetRadius, outline, weight = SHEET_LINE)
-            else frame.writtenOutline(seed, SheetRadius, outline, weight = SHEET_LINE)
-        Box(framed.sheetShadow(shape).background(c.paper, shape).clip(shape)) {
-            Box(Modifier.fillMaxSize().grainsInWhenReady(image != null)) {
+        Box(frame.sheetShadow(shape).background(c.paper, shape).clip(shape)) {
+            Box(Modifier.fillMaxSize().revealsWhenReady(image != null)) {
                 if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             }
             if (image == null && (thumbnail == null || thumbnail.strokes.isEmpty())) Box(Modifier.fillMaxSize().stippledPaper())
+            // Over the picture, so the hairline is whole all the way round.
+            Box(Modifier.fillMaxSize().border(1.dp, c.lineStrong, shape))
         }
     }
 }
@@ -146,11 +148,11 @@ private fun Modifier.sheetShadow(shape: androidx.compose.ui.graphics.Shape): Mod
 /** One document in a shelf of the grid. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enabled: Boolean, index: Int,
+internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enabled: Boolean,
     actions: TileActions, centres: TileCentres, modifier: Modifier = Modifier) {
     val c = Syncr.colors
-    val entrance = tileEntrance(index)
-    var menu by remember { mutableStateOf(false) }
+    val fanItems = docFan(note, actions, enabled)
+    val fan = rememberFanHold(fanItems.size)
     val shown = rememberDisplayTitle(note.title)
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val stamp = HomeTime.stamp(note.modifiedAtMs, now, is24Hour = is24)
@@ -161,8 +163,9 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
     Box(modifier) {
         Column(Modifier
             .onGloballyPositioned { centres.put(note.id, it) }
+            .fanHold(fan, enabled) { fanItems[it].second() }
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
-                onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
+                onLongClick = { if (!fan.open) centres.centre(note.id)?.let(fan::show) }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
             .semantics(mergeDescendants = true) {
                 contentDescription = "$shown, $kind. Edited ${relativeDate(note.modifiedAtMs, now).lowercase()}, in $notebook${if (note.archived) ", archived" else ""}"
                 if (enabled) customActions = buildList {
@@ -174,28 +177,30 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
                     add(CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
                 }
             }) {
-            DocPicture(note, thumbnail, entrance, pressable = enabled)
+            DocPicture(note, thumbnail, pressable = enabled)
             // Three to a row: the title and when, nothing else. The notebook is in the spoken description and the list rows.
             Text(shown, style = Syncr.type.label, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = Space.s, start = 2.dp, end = 2.dp))
             Text(stamp, style = Syncr.type.caption, color = c.muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = Space.s))
         }
-        DocMenu(menu, { menu = false }, note, enabled, actions)
+        FanPopup(fan, fanItems.map { it.first }) { fanItems[it].second() }
     }
 }
 
-/** The long-press menu of a document: Rename, Move, Share…, Save a copy…, Archive, Delete. */
-@Composable
-internal fun DocMenu(open: Boolean, onDismiss: () -> Unit, note: NoteSummary, enabled: Boolean, actions: TileActions) {
-    SyncrMenu(open, onDismiss) {
-        GlyphMenuItem("Rename…", PenArtData.RENAME, { onDismiss(); actions.onRename(note) }, enabled)
-        GlyphMenuItem("Move to notebook…", PenArtData.MOVE, { onDismiss(); actions.onMove(note) }, enabled)
-        actions.onShare?.let { f -> GlyphMenuItem("Share…", PenArtData.SHARE, { onDismiss(); f(note) }, enabled) }
-        actions.onSaveCopy?.let { f -> GlyphMenuItem("Save a copy…", PenArtData.IMPORT, { onDismiss(); f(note) }, enabled) }
-        GlyphMenuItem(if (note.archived) "Unarchive" else "Archive", PenArtData.ARCHIVE, { onDismiss(); actions.onArchive(note) }, enabled)
-        GlyphMenuItem("Delete", PenArtData.BIN, { onDismiss(); actions.onDelete(note) }, enabled, ActionTone.DESTRUCTIVE)
-    }
+/**
+ * What a document's fan offers, in order: Rename, Move, Share, Copy, Archive (or Unarchive), Delete. Share and Copy only where
+ * they are given. While the library is not [enabled] (busy, unsaved) an option does nothing, as the list menu's rows were greyed.
+ */
+private fun docFan(note: NoteSummary, actions: TileActions, enabled: Boolean): List<Pair<FanItem, () -> Unit>> = buildList {
+    fun add(label: String, art: PenArt, tone: ActionTone = ActionTone.DEFAULT, run: () -> Unit) =
+        add(FanItem(label, tone) { PenAction(art, it, size = 24.dp) } to { if (enabled) run() })
+    add("Rename", PenArtData.RENAME) { actions.onRename(note) }
+    add("Move", PenArtData.MOVE) { actions.onMove(note) }
+    actions.onShare?.let { f -> add("Share", PenArtData.SHARE) { f(note) } }
+    actions.onSaveCopy?.let { f -> add("Copy", PenArtData.IMPORT) { f(note) } }
+    add(if (note.archived) "Unarchive" else "Archive", PenArtData.ARCHIVE) { actions.onArchive(note) }
+    add("Delete", PenArtData.BIN, ActionTone.DESTRUCTIVE) { actions.onDelete(note) }
 }
 
 /** The Continue row at the top of the page: the most recently changed document, small, with its title and "Continue · edited 2 h ago". */
@@ -204,8 +209,8 @@ internal fun DocMenu(open: Boolean, onDismiss: () -> Unit, note: NoteSummary, en
 internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enabled: Boolean, actions: TileActions,
     centres: TileCentres, modifier: Modifier = Modifier) {
     val c = Syncr.colors
-    val entrance = tileEntrance(0)
-    var menu by remember { mutableStateOf(false) }
+    val fanItems = docFan(note, actions, enabled)
+    val fan = rememberFanHold(fanItems.size)
     val shown = rememberDisplayTitle(note.title)
     val notebook = note.notebook ?: "Inbox"
     val press = remember { MutableInteractionSource() }
@@ -214,21 +219,22 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
         Row(Modifier.fillMaxWidth().padding(top = Space.xs)
             .onGloballyPositioned { centres.put(note.id, it) }
             .clip(Radius.m).background(c.tint, Radius.m)
+            .fanHold(fan, enabled) { fanItems[it].second() }
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
-                onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
+                onLongClick = { if (!fan.open) centres.centre(note.id)?.let(fan::show) }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
             .semantics(mergeDescendants = true) {
                 contentDescription = "Continue: $shown, $kind. Edited ${HomeTime.ago(note.modifiedAtMs, now)}, in $notebook"
                 if (enabled) customActions = listOf(CustomAccessibilityAction("Rename") { actions.onRename(note); true },
                     CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
             }.padding(Space.s), verticalAlignment = Alignment.CenterVertically) {
-            DocPicture(note, thumbnail, entrance, Modifier.width(44.dp), pressable = enabled)
+            DocPicture(note, thumbnail, Modifier.width(44.dp), pressable = enabled)
             Column(Modifier.weight(1f).padding(start = Space.m)) {
                 Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Continue · edited ${HomeTime.ago(note.modifiedAtMs, now)}", style = Syncr.type.caption, color = c.muted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        DocMenu(menu, { menu = false }, note, enabled, actions)
+        FanPopup(fan, fanItems.map { it.first }) { fanItems[it].second() }
     }
 }
 
@@ -238,19 +244,20 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
 internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Boolean, now: Long, enabled: Boolean,
     actions: TileActions, centres: TileCentres, modifier: Modifier = Modifier) {
     val c = Syncr.colors
-    var menu by remember { mutableStateOf(false) }
+    val fanItems = docFan(note, actions, enabled)
+    val fan = rememberFanHold(fanItems.size)
     val shown = rememberDisplayTitle(note.title)
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val stamp = HomeTime.stamp(note.modifiedAtMs, now, is24Hour = is24)
     val notebook = note.notebook ?: "Inbox"
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     val press = remember { MutableInteractionSource() }
-    val still = remember { TileEntrance({ 1f }, false) }
     Box(modifier) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .onGloballyPositioned { centres.put(note.id, it) }
+            .fanHold(fan, enabled) { fanItems[it].second() }
             .combinedClickable(press, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = "Options",
-                onLongClick = { menu = true }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
+                onLongClick = { if (!fan.open) centres.centre(note.id)?.let(fan::show) }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
             .semantics(mergeDescendants = true) {
                 contentDescription = "$shown, $kind. Edited ${relativeDate(note.modifiedAtMs, now).lowercase()}, in $notebook${if (note.archived) ", archived" else ""}"
                 if (enabled) customActions = listOf(CustomAccessibilityAction("Move to notebook") { actions.onMove(note); true },
@@ -258,14 +265,14 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
                     CustomAccessibilityAction(if (note.archived) "Unarchive" else "Archive") { actions.onArchive(note); true },
                     CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
             }.padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            DocPicture(note, thumbnail, still, Modifier.width(38.dp), pressable = enabled)
+            DocPicture(note, thumbnail, Modifier.width(38.dp), pressable = enabled)
             Column(Modifier.weight(1f).padding(start = Space.m)) {
                 Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(if (showNotebook) "$stamp · $notebook" else stamp, style = Syncr.type.caption, color = c.muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        DocMenu(menu, { menu = false }, note, enabled, actions)
+        FanPopup(fan, fanItems.map { it.first }) { fanItems[it].second() }
     }
 }
 

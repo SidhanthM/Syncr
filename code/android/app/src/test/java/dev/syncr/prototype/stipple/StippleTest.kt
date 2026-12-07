@@ -27,20 +27,6 @@ class StippleTest {
         assertTrue(all.all { it > 0.0 && it < 1.0 })
     }
 
-    @Test fun aDissolveRunsFromNothingToEverythingFromTheTopDown() {
-        val c = 12; val r = 20
-        assertTrue(Stipple.mask(c, r, 0).none { it })
-        assertTrue(Stipple.mask(c, r, Motion.STIPPLE_FRAMES).all { it })
-        val half = Stipple.mask(c, r, Motion.STIPPLE_FRAMES / 2)
-        val top = (0 until c * 4).count { half[it] }; val bottom = (c * (r - 4) until c * r).count { half[it] }
-        assertTrue("top rows show before bottom rows: $top vs $bottom", top > bottom)
-        // Cells only ever appear: each step shows everything the one before showed.
-        for (k in 1..Motion.STIPPLE_FRAMES) {
-            val before = Stipple.mask(c, r, k - 1); val after = Stipple.mask(c, r, k)
-            for (i in before.indices) if (before[i]) assertTrue(after[i])
-        }
-    }
-
     @Test fun leavingIsTheSameFramesBackwardsInTwoThirdsOfTheTime() {
         assertEquals(Motion.REVEAL_MS * 2 / 3, Motion.LEAVE_MS)
         for (k in 0..10) {
@@ -65,53 +51,8 @@ class StippleTest {
     }
 }
 
-/** Flow-v1 A.5: the front's maths. */
-class FrontTest {
-    private val cols = 40; private val rows = 60
-
-    @Test fun everyFrontStartsEmptyAndEndsFull() {
-        for (f in listOf(Front.Down, Front.Writing, Front.From(0.5f, 0.5f), Front.From(1f, 0f))) {
-            assertTrue("$f empty at 0", Stipple.mask(cols, rows, 0, f).none { it })
-            assertTrue("$f full at end", Stipple.mask(cols, rows, Motion.STIPPLE_FRAMES, f).all { it })
-        }
-    }
-
-    @Test fun aFrontFromAPointReachesNearCellsBeforeFarOnes() {
-        val f = Front.From(0.25f, 0.25f)
-        assertTrue(Stipple.reach(10, 15, cols, rows, f) < 0.05)
-        assertTrue(Stipple.reach(39, 59, cols, rows, f) > 0.95)
-        assertTrue(Stipple.reach(12, 15, cols, rows, f) < Stipple.reach(30, 40, cols, rows, f))
-    }
-
-    @Test fun aFrontOnlyGrows() {
-        for (f in listOf(Front.Down, Front.Writing, Front.From(0.3f, 0.7f))) {
-            var before = 0
-            for (k in 0..Motion.STIPPLE_FRAMES) {
-                val shown = Stipple.mask(cols, rows, k, f).count { it }
-                assertTrue(shown >= before); before = shown
-            }
-        }
-    }
-
-    @Test fun writingTravelsLeftToRightAndSlightlyDown() {
-        assertTrue(Stipple.reach(0, 0, cols, rows, Front.Writing) < Stipple.reach(39, 0, cols, rows, Front.Writing))
-        val right = Stipple.reach(20, 0, cols, rows, Front.Writing) - Stipple.reach(0, 0, cols, rows, Front.Writing)
-        val down = Stipple.reach(0, 20, cols, rows, Front.Writing) - Stipple.reach(0, 0, cols, rows, Front.Writing)
-        assertEquals(0.35, down / right, 0.001)
-    }
-
-    @Test fun aGrainPatchNeverPassesItsDensity() {
-        val full = Stipple.mask(cols, rows, Motion.STIPPLE_FRAMES, Front.From(0.5f, 0.5f), 0.14)
-        val share = full.count { it }.toDouble() / full.size
-        assertTrue("share $share", share in 0.10..0.18)
-    }
-
-    @Test fun anOriginIsRoundedToEighthsForCaching() {
-        assertEquals(Front.From(0.5f, 0.5f).key, Front.From(0.52f, 0.49f).key)
-        assertNotEquals(Front.From(0.1f, 0.5f).key, Front.From(0.9f, 0.5f).key)
-        assertNotEquals(Front.Down.key, Front.Writing.key)
-    }
-
+/** What the parked grain still does. */
+class GrainEdgeTest {
     @Test fun anEdgeBreaksUpIntoGrainAndTheMiddleIsWhole() {
         val cols = 50; val rows = 60
         for (y in 10 until rows - 10) for (x in 10 until cols - 10) assertTrue(Stipple.edgeShown(x, y, cols, rows))

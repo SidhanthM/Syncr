@@ -81,7 +81,8 @@ What to look for in the Perfetto UI:
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
 | `notes/NoteCanvasView.kt`, `CanvasBindings.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`, which sets it with `CanvasProps` and hears it through `CanvasCallbacks`. |
-| `notes/CanvasTyping.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, and the S Pen's button, wheel and hover pointer. |
+| `notes/Fan.kt`, `ui/FanOverlay.kt` | The fan: options on an arc round a point (a note's long-press, the S Pen's button). `Fan` is the pure geometry (slots, turning to stay on screen, aim by direction); `FanOverlay` draws the discs; `fanHold` is the 250 ms hold and slide on a note, `FanPopup` its window. |
+| `notes/CanvasTyping.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, and the S Pen's button, fan and hover pointer. |
 | `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
 | `notes/NoteRenderer.kt` | Draws a note's open-page paper, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
 | `notes/NoteTitle.kt` | The title band's words (the note's title or date, its notebook and when it was edited), shared by the notes screen and the pad. |
@@ -104,7 +105,7 @@ What to look for in the Perfetto UI:
 | `canvas/` | Infinite canvases: viewport, grid index, minimap, saved views, per-device canvas settings. |
 | `companion/` | The phone's companion: what it asks, how it reads the answer, and the ChatGPT-plan sign-in and requests. |
 | `files/` | Sharing, saving a copy of, and importing or opening document files. |
-| `stipple/` | The ordered-dither stipple, page-change effects and feathered lines. |
+| `stipple/` | The soft front and the sonar grid (pure maths), page-change effects, feathered lines, and the ordered-dither stipple that only the parked waiting band, loading paper and grain edges still use. |
 | `PointerActivity.kt`, `tablet/` | Portrait/landscape Pen and finger Trackpad modes; see [POINTER.md](POINTER.md). |
 | `link/` | The Mac link, plain JVM (no Android imports): wire framing and control messages, session state machine, sync sender, send scheduler, pen ring and frame pump, reconnect. The link's development instruments (`LinkTaps`, `PenTrace`, `TextTrace`, the hitch recorder) are in `src/debug`; `src/release` holds no-ops of the same names. |
 | `link/android/` | The Android shell of the link: `LinkController` (lifecycle, Wi-Fi lock, notes bridge), `NsdFinder`, `PrefsPairingStore`. UI: `ui/MacLink.kt`. |

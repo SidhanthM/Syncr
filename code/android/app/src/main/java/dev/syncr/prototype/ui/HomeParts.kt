@@ -52,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.syncr.core.NotebookSummary
 import dev.syncr.prototype.notes.LibraryFilter
-import dev.syncr.prototype.stipple.Front
+import androidx.compose.ui.graphics.graphicsLayer
 import dev.syncr.prototype.stipple.Strands
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Radius
@@ -62,12 +62,12 @@ import dev.syncr.prototype.ui.theme.TouchTarget
 
 /* Pieces of the home page (flow-v1 H): feathered glyph buttons, the find line, the filter words, shelf labels. */
 
-/** A 48 dp button with a feathered glyph, grain under the finger, and a spoken [label]. */
+/** A 48 dp button with a feathered glyph, the sonar under the finger, and a spoken [label]. */
 @Composable
 internal fun GlyphButton(art: PenArt, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     tint: Color = Syncr.colors.ink, glyphSize: androidx.compose.ui.unit.Dp = 26.dp) {
     val press = remember { MutableInteractionSource() }
-    Box(modifier.size(TouchTarget).pressGrain(Radius.pill, enabled = enabled)
+    Box(modifier.size(TouchTarget).pressSonar(Radius.pill, enabled = enabled)
         .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         PenAction(art, if (enabled) tint else Syncr.colors.faint, size = glyphSize)
@@ -79,7 +79,7 @@ internal fun GlyphButton(art: PenArt, label: String, onClick: () -> Unit, modifi
 internal fun GlyphMenuItem(title: String, art: PenArt, onClick: () -> Unit, enabled: Boolean = true, tone: ActionTone = ActionTone.DEFAULT) {
     val c = Syncr.colors
     val colour = when { !enabled -> c.faint; tone == ActionTone.DESTRUCTIVE -> c.destructive; else -> c.ink }
-    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).pressSonar(Radius.s, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         PenAction(art, colour, size = 22.dp)
         Text(title, style = Syncr.type.body, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -145,7 +145,7 @@ internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: B
                 FilterWord(sort.label, false, quiet = true, description = "Sort: ${sort.label}. Opens a menu", enabled = enabled) { menu = true }
                 SyncrMenu(menu, { menu = false }) {
                     HomeSort.entries.forEach { s ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).clickable(role = Role.Button) { menu = false; onSort(s) }
+                        Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).pressSonar(Radius.s).clickable(role = Role.Button) { menu = false; onSort(s) }
                             .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                             Box(Modifier.size(22.dp)) { if (s == sort) PenAction(PenArtData.CHECK, c.ink, size = 22.dp) }
                             Text(s.label, style = Syncr.type.body, color = c.ink)
@@ -168,7 +168,7 @@ internal object NotebookGlyphs {
 
 /**
  * One row of the folders panel: its feathered [glyph] (none for "+ New notebook", which keeps its plus), the name, a quiet fill
- * when it is the current place and the grain under a finger; long-press for [onLongClick].
+ * when it is the current place and the sonar under a finger; long-press for [onLongClick].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -178,7 +178,7 @@ private fun SideRow(text: String, glyph: PenArt?, selected: Boolean, quiet: Bool
     val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.85f) }
     val press = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).background(if (selected) c.selectedFill else Color.Transparent, Radius.s)
-        .pressGrain(Radius.s, enabled = enabled)
+        .pressSonar(Radius.s, enabled = enabled)
         .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onLongClickLabel = if (onLongClick != null) "Rename, change glyph or delete" else null,
             onLongClick = onLongClick, onClick = onClick)
         .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected }
@@ -226,7 +226,7 @@ private fun FilterWord(text: String, selected: Boolean, quiet: Boolean = false, 
     val c = Syncr.colors
     val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.82f) }
     val press = remember { MutableInteractionSource() }
-    Box(Modifier.heightIn(min = TouchTarget).widthIn(min = TouchTarget).pressGrain(Radius.s, enabled = enabled)
+    Box(Modifier.heightIn(min = TouchTarget).widthIn(min = TouchTarget).pressSonar(Radius.s, enabled = enabled)
         .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onClick = onClick)
         .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected },
         contentAlignment = Alignment.Center) {
@@ -237,7 +237,7 @@ private fun FilterWord(text: String, selected: Boolean, quiet: Boolean = false, 
     }
 }
 
-/** A written underline: it is written in when [shown] turns true and leaves as grain when it turns false. Never played at first composition. */
+/** A written underline: it is written in when [shown] turns true and leaves by fading when it turns false. Never played at first composition. */
 @Composable
 internal fun InkUnderline(shown: Boolean, seed: Long, modifier: Modifier = Modifier, color: Color = Syncr.colors.ink) {
     val reduced = Syncr.reducedMotion
@@ -249,11 +249,11 @@ internal fun InkUnderline(shown: Boolean, seed: Long, modifier: Modifier = Modif
             keep.snapTo(1f)
             if (reduced) write.snapTo(1f) else { write.snapTo(0f); write.animateTo(1f, Motion.written()) }
         } else {
-            if (reduced) keep.snapTo(0f) else keep.animateTo(0f, Motion.grain())
+            if (reduced) keep.snapTo(0f) else keep.animateTo(0f, Motion.fade())
             write.snapTo(0f)
         }
     }
-    Box(modifier.dissolve(Front.Writing) { keep.value }.writtenRule(seed, color, { write.value }))
+    Box(modifier.graphicsLayer { alpha = keep.value }.writtenRule(seed, color, { write.value }))
 }
 
 /** A shelf's small label. No rule under it: the find line's is the only one the page draws across its width. */

@@ -24,7 +24,7 @@ package enum Motion {
     package static let reveal: CFTimeInterval = 0.42
     /// The same front run backwards when something is dismissed, replaced or undone: two thirds of the time.
     package static let leave: CFTimeInterval = reveal * 2 / 3
-    /// A line of companion text that changed (a step's name): a plain fade, where a stipple would be noise.
+    /// A line of companion text that changed (a step's name): a plain fade, where a front would be noise.
     package static let textFade: CFTimeInterval = standard
     /// One loop of the waiting band across placeholder lines.
     static let drift: CFTimeInterval = 1.5
@@ -53,7 +53,7 @@ package enum Motion {
     package static func pen(strokeOpen: Bool, idleNs: UInt64?) -> Bool { strokeOpen || (idleNs.map { $0 < Motion.penQuietNs } ?? false) }
     /// Whether the phone's pen is writing through `engine` now.
     package static func busy(_ engine: LiveInk) -> Bool { engine.strokeOpen || engine.penActive(within: Motion.penQuietNs) }
-    /// A dissolve that would start under a busy pen does not: the content lands finished, so nothing animates on the page under a
+    /// A front that would start under a busy pen does not: the content lands finished, so nothing animates on the page under a
     /// stroke. The nearest `PenHost` around `view` says; a view outside one has no pen.
     private static func penDown(on view: NSView) -> Bool {
         guard freeze == nil else { return false }
@@ -65,7 +65,7 @@ package enum Motion {
         return false
     }
 
-    /// `SYNCR_MAC_DITHER_FREEZE=<0...1>` (checks and screenshots): every dissolve stops at that point and stays.
+    /// `SYNCR_MAC_DITHER_FREEZE=<0...1>` (checks and screenshots): every front stops at that point and stays, and the waiting band stands still.
     static let freeze: Double? = ProcessInfo.processInfo.environment["SYNCR_MAC_DITHER_FREEZE"].flatMap(Double.init).map { min(1, max(0, $0)) }
 
     /// An alpha mask of `columns` x `rows` cells, row 0 at the top; `on` says which cells show.
@@ -163,7 +163,7 @@ package enum Motion {
         CATransaction.commit()
     }
 
-    /// Fades `view` in: for a line of text that changed, where a stipple would be noise.
+    /// Fades `view` in: for a line of text that changed, where a front would be noise.
     package static func fade(_ view: NSView, duration: CFTimeInterval = Motion.textFade) {
         guard !AppPreferences.shared.reducedMotion, !penDown(on: view) else { return }
         view.wantsLayer = true

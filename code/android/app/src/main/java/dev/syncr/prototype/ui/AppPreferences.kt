@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** What holding the pen's side button does while writing. */
-enum class SideButtonAction { WHEEL, ERASE, OFF }
+enum class SideButtonAction { FAN, ERASE, OFF }
 
 
 /** How long finger touches are ignored after the pen lifts (design §8.4, palm rule v1). */
@@ -21,7 +21,7 @@ enum class PalmDelay(val millis: Long) { SHORT(150), NORMAL(300), LONG(500) }
  * fractions of the safe viewport; NaN means "not moved yet", which puts it in the handed default corner.
  */
 data class AppPreferences(
-    val sideButton: SideButtonAction = SideButtonAction.WHEEL,
+    val sideButton: SideButtonAction = SideButtonAction.FAN,
     val twoFingerUndo: Boolean = true,
     val doubleTapFit: Boolean = true,
     val palmDelay: PalmDelay = PalmDelay.NORMAL,
@@ -86,7 +86,7 @@ object AppPreferencesStore {
     fun read(values: PreferenceValues): AppPreferences {
         val d = AppPreferences()
         return AppPreferences(
-            // A new key: every save wrote the old default (ERASE), so the old key cannot tell a choice from the default; everyone starts on the wheel.
+            // A new key: every save wrote the old default (ERASE), so the old key cannot tell a choice from the default; everyone starts on the fan.
             sideButton = SideButtonAction.entries.firstOrNull { it.name == values.string(SIDE_BUTTON_KEY) } ?: d.sideButton,
             twoFingerUndo = values.boolean("gesture-two-finger-undo", d.twoFingerUndo),
             doubleTapFit = values.boolean("gesture-double-tap-fit", d.doubleTapFit),

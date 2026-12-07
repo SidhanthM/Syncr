@@ -3,12 +3,13 @@ package dev.syncr.prototype.notes
 import android.content.Context
 import android.view.MotionEvent
 import android.view.PointerIcon
+import android.view.View
 import dev.syncr.prototype.ui.theme.DustyRose
 import dev.syncr.prototype.ui.theme.PaperPalette
 import androidx.compose.ui.graphics.toArgb
 
 /**
- * The S Pen's button and hover over [NoteCanvasView]: the tool wheel, the temporary eraser and the hover pointer. The view says
+ * The S Pen's button and hover over [NoteCanvasView]: the tool fan, the temporary eraser and the hover pointer. The view says
  * which events these are; this keeps the state between them and tells the screen through [CanvasCallbacks].
  */
 internal class CanvasStylus(
@@ -17,86 +18,86 @@ internal class CanvasStylus(
     private val callbacks: () -> CanvasCallbacks,
 ) {
     private val density = context.resources.displayMetrics.density
-    /** The wheel's geometry, for the overlay that draws it. */
-    val wheel by lazy { ToolWheel(arm = 88 * density, slotRadius = 26 * density, centreRadius = 28 * density, outerRadius = 128 * density) }
-    /** The side button as last seen, so each press acts once; the pen is hovering (not touching); a touch that met the open wheel is swallowed to its end. */
+    private val fan = Fan(density)
+    /** The open fan, null while closed. */
+    private var layout: Fan.Layout? = null
+    /** The side button as last seen, so each press acts once; the pen is hovering (not touching); a touch that met the open fan is swallowed to its end. */
     private var buttonDown = false
     private var hovering = false
-    private var wheelTouching = false
-    private var aim = WheelTool.PEN
+    private var fanTouching = false
+    private var aim = -1
     private var x = 0f
     private var y = 0f
     private var temporaryEraser = false
     private val hoverIcon = StylusHoverIcon(density)
 
-    /** First look at every touch: true when it belongs to the wheel (open, or one that met it open), which draws nothing. */
+    /** First look at every touch: true when it belongs to the fan (open, or one that met it open), which draws nothing. */
     fun takesTouch(event: MotionEvent): Boolean {
-        if (wheel.open || wheelTouching) { wheelTouch(event); return true }
+        if (layout != null || fanTouching) { fanTouch(event); return true }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) hovering = false
         updateTemporaryEraser(event)
         return false
     }
 
-    /** A pen hovering over the view, of [width] by [height]. */
-    fun hover(event: MotionEvent, width: Int, height: Int) {
+    /** A pen hovering over [view]. */
+    fun hover(event: MotionEvent, view: View) {
         hovering = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT
-        // The open wheel takes the hover: the pen aims at the tools, not the paper. Moved first, so a release in this event picks where
+        // The open fan takes the hover: the pen aims at the tools, not the paper. Aimed first, so a release in this event picks where
         // the pen is. The pen leaving the screen's reach with the button held closes it with nothing changed.
-        if (wheel.open) {
-            if (!hovering) { closeWheel(null); buttonDown = false; return }
-            wheelHover(event.x, event.y)
+        if (layout != null) {
+            if (!hovering) { closeFan(null); buttonDown = false; return }
+            fanHover(event.x, event.y)
         }
-        button(event, width, height)
-        if (wheel.open) return
+        button(event, view)
+        if (layout != null) return
         if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) setTemporaryEraser(false)
         else updateTemporaryEraser(event)
     }
 
     /** The side button pressed or released away from a touch. */
-    fun buttonEvent(event: MotionEvent, width: Int, height: Int) {
-        if (isPenTool(event.getToolType(0))) button(event, width, height)
+    fun buttonEvent(event: MotionEvent, view: View) {
+        if (isPenTool(event.getToolType(0))) button(event, view)
         updateTemporaryEraser(event)
     }
 
     /**
-     * The side button held while the pen hovers opens the wheel round it; letting go chooses the tool aimed at, at once (a tap is the
-     * pen, a flick towards a tool and let go is that tool).
+     * The side button held while the pen hovers opens the fan round it, at once; letting go chooses the tool aimed at (a tap, or
+     * letting go in the middle, is the default pen; sliding towards a tool and letting go is that tool).
      */
-    private fun button(event: MotionEvent, width: Int, height: Int) {
+    private fun button(event: MotionEvent, view: View) {
         val down = (event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
         if (down == buttonDown) return
         buttonDown = down
-        if (!down) { if (wheel.open) closeWheel(wheel.aim(x, y)); return }
-        if (wheel.open || !props().sideButtonWheel || props().reading || !hovering) return
+        if (!down) { layout?.let { closeFan(fanTool(it.aim(x, y))) }; return }
+        if (layout != null || !props().sideButtonFan || props().reading || !hovering) return
         x = event.getX(0); y = event.getY(0)
-        wheel.open(x, y, width.toFloat(), height.toFloat())
-        aim = wheel.aim(x, y)
-        callbacks().onWheel(WheelEvent.Opened(wheel.cx, wheel.cy, x, y))
-        callbacks().onWheel(WheelEvent.Aim(aim))
+        val opened = fan.openIn(view, x, y, FAN_TOOLS.size)
+        layout = opened
+        aim = -1
+        callbacks().onFan(FanEvent.Opened(opened))
     }
 
-    /** The hovering pen over the open wheel: what letting go would choose follows it. */
-    private fun wheelHover(hx: Float, hy: Float) {
+    /** The hovering pen over the open fan: what letting go would choose follows it. */
+    private fun fanHover(hx: Float, hy: Float) {
         x = hx; y = hy
-        callbacks().onWheel(WheelEvent.Moved(hx, hy))
-        val next = wheel.aim(hx, hy)
-        if (next != aim) { aim = next; callbacks().onWheel(WheelEvent.Aim(aim)) }
+        val next = layout?.aim(hx, hy) ?: return
+        if (next != aim) { aim = next; callbacks().onFan(FanEvent.Aim(aim)) }
     }
 
-    fun closeWheel(chosen: WheelTool?) {
-        if (!wheel.open) return
-        wheel.close()
-        callbacks().onWheel(WheelEvent.Closed(chosen))
+    fun closeFan(chosen: FanTool?) {
+        if (layout == null) return
+        layout = null
+        callbacks().onFan(FanEvent.Closed(chosen))
     }
 
-    /** A touch while the wheel is open picks with the pen (the tool under it, or the nearest), or dismisses with a finger. */
-    private fun wheelTouch(event: MotionEvent) {
+    /** A touch while the fan is open picks with the pen (the disc it aims at, the default pen in the middle) when it is on the fan, or dismisses with a finger or away from it. */
+    private fun fanTouch(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                wheelTouching = true; hovering = false
-                closeWheel(if (isPenTool(event.getToolType(0))) wheel.pick(event.x, event.y) else null)
+                fanTouching = true; hovering = false
+                closeFan(layout?.takeIf { isPenTool(event.getToolType(0)) && it.reaches(event.x, event.y) }?.let { fanTool(it.aim(event.x, event.y)) })
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> wheelTouching = false
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fanTouching = false
         }
     }
 
@@ -114,8 +115,8 @@ internal class CanvasStylus(
 
     /** The hover pointer for a pen over the paper drawn at [scale]; null leaves the platform's own. */
     fun pointerIcon(scale: Float?, dark: Boolean): PointerIcon? {
-        // No pen cursor while the wheel is open: only the tools show.
-        if (wheel.open) return PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
+        // No pen cursor while the fan is open: only the tools show.
+        if (layout != null) return PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
         if (scale == null) return null
         val p = props()
         val units = when {

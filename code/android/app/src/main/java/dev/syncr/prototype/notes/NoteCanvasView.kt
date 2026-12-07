@@ -52,8 +52,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (value == before) return
             field = value
             if (!value.sideButtonErases) stylus.setTemporaryEraser(false)
-            if (!value.sideButtonWheel) stylus.closeWheel(null)
-            if (value.reading && !before.reading) { cancelGesture(); selection.clear(); stylus.closeWheel(null); if (typer.input.active) endTextEditing() }
+            if (!value.sideButtonFan) stylus.closeFan(null)
+            if (value.reading && !before.reading) { cancelGesture(); selection.clear(); stylus.closeFan(null); if (typer.input.active) endTextEditing() }
             if (value.reading != before.reading || value.lassoBox != before.lassoBox) invalidate()
         }
 
@@ -64,8 +64,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     private val typer = CanvasTyping(this)
     private val stylus = CanvasStylus(context, { props }, { callbacks })
-    /** The wheel's geometry, for the overlay that draws it. */
-    val toolWheel: ToolWheel get() = stylus.wheel
 
     /** Starts typing in block [draft] (see [CanvasTyping.begin]). */
     internal fun beginTextEditing(draft: TextDraft, value: String, state: (dev.syncr.prototype.editor.TextSel, Boolean, Boolean) -> Unit) = typer.begin(draft, value, state)
@@ -598,20 +596,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
         if (props.reading || !isPenTool(event.getToolType(0))) return super.onHoverEvent(event)
-        stylus.hover(event, width, height)
+        stylus.hover(event, this)
         return true
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) {
-            stylus.buttonEvent(event, width, height)
+            stylus.buttonEvent(event, this)
         }
         return super.onGenericMotionEvent(event)
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus) { stylus.setTemporaryEraser(false); stylus.closeWheel(null) }
+        if (!hasWindowFocus) { stylus.setTemporaryEraser(false); stylus.closeFan(null) }
     }
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {

@@ -3,7 +3,6 @@ package dev.syncr.prototype.ui
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -136,11 +135,11 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     androidx.compose.runtime.LaunchedEffect(sidebarOpen, reduced) {
         if (sidebarOpen) sidebarPresent = true
         val target = if (sidebarOpen) 1f else 0f
-        if (reduced) sidebar.snapTo(target) else sidebar.animateTo(target, tween(Motion.STANDARD_MS, easing = Motion.EASE_OUT))
+        if (reduced) sidebar.snapTo(target) else sidebar.animateTo(target, Motion.sidebar())
         if (!sidebarOpen) sidebarPresent = false
     }
     val setSidebar = { open: Boolean -> sidebarOpen = open }
-    val first = tileEntrance(0)
+    val first = tileEntrance()
     val enabled = !state.busy && !state.unsaved && state.libraryTask == null
     var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
     var overlayHeight by remember { mutableIntStateOf(0) }
@@ -251,8 +250,13 @@ private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: Li
             DeleteFixedPagesDialog(found?.map { it.title }, onClose = onClose, onDelete = { val ids = found.orEmpty().map { it.id }; onClose(); actions.onDeleteNotes(ids) })
         }
         LibraryDialog.NewNotebook -> NewNotebookDialog(names, onDismiss = onClose, onSave = { name, glyph -> onClose(); actions.onCreateNotebook(name, glyph) })
-        is LibraryDialog.ChangeGlyph -> NotebookGlyphDialog(dialog.name, state.notebooks.find { it.name == dialog.name }?.glyph, onDismiss = onClose,
-            onPick = { glyph -> onClose(); actions.onSetNotebookGlyph(dialog.name, glyph) })
+        is LibraryDialog.ChangeGlyph -> {
+            val notebook = state.notebooks.find { it.name == dialog.name }
+            // Renamed or deleted meanwhile (by the Mac): close rather than dress a name that is gone.
+            if (notebook == null) LaunchedEffect(Unit) { onClose() }
+            else NotebookGlyphDialog(dialog.name, notebook.glyph, onDismiss = onClose,
+                onPick = { glyph -> onClose(); actions.onSetNotebookGlyph(dialog.name, glyph) })
+        }
         is LibraryDialog.RenameNotebook -> NotebookNameDialog("Rename notebook", dialog.name, names, dialog.name,
             onDismiss = onClose, onSave = { onClose(); actions.onRenameNotebook(dialog.name, it) })
         is LibraryDialog.DeleteNotebook -> {

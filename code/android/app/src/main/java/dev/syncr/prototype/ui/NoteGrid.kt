@@ -134,7 +134,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                     val start = index
                     index += sorted.size
                     items(sorted.size, key = { sorted[it].id }) { i ->
-                        DocTile(sorted[i], state.thumbnails[sorted[i].id], now, enabled, start + i, tile, centres)
+                        DocTile(sorted[i], state.thumbnails[sorted[i].id], now, enabled, tile, centres)
                     }
                 }
             }
@@ -153,7 +153,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                         index += notes.size
                         items(notes.size, key = { notes[it].id }) { i ->
                             val note = notes[i]
-                            DocTile(note, state.thumbnails[note.id], now, enabled, start + i, tile, centres)
+                            DocTile(note, state.thumbnails[note.id], now, enabled, tile, centres)
                         }
                     }
                 }
@@ -167,7 +167,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
 private fun CreateRow(what: String, typed: String, art: PenArt, enabled: Boolean, onClick: () -> Unit) {
     val c = Syncr.colors
     val title = HomeFind.titleOf(typed)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Radius.s).pressGrain(Radius.s, enabled = enabled)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Radius.s).pressSonar(Radius.s, enabled = enabled)
         .clickable(enabled = enabled && title.isNotEmpty(), role = Role.Button, onClick = onClick)
         .semantics(mergeDescendants = true) { contentDescription = "$what called $title" }
         .padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {

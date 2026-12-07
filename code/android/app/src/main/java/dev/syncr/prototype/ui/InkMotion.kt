@@ -13,12 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -29,31 +25,24 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
+import kotlin.math.hypot
 import androidx.compose.ui.unit.dp
 import dev.syncr.prototype.stipple.Front
-import dev.syncr.prototype.stipple.Stipple
+import dev.syncr.prototype.stipple.Sonar
 import dev.syncr.prototype.stipple.Strands
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Syncr
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /*
- * "Ink and grain" (flow-v1 A): lines are written, surfaces are grain.
- *  - A line (glyph, outline, rule) appears by being written strand by strand, longest first, and leaves as grain.
- *  - A surface (card, sheet, menu, thumbnail, a pressed state) appears and leaves as the Bayer dissolve from a Front.
- *  - Written in: outline and fill together; the line leads, the grain starts at 35 % of the time.
+ * "Ink and grain" (flow-v1 A), without the grain since brand-handwritten M1: lines are written, surfaces arrive behind a soft front.
+ *  - A line (glyph, outline, rule) appears by being written strand by strand, longest first, and leaves by fading.
+ *  - A surface (card, sheet, menu, thumbnail) appears and leaves behind a soft front from a Front; a pressed state is the sonar grid.
  * Nothing here loops, bounces or plays twice for one cause; with reduced motion everything is simply there.
  */
-
-/** The grain's share of a written-in item's progress: starts at [Motion.WRITTEN_GRAIN_START], ends with it. */
-internal fun grainShare(p: Float): Float = ((p - Motion.WRITTEN_GRAIN_START) / (1f - Motion.WRITTEN_GRAIN_START)).coerceIn(0f, 1f)
 
 /** Strands drawn from a list, cached: the whole line is one path at rest, and a line being written draws one strand at a time. */
 internal class InkLine(strands: List<PenStrand>) {
@@ -69,10 +58,6 @@ internal class InkLine(strands: List<PenStrand>) {
             }
         }
     }
-
-    /** Where the first strand starts, as fractions of [width] by [height] (the origin of a written-in grain). */
-    val startX = strands.firstOrNull()?.xyh?.getOrNull(0) ?: 0f
-    val startY = strands.firstOrNull()?.xyh?.getOrNull(1) ?: 0f
 
     fun draw(scope: DrawScope, progress: Float, color: Color) {
         if (progress <= 0f) return
@@ -93,16 +78,6 @@ private fun Float.orDebug(): Float = StippleDebug.freeze ?: this
 /** Look for strands drawn at [density]: the glyph recipe is tuned for a 24-unit sheet shown about 34 dp tall, so one unit is about 1.4 dp. */
 private fun look(density: Float, weight: Float = 1.4f) = Strands.Look(unit = 1.4f * density, weight = weight)
 
-/** An outline of feathered strands around the item, written on as [progress] (0..1) runs; one path at rest. Drawn over the content, past the corners a little. */
-@Composable
-internal fun Modifier.writtenOutline(seed: Long, radius: Dp, color: Color, progress: () -> Float = { 1f }, weight: Float = 1.4f): Modifier {
-    val density = LocalDensity.current.density
-    return drawWithCache {
-        val line = InkLine(Strands.roundedRect(0f, 0f, size.width, size.height, radius.toPx(), seed, look(density, weight)))
-        onDrawWithContent { drawContent(); line.draw(this, progress().orDebug(), color) }
-    }
-}
-
 /** A written rule across the bottom of the item (a label's underline, a divider), written on as [progress] runs. */
 @Composable
 internal fun Modifier.writtenRule(seed: Long, color: Color, progress: () -> Float = { 1f }, fromLeft: Float = 0f, toRight: Float = 1f, weight: Float = 1.4f): Modifier {
@@ -114,91 +89,84 @@ internal fun Modifier.writtenRule(seed: Long, color: Color, progress: () -> Floa
     }
 }
 
-/**
- * Written in: the outline is written strand by strand from 0, and the surface inside comes in as grain from 35 % of the time,
- * starting where the first strand began. Apply before the item's own background so the background is part of the grain.
- */
+/** A thumbnail or other surface arriving later than its card: it comes in once behind a soft front, from the writing direction, when [ready] turns true. No layer once it is in. */
 @Composable
-internal fun Modifier.writtenIn(progress: () -> Float, seed: Long, radius: Dp, outline: Color?, weight: Float = 1.4f): Modifier {
-    val density = LocalDensity.current.density
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val line = remember(seed, size, density, radius, weight) {
-        if (outline == null || size.width < 1) null
-        else InkLine(Strands.roundedRect(0f, 0f, size.width.toFloat(), size.height.toFloat(), radius.value * density, seed, look(density, weight)))
-    }
-    val front = remember(line, size) { line?.let { Front.From(it.startX / size.width, it.startY / size.height) } ?: Front.From(0f, 0f) }
-    return this.onSizeChanged { size = it }
-        .drawWithContent { drawContent(); if (outline != null) line?.draw(this, progress().orDebug(), outline) }
-        .dissolve(front) { grainShare(progress()) }
-}
-
-/** A thumbnail or other surface arriving later than its card: it comes in as grain once, from the writing direction, when [ready] turns true. No layer once it is in. */
-@Composable
-internal fun Modifier.grainsInWhenReady(ready: Boolean, front: Front = Front.Writing): Modifier {
+internal fun Modifier.revealsWhenReady(ready: Boolean, front: Front = Front.Writing): Modifier {
     val reduced = Syncr.reducedMotion
     val p = remember { Animatable(if (ready) 1f else 0f) }
     val running by remember(p) { androidx.compose.runtime.derivedStateOf { p.value < 1f } }
-    LaunchedEffect(ready) { if (ready && p.value < 1f) { if (reduced) p.snapTo(1f) else p.animateTo(1f, Motion.grain()) } }
+    LaunchedEffect(ready) { if (ready && p.value < 1f) { if (reduced) p.snapTo(1f) else p.animateTo(1f, Motion.softFront()) } }
     return if (running) dissolve(front) { p.value } else this
 }
 
 /**
- * The grain under a finger (flow-v1 A.4): a patch spreading from the touch point to the item's bounds over [Motion.PRESS_MS],
- * reaching [Motion.PRESS_DENSITY] of the cells, gone [Motion.PRESS_MS] after release. It never takes the touch, and a touch
- * that turns into a scroll cancels it. Apply above the item's click handling.
+ * The sonar grid under a finger (brand-handwritten M2): after [Motion.PRESS_HOLD_MS] one ripple leaves the touch point and crosses
+ * the shape's diagonal in [Sonar.CROSS_MS], dots swelling as it passes and settling largest under the finger. It fades over
+ * [Motion.SONAR_FADE_MS] on release, never leaves [shape], never takes the touch, and a touch that turns into a scroll cancels it.
+ * With reduced motion the settled dots appear and fade, with no ripple. Apply above the item's click handling. [crossMs] is how long
+ * the ripple takes to cross the shape (a note's picture under a held finger crosses before its fan opens).
  */
 @Composable
-internal fun Modifier.pressGrain(shape: Shape = RectangleShape, ink: Color = Syncr.colors.ink, enabled: Boolean = true): Modifier = composed {
+internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syncr.colors.ink, enabled: Boolean = true, crossMs: Int = Sonar.CROSS_MS): Modifier = composed {
     val reduced = Syncr.reducedMotion
-    val cellPx = with(LocalDensity.current) { Motion.STIPPLE_CELL_DP.dp.toPx() }
-    val progress = remember { Animatable(0f) }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    var front by remember { mutableStateOf<Front>(Front.From(0.5f, 0.5f)) }
-    val key = if (size.width < 1 || size.height < 1) null else GrainMasks.key(size, cellPx, front, Motion.PRESS_DENSITY)
-    var masks by remember(key) { mutableStateOf(key?.let(GrainMasks::peek)) }
-    LaunchedEffect(key) { if (key != null && masks == null) masks = withContext(Dispatchers.Default) { GrainMasks.build(key, front) } }
-    val tint = remember(ink) { ColorFilter.tint(ink.copy(alpha = 0.3f), BlendMode.SrcIn) }
-    val clipHolder = remember(size) { arrayOfNulls<Path>(1) }
-    this.onSizeChanged { size = it }
-        .pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            kotlinx.coroutines.coroutineScope {
-                while (true) {
-                    val down = awaitPointerEventScope { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial) }
-                    front = Front.From(down.position.x / this@pointerInput.size.width.coerceAtLeast(1), down.position.y / this@pointerInput.size.height.coerceAtLeast(1))
-                    val spreading = launch {
-                        delay(Motion.PRESS_HOLD_MS)
-                        if (reduced) progress.snapTo(1f) else progress.animateTo(1f, Motion.pressGrain())
-                    }
-                    awaitPointerEventScope {
-                        while (true) {
-                            val e = awaitPointerEvent(PointerEventPass.Final)
-                            if (e.changes.all { !it.pressed } || e.changes.any { it.isConsumed && it.positionChanged() }) break
-                        }
-                    }
-                    spreading.cancel()
-                    launch { if (reduced) progress.animateTo(0f, Motion.fade(true)) else progress.animateTo(0f, Motion.pressGrain()) }
+    val density = LocalDensity.current.density
+    val elapsed = remember { Animatable(0f) } // ms since the ripple left the finger
+    val shown = remember { Animatable(0f) } // how much of the sonar shows: 1 while held, then fading
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    this.pointerInput(enabled, reduced) {
+        if (!enabled) return@pointerInput
+        kotlinx.coroutines.coroutineScope {
+            while (true) {
+                val down = awaitPointerEventScope { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial) }
+                origin = down.position
+                val diag = hypot(size.width.toFloat(), size.height.toFloat())
+                val spreading = launch {
+                    delay(Motion.PRESS_HOLD_MS)
+                    elapsed.snapTo(0f); shown.snapTo(1f)
+                    if (!reduced) { val end = Sonar.endMs(diag, Sonar.BAND_DP * density, crossMs); elapsed.animateTo(end, Motion.linear(end.toInt())) }
                 }
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Final)
+                        if (e.changes.all { !it.pressed } || e.changes.any { it.isConsumed && it.positionChanged() }) break
+                    }
+                }
+                spreading.cancel()
+                launch { shown.animateTo(0f, Motion.sonarFade(reduced)) }
             }
         }
-        .drawWithContent {
+    }.drawWithCache {
+        val clip = Path().also { p ->
+            when (val o = shape.createOutline(size, layoutDirection, this)) {
+                is Outline.Rounded -> p.addRoundRect(o.roundRect)
+                is Outline.Generic -> p.addPath(o.path)
+                is Outline.Rectangle -> p.addRect(o.rect)
+            }
+        }
+        val diag = hypot(size.width, size.height)
+        onDrawWithContent {
             drawContent()
-            val frames = masks
-            val k = Stipple.frame(progress.value)
-            if (frames != null && k > 0) {
-                val path = clipHolder[0] ?: Path().also { p ->
-                    when (val o = shape.createOutline(this.size, layoutDirection, this)) {
-                        is Outline.Rounded -> p.addRoundRect(o.roundRect)
-                        is Outline.Generic -> p.addPath(o.path)
-                        is Outline.Rectangle -> p.addRect(o.rect)
-                    }
-                    clipHolder[0] = p
-                }
-                clipPath(path) {
-                    drawImage(frames[k], dstSize = IntSize(size.width, size.height), filterQuality = FilterQuality.None, colorFilter = tint)
-                }
+            val alpha = shown.value
+            if (alpha > 0f) clipPath(clip) {
+                drawSonar(ink, origin, if (reduced) Float.POSITIVE_INFINITY else Sonar.ripple(elapsed.value, diag, crossMs), Sonar.SETTLED, alpha)
             }
         }
+    }
+}
+
+/**
+ * The sonar's dots over this scope's bounds: a [Sonar.PITCH_DP] grid, each dot sized and faded by its [Sonar.value] for a ripple
+ * at [ripple] px from [origin], times [alpha] and ([scale] for the radius). Only the dots the ripple can light are visited (the
+ * band round it, and with [hold] everything behind it). No allocation: one pass, one draw call per dot.
+ */
+internal fun DrawScope.drawSonar(ink: Color, origin: Offset, ripple: Float, hold: Float, alpha: Float, scale: Float = 1f) {
+    if (alpha <= 0f) return
+    val pitch = Sonar.PITCH_DP * density; val band = Sonar.BAND_DP * density
+    val diag = hypot(size.width, size.height)
+    Sonar.forEachDot(size.width, size.height, pitch, origin.x, origin.y, if (hold > 0f) 0f else ripple - 2f * band, ripple + 2f * band) { x, y ->
+        val v = Sonar.value(hypot(x - origin.x, y - origin.y), ripple, hold, diag, band)
+        if (v > 0f) drawCircle(ink.copy(alpha = ink.alpha * alpha * Sonar.alpha(v)), Sonar.radiusDp(v) * scale * density, Offset(x, y))
+    }
 }
 
 /**
@@ -238,11 +206,11 @@ internal object HomeEntrance {
     @Synchronized fun active(): Boolean = claimed && android.os.SystemClock.uptimeMillis() - startedAt < WINDOW_MS
 }
 
-/** The state of one item of a first entrance: starts after its stagger, runs [Motion.WRITTEN_IN_MS]; already 1 when [play] is false or motion is reduced. */
+/** The state of an item of a first entrance: runs [Motion.WRITTEN_IN_MS]; already 1 when [play] is false or motion is reduced. */
 @Composable
-internal fun rememberEntrance(play: Boolean, index: Int): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+internal fun rememberEntrance(play: Boolean): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
     val reduced = Syncr.reducedMotion
     val p = remember { Animatable(if (play && !reduced) 0f else 1f) }
-    LaunchedEffect(Unit) { if (play && !reduced) p.animateTo(1f, Motion.writtenIn(false, Motion.staggerMs(index))) }
+    LaunchedEffect(Unit) { if (play && !reduced) p.animateTo(1f, Motion.writtenIn()) }
     return p
 }
