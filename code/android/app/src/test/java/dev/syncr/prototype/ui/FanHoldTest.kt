@@ -25,6 +25,22 @@ class FanHoldTest {
         assertFalse(h.open)
     }
 
+    @Test fun aWarmedHoldThatEndsAsATapLeavesNothingOpenOrWarm() {
+        val h = FanHold { at, n -> Fan(1f).open(at.x, at.y, n, 400f, 800f) }.apply { count = 6 }
+        h.warmUp()
+        assertTrue(h.warm); assertFalse(h.open)
+        h.close()
+        assertFalse(h.warm); assertFalse(h.open)
+    }
+
+    @Test fun aWarmedHoldThatCompletesOpensTheFanAndClosingClearsBoth() {
+        val h = FanHold { at, n -> Fan(1f).open(at.x, at.y, n, 400f, 800f) }.apply { count = 6 }
+        h.warmUp(); h.show(Offset(200f, 400f))
+        assertTrue(h.open)
+        h.close()
+        assertFalse(h.warm); assertFalse(h.open)
+    }
+
     @Test fun aLiftInTheMiddleLeavesTheFanOpen() {
         val h = held(); h.aim(Offset(200f, 400f))
         assertEquals(-1, h.lift(cancelled = false))

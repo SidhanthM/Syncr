@@ -145,7 +145,7 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
 }
 
 /** Height of the sticky title band below the status bar. */
-private val TITLE_BAND_HEIGHT = 52.dp
+internal val TITLE_BAND_HEIGHT = 52.dp
 
 /** True when [this] (a screen y) lies under the band, where a sticky title would cover it. Unknown counts as clear. */
 private fun Float?.underBand(bottom: Float) = this != null && this >= 0f && this < bottom

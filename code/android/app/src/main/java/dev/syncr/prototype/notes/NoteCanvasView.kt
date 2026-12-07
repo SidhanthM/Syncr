@@ -15,11 +15,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.OverScroller
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.canvas.UnitRect
 import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.prototype.link.InkMirror
+import dev.syncr.prototype.ui.TITLE_BAND_HEIGHT
 import dev.syncr.prototype.ui.theme.DustyRose
 import dev.syncr.prototype.ui.theme.PaperPalette
 import kotlin.math.hypot
@@ -39,7 +42,7 @@ import kotlinx.coroutines.launch
  * This view routes input and draws; the screen sets it with [props] and [callbacks]. The work is in its collaborators:
  * [CanvasScene] (what to show), [CanvasViewport] and [PanZoomTracker] (navigation), [PenCapture] (pen gestures),
  * [CanvasSelection], [DryInkLayer] (rendering cache), [WetInkBridge] (front-buffer wet ink), [CanvasTyping] (typing on the
- * page) and [CanvasStylus] (the pen's button and hover).
+ * page), [CanvasStylus] (the pen's button and hover) and [ScrollBarView] (a note's scrollbar).
  */
 class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** What the view reports to the screen and asks of it. Set it after [props], so what a new setting ends is still reported to the old ones. */
@@ -173,6 +176,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val renderer = NoteRenderer(scene, text, dry, requestFrame = ::postInvalidateOnAnimation)
     /** The layer drawing the stroke under the pen. */
     private val wet = WetInkBridge(context, onFinished = dry::adoptWetStroke, invalidate = ::invalidate)
+    /** A note's scrollbar, over the ink; a canvas has none. */
+    private val bar = ScrollBarView(context, accent)
+    private val windowSpot = IntArray(2)
 
     /** What [renderer] asks of this view while it draws the note: the field's cut-out, the pen's and selection's changes to the ink, and the live stroke. */
     private val overlay = object : NoteOverlay {
@@ -232,6 +238,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         ReadyIds.warm()
         setWillNotDraw(false)
         addView(wet.view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentDescription = "Note canvas. Stylus draws; one finger scrolls, pinch zooms. " +
             "Two-finger tap undoes, three-finger tap redoes, double-tap empty paper to fit the page, long-press selects a stroke."
         isFocusable = true
@@ -345,7 +352,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The paper's rules for the viewport: the open page or the canvas, whichever the note is. */
     internal fun refreshGeometry() {
         val next = if (textSnapshot?.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry
-            else scene.inkReach().let { OpenPageGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins) }
+            else scene.inkReach().let { OpenPageGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins,
+                textRight = textSnapshot?.textBlocks?.firstOrNull { b -> b.role == dev.syncr.core.TextRole.DOCUMENT && !b.tombstone }?.width ?: 0f) }
         viewport.setGeometry(next)
     }
 
@@ -388,6 +396,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
      */
     fun cancelGesture() {
         stylus.setTemporaryEraser(false)
+        bar.release()
         if (pen.mode == PenMode.ERASE && !pen.rejected) commitErase(android.os.SystemClock.uptimeMillis(), force = true)
         eraseGesture = null
         wet.cancel()
@@ -452,6 +461,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     private fun startNote(noteId: String?) {
         cancelGesture()
+        bar.reset()
         wet.clear()
         scene.clearHandoffs()
         dry.clearHandoffInk()
@@ -492,6 +502,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         text.clear()
         shown.forget() // the text and, after a re-attach, the dry ink are rebuilt by the next [update]
         cancelGesture()
+        bar.reset()
         wet.clear()
         dry.cancel()
         scope.cancel()
@@ -519,6 +530,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (titleShown != titleVisible) { titleVisible = titleShown; post { callbacks.onTitleVisible(titleShown) } }
         if (!lastTy.isNaN() && real.ty != lastTy) callbacks.onScrolled(lastTy - real.ty)
         lastTy = real.ty
+        showBar(real)
         val under = real.ty < -1f
         if (under != underTop) { underTop = under; post { callbacks.onContentUnderTop(under) } }
         }
@@ -533,6 +545,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             return
         }
         drawLassoAndSelection(canvas, m)
+    }
+
+    /**
+     * The bar's track is the part of this view clear of the status bar and the title band's place (so the band never covers it,
+     * and it does not jump as the band comes and goes) and of the navigation bar.
+     */
+    private fun showBar(m: SheetMapping) {
+        val system = ViewCompat.getRootWindowInsets(this)?.getInsets(WindowInsetsCompat.Type.systemBars())
+        getLocationInWindow(windowSpot)
+        val below = ((system?.bottom ?: 0) - (rootView.height - windowSpot[1] - height)).coerceAtLeast(0)
+        val end = ScrollBarView.END_INSET_DP * density
+        val range = ((viewport.geometry as? OpenPageGeometry)?.lowestInk ?: 0f) * m.scale
+        bar.show(scrollThumb(range, height, (system?.top ?: 0) + TITLE_BAND_HEIGHT.value * density + end, height - below - end,
+            m.ty, ScrollBarView.MIN_LENGTH_DP * density), m.ty, m.scale)
     }
 
     /** What changed in the view since the last frame: the zoom for the toolbar, and a kept view once the finger rests. */
@@ -586,8 +612,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     // Every touch and hover is ours; the wet-ink overlay only draws.
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        // Finger selection/caret/IME gestures belong to the inline editor; a stylus still draws.
-        if (typer.input.active && event.pointerCount == 1 && !isPenTool(event.getToolType(0))) return false
+        // Finger selection/caret/IME gestures belong to the inline editor, except on the scrollbar; a stylus still draws.
+        if (typer.input.active && event.pointerCount == 1 && !isPenTool(event.getToolType(0)) && !bar.hits(event.x, event.y)) return false
         return true
     }
 
@@ -675,6 +701,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (fingerMode == FingerMode.SELECTION || fingerMode == FingerMode.PINCH) selection.cancelGesture()
             fingerMode = FingerMode.NONE
             tapCandidate = false
+            bar.release()
             activePointer = event.getPointerId(actionIndex)
             lastWriteY = event.getY(actionIndex)
             penContact(true)
@@ -877,6 +904,11 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun finger(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // The scrollbar, for a finger only (in read mode the pen comes here too): a drag on it is nothing else.
+                if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && bar.grab(event.x, event.y)) {
+                    tapCandidate = false; tapStart = null; fingerMode = FingerMode.NONE; taps.cancel()
+                    return
+                }
                 if (canvasMode?.hitsMinimap(event.x, event.y, width, height) == true) {
                     // The minimap: a touch (and a drag) centres the view on that spot, and is nothing else.
                     minimapDrag = true; tapCandidate = false; fingerMode = FingerMode.NONE
@@ -895,7 +927,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (minimapDrag) return
+                if (minimapDrag || bar.held) return
                 removeCallbacks(longPress)
                 tapCandidate = false
                 // Two fingers on a selection scale it (from where a drag had moved it); anywhere else they navigate.
@@ -910,6 +942,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 panZoom.secondPointerDown()
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                if (bar.held) { if (event.actionIndex == 0) bar.release(); return } // the first finger down holds the bar
                 // The pinch ends when either finger lifts; the other does nothing more until it lifts too.
                 if (fingerMode == FingerMode.PINCH) { selection.commitGesture(); fingerMode = FingerMode.NONE; return }
                 // Two fingers scrolling lift one after the other: the fling takes the pair's speed, not the straggler's.
@@ -922,6 +955,11 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (minimapDrag) { jumpFromMinimap(event.x, event.y); return }
+                if (bar.held) {
+                    val ty = bar.dragTo(event.y); val m = viewport.mapping
+                    if (ty != null && m != null) viewport.scrollTo(m.tx, ty)
+                    return
+                }
                 velocity?.addMovement(event)
                 val start = tapStart
                 if (start != null && hypot(event.x - start.first, event.y - start.second) > slop) {
@@ -937,6 +975,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_UP -> {
                 if (minimapDrag) { minimapDrag = false; return }
+                if (bar.held) { bar.release(); return }
                 removeCallbacks(longPress)
                 if (fingerMode == FingerMode.SELECTION || fingerMode == FingerMode.PINCH) {
                     selection.commitGesture()

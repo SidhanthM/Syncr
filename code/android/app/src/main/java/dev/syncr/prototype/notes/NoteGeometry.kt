@@ -61,12 +61,14 @@ interface NoteGeometry {
 }
 
 /**
- * An open page: one column with no bottom and no sides, 4,800 wide to fit by, panned down to the lowest ink plus one screen and
- * sideways one screen past either edge of the column or of the ink beyond it ([inkLeft], [inkRight]), so its margins are written
- * in like the rest; nothing is above its top. With [inkInMargins] off new ink is held to the column and the view reaches only the
- * column and the ink already beyond it, which is still drawn.
+ * An open page: one column with no bottom, panned down to the lowest ink plus one screen; nothing is above its top. Sideways it is
+ * as wide as the phone shows at the fit ([LegacyPage.PHONE_COLUMN]), the text ([textRight], the document block's width) or the
+ * ink beyond them ([inkLeft], [inkRight]), whichever reaches further, as Obsidian's note never scrolls sideways (quiet chrome
+ * L15, the Mac's L14): at the fit the view does not move sideways, zoomed in it pans within that width, zoomed out (or a landscape
+ * screen wider than it) it stays centred. With [inkInMargins] off new ink is held to the old 4,800 page.
  */
-data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, val inkRight: Float = 0f, val inkInMargins: Boolean = true) : NoteGeometry {
+data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, val inkRight: Float = 0f, val inkInMargins: Boolean = true,
+    val textRight: Float = 0f) : NoteGeometry {
     override fun fitScale(viewWidth: Int, viewHeight: Int) = (min(viewWidth, viewHeight).toFloat() / LegacyPage.PHONE_COLUMN).coerceAtLeast(0.001f)
 
     override fun scaleRange(fit: Float) = (fit * 0.5f)..max(fit * 6f, 3f)
@@ -85,11 +87,15 @@ data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, 
         return FlingBounds(m.tx.toInt(), m.ty.toInt(), across.start.toInt(), minY.toInt(), across.endInclusive.toInt())
     }
 
-    /** The `tx` the view may have: one screen past either edge of the column or of the ink beyond it, or with ink in margins off only as far as those. */
+    /** The `tx` the view may have: its edges inside the note's width, or that width centred when the view shows more than it. */
     private fun sideways(scale: Float, viewWidth: Int): ClosedFloatingPointRange<Float> {
-        val left = -min(0f, inkLeft) * scale
-        val right = -max(LegacyPage.WIDTH, inkRight) * scale
-        return if (inkInMargins) right..(viewWidth + left) else min(left, viewWidth + right)..left
+        val left = min(0f, inkLeft)
+        val right = maxOf(LegacyPage.PHONE_COLUMN, textRight, inkRight)
+        val lo = viewWidth - right * scale
+        val hi = -left * scale
+        if (lo <= hi) return lo..hi
+        val centred = (lo + hi) / 2
+        return centred..centred
     }
 
     override val newInkAcross get() = if (!inkInMargins) 0f..LegacyPage.WIDTH else null

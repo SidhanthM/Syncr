@@ -78,6 +78,7 @@ Screen and offscreen use the same **single 4x MSAA pass**. Immutable vertex/inde
 `NoteDetailView` keeps the views, the typed text's placement, the frame loop and the live-ink presentation policy. Beside it, each behind a small protocol and each checked without a window or an event:
 
 - `StickyTitleCoordinator`, `PairingCard`, `FixedPages`: the sticky title's rule and timer, the pairing code card, and the fixed-pages test, notice and command list.
+- `ScrollBar`: the salmon scrollbar on a note (scrollbar v1): its geometry, the open/settle rule and the layer-backed view over the canvas. It is placed with the text, so a pen frame that moves nothing does not touch it. Never on a canvas.
 - `NoteViewportController`: where the view is and how it moves (scroll, zoom, pinch, fit, glides, the centred document view). A canvas's camera is still `CanvasSession`'s.
 - `CompanionCardLayer`: the companion's cards, the space they hold under paragraphs and the answer being written. A card asks the companion through `CompanionCardActions`.
 - `NoteViewDebug`: the pan tests, offscreen ink count and layout dump (builds with `SYNCR_DEBUG_CONTROL` only).

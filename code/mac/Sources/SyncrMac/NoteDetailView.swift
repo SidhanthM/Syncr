@@ -35,6 +35,8 @@ import SyncrCore
     #endif
     private let sticky = StickyTitleCoordinator()
     private var stickyTracking: NSTrackingArea?
+    /// The salmon scrollbar over a Note's right edge (scrollbar v1).
+    package let scrollBar = ScrollBarView()
     /// Checks only: how many sticky-title timers were made.
     package var stickyTimersMade: Int { sticky.timersMade }
     /// Where the paper is: a Note's one page, or nothing for a Canvas.
@@ -147,12 +149,17 @@ import SyncrCore
         empty.stringValue = "No note open\n⌘N new note   ⌘O open note   ⌘P commands"
         empty.maximumNumberOfLines = 3
         fixedNotice.isHidden = true
+        scrollBar.onDrag = { [weak self] top in
+            guard let self else { return }
+            self.mover.move(0, Float(top) - self.viewport.top)
+        }
+        scrollBar.onScrollWheel = { [weak canvas] in canvas?.scrollWheel(with: $0) }
         canvasSession.onCamera = { [weak self] camera in self?.mover.apply(camera) }
         canvasSession.onWaypoints = { [weak self] in self?.onCanvasWaypoints?($0) }
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
+        for view in [canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -175,6 +182,10 @@ import SyncrCore
             canvasSession.minimap.heightAnchor.constraint(equalToConstant: CanvasMinimapMap.size.height),
             sticky.view.topAnchor.constraint(equalTo: canvas.topAnchor), sticky.view.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             sticky.view.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), sticky.view.heightAnchor.constraint(equalToConstant: StickyTitleView.height),
+            scrollBar.topAnchor.constraint(equalTo: canvas.topAnchor, constant: ScrollBarGeometry.endInset),
+            scrollBar.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -ScrollBarGeometry.endInset),
+            scrollBar.trailingAnchor.constraint(equalTo: canvas.trailingAnchor, constant: -ScrollBarGeometry.rightInset),
+            scrollBar.widthAnchor.constraint(equalToConstant: ScrollBarGeometry.trackWidth),
             empty.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), empty.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 40),
             emptyArt.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), emptyArt.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -14),
             emptyArt.widthAnchor.constraint(equalToConstant: EmptyArtData.size.width), emptyArt.heightAnchor.constraint(equalToConstant: EmptyArtData.size.height),
@@ -209,6 +220,21 @@ import SyncrCore
         let refused = model.refusedNote != nil && empty.isHidden
         fixedNotice.isHidden = !refused
         canvas.isHidden = !empty.isHidden || refused
+        updateScrollBar()
+    }
+
+    private func updateScrollBar() {
+        var scroll: NoteScroll?
+        if !canvas.isHidden, let drawing = model.drawing {
+            var content = CGFloat(drawing.lowestInk)
+            // The text view is padded to at least 1200 units: the bar goes by where the text itself ends.
+            let text = documentEditor.textView
+            if documentVisible, let manager = text.layoutManager, let container = text.textContainer {
+                content = max(content, text.frame.minY + manager.usedRect(for: container).maxY)
+            }
+            scroll = mover.verticalScroll(content: content)
+        }
+        scrollBar.update(scroll, note: model.shownNote, viewport: viewport, size: canvas.bounds.size)
     }
 
     /// The four digits a phone must type to pair, or nil to hide them.
@@ -436,12 +462,15 @@ import SyncrCore
         for b in freeEditors { place(b.editor, x: b.x, y: b.y, width: b.width) }
         cards.position(viewport: viewport, visible: visible, viewSize: textLayer.bounds.size, scale: scale, geometry: geometry)
         positionPadFrame()
+        updateScrollBar()
         if cards.takeMoved() { onTextLayoutChanged?() }
     }
 
     // MARK: Ink editing (tablet-tools-v1 E)
 
     private func wireInkEdit() {
+        let owns = inkEdit.ownsWindowPoint
+        inkEdit.ownsWindowPoint = { [weak scrollBar] event in owns(event) || scrollBar?.owns(event) == true }
         inkEdit.noteId = { [weak self] in self?.model.shownNote }
         inkEdit.readOnly = { [weak self] in
             guard let self, let id = self.model.shownNote, self.model.drawing != nil else { return true }

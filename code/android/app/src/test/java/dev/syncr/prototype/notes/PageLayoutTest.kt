@@ -18,23 +18,24 @@ class PageLayoutTest {
         assertEquals(0f, portrait.tx); assertEquals(0f, portrait.ty)
         assertEquals(1600f, portrait.toSheet(1080f, 0f).first, .001f)
         val landscape = Viewport.resized(canvas, portrait.copy(tx = -1000f, ty = -2000f), 2340, 1080)
-        assertEquals(portrait.scale, landscape.scale); assertEquals(0f, landscape.tx)
-        assertEquals(3466.667f, landscape.toSheet(2340f, 0f).first, .01f)
+        // Landscape keeps the scale; the note's 1600 units are narrower than the screen, so they sit centred.
+        assertEquals(portrait.scale, landscape.scale); assertEquals((2340f - 1600f * portrait.scale) / 2, landscape.tx, 1e-3f)
+        assertEquals(1600f, landscape.toSheet(2340f - landscape.tx, 0f).first, .01f)
         assertEquals(-2000f, landscape.ty)
         assertEquals(portrait.scale, Viewport.defaultView(canvas, 2340, 1080).scale)
     }
     @Test fun panClampsToWidthAndLowestInkPlusOneCurrentScreen() {
         val canvas = OpenPageGeometry(9000f)
         val clamped = Viewport.clamp(SheetMapping(.5f, -1e7f, -1e7f), canvas, 1080, 2000)
-        assertEquals(-4800f * .5f, clamped.tx) // one screen past the column's right edge
+        assertEquals((1080f - 1600f * .5f) / 2, clamped.tx) // the 1600-unit width is narrower than the view: centred
         assertEquals(-9000f * .5f, clamped.ty)
         assertEquals(9000f + 2000f / .5f, clamped.toSheet(0f, 2000f).second)
         val start = Viewport.clamp(SheetMapping(.5f, 5000f, 1000f), canvas, 1080, 2000)
-        assertEquals(1080f, start.tx); assertEquals(0f, start.ty) // and one screen past its left
+        assertEquals((1080f - 1600f * .5f) / 2, start.tx); assertEquals(0f, start.ty) // the same from the other side
         val empty = Viewport.clamp(SheetMapping(.5f, -900f, -1000f), OpenPageGeometry(), 1080, 2000)
         assertEquals(0f, empty.ty, 0f)
         val zoomedOut = Viewport.clamp(SheetMapping(.01f, -100f, 0f), canvas, 1080, 2000)
-        assertEquals(1080f / 4800f, zoomedOut.scale); assertEquals(-100f, zoomedOut.tx)
+        assertEquals(1080f / 4800f, zoomedOut.scale); assertEquals((1080f - 1600f * 1080f / 4800f) / 2, zoomedOut.tx, 1e-3f)
     }
     @Test fun fitReturnsToLeftColumnWithoutChangingTopCanvasRow() {
         val fit = Viewport.fitColumn(OpenPageGeometry(10000f), SheetMapping(1f, -300f, -2000f), 1080, 2340)

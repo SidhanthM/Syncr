@@ -93,7 +93,7 @@ import SyncrCore
         }
         settingsWindow.onCommand = { [weak self] in self?.run($0) }
         settingsWindow.onVisibility = { [weak self] shown in
-            self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.inkEdit.covered = shown
+            self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.inkEdit.covered = shown; self?.detail.scrollBar.covered = shown
         }
         settingsWindow.companionContent = { [weak self] in self?.companion.makeSettingsView() }
         settingsWindow.libraryFolder = { [weak self] in self?.model.folder ?? FileManager.default.homeDirectoryForCurrentUser }

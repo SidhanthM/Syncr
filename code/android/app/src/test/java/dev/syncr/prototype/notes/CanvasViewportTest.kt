@@ -59,10 +59,10 @@ class CanvasViewportTest {
         assertEquals(4.05f, viewport.mapping!!.scale, 1e-5f)
         viewport.navigate(0f, 0f, 0.001f, 500f, 1000f)
         assertEquals(0.3375f, viewport.mapping!!.scale, 1e-5f)
-        // Zooming about the middle may leave a margin showing at the side; a pan moves from there.
-        val left = viewport.mapping!!.tx
+        // Zoomed out the 1600-unit width is narrower than the view, so it stays centred and a sideways pan does not move it.
+        assertEquals((1080f - 1600f * 0.3375f) / 2, viewport.mapping!!.tx, 1e-3f)
         viewport.navigate(-100f, -50f, 1f, 0f, 0f)
-        assertEquals(left - 100f, viewport.mapping!!.tx, 1e-3f)
+        assertEquals((1080f - 1600f * 0.3375f) / 2, viewport.mapping!!.tx, 1e-3f)
         assertEquals(-50f, viewport.mapping!!.ty, 1e-3f)
     }
 
@@ -113,9 +113,10 @@ class CanvasViewportTest {
     @Test fun flingTravelsWithinTheCanvasWidthAndDownToTheLowestInk() {
         val viewport = portrait(lowestInk = 9000f)
         viewport.navigate(-100f, -200f, 1f, 0f, 0f)
-        assertEquals(FlingBounds(-100, -200, (-4800 * 0.675f).toInt(), (-9000 * 0.675f).toInt(), 1080), viewport.flingBounds())
+        // At the fit the view is exactly the note's width: no sideways travel, only down to the lowest ink.
+        assertEquals(FlingBounds(0, -200, 0, (-9000 * 0.675f).toInt(), 0), viewport.flingBounds())
         viewport.scrollTo(-1e7f, -1e7f)
-        assertEquals(-4800f * 0.675f, viewport.mapping!!.tx, 1e-3f) // one view past the column's right edge
+        assertEquals(0f, viewport.mapping!!.tx, 1e-3f)
         assertEquals(-9000f * 0.675f, viewport.mapping!!.ty, 1e-3f)
         assertNull(CanvasViewport().flingBounds())
     }
@@ -140,6 +141,7 @@ class PanZoomTrackerTest {
 
     @Test fun aFingerWithinTapSlopNeverPansThenPansByTheDeltaFromTheLastAnchor() {
         val viewport = viewport()
+        viewport.navigate(0f, 0f, 2f, 540f, 0f) // zoomed in, so the view has room to pan sideways within the note's width
         val start = viewport.mapping!!
         val tracker = PanZoomTracker()
         tracker.start()

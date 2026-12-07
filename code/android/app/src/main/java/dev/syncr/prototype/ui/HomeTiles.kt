@@ -110,7 +110,8 @@ internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, modifier: Modi
     LaunchedEffect(Unit) { if (fade.value < 1f) fade.animateTo(1f, Motion.fade()) }
     val frame = modifier.fillMaxWidth().aspectRatio(aspect)
         .pressSonar(if (canvas) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(SheetRadius), enabled = pressable,
-            crossMs = (Motion.FAN_HOLD_MS - Motion.PRESS_HOLD_MS).toInt())
+            // The ripple ends as the fan finishes growing, so the two overlap with no still frame between them.
+            crossMs = (Motion.FAN_HOLD_MS - Motion.PRESS_HOLD_MS).toInt() + Motion.FAN_MS, toFarthest = true)
         .then(if (fading) Modifier.graphicsLayer { alpha = fade.value } else Modifier)
     if (canvas) {
         Box(frame) {

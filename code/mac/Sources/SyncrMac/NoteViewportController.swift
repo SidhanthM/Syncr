@@ -69,6 +69,13 @@ package struct NoteDocumentColumn: Equatable {
         return CGRect(x: CGFloat(viewport.left), y: CGFloat(viewport.top), width: CGFloat(size.x), height: CGFloat(size.y))
     }
 
+    /// How far down a Note's view is and may go, for its scrollbar; `content` is where its text and ink end. Nil for a canvas.
+    package func verticalScroll(content: CGFloat) -> NoteScroll? {
+        guard viewSize.width > 0, viewSize.height > 0,
+              let range = geometry.scrollRange(size: viewport.visibleSize(host?.drawableSize ?? .zero), scrollBottom: contentBottom) else { return nil }
+        return NoteScroll(top: CGFloat(viewport.top), maxTop: CGFloat(range.top.upperBound), visible: CGFloat(viewport.visibleSize(viewSize).y), content: content)
+    }
+
     // MARK: Opening
 
     /// A note was just activated, or the view is put back: the first view of the page.

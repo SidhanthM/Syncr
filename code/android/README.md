@@ -81,7 +81,8 @@ What to look for in the Perfetto UI:
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
 | `notes/NoteCanvasView.kt`, `CanvasBindings.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`, which sets it with `CanvasProps` and hears it through `CanvasCallbacks`. |
-| `notes/Fan.kt`, `ui/FanOverlay.kt` | The fan: options on an arc round a point (a note's long-press, the S Pen's button). `Fan` is the pure geometry (slots, turning to stay on screen, aim by direction); `FanOverlay` draws the discs; `fanHold` is the 250 ms hold and slide on a note, `FanPopup` its window. |
+| `notes/Fan.kt`, `ui/FanOverlay.kt` | The fan: options on an arc round a point (a note's long-press, the S Pen's button). `Fan` is the pure geometry (slots, turning to stay on screen, aim by direction); `FanOverlay` draws the discs; `fanHold` is the 150 ms hold and slide on a note, `FanPopup` its window. |
+| `notes/ScrollBar.kt` | A note's scrollbar: its pure geometry (`scrollThumb`) and wake rules (`ScrollWake`), and the child view that draws and fades it without redrawing the ink. Canvases have none. |
 | `notes/CanvasTyping.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, and the S Pen's button, fan and hover pointer. |
 | `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
 | `notes/NoteRenderer.kt` | Draws a note's open-page paper, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
@@ -210,6 +211,11 @@ It prints one line per result, all starting `PROBE`: `library`, `status phase=â€
 Every note is one open page: one auto-height sheet with no box, no fixed size, and margins that take ink. New note makes it at
 once (no size screen), as do imports and every other path that makes a note. Syncr has no page thumbnails, flip, Add page, Page
 size, page templates or paper colours. Canvases are separate and unchanged.
+
+A note does not scroll sideways, as Obsidian's does not (quiet chrome L15, the Mac's L14): it is as wide as the phone shows at the
+fit (the 1600-unit phone column), the text block or the ink already beyond them, whichever reaches further. At the fit the view
+does not move sideways; zoomed in it pans within that width; zoomed out, or on a landscape screen wider than it, it stays centred
+(`OpenPageGeometry.sideways`).
 
 A note that already has fixed pages (any fixed size, or more than one page) is not opened: opening it, from the library, a link or
 an import, shows "This note has fixed pages, which Syncr no longer has." with a Delete button (`NotesRepository.open`,

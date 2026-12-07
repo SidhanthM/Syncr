@@ -129,6 +129,11 @@ internal class FanHold(private val lay: (at: Offset, count: Int) -> Fan.Layout) 
 
     val open get() = layout != null
 
+    /** The hold is about to complete: the popup's window is made now, empty, so the fan's first frame is not spent making it. */
+    var warm by mutableStateOf(false)
+        private set
+    fun warmUp() { warm = true }
+
     /** Opens round [at] (window pixels), turning to stay inside the window. */
     fun show(at: Offset) {
         layout = lay(at, count)
@@ -136,7 +141,7 @@ internal class FanHold(private val lay: (at: Offset, count: Int) -> Fan.Layout) 
     }
 
     fun aim(at: Offset) { aimed = layout?.aim(at.x, at.y) ?: -1 }
-    fun close() { layout = null; aimed = -1 }
+    fun close() { layout = null; aimed = -1; warm = false }
 
     /**
      * The held finger leaving the open fan: lifted on an aimed disc, the fan closes and that disc is returned to be done; lifted in
@@ -171,22 +176,34 @@ internal fun Modifier.fanHold(hold: FanHold, enabled: Boolean, onRelease: (Int) 
         if (!enabled) return@pointerInput
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
-            val down = awaitFirstDown()
+            // Initial pass and unconsumed or not: the item's own clickable, inside this, takes the down in the Main pass and would hide it.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var left = false
-            withTimeoutOrNull(Motion.FAN_HOLD_MS) {
+            withTimeoutOrNull(Motion.FAN_HOLD_MS - Motion.FAN_WARM_MS) {
                 while (!left) {
-                    val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
                     left = c == null || c.isConsumed || !c.pressed || (c.position - down.position).getDistance() > slop
                 }
             }
+            if (!left) {
+                hold.warmUp()
+                withTimeoutOrNull(Motion.FAN_WARM_MS) {
+                    while (!left) {
+                        val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                        left = c == null || c.isConsumed || !c.pressed || (c.position - down.position).getDistance() > slop
+                    }
+                }
+            }
             val to = coords[0]
-            if (left || to == null || !to.isAttached) return@awaitEachGesture
+            if (left || to == null || !to.isAttached) { if (hold.warm && !hold.open) hold.close(); return@awaitEachGesture }
             hold.show(to.localToWindow(down.position))
             while (true) {
                 val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                // Compose hands a cancelled touch over as a lift already consumed (as its own `waitForUpOrCancellation` reads it),
+                // so read that before this hold consumes the change itself.
+                val cancelled = c.isConsumed
                 c.consume()
-                // Compose hands a cancelled touch over as a lift already consumed (as its own `waitForUpOrCancellation` reads it).
-                if (!c.pressed) { hold.lift(cancelled = c.isConsumed).let { if (it >= 0) release(it) }; break }
+                if (!c.pressed) { hold.lift(cancelled = cancelled).let { if (it >= 0) release(it) }; break }
                 hold.aim(to.localToWindow(c.position))
             }
         }
@@ -204,13 +221,16 @@ private object WholeWindow : PopupPositionProvider {
  */
 @Composable
 internal fun FanPopup(hold: FanHold, items: List<FanItem>, onPick: (Int) -> Unit) {
-    if (!hold.open) return
-    Popup(WholeWindow, onDismissRequest = hold::close, properties = PopupProperties(focusable = true, clippingEnabled = false)) {
+    if (!hold.open && !hold.warm) return
+    val open = hold.open
+    // Warm, the window already has its full size but shows nothing and takes no focus; the held finger stays with the window
+    // it went down in. It becomes the fan when the hold completes, with no resize to wait for.
+    Popup(WholeWindow, onDismissRequest = hold::close, properties = PopupProperties(focusable = open, clippingEnabled = false)) {
         val reduced = Syncr.reducedMotion
         val shown = remember { Animatable(if (reduced) 1f else 0f) }
-        LaunchedEffect(Unit) { shown.animateTo(1f, Motion.fan(reduced)) }
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { hold.close() } }) {
+        LaunchedEffect(open) { if (open) shown.animateTo(1f, Motion.fan(reduced)) }
+        if (open) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { hold.close() } }) {
             FanOverlay(items, null, { hold.layout }, { hold.aimed }, { shown.value }) { i -> hold.close(); onPick(i) }
-        }
+        } else Box(Modifier.fillMaxSize())
     }
 }

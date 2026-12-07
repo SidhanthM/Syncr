@@ -3,7 +3,7 @@ import SyncrCore
 import SyncrMacKit
 
 /// A view that is only numbers: what `NoteViewportController` asks, and what it was told.
-@MainActor private final class FakeViewportHost: NoteViewportHost {
+@MainActor final class FakeViewportHost: NoteViewportHost {
     var geometry: NoteGeometry
     var viewSize = CGSize(width: 1200, height: 800)
     var drawableSize: CGSize { CGSize(width: viewSize.width * 2, height: viewSize.height * 2) }

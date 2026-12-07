@@ -107,7 +107,12 @@ internal fun Modifier.revealsWhenReady(ready: Boolean, front: Front = Front.Writ
  * the ripple takes to cross the shape (a note's picture under a held finger crosses before its fan opens).
  */
 @Composable
-internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syncr.colors.ink, enabled: Boolean = true, crossMs: Int = Sonar.CROSS_MS): Modifier = composed {
+internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syncr.colors.ink, enabled: Boolean = true, crossMs: Int = Sonar.CROSS_MS,
+    toFarthest: Boolean = false): Modifier = composed {
+    // With [toFarthest] the ripple's speed is set by the corner farthest from the finger, so it leaves the shape exactly at
+    // [crossMs] wherever the press lands (a note's fan opens then); otherwise by the diagonal, as everywhere else.
+    fun reach(o: Offset, w: Float, h: Float) =
+        if (toFarthest) maxOf(hypot(o.x, o.y), hypot(w - o.x, o.y), hypot(o.x, h - o.y), hypot(w - o.x, h - o.y)) else hypot(w, h)
     val reduced = Syncr.reducedMotion
     val density = LocalDensity.current.density
     val elapsed = remember { Animatable(0f) } // ms since the ripple left the finger
@@ -119,11 +124,11 @@ internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syn
             while (true) {
                 val down = awaitPointerEventScope { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial) }
                 origin = down.position
-                val diag = hypot(size.width.toFloat(), size.height.toFloat())
+                val far = reach(down.position, size.width.toFloat(), size.height.toFloat())
                 val spreading = launch {
                     delay(Motion.PRESS_HOLD_MS)
                     elapsed.snapTo(0f); shown.snapTo(1f)
-                    if (!reduced) { val end = Sonar.endMs(diag, Sonar.BAND_DP * density, crossMs); elapsed.animateTo(end, Motion.linear(end.toInt())) }
+                    if (!reduced) { val end = Sonar.endMs(far, Sonar.BAND_DP * density, crossMs); elapsed.animateTo(end, Motion.linear(end.toInt())) }
                 }
                 awaitPointerEventScope {
                     while (true) {
@@ -143,12 +148,11 @@ internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syn
                 is Outline.Rectangle -> p.addRect(o.rect)
             }
         }
-        val diag = hypot(size.width, size.height)
         onDrawWithContent {
             drawContent()
             val alpha = shown.value
             if (alpha > 0f) clipPath(clip) {
-                drawSonar(ink, origin, if (reduced) Float.POSITIVE_INFINITY else Sonar.ripple(elapsed.value, diag, crossMs), Sonar.SETTLED, alpha)
+                drawSonar(ink, origin, if (reduced) Float.POSITIVE_INFINITY else Sonar.ripple(elapsed.value, reach(origin, size.width, size.height), crossMs), Sonar.SETTLED, alpha)
             }
         }
     }

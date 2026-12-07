@@ -64,6 +64,7 @@ import SyncrCheckKit
     [
         Check("art.pen-glyphs") { try penGlyphChecks() },
         Check("art.sticky-title") { try stickyTitleChecks() },
+        Check("art.scrollbar", "scrollbar") { try scrollBarChecks() },
         Check("art.code-highlight") { try codeHighlightChecks() },
         Check("art.empty") { try emptyArtChecks() },
         Check("reading-view") { try readingViewChecks() },

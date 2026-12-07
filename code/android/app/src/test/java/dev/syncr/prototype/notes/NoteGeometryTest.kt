@@ -14,8 +14,9 @@ class NoteGeometryTest {
         val off = OpenPageGeometry(inkInMargins = false)
         assertEquals(0f..LegacyPage.WIDTH, off.newInkAcross)
         assertEquals(CanvasRect(0f, 0f, 4800f, Float.POSITIVE_INFINITY), off.inkClip(10f, 10f))
-        assertEquals(0f, off.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
-        assertEquals(-1400f, off.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        // The view is held to the same width either way: at 0.5 a 1000 px view shows more than the 1600 units, so it is centred.
+        assertEquals(100f, off.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(100f, off.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
         val inked = OpenPageGeometry(inkLeft = -3000f, inkRight = 6000f, inkInMargins = false)
         assertEquals(1500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
         assertEquals(-2000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
@@ -30,16 +31,22 @@ class NoteGeometryTest {
         val px = canvasClip(SheetMapping(2f, 40f, -100f), OpenPageGeometry().inkClip(0f, 0f), 1000, 1800)
         assertEquals(PxRect(0, 0, 1000, 1800), px)
     }
-    @Test fun theLegacyColumnsMarginsAreReachedByPanAndPen() {
-        // At scale 0.5 a 1000 px view shows 2000 units: one view past either edge of the column, and past ink further out.
+    @Test fun theNoteDoesNotScrollSidewaysPastItsWidth() {
+        // A 1000 px view fits the 1600-unit phone column at 0.625: no sideways movement at all.
         val g = OpenPageGeometry()
-        assertEquals(1000f, g.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
-        assertEquals(-2400f, g.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(0f, g.clamp(SheetMapping(0.625f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(0f, g.clamp(SheetMapping(0.625f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        // Zoomed in it pans from edge to edge of that width; zoomed out it stays centred.
+        assertEquals(0f, g.clamp(SheetMapping(1.25f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(-1000f, g.clamp(SheetMapping(1.25f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(100f, g.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        // Text wider than the column (a Mac-written block) and ink beyond it widen the width, so both stay reachable.
+        assertEquals(-437.5f, OpenPageGeometry(textRight = 2300f).clamp(SheetMapping(0.625f, -1e9f, 0f), 1000, 1800).tx, 0f)
         val inked = OpenPageGeometry(inkLeft = -3000f, inkRight = 6000f)
-        assertEquals(2500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
-        assertEquals(-3000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(1500f, inked.clamp(SheetMapping(0.5f, 1e9f, 0f), 1000, 1800).tx, 0f)
+        assertEquals(-2000f, inked.clamp(SheetMapping(0.5f, -1e9f, 0f), 1000, 1800).tx, 0f)
         val fling = inked.flingBounds(SheetMapping(0.5f, 0f, 0f), 1000, 1800)
-        assertEquals(-3000, fling.minX); assertEquals(2500, fling.maxX); assertEquals(0, fling.maxY)
+        assertEquals(-2000, fling.minX); assertEquals(1500, fling.maxX); assertEquals(0, fling.maxY)
         assertTrue(g.contains(-900f, 10f) && g.contains(9000f, 10f))
         assertFalse(g.contains(10f, -1f))
     }

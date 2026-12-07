@@ -146,7 +146,10 @@ object Motion {
     fun <T> sidebar(): FiniteAnimationSpec<T> = tween(STANDARD_MS, easing = EASE_OUT)
 
     /** The fan: held this long on a note it opens (shorter than Android's long-press), all its discs in [FAN_MS] at once, and a disc swelling under aim. */
-    const val FAN_HOLD_MS = 250L
+    // 150, not lower: a slow tap (which opens the note) can last well past Android's 100 ms tap timeout.
+    const val FAN_HOLD_MS = 150L
+    /** The last part of the hold, in which the fan's window is made ahead so its discs start growing the moment the hold completes. */
+    const val FAN_WARM_MS = 50L
     const val FAN_MS = 60
     fun <T> fan(reduced: Boolean = false): FiniteAnimationSpec<T> = if (reduced) snap() else tween(FAN_MS, easing = FastOutSlowInEasing)
 

@@ -10,7 +10,8 @@ class SheetGeometryTest {
         for ((width, height) in listOf(1000 to 1600, 1920 to 1080, 1600 to 1000)) {
             val mapping = Viewport.defaultView(OpenPageGeometry(), width, height)
             val zero = mapping.toScreen(0f, 0f); val far = mapping.toScreen(4800f, 3000f)
-            assertEquals(0f to 0f, zero)
+            // The note's top-left is at the top of the screen, at its left edge in portrait and centred when the screen is wider.
+            assertEquals(0f, zero.second); assertEquals(maxOf(0f, (width - 1600f * mapping.scale) / 2), zero.first, .001f)
             assertEquals((far.first - zero.first) / 4800f, (far.second - zero.second) / 3000f, .0001f)
             val point = mapping.toScreen(3400f, 12000f)
             assertEquals(3400f, mapping.toSheet(point.first, point.second).first, .001f)
