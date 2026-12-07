@@ -2,7 +2,7 @@ import AppKit
 
 /// Every duration of the Mac's motion, in one place; the phone's `Motion.kt` has the same names. Calm: nothing moves at
 /// rest, motion only answers the user, every change runs 150 to 280 ms on ease-out (no springs, no bounce), appearing and
-/// leaving is the stipple dissolve, line art is drawn on once, and only the waiting band loops while the companion works.
+/// leaving is the soft front, line art is drawn on once, and only the waiting band loops while the companion works.
 package enum Motion {
     // The table: three durations and one easing.
     /// A press, a hover, a menu: the quickest thing that still reads as an answer.
@@ -17,35 +17,34 @@ package enum Motion {
     // Names for what uses them.
     /// A one-shot hand-drawn reveal: an outline drawing itself on.
     package static let drawOn: CFTimeInterval = slow
-    /// The stipple dissolve of what the owner's own actions bring in or send away.
+    /// The soft front of what the owner's own actions bring in or send away.
     package static let dissolve: CFTimeInterval = standard
 
-    /// A companion card, picture or answer dissolving in from its top edge down.
+    /// A companion card, picture or answer revealed from its top edge down.
     package static let reveal: CFTimeInterval = 0.42
-    /// The same dissolve run backwards when something is dismissed, replaced or undone: two thirds of the time.
+    /// The same front run backwards when something is dismissed, replaced or undone: two thirds of the time.
     package static let leave: CFTimeInterval = reveal * 2 / 3
     /// A line of companion text that changed (a step's name): a plain fade, where a stipple would be noise.
     package static let textFade: CFTimeInterval = standard
     /// One loop of the waiting band across placeholder lines.
     static let drift: CFTimeInterval = 1.5
-    /// The sticky title dissolving in or out.
+    /// The sticky title appearing or leaving.
     package static let title: CFTimeInterval = dissolve
     /// The owner's own menus and panels.
     package static let menu: CFTimeInterval = quick
     /// Hover actions on a card.
     package static let hover: CFTimeInterval = quick
-    /// A dissolve does not start on the page while the pen is down or was active this recently (150 ms, in ns).
+    /// A front does not start on the page while the pen is down or was active this recently (150 ms, in ns).
     static let penQuietNs: UInt64 = 150_000_000
 }
 
-/// A view that knows whether the phone's pen is writing on it: the note view. No dissolve starts on it or inside it meanwhile.
+/// A view that knows whether the phone's pen is writing on it: the note view. No front starts on it or inside it meanwhile.
 @MainActor package protocol PenHost: NSView { var penBusy: Bool { get } }
 
-/// Ordered-dither stipple: the one motion the companion uses. Something new arrives by dissolving in through a 4 x 4
-/// Bayer pattern from its top edge down, and waiting is a denser band of stipple drifting across placeholder lines.
-/// Each is a layer mask stepping through a few tiny images (one pixel per stipple cell, scaled up unsmoothed), so the
-/// render server plays it and the main thread does nothing while ink or typing is going on. With Reduce motion there
-/// is no dissolve and the placeholder stands still.
+/// What arrives and leaves does it on a soft front from its top edge down; waiting is a denser band of stipple drifting across
+/// placeholder lines (the ordered-dither stipple, parked: it stays until the companion's waiting is redone). The stipple is a layer
+/// mask stepping through a few tiny images (one pixel per cell, scaled up unsmoothed), so the render server plays it. With Reduce
+/// motion there is no front and the placeholder stands still.
 @MainActor package enum Dither {
     private static let bayer: [UInt8] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
     /// The pattern's threshold at a cell, in 0..<1.
@@ -69,12 +68,10 @@ package enum Motion {
     /// `SYNCR_MAC_DITHER_FREEZE=<0...1>` (checks and screenshots): every dissolve stops at that point and stays.
     static let freeze: Double? = ProcessInfo.processInfo.environment["SYNCR_MAC_DITHER_FREEZE"].flatMap(Double.init).map { min(1, max(0, $0)) }
 
-    /// An alpha mask of `columns` x `rows` cells, row 0 at the top; `on` says which cells show. `period`: `on` repeats along a row
-    /// every that many cells, so only the first of them are asked.
-    static func mask(columns: Int, rows: Int, period: Int? = nil, on: (Int, Int) -> Bool) -> CGImage? {
+    /// An alpha mask of `columns` x `rows` cells, row 0 at the top; `on` says which cells show.
+    static func mask(columns: Int, rows: Int, on: (Int, Int) -> Bool) -> CGImage? {
         var bytes = [UInt8](repeating: 0, count: columns * rows * 4)
-        let asked = max(1, min(columns, period ?? columns))
-        for y in 0..<rows { for x in 0..<asked where on(x, y) { for at in stride(from: x, to: columns, by: asked) { bytes[(y * columns + at) * 4 + 3] = 255 } } }
+        for y in 0..<rows { for x in 0..<columns where on(x, y) { bytes[(y * columns + x) * 4 + 3] = 255 } }
         return bytes.withUnsafeMutableBytes { raw in
             CGContext(data: raw.baseAddress, width: columns, height: rows, bitsPerComponent: 8, bytesPerRow: columns * 4,
                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
@@ -99,79 +96,69 @@ package enum Motion {
         return min(64, max(1, wanted / max(0.01, points)))
     }
 
-    /// How far the dissolve front has passed a cell: the pattern breaks up an edge that travels down the view.
-    static func arrival(_ x: Int, _ y: Int, rows: Int) -> Double { threshold(x, y) * 0.55 + Double(y) / Double(max(1, rows)) * 0.45 }
-
-    /// The masks of a dissolve over a view of this size, from nothing to everything.
-    static func revealFrames(size: CGSize, cell: CGFloat, count: Int = 14) -> [CGImage] {
-        let columns = max(4, min(512, Int((size.width / cell).rounded(.up)))), rows = max(4, min(512, Int((size.height / cell).rounded(.up))))
-        return frames("reveal", columns: columns, rows: rows, count: count + 1) { k in
-            let passed = Double(k) / Double(count)
-            // The Bayer pattern is four cells wide.
-            return mask(columns: columns, rows: rows, period: 4) { x, y in k == count || arrival(x, y, rows: rows) < passed }
-        }
-    }
-
     package static let revealSeconds: CFTimeInterval = Motion.reveal
 
-    /// Dissolves `view` in. Call once its frame is set and it is in its superview. `elapsed`: the dissolve began that
+    /// The soft front, from the view's top edge down (the page's `softFront`): fully shown behind the front, fading to nothing
+    /// over its last 23%. A gradient 1.3 view-heights tall hangs from the top edge inside the mask and grows with `scale(y:)`,
+    /// so at 1 the view is whole. The render server plays the growth; the main thread does nothing while ink or typing runs.
+    private static func softFront(_ view: NSView, _ layer: CALayer) -> (mask: CALayer, front: CAGradientLayer) {
+        let mask = CALayer()
+        mask.frame = layer.bounds
+        let front = CAGradientLayer()
+        let top = view.isFlipped ? 0 : layer.bounds.height
+        front.colors = [CGColor.black, CGColor.black, CGColor.clear]
+        front.locations = [0, 0.77, 1]
+        front.startPoint = CGPoint(x: 0.5, y: view.isFlipped ? 0 : 1)
+        front.endPoint = CGPoint(x: 0.5, y: view.isFlipped ? 1 : 0)
+        front.bounds = CGRect(x: 0, y: 0, width: layer.bounds.width, height: layer.bounds.height * 1.3)
+        front.anchorPoint = CGPoint(x: 0.5, y: view.isFlipped ? 0 : 1)
+        front.position = CGPoint(x: layer.bounds.width / 2, y: top)
+        mask.addSublayer(front)
+        return (mask, front)
+    }
+    /// The front's size as a share of its full growth; a front this small shows nothing.
+    private static func grown(_ share: Double) -> CATransform3D { CATransform3DMakeScale(1, max(0.001, share), 1) }
+
+    /// Reveals `view` from its top edge down. Call once its frame is set and it is in its superview. `elapsed`: the reveal began that
     /// long ago on a view this one replaces (a card rebuilt as its text grows), and carries on from there.
     package static func reveal(_ view: NSView, duration: CFTimeInterval = revealSeconds, elapsed: CFTimeInterval = 0) {
         guard freeze != nil || (!AppPreferences.shared.reducedMotion && elapsed < duration) else { return }
         guard !penDown(on: view) else { return }
         view.wantsLayer = true
         guard let layer = view.layer, layer.bounds.width > 1, layer.bounds.height > 1 else { return }
-        let frames = revealFrames(size: layer.bounds.size, cell: cell(for: view))
-        guard frames.count > 1 else { return }
-        let mask = CALayer()
-        mask.frame = layer.bounds
-        mask.magnificationFilter = .nearest
-        mask.contentsGravity = .resize
-        // A flipped view's layer draws its contents top row first; an unflipped one needs the wipe turned over.
-        if !view.isFlipped { mask.setAffineTransform(CGAffineTransform(scaleX: 1, y: -1)) }
+        let (mask, front) = softFront(view, layer)
         if let freeze {
-            mask.contents = frames[min(frames.count - 1, Int((freeze * Double(frames.count - 1)).rounded()))]
+            front.transform = grown(freeze)
             layer.mask = mask
             return
         }
-        mask.contents = frames[frames.count - 1]
-        let steps = CAKeyframeAnimation(keyPath: "contents")
-        steps.values = frames
-        steps.calculationMode = .discrete
-        steps.duration = duration
-        if elapsed > 0 { steps.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - elapsed }
+        let grow = CABasicAnimation(keyPath: "transform.scale.y")
+        grow.fromValue = 0.001; grow.toValue = 1; grow.duration = duration
+        if elapsed > 0 { grow.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - elapsed }
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak layer, weak mask] in if let mask, layer?.mask === mask { layer?.mask = nil } }
-        mask.add(steps, forKey: "reveal")
+        front.add(grow, forKey: "reveal")
         layer.mask = mask
         CATransaction.commit()
     }
 
-    /// Dissolves `view` out the way it came in, backwards and in two thirds of the time; `done` runs when it is gone
+    /// Takes `view` away the way it came, backwards and in two thirds of the time; `done` runs when it is gone
     /// (at once with Reduce motion). The view is left as it is: the caller removes it.
     package static func dissolveOut(_ view: NSView, duration: CFTimeInterval = Motion.leave, done: @escaping @MainActor () -> Void) {
         view.wantsLayer = true
         guard freeze != nil || !AppPreferences.shared.reducedMotion, !penDown(on: view), let layer = view.layer, layer.bounds.width > 1, layer.bounds.height > 1 else { done(); return }
-        let frames = revealFrames(size: layer.bounds.size, cell: cell(for: view))
-        guard frames.count > 1 else { done(); return }
-        let mask = CALayer()
-        mask.frame = layer.bounds
-        mask.magnificationFilter = .nearest
-        mask.contentsGravity = .resize
-        if !view.isFlipped { mask.setAffineTransform(CGAffineTransform(scaleX: 1, y: -1)) }
+        let (mask, front) = softFront(view, layer)
         if let freeze {
-            mask.contents = frames[min(frames.count - 1, Int(((1 - freeze) * Double(frames.count - 1)).rounded()))]
+            front.transform = grown(1 - freeze)
             layer.mask = mask
             return
         }
-        mask.contents = frames[0]
-        let steps = CAKeyframeAnimation(keyPath: "contents")
-        steps.values = Array(frames.reversed())
-        steps.calculationMode = .discrete
-        steps.duration = duration
+        front.transform = grown(0)
+        let shrink = CABasicAnimation(keyPath: "transform.scale.y")
+        shrink.fromValue = 1; shrink.toValue = 0.001; shrink.duration = duration
         CATransaction.begin()
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { done() } }
-        mask.add(steps, forKey: "leave")
+        front.add(shrink, forKey: "leave")
         layer.mask = mask
         CATransaction.commit()
     }
