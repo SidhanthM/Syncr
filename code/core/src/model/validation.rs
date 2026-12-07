@@ -23,6 +23,31 @@ pub(crate) fn id(value: &str) -> CoreResult<()> {
     Ok(())
 }
 
+/// The glyphs a notebook can wear, in the order the phone shows them.
+pub(crate) const NOTEBOOK_GLYPHS: [&str; 12] = [
+    "folder",
+    "book",
+    "star",
+    "heart",
+    "flask",
+    "code",
+    "house",
+    "briefcase",
+    "flag",
+    "bolt",
+    "cap",
+    "music",
+];
+pub(crate) const DEFAULT_NOTEBOOK_GLYPH: &str = "folder";
+
+pub(crate) fn notebook_glyph(glyph: &str) -> CoreResult<()> {
+    if NOTEBOOK_GLYPHS.contains(&glyph) {
+        Ok(())
+    } else {
+        Err(invalid("Unknown notebook glyph"))
+    }
+}
+
 /// Flat notebook names: stored exactly as given, so callers trim before submitting.
 pub(crate) fn notebook_name(name: &str) -> CoreResult<()> {
     if name.is_empty() {
@@ -416,6 +441,20 @@ mod tests {
             }),
             Err(CoreError::InvalidInput { .. })
         ));
+    }
+
+    #[test]
+    fn notebook_glyphs() {
+        for g in NOTEBOOK_GLYPHS {
+            notebook_glyph(g).unwrap();
+        }
+        assert!(NOTEBOOK_GLYPHS.contains(&DEFAULT_NOTEBOOK_GLYPH));
+        for bad in ["", "Folder", "folder ", "inbox", "../folder"] {
+            assert!(
+                matches!(notebook_glyph(bad), Err(CoreError::InvalidInput { .. })),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

@@ -157,49 +157,65 @@ internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: B
     }
 }
 
-/** One row of the folders panel: the folder's name, a quiet fill when it is the current place; long-press for [onLongClick]. */
+/** The glyphs a notebook can wear, in the order the chooser shows them; the names are the core's own (`NOTEBOOK_GLYPHS`). */
+internal object NotebookGlyphs {
+    val all: List<Pair<String, PenArt>> = listOf("folder" to PenArtData.FOLDER, "book" to PenArtData.BOOK, "star" to PenArtData.STAR,
+        "heart" to PenArtData.HEART, "flask" to PenArtData.FLASK, "code" to PenArtData.CODE, "house" to PenArtData.HOUSE,
+        "briefcase" to PenArtData.BRIEFCASE, "flag" to PenArtData.FLAG, "bolt" to PenArtData.BOLT, "cap" to PenArtData.CAP, "music" to PenArtData.MUSIC)
+    /** The art for a name the core returned; the folder for any other. */
+    fun of(name: String): PenArt = all.firstOrNull { it.first == name }?.second ?: PenArtData.FOLDER
+}
+
+/**
+ * One row of the folders panel: its feathered [glyph] (none for "+ New notebook", which keeps its plus), the name, a quiet fill
+ * when it is the current place and the grain under a finger; long-press for [onLongClick].
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SideRow(text: String, selected: Boolean, quiet: Boolean = false, enabled: Boolean = true, description: String? = null,
+private fun SideRow(text: String, glyph: PenArt?, selected: Boolean, quiet: Boolean = false, enabled: Boolean = true, description: String? = null,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = Syncr.colors
     val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.85f) }
     val press = remember { MutableInteractionSource() }
-    Box(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).background(if (selected) c.selectedFill else Color.Transparent, Radius.s)
-        .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onLongClickLabel = if (onLongClick != null) "Rename or delete" else null,
+    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).background(if (selected) c.selectedFill else Color.Transparent, Radius.s)
+        .pressGrain(Radius.s, enabled = enabled)
+        .combinedClickable(press, indication = null, enabled = enabled, role = Role.Tab, onLongClickLabel = if (onLongClick != null) "Rename, change glyph or delete" else null,
             onLongClick = onLongClick, onClick = onClick)
         .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected }
-        .padding(horizontal = Space.m), contentAlignment = Alignment.CenterStart) {
+        .padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        if (glyph != null) PenAction(glyph, colour, size = 22.dp)
         Text(text, style = Syncr.type.label, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /**
- * The folders panel (flow-v1 R1.2), after xnotes' home sidebar: a pane beside the documents, not over them. No scrim, nothing
- * modal; the documents reflow beside it and stay tappable. All, Inbox, each notebook (long-press: Rename, Delete), New notebook,
- * then, set apart and quiet, Archived and Recently deleted.
+ * The folders panel (flow-v1 R1.2, decision 62): it lies over the notes, which stay where they are. No scrim, nothing modal. All,
+ * Inbox, each notebook (long-press: Rename, Change glyph, Delete), New notebook, then, set apart and quiet, Archived and Recently deleted; each
+ * row has a glyph. The caller slides it and closes it from a tap on the notes beside it.
  */
 @Composable
 internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter, enabled: Boolean, onFilter: (LibraryFilter) -> Unit,
-    onNewNotebook: () -> Unit, onRenameNotebook: (String) -> Unit, onDeleteNotebook: (String) -> Unit, modifier: Modifier = Modifier) {
+    onNewNotebook: () -> Unit, onRenameNotebook: (String) -> Unit, onChangeGlyph: (String) -> Unit, onDeleteNotebook: (String) -> Unit,
+    modifier: Modifier = Modifier) {
     val c = Syncr.colors
     Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = Space.s, end = Space.s, top = Space.xs, bottom = Space.xl)) {
-        SideRow("All", filter == LibraryFilter.All) { onFilter(LibraryFilter.All) }
-        SideRow("Inbox", filter == LibraryFilter.Inbox) { onFilter(LibraryFilter.Inbox) }
+        SideRow("All", PenArtData.FOLDER, filter == LibraryFilter.All) { onFilter(LibraryFilter.All) }
+        SideRow("Inbox", PenArtData.INBOX, filter == LibraryFilter.Inbox) { onFilter(LibraryFilter.Inbox) }
         notebooks.forEach { notebook ->
             var menu by remember { mutableStateOf(false) }
             Box {
-                SideRow(notebook.name, filter == LibraryFilter.Notebook(notebook.name), onLongClick = { menu = true }) { onFilter(LibraryFilter.Notebook(notebook.name)) }
+                SideRow(notebook.name, NotebookGlyphs.of(notebook.glyph), filter == LibraryFilter.Notebook(notebook.name), onLongClick = { menu = true }) { onFilter(LibraryFilter.Notebook(notebook.name)) }
                 SyncrMenu(menu, { menu = false }) {
                     GlyphMenuItem("Rename…", PenArtData.RENAME, { menu = false; onRenameNotebook(notebook.name) }, enabled)
+                    GlyphMenuItem("Change glyph…", NotebookGlyphs.of(notebook.glyph), { menu = false; onChangeGlyph(notebook.name) }, enabled)
                     GlyphMenuItem("Delete…", PenArtData.BIN, { menu = false; onDeleteNotebook(notebook.name) }, enabled, ActionTone.DESTRUCTIVE)
                 }
             }
         }
-        SideRow("+ New notebook", false, quiet = true, enabled = enabled, description = "New notebook", onClick = onNewNotebook)
+        SideRow("+ New notebook", null, false, quiet = true, enabled = enabled, description = "New notebook", onClick = onNewNotebook)
         Box(Modifier.fillMaxWidth().padding(vertical = Space.s).height(4.dp).writtenRule(Strands.seedOf("side-set-apart"), c.lineStrong))
-        SideRow("Archived", filter == LibraryFilter.Archived, quiet = true) { onFilter(LibraryFilter.Archived) }
-        SideRow("Recently deleted", filter == LibraryFilter.Deleted, quiet = true) { onFilter(LibraryFilter.Deleted) }
+        SideRow("Archived", PenArtData.ROW_ARCHIVE, filter == LibraryFilter.Archived, quiet = true) { onFilter(LibraryFilter.Archived) }
+        SideRow("Recently deleted", PenArtData.ROW_BIN, filter == LibraryFilter.Deleted, quiet = true) { onFilter(LibraryFilter.Deleted) }
     }
 }
 

@@ -186,7 +186,8 @@ private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: 
         onOpen = { id -> vm.run { repo.open(id) } },
         onPointer = onPointer,
         onSettings = onSettings,
-        onCreateNotebook = { name -> vm.run { repo.createNotebook(name) } },
+        onCreateNotebook = { name, glyph -> vm.run { repo.createNotebook(name, glyph) } },
+        onSetNotebookGlyph = { name, glyph -> vm.run { repo.setNotebookGlyph(name, glyph) } },
         onRenameNotebook = { old, new -> vm.run {
             repo.renameNotebook(old, new)
             if (filter == LibraryFilter.Notebook(old) && repo.state.value.notebooks.any { it.name == new }) onFilter(LibraryFilter.Notebook(new))

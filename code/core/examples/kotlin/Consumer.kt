@@ -217,7 +217,7 @@ private fun canvasAndNotebooks() {
             check(summary.notebook == "Physics")
             check(summary.createdAtMs > 0 && summary.modifiedAtMs >= summary.createdAtMs)
             library.createNotebook("Journal")
-            check(library.listNotebooks() == listOf(NotebookSummary("Journal", 0uL), NotebookSummary("Physics", 1uL)))
+            check(library.listNotebooks() == listOf(NotebookSummary("Journal", 0uL, "folder"), NotebookSummary("Physics", 1uL, "folder")))
             library.openNote(phone.noteId).use { note ->
                 val s = note.snapshot()
                 check(s.notebook == "Physics")
@@ -234,7 +234,7 @@ private fun canvasAndNotebooks() {
                 } catch (_: CoreException.InvalidInput) {}
                 note.closeNote()
             }
-            check(library.listNotebooks() == listOf(NotebookSummary("Diary", 1uL)))
+            check(library.listNotebooks() == listOf(NotebookSummary("Diary", 1uL, "folder")))
         }
         println("PASS: canvas size, creation identity, notebooks (set/rename/delete guard) and display timestamps")
     } finally { root.toFile().deleteRecursively() }

@@ -66,6 +66,8 @@ pub const CANVAS_PHONE_COLUMN: f32 = 1600.0;
 pub struct NotebookSummary {
     pub name: String,
     pub note_count: u64,
+    /// The glyph the notebook wears on this device: one of `NOTEBOOK_GLYPHS`, the folder until one is chosen.
+    pub glyph: String,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct Brush {

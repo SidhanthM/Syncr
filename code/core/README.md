@@ -92,7 +92,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 |---|---|
 | Notes | `author_id`, `list_notes`, `create_note`, `open_note`, `lookup_creation` |
 | Recently deleted | `delete_note`, `list_deleted_notes`, `restore_note`, `purge_note`, `purge_deleted_older_than` |
-| Notebooks | `list_notebooks`, `create_notebook`, `delete_notebook`, `rename_notebook` |
+| Notebooks | `list_notebooks` (each with its `glyph`), `create_notebook`, `set_notebook_glyph`, `delete_notebook`, `rename_notebook` |
 | Sync | `install_copy`, `rebase_onto_copy`, `note_sync_digest`, `note_sync_heads` |
 
 **`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `stroke_target` (whether a stroke is in the note, its sheets and, when asked, its pages, without lifting the snapshot's strokes across the binding), `get_samples`, `get_image_bytes`, `submit`, `plan_add_page`, `plan_rotate_pages`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
@@ -127,7 +127,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 ```
 <root>/
   .syncr-writer.lock                    advisory exclusive lock (fs2)
-  library.sqlite3                       user_version 3: installation, notebooks, purged
+  library.sqlite3                       user_version 3: installation, notebooks, notebook_glyphs (this device only), purged
   <NOTE_ID>.snote, <NOTE_ID>.scanvas    one Note or Canvas
   .trash/<NOTE_ID>.<deleted_ms>.<ext>   Recently deleted
   .backups/<NOTE_ID>.rebase.<ms>.<ext>  copy taken before a rebase

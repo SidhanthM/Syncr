@@ -2,6 +2,11 @@ package dev.syncr.prototype.ui
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -26,7 +31,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
-import dev.syncr.prototype.stipple.Front
 import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,7 +70,9 @@ class LibraryActions(
     val onOpen: (String) -> Unit,
     val onPointer: () -> Unit,
     val onSettings: () -> Unit,
-    val onCreateNotebook: (String) -> Unit,
+    /** Name and glyph. */
+    val onCreateNotebook: (String, String) -> Unit,
+    val onSetNotebookGlyph: (String, String) -> Unit,
     val onRenameNotebook: (String, String) -> Unit,
     val onDeleteNotebook: (String) -> Unit,
     val onMoveNote: (String, String?) -> Unit,
@@ -95,6 +101,7 @@ class LibraryActions(
 private sealed interface LibraryDialog {
     data object NewNotebook : LibraryDialog
     data class RenameNotebook(val name: String) : LibraryDialog
+    data class ChangeGlyph(val name: String) : LibraryDialog
     data class DeleteNotebook(val name: String) : LibraryDialog
     data class MoveNote(val note: NoteSummary) : LibraryDialog
     data class RenameNote(val note: NoteSummary) : LibraryDialog
@@ -121,17 +128,18 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     val list = app.homeList
     val query by home.query
     val results = remember(state.notes, query) { HomeFind.filter(state.notes, query, { it.title }, { it.modifiedAtMs }) }
-    val sidebarOpen = app.homeSidebar
+    // Closed at every launch (decision 62): open, the panel would hide the first column of notes, so the choice is not kept.
+    var sidebarOpen by rememberSaveable { mutableStateOf(false) }
     var sidebarPresent by remember { mutableStateOf(sidebarOpen) }
     val sidebar = remember { androidx.compose.animation.core.Animatable(if (sidebarOpen) 1f else 0f) }
     val reduced = Syncr.reducedMotion
     androidx.compose.runtime.LaunchedEffect(sidebarOpen, reduced) {
         if (sidebarOpen) sidebarPresent = true
         val target = if (sidebarOpen) 1f else 0f
-        if (reduced) sidebar.snapTo(target) else sidebar.animateTo(target, Motion.grain())
+        if (reduced) sidebar.snapTo(target) else sidebar.animateTo(target, tween(Motion.STANDARD_MS, easing = Motion.EASE_OUT))
         if (!sidebarOpen) sidebarPresent = false
     }
-    val setSidebar = { open: Boolean -> AppPreferencesStore.update(context) { it.copy(homeSidebar = open) } }
+    val setSidebar = { open: Boolean -> sidebarOpen = open }
     val first = tileEntrance(0)
     val enabled = !state.busy && !state.unsaved && state.libraryTask == null
     var dialog by remember { mutableStateOf<LibraryDialog?>(null) }
@@ -184,16 +192,26 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
                     HomeFind.Go.Nothing -> focusManager.clearFocus()
                 }
             }, home.focus, first.progress, { findFocused = it }, sidebarOpen) { setSidebar(!sidebarOpen) }
-            Row(Modifier.weight(1f)) {
-                // The folders sit beside the documents, never over them: no scrim, nothing modal, the documents reflow.
-                if (sidebarPresent) Box(Modifier.width(SidebarWidth).fillMaxHeight().dissolve(Front.From(0f, 0.3f)) { sidebar.value }) {
-                    HomeSidebar(state.notebooks, filter, enabled, actions.onFilter, { dialog = LibraryDialog.NewNotebook },
-                        { dialog = LibraryDialog.RenameNotebook(it) }, { dialog = LibraryDialog.DeleteNotebook(it) })
-                }
-                Box(Modifier.weight(1f).pinchToSwitch { toList -> AppPreferencesStore.update(context) { it.copy(homeList = toList) } }) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.fillMaxSize().pinchToSwitch { toList -> AppPreferencesStore.update(context) { it.copy(homeList = toList) } }) {
                     HomeContent(state, filter, now, enabled, ready, content, home, tile, centres, calls, results,
                         app.homeKind, app.homeSort, { k -> AppPreferencesStore.update(context) { it.copy(homeKind = k) } },
                         { s -> AppPreferencesStore.update(context) { it.copy(homeSort = s) } }, list)
+                }
+                // The folders lie over the notes, which do not move. A tap on the notes beside the panel only closes it.
+                if (sidebarOpen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { setSidebar(false) } })
+                if (sidebarPresent) Box(Modifier.align(Alignment.CenterStart).width(SidebarWidth + SidebarShadow).fillMaxHeight()
+                    .graphicsLayer { translationX = (sidebar.value - 1f) * (SidebarWidth + SidebarShadow).toPx() }) {
+                    Box(Modifier.width(SidebarWidth).fillMaxHeight().background(c.desk)) {
+                        // The rows come in as the panel lands.
+                        Box(Modifier.graphicsLayer { alpha = ((sidebar.value - 0.4f) / 0.6f).coerceIn(0f, 1f) }) {
+                            HomeSidebar(state.notebooks, filter, enabled, actions.onFilter, { dialog = LibraryDialog.NewNotebook },
+                                { dialog = LibraryDialog.RenameNotebook(it) }, { dialog = LibraryDialog.ChangeGlyph(it) },
+                                { dialog = LibraryDialog.DeleteNotebook(it) })
+                        }
+                    }
+                    Box(Modifier.align(Alignment.CenterEnd).width(SidebarShadow).fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent))))
                 }
             }
         }
@@ -232,8 +250,9 @@ private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: Li
             LaunchedEffect(Unit) { found = actions.onFindFixedPages() }
             DeleteFixedPagesDialog(found?.map { it.title }, onClose = onClose, onDelete = { val ids = found.orEmpty().map { it.id }; onClose(); actions.onDeleteNotes(ids) })
         }
-        LibraryDialog.NewNotebook -> NotebookNameDialog("New notebook", "", names, null,
-            onDismiss = onClose, onSave = { onClose(); actions.onCreateNotebook(it) })
+        LibraryDialog.NewNotebook -> NewNotebookDialog(names, onDismiss = onClose, onSave = { name, glyph -> onClose(); actions.onCreateNotebook(name, glyph) })
+        is LibraryDialog.ChangeGlyph -> NotebookGlyphDialog(dialog.name, state.notebooks.find { it.name == dialog.name }?.glyph, onDismiss = onClose,
+            onPick = { glyph -> onClose(); actions.onSetNotebookGlyph(dialog.name, glyph) })
         is LibraryDialog.RenameNotebook -> NotebookNameDialog("Rename notebook", dialog.name, names, dialog.name,
             onDismiss = onClose, onSave = { onClose(); actions.onRenameNotebook(dialog.name, it) })
         is LibraryDialog.DeleteNotebook -> {
@@ -277,6 +296,8 @@ private fun UndoDeleteBar(noteId: String?, enabled: Boolean, onUndo: () -> Unit,
 }
 
 private val SidebarWidth = 168.dp
+/** The soft shadow on the panel's right edge, outside its width. */
+private val SidebarShadow = 10.dp
 
 /**
  * A pinch on the page switches between Cards and List (flow-v1 H.11): pinching in goes to List, pinching out to Cards. It only

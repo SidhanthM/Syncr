@@ -1,5 +1,6 @@
 //! Flat notebooks. Membership is each note's own metadata (`SetNotebook`) and travels with
-//! the file. The `notebooks` table only registers names, so empty notebooks can exist.
+//! the file. The `notebooks` table only registers names, so empty notebooks can exist. A notebook's glyph is kept on this
+//! device only, in `notebook_glyphs`; none stored means the folder.
 use super::{Note, SyncrLibrary, lock, note};
 use crate::{error::invalid, error::storage, model::validation, *};
 use std::{collections::BTreeMap, sync::Arc};
@@ -22,9 +23,27 @@ pub(super) fn list_notebooks(library: &SyncrLibrary) -> CoreResult<Vec<NotebookS
     for name in names {
         counts.entry(name.map_err(storage)?).or_default();
     }
+    let mut glyphs = BTreeMap::<String, String>::new();
+    let mut statement = catalog
+        .db
+        .prepare("SELECT name, glyph FROM notebook_glyphs")
+        .map_err(storage)?;
+    let rows = statement
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(storage)?;
+    for row in rows {
+        let (name, glyph) = row.map_err(storage)?;
+        glyphs.insert(name, glyph);
+    }
     let mut result: Vec<_> = counts
         .into_iter()
-        .map(|(name, note_count)| NotebookSummary { name, note_count })
+        .map(|(name, note_count)| NotebookSummary {
+            glyph: glyphs
+                .remove(&name)
+                .unwrap_or_else(|| validation::DEFAULT_NOTEBOOK_GLYPH.into()),
+            name,
+            note_count,
+        })
         .collect();
     // Exact name breaks ties between names differing only in case.
     result.sort_by(|a, b| (a.name.to_lowercase(), &a.name).cmp(&(b.name.to_lowercase(), &b.name)));
@@ -36,6 +55,25 @@ pub(super) fn create_notebook(library: &SyncrLibrary, name: String) -> CoreResul
     lock(&library.catalog)?
         .db
         .execute("INSERT OR IGNORE INTO notebooks VALUES (?1)", [&name])
+        .map_err(storage)?;
+    Ok(())
+}
+
+/// Remembers which glyph a notebook wears. The name needs no registry entry: a notebook that only exists through its notes can
+/// wear one too.
+pub(super) fn set_notebook_glyph(
+    library: &SyncrLibrary,
+    name: String,
+    glyph: String,
+) -> CoreResult<()> {
+    validation::notebook_name(&name)?;
+    validation::notebook_glyph(&glyph)?;
+    lock(&library.catalog)?
+        .db
+        .execute(
+            "INSERT OR REPLACE INTO notebook_glyphs VALUES (?1, ?2)",
+            [&name, &glyph],
+        )
         .map_err(storage)?;
     Ok(())
 }
@@ -53,6 +91,10 @@ pub(super) fn delete_notebook(library: &SyncrLibrary, name: String) -> CoreResul
     catalog
         .db
         .execute("DELETE FROM notebooks WHERE name=?1", [&name])
+        .map_err(storage)?;
+    catalog
+        .db
+        .execute("DELETE FROM notebook_glyphs WHERE name=?1", [&name])
         .map_err(storage)?;
     Ok(())
 }
@@ -77,6 +119,14 @@ pub(super) fn rename_notebook(
             tx.execute("INSERT OR IGNORE INTO notebooks VALUES (?1)", [&new_name])
                 .map_err(storage)?;
         }
+        // The glyph moves with the name; onto an existing name, the glyph that name already wears stays.
+        tx.execute(
+            "INSERT OR IGNORE INTO notebook_glyphs SELECT ?1, glyph FROM notebook_glyphs WHERE name=?2",
+            [&new_name, &old_name],
+        )
+        .map_err(storage)?;
+        tx.execute("DELETE FROM notebook_glyphs WHERE name=?1", [&old_name])
+            .map_err(storage)?;
         tx.commit().map_err(storage)?;
         library
             .scan(&mut catalog)?

@@ -41,12 +41,14 @@ use std::{
 
 /// v1: installation (and a `notes` cache no longer made or written). v2: `notebooks` registry (names only; note
 /// metadata stays authoritative for membership). v3: `purged` record of permanently
-/// deleted note/creation IDs so a stale creation retry cannot recreate them.
+/// deleted note/creation IDs so a stale creation retry cannot recreate them. `notebook_glyphs` (a notebook's chosen glyph, this
+/// device only) was added without a bump: it only adds a table, so an older build ignores it.
 const LIBRARY_VERSION: u32 = 3;
 /// Every version only adds tables, so this one idempotent script migrates any older library.
 const LIBRARY_SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS installation(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS notebooks(name TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS notebook_glyphs(name TEXT PRIMARY KEY, glyph TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS purged(note_id TEXT PRIMARY KEY, creation_operation_id TEXT, purged_at_ms INTEGER NOT NULL);";
 const LIBRARY_DB: &str = "library.sqlite3";
 const WRITER_LOCK: &str = ".syncr-writer.lock";
@@ -266,6 +268,10 @@ impl SyncrLibrary {
     /// Registers an (empty) notebook. Idempotent when it already exists.
     pub fn create_notebook(&self, name: String) -> CoreResult<()> {
         notebooks::create_notebook(self, name)
+    }
+    /// Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
+    pub fn set_notebook_glyph(&self, name: String, glyph: String) -> CoreResult<()> {
+        notebooks::set_notebook_glyph(self, name, glyph)
     }
     /// Removes only the registry entry. Notes must be moved out first.
     pub fn delete_notebook(&self, name: String) -> CoreResult<()> {

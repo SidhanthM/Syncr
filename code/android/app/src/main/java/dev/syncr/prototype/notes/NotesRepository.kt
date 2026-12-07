@@ -68,8 +68,15 @@ class NotesRepository(
         }
     }
 
-    suspend fun createNotebook(name: String) = session.work {
+    suspend fun createNotebook(name: String, glyph: String? = null) = session.work {
         session.library().createNotebook(name)
+        if (glyph != null) session.library().setNotebookGlyph(name, glyph)
+        session.reloadLibrary()
+    }
+
+    /** Which glyph the notebook wears, kept on this device only. */
+    suspend fun setNotebookGlyph(name: String, glyph: String) = session.work {
+        session.library().setNotebookGlyph(name, glyph)
         session.reloadLibrary()
     }
 

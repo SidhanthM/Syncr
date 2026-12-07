@@ -919,6 +919,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived(
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms(
@@ -1234,6 +1236,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_syncrlibrary_rename_notebook(`ptr`: Long,`oldName`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_restore_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_set_notebook_glyph(`ptr`: Long,`name`: RustBuffer.ByValue,`glyph`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_clone_linkwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1938,6 +1942,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 56980) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() and 0xFFFF) != 43338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 27877) {
@@ -7196,6 +7203,11 @@ public interface SyncrLibraryInterface {
      */
     fun `restoreNote`(`noteId`: NoteId)
     
+    /**
+     * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
+     */
+    fun `setNotebookGlyph`(`name`: kotlin.String, `glyph`: kotlin.String)
+    
     companion object
 }
 
@@ -7617,6 +7629,24 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
         it,
         
         FfiConverterTypeNoteId.lower(`noteId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
+     */
+    @Throws(CoreException::class)override fun `setNotebookGlyph`(`name`: kotlin.String, `glyph`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_set_notebook_glyph(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`glyph`),_status)
 }
     }
     
@@ -10321,6 +10351,11 @@ data class NotebookSummary (
     var `name`: kotlin.String
     , 
     var `noteCount`: kotlin.ULong
+    , 
+    /**
+     * The glyph the notebook wears on this device: one of `NOTEBOOK_GLYPHS`, the folder until one is chosen.
+     */
+    var `glyph`: kotlin.String
     
 ){
     
@@ -10339,17 +10374,20 @@ public object FfiConverterTypeNotebookSummary: FfiConverterRustBuffer<NotebookSu
         return NotebookSummary(
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: NotebookSummary) = (
             FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterULong.allocationSize(value.`noteCount`)
+            FfiConverterULong.allocationSize(value.`noteCount`) +
+            FfiConverterString.allocationSize(value.`glyph`)
     )
 
     override fun write(value: NotebookSummary, buf: ByteBuffer) {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterULong.write(value.`noteCount`, buf)
+            FfiConverterString.write(value.`glyph`, buf)
     }
 }
 

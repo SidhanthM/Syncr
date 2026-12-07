@@ -83,8 +83,10 @@ class NotesRepositoryTest {
             val old = deleted.filterValues { it < cutoffMs }.keys
             old.forEach { deleted -= it; purged += it }
             return old.size.toUInt() }
-        override fun listNotebooks(): List<NotebookSummary> { worker(); return notebooks.map { NotebookSummary(it, 0u) } }
+        val glyphs = mutableMapOf<String, String>()
+        override fun listNotebooks(): List<NotebookSummary> { worker(); return notebooks.map { NotebookSummary(it, 0u, glyphs[it] ?: "folder") } }
         override fun createNotebook(name: String) { worker(); if (name !in notebooks) notebooks += name }
+        override fun setNotebookGlyph(name: String, glyph: String) { worker(); glyphs[name] = glyph }
         override fun deleteNotebook(name: String) { worker(); notebooks -= name }
         override fun renameNotebook(oldName: String, newName: String) {
             worker(); renamedNotebooks += oldName to newName
@@ -508,6 +510,13 @@ class NotesRepositoryTest {
         assertEquals(1, fake.commands.size); assertTrue(fake.commands.single().body is CommandBody.RenameNote)
         assertNull(repo.state.value.libraryTask)
         repo.releaseLibrary(); assertEquals(fake.opens, fake.closes); assertEquals(1, fake.releases)
+    }
+    @Test fun aNotebookGlyphIsChosenAtCreationAndChangedLaterAndShownFromTheNextList() = runTest {
+        val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.loadLibrary()
+        repo.createNotebook("Physics", "flask"); repo.createNotebook("Recipes")
+        assertEquals(listOf("Physics" to "flask", "Recipes" to "folder"), repo.state.value.notebooks.map { it.name to it.glyph })
+        repo.setNotebookGlyph("Recipes", "heart")
+        assertEquals(listOf("Physics" to "flask", "Recipes" to "heart"), repo.state.value.notebooks.map { it.name to it.glyph })
     }
     @Test fun notebookRenameRetriesTheSameCallAndCreateDeleteReloadFromCore() = runTest {
         val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.loadLibrary()

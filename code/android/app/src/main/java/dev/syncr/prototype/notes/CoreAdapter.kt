@@ -18,6 +18,8 @@ interface LibraryAccess {
     fun openNote(id: String): NoteAccess
     fun listNotebooks(): List<NotebookSummary>
     fun createNotebook(name: String)
+    /** One of the core's twelve glyph names; the core refuses any other. */
+    fun setNotebookGlyph(name: String, glyph: String)
     fun deleteNotebook(name: String)
     fun renameNotebook(oldName: String, newName: String)
     /** Moves a closed note to Recently deleted (core refuses with NoteLocked while it is open). Idempotent. */
@@ -65,6 +67,7 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun openNote(id: String): NoteAccess = GeneratedNote(handle.openNote(id))
         override fun listNotebooks() = handle.listNotebooks()
         override fun createNotebook(name: String) = handle.createNotebook(name)
+        override fun setNotebookGlyph(name: String, glyph: String) = handle.setNotebookGlyph(name, glyph)
         override fun deleteNotebook(name: String) = handle.deleteNotebook(name)
         override fun renameNotebook(oldName: String, newName: String) = handle.renameNotebook(oldName, newName)
         override fun deleteNote(id: String) = handle.deleteNote(id)

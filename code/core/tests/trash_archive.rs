@@ -114,7 +114,8 @@ fn archive_uses_metadata_base_rules_stays_out_of_ink_history_and_survives_restar
             lib.list_notebooks().unwrap(),
             vec![NotebookSummary {
                 name: "Physics".into(),
-                note_count: 1
+                note_count: 1,
+                glyph: "folder".into()
             }]
         );
         let s = summary(&lib, &r.note_id).unwrap();

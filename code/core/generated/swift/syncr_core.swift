@@ -3686,6 +3686,11 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
      */
     func restoreNote(noteId: NoteId) throws 
     
+    /**
+     * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
+     */
+    func setNotebookGlyph(name: String, glyph: String) throws 
+    
 }
 open class SyncrLibrary: SyncrLibraryProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -3969,6 +3974,19 @@ open func restoreNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverte
     uniffi_syncr_core_fn_method_syncrlibrary_restore_note(
             self.uniffiCloneHandle(),
         FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
+     */
+open func setNotebookGlyph(name: String, glyph: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_set_notebook_glyph(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(glyph),uniffiCallStatus
     )
 }
 }
@@ -7410,12 +7428,20 @@ public func FfiConverterTypeNoteSummary_lower(_ value: NoteSummary) -> RustBuffe
 public struct NotebookSummary: Equatable, Hashable {
     public var name: String
     public var noteCount: UInt64
+    /**
+     * The glyph the notebook wears on this device: one of `NOTEBOOK_GLYPHS`, the folder until one is chosen.
+     */
+    public var glyph: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(name: String, noteCount: UInt64) {
+    public init(name: String, noteCount: UInt64, 
+        /**
+         * The glyph the notebook wears on this device: one of `NOTEBOOK_GLYPHS`, the folder until one is chosen.
+         */glyph: String) {
         self.name = name
         self.noteCount = noteCount
+        self.glyph = glyph
     }
 
     
@@ -7435,13 +7461,15 @@ public struct FfiConverterTypeNotebookSummary: FfiConverterRustBuffer {
         return
             try NotebookSummary(
                 name: FfiConverterString.read(from: &buf), 
-                noteCount: FfiConverterUInt64.read(from: &buf)
+                noteCount: FfiConverterUInt64.read(from: &buf), 
+                glyph: FfiConverterString.read(from: &buf)
         )
     }
 
     public static func write(_ value: NotebookSummary, into buf: inout [UInt8]) {
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterUInt64.write(value.noteCount, into: &buf)
+        FfiConverterString.write(value.glyph, into: &buf)
     }
 }
 
@@ -20304,6 +20332,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 56980) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() != 43338) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 27877) {

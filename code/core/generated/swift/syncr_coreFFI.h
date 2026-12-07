@@ -689,6 +689,11 @@ void uniffi_syncr_core_fn_method_syncrlibrary_rename_notebook(uint64_t ptr, Rust
 void uniffi_syncr_core_fn_method_syncrlibrary_restore_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
+void uniffi_syncr_core_fn_method_syncrlibrary_set_notebook_glyph(uint64_t ptr, RustBuffer name, RustBuffer glyph, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_LINKWATCH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_LINKWATCH
 uint64_t uniffi_syncr_core_fn_clone_linkwatch(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -2240,6 +2245,12 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_RESTORE_NOTE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_RESTORE_NOTE
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph(void
     
 );
 #endif

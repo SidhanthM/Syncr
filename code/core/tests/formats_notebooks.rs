@@ -316,6 +316,66 @@ fn notebook_registry_union_delete_and_rename() {
 }
 
 #[test]
+fn a_notebook_keeps_its_glyph_through_rename_and_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let lib = open_library(path(root.path())).unwrap();
+    let glyphs = |lib: &SyncrLibrary| -> Vec<(String, String)> {
+        lib.list_notebooks()
+            .unwrap()
+            .into_iter()
+            .map(|n| (n.name, n.glyph))
+            .collect()
+    };
+    lib.create_notebook("Physics".into()).unwrap();
+    lib.create_notebook("Recipes".into()).unwrap();
+    assert_eq!(
+        glyphs(&lib),
+        vec![
+            ("Physics".into(), "folder".into()),
+            ("Recipes".into(), "folder".into())
+        ]
+    );
+    lib.set_notebook_glyph("Physics".into(), "flask".into())
+        .unwrap();
+    invalid(lib.set_notebook_glyph("Physics".into(), "Flask".into()));
+    invalid(lib.set_notebook_glyph("Physics".into(), "".into()));
+    invalid(lib.set_notebook_glyph("inbox".into(), "flask".into()));
+    // A notebook that only exists through its notes can wear one too.
+    lib.create_note(request(Some("Ideas"))).unwrap();
+    lib.set_notebook_glyph("Ideas".into(), "bolt".into())
+        .unwrap();
+    drop(lib);
+    let lib = open_library(path(root.path())).unwrap();
+    assert_eq!(
+        glyphs(&lib),
+        vec![
+            ("Ideas".into(), "bolt".into()),
+            ("Physics".into(), "flask".into()),
+            ("Recipes".into(), "folder".into())
+        ]
+    );
+    // The glyph moves with the name. Onto an existing name the chosen glyph of that name stays; with none chosen, it takes the moved one.
+    lib.rename_notebook("Physics".into(), "Science".into())
+        .unwrap();
+    assert!(glyphs(&lib).contains(&("Science".into(), "flask".into())));
+    lib.rename_notebook("Science".into(), "Recipes".into())
+        .unwrap();
+    assert!(glyphs(&lib).contains(&("Recipes".into(), "flask".into())));
+    lib.set_notebook_glyph("Recipes".into(), "star".into())
+        .unwrap();
+    lib.rename_notebook("Ideas".into(), "Recipes".into())
+        .unwrap();
+    assert_eq!(glyphs(&lib), vec![("Recipes".into(), "star".into())]);
+    // A deleted notebook leaves nothing behind for a new one of the same name.
+    lib.create_notebook("Temp".into()).unwrap();
+    lib.set_notebook_glyph("Temp".into(), "bolt".into())
+        .unwrap();
+    lib.delete_notebook("Temp".into()).unwrap();
+    lib.create_notebook("Temp".into()).unwrap();
+    assert!(glyphs(&lib).contains(&("Temp".into(), "folder".into())));
+}
+
+#[test]
 fn timestamps_are_wall_clock_display_only_and_ignore_duplicates() {
     let root = tempfile::tempdir().unwrap();
     let lib = open_library(path(root.path())).unwrap();

@@ -11,7 +11,9 @@ class PenHeadsTest {
     private val home = listOf(PenArtData.SETTINGS, PenArtData.TABLET, PenArtData.NIBPLUS, PenArtData.NOTE, PenArtData.CANVAS, PenArtData.SEARCH,
         PenArtData.ARCHIVE, PenArtData.BIN, PenArtData.MOVE, PenArtData.RENAME, PenArtData.SHARE, PenArtData.IMPORT, PenArtData.BACK, PenArtData.CLOSE,
         PenArtData.CHECK, PenArtData.BOXLASSO, PenArtData.COPY, PenArtData.CUT, PenArtData.DUPLICATE, PenArtData.STYLE, PenArtData.PASTE, PenArtData.TRACKPAD, PenArtData.EYE)
-    private val all = tools + listOf(PenArtData.UNDO, PenArtData.REDO, PenArtData.FIT, PenArtData.MORE, PenArtData.GRIP) + home
+    /** The library's row glyphs (brand-handwritten L3), at row weight: heavier strands than the tool heads'. */
+    private val rows = listOf(PenArtData.INBOX, PenArtData.ROW_ARCHIVE, PenArtData.ROW_BIN) + NotebookGlyphs.all.map { it.second }
+    private val all = tools + listOf(PenArtData.UNDO, PenArtData.REDO, PenArtData.FIT, PenArtData.MORE, PenArtData.GRIP) + home + rows
 
     @Test fun everyStrandIsWholeTriplesWithALengthAndSaneHalfWidths() {
         all.forEach { art ->

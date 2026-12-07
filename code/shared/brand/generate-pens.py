@@ -3,7 +3,7 @@
 
 Every edge of a glyph is a few thin, tapered, nearly straight strands that pinch at one end, fan at the other and flick
 past the corners, modelled on the owner's hand-drawn nib (design approved
-2026-11-22). Twelve glyphs on a 24 x 24 sheet: seven tools heads (fountain, ballpoint, fineliner, highlighter, eraser, lasso,
+2026-11-22). Glyphs on a 24 x 24 sheet: seven tools heads (fountain, ballpoint, fineliner, highlighter, eraser, lasso,
 caret) leaning on 45 degrees, tip at lower left, each centred by its visible bounds, and five bar actions (undo, redo, fit,
 more, grip). Seeded per glyph, so the art is identical on every run. The order of the random draws is part of the art: do not
 reorder loops.
@@ -32,6 +32,7 @@ SWIFT = os.path.join(ROOT, "code/mac/Sources/SyncrMac/PenArtData.swift")
 SHEET = 24
 BONE, INK, NIGHT, BONE_INK = "#FBFBFA", "#1E1E1E", "#141414", "#F0EFEA"
 PARAMS = dict(weight=0.62, more=1, spread=1.15, reach=1.55)      # the approved look
+ROW_PARAMS = dict(PARAMS, weight=1.2)                              # the library's rows: about twice the strand width of the tool heads
 POS_UNIT, LEN_UNIT = 1024, 256
 
 def lerp(a, b, t): return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
@@ -207,6 +208,7 @@ def heads():
         edge(L((-3.3, -8.6), (3.3, -8.6)), n=2, over=(0.1, 0.8)), edge(L((-3.3, 8.6), (3.3, 8.6)), n=2, over=(0.1, 0.8)),
     ])
     glyphs = more_glyphs(E, line, cubic, arc, spline, dashes)
+    glyphs.update(row_glyphs(E, glyphs))
     return dict(fountain=fountain, ballpoint=ballpoint, fineliner=fineliner, highlighter=highlighter, eraser=eraser, lasso=lasso, caret=caret,
                 undo=undo, redo=redo, fit=fit, more=more, grip=grip, **glyphs)
 
@@ -270,14 +272,45 @@ def more_glyphs(E, line, cubic, arc, spline, dashes):
     return g
 
 
+def row_glyphs(E, home):
+    """The library's row glyphs: Inbox and the twelve a notebook can wear (their names are the core's `NOTEBOOK_GLYPHS`), drawn in the
+    same recipe as the rest but at row weight (see ROW_PARAMS). Archived and Recently deleted reuse the home page's drawings."""
+    flat = lambda *parts: dict(place=None, parts=[], flat=list(parts))
+    L = lambda a, b, **k: E(line(a, b), **k)
+    def walk(pts, n=3, **k):                                   # a polyline: one edge per segment, so corners meet and flick
+        return [L(a, b, n=n, **k) for a, b in zip(pts, pts[1:])]
+    ring = lambda cx, cy, r, n=3: dict(loop=(cx, cy, r, r, 0), n=n, w=(0.26, 0.46), wild=0.45)
+    half = lambda pts: [(24 - x, y) for x, y in pts]
+    g = {}
+    g["inbox"] = flat(*walk([(3, 13), (3, 20), (21, 20), (21, 13)]), *walk([(3, 13), (8, 13), (10, 16), (14, 16), (16, 13), (21, 13)], n=2),
+                      *walk([(3, 13), (6, 5), (18, 5), (21, 13)]))
+    g["folder"] = flat(*walk([(3.5, 6), (3.5, 19), (20.5, 19), (20.5, 9), (11.5, 9), (9.5, 6), (3.5, 6)]))
+    g["book"] = flat(L((12, 7), (12, 21)), *walk([(12, 7), (4, 5), (4, 19), (12, 21)]), *walk([(12, 7), (20, 5), (20, 19), (12, 21)]))
+    g["star"] = flat(*walk([(12, 3), (14.6, 9.2), (21, 9.6), (16, 13.8), (17.6, 20.2), (12, 16.6), (6.4, 20.2), (8, 13.8), (3, 9.6), (9.4, 9.2), (12, 3)], n=2))
+    lobe = [(12, 20), (7.5, 15.8), (4, 11.8), (4, 7.8), (6.8, 5), (10, 5.6), (12, 8.4)]
+    g["heart"] = flat(E(spline(lobe), n=3, fan=0.3, over=(0.0, 0.6)), E(spline(half(lobe)), n=3, fan=0.3, over=(0.0, 0.6)))
+    g["flask"] = flat(L((9, 4), (15, 4), n=2), L((10, 4), (10, 10)), L((14, 4), (14, 10)), *walk([(10, 10), (4.5, 19.5), (19.5, 19.5), (14, 10)]), L((7.5, 15), (16.5, 15), n=2))
+    g["code"] = flat(*walk([(9, 7), (4, 12), (9, 17)]), *walk([(15, 7), (20, 12), (15, 17)]), L((13.5, 5), (10.5, 19)))
+    g["house"] = flat(*walk([(3, 12), (12, 4), (21, 12)]), *walk([(5.5, 10.5), (5.5, 20), (18.5, 20), (18.5, 10.5)]), *walk([(10, 20), (10, 14), (14, 14), (14, 20)], n=2))
+    g["briefcase"] = flat(*walk([(3, 8), (21, 8), (21, 19), (3, 19), (3, 8)]), *walk([(9, 8), (9, 5), (15, 5), (15, 8)], n=2), L((3, 13), (21, 13), n=2))
+    g["flag"] = flat(L((6, 3), (6, 21)), *walk([(6, 4.5), (19, 7.5), (6, 11.5)]))
+    g["bolt"] = flat(*walk([(14, 3), (6, 13), (11.5, 13), (10, 21), (18, 10.5), (12.5, 10.5), (14, 3)]))
+    g["cap"] = flat(*walk([(2, 9.5), (12, 5), (22, 9.5), (12, 14), (2, 9.5)]), *walk([(6.5, 11.8), (6.5, 16.5), (12, 19), (17.5, 16.5), (17.5, 11.8)], n=2), L((22, 9.5), (22, 15), n=2))
+    g["music"] = flat(ring(7, 18.2, 2.2), ring(17, 16.2, 2.2), *walk([(9.2, 18), (9.2, 5.2), (19.2, 3.6), (19.2, 16)]))
+    g["row_archive"], g["row_bin"] = home["archive"], home["bin"]
+    return g
+
+
 ORDER = ["fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"]
 ACTIONS = ["undo", "redo", "fit", "more", "grip"]
 HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
         "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar", "trackpad", "eye"]
-GLYPHS = ORDER + ACTIONS + HOME
+NOTEBOOK_GLYPHS = ["folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music"]  # as the core's list
+ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive", "row_bin"]
+GLYPHS = ORDER + ACTIONS + HOME + ROWS
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
-CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME)
+CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS)
 
 
 def outline(core, half):
@@ -325,7 +358,7 @@ def render(name, weight=1.0, more=0, spread=1.0, reach=1.0):
 
 
 def art(name):
-    return render(name, **PARAMS)
+    return render(name, **(ROW_PARAMS if name in ROWS else PARAMS))
 
 
 # ---- encoding ----

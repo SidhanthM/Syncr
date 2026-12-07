@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -117,15 +116,15 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                         modifier = Modifier.padding(horizontal = Space.xs))
                 }
                 if (state.deleted.isEmpty()) item(key = "empty", span = full) {
-                    EmptyState(SyncrIcons.Trash, "Recently deleted is empty", "Notes you delete wait here before they're gone for good.", art = EmptyArtData.search)
+                    EmptyState(PenArtData.ROW_BIN, "Recently deleted is empty", "Notes you delete wait here before they're gone for good.", art = EmptyArtData.search)
                 }
                 items(state.deleted, key = { "d-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { note ->
                     Column { DeletedRow(note, now, enabled, onRestore = { calls.onRestore(note.id) }, onPurge = { calls.onPurge(note) }); Hairline() }
                 }
             }
             shown.isEmpty() -> item(key = "empty", span = full) {
-                val (icon, title, hint) = emptyCopy(filter, state.notes.isEmpty())
-                EmptyState(icon, title, hint, art = if (state.notes.isEmpty() && filter == LibraryFilter.All) EmptyArtData.library else EmptyArtData.notebook)
+                val (glyph, title, hint) = emptyCopy(filter, state.notes.isEmpty())
+                EmptyState(glyph, title, hint, art = if (state.notes.isEmpty() && filter == LibraryFilter.All) EmptyArtData.library else EmptyArtData.notebook)
             }
             flat -> {
                 if (list) items(shown, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
@@ -178,15 +177,15 @@ private fun CreateRow(what: String, typed: String, art: PenArt, enabled: Boolean
 }
 
 /** Icon, line and hint for an empty place. */
-internal fun emptyCopy(filter: LibraryFilter, libraryEmpty: Boolean): Triple<ImageVector, String, String?> = when {
-    filter == LibraryFilter.Archived -> Triple(SyncrIcons.Archive, "Nothing archived",
+internal fun emptyCopy(filter: LibraryFilter, libraryEmpty: Boolean): Triple<PenArt, String, String?> = when {
+    filter == LibraryFilter.Archived -> Triple(PenArtData.ROW_ARCHIVE, "Nothing archived",
         "Long-press a note and choose Archive to keep it out of the way without deleting it.")
-    libraryEmpty && filter == LibraryFilter.All -> Triple(SyncrIcons.Pen, "No notes yet",
+    libraryEmpty && filter == LibraryFilter.All -> Triple(PenArtData.NOTE, "No notes yet",
         "Start with the nib below. Notes stay on this phone.")
-    filter == LibraryFilter.Inbox -> Triple(SyncrIcons.Folder, "Inbox is empty", "Notes without a notebook land here.")
-    filter is LibraryFilter.Notebook -> Triple(SyncrIcons.Folder, "Nothing in ${quoted(filter.name)} yet",
+    filter == LibraryFilter.Inbox -> Triple(PenArtData.INBOX, "Inbox is empty", "Notes without a notebook land here.")
+    filter is LibraryFilter.Notebook -> Triple(PenArtData.FOLDER, "Nothing in ${quoted(filter.name)} yet",
         "New notes made here go into this notebook.")
-    else -> Triple(SyncrIcons.Pen, "No notes here", "Archived notes are under Archived.")
+    else -> Triple(PenArtData.NOTE, "No notes here", "Archived notes are under Archived.")
 }
 
 /** Card thumbnails are 4:5, like the design's tall cards showing the top of the page. */

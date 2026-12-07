@@ -15,11 +15,11 @@ class HomeDensityTest {
         assertFalse(AppPreferencesStore.read(memory).homeList)
     }
 
-    @Test fun sidebarKindAndSortRoundTrip() {
+    @Test fun kindAndSortRoundTrip() {
         val memory = MapValues()
         assertEquals(HomeKind.ALL, AppPreferencesStore.read(memory).homeKind)
-        AppPreferencesStore.write(AppPreferences(homeSidebar = true, homeKind = HomeKind.CANVASES, homeSort = HomeSort.TITLE), memory)
+        AppPreferencesStore.write(AppPreferences(homeKind = HomeKind.CANVASES, homeSort = HomeSort.TITLE), memory)
         val p = AppPreferencesStore.read(memory)
-        assertTrue(p.homeSidebar); assertEquals(HomeKind.CANVASES, p.homeKind); assertEquals(HomeSort.TITLE, p.homeSort)
+        assertEquals(HomeKind.CANVASES, p.homeKind); assertEquals(HomeSort.TITLE, p.homeSort)
     }
 }
