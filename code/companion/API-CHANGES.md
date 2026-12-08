@@ -73,3 +73,38 @@ The Mac now asks about handwriting through `CompanionEngine`, so the one-shot v1
 - Removed: `PictureInspector`, the `Picture*` display-list and finding types, `PictureCheck`, `PatternBook`/`PicturePattern` and the bundled patterns, `StreamItem.picture`, `ParsedStreamEvent.pictureStart/pictureStep`, `EngineOutput.pictureStep/pictureReplace`, `CompanionStep.sketching/checking/fixing`, `PlannedAddition.picture`, `StreamPurpose.repair`, `StreamRequest.prefix` and its `patterns:` argument, `RequestInput.pictures`, `CompanionEngine`'s `inspector:`, `LocalLogEntry.findings`, the trace's picture stages, the `SyncrReferenceInspector` target.
 - `ItemStreamParser` drops a drawing a model writes anyway (README, "Response framing").
 - The package has no resources now, so there is no resource bundle to ship. A `companion-patterns.json` an earlier build wrote to app state is left alone and never read.
+
+## Ink (companion ink v1, slice 2)
+
+The package stays free of the core: the app hands in `InkSupport` and gets events back.
+
+```swift
+public struct InkSupport: Sendable {
+    public var prompt: Data   // ink_prompt().bytes, sent unchanged
+    public var schema: Data   // ink_schema().bytes, sent unchanged
+    public var reader: @Sendable (RequestInput) throws -> any InkReader   // one new reader per ink item; a throw is a refusal
+    public init(prompt:schema:reader:)
+}
+public protocol InkReader: Sendable {
+    func feed(_ bytes: Data) -> [InkEvent]
+    func finish() -> [InkEvent]   // the bytes ended: [] if the item had closed, else [.refused]
+}
+public struct InkEvent: Sendable {
+    public enum Kind: Sendable, Equatable { case skeletonReady, step, callout, done, refused(String) }
+    public var kind: Kind
+    public var payload: (any Sendable)?   // the app's own (strokes); never looked into
+    public init(_ kind: Kind, payload: (any Sendable)? = nil)
+}
+```
+
+- `CompanionEngine.events(for:at:confirmedBudget:ink:)`: `ink:` is per pass (default nil: no drawing), so the reader closure can capture where this ask's sketch goes. It runs on the engine's actor, not MainActor: capture the layout before the call.
+- `EngineEvent.sketch(RequestInput)`: needs `ink`. Set `selection` to the passage and `instruction` to the user's words, or `""`.
+- `EngineOutput.ink(item: Int, event: InkEvent)`: `item` is always 0 (a pass draws at most one). In stream order with the other outputs.
+- `CompanionEngine.prepareSketch()`: call when a Sketch looks likely (a selection is made, the command is opening). Starts the ink model's process; unused, it retires on the idle rule. Nothing else keeps one.
+- An `.ask` or `.reply` given `ink:` may draw **after** its words: `.item`s, then `.ink` events, then `.finished`, one transaction. The reader factory then gets the ask's `RequestInput` with `instruction` set to the answer's one-line brief.
+- `.firstToken` is sent once per pass.
+- `ModelSettings.ink` (init parameter, default = `gate`; older JSON without it decodes).
+- Transaction rule: stage an item's strokes until `.finished`. On `.refused`, drop that item's. On `.cancelled`, drop all. On `.failed`, only an item that reached `.done` may be committed.
+- `CompanionProvider.carriesInk(_:)` (default true): false for native Codex, whose sketches are answered in words. `StreamPurpose.ink`, `StreamRequest(model:input:purpose:ink:)` and `StreamRequest.schema` are what providers see; `ParsedStreamEvent` gains `sketch(about:)`.
+- Trace stages `sketch_brief`, `ink_skeleton`, `ink_strokes` (first event with a payload), `ink_done`, and the fact `ink_fallback`.
+- **Hosts must add a `case .ink` arm** wherever they switch over every `EngineOutput` (the Mac's `CompanionController.handle`, twice).

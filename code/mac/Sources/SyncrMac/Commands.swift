@@ -7,7 +7,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote, deleteFixedPages
     case goBack, goForward, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
-    case askSyncr, askAllReaders, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
+    case askSyncr, askAllReaders, sketchSelection, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
     case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
     case importMarkdown, exportMarkdown, slashMenu, freeText
@@ -26,6 +26,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .commandPalette: "Command Palette…"
         case .askSyncr: "Ask Syncr"
         case .askAllReaders: "Ask All Readers"
+        case .sketchSelection: "Sketch This Selection"
         case .companionSettings: "Companion Settings…"
         case .lastCompanionRequest: "Last Companion Request…"
         case .undoCompanion: "Undo Companion"
@@ -86,7 +87,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
 
     /// Commands that would change the open note: refused in Reading view, wherever they come from.
     package static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .renameNote, .moveNote,
-                                               .askSyncr, .askAllReaders, .undoCompanion, .redoCompanion]
+                                               .askSyncr, .askAllReaders, .sketchSelection, .undoCompanion, .redoCompanion]
 
     /// The tool a pad-tool command chooses.
     package var padTool: PadTool? {

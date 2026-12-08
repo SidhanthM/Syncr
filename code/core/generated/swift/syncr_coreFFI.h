@@ -1172,6 +1172,11 @@ RustBuffer uniffi_syncr_core_fn_func_decode_samples(RustBuffer blob, RustCallSta
 RustBuffer uniffi_syncr_core_fn_func_encode_samples(RustBuffer channels, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_SHIFTS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_SHIFTS
+RustBuffer uniffi_syncr_core_fn_func_sketch_shifts(RustBuffer items, RustBuffer anchors, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
 uint32_t uniffi_syncr_core_fn_func_ink_pause_ms(float from_x, float from_y, float to_x, float to_y, int8_t same_label, int8_t new_step, RustCallStatus *_Nonnull out_status
@@ -1695,6 +1700,12 @@ uint16_t uniffi_syncr_core_checksum_func_decode_samples(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_SAMPLES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_SAMPLES
 uint16_t uniffi_syncr_core_checksum_func_encode_samples(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_SHIFTS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_SHIFTS
+uint16_t uniffi_syncr_core_checksum_func_sketch_shifts(void
     
 );
 #endif

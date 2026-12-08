@@ -184,8 +184,8 @@ package struct ThicknessPreview {
         for s in drawing.strokes {
             guard let id = s.markId, let samples = s.samples, let local = samples.bounds, !drawing.overlay.hidden.contains(id),
                   !geometry.hidden.contains(s.sheetId) else { continue }
-            let origin = geometry.origin(ofSheet: s.sheetId)
-            let affine = InkAffine.canvas(stroke: s.transform, origin: (Double(s.originX) + Double(origin.x), Double(s.originY) + Double(origin.y)))
+            let o = drawing.origin(of: s)
+            let affine = InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y)))
             let reach = InkGeometry.eraserRadius + (s.brush.map(InkGeometry.brushWidth) ?? 4) / 2
             out.append(EraseTarget(id: id, samples: samples, affine: affine, reach: reach, box: Self.placed(local, affine)))
         }
@@ -321,7 +321,7 @@ package struct ThicknessPreview {
         for s in drawing.strokes {
             guard let id = s.markId, let samples = s.samples, let local = samples.bounds, !drawing.overlay.hidden.contains(id),
                   !geometry.hidden.contains(s.sheetId) else { continue }
-            let affine = canvasAffine(s, geometry)
+            let affine = canvasAffine(s, drawing)
             guard InkGeometry.intersects(local, affine, around), InkGeometry.lassoSelects(samples, affine, polygon) else { continue }
             strokes.insert(id)
         }
@@ -337,9 +337,9 @@ package struct ThicknessPreview {
         select(strokes.union(texts))
     }
 
-    private func canvasAffine(_ s: DrawStroke, _ geometry: NoteGeometry) -> Affine {
-        let o = geometry.origin(ofSheet: s.sheetId)
-        return InkAffine.canvas(stroke: s.transform, origin: (Double(s.originX) + Double(o.x), Double(s.originY) + Double(o.y)))
+    private func canvasAffine(_ s: DrawStroke, _ drawing: Drawing) -> Affine {
+        let o = drawing.origin(of: s)
+        return InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y)))
     }
 
     private func select(_ ids: Set<String>) {
@@ -355,11 +355,10 @@ package struct ThicknessPreview {
     /// The upright bounds of the marks (a stroke's brush radius included) after `transform`.
     private func contentBounds(_ ids: Set<String>, texts: [String: InkBounds], transform: Affine) -> InkBounds? {
         guard let drawing else { return nil }
-        let geometry = drawing.geometry
         var boxes: [Pt] = []
         for s in drawing.strokes {
             guard let id = s.markId, ids.contains(id), let samples = s.samples else { continue }
-            let affine = InkAffine.compose(transform, canvasAffine(s, geometry))
+            let affine = InkAffine.compose(transform, canvasAffine(s, drawing))
             guard let b = InkBounds.of(InkGeometry.strokePoints(samples, affine)) else { continue }
             let radius = (s.brush.map(InkGeometry.brushWidth) ?? 4) / 2 * Float(hypot(affine.b, affine.d))
             boxes += b.inflated(radius).corners
@@ -491,7 +490,7 @@ package struct ThicknessPreview {
         let geometry = drawing.geometry
         for s in drawing.strokes.reversed() {
             guard let id = s.markId, let samples = s.samples, !drawing.overlay.hidden.contains(id), !geometry.hidden.contains(s.sheetId) else { continue }
-            if InkGeometry.hitsStroke(p.x, p.y, radius: 6 * unitsPerPoint(), samples, canvasAffine(s, geometry)) { return id }
+            if InkGeometry.hitsStroke(p.x, p.y, radius: 6 * unitsPerPoint(), samples, canvasAffine(s, drawing)) { return id }
         }
         return nil
     }
@@ -591,7 +590,7 @@ package struct ThicknessPreview {
     private func commitTransform(note: String, selection s: InkSelectionState, gesture: Affine) {
         guard let drawing else { return }
         let ids = s.ids
-        let place = placement(drawing)
+        let place = placement(drawing), shifts = drawing.overlay.shifts
         let first = CGPoint.zero
         // What the box will be once saved, so it does not jump while the note is read again.
         let rects = s.texts
@@ -610,8 +609,8 @@ package struct ThicknessPreview {
             var mutations: [MarkMutation] = [], deps = Set<String>()
             for stroke in strokes {
                 guard snapshot.sheets.contains(where: { $0.id == stroke.sheetId }) else { throw InkEditError.stale }
-                let p = place[stroke.sheetId] ?? first
-                let local = InkAffine.local(gesture: gesture, origin: (Double(p.x), Double(p.y)))
+                let p = place[stroke.sheetId] ?? first, shift = shifts[stroke.id] ?? .zero
+                let local = InkAffine.local(gesture: gesture, origin: (Double(p.x) + Double(shift.x), Double(p.y) + Double(shift.y)))
                 let next = InkAffine.compose(local, stroke.transform)
                 guard InkAffine.isValid(next) else { throw InkEditError.badTransform }
                 mutations.append(.transformStroke(markId: stroke.id, base: NotebookController.base(stroke.head), transform: next))
@@ -665,13 +664,12 @@ package struct ThicknessPreview {
         let before = Set(thicknessPreview.keys)
         var next: [String: ThicknessPreview] = [:]
         if let factor, let s = selection {
-            let geometry = drawing.geometry
             for stroke in drawing.strokes {
                 guard let id = stroke.markId, s.strokes.contains(id), let samples = stroke.samples, let brush = stroke.brush else { continue }
                 let size = Thickness.sizeFor(brush.size, factor)
                 if size == brush.size { continue }
                 var thicker = brush; thicker.size = size
-                let affine = canvasAffine(stroke, geometry)
+                let affine = canvasAffine(stroke, drawing)
                 next[id] = ThicknessPreview(points: InkGeometry.strokePoints(samples, affine), width: InkGeometry.brushWidth(thicker) * Float(hypot(affine.b, affine.d)),
                                             colour: brush.colour, custom: brush.customInk, highlighter: brush.family == .highlighter)
             }
@@ -698,11 +696,11 @@ package struct ThicknessPreview {
     private func commitDelete(note: String, ids: Set<String>, alreadyHidden: Bool, copy textRects: [String: InkBounds]? = nil) {
         let strokeIds = Set(ids.filter { id in drawing?.strokes.contains { $0.markId == id } == true })
         if !alreadyHidden && !strokeIds.isEmpty { drawing?.setOverlay { $0.hidden.formUnion(strokeIds) }; redraw() }
-        let place = drawing.map(placement) ?? [:]
+        let place = drawing.map(placement) ?? [:], shifts = drawing?.overlay.shifts ?? [:]
         let clip = WorkerBox<Clip?>(nil)
         submit(note: note, reload: true, work: { handle, snapshot in
             if let textRects {
-                clip.set(try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, textRects: textRects,
+                clip.set(try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, shifts: shifts, textRects: textRects,
                                                     samples: { try decodeSamples(blob: handle.getSamples(markId: $0)) }))
             }
             var mutations: [MarkMutation] = [], deps = Set<String>()
@@ -729,10 +727,10 @@ package struct ThicknessPreview {
     /// The selection's marks as a clip: samples, brush, transform and text, in canvas units. Reads the samples on the worker.
     private func makeClip(_ s: InkSelectionState, note: String, done: @escaping @MainActor (Clip?) -> Void) {
         guard let model, let drawing else { done(nil); return }
-        let ids = s.ids, texts = s.texts, place = placement(drawing)
+        let ids = s.ids, texts = s.texts, place = placement(drawing), shifts = drawing.overlay.shifts
         model.readNote(id: note, work: { handle -> Clip in
             let snapshot = try handle.snapshot()
-            return try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, textRects: texts,
+            return try SelectionCommands.clip(snapshot: snapshot, ids: ids, placement: { place[$0] ?? .zero }, shifts: shifts, textRects: texts,
                                               samples: { try decodeSamples(blob: handle.getSamples(markId: $0)) })
         }, completion: { [weak self] result in
             switch result {
@@ -862,13 +860,13 @@ package struct ThicknessPreview {
 extension SelectionCommands {
     /// The selection as a clip (copy, cut, duplicate): each stroke's samples as stored with its brush and its transform to canvas
     /// space, each free text block with its words, style, corner and the box it fills. `samples` reads a stroke's saved samples.
-    static func clip(snapshot: NoteSnapshot, ids: Set<String>, placement: (String) -> CGPoint, textRects: [String: InkBounds],
+    static func clip(snapshot: NoteSnapshot, ids: Set<String>, placement: (String) -> CGPoint, shifts: [String: SIMD2<Float>] = [:], textRects: [String: InkBounds],
                      samples: (String) throws -> SampleChannels) throws -> Clip {
         var items: [ClipItem] = []
         for stroke in snapshot.strokes where ids.contains(stroke.id) && !stroke.tombstone {
             guard snapshot.sheets.contains(where: { $0.id == stroke.sheetId }) else { continue }
-            let p = placement(stroke.sheetId)
-            let canvas = InkAffine.canvas(stroke: stroke.transform, origin: (Double(p.x), Double(p.y)))
+            let p = placement(stroke.sheetId), shift = shifts[stroke.id] ?? .zero
+            let canvas = InkAffine.canvas(stroke: stroke.transform, origin: (Double(p.x) + Double(shift.x), Double(p.y) + Double(shift.y)))
             let channels = try samples(stroke.id)
             guard let b = InkBounds.of(InkGeometry.strokePoints(InkSamples(channels), canvas)) else { continue }
             let radius = InkGeometry.brushWidth(stroke.brush) / 2 * Float(hypot(canvas.b, canvas.d))

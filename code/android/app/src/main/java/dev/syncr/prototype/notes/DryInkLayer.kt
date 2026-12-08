@@ -124,16 +124,7 @@ internal class DryInkLayer(
 
     /** Draws one stroke. [canvas] maps canvas units to pixels at [scale]; [affine] places the stroke. */
     fun draw(canvas: Canvas, preview: InkPreview, affine: Affine, scale: Float) {
-        localValues[0] = affine.a.toFloat()
-        localValues[1] = affine.c.toFloat()
-        localValues[2] = affine.tx.toFloat()
-        localValues[3] = affine.b.toFloat()
-        localValues[4] = affine.d.toFloat()
-        localValues[5] = affine.ty.toFloat()
-        localValues[6] = 0f
-        localValues[7] = 0f
-        localValues[8] = 1f
-        local.setValues(localValues)
+        place(affine)
         canvas.withMatrix(local) {
             // Zoomed far out a pen line is under a pixel and would vanish: draw it as a plain line a pixel and a bit wide.
             val hairline = brushWidth(preview.brush) * scale < MIN_PIXELS
@@ -149,10 +140,27 @@ internal class DryInkLayer(
         }
     }
 
+    private fun place(affine: Affine) {
+        localValues[0] = affine.a.toFloat()
+        localValues[1] = affine.c.toFloat()
+        localValues[2] = affine.tx.toFloat()
+        localValues[3] = affine.b.toFloat()
+        localValues[4] = affine.d.toFloat()
+        localValues[5] = affine.ty.toFloat()
+        localValues[6] = 0f
+        localValues[7] = 0f
+        localValues[8] = 1f
+        local.setValues(localValues)
+    }
+
     /** Draws an in-progress stroke directly, for when the wet layer is not attached. */
-    fun drawLive(canvas: Canvas, channels: SampleChannels, brush: Brush, scale: Float) {
-        strokeToScreen.setScale(scale, scale)
-        renderer.draw(canvas, InkBrushes.stroke(channels, InkBrushes.brush(brush, dark)), strokeToScreen)
+    fun drawLive(canvas: Canvas, channels: SampleChannels, brush: Brush, scale: Float, affine: Affine = IDENTITY) {
+        place(affine)
+        canvas.withMatrix(local) {
+            strokeToScreen.set(local)
+            strokeToScreen.postScale(scale, scale)
+            renderer.draw(this, InkBrushes.stroke(channels, InkBrushes.brush(brush, dark)), strokeToScreen)
+        }
     }
 
     private fun rebuild() {

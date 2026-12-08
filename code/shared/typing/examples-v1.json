@@ -23,7 +23,7 @@
   "every-command-clears-its-token"
  ],
  "examples": [
-  {"id": "S1", "rule": "A lone slash opens the menu with every command", "before": "/|", "steps": [{"op": "token", "query": ""}, {"op": "menu", "count": 22, "rows": ["text", "h1", "h2"]}]},
+  {"id": "S1", "rule": "A lone slash opens the menu with every command", "before": "/|", "steps": [{"op": "token", "query": ""}, {"op": "menu", "count": 23, "rows": ["text", "h1", "h2"]}]},
   {"id": "S2", "rule": "A line command keeps the words and changes the prefix", "before": "Buy milk /to|", "steps": [{"op": "menu-enter", "after": "- [ ] Buy milk|"}]},
   {"id": "S3", "rule": "A command on an empty line", "before": "/h2|", "steps": [{"op": "menu-enter", "after": "## |"}]},
   {"id": "S4", "rule": "A heading replaces a heading", "before": "## Title /h1|", "steps": [{"op": "menu-enter", "after": "# Title|"}]},

@@ -1,6 +1,10 @@
 import Foundation
 
-public enum EngineEvent: Sendable { case ask(RequestInput), reply(RequestInput), pause(RequestInput) }
+public enum EngineEvent: Sendable {
+    case ask(RequestInput), reply(RequestInput), pause(RequestInput)
+    /// Draw the selection: needs `InkSupport`. `instruction` is the user's own words, or empty.
+    case sketch(RequestInput)
+}
 /// The named stage a pass is in. Reported through `EngineOutput.step`, at each change only.
 public enum CompanionStep: String, Sendable, Equatable { case deciding, thinking, writing }
 public enum EngineOutput: Sendable {
@@ -8,6 +12,8 @@ public enum EngineOutput: Sendable {
     case firstToken(seconds: Double)
     case textPreview(StreamTextPreview?)
     case item(StreamItem)
+    /// An event of the pass's ink item (`item` is 0: a pass draws at most one). Stage its strokes like any item; drop them on `.refused`.
+    case ink(item: Int, event: InkEvent)
     case usage(Usage)
     case gate(GateDecision, seconds: Double)
     case finished, cancelled, failed(String)
@@ -18,7 +24,7 @@ public actor CompanionEngine {
     private var trigger = TriggerMachine(); private var budget: BudgetMeter
     private var task: Task<Void, Never>?; private var active: UUID?; private var cancelling = false; private var readingPass = false
     private var sink: AsyncStream<EngineOutput>.Continuation?
-    private var lastStep: CompanionStep?
+    private var lastStep: CompanionStep?; private var timedFirstToken = false
     private var logWrites: Task<Void, Never>?
     public private(set) var lastRequest: String?
     private let traceSink: TraceSink?; private var pass: PassTrace?
@@ -33,6 +39,9 @@ public actor CompanionEngine {
     }
     /// The owner is typing: an ask or a pause is likely next, so get the provider's process ready now (it is cheap when already ready).
     public func activity(at time: TimeInterval) async { trigger.activity(at: time); if trigger.mode != .off { provider.warmUp(model: models.answer) }; await cancel() }
+    /// A Sketch looks likely (a selection was made, the command is opening): start the ink model's process now, so the first
+    /// sketch does not pay the cold start. Nothing keeps one otherwise; an unused one retires on the provider's idle rule.
+    public func prepareSketch() { if trigger.mode != .off { provider.warmUp(model: models.ink) } }
     public func idleActivity(at time: TimeInterval) { trigger.idleActivity(at: time) }
     public func meter() -> BudgetMeter { budget.rollover(day: BudgetMeter.dayKey()); return budget }
     public func setLimits(tokens: Int, requests: Int) { budget.tokenLimit = max(1, tokens); budget.requestLimit = max(1, requests) }
@@ -45,9 +54,15 @@ public actor CompanionEngine {
         if trigger.mode != .off { provider.warmUp(model: models.answer) }   // cancelling ended the child; have the next one starting before the next ask
     }
     public func shutdown() async { await cancel(); await provider.shutdown() }
-    public func events(for event: EngineEvent, at time: TimeInterval, confirmedBudget: Bool = false) throws -> AsyncStream<EngineOutput> {
-        let input: RequestInput; let reading: Bool
-        switch event { case .ask(let v), .reply(let v): input = v; reading = false; case .pause(let v): input = v; reading = true }
+    public func events(for event: EngineEvent, at time: TimeInterval, confirmedBudget: Bool = false, ink: InkSupport? = nil) throws -> AsyncStream<EngineOutput> {
+        let input: RequestInput; var reading = false, sketch = false
+        switch event {
+        case .ask(let v), .reply(let v): input = v
+        case .pause(let v): input = v; reading = true
+        case .sketch(let v):
+            input = v; sketch = true
+            guard ink != nil else { throw CompanionError.unavailable("Sketch is not available here.") }
+        }
         guard !cancelling else {
             if reading { return AsyncStream { $0.finish() } }
             throw CompanionError.unavailable("The previous pass is being cancelled.")
@@ -56,12 +71,12 @@ public actor CompanionEngine {
         if reading {
             guard trigger.tick(at: time) else { return AsyncStream { $0.finish() } }
         } else { try trigger.ask(at: time, confirmedBudget: confirmedBudget) }
-        let id = UUID(); active = id; readingPass = reading; lastStep = nil
+        let id = UUID(); active = id; readingPass = reading; lastStep = nil; timedFirstToken = false
         pass = traceSink == nil ? nil : PassTrace(purpose: reading ? "read" : "ask"); pass?.mark(.ask)
         return AsyncStream { continuation in
             sink = continuation
             continuation.onTermination = { [weak self] reason in if case .cancelled = reason { Task { await self?.cancelIfActive(id) } } }
-            task = Task { await self.run(id: id, input: input, reading: reading) }
+            task = Task { await self.run(id: id, input: input, reading: reading, sketch: sketch, ink: ink, confirmedBudget: confirmedBudget) }
         }
     }
     private func cancelIfActive(_ id: UUID) async { if active == id { await cancel() } }
@@ -80,60 +95,74 @@ public actor CompanionEngine {
         pass.mark(.done); pass.fact("outcome", outcome); traceSink?.write(pass.line()); self.pass = nil
     }
     private func step(_ value: CompanionStep, id: UUID) throws { guard lastStep != value else { return }; try emit(.step(value), id: id); lastStep = value }
-    private func run(id: UUID, input original: RequestInput, reading: Bool) async {
+    private func run(id: UUID, input original: RequestInput, reading: Bool, sketch: Bool, ink: InkSupport?, confirmedBudget: Bool) async {
         do {
             var input = original; pass?.mark(.started)
+            var sketching = sketch, sketched = original
             if reading {
                 try step(.deciding, id: id)
                 let start = Date(); var gateInput = input; gateInput.web = false; gateInput.pagePNG = nil; gateInput.images = []
                 var request = try StreamRequest(model: models.gate, input: gateInput, purpose: .gate)
                 request.trace = pass?.leg("gate"); request.trace?.mark(.requestBuilt)
-                let text = try await collect(request, id: id, limit: 2048)
+                var text = ""
+                lastRequest = try provider.streamPreview(request)
+                try await receive(request, id: id) { delta in
+                    text += delta
+                    guard text.utf8.count <= 2048 else { throw CompanionError.invalid("collected stream limit") }
+                    return true
+                }
                 let decision = try GateDecision.decode(text); let elapsed = Date().timeIntervalSince(start)
                 record(LocalLogEntry(event: "gate", passage: selected(input), model: models.gate, gate: decision, seconds: elapsed))
                 try emit(.gate(decision, seconds: elapsed), id: id)
                 if !decision.speaks { try emit(.item(.quiet), id: id); await flushLog(); finish(id); return }
                 // Budget includes the gate. Never silently run an answer beyond its limit.
                 if budget.reached { throw CompanionError.budget }
-                // The gate may still ask for a picture; there is none to give until ink, so it is explained in words.
+                // A picture is a sketch of the changed passage; with nothing to draw it, an explanation in words.
+                if decision.kind == "picture" && ink != nil { sketching = true; sketched.instruction = "" }
                 let kind = decision.kind == "picture" ? "explanation" : decision.kind
                 input.instruction = "Read along: add at most one margin note. Give a \(kind) about this passage. " + input.instruction
+            }
+            if sketching, let ink {
+                if try await draw(sketched, ink: ink, id: id) { pass?.fact("ink_fallback", "0"); await flushLog(); finish(id); return }
+                // No drawing: the same pass answers in words, as an explain ask would, and says nothing about it.
+                pass?.fact("ink_fallback", "1")
+                if budget.reached && !confirmedBudget { throw CompanionError.budget }
+                if !reading { input.instruction = "Explain the selected passage." + (input.instruction.isEmpty || input.instruction == RequestInput.defaultInstruction ? "" : " " + input.instruction) }
+                input.instruction += Self.wordsOnly
+            }
+            if reading {
+                // Framed above, after the gate.
             } else if let thread = input.askThreadID {
                 input.instruction = "Asked directly in thread \(thread): answer with reply items whose threadID is \"\(thread)\", not margin items. At most about 400 words in all: short paragraphs, lists, inline code and fenced code blocks with a language tag; split a longer walkthrough into several reply items in order. Margin items only for brief side notes of at most 60 words. " + input.instruction
             } else {
                 input.instruction = "Asked directly: answer in margin items of at most 150 words each, kind explanation; split a longer walkthrough into several in order. " + input.instruction
             }
-            var request = try StreamRequest(model: models.answer, input: input)
-            request.trace = pass?.leg("answer"); request.trace?.mark(.requestBuilt)
-            var parser = ItemStreamParser(input: input, marginWords: reading || input.askThreadID != nil ? 60 : 150); var marginCount = 0
-            let start = Date(); var first = true; var metered = false
-            lastRequest = try provider.streamPreview(request)
-            try step(.thinking, id: id)
-            do {
-                for try await event in provider.stream(request) {
-                    try alive(id)
-                    switch event {
-                    case .usage(let usage): budget.record(usage, day: BudgetMeter.dayKey()); metered = true; try emit(.usage(usage), id: id)
-                    case .text(let text):
-                        if first && !text.isEmpty { first = false; request.trace?.mark(.firstByte); try emit(.firstToken(seconds: Date().timeIntervalSince(start)), id: id) }
-                        var parsed: [ParsedStreamEvent] = []
-                        do { try parser.append(text) { parsed.append($0) } }
-                        catch {
-                            // Preserve all complete items from this very chunk before reporting malformed trailing input.
-                            try consume(parsed, id: id, reading: reading, marginCount: &marginCount)
-                            throw error
-                        }
-                        try consume(parsed, id: id, reading: reading, marginCount: &marginCount)
+            // A read-along note stays words, and a refused sketch gets no second try.
+            let answered = try await answer(input, reading: reading, ink: reading || sketching ? nil : ink, id: id)
+            // The words are out; now the drawing they asked for, in the same pass.
+            if let about = answered.about, let ink {
+                var drew = false
+                if !budget.reached || confirmedBudget {
+                    var asked = original; asked.instruction = about
+                    do {
+                        drew = try await draw(asked, ink: ink, id: id)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        // Words already succeeded: a failed optional follow-up sketch drops its ink rather than failing the pass.
+                        guard answered.words else { throw error }
+                        try emit(.ink(item: 0, event: InkEvent(.refused("The follow-up sketch failed."))), id: id)
+                        drew = false
                     }
+                    pass?.fact("ink_fallback", drew ? "0" : "1")
                 }
-                var final: [ParsedStreamEvent] = []
-                try parser.finish { final.append($0) }
-                try consume(final, id: id, reading: reading, marginCount: &marginCount)
-            } catch {
-                if !metered { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
-                throw error
+                // All the answer gave was a brief, and there is no drawing: ask again for words.
+                if !drew && !answered.words {
+                    if budget.reached && !confirmedBudget { throw CompanionError.budget }
+                    input.instruction += Self.wordsOnly
+                    _ = try await answer(input, reading: reading, ink: nil, id: id)
+                }
             }
-            if !metered { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
             await flushLog(); finish(id)
         } catch is CancellationError {
             if active == id { await cancel() }
@@ -143,31 +172,100 @@ public actor CompanionEngine {
             sink?.yield(.failed(String(describing: error))); finish(id, success: false)
         }
     }
-    private func consume(_ parsed: [ParsedStreamEvent], id: UUID, reading: Bool, marginCount: inout Int) throws {
+    private static let wordsOnly = " Words only: no drawing made of characters."
+    /// What an answer has given: whether it showed any words, and the brief for a drawing it ended with.
+    private struct Answered { var margins = 0; var words = false; var about: String? }
+    private func answer(_ input: RequestInput, reading: Bool, ink: InkSupport?, id: UUID) async throws -> Answered {
+        var request = try StreamRequest(model: models.answer, input: input, ink: ink)
+        var briefs = ink != nil && !input.isInkOnly
+        if briefs && !provider.carriesInk(request) { briefs = false; request = try StreamRequest(model: models.answer, input: input) }
+        request.trace = pass?.leg("answer"); request.trace?.mark(.requestBuilt)
+        var parser = ItemStreamParser(input: input, marginWords: reading || input.askThreadID != nil ? 60 : 150, sketches: briefs)
+        var state = Answered()
+        lastRequest = try provider.streamPreview(request)
+        try step(.thinking, id: id)
+        try await receive(request, id: id) { text in
+            var parsed: [ParsedStreamEvent] = []
+            do { try parser.append(text) { parsed.append($0) } }
+            catch {
+                // Preserve all complete items from this very chunk before reporting malformed trailing input.
+                try consume(parsed, id: id, reading: reading, state: &state)
+                throw error
+            }
+            try consume(parsed, id: id, reading: reading, state: &state)
+            return true
+        }
+        var final: [ParsedStreamEvent] = []
+        try parser.finish { final.append($0) }
+        try consume(final, id: id, reading: reading, state: &state)
+        return state
+    }
+    private func consume(_ parsed: [ParsedStreamEvent], id: UUID, reading: Bool, state: inout Answered) throws {
         for value in parsed {
             switch value {
             case .textPreview(let preview): if preview != nil { try self.step(.writing, id: id) }; try emit(.textPreview(preview), id: id)
             case .item(let item):
-                switch item { case .margin, .canvasMargin, .reply: try step(.writing, id: id); default: break }
-                if !reading || marginCount < 1 {
+                switch item { case .margin, .canvasMargin, .reply: try step(.writing, id: id); state.words = true; default: break }
+                if !reading || state.margins < 1 {
                     try emit(.item(item), id: id)
-                    if item.isMargin { marginCount += 1 }
+                    if item.isMargin { state.margins += 1 }
                 }
+            case .sketch(let about): if state.about == nil { state.about = about; pass?.mark(.sketchBrief) }
             }
         }
     }
-    private func collect(_ request: StreamRequest, id: UUID, limit: Int = 262144) async throws -> String {
-        lastRequest = try provider.streamPreview(request); var text = ""; var metered = false
-        do {
-            for try await event in provider.stream(request) {
-                try alive(id)
-                switch event {
-                case .text(let delta): text += delta; guard text.utf8.count <= limit else { throw CompanionError.invalid("collected stream limit") }
-                case .usage(let usage): budget.record(usage, day: BudgetMeter.dayKey()); metered = true; try emit(.usage(usage), id: id)
+    /// One provider request: its usage is metered (or counted as unreported), its first text timed, and each delta handed to `text`,
+    /// which returns false to stop reading.
+    private func receive(_ request: StreamRequest, id: UUID, _ text: (String) throws -> Bool) async throws {
+        let start = Date(); var first = true, metered = false
+        defer { if !metered { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) } }
+        for try await event in provider.stream(request) {
+            try alive(id)
+            switch event {
+            case .usage(let usage): budget.record(usage, day: BudgetMeter.dayKey()); metered = true; try emit(.usage(usage), id: id)
+            case .text(let delta):
+                // The gate's answer is not shown, so its first token is not the pass's.
+                if first && !delta.isEmpty && request.purpose != .gate {
+                    first = false; request.trace?.mark(.firstByte)
+                    // Once per pass: a sketch after the words must not restate when the words began.
+                    if !timedFirstToken { timedFirstToken = true; try emit(.firstToken(seconds: Date().timeIntervalSince(start)), id: id) }
                 }
+                if try !text(delta) { return }
             }
-        } catch { if !metered { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }; throw error }
-        if !metered { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }; return text
+        }
+    }
+    /// The sketch pass: the ink model's bytes go to the host's reader and its events go out. False when there is no drawing to
+    /// keep, because the route cannot draw or the item was refused: no repair and no second try, the caller answers in words.
+    private func draw(_ input: RequestInput, ink: InkSupport, id: UUID) async throws -> Bool {
+        if input.isInkOnly { return false }   // handwriting alone cannot be sketched yet
+        var request = try StreamRequest(model: models.ink, input: input, purpose: .ink, ink: ink)
+        guard provider.carriesInk(request), let reader = try? ink.reader(input) else { return false }
+        request.trace = pass?.leg("ink"); request.trace?.mark(.requestBuilt)
+        lastRequest = try provider.streamPreview(request)
+        try step(.thinking, id: id)
+        var refused = false
+        try await receive(request, id: id) { text in
+            refused = try forward(reader.feed(Data(text.utf8)), id: id)
+            return !refused
+        }
+        if !refused { refused = try forward(reader.finish(), id: id) }
+        if refused { await provider.cancelStream(); try alive(id) }   // the words must not wait for, or collide with, the rest of the item
+        return !refused
+    }
+    /// Passes a reader's events on. True when the item was refused.
+    private func forward(_ events: [InkEvent], id: UUID) throws -> Bool {
+        for event in events {
+            switch event.kind {
+            case .skeletonReady: pass?.mark(.inkSkeleton); try step(.writing, id: id)
+            case .step, .callout, .done:
+                if event.payload != nil { pass?.mark(.inkStrokes) }
+                if event.kind == .done { pass?.mark(.inkDone) }
+            case .refused: break
+            }
+            try emit(.ink(item: 0, event: event), id: id)
+            if case .refused = event.kind { return true }
+        }
+        return false
     }
     /// The decision log is bookkeeping: write it behind the pass, not between the gate and the answer.
     /// It is all written before the pass reports `.finished`, so a host reading the log after that sees every line.

@@ -34,8 +34,8 @@ internal class SubscriptionTransport {
             require(!source.request(2_000_001L)) { "Server response exceeded its limit." }
             return source.readUtf8()
         }
-        fun stream(response: Response, onText: ((String) -> Unit)?): String {
-            val parser = ResponseStream(onText); val input = requireNotNull(response.body).source()
+        fun stream(response: Response, onText: ((String) -> Unit)?, onDelta: ((String) -> Unit)? = null): String {
+            val parser = ResponseStream(onText, onDelta = onDelta); val input = requireNotNull(response.body).source()
             var bytes = 0L; val data = StringBuilder()
             while (!input.exhausted()) {
                 val line = input.readUtf8LineStrict(256_000)

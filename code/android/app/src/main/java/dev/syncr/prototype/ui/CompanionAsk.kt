@@ -46,12 +46,14 @@ import androidx.compose.ui.window.DialogProperties
 import dev.syncr.prototype.companion.PhoneCompanion
 import dev.syncr.prototype.companion.SubscriptionClient
 import dev.syncr.prototype.notes.NotesRepository
+import dev.syncr.prototype.notes.SketchTarget
 import dev.syncr.prototype.notes.TextDraft
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +72,8 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
     var models by remember { mutableStateOf(emptyList<SubscriptionClient.Model>()) }
     var model by remember { mutableStateOf(client.model) }
     var choosing by remember { mutableStateOf(false) }
+    var inkModel by remember { mutableStateOf(client.inkModel) }
+    var choosingInk by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -82,6 +86,9 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
         check(models.isNotEmpty()) { "This account has no models it can use here." }
         // Keep the remembered model while the account still offers it; else the first the account lists.
         choose(models.firstOrNull { it.id == model?.id } ?: models.first())
+        // Sketches go to a fast model when the account lists one.
+        inkModel = models.firstOrNull { it.id == inkModel?.id } ?: models.firstOrNull { "luna" in it.id } ?: models.firstOrNull { "terra" in it.id } ?: model
+        client.inkModel = inkModel
     }
     fun run(message: String, action: suspend () -> Unit) {
         busy = true; status = message
@@ -120,6 +127,10 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
                 if (models.isEmpty()) run("Loading models…") { loadModels(); choosing = true } else choosing = !choosing
             }
             if (choosing) models.forEach { m -> SettingsOption(m.name, selected = m.id == model?.id) { choose(m); choosing = false } }
+            MenuRow("Sketch model", inkModel?.name ?: "The fastest the account lists", enabled = !busy) {
+                if (models.isEmpty()) run("Loading models…") { loadModels(); choosingInk = true } else choosingInk = !choosingInk
+            }
+            if (choosingInk) models.forEach { m -> SettingsOption(m.name, selected = m.id == inkModel?.id) { inkModel = m; client.inkModel = m; choosingInk = false } }
             Row {
                 TextAction("Usage and limits", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage"))) } })
                 TextAction("Sign out", {
@@ -151,7 +162,9 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
  */
 @Composable
 internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft, selectionStart: Int, selectionEnd: Int,
-    dismiss: () -> Unit, saved: () -> Unit) {
+    dismiss: () -> Unit, saved: () -> Unit, initialSketch: Boolean = false,
+    /** Starts a sketch of the passage; the sheet then closes so the pen can be watched. */
+    sketch: (PhoneCompanion.Span, String, SubscriptionClient.Model) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     val client = remember { SubscriptionClient.get(context) }
@@ -159,6 +172,7 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
     val passage = remember(draft) { PhoneCompanion.passage(draft.text, selectionStart, selectionEnd) }
     var question by rememberSaveable { mutableStateOf("") }
     var model by remember { mutableStateOf<SubscriptionClient.Model?>(null) }
+    var sketching by rememberSaveable { mutableStateOf(initialSketch) }
     var account by remember { mutableStateOf(false) }
     var streamed by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<String?>(null) }
@@ -210,9 +224,18 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 enabled = !busy, minLines = 2,
                 placeholder = if (passage != null) "Ask about this, or leave empty to have it explained" else "Ask a question; it becomes the note's next line")
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Chip("Sketch", selected = sketching, enabled = !busy,
+                    description = if (sketching) "A diagram is drawn under the passage. Turn off" else "Draw a diagram of the passage instead") { sketching = !sketching }
                 Spacer(Modifier.weight(1f))
-                PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
+                if (sketching) PrimaryAction("Sketch", enabled = !busy && model != null && passage != null) {
+                    val using = model; val about = passage
+                    if (using != null && about != null) { sketch(about, question, using); saved() }
+                }
+                else PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
             }
+            if (sketching && model == null) Text("This phone can only sketch with a ChatGPT plan sign-in. Without one, sketch on the Mac: the drawing comes here by sync.",
+                style = Syncr.type.caption, color = c.attention)
+            if (sketching && passage == null) Text("Write or select a passage to sketch first.", style = Syncr.type.caption, color = c.attention)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(model?.let { "ChatGPT · ${it.name}" } ?: "Not signed in yet", style = Syncr.type.caption, color = c.muted, modifier = Modifier.weight(1f))
                 if (model != null) TextAction(if (account) "Hide account" else "Account", { account = !account }, enabled = !busy)
@@ -237,6 +260,21 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
             Text("Only this note's text and your question are sent to OpenAI, and only when you tap Ask.", style = Syncr.type.caption, color = c.faint)
         }
     }
+}
+
+/**
+ * One sketch on the phone's own sign-in: the ink model draws it; if the core refuses the item, the passage is answered in
+ * words by the answering model, saved under it like any ask. Run in a scope that outlives the sheet.
+ */
+internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionClient, target: SketchTarget, title: String, draft: TextDraft,
+    passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model) {
+    repo.drawSketch(target, source = { feed ->
+        client.sketch((client.inkModel ?: answering).id, PhoneCompanion.sketchInput(draft.text, passage, question)) { feed(it.toByteArray()) }
+    }, inWords = {
+        val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
+        repo.state.first { !it.unsaved && !it.busy }
+        repo.saveAsk(draft, passage, question, words)
+    })
 }
 
 internal fun copyText(context: Context, text: String) {

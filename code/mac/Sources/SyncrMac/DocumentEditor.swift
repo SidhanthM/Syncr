@@ -36,6 +36,8 @@ import AppKit
     }
     private var canEdit: Bool { document?.writable == true && !reading }
     var onActivity: (() -> Void)?
+    /// A passage was selected (not a bare caret): a sketch may be asked for next.
+    var onSelected: (() -> Void)?
     package var imageGaps: [Int: CGFloat] = [:] {
         didSet { if imageGaps != oldValue { refreshPreview() } }
     }
@@ -70,6 +72,7 @@ import AppKit
     var slashCommands: [SlashCommand] = []
     /// `/ask`: the companion asks about the paragraph the caret is in.
     var onAsk: (() -> Void)?
+    var onSketch: (() -> Void)?
     /// The text column in canvas units (`DocumentLayout.columnWidth()`): the left edge stays, the setting moves the right one.
     package let columnLeft = DocumentLayout.columnLeft
     package private(set) var columnRight: CGFloat = 1500
@@ -296,6 +299,7 @@ import AppKit
         // TextKit has just taken the typing attributes from beside the caret, which may be hidden syntax.
         if alreadyStyled() { setTypingAttributes() } else { style() }
         updateMenu(typing: false)
+        if textView.selectedRange().length > 0 { onSelected?() }
     }
     package func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
     package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
@@ -452,6 +456,7 @@ import AppKit
         window?.makeFirstResponder(textView)
         switch outcome.action {
         case .ask?: onAsk?()
+        case .sketch?: onSketch?()
         case .completeNote?: updateMenu(typing: true)
         case nil: break
         }

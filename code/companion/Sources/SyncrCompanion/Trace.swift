@@ -22,6 +22,10 @@ public enum TraceStage: String, Sendable, CaseIterable {
     case firstByte = "first_byte"
     /// The engine emitted the first visible text (preview or item) for the host.
     case textShown = "text_shown"
+    /// A text answer's brief for a drawing was read.
+    case sketchBrief = "sketch_brief"
+    /// The ink reader reported the skeleton, the first event the host made strokes for, and the whole item.
+    case inkSkeleton = "ink_skeleton", inkStrokes = "ink_strokes", inkDone = "ink_done"
     case done
 }
 

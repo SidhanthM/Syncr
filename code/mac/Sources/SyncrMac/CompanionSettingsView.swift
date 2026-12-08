@@ -8,7 +8,7 @@ import SyncrCompanion
     private let stack = NSStackView()
     private var sections: [SettingItem.ID: NSView] = [:]
     private var didRefresh = false
-    private let provider = NSPopUpButton(), reading = NSPopUpButton(), asking = NSPopUpButton()
+    private let provider = NSPopUpButton(), reading = NSPopUpButton(), asking = NSPopUpButton(), sketching = NSPopUpButton()
     private let accountState = SettingsUI.label("Not checked", size: 11.5, colour: Theme.muted)
     private let key = NSSecureTextField(string: "")
     private let keyControls = NSStackView(), accountActions = NSStackView()
@@ -110,9 +110,11 @@ import SyncrCompanion
     private func buildModels() {
         configure(reading, label: "Reading model", action: #selector(modelsChanged))
         configure(asking, label: "Answer model", action: #selector(modelsChanged))
+        configure(sketching, label: "Sketch model", action: #selector(modelsChanged))
         addSection(.models, title: "Models", symbol: "cpu", rows: [
             field("Reading", detail: "Checks whether a passage needs attention.", control: reading, separator: true),
-            field("Answering", detail: "Explains the passage and replies.", control: asking)
+            field("Answering", detail: "Explains the passage and replies.", control: asking),
+            field("Sketching", detail: "Draws a diagram with the pen; a small fast model.", control: sketching)
         ])
     }
     private func buildUsage() {
@@ -205,7 +207,7 @@ import SyncrCompanion
     }
     private func populateModels() {
         guard let source else { return }
-        for (popup, selected) in [(reading, source.preferences.readingModel), (asking, source.preferences.askingModel)] {
+        for (popup, selected) in [(reading, source.preferences.readingModel), (asking, source.preferences.askingModel), (sketching, source.preferences.inkModel)] {
             popup.removeAllItems()
             for model in models {
                 popup.addItem(withTitle: model.id)
@@ -230,7 +232,7 @@ import SyncrCompanion
         key.stringValue = ""; models = []
         var p = source.preferences
         p.provider = selectedProvider
-        p.readingModel = ""; p.askingModel = ""
+        p.forgetModels()
         showProviderControls()
         source.savePreferences(p)
         reloadPreferences()
@@ -240,6 +242,7 @@ import SyncrCompanion
         var p = source.preferences
         if let id = reading.selectedItem?.representedObject as? String { p.readingModel = id }
         if let id = asking.selectedItem?.representedObject as? String { p.askingModel = id }
+        if let id = sketching.selectedItem?.representedObject as? String { p.inkModel = id }
         source.savePreferences(p)
     }
     @objc private func limitsChanged() {

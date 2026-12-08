@@ -18,7 +18,7 @@ class SharedNumbersTest {
         val names = dev.syncr.core.slashCommands().map { it.name }
         assertEquals(names.toSet(), Slash.actions.keys)
         assertEquals(names, Slash.commands.map { it.name })
-        assertEquals(22, names.size)
+        assertEquals(23, names.size)
     }
 
     @Test fun theThrottleIsTheCoresNumbers() {

@@ -67,6 +67,10 @@ import SyncrCore
         set { cards.onStreamingAskChanged = newValue }
     }
     var onCompanionActivity: ((Bool) -> Void)?
+    /// The companion's pen (companion ink v1, M2): its strokes ride the live-ink layer while it draws.
+    package let sketchPen: SketchPen
+    /// Where sketch strokes are drawn now (`CompanionCardLayer.onSketchShifts`), kept for each drawing a reload brings.
+    private var sketchShifts: [String: SIMD2<Float>] = [:]
     /// The text lines or the cards may have moved: the link sends the pad a new `layout` (native pad v1 N.3), coalesced there.
     package var onTextLayoutChanged: (() -> Void)?
     private let textLayer = CanvasTextLayer()
@@ -103,6 +107,7 @@ import SyncrCore
         canvas = CanvasView(frame: .zero, device: device)
         mover = NoteViewportController(canvasSession: canvasSession)
         cards = CompanionCardLayer(editor: documentEditor)
+        sketchPen = SketchPen(device: device)
         inkEdit = InkEditSession(model: model)
         inkOverlay = InkSelectionOverlay(session: inkEdit)
         super.init(frame: .zero)
@@ -137,6 +142,16 @@ import SyncrCore
         cards.inWindow = { [weak self] in self?.window != nil }
         cards.onReposition = { [weak self] in self?.positionText() }
         cards.onItemsChanged = { [weak self] in self?.refreshCanvasItems() }
+        cards.sketchExtent = { [weak self] in self?.sketchExtent($0) }
+        cards.onSketchShifts = { [weak self] shifts in
+            guard let self else { return }
+            self.sketchShifts = shifts
+            self.applySketchShifts()
+        }
+        cards.streamOverlay.wantsLayer = true
+        cards.streamOverlay.layer?.addSublayer(sketchPen.tip)
+        sketchPen.redraw = { [weak self] in self?.redrawInk() }
+        sketchPen.ownerDrawing = { [weak self] in self?.live?.engine.currentFrame.strokes.isEmpty == false }
         padOutline.isHidden = true
         textLayer.addSubview(padOutline)
         documentEditor.onActivity = { [weak self] in self?.onCompanionActivity?(false); self?.sticky.activity() }
@@ -245,6 +260,10 @@ import SyncrCore
     }
 
     package func noteChanged() {
+        applySketchShifts()
+        sketchPen.drawingChanged(model.drawing)
+        // A sketch's room under its paragraph comes from its strokes, which a load or reload has just brought.
+        if cards.hasSketches { cards.refresh() }
         inkEdit.drawingChanged()
         syncCanvas()
         updateLegacyHeight()
@@ -679,11 +698,61 @@ import SyncrCore
         }
     }
 
+    /// The shifts the cards last worked out, on the drawing shown now (a reload brings a new drawing, with no shifts).
+    private func applySketchShifts() {
+        guard let drawing = model.drawing, drawing.overlay.shifts != sketchShifts else { return }
+        drawing.setOverlay { $0.shifts = sketchShifts }
+        inkEdit.drawingChanged()
+        requestRedraw()
+    }
+    /// How far below its anchor point a stored sketch reaches: its offset, then its strokes where they are stored (a part dragged away does not
+    /// stretch the text, as on the phone). Nil until they are loaded.
+    private func sketchExtent(_ record: CompanionBody) -> CGFloat? {
+        guard case .sketch(_, _, let originY, _, let offsetY, let parts, _) = record, let drawing = model.drawing else { return nil }
+        let ids = Set(parts.flatMap(\.strokes))
+        var bottom: Float?
+        for s in drawing.strokes where s.markId.map(ids.contains) == true {
+            guard let low = s.samples?.bounds?.bottom else { continue }
+            let y = s.originY + Float(drawing.geometry.origin(ofSheet: s.sheetId).y) + low + (s.brush.map(InkGeometry.brushWidth) ?? 0) / 2
+            bottom = max(bottom ?? y, y)
+        }
+        return bottom.map { CGFloat(offsetY + $0 - originY) }
+    }
+    /// The anchor point and request for a new sketch under the passage ending at UTF-16 `passageEnd`, laid out to stay where the cards will
+    /// keep it. Its labels keep off the owner's strokes below the passage.
+    package func sketchRequest(anchorID: String, passageEnd: Int, seed: UInt32) -> SketchRequest {
+        let at = cards.sketchAnchor(passageEnd: passageEnd)
+        let page = geometry.origin(ofSheet: model.drawing?.sheetId ?? "")
+        let band = CGRect(x: -10_000, y: at.y, width: 20_000, height: 3000)
+        let obstacles = (model.drawing?.strokes ?? []).compactMap { s -> SketchRect? in
+            guard let drawing = model.drawing else { return nil }
+            let o = drawing.origin(of: s)
+            let r = CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
+            guard r.intersects(band) else { return nil }
+            return SketchRect(x: Float(r.minX - page.x), y: Float(r.minY - page.y), width: Float(r.width), height: Float(r.height))
+        }
+        return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(at.x - page.x), columnWidth: Float(documentEditor.textWidth),
+                             anchorY: Float(at.y - page.y), obstacles: obstacles)
+    }
+    /// Where the sheet the sketch is stored on sits: the pen draws its strokes from there.
+    package var sketchSheetOrigin: CGPoint { geometry.origin(ofSheet: model.drawing?.sheetId ?? "") }
+    /// The sketch being drawn, for the cards: its record, passage end, reach and caption. Nil drops it.
+    package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? {
+        get { cards.pendingSketch }
+        set { cards.pendingSketch = newValue }
+    }
+    /// The companion's pen moved: the wet layer only, the text stays where it is.
+    private func redrawInk() {
+        guard liveDriven else { canvas.setNeedsDisplay(canvas.bounds); return }
+        redrawWanted = true
+        wake()
+    }
+
     private func present(_ drawable: CAMetalDrawable, wet: WetFrame?, times: [UInt64], sent: [UInt64] = [], cold: Bool, done: (@Sendable () -> Void)? = nil) {
         guard let renderer else { return }
         if !configured, let layer = canvas.layer as? CAMetalLayer { configure(layer) }
         let frameViewport = viewport
-        let wet = PenProbe.overlay(wet, note: model.shownNote, device: device)
+        let wet = sketchPen.overlay(PenProbe.overlay(wet, note: model.shownNote, device: device))
         let adaptive = motion.transaction(viewport: frameViewport, size: canvas.bounds.size,
                                           animating: mover.animating || canvas.inLiveResize, ink: !times.isEmpty)
         // The hitch hunt's switch (false in the shipped app): plain arrival, never the window's transaction.

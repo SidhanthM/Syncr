@@ -52,9 +52,14 @@ import kotlin.math.ceil
 internal class PadNoteLayer(private val context: Context, private val invalidate: () -> Unit, private val hidden: (String) -> Boolean = { false }) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val scene = CanvasScene()
-    private val text = TextLayer(invalidate = invalidate, onExtent = { invalidate() }).apply { reduced = true } // no page-change dissolve on a pad
+    private val text = TextLayer(invalidate = invalidate, onExtent = { laidOut() }).apply { reduced = true } // no page-change dissolve on a pad
     private val dry = DryInkLayer(scope = { scope }, isHandedOff = scene::hasStrokeHandoff, invalidate = invalidate)
     private val renderer = NoteRenderer(scene, text, dry, requestFrame = invalidate)
+    /** Sketches follow their text here as on the page. */
+    private fun laidOut() {
+        scene.shifts = text.sketchShifts()
+        invalidate()
+    }
     private val frame = NoteFrame()
     private val density = context.resources.displayMetrics.density
     private val column = OpenPageGeometry().paper
@@ -124,7 +129,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         if (canvas && canvasMode == null) canvasMode = CanvasMode(context)
         scene.load(NotesState(snapshot = snapshot, samples = copy.samples))
         val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, copy.modifiedAtMs)
-        text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId })
+        text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId }, sketches = scene.sketchRooms())
         dry.show(scene.previews, contentDark)
     }
 

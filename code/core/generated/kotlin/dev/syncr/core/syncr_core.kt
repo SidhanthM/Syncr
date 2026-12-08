@@ -725,6 +725,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_samples(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_sketch_shifts(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_ink_pause_ms(
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_prompt(
@@ -1435,6 +1437,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_samples(`channels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_sketch_shifts(`items`: RustBuffer.ByValue,`anchors`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ink_pause_ms(`fromX`: Float,`fromY`: Float,`toX`: Float,`toY`: Float,`sameLabel`: Byte,`newStep`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_syncr_core_fn_func_ink_prompt(uniffi_out_err: UniffiRustCallStatus, 
@@ -1671,6 +1675,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 52417) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_sketch_shifts() and 0xFFFF) != 30498) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_ink_pause_ms() and 0xFFFF) != 28381) {
@@ -8116,6 +8123,53 @@ public object FfiConverterTypeAffine: FfiConverterRustBuffer<Affine> {
 
 
 /**
+ * Where a sketch's anchored text sits now: the column's left edge and the bottom of the anchored paragraph, in the
+ * layout as it is (without the room kept for the sketch itself).
+ */
+data class AnchorPlace (
+    var `anchorId`: MarkId
+    , 
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAnchorPlace: FfiConverterRustBuffer<AnchorPlace> {
+    override fun read(buf: ByteBuffer): AnchorPlace {
+        return AnchorPlace(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AnchorPlace) = (
+            FfiConverterTypeMarkId.allocationSize(value.`anchorId`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`)
+    )
+
+    override fun write(value: AnchorPlace, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+    }
+}
+
+
+
+/**
  * The newest operation a log holds from one author.
  */
 data class AuthorHead (
@@ -12951,6 +13005,52 @@ public object FfiConverterTypeStrokeMesh: FfiConverterRustBuffer<StrokeMesh> {
             FfiConverterFloat.write(value.`maxY`, buf)
             FfiConverterBoolean.write(value.`discardSelfOverlap`, buf)
             FfiConverterUInt.write(value.`rendererVersion`, buf)
+    }
+}
+
+
+
+/**
+ * The translation a stroke of a sketch is drawn and hit-tested through.
+ */
+data class StrokeShift (
+    var `markId`: MarkId
+    , 
+    var `dx`: kotlin.Float
+    , 
+    var `dy`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokeShift: FfiConverterRustBuffer<StrokeShift> {
+    override fun read(buf: ByteBuffer): StrokeShift {
+        return StrokeShift(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StrokeShift) = (
+            FfiConverterTypeMarkId.allocationSize(value.`markId`) +
+            FfiConverterFloat.allocationSize(value.`dx`) +
+            FfiConverterFloat.allocationSize(value.`dy`)
+    )
+
+    override fun write(value: StrokeShift, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`markId`, buf)
+            FfiConverterFloat.write(value.`dx`, buf)
+            FfiConverterFloat.write(value.`dy`, buf)
     }
 }
 
@@ -21797,6 +21897,34 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAnchorPlace: FfiConverterRustBuffer<List<AnchorPlace>> {
+    override fun read(buf: ByteBuffer): List<AnchorPlace> {
+        val len = buf.getInt()
+        return List<AnchorPlace>(len) {
+            FfiConverterTypeAnchorPlace.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AnchorPlace>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAnchorPlace.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AnchorPlace>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAnchorPlace.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAuthorHead: FfiConverterRustBuffer<List<AuthorHead>> {
     override fun read(buf: ByteBuffer): List<AuthorHead> {
         val len = buf.getInt()
@@ -22777,6 +22905,34 @@ public object FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer<List<St
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeStrokeShift: FfiConverterRustBuffer<List<StrokeShift>> {
+    override fun read(buf: ByteBuffer): List<StrokeShift> {
+        val len = buf.getInt()
+        return List<StrokeShift>(len) {
+            FfiConverterTypeStrokeShift.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StrokeShift>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStrokeShift.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StrokeShift>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStrokeShift.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeStrokeView: FfiConverterRustBuffer<List<StrokeView>> {
     override fun read(buf: ByteBuffer): List<StrokeView> {
         val len = buf.getInt()
@@ -23637,6 +23793,23 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
         
         FfiConverterTypeSampleChannels.lower(`channels`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
+         * `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
+         * changes. A sketch whose anchor is not placed is drawn where it is stored.
+         */ fun `sketchShifts`(`items`: List<CompanionItemView>, `anchors`: List<AnchorPlace>): List<StrokeShift> {
+            return FfiConverterSequenceTypeStrokeShift.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_sketch_shifts(
+    
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),
+        FfiConverterSequenceTypeAnchorPlace.lower(`anchors`),_status)
 }
     )
     }

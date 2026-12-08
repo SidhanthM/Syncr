@@ -351,7 +351,8 @@ package final class MeshRenderer {
                     let marked = stroke.markId.map { overlay.hidden.contains($0) ? 1 : overlay.moving.contains($0) ? 2 : 0 } ?? 0
                     if marked == 1 { return }
                     let place = origins[stroke.sheetId] ?? origins[geometry.pages.first?.sheetId ?? ""] ?? .zero
-                    let ox = stroke.originX + place.x, oy = stroke.originY + place.y
+                    let shift = stroke.markId.flatMap { overlay.shifts[$0] } ?? .zero
+                    let ox = stroke.originX + place.x + shift.x, oy = stroke.originY + place.y + shift.y
                     // Ink being moved is drawn through the gesture's transform, so it is not culled by its stored place.
                     guard marked == 2 || visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
                     bind(stroke.highlighter)

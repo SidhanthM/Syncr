@@ -8,6 +8,8 @@ import SyncrCore
     func addToNote(_ text: String)
     func readAloud(_ body: CompanionBody)
     func storedImage(_ id: String) -> NSImage?
+    func replaySketch(_ id: String)
+    func removeSketch(_ id: String)
 }
 
 /// The companion's cards on the note: the margin notes, answers and images of its stored items, the space the document
@@ -26,6 +28,28 @@ import SyncrCore
     /// The stored items on screen changed.
     package var onItemsChanged: () -> Void = {}
     package init(editor: DocumentEditor) { documentEditor = editor }
+    /// How far below its anchor point a stored sketch reaches (its offset and its strokes), from the strokes in the drawing; nil until
+    /// they are loaded.
+    var sketchExtent: (CompanionBody) -> CGFloat? = { _ in nil }
+    /// Where each sketch's strokes are drawn now, by stroke ID: worked out by the core from where each anchored paragraph ends.
+    package var onSketchShifts: ([String: SIMD2<Float>]) -> Void = { _ in }
+    /// The sketch being drawn: its record's ID, the UTF-16 offset of its passage's end, how far below the anchor it reaches, and the
+    /// caption of the step being drawn. Its room is kept under the paragraph from the moment its size is known.
+    package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? { didSet { refresh() } }
+    /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
+    private var sketchHeights: [String: CGFloat] = [:]
+    /// The room stored sketches take under each paragraph (by its start), as last laid out: a new sketch goes under them.
+    private var sketchRoom: [Int: CGFloat] = [:]
+    /// The same with the sketch being drawn: the answer being written goes below it too.
+    private var sketchRoomAll: [Int: CGFloat] = [:]
+    private var lastShown: (items: [CompanionItemView], colour: NSColor, controller: (any CompanionCardActions)?, images: [ImageMarkView])?
+    /// Lays the stored cards out again as last shown: a sketch's strokes arrived, or the sketch being drawn changed.
+    package func refresh() {
+        guard let l = lastShown, let controller = l.controller else { return }
+        show(items: l.items, colour: l.colour, controller: controller, images: l.images)
+    }
+    /// Whether any stored sketch is on the note.
+    package var hasSketches: Bool { lastShown?.items.contains { if case .sketch = $0.body { return !$0.tombstone }; return false } ?? false }
     private var isCanvas: Bool { geometry().isCanvas }
 
     private var streamAnswer: AnswerCard?
@@ -65,7 +89,7 @@ import SyncrCore
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
     /// The note's document went away: what was known about its cards goes too.
-    func forgetNote() { knownItems = nil; knownImages = nil; finishedAnswer = nil }
+    func forgetNote() { knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil }
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
     /// points, `scale` points to a unit.
@@ -99,6 +123,8 @@ import SyncrCore
     }
 
     package func show(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, images: [ImageMarkView] = []) {
+        lastShown = (items, colour, controller, images)
+        if let p = pendingSketch { sketchHeights[p.record] = p.height }
         let previousCards = companionCards, previousIDs = cardIDs
         companionOverlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
@@ -114,8 +140,8 @@ import SyncrCore
             if fresh { arrivedAt[id] = now }
             if let t = arrivedAt[id], Dither.freeze != nil || now - t < Motion.reveal { arrivals.append((view, now - t)) }
         }
-        guard !items.isEmpty || !images.isEmpty else {
-            companionGaps = [:]; applyGaps()
+        guard !items.isEmpty || !images.isEmpty || pendingSketch != nil else {
+            companionGaps = [:]; sketchRoom = [:]; sketchRoomAll = [:]; applyGaps(); onSketchShifts([:])
             documentEditor.textView.passages = []
             onReposition()
             return
@@ -127,6 +153,26 @@ import SyncrCore
             if case .anchor(.text(_,_,let end,let lost)) = item.body, !item.tombstone, !lost { return (item.id, end) }; return nil
         })
         var gaps: [Int: CGFloat] = [:], imageSpots: [(ImageMarkView, Int)] = []
+        // Sketches come first under their paragraph, stacked in anchor-ID order (as on the phone), the one being drawn last; images and
+        // answers go below them. Each keeps its reach and its caption's room.
+        var sketchSpots: [(id: String?, anchor: String, at: Int, below: CGFloat, height: CGFloat, caption: String)] = []
+        var room: [Int: CGFloat] = [:]
+        func addSketch(_ id: String?, _ anchor: String, _ at: Int, _ height: CGFloat, _ caption: String) {
+            let start = paragraphStart(at), taken = height + SketchCaption.room(caption, width: documentEditor.textWidth)
+            sketchSpots.append((id, anchor, at, room[start] ?? 0, height, caption)); room[start, default: 0] += taken; gaps[at, default: 0] += taken
+        }
+        let sketches = items.compactMap { item -> (CompanionItemView, String, UInt32)? in
+            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _) = item.body, let end = anchorEnd[a] else { return nil }
+            return (item, a, end)
+        }.sorted { $0.1 < $1.1 }
+        for (item, a, end) in sketches {
+            guard case .sketch(_, _, _, _, let offsetY, _, let steps) = item.body else { continue }
+            addSketch(item.id, a, utf16(end > 0 ? end - 1 : 0), sketchExtent(item.body) ?? sketchHeights[item.id] ?? CGFloat(offsetY), steps.last?.caption ?? "")
+        }
+        sketchRoom = room
+        if let p = pendingSketch, !items.contains(where: { $0.id == p.record }) { addSketch(nil, "", p.at, p.height, p.caption) }
+        sketchRoomAll = room
+        func underSketches(_ at: Int) -> CGFloat { room[paragraphStart(at)] ?? 0 }
         for image in images where !image.tombstone {
             guard case .text(let anchor, _, let height) = image.placement, let end = anchorEnd[anchor] else { continue }
             let at = utf16(end > 0 ? end - 1 : 0)
@@ -157,7 +203,7 @@ import SyncrCore
             gaps[at, default: 0] += card.fittedHeight + 40; answerSpots.append((card, at)); cardIDs[id] = card
         }
         companionGaps = gaps; applyGaps()
-        var page = DocumentPage(title: "", text: text); page.imageGaps = gaps
+        var page = DocumentPage(title: "", text: text); page.imageGaps = targetGaps
         let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
         func y(_ offset: Int) -> CGFloat { lines.first(where: { NSLocationInRange(offset, $0.range) || $0.range.location == offset })?.rect.minY ?? 260 }
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id,$0) })
@@ -217,15 +263,26 @@ import SyncrCore
                 if view is MarginCard { arrive(view, p.id, fresh: isFresh) }
             }
         }
+        var places: [AnchorPlace] = []
+        for spot in sketchSpots {
+            let top = paragraphBottom(spot.at, lines: lines, text: text) + spot.below
+            if spot.id != nil { places.append(AnchorPlace(anchorId: spot.anchor, x: Float(documentEditor.columnLeft), y: Float(top))) }
+            let caption = SketchCaption(spot.caption, width: documentEditor.textWidth, replay: spot.id.map { id in { [weak controller] in controller?.replaySketch(id) } },
+                                        remove: spot.id.map { id in { [weak controller] in controller?.removeSketch(id) } })
+            companionOverlay.addSubview(caption)
+            companionCards.append((caption, documentEditor.columnLeft, top + spot.height + SketchCaption.gap, documentEditor.textWidth, caption.fittedHeight))
+        }
+        if let card = streamAnswer, let g = streamGap { card.frame.origin.y = paragraphBottom(g.offset, lines: lines, text: text) + underSketches(g.offset) + 16 }
+        onSketchShifts(Dictionary(sketchShifts(items: items, anchors: places).map { ($0.markId, SIMD2($0.dx, $0.dy)) }, uniquingKeysWith: { a, _ in a }))
         for (card, at) in answerSpots {
-            companionOverlay.addSubview(card); companionCards.append((card, documentEditor.columnLeft, paragraphBottom(at, lines: lines, text: text) + 16, documentEditor.textWidth, card.fittedHeight))
+            companionOverlay.addSubview(card); companionCards.append((card, documentEditor.columnLeft, paragraphBottom(at, lines: lines, text: text) + underSketches(at) + 16, documentEditor.textWidth, card.fittedHeight))
         }
         for (image, at) in imageSpots {
             guard case .text(_, let width, let height) = image.placement else { continue }
             let paragraph = (text as NSString).paragraphRange(for: NSRange(location: min(at, max(0, (text as NSString).length - 1)), length: 0))
             let lastLine = lines.filter { NSIntersectionRange($0.range, paragraph).length > 0 || $0.range.location == paragraph.location }.map { $0.rect.maxY }.max() ?? y(at)
             let view = StoredImageView(image: controller.storedImage(image.id), seen: image.seenByCompanion)
-            companionOverlay.addSubview(view); companionCards.append((view,documentEditor.columnLeft + 70,lastLine + 16,CGFloat(width),CGFloat(height)))
+            companionOverlay.addSubview(view); companionCards.append((view,documentEditor.columnLeft + 70,lastLine + underSketches(at) + 16,CGFloat(width),CGFloat(height)))
             arrive(view, image.id, fresh: freshImages.contains(image.id))
         }
         onReposition()
@@ -338,7 +395,7 @@ import SyncrCore
         let string = documentEditor.textView.string
         var page = DocumentPage(title: "", text: string); page.imageGaps = documentEditor.imageGaps
         let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
-        card.frame.origin = CGPoint(x: documentEditor.columnLeft, y: paragraphBottom(at, lines: lines, text: string) + 16)
+        card.frame.origin = CGPoint(x: documentEditor.columnLeft, y: paragraphBottom(at, lines: lines, text: string) + (sketchRoomAll[paragraphStart(at)] ?? 0) + 16)
         streamOverlay.addSubview(card); streamAnswer = card
         streamShown = (end, text, step)
         onReposition()
@@ -352,6 +409,15 @@ import SyncrCore
             else if let words = arrived.words, now - words < Dither.revealSeconds { card.revealWords(elapsed: now - words) }
         }
         if before != nil, before?.step != step { card.fadeStep() }
+    }
+    /// Where a new sketch under the passage ending at UTF-16 `end` hangs from: the column's left edge, under the paragraph's words and the
+    /// sketches already under it. The same rule places stored sketches, so a sketch is laid out where it will stay.
+    package func sketchAnchor(passageEnd end: Int) -> CGPoint {
+        let at = max(0, end - 1), string = documentEditor.textView.string
+        var page = DocumentPage(title: "", text: string); page.imageGaps = documentEditor.imageGaps
+        let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
+        let kept = sketchRoom[paragraphStart(at)] ?? 0
+        return CGPoint(x: documentEditor.columnLeft, y: paragraphBottom(at, lines: lines, text: string) + kept)
     }
     private func paragraphStart(_ offset: Int) -> Int {
         let ns = documentEditor.textView.string as NSString

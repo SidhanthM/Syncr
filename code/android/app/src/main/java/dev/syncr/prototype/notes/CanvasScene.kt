@@ -35,6 +35,14 @@ internal class CanvasScene {
      */
     var placement: Map<String, Placement> = emptyMap()
 
+    /** How far each sketch stroke is drawn, and hit-tested, from where it is stored, so it follows its text (core `sketch_shifts`). */
+    var shifts: Map<String, Pt> = emptyMap()
+        set(value) {
+            if (value == field) return
+            field = value
+            revision++
+        }
+
     /** Sheets of deleted pages: their ink is neither drawn nor selectable. */
     private var deadSheets = emptySet<String>()
     /** Changes whenever what is drawn, or where, may have: a new state, or a handoff. Caches built from the scene key on it. */
@@ -106,7 +114,7 @@ internal class CanvasScene {
     fun handOffTransform(ids: Set<String>, gesture: Affine) {
         revision++
         handedOffTransforms = handedOffTransforms + ids.associateWith { id ->
-            compose(localGesture(gesture, offsetOf(strokes.getValue(id).sheetId)), transformOf(id))
+            compose(localGesture(gesture, offsetFor(id, strokes.getValue(id).sheetId)), transformOf(id))
         }
     }
 
@@ -132,8 +140,25 @@ internal class CanvasScene {
     /** The stroke's sheet-local transform: handoff, then staged edit, then saved. */
     fun transformOf(id: String): Affine = handedOffTransforms[id] ?: storedTransform(id)
 
-    /** The stroke's transform into canvas space: its sheet's place after its local transform. */
-    fun canvasTransformOf(id: String, sheetId: String): Affine = canvasTransform(transformOf(id), offsetOf(sheetId))
+    /** The stroke's transform into canvas space: its sheet's place (and its sketch's shift) after its local transform. */
+    fun canvasTransformOf(id: String, sheetId: String): Affine = canvasTransform(transformOf(id), offsetFor(id, sheetId))
+
+    private fun offsetFor(id: String, sheetId: String): Placement {
+        val sheet = offsetOf(sheetId)
+        val shift = shifts[id] ?: return sheet
+        return (sheet.first + shift.first) to (sheet.second + shift.second)
+    }
+
+    /** The room the page's stored sketches keep under their paragraphs. */
+    fun sketchRooms(): List<SketchRoom> {
+        val note = state.snapshot ?: return emptyList()
+        if (note.companionItems.none { it.body is dev.syncr.core.CompanionBody.Sketch }) return emptyList()
+        val shown = previews.associateBy { it.id }
+        return sketchRooms(note) { id ->
+            val ink = shown[id]?.takeIf { !isHidden(id) } ?: return@sketchRooms null
+            hitBounds.getOrPut(ink.channels) { StrokeBounds.of(ink.channels, 0f) }?.let { it.bottom + brushWidth(ink.brush) / 2 }
+        }
+    }
 
     fun offsetOf(sheetId: String): Placement = placement[sheetId] ?: (0f to 0f)
 

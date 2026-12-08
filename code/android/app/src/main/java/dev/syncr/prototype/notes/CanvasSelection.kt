@@ -260,7 +260,7 @@ internal class CanvasSelection(
         snapped = false
         val selection = selected ?: return
         if (!moved || isIdentity(committed)) return
-        if (onMarks(MarkEdit.Transform(selection.ids, committed, scene.placement))) {
+        if (onMarks(MarkEdit.Transform(selection.ids, committed, scene.placement, scene.shifts))) {
             val strokes = selection.ids.filter { scene.stroke(it) != null }.toSet()
             scene.handOffTransform(strokes, committed)
             val texts = selection.texts.mapValues { (_, r) ->

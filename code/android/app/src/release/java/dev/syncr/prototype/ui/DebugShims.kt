@@ -20,4 +20,7 @@ internal fun AppDebugHooks(vm: NotesViewModel) = Unit
 @Composable
 internal fun EditorDebugHooks(repo: NotesRepository, canvas: NoteCanvasView?, noteId: String, draft: () -> TextDraft) = Unit
 
+@Composable
+internal fun SketchDebugHooks(vm: NotesViewModel, canvas: NoteCanvasView?) = Unit
+
 internal fun softKeyboardOnly(context: Context): Boolean = false

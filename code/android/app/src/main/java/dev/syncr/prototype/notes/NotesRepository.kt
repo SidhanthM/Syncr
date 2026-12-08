@@ -3,6 +3,7 @@ package dev.syncr.prototype.notes
 import android.content.Context
 import dev.syncr.core.AuthorHead
 import dev.syncr.core.CommandBody
+import dev.syncr.core.CompanionBody
 import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.NoteKind
@@ -12,13 +13,21 @@ import dev.syncr.prototype.files.DocumentTypes
 import dev.syncr.prototype.files.StagedDocument
 import dev.syncr.prototype.files.StagedFiles
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -252,6 +261,91 @@ class NotesRepository(
         check(!state.value.unsaved) { state.value.error ?: "Response is queued but not yet saved." }
     }
 
+    // ---- Sketches ----
+
+    private class SketchRun(val key: String, val job: Job, val played: CompletableDeferred<Unit> = CompletableDeferred())
+
+    private val playing = MutableStateFlow<PlayingSketch?>(null)
+    /** What the companion's pen is playing on the open note. */
+    val sketch: StateFlow<PlayingSketch?> = playing
+    @Volatile private var run: SketchRun? = null
+
+    /**
+     * Draws one sketch. [source] hands over the ink item's bytes as they arrive and returns when the stream ended whole;
+     * the pen plays the strokes as they are made; once the item is whole and has been played ([sketchPlayed]) it is
+     * stored by one companion command. A cancel or a failure leaves nothing in the note. When the core refuses the item,
+     * [inWords] answers instead, with the pen still waiting at the passage.
+     */
+    suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {}) = coroutineScope {
+        cancelSketch()
+        InkDraft(target, id(), id(), kotlin.random.Random.nextInt().toUInt(), core::decode).use { draft ->
+            val mine = SketchRun(draft.key, coroutineContext.job)
+            run = mine
+            playing.value = draft.sketch
+            fun publish() = playing.update { if (it?.key == draft.key) draft.sketch else it }
+            try {
+                try {
+                    withContext(Dispatchers.Default) {
+                        source { bytes -> draft.feed(bytes); publish() }
+                        draft.finish()
+                        publish()
+                    }
+                } catch (refused: InkRefused) {
+                    playing.update { if (it?.key == draft.key) PlayingSketch(draft.key, target.noteId, it.anchor) else it }
+                    inWords(refused.reason)
+                    return@use
+                }
+                mine.played.await()
+                state.first { !it.unsaved && !it.busy }
+                if (editor.stageContent(target.noteId, agent = true) { SketchCommands.keep(it, draft, id) }) {
+                    retry()
+                    state.first { !it.unsaved || it.error != null } // the pen's strokes stay on screen until the note holds them or saving fails
+                } else message("The sketch was not kept: this note is in read mode.")
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message(e.message ?: "The sketch did not complete. Nothing was saved.") }
+            finally {
+                playing.update { if (it?.key == draft.key) null else it }
+                if (run === mine) run = null
+            }
+        }
+    }
+
+    /** The pen has played everything of [key]. */
+    fun sketchPlayed(key: String) {
+        val live = run
+        if (live?.key == key) live.played.complete(Unit) else playing.update { if (it?.key == key) null else it }
+    }
+
+    /** Stops the pen: a sketch not yet stored is dropped whole. */
+    fun cancelSketch() {
+        run?.job?.cancel()
+        run = null
+        playing.value = null
+    }
+
+    /** Plays a stored sketch again from its record. Not while a new one is being drawn. */
+    fun replaySketch(sketchId: String) {
+        if (run != null) return
+        val current = state.value
+        val note = current.snapshot ?: return
+        val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return
+        val body = item.body as? CompanionBody.Sketch ?: return
+        val ink = note.strokes.filter { !it.tombstone }.mapNotNull { s -> current.samples[s.id]?.let { s.id to InkPreview(s.id, s.sheetId, it, s.brush) } }.toMap()
+        val strokes = SketchCommands.replay(body, ink)
+        if (strokes.isEmpty()) return
+        val first = strokes.first().ink.channels
+        playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, body.steps.map { it.caption },
+            complete = true, replayOf = sketchId)
+    }
+
+    /** Removes a sketch as one undoable step. */
+    suspend fun removeSketch(noteId: String, sketchId: String) {
+        if (playing.value?.replayOf == sketchId) playing.value = null
+        try {
+            if (editor.stageContent(noteId) { SketchCommands.remove(it, sketchId, id) }) retry()
+        } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch was not removed.") }
+    }
+
     /** Moves the OPEN note; like rename it waits for saved changes. */
     suspend fun moveOpenNote(notebook: String?) {
         if (editor.stageMetadata { base -> CommandBody.SetNotebook(notebook, base) }) retry()
@@ -308,6 +402,7 @@ class NotesRepository(
                 // The card comes from the durable snapshot only, never from drafts, and needs no extra FFI.
                 val closing = current.snapshot
                 val thumbnail = closing?.let { buildThumbnail(it, current.samples::get, geometry = geometryOf(it)) }
+                cancelSketch()
                 session.closeNote()
                 editor.forgetGestures()
                 session.update {

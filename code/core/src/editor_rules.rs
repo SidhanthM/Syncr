@@ -12,7 +12,7 @@ pub struct SlashCommandRow {
     pub order: u32,
 }
 
-const TABLE: [(&str, &str, &str, &str); 22] = [
+const TABLE: [(&str, &str, &str, &str); 23] = [
     ("text", "p paragraph", "Text", "Basic"),
     ("h1", "heading1", "Heading 1", "Basic"),
     ("h2", "heading2", "Heading 2", "Basic"),
@@ -35,6 +35,7 @@ const TABLE: [(&str, &str, &str, &str); 22] = [
     ("date", "today", "Date", "Insert"),
     ("time", "now", "Time", "Insert"),
     ("ask", "syncr explain", "Ask Syncr", "Syncr"),
+    ("sketch", "draw diagram", "Sketch with Syncr", "Syncr"),
 ];
 
 /// The built-in commands of editor-v2 §3.5 in menu order.
@@ -76,7 +77,7 @@ mod tests {
     #[test]
     fn the_table_is_the_menu_of_the_editor_contract() {
         let all = slash_commands();
-        assert_eq!(all.len(), 22);
+        assert_eq!(all.len(), 23);
         assert!(all.iter().enumerate().all(|(i, c)| c.order == i as u32));
         let groups: Vec<&str> =
             all.iter()

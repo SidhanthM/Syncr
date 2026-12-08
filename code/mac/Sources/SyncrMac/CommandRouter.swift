@@ -16,6 +16,7 @@ import AppKit
 /// What a command asks the companion for.
 @MainActor package protocol CommandCompanion: AnyObject {
     func ask(all: Bool)
+    func sketch(source: (any SketchSource)?)
     func showSettings()
     func lastRequest()
     func undoAgent(redo: Bool)
@@ -85,6 +86,7 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .commandPalette: host.open(.commandPalette)
         case .askSyncr: host.companionCommands.ask(all: false)
         case .askAllReaders: host.companionCommands.ask(all: true)
+        case .sketchSelection: host.companionCommands.sketch(source: nil)
         case .companionSettings: host.companionCommands.showSettings()
         case .lastCompanionRequest: host.companionCommands.lastRequest()
         case .undoCompanion: host.companionCommands.undoAgent(redo: false)

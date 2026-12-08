@@ -154,7 +154,8 @@ import SyncrCore
             case .success(let snapshot):
                 for block in snapshot.textBlocks where !block.tombstone { self.sessions[self.key(note, block)]?.adopt(block.text) }
                 if !snapshot.textBlocks.contains(where: { $0.role == .document && !$0.tombstone }) { self.sessions[note + ":document"]?.adopt("") }
-                self.model.reloadInPlace(id: note); self.refreshIndex(); self.onHistory?()
+                // Published like any edit, so the companion reads what came back (a sketch's record with its strokes).
+                self.model.publishText(snapshot); self.model.reloadInPlace(id: note); self.refreshIndex(); self.onHistory?()
                 done?(matched.get())
             case .failure(let error): self.onError?(error); done?(false)
             }

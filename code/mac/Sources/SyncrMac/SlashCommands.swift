@@ -5,7 +5,7 @@ import SyncrCore
 package struct EditorCommand: Equatable {
     package enum Line: Equatable { case text, heading(Int), bullet, number, todo, quote }
     package enum Effect: Equatable {
-        case line(Line), code, rule(String), inline(open: String, close: String), link, note, date, time, ask, user(String)
+        case line(Line), code, rule(String), inline(open: String, close: String), link, note, date, time, ask, sketch, user(String)
     }
     package var name: String
     package var aliases: [String] = []
@@ -15,7 +15,7 @@ package struct EditorCommand: Equatable {
     var effect: Effect
 }
 
-package enum EditorAction: Equatable { case ask, completeNote }
+package enum EditorAction: Equatable { case ask, sketch, completeNote }
 
 package struct SlashToken: Equatable {
     /// The `/` and what follows it, up to the caret.
@@ -38,7 +38,7 @@ package enum SlashCatalog {
         "strike": ("strikethrough", .inline(open: "~~", close: "~~")), "highlight": ("highlighter", .inline(open: "==", close: "==")),
         "inlinecode": ("chevron.left.forwardslash.chevron.right", .inline(open: "`", close: "`")),
         "link": ("link", .link), "note": ("doc.text", .note), "date": ("calendar", .date), "time": ("clock", .time),
-        "ask": ("sparkles", .ask)
+        "ask": ("sparkles", .ask), "sketch": ("scribble", .sketch)
     ]
     /// The core's table of editor-v2 §3.5 in menu order, read once. A command with no action here is a bug a check catches.
     package static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in
@@ -140,9 +140,9 @@ package enum SlashEngine {
             return SlashOutcome(edit: MarkdownEditing.replace(text, range, line + tail, selection: NSRange(location: start + caret, length: 0)), action: nil)
         }
         switch command.effect {
-        case .ask:
+        case .ask, .sketch:
             let out = put(kept, caret: (kept as NSString).length)
-            return SlashOutcome(edit: out.edit, action: .ask)
+            return SlashOutcome(edit: out.edit, action: command.effect == .ask ? .ask : .sketch)
         case .code, .rule:
             let block: String, caretIn: Int
             if case .rule(let mark) = command.effect { block = mark + "\n"; caretIn = block.utf16.count } else { block = "```\n\n```"; caretIn = 4 }

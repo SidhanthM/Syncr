@@ -11,4 +11,6 @@ import SyncrMacKit
     func addToNote(_ text: String) { calls.append("add \(text)") }
     func readAloud(_ body: CompanionBody) { calls.append("read") }
     func storedImage(_ id: String) -> NSImage? { nil }
+    func replaySketch(_ id: String) { calls.append("replay \(id)") }
+    func removeSketch(_ id: String) { calls.append("remove \(id)") }
 }

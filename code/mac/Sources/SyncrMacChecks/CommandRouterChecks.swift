@@ -38,6 +38,7 @@ import SyncrMacKit
     func fit() { calls.append("fit") }
 
     func ask(all: Bool) { calls.append("ask all=\(all)") }
+    func sketch(source: (any SketchSource)?) { calls.append("sketch") }
     func showSettings() { calls.append("companion-settings") }
     func lastRequest() { calls.append("last-request") }
     func undoAgent(redo: Bool) { calls.append("undo-agent redo=\(redo)") }
@@ -59,7 +60,7 @@ import SyncrMacKit
 @MainActor private func routerDispatchChecks() throws {
     let want: [AppCommand: [String]] = [
         .settings: ["open settings"], .hotkeys: ["open hotkeys"], .commandPalette: ["open commandPalette"],
-        .askSyncr: ["ask all=false"], .askAllReaders: ["ask all=true"],
+        .askSyncr: ["ask all=false"], .askAllReaders: ["ask all=true"], .sketchSelection: ["sketch"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],
         .undo: [], .redo: [], .browseTags: ["open tags"], .outline: ["open outline"], .toggleReading: [],

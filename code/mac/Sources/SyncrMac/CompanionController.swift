@@ -15,6 +15,8 @@ import SyncrCompanion
     var ended = false
     /// A direct ask: the thread the answer goes to, the UTF-16 offset where the asked passage ends, and the named step.
     var askThread: String?; var passageEnd = 0; var step: String?
+    /// Where this pass's drawing goes: a Sketch, or an ask that may draw after its words.
+    var sketch: SketchRun?
     var done: (() -> Void)?
     init(noteID: String, reader: Reader, text: String, generation: Int, reading: Bool) { self.noteID = noteID; self.reader = reader; self.text = text; self.generation = generation; self.reading = reading }
 }
@@ -34,6 +36,11 @@ import SyncrCompanion
     /// note's companion is turned off.
     private var engines: [String: CompanionEngine] = [:]
     private var pass: CompanionPass?
+    /// The sketch being drawn for the shown note (companion ink v1, slice 3).
+    private var sketchRun: SketchRun?
+    /// Stored strokes hidden while a replay is playing over them, so note switch or cancel restores them.
+    private var replayHidden: (drawing: Drawing, ids: Set<String>)?
+    private var lastSketchPrepare: TimeInterval = -.infinity
     /// The last of the calls that change an engine, which run one at a time (`inOrder`).
     private var engineCalls: Task<Void, Never>?
     private var revision = ""; private var noteID: String?; private var requestGeneration = 0
@@ -156,7 +163,7 @@ import SyncrCompanion
     package func observe() {
         if folder != model.folder {
             folder = model.folder
-            discardPass(); closeEngines(); setReadingAlong(false)
+            discardPass(forceSketch: true); closeEngines(); setReadingAlong(false)
             noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1
             let state = CompanionLibraryFiles.state(model)
             preferences = state.preferences
@@ -173,12 +180,12 @@ import SyncrCompanion
         // A note that is no longer shown takes its engine (and its pi child) with it.
         closeEngines(except: Set([workspace.active, noteID].compactMap { $0 }))
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
-            if noteID != nil { discardPass(); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1 }
+            if noteID != nil { discardPass(forceSketch: true); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1 }
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)
             return
         }
         if noteID != id {
-            discardPass(); setReadingAlong(false)
+            discardPass(forceSketch: true); setReadingAlong(false)
             voice.stop(); voice.silence()
             threads.values.forEach { $0.window.close() }; threads = [:]
             noteID = id; requestGeneration += 1; snapshot = nil; revision = ""
@@ -243,6 +250,7 @@ import SyncrCompanion
         lastActivity = ProcessInfo.processInfo.systemUptime
         if !ink {
             pendingChange = true; changedSincePause = true; requestGeneration += 1
+            discardSketch()
             // Typing drops the pass in flight now; the engine confirms with `.cancelled`, nothing is written.
             if let pass, !pass.ended, let id = noteID, let engine = engines[id] {
                 discardPass(); let time = lastActivity; inOrder { await engine.activity(at: time) }
@@ -305,7 +313,7 @@ import SyncrCompanion
         })
     }
 
-    private func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, done: (() -> Void)? = nil) {
+    private func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, sketch: SketchRun? = nil, done: (() -> Void)? = nil) {
         guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { done?(); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(); return }
@@ -331,12 +339,17 @@ import SyncrCompanion
             state.passageEnd = CompanionRequestBuilder.passageEnd(span, in: text)
         }
         pass = state
+        // A Sketch draws into its run; an ask on a passage may draw after its words, under the same passage.
+        if let sketch { state.sketch = sketch }
+        else if kind == .ask, !text.isEmpty, sketchRun == nil, let span = input.selection { state.sketch = makeSketchRun(id, text: text, span: span) }
+        if let run = state.sketch { sketchRun = run; if kind == .sketch, !run.begun { beginSketchPen(run) } }
+        let ink = state.sketch.map { CoreInkReader.support($0.stage.sketcher) }
         detail.onStreamingAskChanged = { [weak self] in self?.showAll() }
         setStatus(reading ? "Deciding…" : "Thinking…"); state.step = reading ? "Deciding" : "Thinking"
         if askThread != nil { scheduleStreamRefresh(state) }
         let engine = self.engine(for: id), previous = previousPassText
         let event: (RequestInput) -> EngineEvent = { value in
-            switch kind { case .ask: .ask(value); case .reply: .reply(value); case .pause: .pause(value) }
+            switch kind { case .ask: .ask(value); case .reply: .reply(value); case .pause: .pause(value); case .sketch: .sketch(value) }
         }
         reportActivity(to: engine)
         Task { [weak self] in
@@ -369,7 +382,7 @@ import SyncrCompanion
             // In line with the other engine calls, so that typing or Off from here on cancels the pass this starts.
             let started = await self.inOrder { [self] () -> Result<AsyncStream<EngineOutput>, any Error>? in
                 guard pass === state else { return nil }
-                do { return .success(try await engine.events(for: request, at: state.start, confirmedBudget: confirmed)) }
+                do { return .success(try await engine.events(for: request, at: state.start, confirmedBudget: confirmed, ink: ink)) }
                 catch { return .failure(error) }
             }.value
             switch started {
@@ -383,7 +396,7 @@ import SyncrCompanion
                 if case CompanionError.budget = error, !reading {
                     SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Daily companion budget reached",
                                         detail: "Reading along is paused until tomorrow. Send this request anyway?", ok: "Send Request") { ok in
-                        if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, done: done) }
+                        if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, sketch: sketch, done: done) }
                     }
                 } else { self.setStatus(error.localizedDescription) }
             }
@@ -402,6 +415,7 @@ import SyncrCompanion
             case .item(let i): name = "item(\(String(describing: i).prefix(24)))"
             case .usage: name = "usage"; case .gate(let d, let s): name = "gate(\(d.decision) \(s))"
             case .finished: name = "finished"; case .cancelled: name = "cancelled"; case .failed(let m): name = "failed(\(m))"
+            case .ink(_, let e): name = "ink(\(e.kind))"
             }
             trace(String(format: "t=%.2f %@", elapsed(state), name))
         }
@@ -421,6 +435,11 @@ import SyncrCompanion
         case .gate(let decision, _):
             setStatus(decision.speaks ? "Syncr has something to say" : "Syncr stayed quiet")
         case .usage: break
+        case .ink(_, let event):
+            guard let run = state.sketch, sketchRun === run, let e = event.payload as? SketchEvent else { break }
+            if !run.begun { beginSketchPen(run) }
+            // A refusal here is answered in words by the same pass, which says nothing about it.
+            sketchEvents(run.stage.take([e]), run, wordsFollow: true)
         case .finished: end(state, commit: true)
         case .cancelled: end(state, commit: false)
         case .failed(let message): setStatus("Companion stopped: " + message); end(state, commit: true)
@@ -449,7 +468,8 @@ import SyncrCompanion
         }
     }
     /// Drops everything provisional. Used on typing, Off and note switches; the engine is told separately.
-    private func discardPass() {
+    private func discardPass(forceSketch: Bool = false) {
+        discardSketch(force: forceSketch)
         guard let state = pass else { return }
         end(state, commit: false, cancelEngine: true)
     }
@@ -460,6 +480,12 @@ import SyncrCompanion
         streamRefresh.cancel()
         detail.clearStream(keepAnswer: commit)
         pass = nil
+        // The drawing is kept only when the pass ended well and actually staged a whole item; otherwise drop the pen cleanly.
+        if let run = state.sketch, sketchRun === run {
+            if !run.begun { sketchRun = nil }
+            else if commit, run.stage.staged != nil { run.finished = true; storeSketchIfWhole(run) }
+            else if !run.storing { endSketch(run) }
+        }
         if cancelEngine, let engine = engines[state.noteID] { inOrder { await engine.cancel() } }
         let seconds = state.firstText.map { String(format: "%.2f", $0) } ?? "-"
         lastTiming = "pass reading=\(state.reading) first-text=\(seconds) last=\(String(format: "%.2f", elapsed(state))) staged=\(state.staged.count) committed=\(commit)"
@@ -571,7 +597,7 @@ import SyncrCompanion
             guard let target = redo ? s.redoTarget : s.undoTarget else { return }
             let body: CommandBody = redo ? .redo(targetOperationId: target) : .undo(targetOperationId: target)
             _ = try handle.submitAgent(command: Command(operationId: newId(), dependencies: redo ? s.redoDependencies : s.undoDependencies, body: body))
-        }
+        } done: { [weak self] in self?.model.reloadInPlace(id: id) }  // a sketch's strokes come and go with it
     }
 
     // MARK: Images
@@ -749,14 +775,177 @@ import SyncrCompanion
             guard case .anchor(.text(_, let start, let end, let detached)) = v.body else { return nil }
             return "\(start)-\(end):\(detached)"
         }.joined(separator: ",")
+        let live = Set(snapshot?.strokes.filter { !$0.tombstone }.map(\.id) ?? [])
+        let sketches = items.compactMap { v -> String? in
+            guard case .sketch(_, _, _, _, _, let parts, let steps) = v.body else { return nil }
+            let strokes = parts.flatMap(\.strokes)
+            return "\(v.id):steps=\(steps.count):strokes=\(strokes.filter(live.contains).count)/\(strokes.count)"
+        }.joined(separator: ",")
         let imageMarks = snapshot?.images.filter { !$0.tombstone }.map { "\($0.id):\($0.pixelWidth)x\($0.pixelHeight):seen=\($0.seenByCompanion)" }.joined(separator: ",") ?? ""
-        return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) images=[\(imageMarks)] margins=\(margins) anchors=\(anchors) timing=(\(lastTiming)) status=\(status)"
+        return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) images=[\(imageMarks)] margins=\(margins) anchors=\(anchors) sketches=[\(sketches)] pen=\(detail.sketchPen.active ? "drawing" : "idle") strokes=\(live.count) timing=(\(lastTiming)) status=\(status)"
     }
     #endif
 }
 
 extension CompanionController: CompanionCardActions {
     package func openThread(_ id: String) { openThread(id, provisional: nil) }
+}
+
+/// One sketch being drawn for the open note: its passage as it read when asked, and what the core has staged.
+@MainActor final class SketchRun {
+    let noteID: String, text: String, span: ByteSpan, passageEnd: Int, stage: SketchStage
+    var task: Task<Void, Never>?
+    var storing = false
+    /// The pen has been sent to the anchor; and the pass (or the canned feed) is over, so the sketch may be kept.
+    var begun = false, finished = false
+    init(noteID: String, text: String, span: ByteSpan, passageEnd: Int, stage: SketchStage) {
+        self.noteID = noteID; self.text = text; self.span = span; self.passageEnd = passageEnd; self.stage = stage
+    }
+}
+
+// MARK: Sketches (companion ink v1, slice 3)
+
+extension CompanionController {
+    /// "Sketch This Selection" and `/sketch`: the companion draws under the passage with its pen, and the sketch is kept, as the
+    /// companion's strokes, only once it is whole. It goes to the engine's ink pass (a refused drawing is answered in words);
+    /// `source` feeds a canned item instead (the debug control).
+    package func sketch(source: (any SketchSource)? = nil) {
+        guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
+        guard sketchRun == nil, pass == nil, !detail.sketchPen.active, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { return }
+        if source == nil, recordedProvider == nil, !preferences.hasBothModels { setStatus("Choose a model in Companion Settings"); showSettings(); return }
+        if source == nil { prepareSketch() }
+        detail.documentEditor.flush()
+        notebook.flushAll { [weak self] ok in
+            guard let self, ok, self.noteID == id, self.sketchRun == nil, self.pass == nil else { return }
+            let text = self.detail.documentEditor.textView.string
+            guard !text.isEmpty, let span = self.selection(in: text), let run = self.makeSketchRun(id, text: text, span: span) else { self.setStatus("Select a passage to sketch"); return }
+            self.sketchRun = run
+            self.beginSketchPen(run)
+            guard let source else {
+                self.startPass(.sketch, passage: span, sketch: run)
+                if self.pass == nil, self.sketchRun === run { self.endSketch(run) }
+                return
+            }
+            self.setStatus("Sketching…")
+            run.task = Task { [weak self] in
+                await source.run(run.stage) { events in self?.sketchEvents(events, run) }
+                guard let self, self.sketchRun === run else { return }
+                run.finished = true; self.storeSketchIfWhole(run)
+            }
+        }
+    }
+    /// A Sketch looks likely (a passage was selected, or the command is opening): the engine starts the ink model's process now, at most
+    /// once every ten seconds, so the sketch does not pay a cold start.
+    package func prepareSketch() {
+        guard let id = noteID, let s = snapshot, CompanionStore.settings(s).mode != .off, let engine = engines[id],
+              ProcessInfo.processInfo.systemUptime - lastSketchPrepare > 10 else { return }
+        lastSketchPrepare = ProcessInfo.processInfo.systemUptime
+        inOrder { await engine.prepareSketch() }
+    }
+    /// Where a sketch of `span` will go, laid out now: the engine's reader runs on its own actor and cannot ask the view.
+    private func makeSketchRun(_ id: String, text: String, span: ByteSpan) -> SketchRun? {
+        let end = CompanionRequestBuilder.passageEnd(span, in: text)
+        let request = detail.sketchRequest(anchorID: newId(), passageEnd: end, seed: .random(in: 0 ... .max))
+        guard let stage = try? SketchStage(request: request) else { return nil }
+        return SketchRun(noteID: id, text: text, span: span, passageEnd: end, stage: stage)
+    }
+    /// The pen arrives at the anchor: as soon as a Sketch is asked for, or when an ask's drawing starts.
+    private func beginSketchPen(_ run: SketchRun) {
+        run.begun = true
+        let o = detail.sketchSheetOrigin, request = run.stage.request
+        detail.sketchPen.begin(at: CGPoint(x: o.x + CGFloat(request.columnX + request.columnWidth / 2), y: o.y + CGFloat(request.anchorY) + 40))
+        detail.sketchPen.onCaption = { [weak self] caption in if self?.sketchRun === run { self?.detail.pendingSketch?.caption = caption } }
+        detail.sketchPen.onCaughtUp = { [weak self] in self?.storeSketchIfWhole(run) }
+        detail.sketchPen.onHandedOver = { [weak self] in
+            guard let self, self.sketchRun === run else { return }
+            self.sketchRun = nil; self.detail.pendingSketch = nil
+        }
+    }
+    /// `wordsFollow`: the pass answers a refusal in words itself (the engine's), so nothing is said here.
+    private func sketchEvents(_ events: [SketchEvent], _ run: SketchRun, wordsFollow: Bool = false) {
+        guard sketchRun === run, !run.storing else { return }
+        let o = detail.sketchSheetOrigin, place = InkAffine.translation(Double(o.x), Double(o.y))
+        func pen(_ strokes: [SketchStroke]) -> [PenStroke] {
+            strokes.compactMap { PenStroke(id: $0.markId, samples: $0.samples, brush: $0.brush, transform: place, delayMs: Double($0.delayMs)) }
+        }
+        for event in events {
+            switch event {
+            case .skeletonReady(let b):
+                // From here the sketch's size is fixed: the text below makes room for it.
+                detail.pendingSketch = (run.stage.recordID, run.passageEnd, CGFloat(b.y + b.height - run.stage.request.anchorY), "")
+            case .step(_, let caption, let strokes): detail.sketchPen.add(pen(strokes), caption: caption)
+            case .callout(_, let strokes): detail.sketchPen.add(pen(strokes))
+            case .done(let strokes, _): detail.sketchPen.add(pen(strokes))
+            case .refused:
+                endSketch(run)
+                if !wordsFollow { setStatus("Syncr could not sketch that") }
+            }
+        }
+    }
+    /// Stores the sketch once the item is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
+    private func storeSketchIfWhole(_ run: SketchRun) {
+        guard sketchRun === run, run.finished, !run.storing, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
+        guard !workspace.isReading(run.noteID) else { endSketch(run); setStatus("Switch to Editing to change this note"); return }
+        run.storing = true
+        let span = run.span, text = run.text, note = run.noteID, stored = WorkerBox(false)
+        edit(note, work: { stored.set(try CompanionStore.storeSketch(sketch, span: span, expectedText: text, note: $0)) }) { [weak self] in
+            guard let self, self.sketchRun === run else { return }
+            guard stored.get() else { self.endSketch(run); return }
+            self.setStatus("Ready")
+            if self.detail.sketchPen.active { self.detail.sketchPen.handOver(Set(sketch.strokes.map(\.markId))) } else { self.sketchRun = nil; self.detail.pendingSketch = nil }
+            self.model.reloadInPlace(id: note)
+        }
+    }
+    /// Nothing of the sketch is left: not in the note, not on screen.
+    private func endSketch(_ run: SketchRun) {
+        guard sketchRun === run else { return }
+        run.task?.cancel(); run.begun = false; sketchRun = nil
+        detail.sketchPen.clear(); detail.pendingSketch = nil
+        if status == "Sketching…" { setStatus("Ready") }
+    }
+    private func stopReplay() {
+        if let hidden = replayHidden {
+            hidden.drawing.setOverlay { $0.hidden.subtract(hidden.ids) }
+            replayHidden = nil
+        }
+        if sketchRun == nil, detail.sketchPen.active { detail.sketchPen.clear() }
+    }
+    /// Typing, another note, or the companion turned off: a sketch not yet being stored is dropped (forced on note switch).
+    private func discardSketch(force: Bool = false) {
+        if let run = sketchRun, force || !run.storing { endSketch(run) }
+        stopReplay()
+    }
+
+    /// Plays a stored sketch again from its record, over its own strokes (hidden meanwhile). Erased strokes are skipped; moved ones play where they are.
+    package func replaySketch(_ id: String) {
+        guard sketchRun == nil, !detail.sketchPen.active, !AppPreferences.shared.reducedMotion, let note = noteID, let s = snapshot,
+              let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(_, _, _, _, _, let parts, _) = item.body else { return }
+        let views = Dictionary(s.strokes.filter { !$0.tombstone }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let ids = parts.flatMap(\.strokes).filter { views[$0] != nil }
+        model.readNote(id: note, work: { handle in try ids.map { ($0, try handle.getSamples(markId: $0)) } }) { [weak self] result in
+            guard let self, self.noteID == note, !self.detail.sketchPen.active, let drawing = self.model.drawing, case .success(let read) = result else { return }
+            let samples = Dictionary(read, uniquingKeysWith: { a, _ in a })
+            let strokes = SketchReplay.strokes(item.body) { sid in
+                guard let v = views[sid], let data = samples[sid] else { return nil }
+                let page = drawing.geometry.origin(ofSheet: v.sheetId), shift = drawing.overlay.shifts[sid] ?? .zero
+                return (data, v.brush, InkAffine.compose(InkAffine.translation(Double(page.x) + Double(shift.x), Double(page.y) + Double(shift.y)), v.transform))
+            }
+            guard let first = strokes.first else { return }
+            let hidden = Set(strokes.map(\.id))
+            drawing.setOverlay { $0.hidden.formUnion(hidden) }
+            self.replayHidden = (drawing, hidden)
+            let pen = self.detail.sketchPen
+            pen.begin(at: first.start)
+            pen.onCaption = { _ in }; pen.onHandedOver = {}
+            pen.onCaughtUp = { [weak self] in self?.stopReplay() }
+            pen.add(strokes)
+        }
+    }
+    /// Takes a sketch out of the note as the owner, in one step Undo brings back.
+    package func removeSketch(_ id: String) {
+        guard let note = noteID else { return }
+        edit(note, work: { try CompanionStore.removeSketch(id, note: $0) }) { [weak self] in self?.model.reloadInPlace(id: note) }
+    }
 }
 
 extension CompanionController: CommandCompanion {}

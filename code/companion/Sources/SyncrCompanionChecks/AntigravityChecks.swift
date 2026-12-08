@@ -121,6 +121,19 @@ private func lifecycleChecks(tmp: URL) async throws {
     try check(!FileManager.default.fileExists(atPath: gone.path) && FileManager.default.fileExists(atPath: mine.path), "sweep")
 }
 
+/// A sketch leaves no spare for the ink model behind; one is there only when it was asked for.
+private func sketchSpareChecks(tmp: URL) async throws {
+    let fake = try FakeAgy(tmp), provider = fake.provider(), model = "gemini-4-hydrogen"
+    let sketch = try StreamRequest(model: model, input: RequestInput(markdown: "cache", instruction: ""), purpose: .ink, ink: InkSupport(prompt: Data("rules".utf8), schema: Data("{}".utf8)) { _ in throw CompanionError.off })
+    _ = try await collect(provider.stream(sketch)); try await Task.sleep(nanoseconds: 700_000_000)
+    try check(fake.records("spawn").count == 1, "no spare after a sketch: \(fake.records("spawn").count) started")
+    provider.warmUp(model: model); try await Task.sleep(nanoseconds: 700_000_000)
+    let spare = fake.records("spawn").last!["pid"] as! Int
+    let used = try await collect(provider.stream(sketch))
+    try check(used.usage.input == spare && fake.records("spawn").count == 2, "the sketch takes the spare asked for")
+    await provider.shutdown()
+    try fake.nothingLeft()
+}
 private func pictured(_ instruction: String, model: String = "gemini-4-neon", markdown: String = "cache") throws -> StreamRequest {
     try StreamRequest(model: model, input: RequestInput(markdown: markdown, instruction: instruction, pagePNG: Data([1, 2, 3])))
 }
@@ -227,6 +240,7 @@ let antigravitySuite: [AsyncCheck] = [
     AsyncCheck("antigravity.stream", "antigravity") { try await withTempFolder { try await streamChecks(tmp: $0) } },
     AsyncCheck("antigravity.failures", "antigravity") { try await withTempFolder { try await failureChecks(tmp: $0) } },
     AsyncCheck("antigravity.lifecycle", "antigravity") { try await withTempFolder { try await lifecycleChecks(tmp: $0) } },
+    AsyncCheck("antigravity.sketch-spare", "antigravity") { try await withTempFolder { try await sketchSpareChecks(tmp: $0) } },
     AsyncCheck("antigravity.pictures", "antigravity") { try await withTempFolder { try await pictureChecks(tmp: $0) } },
     AsyncCheck("antigravity.unknown", "antigravity") { try await withTempFolder { try await unknownChecks(tmp: $0) } },
     AsyncCheck("antigravity.helpers", "antigravity") { try await withTempFolder { try await helperChecks(tmp: $0) } },

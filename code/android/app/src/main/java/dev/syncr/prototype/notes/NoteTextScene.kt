@@ -1,5 +1,6 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.core.AnchorPlace
 import dev.syncr.core.AnchorTarget
 import dev.syncr.core.CanvasCard
 import dev.syncr.core.CardAnchor
@@ -18,9 +19,11 @@ import dev.syncr.core.MarginPolicy
 import dev.syncr.core.MarginState
 import dev.syncr.core.MessageWho
 import dev.syncr.core.NoteSnapshot
+import dev.syncr.core.StrokeShift
 import dev.syncr.core.TextBlockView
 import dev.syncr.core.TextRole
 import dev.syncr.core.layoutMargins
+import dev.syncr.core.sketchShifts
 import kotlin.math.max
 import kotlin.math.min
 
@@ -44,7 +47,13 @@ internal class NoteTextScene(val prims: List<Prim>, val bottom: Float,
     /** Where each companion item (answer, margin note) is, by ID, to dissolve it in when it arrives. */
     val items: Map<String, ItemBox> = emptyMap(),
     /** The document's visual lines, for a tap on empty paper to find the caret's place. */
-    val lines: List<TextLine> = emptyList()) {
+    val lines: List<TextLine> = emptyList(),
+    /** Where each sketch room's text is now (column left, bottom of what is above it), by anchor ID. */
+    val sketchPlaces: Map<String, Pt> = emptyMap(),
+    /** The stored sketches' stroke shifts for those places. */
+    val shifts: Map<String, Pt> = emptyMap(),
+    /** Per logical line of the document, where a new sketch of that paragraph goes: under its words and its sketches. */
+    val sketchUnder: List<Float> = emptyList()) {
     companion object { val EMPTY = NoteTextScene(emptyList(), 0f) }
 }
 
@@ -56,7 +65,8 @@ internal data class TitleDisplay(val text: String, val meta: String)
  * block.width - 200; margin cards placed by the core's shared margin layout; see `NoteDetailView.showCompanion`). Pure and read-only: a snapshot
  * in, drawing instructions out. Pictures stored before the companion wrote ink are not shown.
  */
-internal class NoteTextSceneBuilder(private val shaper: Shaper, private val margins: (MarginInput) -> MarginLayout = ::layoutMargins) {
+internal class NoteTextSceneBuilder(private val shaper: Shaper, private val margins: (MarginInput) -> MarginLayout = ::layoutMargins,
+    private val shiftsFor: (List<CompanionItemView>, List<AnchorPlace>) -> List<StrokeShift> = ::sketchShifts) {
     private val typeset = Typeset(shaper)
     private val rich = RichText(shaper)
 
@@ -91,7 +101,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
      * is broken where the Mac broke it and set at the Mac's tops; with the document so placed, a card the Mac placed sits in the Mac's rectangle.
      * Everything else is laid out as without it.
      */
-    fun build(note: NoteSnapshot, hide: String? = null, title: TitleDisplay? = null, offsets: Map<String, Placement> = emptyMap(), mac: MacLayout? = null): NoteTextScene {
+    fun build(note: NoteSnapshot, hide: String? = null, title: TitleDisplay? = null, offsets: Map<String, Placement> = emptyMap(), mac: MacLayout? = null,
+        sketches: List<SketchRoom> = emptyList()): NoteTextScene {
         val prims = ArrayList<Prim>()
         val hits = ArrayList<ContentHit>()
         var bottom = 0f
@@ -118,6 +129,16 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val threads = threadsByPassage(items, byId)
         val answerCards = HashMap<Int, MutableList<Triple<String, List<Pair<MessageWho, String>>, RichResult>>>()
         val gaps = HashMap<Int, Float>()
+        // Sketches come first, straight under the paragraph's words, one under another in the order they were made.
+        val sketchRoom = HashMap<Int, Float>()
+        val inLine = ArrayList<Triple<String, Int, Float>>()
+        for (sketch in sketches.sortedBy { it.id }) if (sketch.blockId == document?.id) {
+            val index = paragraphOf(sketch.end)
+            val above = sketchRoom[index] ?: 0f
+            inLine += Triple(sketch.id, index, above)
+            sketchRoom[index] = above + sketch.height
+        }
+        gaps.putAll(sketchRoom)
         for (thread in threads) {
             if (thread.end == null) continue
             val index = paragraphOf(thread.end)
@@ -141,7 +162,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
 
         // Answers: under the asked passage, inside the column.
         for ((index, cards) in answerCards) {
-            var top = layout.logicalBottoms.getOrNull(index)?.plus(16f) ?: continue
+            var top = layout.logicalBottoms.getOrNull(index)?.plus(16f + (sketchRoom[index] ?: 0f)) ?: continue
             for ((root, messages, card) in cards) {
                 val spot = macCards?.card(root)
                 if (spot != null) {
@@ -192,6 +213,9 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         }
         bottom = max(bottom, lanes.bottom)
 
+        val places = HashMap<String, Pt>()
+        for ((id, index, above) in inLine) layout.logicalBottoms.getOrNull(index)?.let { places[id] = textX to it + above }
+
         // Free text blocks: the editor sits at the block's origin, its text 45 units lower.
         for (block in note.textBlocks) {
             if (block.role != TextRole.FREE || block.tombstone) continue
@@ -201,7 +225,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             val by = block.originY + block.transform.ty.toFloat() + dy
             val free = freeBlock(block, bx, by, macNote, hide, prims, taskHits)
             hits += free.first
-            bottom = max(bottom, free.second)
+            bottom = max(bottom, max(free.second, placeUnder(free.first, sketches, places)))
         }
         val lines = layout.vlines.mapIndexed { i, v ->
             val next = layout.vlines.getOrNull(i + 1)
@@ -209,7 +233,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             val end = if (next != null && next.logical == v.logical) text.substring(v.start, v.end).trimEnd(' ', '\t').length + v.start else v.end
             TextLine(v.start, end, v.top, next?.top ?: v.used)
         }
-        return NoteTextScene(prims, bottom + 200f, hits, gaps, text, taskHits, itemBoxes(hits), lines)
+        return NoteTextScene(prims, bottom + 200f, hits, gaps, text, taskHits, itemBoxes(hits), lines,
+            places, shifted(note, places), layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) })
     }
 
     /**
@@ -218,7 +243,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
      * A card's anchor is the free block its passage is in, or the canvas box the anchor names; an unknown anchor puts the card
      * at the origin, as the core does. [hide] is a block being edited in the field above the canvas.
      */
-    fun buildCanvas(note: NoteSnapshot, hide: String? = null, mac: MacLayout? = null): NoteTextScene {
+    fun buildCanvas(note: NoteSnapshot, hide: String? = null, mac: MacLayout? = null, sketches: List<SketchRoom> = emptyList()): NoteTextScene {
         val items = note.companionItems.filter { !it.tombstone }
         val free = note.textBlocks.filter { it.role == TextRole.FREE && !it.tombstone }
         if (free.isEmpty() && items.isEmpty()) return NoteTextScene.EMPTY
@@ -227,13 +252,14 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val taskHits = ArrayList<TaskHit>()
         var bottom = 0f
         val boxOf = HashMap<String, ItemBox>()
+        val places = HashMap<String, Pt>()
         for (block in free) {
             val x = block.originX + block.transform.tx.toFloat()
             val y = block.originY + block.transform.ty.toFloat()
             val (hit, textBottom) = freeBlock(block, x, y, mac?.takeIf { it.noteId == note.noteId }, hide, prims, taskHits)
             hits += hit
             boxOf[block.id] = ItemBox(hit.x, hit.y, hit.width, hit.height)
-            bottom = max(bottom, textBottom)
+            bottom = max(bottom, max(textBottom, placeUnder(hit, sketches, places)))
         }
 
         val byId = items.associateBy { it.id }
@@ -270,8 +296,22 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             hits += ContentHit(ContentTarget(spot.id, true), spot.x, spot.y, MARGIN_CARD_WIDTH, card.height)
             bottom = max(bottom, spot.y + card.height)
         }
-        return NoteTextScene(prims, bottom, hits, emptyMap(), "", taskHits, itemBoxes(hits), emptyList())
+        return NoteTextScene(prims, bottom, hits, emptyMap(), "", taskHits, itemBoxes(hits), emptyList(), places, shifted(note, places))
     }
+
+    /** Places the sketches of the free block at [box] under it, one under another; returns where the last one ends. */
+    private fun placeUnder(box: ContentHit, sketches: List<SketchRoom>, places: MutableMap<String, Pt>): Float {
+        var y = box.y + box.height
+        for (sketch in sketches.sortedBy { it.id }) if (sketch.blockId == box.target.id) {
+            places[sketch.id] = box.x to y
+            y += sketch.height
+        }
+        return y
+    }
+
+    private fun shifted(note: NoteSnapshot, places: Map<String, Pt>): Map<String, Pt> =
+        if (places.isEmpty()) emptyMap()
+        else shiftsFor(note.companionItems, places.map { (id, at) -> AnchorPlace(id, at.first, at.second) }).associate { it.markId to (it.dx to it.dy) }
 
     /**
      * Lays out a free block whose origin is at ([x], [y]), its text [FREE_TEXT_DROP] lower (by the Mac's lines when [mac] has them), adding

@@ -138,7 +138,9 @@ internal class OpenNoteEditor(
             val base = Base.Operation(stroke.head.operationId)
             val mutation = when (edit) {
                 is MarkEdit.Transform -> {
-                    val next = compose(localGesture(edit.gesture, edit.placement[stroke.sheetId] ?: (0f to 0f)), stroke.transform)
+                    val (px, py) = edit.placement[stroke.sheetId] ?: (0f to 0f)
+                    val (sx, sy) = edit.shifts[stroke.id] ?: (0f to 0f)
+                    val next = compose(localGesture(edit.gesture, (px + sx) to (py + sy)), stroke.transform)
                     if (!isValidTransform(next)) {
                         message("That move couldn't be applied, so nothing changed.")
                         return false
@@ -284,14 +286,14 @@ internal class OpenNoteEditor(
         return true
     }
 
-    fun stageContent(noteId: String, build: (dev.syncr.core.NoteSnapshot) -> Command?): Boolean {
+    fun stageContent(noteId: String, agent: Boolean = false, build: (dev.syncr.core.NoteSnapshot) -> Command?): Boolean {
         if (readOnly) return false
         val state = session.current
         require(!state.unsaved && !state.busy && !state.closing) { "Wait for the current changes to finish saving." }
         val note = state.snapshot
         require(note != null && note.noteId == noteId) { "The open note changed." }
         val command = build(note) ?: return false
-        stageCommand(command)
+        stage(PendingEdit(command.operationId, command, agent = agent))
         return true
     }
 

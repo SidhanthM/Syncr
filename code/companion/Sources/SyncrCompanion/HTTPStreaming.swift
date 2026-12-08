@@ -106,3 +106,15 @@ public enum ProviderSSE {
         Usage(input: u["input_tokens"] as? Int ?? p.input, output: u["output_tokens"] as? Int ?? p.output, cacheRead: u["cache_read_input_tokens"] as? Int ?? p.cacheRead, cacheWrite: u["cache_creation_input_tokens"] as? Int ?? p.cacheWrite, reported: p.reported || u["input_tokens"] != nil)
     }
 }
+
+/// A request body with the ink schema put in as the host's own bytes. Encoding it with the rest would sort its keys, and the item's
+/// key order (skeleton before steps) is what lets the pen start early. `body` holds `placeholder` where the schema goes.
+enum SchemaSplice {
+    static let placeholder = "@syncr-ink-schema"
+    static func data(_ body: [String: Any], schema: Data?) throws -> Data {
+        let encoded = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        // The quotes are bare here only where `body` put them: inside a note's text they would be escaped.
+        guard let schema, let range = encoded.range(of: Data(("\"schema\":\"" + placeholder + "\"").utf8)) else { return encoded }
+        var result = encoded; result.replaceSubrange(range, with: Data("\"schema\":".utf8) + schema); return result
+    }
+}

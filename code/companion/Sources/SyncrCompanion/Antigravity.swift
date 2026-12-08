@@ -160,7 +160,8 @@ fileprivate final class AgyPool: @unchecked Sendable {
                 active = nil; current = nil; aborted = nil
                 lock.unlock()
                 if let failure { continuation.finish(throwing: failure) } else { continuation.finish() }
-                warm(AgyMode(request))   // the next one starts off the next ask's clock
+                // The next one starts off the next ask's clock. Not after a sketch: the app says when another looks likely.
+                if request.purpose != .ink { warm(AgyMode(request)) }
             }
         }
     }

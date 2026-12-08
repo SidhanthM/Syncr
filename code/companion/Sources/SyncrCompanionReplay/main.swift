@@ -11,12 +11,13 @@ import SyncrCompanion
 //                                  [--only name] [--json out.json]
 //   swift run SyncrCompanionReplay --live N --ledger <live-calls.jsonl>               (real provider, at most 20 calls; see Live.swift)
 //   SYNCR_COMPANION_TRACE=<file> swift run SyncrCompanionReplay --asks --ledger <file> --max-calls N [--fake]
-//                                  [--route antigravity] [--model id]                                                    (the latency sheet; see Live.swift)
+//                                  [--route antigravity] [--model id] [--only kinds or case ids, comma-separated]                          (the latency sheet; see Live.swift)
+//                                  [--reader <ink_read> [--ink-model id] [--ink-only] [--as-ask]]    (adds the draw cases as Sketch, and lets asks draw)
 
 struct Scenario: Decodable { var name, kind, markdown, tell, response, gateText: String; var firstTokenSeconds, gateSeconds: Double }
 struct Fixtures: Decodable { var charsPerSecond: Double; var chunkChars: Int; var scenarios: [Scenario] }
 struct Options {
-    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var route = "codex"; var model: String?
+    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var route = "codex"; var model: String?; var reader: String?; var inkModel: String?; var inkOnly = false, asAsk = false
     init() {
         var it = CommandLine.arguments.dropFirst().makeIterator()
         while let a = it.next() {
@@ -35,6 +36,10 @@ struct Options {
             case "--max-calls": maxCalls = Int(it.next() ?? "") ?? 0
             case "--route": route = it.next() ?? ""
             case "--model": model = it.next()
+            case "--reader": reader = it.next()
+            case "--ink-model": inkModel = it.next()
+            case "--ink-only": inkOnly = true
+            case "--as-ask": asAsk = true
             default: FileHandle.standardError.write(Data("unknown option \(a)\n".utf8)); exit(2)
             }
         }

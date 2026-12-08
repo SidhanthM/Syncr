@@ -195,6 +195,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     val mirror = link.mirror
     LaunchedEffect(tools.brush) { link.usePen(tools.brush) }
     val fanUi = remember { PenFanUi() }
+    val sketch by repo.sketch.collectAsState()
     Box(Modifier.fillMaxSize()) {
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
         if (canvasMode != null) canvas.attachCanvas(canvasMode)
@@ -222,6 +223,8 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 },
                 onError = repo::message,
                 onContent = { if (editor.contentId == null) { editor.contentId = it.id; editor.response = it.response } },
+                onSketch = { editor.sketchId = it },
+                onSketchPlayed = repo::sketchPlayed,
                 onSelection = { editor.selected = it },
                 onSelectionBox = { r, d, i -> editor.box = r; editor.dragging = d; editor.ink = i },
                 onPasteOffer = { editor.paste = it },
@@ -245,6 +248,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 onTask = { block, line -> vm.run { try { repo.flipTask(block, line) } catch (e: Exception) { repo.message(e.message ?: "Could not change the box.") } } },
             )
             canvas.update(state, dark)
+            canvas.play(sketch)
         })
     PenFanOverlay(fanUi, InkTool.of(inkPrefs.penLook).head())
     }

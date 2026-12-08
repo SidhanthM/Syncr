@@ -106,3 +106,33 @@ import SyncrCore
     }
     @objc func fire() { run() }
 }
+
+/// A sketch's caption under it, in the companion's serif, with its two quiet controls (slice 3; the real ones come with slice 7).
+/// The sketch being drawn shows its step's caption and no controls.
+@MainActor final class SketchCaption: NSView {
+    /// Between the sketch's reach and its caption, and under the caption.
+    static let gap: CGFloat = 16
+    private static let font = Theme.serif(44)
+    private(set) var fittedHeight: CGFloat = 0
+    override var isFlipped: Bool { true }
+    /// The room a caption takes under its sketch.
+    static func room(_ caption: String, width: CGFloat) -> CGFloat { gap * 2 + height(caption, width: width) }
+    private static func height(_ caption: String, width: CGFloat) -> CGFloat {
+        let text = caption.isEmpty ? 0 : ceil(NSAttributedString(string: caption, attributes: [.font: font])
+            .boundingRect(with: CGSize(width: width, height: 10_000), options: [.usesLineFragmentOrigin]).height)
+        return text + 48
+    }
+    init(_ caption: String, width: CGFloat, replay: (() -> Void)?, remove: (() -> Void)?) {
+        super.init(frame: .zero)
+        fittedHeight = Self.height(caption, width: width)
+        let label = NSTextField(wrappingLabelWithString: caption)
+        label.font = Self.font; label.textColor = Theme.ink; label.preferredMaxLayoutWidth = width
+        label.frame = CGRect(x: 0, y: 0, width: width, height: fittedHeight - 48)
+        addSubview(label)
+        let controls = NSStackView(views: [replay.map { ActionButton(link: "Replay", size: 30, action: $0) }, remove.map { ActionButton(link: "Remove", size: 30, action: $0) }].compactMap { $0 })
+        controls.spacing = 32
+        controls.frame = CGRect(x: 0, y: fittedHeight - 44, width: width, height: 44)
+        addSubview(controls)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+}

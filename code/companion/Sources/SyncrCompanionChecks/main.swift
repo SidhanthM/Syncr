@@ -151,7 +151,7 @@ private let companionSuite: [AsyncCheck] = [
 ]
 
 /// Every check, in the order a full run takes them. A group is the command-line flag that runs its checks.
-private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + antigravitySuite + [
+private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + antigravitySuite + inkSuite + [
     AsyncCheck("codex-idle", "codex-idle") { try await withTempFolder { try await codexIdleChecks(tmp: $0) } },
 ]
 

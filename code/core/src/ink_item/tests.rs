@@ -862,3 +862,58 @@ fn the_fullest_item_the_budgets_allow_is_stored_or_refused_before_it_is() {
             .contains("more strokes")
     );
 }
+
+#[test]
+fn a_sketch_is_drawn_shifted_by_where_its_anchor_now_sits() {
+    let sketch = |n: u32, anchor: u32, strokes: &[u32], tombstone: bool| CompanionItemView {
+        id: id(n),
+        author_id: id(90),
+        head: EntityHead {
+            operation_id: id(91),
+            confirmed_revision: None,
+        },
+        tombstone,
+        body: CompanionBody::Sketch {
+            anchor_id: id(anchor),
+            origin_x: 100.0,
+            origin_y: 640.0,
+            offset_x: 0.0,
+            offset_y: 40.0,
+            parts: vec![SketchPart {
+                kind: SketchPartKind::Node,
+                element: "n0".into(),
+                strokes: strokes.iter().map(|s| id(*s)).collect(),
+            }],
+            steps: vec![],
+        },
+    };
+    let items = vec![
+        sketch(1, 10, &[20, 21], false),
+        sketch(2, 11, &[22], false),
+        sketch(3, 10, &[23], true),
+    ];
+    let place = |anchor: u32, x: f32, y: f32| AnchorPlace {
+        anchor_id: id(anchor),
+        x,
+        y,
+    };
+    // Where it was laid out: no shift. Text above grew by 120: the strokes come down with it.
+    let shifts = sketch_shifts(items.clone(), vec![place(10, 100.0, 600.0)]);
+    assert_eq!(
+        shifts.len(),
+        2,
+        "a removed sketch and an unplaced anchor give none"
+    );
+    assert!(shifts.iter().all(|s| s.dx == 0.0 && s.dy == 0.0));
+    let shifts = sketch_shifts(items, vec![place(10, 130.0, 720.0), place(11, 100.0, 0.0)]);
+    let of = |n: u32| {
+        shifts
+            .iter()
+            .find(|s| s.mark_id == id(n))
+            .map(|s| (s.dx, s.dy))
+    };
+    assert_eq!(of(20), Some((30.0, 120.0)));
+    assert_eq!(of(21), Some((30.0, 120.0)));
+    assert_eq!(of(22), Some((0.0, -600.0)));
+    assert_eq!(of(23), None);
+}

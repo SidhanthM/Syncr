@@ -167,6 +167,13 @@ import SyncrCore
             let n = words.dropFirst().prefix(4).compactMap { Double($0) }
             if n.count == 4, words.count >= 7 { companion.debugCanvasCard(x: n[0], y: n[1], width: n[2], height: n[3], kind: words[5], text: words.dropFirst(6).joined(separator: " ")); say("ack ai-canvas-card") }
         case "ai-cancel": companion.debugCancel(); say("ack ai-cancel")
+        case "sketch-canned", "sketch-refused":
+            // A canned ink item fed in chunks of `chunk` bytes, `delay` ms apart; the refused one fails after its steps were drawn.
+            let item = words[0] == "sketch-canned" ? CannedSketch.item : CannedSketch.refused
+            companion.sketch(source: CannedSketchSource(item, chunk: words.count > 1 ? Int(words[1]) ?? 24 : 24, delayMs: words.count > 2 ? Int(words[2]) ?? 30 : 30)); say("ack \(words[0])")
+        case "sketch-replay", "sketch-remove":
+            if words.count == 2 { if words[0] == "sketch-replay" { companion.replaySketch(words[1]) } else { companion.removeSketch(words[1]) } }
+            say("ack \(words[0])")
         case "ai-hour": if words.count == 2, let script = try? String(contentsOfFile: words[1], encoding: .utf8) { Task { self.say("ai-hour " + (await self.companion.debugHour(script: script))) } }
         case "ai-web": companion.debugStrip(web:words.last == "on"); say("ack ai-web")
         case "ai-preset": if words.count == 2, let index = Int(words[1]) { companion.debugStrip(preset:index); say("ack ai-preset") }
@@ -417,8 +424,10 @@ import SyncrCore
         let seq = shown.flatMap { id in model.notes.first { $0.id == id }?.localSequence }
         let v = detail.debug.viewport
         var last = "none"
-        if let s = drawing?.strokes.last {
-            last = String(format: "%.1f,%.1f,%.1f,%.1f", s.originX + s.mesh.minX, s.originY + s.mesh.minY, s.originX + s.mesh.maxX, s.originY + s.mesh.maxY)
+        if let drawing, let s = drawing.strokes.last {
+            // Where it is drawn: a sketch's stroke with its shift.
+            let o = drawing.origin(of: s)
+            last = String(format: "%.1f,%.1f,%.1f,%.1f", o.x + s.mesh.minX, o.y + s.mesh.minY, o.x + s.mesh.maxX, o.y + s.mesh.maxY)
         }
         let pixels = detail.debug.inkPixels().map(String.init) ?? "-"
         let notes = model.notes.map { "\($0.id)@\($0.localSequence)" + (model.owned.contains($0.id) ? ":mac" : "") }.joined(separator: ",")

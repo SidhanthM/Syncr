@@ -86,7 +86,23 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun setTextEditingEnabled(enabled: Boolean) = typer.input.setEnabled(enabled)
 
     /** The text layer shows the note as it is, leaving out the words of [editing], which the field above it shows. */
-    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay) } }
+    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay, sketches = sketchRooms()) } }
+
+    /** The room under paragraphs: the stored sketches', and the one being drawn. */
+    private fun sketchRooms(): List<SketchRoom> {
+        val stored = scene.sketchRooms()
+        return stored + listOfNotNull(sketches.room()?.takeIf { live -> stored.none { it.id == live.id } })
+    }
+
+    /** Sketches follow their text: their strokes are drawn and hit-tested through the shifts of the page as laid out now. */
+    private fun followText() {
+        val next = sketches.follow(text.sketchShifts(), text.sketchPlaces())
+        if (next == scene.shifts) return
+        // A selection's box was measured where the strokes were.
+        if (selection.ids.any { next[it] != scene.shifts[it] }) selection.clear()
+        scene.shifts = next
+        sketches.show(textSnapshot)
+    }
 
     /** Transient viewport retained by the ViewModel across Activity recreation, never note data. */
     var restoredViewport: Pair<String, SheetMapping>? = null
@@ -122,6 +138,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private var textBottom = 0f
     internal val text: TextLayer = TextLayer(invalidate = ::invalidate, onExtent = { bottom ->
         textBottom = bottom
+        followText()
         refreshGeometry()
         canvasContentChanged()
         invalidate()
@@ -169,9 +186,47 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private var prefs = InkPreferencesStore.state(context).value
     private val dry = DryInkLayer(
         scope = { scope },
-        isHandedOff = scene::hasStrokeHandoff,
+        isHandedOff = { scene.hasStrokeHandoff(it) || sketches.holds(it) },
         invalidate = ::invalidate,
     )
+    private val sketches: SketchLayer by lazy { SketchLayer(scene, dry, accent) }
+    private var reducedMotion = false
+
+    /** The sketch the companion's pen is playing, from the repository. */
+    internal fun play(sketch: PlayingSketch?) {
+        if (!sketches.play(sketch)) return
+        showText(typer.editingBlock)
+        followText()
+        invalidate()
+    }
+
+    /**
+     * Where a sketch of [passage] (at [start] of block [blockId]) goes: under the passage's paragraph, in the note's text
+     * column, or under a free block. Null until the page's text is laid out.
+     */
+    internal fun sketchTarget(blockId: String, passage: String, start: Int): SketchTarget? {
+        val note = textSnapshot ?: return null
+        val block = note.textBlocks.firstOrNull { it.id == blockId && !it.tombstone } ?: return null
+        if (start < 0 || passage.isEmpty() || start + passage.length > block.text.length) return null
+        val ink = scene.inkRects(DoubleArray(0))
+        val obstacles = (0 until scene.previews.size).mapNotNull { i ->
+            if (ink[4 * i].isNaN()) null else Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat())
+        }
+        val x: Float; val width: Float; val under: Float
+        if (block.role == dev.syncr.core.TextRole.DOCUMENT) {
+            val paragraph = block.text.substring(0, start + passage.length - 1).count { it == '\n' }
+            under = text.sketchUnder().getOrNull(paragraph) ?: return null
+            x = MacMetrics.TEXT_X
+            width = maxOf(200f, block.width - 200f)
+        } else {
+            val box = text.bounds(blockId) ?: return null
+            under = box.bottom + sketchRooms().filter { it.blockId == blockId }.sumOf { it.height.toDouble() }.toFloat()
+            x = box.left; width = maxOf(box.width(), SKETCH_WIDTH)
+        }
+        val end = block.text.substring(0, start + passage.length).toByteArray().size.toUInt()
+        return SketchTarget(note.noteId, block.sheetId, blockId, passage, start, end, x, width, under, obstacles)
+    }
+
     private val frame = NoteFrame()
     private val renderer = NoteRenderer(scene, text, dry, requestFrame = ::postInvalidateOnAnimation)
     /** The layer drawing the stroke under the pen. */
@@ -188,13 +243,17 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         override val moving: Set<String> get() = if (selection.gesture != null) selection.ids else emptySet()
         override val movingBy: Affine? get() = selection.gesture
         override fun restyled(drawn: InkPreview): InkPreview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[drawn.id] ?: drawn
-        override fun hidden(id: String): Boolean = id in pen.erased || wet.isFinishing(id)
+        override fun hidden(id: String): Boolean = id in pen.erased || wet.isFinishing(id) || sketches.hidden(id)
         override fun placed(id: String, affine: Affine): Affine {
             var placed = affine
             selection.gesture?.let { gesture -> if (id in selection.ids) placed = compose(gesture, placed) }
             return placed
         }
         override fun drawLive(canvas: Canvas, scale: Float) {
+            val penBusy = activePointer != -1 || android.os.SystemClock.uptimeMillis() - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS
+            // While the pen is down nothing here asks for a frame; after it lifts, the wait for quiet does.
+            sketches.draw(canvas, scale, scene.noteId, contentDark, density, penBusy, reducedMotion,
+                frame = { if (activePointer == -1) postInvalidateOnAnimation() }, played = { key -> post { callbacks.onSketchPlayed(key) } })
             if (pen.mode == PenMode.INK && !wet.isDrawing && !wet.isAttached) {
                 pen.inkChannels()?.let { dry.drawLive(canvas, it, pen.brush, scale) }
             }
@@ -338,10 +397,12 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         selection.dropIfStale()
         refreshGeometry()
         text.penBusy = { activePointer != -1 || android.os.SystemClock.uptimeMillis() - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS }
-        text.reduced = runCatching { dev.syncr.prototype.ui.theme.Motion.reducedMotion(context) }.getOrDefault(false)
+        reducedMotion = runCatching { dev.syncr.prototype.ui.theme.Motion.reducedMotion(context) }.getOrDefault(false)
+        text.reduced = reducedMotion
         text.cellUnits = dev.syncr.prototype.stipple.Stipple.cellUnits(viewport.mapping?.scale ?: 1f, density)
-        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay)
+        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay, sketches = sketchRooms())
         dry.show(scene.previews, contentDark)
+        sketches.show(state.snapshot)
         canvasMode?.let {
             canvasContentChanged()
             placeInitialView()
@@ -1002,7 +1063,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                         val x = cx; val y = cy
                         val textTools = props.typing || (!props.lasso && !props.eraser)
                         val onStroke = strokeAt(event.x, event.y) != null
-                        val action = TapRouter.route(y, TapContext(
+                        val caption = sketches.captionAt(x, y)
+                        val action = if (caption != null && !selectionAtDown && !chromeAtDown) null else TapRouter.route(y, TapContext(
                             palm = false, // fingers that land in the palm window never reach here
                             selection = selectionAtDown, chrome = chromeAtDown,
                             task = if (textTools) text.task(x, y) else null,
@@ -1011,6 +1073,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                             penOut = PenPresence.shared.out(), typingTool = props.typing,
                             lassoTool = props.lasso && !props.eraser, clipboard = SelectionClipboard.hasContent))
                         when (action) {
+                            null -> callbacks.onSketch(caption!!)
                             TapAction.Ignored -> Unit
                             is TapAction.Task -> callbacks.onTask(action.block, action.line)
                             is TapAction.Content -> { typer.tappedContent(event.x, event.y); lastWriteY = event.y; callbacks.onContent(action.target) }
@@ -1117,6 +1180,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         private const val SAVE_VIEW_MS = 600L
         /** How often a moving eraser commits what it has swept. */
         private const val ERASE_COMMIT_MS = 40L
+
+        /** A canvas sketch is laid out this wide at least: the most the core draws. */
+        private const val SKETCH_WIDTH = 1400f
 
         /** Strokes per eraser command; the core's batch limit is 1,024. */
         private const val MAX_ERASE_BATCH = 1024

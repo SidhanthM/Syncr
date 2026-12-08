@@ -8,6 +8,7 @@ import com.nimbusds.jwt.SignedJWT
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal object SubscriptionProtocol {
@@ -16,6 +17,21 @@ internal object SubscriptionProtocol {
     const val PERMISSION = "chatgpt.tokens.use.direct"
     fun random(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
     fun challenge(verifier: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
+
+    /** The lowest reasoning effort the model takes (companion ink v1 §4); the phone's list has not been read live. */
+    fun inkEffort(model: String): String = if ("luna" in model || "terra" in model) "none" else "low"
+
+    /**
+     * The body of a sketch request. The frozen prompt leads as a `developer` message (so it can be cached), and the schema
+     * goes in as the core's own bytes: a re-encoder may not keep its keys in the item's order, so it is spliced, not parsed.
+     */
+    fun sketchBody(model: String, prompt: String, schema: String, input: String): String {
+        val body = JSONObject().put("model", model).put("store", false).put("stream", true)
+            .put("reasoning", JSONObject().put("effort", inkEffort(model)))
+            .put("input", JSONArray().put(JSONObject().put("role", "developer").put("content", prompt))
+                .put(JSONObject().put("role", "user").put("content", input))).toString()
+        return body.dropLast(1) + ",\"text\":{\"format\":{\"type\":\"json_schema\",\"name\":\"ink_item\",\"strict\":true,\"schema\":" + schema + "}}}"
+    }
 
     fun identity(token: String, jwks: String, client: String, nonce: String?, subject: String? = null, now: Long = System.currentTimeMillis()): Pair<String, String> {
         val jwt = SignedJWT.parse(token)
@@ -45,7 +61,9 @@ internal object SubscriptionProtocol {
  * Only a terminal completed event makes output eligible for persistence. [onText] sees the words so far as they
  * arrive (at most every [everyMs]), for showing only: nothing is saved from it.
  */
-internal class ResponseStream(private val onText: ((String) -> Unit)? = null, private val everyMs: Long = 60, private val now: () -> Long = System::currentTimeMillis) {
+internal class ResponseStream(private val onText: ((String) -> Unit)? = null, private val everyMs: Long = 60,
+    /** Every piece as it arrives, for a reader that takes bytes as they come (a sketch's); what it throws ends the stream. */
+    private val onDelta: ((String) -> Unit)? = null, private val now: () -> Long = System::currentTimeMillis) {
     private val text = StringBuilder()
     private var bytes = 0
     private var completed = false
@@ -58,6 +76,7 @@ internal class ResponseStream(private val onText: ((String) -> Unit)? = null, pr
                 bytes += delta.toByteArray().size
                 require(bytes <= 64_000) { "Response exceeded the size limit." }
                 text.append(delta)
+                onDelta?.invoke(delta)
                 val t = now()
                 if (onText != null && t - shownAt >= everyMs) { shownAt = t; onText.invoke(text.toString()) }
             }

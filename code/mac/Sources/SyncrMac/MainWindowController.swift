@@ -171,6 +171,8 @@ import SyncrCore
         detail.documentEditor.complete = { [weak self] in self?.model.notebookIndex.completions($0).map(\.title) ?? [] }
         detail.documentEditor.slashCommands = notebook.slashCommands
         detail.documentEditor.onAsk = { [weak self] in self?.companion.ask() }
+        detail.documentEditor.onSketch = { [weak self] in self?.companion.sketch() }
+        detail.documentEditor.onSelected = { [weak self] in self?.companion.prepareSketch() }
         detail.documentEditor.onLink = { [weak self] title in self?.attempt { try self?.notebook.openLink(title) } }
         detail.onCanvasWaypoints = { [weak self] in self?.saveCanvasWaypoints($0) }
         detail.onFreeText = { [weak self] x, y in

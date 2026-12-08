@@ -93,7 +93,8 @@ public struct RequestInput: Codable, Sendable {
     public var attachments: [NoteImage] { images + (pagePNG.map { [NoteImage(id: "ink-page", data: $0)] } ?? []) }
     /// Handwriting with nothing to quote: the page picture is all there is, so margin notes point at a region of it.
     public var isInkOnly: Bool { markdown.isEmpty && pagePNG != nil }
-    public init(tell: String = "", reader: Reader = Reader.starters[0], markdown: String, changed: ByteSpan? = nil, selection: ByteSpan? = nil, threads: [Conversation] = [], instruction: String = "Ask a question that sharpens this thought.", web: Bool = false, pagePNG: Data? = nil, images: [NoteImage] = [], askThreadID: String? = nil) {
+    public static let defaultInstruction = "Ask a question that sharpens this thought."
+    public init(tell: String = "", reader: Reader = Reader.starters[0], markdown: String, changed: ByteSpan? = nil, selection: ByteSpan? = nil, threads: [Conversation] = [], instruction: String = RequestInput.defaultInstruction, web: Bool = false, pagePNG: Data? = nil, images: [NoteImage] = [], askThreadID: String? = nil) {
         self.askThreadID = askThreadID
         self.tell = tell; self.reader = reader; self.markdown = markdown; self.changed = changed; self.selection = selection; self.threads = threads; self.instruction = instruction; self.web = web; self.pagePNG = pagePNG; self.images = images
     }
@@ -105,7 +106,7 @@ public struct RequestInput: Codable, Sendable {
         markdown = try c.decode(String.self, forKey: .markdown)
         changed = try c.decodeIfPresent(ByteSpan.self, forKey: .changed); selection = try c.decodeIfPresent(ByteSpan.self, forKey: .selection)
         threads = try c.decodeIfPresent([Conversation].self, forKey: .threads) ?? []
-        instruction = try c.decodeIfPresent(String.self, forKey: .instruction) ?? "Ask a question that sharpens this thought."
+        instruction = try c.decodeIfPresent(String.self, forKey: .instruction) ?? Self.defaultInstruction
         web = try c.decodeIfPresent(Bool.self, forKey: .web) ?? false
         pagePNG = try c.decodeIfPresent(Data.self, forKey: .pagePNG); pageRegion = try c.decodeIfPresent(CanvasRegion.self, forKey: .pageRegion)
         images = try c.decodeIfPresent([NoteImage].self, forKey: .images) ?? []
@@ -141,4 +142,6 @@ public protocol CompanionProvider: Sendable {
     func cancelStream() async
     func warmUp(model: String)
     func shutdown() async
+    /// Whether this route may be sent this request for an ink item. Native Codex may not.
+    func carriesInk(_ request: StreamRequest) -> Bool
 }

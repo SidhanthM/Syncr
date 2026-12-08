@@ -6,13 +6,14 @@ import Darwin
 public struct CodexCLIProvider: CompanionProvider, Sendable {
     public let executable: String
     public init(executable: String = "/opt/homebrew/bin/codex") { self.executable = executable }
+    public func carriesInk(_ request: StreamRequest) -> Bool { false }
     public func signInState() async -> String {
         do { _ = try await CodexProvider.command(executable, ["login", "status"], timeout: 15); return "Signed in with Codex CLI" }
         catch { return "Sign in with codex login" }
     }
     private static let disabled = ["shell_tool", "unified_exec", "apps", "plugins", "hooks", "browser_use", "computer_use", "image_generation", "multi_agent", "view_image", "code_mode_host", "shell_snapshot", "workspace_dependencies", "tool_suggest", "sleep_tool", "unbounded_connection_retries"]
     private func arguments(model: String, web: Bool) -> [String] {
-        var args = ["exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--model", model, "-c", "web_search=\"\(web ? "live" : "disabled")\"", "-c", "model_reasoning_effort=\"low\"", "-c", "model_provider=\"openai\"", "-c", "check_for_update_on_startup=false", "-c", "project_doc_max_bytes=0", "-c", "model_providers.openai.request_max_retries=0", "-c", "model_stream_max_retries=0"]
+        var args = ["exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--sandbox", "read-only", "--model", model, "-c", "web_search=\"\(web ? "live" : "disabled")\"", "-c", "model_reasoning_effort=\"low\"", "-c", "model_provider=\"openai\"", "-c", "check_for_update_on_startup=false", "-c", "project_doc_max_bytes=0"]
         for feature in Self.disabled { args += ["--disable", feature] }
         return args
     }

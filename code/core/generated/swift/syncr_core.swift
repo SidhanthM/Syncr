@@ -4317,6 +4317,68 @@ public func FfiConverterTypeAffine_lower(_ value: Affine) -> RustBuffer {
 
 
 /**
+ * Where a sketch's anchored text sits now: the column's left edge and the bottom of the anchored paragraph, in the
+ * layout as it is (without the room kept for the sketch itself).
+ */
+public struct AnchorPlace: Equatable, Hashable {
+    public var anchorId: MarkId
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(anchorId: MarkId, x: Float, y: Float) {
+        self.anchorId = anchorId
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AnchorPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnchorPlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnchorPlace {
+        return
+            try AnchorPlace(
+                anchorId: FfiConverterTypeMarkId.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnchorPlace, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.anchorId, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnchorPlace_lift(_ buf: RustBuffer) throws -> AnchorPlace {
+    return try FfiConverterTypeAnchorPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnchorPlace_lower(_ value: AnchorPlace) -> RustBuffer {
+    return FfiConverterTypeAnchorPlace.lower(value)
+}
+
+
+/**
  * The newest operation a log holds from one author.
  */
 public struct AuthorHead: Equatable, Hashable {
@@ -10502,6 +10564,67 @@ public func FfiConverterTypeStrokeMesh_lift(_ buf: RustBuffer) throws -> StrokeM
 #endif
 public func FfiConverterTypeStrokeMesh_lower(_ value: StrokeMesh) -> RustBuffer {
     return FfiConverterTypeStrokeMesh.lower(value)
+}
+
+
+/**
+ * The translation a stroke of a sketch is drawn and hit-tested through.
+ */
+public struct StrokeShift: Equatable, Hashable {
+    public var markId: MarkId
+    public var dx: Float
+    public var dy: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(markId: MarkId, dx: Float, dy: Float) {
+        self.markId = markId
+        self.dx = dx
+        self.dy = dy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StrokeShift: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokeShift: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeShift {
+        return
+            try StrokeShift(
+                markId: FfiConverterTypeMarkId.read(from: &buf), 
+                dx: FfiConverterFloat.read(from: &buf), 
+                dy: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StrokeShift, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.markId, into: &buf)
+        FfiConverterFloat.write(value.dx, into: &buf)
+        FfiConverterFloat.write(value.dy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeShift_lift(_ buf: RustBuffer) throws -> StrokeShift {
+    return try FfiConverterTypeStrokeShift.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeShift_lower(_ value: StrokeShift) -> RustBuffer {
+    return FfiConverterTypeStrokeShift.lower(value)
 }
 
 
@@ -18333,6 +18456,31 @@ fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAnchorPlace: FfiConverterRustBuffer {
+    typealias SwiftType = [AnchorPlace]
+
+    public static func write(_ value: [AnchorPlace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAnchorPlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AnchorPlace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AnchorPlace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAnchorPlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAuthorHead: FfiConverterRustBuffer {
     typealias SwiftType = [AuthorHead]
 
@@ -19200,6 +19348,31 @@ fileprivate struct FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeStrokeMesh.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStrokeShift: FfiConverterRustBuffer {
+    typealias SwiftType = [StrokeShift]
+
+    public static func write(_ value: [StrokeShift], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStrokeShift.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StrokeShift] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StrokeShift]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStrokeShift.read(from: &buf))
         }
         return seq
     }
@@ -20118,6 +20291,20 @@ public func encodeSamples(channels: SampleChannels)throws  -> Data  {
 })
 }
 /**
+ * How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
+ * `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
+ * changes. A sketch whose anchor is not placed is drawn where it is stored.
+ */
+public func sketchShifts(items: [CompanionItemView], anchors: [AnchorPlace]) -> [StrokeShift]  {
+    return try!  FfiConverterSequenceTypeStrokeShift.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_sketch_shifts(
+        FfiConverterSequenceTypeCompanionItemView.lower(items),
+        FfiConverterSequenceTypeAnchorPlace.lower(anchors),uniffiCallStatus
+    )
+})
+}
+/**
  * The pen's time off the paper before a stroke: a base gap plus the hop from where the last stroke ended, longer
  * at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
  */
@@ -20467,6 +20654,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_encode_samples() != 52417) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_sketch_shifts() != 30498) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_pause_ms() != 28381) {

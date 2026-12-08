@@ -75,7 +75,7 @@ class EditorRulesTest {
                         val cmd = if (op == "slash") Slash.commands.first { it.name == arg } else Slash.matches(token.query).first()
                         val out = Slash.run(s, token, cmd, date, time)
                         record(out.edit)
-                        val action = when (out.action) { SlashAction.ASK -> "ask"; SlashAction.NOTE_COMPLETER -> "note"; null -> null }
+                        val action = when (out.action) { SlashAction.ASK -> "ask"; SlashAction.SKETCH -> "sketch"; SlashAction.NOTE_COMPLETER -> "note"; null -> null }
                         val wanted = if (st.has("action")) st.getString("action") else null
                         if (action != wanted) failures += "$name: action $action, wanted $wanted"
                     }

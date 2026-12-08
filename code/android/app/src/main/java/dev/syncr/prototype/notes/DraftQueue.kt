@@ -37,7 +37,7 @@ internal class DraftQueue(
             val command = prepare(draft)
             val receipt = draft.receipt ?: when (val lookup = handle.lookup(command.operationId)) {
                 is OperationLookup.Committed -> lookup.receipt
-                is OperationLookup.NotRecorded -> handle.submit(command)
+                is OperationLookup.NotRecorded -> if (draft.agent) handle.submitAgent(command) else handle.submit(command)
             }
             session.update { state ->
                 state.copy(pending = state.pending.map { if (it.id == draft.id) it.copy(receipt = receipt) else it })

@@ -52,6 +52,8 @@ internal class EditorState(view: MutableState<NoteCanvasView?>, content: Mutable
     var barShown by mutableStateOf(false)
     var paste by mutableStateOf<Pair<Float, Float>?>(null)
     var temporaryEraser by mutableStateOf(false)
+    /** The sketch whose caption was tapped. */
+    var sketchId by mutableStateOf<String?>(null)
 }
 
 @Composable
@@ -106,6 +108,8 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         }
         EditorInput(tools, actions, editor.view, editor.selected > 0, style = editor.styleOpen, onCloseStyle = { editor.styleOpen = false })
     }
+    editor.sketchId?.let { id -> SketchActions(vm, snapshot.noteId, id) { editor.sketchId = null } }
+    SketchDebugHooks(vm, editor.view)
     editor.contentId?.let { id ->
         if (editor.response) ResponseInspector(vm.repository, snapshot, id) { editor.contentId = null }
     }

@@ -83,7 +83,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_sizes`, `match_size`, `page_rules`, `pull_thresholds`, `flip_decision`, `layout_pages`, `layout_note_pages`, `layout_canvas_cards`, `layout_margins` |
-| Companion ink | `ink_prompt`, `ink_schema`, `ink_pause_ms`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Companion ink | `ink_prompt`, `ink_schema`, `ink_pause_ms`, `sketch_shifts`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
@@ -168,7 +168,7 @@ Published note files are authoritative. A library made by an earlier core also h
 
 `submit_agent` takes `Marks` of `AddStroke` and `SetCompanionItem`, and `DeleteStroke` or `TransformStroke` of strokes the companion made. It changes (here or by `CompanionMarks`) only companion items the companion wrote; a new item may refer to the user's. A sketch may name only strokes of its own author.
 
-A sketch's strokes are stored at `origin_x`, `origin_y` plus their layout; `offset_x`, `offset_y` say where that point sits from the anchored text. No host draws through the offset yet.
+A sketch's strokes are stored at `origin_x`, `origin_y` plus their layout; `offset_x`, `offset_y` say where that point sits from the anchored text. `sketch_shifts(items, anchors)` gives each live sketch's strokes the translation `anchor now + offset - origin`, from where each anchored paragraph now ends (`AnchorPlace`: column left, paragraph bottom); a host draws and hit-tests those strokes through it, recomputed only when the text's layout changes, and never rewrites them. A sketch whose anchor is not placed gets no shift.
 
 The sketch record and `SetCompanionItem` are additive: the note schema stays `user_version = 10` and older notes open unchanged. A core from before them cannot read a note that holds one.
 

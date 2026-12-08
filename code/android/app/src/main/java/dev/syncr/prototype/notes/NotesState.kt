@@ -31,6 +31,8 @@ data class PendingEdit(
     val transforms: Map<String, Affine> = emptyMap(),
     val restyles: Map<String, Brush> = emptyMap(),
     val build: (() -> Command)? = null,
+    /** Submitted as the companion: a sketch it drew. */
+    val agent: Boolean = false,
 )
 
 /**
@@ -43,7 +45,9 @@ sealed interface MarkEdit {
     data class Delete(override val ids: Set<String>, val gesture: String? = null) : MarkEdit
 
     /** Canvas-space [gesture], converted to each sheet's local space before composing with existing ink. */
-    data class Transform(override val ids: Set<String>, val gesture: Affine, val placement: Map<String, Placement> = emptyMap()) : MarkEdit
+    data class Transform(override val ids: Set<String>, val gesture: Affine, val placement: Map<String, Placement> = emptyMap(),
+        /** Where sketch strokes are drawn from where they are stored; the gesture was made on what was drawn. */
+        val shifts: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /** One change from the Style panel; each mark takes only its own attribute of it. */
     data class Style(override val ids: Set<String>, val change: StyleChange) : MarkEdit

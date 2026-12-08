@@ -23,9 +23,15 @@ public struct OpenAIProvider: CompanionProvider {
     public static func streamingBody(_ r: StreamRequest, preview: Bool = false) throws -> Data {
         var content: [[String: Any]] = [["type": "input_text", "text": r.prompt]]
         for image in r.images { content.append(["type": "input_image", "image_url": preview ? image.summary : "data:\(image.mimeType);base64,\(image.data.base64EncodedString())"]) }
-        var body: [String: Any] = ["model": r.model, "instructions": r.system, "input": [["role": "user", "content": content]], "stream": true, "store": false, "max_output_tokens": r.purpose == .gate ? 512 : 12000]
+        var body: [String: Any] = ["model": r.model, "instructions": r.system, "input": [["role": "user", "content": content]], "stream": true, "store": false, "max_output_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000]
+        if r.purpose == .ink {
+            // The frozen prompt leads as a developer message: `instructions` are placed after the input on newer models and never cache.
+            body["instructions"] = nil
+            body["input"] = [["role": "developer", "content": [["type": "input_text", "text": r.system]]], ["role": "user", "content": content]]
+            body["text"] = ["format": ["type": "json_schema", "name": "ink_item", "strict": true, "schema": SchemaSplice.placeholder]]
+        }
         if r.input.web { body["tools"] = [["type": "web_search"]] }
-        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        return try SchemaSplice.data(body, schema: r.schema)
     }
     public func streamPreview(_ r: StreamRequest) throws -> String {
         "POST https://api.openai.com/v1/responses\ncontent-type: application/json\nauthorization: [Keychain credential omitted]\n" + String(decoding: try Self.streamingBody(r, preview: true), as: UTF8.self)

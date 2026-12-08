@@ -15,9 +15,9 @@ pub use pen::ink_pause_ms;
 pub use prompt::{FrozenInk, ink_prompt, ink_schema};
 
 use crate::{
-    Brush, BrushFamily, BrushSize, CompanionBody, CoreResult, InkColour, MAX_SKETCH_STROKES,
-    MarkId, Oklch, PenFeel, SketchPart, SketchPartKind, SketchStep, encode_samples, error::invalid,
-    new_id,
+    Brush, BrushFamily, BrushSize, CompanionBody, CompanionItemView, CoreResult, InkColour,
+    MAX_SKETCH_STROKES, MarkId, Oklch, PenFeel, SketchPart, SketchPartKind, SketchStep,
+    encode_samples, error::invalid, new_id,
 };
 use geometry::{P, Rect};
 use layout::{Element, Layout};
@@ -163,6 +163,56 @@ impl InkSketcher {
         let events = sketch.reader.finish();
         sketch.take(events)
     }
+}
+
+/// Where a sketch's anchored text sits now: the column's left edge and the bottom of the anchored paragraph, in the
+/// layout as it is (without the room kept for the sketch itself).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AnchorPlace {
+    pub anchor_id: MarkId,
+    pub x: f32,
+    pub y: f32,
+}
+/// The translation a stroke of a sketch is drawn and hit-tested through.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct StrokeShift {
+    pub mark_id: MarkId,
+    pub dx: f32,
+    pub dy: f32,
+}
+
+/// How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
+/// `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
+/// changes. A sketch whose anchor is not placed is drawn where it is stored.
+#[uniffi::export]
+pub fn sketch_shifts(items: Vec<CompanionItemView>, anchors: Vec<AnchorPlace>) -> Vec<StrokeShift> {
+    let mut out = vec![];
+    for item in items.iter().filter(|i| !i.tombstone) {
+        let CompanionBody::Sketch {
+            anchor_id,
+            origin_x,
+            origin_y,
+            offset_x,
+            offset_y,
+            parts,
+            ..
+        } = &item.body
+        else {
+            continue;
+        };
+        let Some(place) = anchors.iter().find(|a| a.anchor_id == *anchor_id) else {
+            continue;
+        };
+        let (dx, dy) = (place.x + offset_x - origin_x, place.y + offset_y - origin_y);
+        for mark_id in parts.iter().flat_map(|p| &p.strokes) {
+            out.push(StrokeShift {
+                mark_id: mark_id.clone(),
+                dx,
+                dy,
+            });
+        }
+    }
+    out
 }
 
 impl Sketch {

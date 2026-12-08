@@ -2,7 +2,13 @@ import Foundation
 
 public struct ModelSettings: Codable, Equatable, Sendable {
     public var gate: String; public var answer: String
-    public init(gate: String, answer: String) { self.gate = gate; self.answer = answer }
+    /// Writes ink items. Found the way the gate's default is: a small fast model.
+    public var ink: String
+    public init(gate: String, answer: String, ink: String? = nil) { self.gate = gate; self.answer = answer; self.ink = ink ?? gate }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(gate: c.decode(String.self, forKey: .gate), answer: c.decode(String.self, forKey: .answer), ink: c.decodeIfPresent(String.self, forKey: .ink))
+    }
     public static func defaults(from models: [ProviderModel]) throws -> ModelSettings {
         let ids = models.map(\.id).filter { !$0.contains("embedding") && !$0.contains("audio") && !$0.contains("realtime") && !$0.contains("image") && !$0.contains("tts") && !$0.contains("transcribe") && !$0.contains("moderation") && !$0.contains("search") }
         guard !ids.isEmpty else { throw CompanionError.unavailable("No text models offered by this provider.") }

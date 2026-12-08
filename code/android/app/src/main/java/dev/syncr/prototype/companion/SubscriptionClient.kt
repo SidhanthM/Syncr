@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.util.Log
+import dev.syncr.core.inkPrompt
+import dev.syncr.core.inkSchema
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -157,14 +159,24 @@ class SubscriptionClient private constructor(context: Context) {
         val payload = JSONObject().put("model", model).put("store", false).put("stream", true)
             .put("instructions", PhoneCompanion.INSTRUCTIONS)
             .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", input)))
-        val body = payload.toString().toRequestBody("application/json".toMediaType())
+        return responses(model, payload.toString(), onText = onText)
+    }
+
+    /** A sketch on the signed-in plan: [onDelta] gets the ink item's text as it streams. Throws when the stream did not finish. */
+    suspend fun sketch(model: String, input: String, onDelta: (String) -> Unit) {
+        require(input.isNotBlank() && input.toByteArray().size <= 120_000) { "The request is too large." }
+        responses(model, SubscriptionProtocol.sketchBody(model, inkPrompt().bytes.decodeToString(), inkSchema().bytes.decodeToString(), input), onDelta = onDelta)
+    }
+
+    private suspend fun responses(model: String, payload: String, onText: (String) -> Unit = {}, onDelta: ((String) -> Unit)? = null): String {
+        val body = payload.toByteArray().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("${SubscriptionProtocol.RESOURCE}/responses").header("Authorization", "Bearer ${token()}")
             .header("Accept", "text/event-stream")
             .post(body).build()
         val timer = AskTimer(model, body.contentLength().toInt())
         var completed = false
         try {
-            return exchange(request) { SubscriptionTransport.stream(it) { text -> timer.text(); onText(text) } }
+            return exchange(request) { SubscriptionTransport.stream(it, { text -> timer.text(); onText(text) }, onDelta) }
                 .also { completed = true }
         } finally {
             if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) Log.i("SyncrAsk", timer.line(completed))
@@ -175,6 +187,10 @@ class SubscriptionClient private constructor(context: Context) {
     var model: Model?
         get() = prefs.getString("model", null)?.let { id -> Model(id, prefs.getString("model_name", null) ?: id) }
         set(value) { prefs.edit().putString("model", value?.id).putString("model_name", value?.name).apply() }
+    /** The model sketches are asked of: the faster one, picked beside the answering model. */
+    var inkModel: Model?
+        get() = prefs.getString("ink_model", null)?.let { id -> Model(id, prefs.getString("ink_model_name", null) ?: id) }
+        set(value) { prefs.edit().putString("ink_model", value?.id).putString("ink_model_name", value?.name).apply() }
     private val prefs get() = context.getSharedPreferences("companion", Context.MODE_PRIVATE)
     private fun form(values: Map<String, String>) = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
     private suspend fun postForm(endpoint: String, values: Map<String, String>): JSONObject = JSONObject(exchange(

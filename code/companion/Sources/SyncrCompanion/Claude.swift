@@ -88,13 +88,16 @@ public struct ClaudeProvider: CompanionProvider {
             if cached { value["cache_control"] = ["type": "ephemeral"] }; return value
         }
         var content: [[String: Any]] = []
-        if !r.context.isEmpty { content.append(block(r.context, cached: true)) }
+        if !r.context.isEmpty { content.append(block(r.context, cached: r.purpose != .ink)) }   // a sketch's paragraph is not asked about twice
         content.append(block(r.changed, cached: false))
         for image in r.images {
             content.append(["type": "image", "source": ["type": "base64", "media_type": image.mimeType, "data": preview ? image.summary : image.data.base64EncodedString()]])
         }
-        var body: [String: Any] = ["model": r.model, "stream": true, "max_tokens": r.purpose == .gate ? 256 : 12000, "system": [block(r.system, cached: true)], "messages": [["role": "user", "content": content]]]
+        var body: [String: Any] = ["model": r.model, "stream": true, "max_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000, "system": [block(r.system, cached: true)], "messages": [["role": "user", "content": content]]]
+        if r.purpose == .ink { body["output_config"] = ["format": ["type": "json_schema", "schema": SchemaSplice.placeholder]] }
         if r.input.web { body["tools"] = [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] }
-        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        // Claude refuses the count limits, so they are cut out of the text, order untouched; the reader enforces them.
+        let schema = r.schema.map { Data(String(decoding: $0, as: UTF8.self).replacingOccurrences(of: #",\s*"(minItems|maxItems)"\s*:\s*\d+"#, with: "", options: .regularExpression).utf8) }
+        return try SchemaSplice.data(body, schema: schema)
     }
 }

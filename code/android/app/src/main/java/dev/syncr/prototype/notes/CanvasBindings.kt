@@ -46,6 +46,10 @@ data class CanvasCallbacks(
     /** Finger-tap commands (undo/redo). FIT is handled by the view and also reported. */
     val onTap: (TapCommand) -> Unit = {},
     val onContent: (ContentTarget) -> Unit = {},
+    /** A tap on a sketch's caption: a stored sketch's ID, or the key of the one being drawn. */
+    val onSketch: (String) -> Unit = {},
+    /** The pen has played the whole of the sketch with this key. */
+    val onSketchPlayed: (String) -> Unit = {},
     /** A tap on a rendered task box: the text block and the line to flip. */
     val onTask: (String, Int) -> Unit = { _, _ -> },
     /** Hears whether the page's own title is on screen (the title chip hides while it is). */

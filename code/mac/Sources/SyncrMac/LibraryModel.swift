@@ -41,6 +41,8 @@ package struct InkOverlay: Equatable {
     package var hidden: Set<String> = []
     package var moving: Set<String> = []
     package var affine: Affine = InkAffine.identity
+    /// Sketch strokes drawn away from where they are stored, so the sketch follows its text (`sketch_shifts`), by stroke ID.
+    package var shifts: [String: SIMD2<Float>] = [:]
     var revision = 0
     package var isEmpty: Bool { hidden.isEmpty && moving.isEmpty }
 }
@@ -99,6 +101,11 @@ package final class Drawing {
         guard next != overlay else { return }
         next.revision = overlay.revision + 1
         overlay = next
+    }
+    /// Where a stroke is drawn from: its own offset, its page's corner and its sketch's shift. Drawing and every hit test use this.
+    package func origin(of s: DrawStroke) -> SIMD2<Float> {
+        let page = geometry.origin(ofSheet: s.sheetId), shift = s.markId.flatMap { overlay.shifts[$0] } ?? .zero
+        return SIMD2(s.originX + Float(page.x), s.originY + Float(page.y)) + shift
     }
     package init(title: String, strokes: [DrawStroke], lowestInk: Float) {
         self.title = title; self.strokes = strokes; self.lowestInk = lowestInk

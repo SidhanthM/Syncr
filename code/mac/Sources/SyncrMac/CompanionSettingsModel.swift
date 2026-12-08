@@ -6,10 +6,12 @@ package struct CompanionPreferences: Codable {
     /// The gate model (reading along) and the answer model (asking, replying).
     package var readingModel = ""
     package var askingModel = ""
+    /// The model that writes sketches (ink items); empty: the reading model, as the engine finds it.
+    package var inkModel = ""
     package var tokenLimit = 100000
     package var requestLimit = 100
     enum CodingKeys: String, CodingKey {
-        case provider, readingModel, askingModel, tokenLimit, requestLimit
+        case provider, readingModel, askingModel, inkModel, tokenLimit, requestLimit
     }
     package init() {}
     package init(from decoder: Decoder) throws {
@@ -17,13 +19,14 @@ package struct CompanionPreferences: Codable {
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? provider
         readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
         askingModel = try c.decodeIfPresent(String.self, forKey: .askingModel) ?? ""
+        inkModel = try c.decodeIfPresent(String.self, forKey: .inkModel) ?? ""
         tokenLimit = try c.decodeIfPresent(Int.self, forKey: .tokenLimit) ?? tokenLimit
         requestLimit = try c.decodeIfPresent(Int.self, forKey: .requestLimit) ?? requestLimit
     }
 
     /// A model is chosen for reading along and for asking: without both, nothing is sent.
     package var hasBothModels: Bool { !readingModel.isEmpty && !askingModel.isEmpty }
-    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel) }
+    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel, ink: inkModel.isEmpty ? nil : inkModel) }
     func makeProvider() -> any CompanionProvider {
         switch provider {
         case "claude": return ClaudeProvider()
@@ -34,12 +37,13 @@ package struct CompanionPreferences: Codable {
     }
 
     /// The model choices belong to the provider that offered them.
-    package mutating func forgetModels() { readingModel = ""; askingModel = "" }
+    package mutating func forgetModels() { readingModel = ""; askingModel = ""; inkModel = "" }
     /// Fills a model that is not chosen from the provider's list. Whether anything changed.
     package mutating func chooseDefaults(from offered: [ProviderModel]) -> Bool {
-        guard !hasBothModels, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
+        guard !hasBothModels || inkModel.isEmpty, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
         if readingModel.isEmpty { readingModel = defaults.gate }
         if askingModel.isEmpty { askingModel = defaults.answer }
+        if inkModel.isEmpty { inkModel = defaults.ink }
         return true
     }
 
@@ -48,7 +52,7 @@ package struct CompanionPreferences: Codable {
         package let provider, models: Bool
         package init(from old: CompanionPreferences, to new: CompanionPreferences) {
             provider = new.provider != old.provider
-            models = new.readingModel != old.readingModel || new.askingModel != old.askingModel
+            models = new.readingModel != old.readingModel || new.askingModel != old.askingModel || new.inkModel != old.inkModel
         }
     }
 }

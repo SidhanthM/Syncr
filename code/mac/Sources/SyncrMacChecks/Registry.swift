@@ -45,6 +45,7 @@ import SyncrCheckKit
     ],
     noteViewSuite,
     liveInkSuite,
+    companionSketchSuite,
     [
         Check("wet-cost.removed-strokes", "wet-cost") { try removedStrokesChecks() },
         Check("wet-cost.short-stroke") { try wetCostReport(samples: 2_400) },

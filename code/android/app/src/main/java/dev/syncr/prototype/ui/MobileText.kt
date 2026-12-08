@@ -158,7 +158,9 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     val rows = when { slash != null -> slashRows(slash.rows); wiki != null -> titles.map { PanelRow("[[", it, "") }; else -> emptyList() }
     val selected = slash?.selected ?: 0
 
-    fun startAsk() {
+    var askSketch by remember { mutableStateOf(false) }
+    fun startAsk(sketch: Boolean = false) {
+        askSketch = sketch
         scope.launch {
             val ok = flush()
             if (!ok) return@launch
@@ -175,7 +177,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             val now = java.time.LocalTime.now()
             val result = Slash.run(live, liveSlash, command, java.time.LocalDate.now().toString(), "%02d:%02d".format(now.hour, now.minute))
             canvas.applyText(result.edit)
-            when (result.action) { SlashAction.ASK -> startAsk(); else -> Unit }
+            when (result.action) { SlashAction.ASK -> startAsk(); SlashAction.SKETCH -> startAsk(sketch = true); else -> Unit }
         } else if (liveWiki != null) {
             val others = notes.notes.filter { it.id != initial.noteId }.map { it.title }
             Wiki.matches(liveWiki.query, others).getOrNull(index)?.let { canvas.applyText(Wiki.complete(live, liveWiki, it)) }
@@ -256,8 +258,14 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
     if (asking) passage?.let { saved ->
-        AskCompanion(repo, repo.state.value.snapshot?.title.orEmpty(), saved, state.lo, state.hi,
-            dismiss = { asking = false }, saved = { asking = false; dismiss() })
+        val title = repo.state.value.snapshot?.title.orEmpty()
+        AskCompanion(repo, title, saved, state.lo, state.hi,
+            dismiss = { asking = false }, saved = { asking = false; dismiss() }, initialSketch = askSketch) { span, question, model ->
+            // Where it goes is read from the page now, while this editor is still up.
+            val target = saved.blockId?.let { canvas?.sketchTarget(it, saved.text.substring(span.start, span.end), span.start) }
+            if (target == null) repo.message("The page is not ready for a sketch. Try again.")
+            else afterwards { askForSketch(repo, SubscriptionClient.get(context), target, title, saved, span, question, model) }
+        }
     }
 }
 
