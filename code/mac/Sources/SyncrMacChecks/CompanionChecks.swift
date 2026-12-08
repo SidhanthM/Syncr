@@ -100,5 +100,16 @@ import SyncrMacKit
     let image = pageData.flatMap { NSBitmapImageRep(data:$0) }
     try check(image != nil && image!.pixelsWide <= 1280 && image!.pixelsHigh <= 720,"ink request image is bounded PNG")
     try check((pageData?.count ?? 0) < 4*1024*1024,"ink image below request limit")
+    // In dark mode too the model is shown a light page, or dark ink would vanish into it.
+    var dark:Data?, darkDone = false
+    let appearance = NSApplication.shared.appearance
+    NSApplication.shared.appearance = NSAppearance(named:.darkAqua)
+    defer { NSApplication.shared.appearance = appearance }
+    NSAppearance(named:.darkAqua)!.performAsCurrentDrawingAppearance {
+        Task { dark = await CompanionPage.image(snapshot:captured,selection:ByteSpan(start:0,end:18),strokes:[]); darkDone = true }
+    }
+    try spinMainLoop("dark page image", timeout: 15) { darkDone }
+    let corner = dark.flatMap { NSBitmapImageRep(data:$0) }?.colorAt(x:2,y:2)?.usingColorSpace(.sRGB)
+    try check((corner?.brightnessComponent ?? 0) > 0.9,"the page picture is light in dark mode (\(String(describing:corner?.brightnessComponent)))")
     print("Companion page context: OK (embed line holds its height, bounded ink PNG)")
 }

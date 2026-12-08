@@ -9,8 +9,8 @@ pub struct FrozenInk {
     pub bytes: Vec<u8>,
 }
 
-const PROMPT: (u32, &[u8]) = (1, include_bytes!("ink_prompt.txt"));
-const SCHEMA: (u32, &[u8]) = (1, include_bytes!("ink_schema.json"));
+const PROMPT: (u32, &[u8]) = (2, include_bytes!("ink_prompt.txt"));
+const SCHEMA: (u32, &[u8]) = (2, include_bytes!("ink_schema.json"));
 
 fn frozen((version, bytes): (u32, &[u8])) -> FrozenInk {
     FrozenInk {
@@ -25,8 +25,8 @@ pub fn ink_prompt() -> FrozenInk {
     frozen(PROMPT)
 }
 
-/// The ink item as JSON Schema, for constrained output. It carries the count budgets; the lengths are the
-/// reader's. Only the `graph` frame and the callouts that are built are offered.
+/// The ink item as JSON Schema, for constrained output: the four frames and seven callouts. It carries the count
+/// budgets; the lengths, and that a skeleton fits its frame, are the reader's.
 #[uniffi::export]
 pub fn ink_schema() -> FrozenInk {
     frozen(SCHEMA)

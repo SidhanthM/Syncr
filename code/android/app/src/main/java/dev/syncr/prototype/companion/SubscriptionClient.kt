@@ -163,9 +163,9 @@ class SubscriptionClient private constructor(context: Context) {
     }
 
     /** A sketch on the signed-in plan: [onDelta] gets the ink item's text as it streams. Throws when the stream did not finish. */
-    suspend fun sketch(model: String, input: String, onDelta: (String) -> Unit) {
-        require(input.isNotBlank() && input.toByteArray().size <= 120_000) { "The request is too large." }
-        responses(model, SubscriptionProtocol.sketchBody(model, inkPrompt().bytes.decodeToString(), inkSchema().bytes.decodeToString(), input), onDelta = onDelta)
+    suspend fun sketch(model: String, input: String, png: ByteArray? = null, onDelta: (String) -> Unit) {
+        require(input.isNotBlank() && input.toByteArray().size <= 120_000 && (png == null || png.size <= 2_000_000)) { "The request is too large." }
+        responses(model, SubscriptionProtocol.sketchBody(model, inkPrompt().bytes.decodeToString(), inkSchema().bytes.decodeToString(), input, png), onDelta = onDelta)
     }
 
     private suspend fun responses(model: String, payload: String, onText: (String) -> Unit = {}, onDelta: ((String) -> Unit)? = null): String {

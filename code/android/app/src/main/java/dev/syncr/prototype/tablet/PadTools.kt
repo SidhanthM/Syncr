@@ -54,7 +54,7 @@ object PadTools {
         val tools = when (wire.tool) {
             PadTool.HIGHLIGHTER -> current.copy(eraser = false, lasso = false, typing = false, brush = next.brushFor(InkTool.HIGHLIGHTER))
             PadTool.ERASER -> current.copy(eraser = true, lasso = false, typing = false)
-            PadTool.LASSO -> current.copy(eraser = false, lasso = true, typing = false)
+            PadTool.LASSO -> current.copy(eraser = false, lasso = true, ai = false, typing = false) // the pad has no AI Lasso
             PadTool.TYPING -> current.copy(eraser = false, lasso = false, typing = true)
             PadTool.PEN -> current.copy(eraser = false, lasso = false, typing = false, brush = next.brushFor(pen))
         }

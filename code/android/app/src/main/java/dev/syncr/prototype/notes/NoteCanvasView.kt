@@ -6,6 +6,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.PointerIcon
@@ -27,11 +28,14 @@ import dev.syncr.prototype.ui.theme.DustyRose
 import dev.syncr.prototype.ui.theme.PaperPalette
 import kotlin.math.hypot
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One continuous note canvas. Fingers navigate; the pen draws, erases or lassos. New ink freezes the
@@ -57,6 +61,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (!value.sideButtonErases) stylus.setTemporaryEraser(false)
             if (!value.sideButtonFan) stylus.closeFan(null)
             if (value.reading && !before.reading) { cancelGesture(); selection.clear(); stylus.closeFan(null); if (typer.input.active) endTextEditing() }
+            if (value.lasso != before.lasso || value.aiLasso != before.aiLasso || value.eraser != before.eraser || value.typing != before.typing) forgetChosen()
             if (value.reading != before.reading || value.lassoBox != before.lassoBox) invalidate()
         }
 
@@ -86,7 +91,67 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun setTextEditingEnabled(enabled: Boolean) = typer.input.setEnabled(enabled)
 
     /** The text layer shows the note as it is, leaving out the words of [editing], which the field above it shows. */
-    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay, sketches = sketchRooms()) } }
+    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay, sketches = sketchRooms(), folded = folded, live = asking) } }
+
+    private var asking: LiveAsk? = null
+    /** More of an answer arrived while the pen was down: it is laid out once the pen lifts. */
+    private var askHeld = false
+    /** An ask just begun, to be brought into view if its thread is in the margin. */
+    private var askToReveal: String? = null
+
+    /** The answer arriving on the page. Nothing of it is laid out or drawn while the owner's pen is down. */
+    internal fun stream(ask: LiveAsk?) {
+        if (ask == asking) return
+        if (ask != null && ask.key != asking?.key) askToReveal = ask.key
+        asking = ask
+        if (activePointer != -1) askHeld = true else showText(typer.editingBlock)
+    }
+
+    private fun releaseAsk() {
+        if (!askHeld) return
+        askHeld = false
+        showText(typer.editingBlock)
+    }
+
+    /** Scrolls across to a new thread in the margin, which the page at its fit does not show. */
+    private fun revealAsk() {
+        val stop = text.controls().firstOrNull { it.id == askToReveal } ?: return
+        val m = viewport.mapping ?: return
+        askToReveal = null
+        val right = m.toScreen(stop.x + CardControl.PITCH / 2, stop.y).first
+        if (canvasMode == null && right > width) viewport.navigate(width - right, 0f, 1f, 0f, 0f)
+    }
+
+    /** The threads and cards of this note folded on this device. */
+    private var folded = emptySet<String>()
+
+    private fun controls(): List<CardControl> = text.controls() + sketches.controls + listOfNotNull(ringControl())
+
+    private fun controlAt(sx: Float, sy: Float): CardControl? {
+        val m = viewport.mapping ?: return null
+        val (x, y) = m.toSheet(sx, sy)
+        return CardControl.hit(controls(), x, y, 24f * density / m.scale)
+    }
+
+    private fun press(control: CardControl) {
+        if (control.action == CardAction.ASK) {
+            forgetChosen()
+            chosen = ring()?.let { (passage, box) -> Chosen(passage, box, crop = if (passage == null) prepare(box) else null) }
+            invalidate()
+            return
+        }
+        if (control.action != CardAction.FOLD) { callbacks.onControl(control); return }
+        val note = scene.noteId ?: return
+        folded = if (control.id in folded) folded - control.id else folded + control.id
+        NoteViewStore.setFolded(context, note, folded)
+        showText(typer.editingBlock)
+    }
+
+    private val nodes = ControlNodes(this, ::controls, spot = { c -> viewport.mapping?.toScreen(c.x, c.y) }) { control ->
+        (!props.reading || control.action == CardAction.FOLD).also { if (it) press(control) }
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = nodes
 
     /** The room under paragraphs: the stored sketches', and the one being drawn. */
     private fun sketchRooms(): List<SketchRoom> {
@@ -140,6 +205,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         textBottom = bottom
         followText()
         refreshGeometry()
+        revealAsk()
         canvasContentChanged()
         invalidate()
     })
@@ -394,13 +460,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         contentDark = night
         titleDisplay = title
         scene.load(state)
+        hovered = null
+        blocks = null
         selection.dropIfStale()
         refreshGeometry()
         text.penBusy = { activePointer != -1 || android.os.SystemClock.uptimeMillis() - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS }
         reducedMotion = runCatching { dev.syncr.prototype.ui.theme.Motion.reducedMotion(context) }.getOrDefault(false)
         text.reduced = reducedMotion
         text.cellUnits = dev.syncr.prototype.stipple.Stipple.cellUnits(viewport.mapping?.scale ?: 1f, density)
-        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay, sketches = sketchRooms())
+        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay, sketches = sketchRooms(), folded = folded, live = asking)
         dry.show(scene.previews, contentDark)
         sketches.show(state.snapshot)
         canvasMode?.let {
@@ -414,7 +482,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     internal fun refreshGeometry() {
         val next = if (textSnapshot?.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry
             else scene.inkReach().let { OpenPageGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins,
-                textRight = textSnapshot?.textBlocks?.firstOrNull { b -> b.role == dev.syncr.core.TextRole.DOCUMENT && !b.tombstone }?.width ?: 0f) }
+                textRight = maxOf(textSnapshot?.textBlocks?.firstOrNull { b -> b.role == dev.syncr.core.TextRole.DOCUMENT && !b.tombstone }?.width ?: 0f,
+                    text.marginRight())) }
         viewport.setGeometry(next)
     }
 
@@ -465,6 +534,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         cancelMirror()
         penContact(false)
         activePointer = -1
+        releaseAsk()
         selection.cancelGesture()
         fingerMode = FingerMode.NONE
         removeCallbacks(longPress)
@@ -527,6 +597,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         scene.clearHandoffs()
         dry.clearHandoffInk()
         deselect()
+        forgetChosen()
+        hovered = null
+        folded = noteId?.let { NoteViewStore.folded(context, it) }.orEmpty()
         viewport.reset(if (canvasMode != null) null else restoredViewport?.takeIf { it.first == noteId }?.second)
         if (canvasMode != null) { initialViewPending = true; autoMapping = null; viewSaved = null }
     }
@@ -600,12 +673,185 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         frame.mapping = m; frame.width = width; frame.height = height; frame.density = density; frame.dark = dark
         frame.columnPaper = if (mode == null) viewport.geometry.paper else emptyList(); frame.canvasMode = mode
         renderer.draw(canvas, frame, overlay)
-        if (mode != null) {
-            drawLassoAndSelection(canvas, m)
-            mode.drawMinimap(canvas, width, height, m, dark)
-            return
-        }
         drawLassoAndSelection(canvas, m)
+        drawRing(canvas, m)
+        showPill(m)
+        mode?.drawMinimap(canvas, width, height, m, dark)
+    }
+
+    /** What the gutter ring or the AI Lasso chose: its words, if any, its box in canvas units, the loop and the crop of its ink. */
+    private class Chosen(val passage: Passage?, val box: RectF, val loop: List<Pt>? = null, val crop: Deferred<TaggedCrop?>? = null)
+    private var chosen: Chosen? = null
+    /** Counts what makes a loop's words, still being found, no longer wanted. */
+    private var choosing = 0
+    /** The paragraph, or with no words the block of handwriting, last under the hovering pen. */
+    private var hovered: Pair<Passage?, RectF>? = null
+    /** The blocks of handwriting, made when the pen first hovers over a note as it now is. */
+    private var blocks: List<Bounds>? = null
+
+    /** What the Ask pill is for: the words selected in the field, else what the ring or the AI Lasso chose. */
+    private fun chosenSubject(): Pair<PillSubject, RectF>? {
+        if (props.reading) return null
+        typer.selection()?.let { (passage, box) -> return PillSubject(passage) to box }
+        return chosen?.let { PillSubject(it.passage, it.crop) to it.box }
+    }
+
+    private fun forgetChosen() {
+        choosing++
+        val was = chosen ?: return
+        was.crop?.cancel() // the pill closed: what was made ahead is thrown away
+        chosen = null
+        invalidate()
+    }
+
+    /** The crop of the handwriting chosen last, for the debug hook. */
+    internal fun chosenInk(): Deferred<TaggedCrop?>? = chosen?.crop
+
+    /** What the gutter ring is beside: the caret's paragraph, else what the pen last hovered over. */
+    private fun ring(): Pair<Passage?, RectF>? = if (props.reading) null else typer.caretParagraph() ?: hovered.takeIf { !typer.input.active }
+
+    private fun ringControl(): CardControl? = ring()?.let { (passage, box) -> CardControl(RING, CardAction.ASK, box.left - RING_OUT, box.top + RING_DOWN, on = passage == null) }
+
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * density; color = accent }
+
+    private fun drawRing(canvas: Canvas, m: SheetMapping) {
+        chosen?.let { c ->
+            val around = c.loop ?: if (c.crop == null) null else
+                listOf(c.box.left to c.box.top, c.box.right to c.box.top, c.box.right to c.box.bottom, c.box.left to c.box.bottom)
+            around?.let { canvas.drawPath(screenPath(it, m, close = true), dottedPaint) }
+        }
+        val ring = ringControl() ?: return
+        val (x, y) = m.toScreen(ring.x, ring.y)
+        canvas.drawCircle(x, y, 7f * density, ringPaint)
+    }
+
+    /** The document's paragraph at canvas height [y], and its box. */
+    private fun paragraphUnder(y: Float): Pair<Passage?, RectF>? {
+        val block = textSnapshot?.textBlocks?.firstOrNull { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone } ?: return null
+        val lines = text.lines()
+        val line = lines.firstOrNull { y >= it.top && y < it.bottom } ?: return null
+        val passage = paragraphAt(block.id, block.text, line.start) ?: return null
+        val from = block.text.lastIndexOf('\n', passage.start - 1) + 1
+        val within = lines.filter { it.start >= from && it.start < passage.start + passage.text.length }
+        if (within.isEmpty()) return null
+        return passage to RectF(MacMetrics.TEXT_X, within.first().top, MacMetrics.TEXT_X + maxOf(200f, block.width - 200f), within.last().top + 2 * RING_DOWN)
+    }
+
+    /** The strokes a sketch drew: never taken for the owner's writing. */
+    private fun sketchStrokes(): Set<String> = textSnapshot?.companionItems.orEmpty().filter { !it.tombstone }
+        .mapNotNull { it.body as? dev.syncr.core.CompanionBody.Sketch }.flatMapTo(HashSet()) { s -> s.parts.flatMap { it.strokes } }
+
+    /** The owner's strokes on show, each with its box in canvas units. */
+    private fun ownerInk(): Map<String, Bounds> {
+        val ink = scene.inkRects(DoubleArray(0))
+        val theirs = sketchStrokes()
+        return buildMap {
+            scene.previews.forEachIndexed { i, p ->
+                if (!ink[4 * i].isNaN() && p.id !in theirs) put(p.id, Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat()))
+            }
+        }
+    }
+
+    /** The block of handwriting at a canvas point, or just right of the gutter it is over. */
+    private fun blockUnder(x: Float, y: Float): Pair<Passage?, RectF>? {
+        val all = blocks ?: inkBlocks(ownerInk().values.toList()).also { blocks = it }
+        val block = all.firstOrNull { x >= it.left - 2 * RING_OUT && x <= it.right && y >= it.top && y <= it.bottom } ?: return null
+        return null to RectF(block.left, block.top, block.right, block.bottom)
+    }
+
+    /** The handwriting in [box] (canvas units) with the sheet's strokes, copied for the companion. Copies no samples. */
+    private fun handInk(box: RectF): HandInk? {
+        val note = textSnapshot ?: return null
+        val sheet = scene.firstSheet ?: return null
+        val (ox, oy) = scene.offsetOf(sheet)
+        val stored = note.strokes.associateBy { it.id }
+        val theirs = sketchStrokes()
+        val ink = scene.inkRects(DoubleArray(0))
+        val strokes = scene.previews.mapIndexedNotNull { i, p ->
+            val view = stored[p.id]
+            if (ink[4 * i].isNaN() || p.sheetId != sheet || view == null) return@mapIndexedNotNull null
+            val placed = scene.canvasTransformOf(p.id, sheet)
+            InkCopy(p, placed.copy(tx = placed.tx - ox, ty = placed.ty - oy),
+                Bounds(ink[4 * i].toFloat() - ox, ink[4 * i + 1].toFloat() - oy, ink[4 * i + 2].toFloat() - ox, ink[4 * i + 3].toFloat() - oy),
+                view.head.operationId, view.authorId, p.id !in theirs)
+        }
+        val document = note.textBlocks.firstOrNull { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone }
+        // A canvas has no column: a diagram the model draws after all goes under what was chosen.
+        val columnX = if (canvasMode != null) box.left else MacMetrics.TEXT_X
+        val width = if (canvasMode != null) maxOf(box.width(), SKETCH_WIDTH) else maxOf(200f, (document?.width ?: MacMetrics.DEFAULT_PAGE_WIDTH) - 200f)
+        return HandInk(note.noteId, sheet, Bounds(box.left - ox, box.top - oy, box.right - ox, box.bottom - oy), strokes, columnX - ox, width, ox to oy)
+    }
+
+    /**
+     * The clusters and the tagged picture of the handwriting in [box] (only the strokes [taken], when a loop took them),
+     * made now, off the main thread, before Ask or Sketch is pressed.
+     */
+    private fun prepare(box: RectF, taken: Set<String>? = null): Deferred<TaggedCrop?>? {
+        val note = textSnapshot ?: return null
+        val hand = handInk(box)?.let { if (taken == null) it else it.only(taken) } ?: return null
+        val author = callbacks.companionAuthor
+        val rooms = sketchRooms()
+        val folds = folded
+        return scope.async(Dispatchers.Default) { taggedCrop(hand, author(), { h, region, clusters -> cropPicture(note, rooms, folds, h, region, clusters) }) }
+    }
+
+    /** Not between the strokes of writing: a ring that came and went with each would redraw the page under the pen. */
+    private fun hoverParagraph(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || typer.input.active) return
+        if (event.eventTime - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS) return
+        val m = viewport.mapping ?: return
+        val (x, y) = m.toSheet(event.x, event.y)
+        if (hovered?.second?.let { y >= it.top && y < it.bottom } == true) return
+        val next = paragraphUnder(y) ?: blockUnder(x, y)
+        if (next == hovered) return
+        hovered = next
+        invalidate()
+    }
+
+    /**
+     * The AI Lasso closed: the owner's writing and the words inside the loop become what is chosen. The words are found off
+     * the main thread, and the writing's crop is made there too.
+     */
+    private fun chooseInside(loop: List<Pt>) {
+        val note = textSnapshot ?: return
+        if (loop.size < 3) return
+        val taken = scene.strokesInLasso(loop) - sketchStrokes()
+        val writing = if (taken.isEmpty()) null else ownerInk().filterKeys { it in taken }.values.reduceOrNull(::union)
+        val gaps = text.extras()?.first.orEmpty()
+        val areas = note.textBlocks.filter { !it.tombstone }.map { b ->
+            if (b.role == dev.syncr.core.TextRole.DOCUMENT) TextArea(b.id, b.text, MacMetrics.TEXT_X, MacMetrics.TEXT_Y, maxOf(200f, b.width - 200f), gaps)
+            else TextArea(b.id, b.text, b.originX + b.transform.tx.toFloat(), b.originY + b.transform.ty.toFloat() + NoteTextSceneBuilder.FREE_TEXT_DROP, b.width)
+        }
+        val mine = ++choosing
+        scope.launch {
+            val passage = withContext(Dispatchers.Default) { lassoPassage(areas, loop, AndroidShaper()) }
+            if (mine != choosing || props.reading) return@launch
+            if (passage == null && writing == null) { callbacks.onError("Loop some writing or words to ask about them."); return@launch }
+            val box = RectF(loop.minOf { it.first }, loop.minOf { it.second }, loop.maxOf { it.first }, loop.maxOf { it.second })
+            chosen = Chosen(passage, box, loop, writing?.let { prepare(RectF(it.left, it.top, it.right, it.bottom), taken) })
+            invalidate()
+        }
+    }
+
+    private var reportedPill: Pair<PillSubject, RectF>? = null
+
+    /** Lets go of the chosen passage, so the pill goes. */
+    internal fun dismissChosen() {
+        forgetChosen()
+        typer.input.collapse()
+        invalidate()
+    }
+
+    /** Tells the screen where the pill belongs, once per change and after this draw (it is Compose state). */
+    private fun showPill(m: SheetMapping) {
+        val next = chosenSubject()?.let { (subject, box) ->
+            val (left, top) = m.toScreen(box.left, box.top)
+            val (right, bottom) = m.toScreen(box.right, box.bottom)
+            subject to RectF(left, top, right, bottom)
+        }
+        if (next == reportedPill) return
+        reportedPill = next
+        post { callbacks.onPill(next?.first, next?.second) }
     }
 
     /**
@@ -631,17 +877,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         autoMapping?.let { if (it != m) autoMapping = null }
     }
 
+    /** The AI Lasso is always a path, whatever the ordinary lasso is set to. */
+    private val boxLasso get() = props.lassoBox && !props.aiLasso
+
     /** What the lasso has taken so far: the path as drawn, or in Box mode the rectangle from where it began to where it is. */
     private fun lassoPolygon(): List<Pt> {
         val points = pen.lassoPoints
-        if (!props.lassoBox || points.size < 2) return points.toList()
+        if (!boxLasso || points.size < 2) return points.toList()
         val a = points.first(); val b = points.last()
         return listOf(a, b.first to a.second, b, a.first to b.second)
     }
 
     private fun drawLassoAndSelection(canvas: Canvas, m: SheetMapping) {
         if (pen.mode == PenMode.LASSO && pen.lassoPoints.size > 1) {
-            if (props.lassoBox) canvas.drawPath(screenPath(lassoPolygon(), pen.frozen, close = true), dottedPaint)
+            if (boxLasso) canvas.drawPath(screenPath(lassoPolygon(), pen.frozen, close = true), dottedPaint)
             else canvas.drawPath(screenPath(pen.lassoPoints, pen.frozen, close = false), dottedPaint)
         }
         val frame = selection.frame(m)
@@ -674,7 +923,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     // Every touch and hover is ours; the wet-ink overlay only draws.
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         // Finger selection/caret/IME gestures belong to the inline editor, except on the scrollbar; a stylus still draws.
-        if (typer.input.active && event.pointerCount == 1 && !isPenTool(event.getToolType(0)) && !bar.hits(event.x, event.y)) return false
+        if (typer.input.active && event.pointerCount == 1 && !isPenTool(event.getToolType(0)) && !bar.hits(event.x, event.y) &&
+            controlAt(event.x, event.y) == null) return false
         return true
     }
 
@@ -682,8 +932,10 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
+        if (nodes.explore(event)) return true
         if (props.reading || !isPenTool(event.getToolType(0))) return super.onHoverEvent(event)
         stylus.hover(event, this)
+        hoverParagraph(event)
         return true
     }
 
@@ -718,6 +970,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             // What was open when the finger landed decides whether its tap only dismisses; landing folds it.
             chromeAtDown = props.chromeOpen; selectionAtDown = selection.ids.isNotEmpty()
             callbacks.onPasteOffer(null)
+            forgetChosen()
+            if (isPenTool(event.getToolType(0))) hovered = null
             typer.newTouch()
             callbacks.onTouchStart()
             scroller.forceFinished(true)
@@ -822,7 +1076,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             sideButtonErases = props.sideButtonErases,
         )
         pen.begin(prefs.drawn(props.brush)) // the stroke is stored with this look and feel; later settings never restyle it
-        if (mode == PenMode.LASSO && selection.beginGesture(x, y, viewport.mapping)) {
+        if (mode == PenMode.LASSO && !props.aiLasso && selection.beginGesture(x, y, viewport.mapping)) {
             pen.startSelectionGesture()
             return
         }
@@ -834,7 +1088,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             return
         }
         sampler.heldAcross = across
-        if (!props.lasso) selection.clear()
+        if (!props.lasso || props.aiLasso) selection.clear()
         penInput.event = event
         sampler.begin(penInput) // the device's channels, once for the gesture
         pen.start(
@@ -896,7 +1150,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                     wet.finish(event, preview)
                 }
                 PenMode.ERASE -> commitErase(event.eventTime, force = true)
-                PenMode.LASSO -> selection.selectLasso(lassoPolygon(), keepShape = !props.lassoBox)
+                PenMode.LASSO -> if (props.aiLasso) chooseInside(lassoPolygon()) else selection.selectLasso(lassoPolygon(), keepShape = !props.lassoBox)
                 PenMode.SELECTION -> selection.commitGesture()
                 PenMode.NONE, PenMode.IGNORED -> Unit
             }
@@ -910,6 +1164,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         wet.cancel()
         pen.finish()
         activePointer = -1
+        releaseAsk()
         selection.cancelGesture()
     }
 
@@ -1057,23 +1312,26 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                     }
                 }
                 val start = tapStart
-                if (tapCandidate && !props.reading && start != null && event.eventTime - start.third < ViewConfiguration.getTapTimeout() * 3L) {
+                val tapped = tapCandidate && start != null && event.eventTime - start.third < ViewConfiguration.getTapTimeout() * 3L
+                // A glyph takes its tap first; in read mode only folding, which changes nothing in the note.
+                val control = if (tapped && !selectionAtDown && !chromeAtDown) controlAt(event.x, event.y)
+                    ?.takeIf { !props.reading || it.action == CardAction.FOLD } else null
+                if (control != null) press(control)
+                else if (tapped && !props.reading) {
                     viewport.mapping?.let { mapping ->
                         val (cx, cy) = mapping.toSheet(event.x, event.y)
                         val x = cx; val y = cy
                         val textTools = props.typing || (!props.lasso && !props.eraser)
                         val onStroke = strokeAt(event.x, event.y) != null
-                        val caption = sketches.captionAt(x, y)
-                        val action = if (caption != null && !selectionAtDown && !chromeAtDown) null else TapRouter.route(y, TapContext(
+                        val action = TapRouter.route(y, TapContext(
                             palm = false, // fingers that land in the palm window never reach here
                             selection = selectionAtDown, chrome = chromeAtDown,
                             task = if (textTools) text.task(x, y) else null,
                             content = if (textTools && !onStroke) text.hit(x, y) else null,
                             onStroke = onStroke, typingAllowed = textTools, lines = text.lines(),
                             penOut = PenPresence.shared.out(), typingTool = props.typing,
-                            lassoTool = props.lasso && !props.eraser, clipboard = SelectionClipboard.hasContent))
+                            lassoTool = props.lasso && !props.aiLasso && !props.eraser, clipboard = SelectionClipboard.hasContent))
                         when (action) {
-                            null -> callbacks.onSketch(caption!!)
                             TapAction.Ignored -> Unit
                             is TapAction.Task -> callbacks.onTask(action.block, action.line)
                             is TapAction.Content -> { typer.tappedContent(event.x, event.y); lastWriteY = event.y; callbacks.onContent(action.target) }
@@ -1183,6 +1441,11 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
         /** A canvas sketch is laid out this wide at least: the most the core draws. */
         private const val SKETCH_WIDTH = 1400f
+
+        /** The gutter ring: left of its column and down from its paragraph's top, in canvas units. */
+        private const val RING = "ring"
+        private const val RING_OUT = 50f
+        private const val RING_DOWN = 30f
 
         /** Strokes per eraser command; the core's batch limit is 1,024. */
         private const val MAX_ERASE_BATCH = 1024

@@ -36,7 +36,9 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
 | `ink_item/mod.rs` | The companion's ink item to strokes (companion ink v1): `InkSketcher`, its events and the sketch record |
 | `ink_item/reader.rs` | The item's incremental reader and its budgets |
-| `ink_item/layout.rs`, `place.rs`, `geometry.rs` | The `graph` frame and basic callouts in canvas units; labels pick among 8 slots, curves bend off what is in the way |
+| `ink_item/layout.rs`, `place.rs`, `geometry.rs` | The `graph` frame and the callouts in canvas units; labels pick among 8 slots, curves bend off what is in the way |
+| `ink_item/frames.rs` | The `grid` (table or sequence) and `axes` frames, and the elements of `canvas_anchor` |
+| `ink_item/clusters.rs` | `stroke_clusters`: the owner's handwriting as numbered clusters of about a word each |
 | `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces (acknowledgement in `ink_item/HERSHEY.md`) |
 | `ink_item/pen.rs` | A path to stored samples, the same on every device, and the pause rule between strokes |
 | `ink_item/prompt.rs` | The frozen ink prompt (`ink_prompt.txt`) and JSON Schema (`ink_schema.json`), each with a version |
@@ -83,7 +85,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_sizes`, `match_size`, `page_rules`, `pull_thresholds`, `flip_decision`, `layout_pages`, `layout_note_pages`, `layout_canvas_cards`, `layout_margins` |
-| Companion ink | `ink_prompt`, `ink_schema`, `ink_pause_ms`, `sketch_shifts`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Companion ink | `ink_prompt`, `ink_schema`, `ink_pause_ms`, `sketch_shifts`, `sketch_pinned`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
@@ -164,11 +166,21 @@ Published note files are authoritative. A library made by an earlier core also h
 
 ## Companion ink
 
-`InkSketcher` takes an ink item's bytes however they are cut and returns finished strokes: `SkeletonReady`, `Step`, `Callout`, then `Done` with the `CompanionBody::Sketch` record, or `Refused` (drop what was given). Only the `graph` frame and the `circle`, `underline`, `brace`, `wash`, `sweep` and `note` callouts are built. The host stores a finished sketch with one `Marks` command: `SetCompanionItem` (the anchor), `AddStroke` for each stroke, `SetCompanionItem` (the record), so one undo takes it all back.
+`InkSketcher` takes an ink item's bytes however they are cut and returns finished strokes: `SkeletonReady`, `Step`, `Callout`, then `Done` with the `CompanionBody::Sketch` record, or `Refused` (drop what was given). The frames are `graph`, `grid` (a table of `cols`, `rows`, `cells`, or a sequence of `lanes` and `messages`), `axes` and `canvas_anchor`; the callouts are `circle`, `underline`, `strike`, `brace`, `wash`, `sweep` and `note`, each on any element. The host stores a finished sketch with one `Marks` command: `SetCompanionItem` (the anchor), `AddStroke` for each stroke, `SetCompanionItem` (the record), so one undo takes it all back.
 
 `submit_agent` takes `Marks` of `AddStroke` and `SetCompanionItem`, and `DeleteStroke` or `TransformStroke` of strokes the companion made. It changes (here or by `CompanionMarks`) only companion items the companion wrote; a new item may refer to the user's. A sketch may name only strokes of its own author.
 
 A sketch's strokes are stored at `origin_x`, `origin_y` plus their layout; `offset_x`, `offset_y` say where that point sits from the anchored text. `sketch_shifts(items, anchors)` gives each live sketch's strokes the translation `anchor now + offset - origin`, from where each anchored paragraph now ends (`AnchorPlace`: column left, paragraph bottom); a host draws and hit-tests those strokes through it, recomputed only when the text's layout changes, and never rewrites them. A sketch whose anchor is not placed gets no shift.
+
+**Elements** are named by position: `n` a node, cell (reading order), lane or point; `e` an edge or message; `c` a curve; `r` a region (a stretch `x0..x1` of the axis, hatched in the accent up to curve `under`, or the whole height for `-1`); `m` a cluster of handwriting by its number. A sketch record's parts may also be `f` (a table's ruling or an axis, drawn with the first step) and `k` (a callout).
+
+**Marks on handwriting** (`canvas_anchor`):
+
+1. `stroke_clusters(strokes, companion, region)`, off the pen's path: `strokes` are the sheet's live strokes (`mark_id`, `author_id`, whether a highlighter, and the box round each as drawn, in canvas units), `companion` is the note's `agent_author_id()`, `region` is the looped or chosen rectangle. It reads and locks nothing. At most 24 clusters come back, numbered from 1 in reading order.
+2. Render the picture of `region`, padded by 48 units for the tags, and write each cluster's bare `number` in its `tag` square.
+3. Send the picture with one line, exactly this form, listing every cluster: `Tagged clusters: m1, m2, m3`
+4. `InkSketcher` with `clusters` set to what step 1 gave and `obstacles` to the strokes outside them. `column_x` and `column_width` are the note's; `anchor_y` is unused by this frame. A `canvas_anchor` item is refused without clusters, or if it names one the request does not carry.
+5. Store as any sketch, hung from a `Canvas` anchor over the region. `sketch_pinned(record.body)` is true for it (its parts are all callouts): `sketch_shifts` gives it nothing, and no room is kept for it under a paragraph.
 
 The sketch record and `SetCompanionItem` are additive: the note schema stays `user_version = 10` and older notes open unchanged. A core from before them cannot read a note that holds one.
 

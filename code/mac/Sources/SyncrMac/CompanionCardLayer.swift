@@ -4,7 +4,10 @@ import SyncrCore
 /// What a card may ask of the companion.
 @MainActor package protocol CompanionCardActions: AnyObject {
     func setState(_ id: String, _ state: MarginState)
-    func openThread(_ id: String)
+    /// A reply typed in a thread; false when it could not be sent, so the words stay in its field.
+    func reply(_ id: String, text: String) -> Bool
+    /// Stops the answer being written.
+    func stopWriting()
     func addToNote(_ text: String)
     func readAloud(_ body: CompanionBody)
     func storedImage(_ id: String) -> NSImage?
@@ -23,6 +26,9 @@ import SyncrCore
     var geometry: () -> NoteGeometry = { .legacy }
     /// Whether the view is in a window: with none, nothing glides.
     var inWindow: () -> Bool = { false }
+    /// Show this rectangle (canvas units): the margin card of a thread just made or pinned.
+    var onReveal: (CGRect) -> Void = { _ in }
+    private var revealing: String?
     /// Cards moved, or the text under them: the view places everything again.
     package var onReposition: () -> Void = {}
     /// The stored items on screen changed.
@@ -36,6 +42,14 @@ import SyncrCore
     /// The sketch being drawn: its record's ID, the UTF-16 offset of its passage's end, how far below the anchor it reaches, and the
     /// caption of the step being drawn. Its room is kept under the paragraph from the moment its size is known.
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? { didSet { refresh() } }
+    /// Marks being drawn on handwriting: the box they are about (canvas units) and their step's caption. No room is kept for them.
+    package var pendingMarks: (record: String, box: CGRect, caption: String)? { didSet { refresh() } }
+    /// The bottom of a stored sketch's strokes (canvas units); nil until they are loaded.
+    var sketchBottom: (CompanionBody) -> CGFloat? = { _ in nil }
+    /// The strokes the companion drew: not the owner's handwriting.
+    var companionStrokes: Set<String> {
+        Set((lastShown?.items ?? []).flatMap { item -> [String] in if case .sketch(_, _, _, _, _, let parts, _) = item.body { return parts.flatMap(\.strokes) }; return [] })
+    }
     /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
     private var sketchHeights: [String: CGFloat] = [:]
     /// The room stored sketches take under each paragraph (by its start), as last laid out: a new sketch goes under them.
@@ -52,8 +66,13 @@ import SyncrCore
     package var hasSketches: Bool { lastShown?.items.contains { if case .sketch = $0.body { return !$0.tombstone }; return false } ?? false }
     private var isCanvas: Bool { geometry().isCanvas }
 
-    private var streamAnswer: AnswerCard?
-    /// The ask thread whose answer is being written: its stored card waits until the pass ends.
+    private var streamAnswer: ThreadCard?
+    /// Where the answer being written goes when its thread is in the margin.
+    private var streamSpot: CGPoint?
+    /// Folded threads, and each thread's reply line: how the cards look here, not part of the note.
+    private var folded: Set<String> = []
+    private var replies: [String: ReplyField] = [:]
+    /// The thread whose answer is being written: its stored card waits until the pass ends.
     package var streamingAsk: String? { didSet { if streamingAsk != oldValue { onStreamingAskChanged?() } } }
     package var onStreamingAskChanged: (() -> Void)?
     private var companionGaps: [Int: CGFloat] = [:]
@@ -63,8 +82,9 @@ import SyncrCore
     /// When the answer's card and its first words arrived: the card is rebuilt as the text grows, and a dissolve
     /// under way carries on in the new one.
     private var streamArrived: (card: CFTimeInterval, words: CFTimeInterval?)?
-    /// The words of an answer whose pass just ended: its stored card shows them until the stored reply arrives.
-    private var finishedAnswer: (thread: String, text: String, at: CFTimeInterval)?
+    /// The words of an answer whose pass just ended: its stored card shows them until the stored reply arrives (until it has more
+    /// of the companion's messages than `before`).
+    private var finishedAnswer: (thread: String, text: String, before: Int, at: CFTimeInterval)?
     /// Companion items already on screen for this note; nil until its first load. Only later arrivals dissolve in.
     private var knownItems: Set<String>?
     private var knownImages: Set<String>?
@@ -81,6 +101,22 @@ import SyncrCore
     private var cardIDs: [String: NSView] = [:]
     private var leaving: [NSView] = []
 
+    /// Every card on screen, the one being written too.
+    var shownViews: [NSView] { companionCards.map(\.0) + (streamAnswer.map { [$0] } ?? []) }
+    /// How far left and right the margin cards go, so that a view may be panned to them.
+    var marginReach: ClosedRange<Float>? {
+        var spans = companionCards.filter { $0.3 == ThreadCard.marginWidth }.map { ($0.1, $0.1 + $0.3) }
+        if let live = streamAnswer, streamGap == nil { spans.append((live.frame.minX, live.frame.maxX)) }
+        guard let low = spans.map(\.0).min(), let high = spans.map(\.1).max() else { return nil }
+        return Float(low)...Float(high)
+    }
+    /// Asks the view to show the thread's margin card, now or when it is first placed there.
+    func reveal(thread id: String) { revealing = id; refresh() }
+    private func revealPlaced() {
+        guard let id = revealing, let card = identified.first(where: { $0.0 == id }), card.4 == ThreadCard.marginWidth else { return }
+        revealing = nil
+        onReveal(CGRect(x: card.2, y: card.3, width: card.4, height: card.5))
+    }
     /// The cards' rectangles, in canvas units.
     package var rects: [CGRect] { companionCards.map { CGRect(x: $0.1, y: $0.2, width: $0.3, height: $0.4) } }
     /// Every placed card with its stored item's ID, when it has one.
@@ -89,15 +125,15 @@ import SyncrCore
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
     /// The note's document went away: what was known about its cards goes too.
-    func forgetNote() { knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil }
+    func forgetNote() { pendingMarks = nil; revealing = nil; folded = []; replies = [:]; streamSpot = nil; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil }
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
     /// points, `scale` points to a unit.
     package func position(viewport: Viewport, visible: SIMD2<Float>, viewSize: CGSize, scale: CGFloat, geometry: NoteGeometry) {
         let overlayHeight = max(8000, documentEditor.textView.frame.maxY + 3000)
         // Include negative canvas coordinates so left-margin cards both draw and receive clicks.
-        let overlayLeft = min(0, documentEditor.columnLeft - 140 - MarginCard.width)
-        let overlayWidth = max(geometry.bounds.maxX, documentEditor.columnRight + 140 + MarginCard.width) - overlayLeft
+        let overlayLeft = min(0, documentEditor.columnLeft - 140 - ThreadCard.marginWidth)
+        let overlayWidth = max(geometry.bounds.maxX, documentEditor.columnRight + 140 + ThreadCard.marginWidth) - overlayLeft
         var overlayFrame = CGRect(x: (overlayLeft - CGFloat(viewport.left)) * scale, y: -CGFloat(viewport.top) * scale, width: overlayWidth * scale, height: overlayHeight * scale)
         var overlayBounds = CGRect(x: overlayLeft, y: 0, width: overlayWidth, height: overlayHeight)
         if geometry.isCanvas {
@@ -107,7 +143,7 @@ import SyncrCore
         }
         placeView(companionOverlay, frame: overlayFrame, bounds: overlayBounds)
         placeView(streamOverlay, frame: overlayFrame, bounds: overlayBounds)
-        streamText?.frame = CGRect(x: documentEditor.columnLeft - 140 - MarginCard.width,y: 260,width: MarginCard.width,height: 360)
+        streamText?.frame = CGRect(x: documentEditor.columnLeft - 140 - ThreadCard.marginWidth,y: 260,width: ThreadCard.marginWidth,height: 360)
         for (view,x,y,w,h) in companionCards {
             placeView(view, frame: CGRect(x:x,y:y,width:w,height:h), bounds: CGRect(x: 0, y: 0, width: w, height: h))
         }
@@ -126,6 +162,13 @@ import SyncrCore
         lastShown = (items, colour, controller, images)
         if let p = pendingSketch { sketchHeights[p.record] = p.height }
         let previousCards = companionCards, previousIDs = cardIDs
+        // A reply being typed survives the rebuild: its words are committed to its field, and the field takes the keys again after.
+        let typing = replies.values.first { $0.currentEditor() != nil }
+        let caret = typing?.currentEditor()?.selectedRange
+        typing?.window?.makeFirstResponder(nil)
+        defer {
+            if let typing, let window = typing.window, let caret { window.makeFirstResponder(typing); typing.currentEditor()?.selectedRange = caret }
+        }
         companionOverlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
         defer { dissolveGone(previousIDs, previousCards, items: items) }
@@ -140,7 +183,7 @@ import SyncrCore
             if fresh { arrivedAt[id] = now }
             if let t = arrivedAt[id], Dither.freeze != nil || now - t < Motion.reveal { arrivals.append((view, now - t)) }
         }
-        guard !items.isEmpty || !images.isEmpty || pendingSketch != nil else {
+        guard !items.isEmpty || !images.isEmpty || pendingSketch != nil || pendingMarks != nil else {
             companionGaps = [:]; sketchRoom = [:]; sketchRoomAll = [:]; applyGaps(); onSketchShifts([:])
             documentEditor.textView.passages = []
             onReposition()
@@ -162,7 +205,7 @@ import SyncrCore
             sketchSpots.append((id, anchor, at, room[start] ?? 0, height, caption)); room[start, default: 0] += taken; gaps[at, default: 0] += taken
         }
         let sketches = items.compactMap { item -> (CompanionItemView, String, UInt32)? in
-            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _) = item.body, let end = anchorEnd[a] else { return nil }
+            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _) = item.body, !sketchPinned(body: item.body), let end = anchorEnd[a] else { return nil }
             return (item, a, end)
         }.sorted { $0.1 < $1.1 }
         for (item, a, end) in sketches {
@@ -178,91 +221,90 @@ import SyncrCore
             let at = utf16(end > 0 ? end - 1 : 0)
             gaps[at, default: 0] += CGFloat(height) + 40; imageSpots.append((image, at))
         }
-        // Direct answers: each takes its height as space after the paragraph it answers.
-        var answerSpots: [(AnswerCard, Int)] = []
+        // Every thread: its card, built once, then placed under its passage or in the margin.
         let itemByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        for item in items where !item.tombstone && CompanionStore.isAsk(item) && item.id != streamingAsk {
-            guard case .marginNote(let a, _, _, _, let state, _) = item.body, state != .dismissed, let anchor = itemByID[a], !anchor.tombstone,
-                  case .anchor(.text(_, _, let end, let lost)) = anchor.body, !lost else { continue }
-            let thread = items.compactMap { m -> (UInt32, String, String)? in
-                guard !m.tombstone, case .threadMessage(let id, let order, let who, let t, _) = m.body, id == item.id else { return nil }
-                return (order, who == .you ? "You" : "Syncr", t)
-            }.sorted { $0.0 < $1.0 }
-            let replies = thread.dropFirst()
-            let first = Array(replies.prefix { $0.1 == "Syncr" }), rest = replies.dropFirst(first.count)
-            let at = utf16(end > 0 ? end - 1 : 0), id = item.id
-            var answer = first.map(\.2).joined(separator: "\n\n")
-            if first.isEmpty, rest.isEmpty, let kept = finishedAnswer, kept.thread == id, CACurrentMediaTime() - kept.at < Self.keptAnswerSeconds { answer = kept.text }
-            else if finishedAnswer?.thread == id { finishedAnswer = nil }
-            let card = AnswerCard(text: answer.isEmpty && rest.isEmpty ? "No answer yet." : answer, step: nil, width: documentEditor.textWidth,
-                                  more: rest.map { ($0.1, $0.2) },
-                                  writeBack: { [weak controller] in controller?.openThread(id) },
-                                  dismiss: { [weak controller] in controller?.setState(id, .dismissed) },
-                                  read: { [weak controller] in controller?.readAloud(.threadMessage(marginId: id, order: 0, who: .companion, text: first.map(\.2).joined(separator: " "), sources: [])) },
-                                  open: { AnswerPopup.show(id: id, title: "Syncr", messages: thread.dropFirst().map { ($0.1, $0.2) }, writeBack: { [weak controller] in controller?.openThread(id) }) })
-            gaps[at, default: 0] += card.fittedHeight + 40; answerSpots.append((card, at)); cardIDs[id] = card
+        let rule = colour === Theme.muted ? Theme.accent : colour
+        let whole = NSRange(location: 0, length: text.utf16.count)
+        // The passage a margin note answers carries a thin muted underline: the only link between text and margin.
+        var passages: [NSRange] = []
+        defer { documentEditor.textView.passages = passages }
+        var answerSpots: [(ThreadCard, Int)] = []
+        var margins: [(id: String, anchorID: String, anchor: MarginAnchor, range: NSRange, content: CompanionThreadContent)] = []
+        // On a canvas the cards hang from the boxes their anchors name, placed by the shared `layout_canvas_cards`.
+        var canvasAnchors: [String: CGRect] = [:]
+        for item in items {
+            guard case .marginNote(let a, _, _, _, _, _) = item.body, var (content, inMargin) = CompanionStore.thread(item, in: items) else { continue }
+            let anchor = itemByID[a].flatMap { $0.tombstone ? nil : $0 }
+            var marginAnchor = MarginAnchor.none, detached = true, range = NSRange(location: 0, length: 0), end: UInt32?
+            if let anchor, case .anchor(let target) = anchor.body {
+                switch target {
+                case .text(_, let start, let stop, let lost):
+                    marginAnchor = .text(offset: UInt32(utf16(start))); detached = lost; range = NSRange(location: utf16(start), length: max(0, utf16(stop) - utf16(start)))
+                    if !lost { end = stop }
+                case .canvas(_, let cx, let cy, let cw, let ch):
+                    marginAnchor = .canvas(y: Float(cy)); detached = false; canvasAnchors[a] = CGRect(x: cx, y: cy, width: cw, height: ch)
+                }
+            }
+            if let kept = finishedAnswer, kept.thread == item.id, item.id != streamingAsk {
+                if content.messages.filter(\.companion).count == kept.before, CACurrentMediaTime() - kept.at < Self.keptAnswerSeconds {
+                    content.messages.append(.init(companion: true, text: kept.text))
+                } else { finishedAnswer = nil }
+            }
+            content.folded = folded.contains(item.id)
+            if inMargin {
+                if detached { content.meta = content.meta.isEmpty ? "Detached" : "Detached · " + content.meta }
+                if range.length > 0, NSMaxRange(range) <= whole.length { passages.append(range) }
+                margins.append((item.id, a, marginAnchor, range, content))
+            } else if item.id != streamingAsk, let end {
+                // An answer takes its height as space after the paragraph it answers.
+                let card = self.card(content, width: documentEditor.textWidth, rule: rule, controller: controller)
+                let at = utf16(end > 0 ? end - 1 : 0)
+                gaps[at, default: 0] += card.fittedHeight + 40; answerSpots.append((card, at)); cardIDs[item.id] = card
+            }
         }
         companionGaps = gaps; applyGaps()
         var page = DocumentPage(title: "", text: text); page.imageGaps = targetGaps
         let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
         func y(_ offset: Int) -> CGFloat { lines.first(where: { NSLocationInRange(offset, $0.range) || $0.range.location == offset })?.rect.minY ?? 260 }
-        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id,$0) })
         // The core orders and places the margin cards in one pass (CompanionMarginLayout); here they are only measured and built.
-        let margins = items.filter { if case .marginNote = $0.body { return !$0.tombstone && !CompanionStore.isAsk($0) }; return false }
-        // The passage a note answers carries a thin muted underline: the only link between text and margin.
-        let whole = NSRange(location: 0, length: documentEditor.textView.string.utf16.count)
-        var passages: [NSRange] = []
-        defer { documentEditor.textView.passages = passages }
         var marginLayout = CompanionMarginLayout(columnLeft: documentEditor.columnLeft,
-            columnRight: documentEditor.columnRight, width: MarginCard.width)
+            columnRight: documentEditor.columnRight, width: ThreadCard.marginWidth)
         var marginViews: [String: (view: NSView, height: CGFloat, fresh: Bool)] = [:]
-        // On a canvas the cards hang from the boxes their anchors name, placed by the shared `layout_canvas_cards`.
-        var canvasAnchors: [String: CGRect] = [:], canvasRequests: [CanvasCards.Request] = []
-        for item in margins {
-            guard case .marginNote(let a,let kind,let body,let reader,let state,let urls) = item.body, state != .dismissed else { continue }
-            let anchor = byID[a].flatMap { $0.tombstone ? nil : $0 }
-            var marginAnchor = MarginAnchor.none, detached = false, range = NSRange(location:0,length:0)
-            if let anchor, case .anchor(let target) = anchor.body {
-                switch target {
-                case .text(_,let start,let end,let lost): marginAnchor = .text(offset: UInt32(utf16(start))); detached = lost; range = NSRange(location:utf16(start),length:max(0,utf16(end)-utf16(start)))
-                case .canvas(_,let cx,let cy,let cw,let ch):
-                    marginAnchor = .canvas(y: Float(cy)); canvasAnchors[a] = CGRect(x: cx, y: cy, width: cw, height: ch)
+        var canvasRequests: [CanvasCards.Request] = []
+        for note in margins {
+            var view: NSView?, height = streamAnswer?.fittedHeight ?? 300
+            if note.id != streamingAsk {
+                let card = self.card(note.content, width: ThreadCard.marginWidth, rule: rule, controller: controller)
+                let range = note.range
+                card.hover = { [weak self] on in
+                    guard let view = self?.documentEditor.textView, let layout = view.layoutManager else { return }
+                    layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
+                    if on && NSMaxRange(range) <= view.string.utf16.count { layout.addTemporaryAttribute(.backgroundColor, value: colour.withAlphaComponent(0.15), forCharacterRange: range) }
                 }
-            } else { detached = true }
-            if range.length > 0, NSMaxRange(range) <= whole.length { passages.append(range) }
-            let caption = [detached ? "Detached" : nil, state == .pinned ? "Pinned" : nil, reader, String(describing: kind).capitalized].compactMap { $0 }.joined(separator: " · ")
-            let card = MarginCard(text: body, caption: caption, sources: urls, colour: colour,
-                                  pin: { [weak controller] in controller?.setState(item.id, state == .pinned ? .open : .pinned) }, pinned: state == .pinned,
-                                  dismiss: { [weak controller] in controller?.setState(item.id, .dismissed) },
-                                  add: { [weak controller] in controller?.addToNote(body) },
-                                  read: { [weak controller] in controller?.readAloud(item.body) },
-                                  discuss: { [weak controller] in controller?.openThread(item.id) })
-            card.hover = { [weak self] on in
-                guard let view = self?.documentEditor.textView, let layout = view.layoutManager else { return }
-                layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
-                if on && NSMaxRange(range) <= view.string.utf16.count { layout.addTemporaryAttribute(.backgroundColor, value: colour.withAlphaComponent(0.15), forCharacterRange: range) }
+                companionOverlay.addSubview(card); cardIDs[note.id] = card
+                view = card; height = card.fittedHeight
             }
-            companionOverlay.addSubview(card); cardIDs[item.id] = card
-            marginLayout.addNote(item.id, anchor: marginAnchor, height: card.fittedHeight)
-            marginViews[item.id] = (card, card.fittedHeight, fresh.contains(item.id))
-            canvasRequests.append(.init(id: item.id, anchor: a, width: MarginCard.width, height: card.fittedHeight))
+            marginLayout.addNote(note.id, anchor: note.anchor, height: height)
+            // The answer being written has no stored card here: only its place is kept.
+            marginViews[note.id] = (view ?? NSView(), height, fresh.contains(note.id))
+            canvasRequests.append(.init(id: note.id, anchor: note.anchorID, width: ThreadCard.marginWidth, height: height))
+        }
+        streamSpot = nil
+        func put(_ id: String, at: CGPoint) {
+            guard let (view, height, isFresh) = marginViews[id] else { return }
+            if id == streamingAsk { streamSpot = at; return }
+            companionCards.append((view, at.x, at.y, ThreadCard.marginWidth, height))
+            arrive(view, id, fresh: isFresh)
         }
         if isCanvas {
             let placed = CanvasCards.place(anchors: canvasAnchors, cards: canvasRequests)
-            for r in canvasRequests {
-                guard let (view, height, isFresh) = marginViews[r.id] else { continue }
-                let at = placed[r.id] ?? .zero
-                companionCards.append((view, at.x, at.y, MarginCard.width, height))
-                if view is MarginCard { arrive(view, r.id, fresh: isFresh) }
-            }
+            for r in canvasRequests { put(r.id, at: placed[r.id] ?? .zero) }
         } else {
-            let placed = marginLayout.place(lines: lines.map { .init(range: $0.range, top: $0.rect.minY) })
-            for p in placed.placements {
-                guard let (view, height, isFresh) = marginViews[p.id] else { continue }
-                companionCards.append((view, CGFloat(p.x), CGFloat(p.y), MarginCard.width, height))
-                if view is MarginCard { arrive(view, p.id, fresh: isFresh) }
+            for p in marginLayout.place(lines: lines.map { .init(range: $0.range, top: $0.rect.minY) }).placements {
+                put(p.id, at: CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)))
             }
         }
+        if let card = streamAnswer, streamGap == nil, let streamSpot { card.frame.origin = streamSpot }
         var places: [AnchorPlace] = []
         for spot in sketchSpots {
             let top = paragraphBottom(spot.at, lines: lines, text: text) + spot.below
@@ -272,6 +314,20 @@ import SyncrCore
             companionOverlay.addSubview(caption)
             companionCards.append((caption, documentEditor.columnLeft, top + spot.height + SketchCaption.gap, documentEditor.textWidth, caption.fittedHeight))
         }
+        // A sketch hung from a place on the canvas (marks on handwriting) keeps no room: its caption sits under it.
+        func under(_ box: CGRect, bottom: CGFloat?, caption: String, id: String?) {
+            let width = min(documentEditor.textWidth, max(600, box.width))
+            let view = SketchCaption(caption, width: width, replay: id.map { id in { [weak controller] in controller?.replaySketch(id) } },
+                                     remove: id.map { id in { [weak controller] in controller?.removeSketch(id) } })
+            companionOverlay.addSubview(view)
+            companionCards.append((view, box.minX, max(box.maxY, bottom ?? box.maxY) + SketchCaption.gap, width, view.fittedHeight))
+        }
+        for item in items where !item.tombstone {
+            guard case .sketch(let a, _, _, _, _, _, let steps) = item.body, let anchor = itemByID[a], !anchor.tombstone,
+                  case .anchor(.canvas(_, let x, let y, let w, let h)) = anchor.body else { continue }
+            under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.body), caption: steps.last?.caption ?? "", id: item.id)
+        }
+        if let p = pendingMarks, !items.contains(where: { $0.id == p.record }) { under(p.box, bottom: nil, caption: p.caption, id: nil) }
         if let card = streamAnswer, let g = streamGap { card.frame.origin.y = paragraphBottom(g.offset, lines: lines, text: text) + underSketches(g.offset) + 16 }
         onSketchShifts(Dictionary(sketchShifts(items: items, anchors: places).map { ($0.markId, SIMD2($0.dx, $0.dy)) }, uniquingKeysWith: { a, _ in a }))
         for (card, at) in answerSpots {
@@ -287,6 +343,7 @@ import SyncrCore
         }
         onReposition()
         onItemsChanged()
+        revealPlaced()
         arrivals.forEach { Dither.reveal($0.0, elapsed: $0.1) }
     }
     /// A stored companion item that is no longer shown but still exists (dismissed, or undone): its old card stays where
@@ -294,7 +351,8 @@ import SyncrCore
     private func dissolveGone(_ before: [String: NSView], _ cards: [(NSView, CGFloat, CGFloat, CGFloat, CGFloat)], items: [CompanionItemView]) {
         guard knownBeforeThisPass else { return }
         let existing = Set(items.map(\.id))
-        for (id, view) in before where cardIDs[id] == nil && existing.contains(id) && !leaving.contains(where: { $0 === view }) {
+        // The thread being written has handed over to its live card, which stands where it did.
+        for (id, view) in before where cardIDs[id] == nil && id != streamingAsk && existing.contains(id) && !leaving.contains(where: { $0 === view }) {
             guard let tuple = cards.first(where: { $0.0 === view }) else { continue }
             companionOverlay.addSubview(view); companionCards.append(tuple); leaving.append(view)
             view.layoutSubtreeIfNeeded()
@@ -359,12 +417,35 @@ import SyncrCore
             RunLoop.main.add(timer, forMode: .common); glide = timer
         }
     }
-    /// The answer being written, under the passage it answers, with the named step. `passageEnd` is a UTF-16 offset in
-    /// the text; nil clears it.
+    /// A stored thread's card, with its glyphs and its reply line.
+    private func card(_ content: CompanionThreadContent, width: CGFloat, rule: NSColor, controller: any CompanionCardActions) -> ThreadCard {
+        let id = content.id, said = content.words, kept = content.note ?? content.words, pinned = content.pinned
+        let field = replies[id] ?? ReplyField(width: width, size: 42)
+        replies[id] = field
+        field.send = { [weak controller] in controller?.reply(id, text: $0) ?? false }
+        var controls = ThreadCard.Controls()
+        controls.pin = { [weak controller] in controller?.setState(id, pinned ? .open : .pinned) }
+        controls.fold = { [weak self] in
+            guard let self else { return }
+            if self.folded.remove(id) == nil { self.folded.insert(id) }
+            self.refresh()
+        }
+        controls.dismiss = { [weak controller] in controller?.setState(id, .dismissed) }
+        if !said.isEmpty {
+            controls.addToNote = { [weak controller] in controller?.addToNote(kept) }
+            controls.readAloud = { [weak controller] in controller?.readAloud(.threadMessage(marginId: id, order: 0, who: .companion, text: said, sources: [])) }
+        }
+        return ThreadCard(content, width: width, rule: rule, reply: field, controls: controls)
+    }
+    /// The answer being written, with the named step: its thread's words so far, then what is arriving. It sits where its stored
+    /// card will, under the passage ending at UTF-16 `passageEnd` or in the margin; nil clears it.
     package func showStreamAnswer(passageEnd: Int?, text: String, step: String?, thread: String? = nil, keep: Bool = false) {
+        func stored(_ id: String) -> (content: CompanionThreadContent, inMargin: Bool)? {
+            lastShown.flatMap { l in l.items.first { $0.id == id }.flatMap { CompanionStore.thread($0, in: l.items) } }
+        }
         guard let end = passageEnd else {
             if keep, let asked = streamingAsk, let shown = streamShown, !shown.text.isEmpty {
-                finishedAnswer = (asked, shown.text, CACurrentMediaTime())
+                finishedAnswer = (asked, shown.text, stored(asked)?.content.messages.filter(\.companion).count ?? 0, CACurrentMediaTime())
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.keptAnswerSeconds + 0.1) { [weak self] in
                     MainActor.assumeIsolated {
                         guard let self, self.finishedAnswer?.thread == asked else { return }
@@ -388,17 +469,29 @@ import SyncrCore
         if let shown = streamShown, streamAnswer != nil, shown.end == end, shown.text == text, shown.step == step { return }
         let before = streamShown
         streamAnswer?.removeFromSuperview(); streamAnswer = nil
-        let card = AnswerCard(text: text, step: step, width: documentEditor.textWidth)
+        let known = thread.flatMap(stored)
+        var content = known?.content ?? CompanionThreadContent(id: thread ?? "")
+        content.writing = true; content.step = step; content.sources = []
+        if !text.isEmpty { content.messages.append(.init(companion: true, text: text)) }
+        let margin = known?.inMargin == true
+        var controls = ThreadCard.Controls()
+        let controller = lastShown?.controller
+        controls.stop = { [weak controller] in controller?.stopWriting() }
+        let card = ThreadCard(content, width: margin ? ThreadCard.marginWidth : documentEditor.textWidth, controls: controls)
         let at = max(0, end - 1), height = card.fittedHeight + 40
-        if streamGap == nil { openingGap = paragraphStart(at) }
-        if streamGap?.offset != at || abs((streamGap?.height ?? 0) - height) > 1 { streamGap = (at, height); applyGaps() }
+        if !margin {
+            if streamGap == nil { openingGap = paragraphStart(at) }
+            if streamGap?.offset != at || abs((streamGap?.height ?? 0) - height) > 1 { streamGap = (at, height); applyGaps() }
+        }
         let string = documentEditor.textView.string
         var page = DocumentPage(title: "", text: string); page.imageGaps = documentEditor.imageGaps
         let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
-        card.frame.origin = CGPoint(x: documentEditor.columnLeft, y: paragraphBottom(at, lines: lines, text: string) + (sketchRoomAll[paragraphStart(at)] ?? 0) + 16)
+        let under = paragraphBottom(at, lines: lines, text: string) + (sketchRoomAll[paragraphStart(at)] ?? 0) + 16
+        card.frame.origin = margin ? streamSpot ?? CGPoint(x: documentEditor.columnRight + 140, y: under) : CGPoint(x: documentEditor.columnLeft, y: under)
         streamOverlay.addSubview(card); streamAnswer = card
         streamShown = (end, text, step)
         onReposition()
+        if margin, thread == revealing { revealing = nil; onReveal(card.frame) }
         // The card dissolves in when it arrives and its words when the first of them do; a change of step fades the
         // name in, and growing text just grows.
         let now = CACurrentMediaTime()

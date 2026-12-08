@@ -5062,6 +5062,83 @@ public func FfiConverterTypeChangeEvent_lower(_ value: ChangeEvent) -> RustBuffe
 
 
 /**
+ * One live stroke of the sheet, as the app already holds it.
+ */
+public struct ClusterStroke: Equatable, Hashable {
+    /**
+     * Its time is the one the stroke was made.
+     */
+    public var markId: MarkId
+    public var authorId: AuthorId
+    public var highlighter: Bool
+    /**
+     * The box round it as drawn, in the sheet's canvas units.
+     */
+    public var bounds: SketchRect
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its time is the one the stroke was made.
+         */markId: MarkId, authorId: AuthorId, highlighter: Bool, 
+        /**
+         * The box round it as drawn, in the sheet's canvas units.
+         */bounds: SketchRect) {
+        self.markId = markId
+        self.authorId = authorId
+        self.highlighter = highlighter
+        self.bounds = bounds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ClusterStroke: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeClusterStroke: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClusterStroke {
+        return
+            try ClusterStroke(
+                markId: FfiConverterTypeMarkId.read(from: &buf), 
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
+                highlighter: FfiConverterBool.read(from: &buf), 
+                bounds: FfiConverterTypeSketchRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ClusterStroke, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.markId, into: &buf)
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
+        FfiConverterBool.write(value.highlighter, into: &buf)
+        FfiConverterTypeSketchRect.write(value.bounds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClusterStroke_lift(_ buf: RustBuffer) throws -> ClusterStroke {
+    return try FfiConverterTypeClusterStroke.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClusterStroke_lower(_ value: ClusterStroke) -> RustBuffer {
+    return FfiConverterTypeClusterStroke.lower(value)
+}
+
+
+/**
  * A coloured run of `code`, in UTF-16 code units.
  */
 public struct CodeSpan: Equatable, Hashable {
@@ -9891,7 +9968,8 @@ public func FfiConverterTypeSheetView_lower(_ value: SheetView) -> RustBuffer {
 public struct SketchPart: Equatable, Hashable {
     public var kind: SketchPartKind
     /**
-     * `n0` a node, `e0` an edge, `k0` a callout.
+     * `n0` a node, cell, lane or point; `e0` an edge or message; `c0` a curve; `r0` a region; `f0` a table's
+     * ruling or an axis; `k0` a callout.
      */
     public var element: String
     /**
@@ -9903,7 +9981,8 @@ public struct SketchPart: Equatable, Hashable {
     // declare one manually.
     public init(kind: SketchPartKind, 
         /**
-         * `n0` a node, `e0` an edge, `k0` a callout.
+         * `n0` a node, cell, lane or point; `e0` an edge or message; `c0` a curve; `r0` a region; `f0` a table's
+         * ruling or an axis; `k0` a callout.
          */element: String, 
         /**
          * In drawing order.
@@ -10045,6 +10124,11 @@ public struct SketchRequest: Equatable, Hashable {
      * What labels and curves keep off, such as the user's strokes.
      */
     public var obstacles: [SketchRect]
+    /**
+     * The clusters tagged in the picture the request carries, as `stroke_clusters` gave them: what a
+     * `canvas_anchor` item may mark. Empty otherwise.
+     */
+    public var clusters: [StrokeCluster]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -10063,13 +10147,18 @@ public struct SketchRequest: Equatable, Hashable {
          */anchorY: Float, 
         /**
          * What labels and curves keep off, such as the user's strokes.
-         */obstacles: [SketchRect]) {
+         */obstacles: [SketchRect], 
+        /**
+         * The clusters tagged in the picture the request carries, as `stroke_clusters` gave them: what a
+         * `canvas_anchor` item may mark. Empty otherwise.
+         */clusters: [StrokeCluster] = []) {
         self.seed = seed
         self.anchorId = anchorId
         self.columnX = columnX
         self.columnWidth = columnWidth
         self.anchorY = anchorY
         self.obstacles = obstacles
+        self.clusters = clusters
     }
 
     
@@ -10093,7 +10182,8 @@ public struct FfiConverterTypeSketchRequest: FfiConverterRustBuffer {
                 columnX: FfiConverterFloat.read(from: &buf), 
                 columnWidth: FfiConverterFloat.read(from: &buf), 
                 anchorY: FfiConverterFloat.read(from: &buf), 
-                obstacles: FfiConverterSequenceTypeSketchRect.read(from: &buf)
+                obstacles: FfiConverterSequenceTypeSketchRect.read(from: &buf), 
+                clusters: FfiConverterSequenceTypeStrokeCluster.read(from: &buf)
         )
     }
 
@@ -10104,6 +10194,7 @@ public struct FfiConverterTypeSketchRequest: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.columnWidth, into: &buf)
         FfiConverterFloat.write(value.anchorY, into: &buf)
         FfiConverterSequenceTypeSketchRect.write(value.obstacles, into: &buf)
+        FfiConverterSequenceTypeStrokeCluster.write(value.clusters, into: &buf)
     }
 }
 
@@ -10347,6 +10438,80 @@ public func FfiConverterTypeSlashCommandRow_lift(_ buf: RustBuffer) throws -> Sl
 #endif
 public func FfiConverterTypeSlashCommandRow_lower(_ value: SlashCommandRow) -> RustBuffer {
     return FfiConverterTypeSlashCommandRow.lower(value)
+}
+
+
+public struct StrokeCluster: Equatable, Hashable {
+    /**
+     * From 1, in reading order. The item calls it `m` and this number.
+     */
+    public var number: UInt32
+    public var bounds: SketchRect
+    /**
+     * Where the number is written in the picture sent to the model: just outside `bounds`.
+     */
+    public var tag: SketchRect
+    public var strokes: [MarkId]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * From 1, in reading order. The item calls it `m` and this number.
+         */number: UInt32, bounds: SketchRect, 
+        /**
+         * Where the number is written in the picture sent to the model: just outside `bounds`.
+         */tag: SketchRect, strokes: [MarkId]) {
+        self.number = number
+        self.bounds = bounds
+        self.tag = tag
+        self.strokes = strokes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StrokeCluster: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokeCluster: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokeCluster {
+        return
+            try StrokeCluster(
+                number: FfiConverterUInt32.read(from: &buf), 
+                bounds: FfiConverterTypeSketchRect.read(from: &buf), 
+                tag: FfiConverterTypeSketchRect.read(from: &buf), 
+                strokes: FfiConverterSequenceTypeMarkId.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StrokeCluster, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.number, into: &buf)
+        FfiConverterTypeSketchRect.write(value.bounds, into: &buf)
+        FfiConverterTypeSketchRect.write(value.tag, into: &buf)
+        FfiConverterSequenceTypeMarkId.write(value.strokes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeCluster_lift(_ buf: RustBuffer) throws -> StrokeCluster {
+    return try FfiConverterTypeStrokeCluster.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokeCluster_lower(_ value: StrokeCluster) -> RustBuffer {
+    return FfiConverterTypeStrokeCluster.lower(value)
 }
 
 
@@ -18606,6 +18771,31 @@ fileprivate struct FfiConverterSequenceTypeChangeEvent: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeClusterStroke: FfiConverterRustBuffer {
+    typealias SwiftType = [ClusterStroke]
+
+    public static func write(_ value: [ClusterStroke], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeClusterStroke.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ClusterStroke] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ClusterStroke]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeClusterStroke.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCodeSpan: FfiConverterRustBuffer {
     typealias SwiftType = [CodeSpan]
 
@@ -19323,6 +19513,31 @@ fileprivate struct FfiConverterSequenceTypeSlashCommandRow: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSlashCommandRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStrokeCluster: FfiConverterRustBuffer {
+    typealias SwiftType = [StrokeCluster]
+
+    public static func write(_ value: [StrokeCluster], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStrokeCluster.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StrokeCluster] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StrokeCluster]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStrokeCluster.read(from: &buf))
         }
         return seq
     }
@@ -20291,9 +20506,21 @@ public func encodeSamples(channels: SampleChannels)throws  -> Data  {
 })
 }
 /**
+ * Whether a sketch marks the owner's handwriting (`canvas_anchor`): it is pinned to the canvas, takes no shift and
+ * needs no room under a paragraph. Its record says so by holding callouts (`k…`) and nothing else.
+ */
+public func sketchPinned(body: CompanionBody) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_sketch_pinned(
+        FfiConverterTypeCompanionBody_lower(body),uniffiCallStatus
+    )
+})
+}
+/**
  * How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
  * `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
- * changes. A sketch whose anchor is not placed is drawn where it is stored.
+ * changes. A sketch whose anchor is not placed is drawn where it is stored, and so is a pinned one.
  */
 public func sketchShifts(items: [CompanionItemView], anchors: [AnchorPlace]) -> [StrokeShift]  {
     return try!  FfiConverterSequenceTypeStrokeShift.lift(try! rustCall() {
@@ -20301,6 +20528,20 @@ public func sketchShifts(items: [CompanionItemView], anchors: [AnchorPlace]) -> 
     uniffi_syncr_core_fn_func_sketch_shifts(
         FfiConverterSequenceTypeCompanionItemView.lower(items),
         FfiConverterSequenceTypeAnchorPlace.lower(anchors),uniffiCallStatus
+    )
+})
+}
+/**
+ * The owner's strokes whose centres lie in `region`, as at most 24 clusters: the same every time, however the
+ * strokes are ordered. The companion's strokes and highlighting are left out.
+ */
+public func strokeClusters(strokes: [ClusterStroke], companion: AuthorId, region: SketchRect) -> [StrokeCluster]  {
+    return try!  FfiConverterSequenceTypeStrokeCluster.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_stroke_clusters(
+        FfiConverterSequenceTypeClusterStroke.lower(strokes),
+        FfiConverterTypeAuthorId_lower(companion),
+        FfiConverterTypeSketchRect_lower(region),uniffiCallStatus
     )
 })
 }
@@ -20332,8 +20573,8 @@ public func inkPrompt() -> FrozenInk  {
 })
 }
 /**
- * The ink item as JSON Schema, for constrained output. It carries the count budgets; the lengths are the
- * reader's. Only the `graph` frame and the callouts that are built are offered.
+ * The ink item as JSON Schema, for constrained output: the four frames and seven callouts. It carries the count
+ * budgets; the lengths, and that a skeleton fits its frame, are the reader's.
  */
 public func inkSchema() -> FrozenInk  {
     return try!  FfiConverterTypeFrozenInk_lift(try! rustCall() {
@@ -20656,7 +20897,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_encode_samples() != 52417) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_sketch_shifts() != 30498) {
+    if (uniffi_syncr_core_checksum_func_sketch_pinned() != 4546) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_sketch_shifts() != 53004) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_stroke_clusters() != 53535) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_pause_ms() != 28381) {
@@ -20665,7 +20912,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_ink_prompt() != 38619) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ink_schema() != 6573) {
+    if (uniffi_syncr_core_checksum_func_ink_schema() != 46443) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {

@@ -37,7 +37,17 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
      * zoomed so the text column fills the screen when the text would otherwise be under 15 sp; the zoom stays.
      */
     fun begin(draft: TextDraft, value: String, state: (TextSel, Boolean, Boolean) -> Unit) {
-        input.onState = state
+        // A selection that comes, moves or goes moves the Ask pill with it; a bare caret redraws nothing.
+        var selecting = false
+        var paragraph = -1
+        input.onState = { next, undo, redo ->
+            state(next, undo, redo)
+            // The gutter ring follows the caret from paragraph to paragraph.
+            val at = next.text.lastIndexOf('\n', next.end - 1)
+            if (selecting || !next.caret || at != paragraph) view.invalidate()
+            selecting = !next.caret
+            paragraph = at
+        }
         input.onPan = { dy -> view.viewport.navigate(0f, dy, 1f, 0f, 0f); view.invalidate() }
         input.onFling = { vy -> view.fling(0f, vy) }
         input.onExtent = { bottom -> editorBottom = if (bottom > 0f) bottom + 900f else 0f; view.refreshGeometry() }
@@ -86,6 +96,26 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
     }
 
     fun takeFreePlace(): FreePlace? = freePlace.also { freePlace = null }
+
+    /** The words selected in the open field, as a passage, and the box round them in canvas units. */
+    fun selection(): Pair<Passage, RectF>? {
+        val box = input.selectionBounds() ?: return null
+        val now = input.current()
+        if (now.text.substring(now.lo, now.hi).isBlank()) return null
+        val span = dev.syncr.prototype.companion.PhoneCompanion.passage(now.text, now.lo, now.hi) ?: return null
+        return Passage(editingBlock, span.start, now.text.substring(span.start, span.end)) to box
+    }
+
+    /** The paragraph holding the caret, and the box round it in canvas units. */
+    fun caretParagraph(): Pair<Passage, RectF>? {
+        if (!input.active) return null
+        val now = input.current()
+        val passage = paragraphAt(editingBlock, now.text, now.end) ?: return null
+        val box = input.boundsOf(passage.start, passage.start + passage.text.length) ?: return null
+        // The ring stands beside the column, wherever on its line the paragraph begins.
+        input.bounds?.let { box.left = it.left; box.right = it.right }
+        return passage to box
+    }
 
     /** The Type tool: typing starts where the caret was last, or on a new line at the end of the document. */
     fun start() {

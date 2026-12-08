@@ -53,7 +53,11 @@ internal class NoteTextScene(val prims: List<Prim>, val bottom: Float,
     /** The stored sketches' stroke shifts for those places. */
     val shifts: Map<String, Pt> = emptyMap(),
     /** Per logical line of the document, where a new sketch of that paragraph goes: under its words and its sketches. */
-    val sketchUnder: List<Float> = emptyList()) {
+    val sketchUnder: List<Float> = emptyList(),
+    /** The glyph controls of threads and margin cards. */
+    val controls: List<CardControl> = emptyList(),
+    /** The right edge of the threads in the margin (0 with none), for the page to reach them. */
+    val marginRight: Float = 0f) {
     companion object { val EMPTY = NoteTextScene(emptyList(), 0f) }
 }
 
@@ -100,14 +104,18 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
      * [mac] (the pad only): where the Mac put the lines and cards of the sheet it shows. A text block whose words are the ones the Mac laid out
      * is broken where the Mac broke it and set at the Mac's tops; with the document so placed, a card the Mac placed sits in the Mac's rectangle.
      * Everything else is laid out as without it.
+     * [folded] (the notes screen only) puts glyph controls on threads and margin cards, and folds those it names; null draws neither.
+     * [live] is an answer still arriving, drawn where its thread will be.
      */
     fun build(note: NoteSnapshot, hide: String? = null, title: TitleDisplay? = null, offsets: Map<String, Placement> = emptyMap(), mac: MacLayout? = null,
-        sketches: List<SketchRoom> = emptyList()): NoteTextScene {
+        sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null): NoteTextScene {
         val prims = ArrayList<Prim>()
+        val controls = ArrayList<CardControl>()
         val hits = ArrayList<ContentHit>()
         var bottom = 0f
         val document = note.textBlocks.firstOrNull { it.role == TextRole.DOCUMENT && !it.tombstone }
         val items = note.companionItems.filter { !it.tombstone }
+        val arriving = live?.takeIf { it.noteId == note.noteId && items.none { item -> item.id == it.key } }
         if (document == null && items.isEmpty() && note.textBlocks.none { !it.tombstone }) return NoteTextScene.EMPTY
 
         val pageWidth = document?.width ?: MacMetrics.DEFAULT_PAGE_WIDTH
@@ -126,8 +134,14 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             val at = utf16.at(if (end > 0u) end - 1u else 0u)
             return logical.indexOfLast { it.start <= at }.coerceAtLeast(0)
         }
-        val threads = threadsByPassage(items, byId)
+        val threads = threadsByPassage(items, byId) + listOfNotNull(arriving?.let { liveThread(it, note) })
+        fun frame(id: String, body: RichResult, width: Float, summary: String) =
+            if (id == arriving?.key) rich.framed(id, body, width, summary, folded = false, pinned = null, writing = true)
+            else framed(id, body, width, summary, byId, folded)
         val answerCards = HashMap<Int, MutableList<Triple<String, List<Pair<MessageWho, String>>, RichResult>>>()
+        // A thread in the margin takes no room under its paragraph.
+        val beside = threads.filter { inMargin(it, byId[it.root]) }.associateByTo(LinkedHashMap()) { it.root }
+        val besideIds = beside.keys.toSet()
         val gaps = HashMap<Int, Float>()
         // Sketches come first, straight under the paragraph's words, one under another in the order they were made.
         val sketchRoom = HashMap<Int, Float>()
@@ -140,9 +154,9 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         }
         gaps.putAll(sketchRoom)
         for (thread in threads) {
-            if (thread.end == null) continue
+            if (thread.end == null || thread.root in besideIds) continue
             val index = paragraphOf(thread.end)
-            val card = rich.thread(thread.messages, 0f, 0f, columnWidth)
+            val card = frame(thread.root, rich.thread(thread.messages, 0f, 0f, columnWidth), columnWidth, summary(thread.messages))
             answerCards.getOrPut(index) { ArrayList() } += Triple(thread.root, thread.messages, card)
             gaps[index] = (gaps[index] ?: 0f) + card.height + 40f
         }
@@ -173,15 +187,16 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
                     continue
                 }
                 hits += ContentHit(ContentTarget(root, true), textX, top, columnWidth, card.height)
-                prims += card.moved(textX, top)
+                card.place(textX, top, prims, controls)
                 top += card.height + 40f
             }
         }
 
         // Margin notes beside their passage: measured here, placed by the core in one
         // call (the same rules and vectors as the Mac; the phone's policy keeps the right lane only).
-        fun noteAnchor(item: CompanionItemView): MarginAnchor {
-            val anchor = (item.body as? CompanionBody.MarginNote)?.anchorId?.let(byId::get)?.body as? CompanionBody.Anchor ?: return MarginAnchor.None
+        fun noteAnchor(item: CompanionItemView?): MarginAnchor {
+            val body = item?.body
+            val anchor = (if (body is CompanionBody.MarginNote) byId[body.anchorId]?.body else body) as? CompanionBody.Anchor ?: return MarginAnchor.None
             return when (val t = anchor.target) {
                 is AnchorTarget.Text -> MarginAnchor.Text(utf16.at(t.start).toUInt())
                 is AnchorTarget.Canvas -> MarginAnchor.Canvas(t.y.toFloat())
@@ -190,26 +205,40 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val tone = tone(note)
         val marginItems = ArrayList<MarginItem>()
         val marginCards = HashMap<String, RichResult>()
-        for (item in items) {
-            val body = drawnNote(item) ?: continue
-            val card = rich.margin(body.text, body.sources, 0f, 0f, tone)
-            val spot = macCards?.card(item.id)
+        /** One card of the margin lane: a note's words, a thread, or a note with its replies. */
+        fun margin(id: String, noted: CompanionBody.MarginNote?, thread: Thread?) {
+            val words = noted?.let { rich.margin(it.text, it.sources, 0f, 0f, tone) }
+            val spot = macCards?.card(id)
+            // The Mac's card shows the answer only, not the question that began the thread.
+            val said = thread?.messages?.let { if (spot != null && words == null && it.size > 1) it.drop(1) else it }
+            val replies = said?.let { rich.thread(it, 0f, words?.height ?: 0f, MARGIN_CARD_WIDTH) }
+            val body = RichResult(words?.prims.orEmpty() + replies?.prims.orEmpty(), (words?.height ?: 0f) + (replies?.height ?: 0f))
             if (spot != null) {
                 // Where the Mac put it: it takes no room in the lanes the phone lays out for the rest.
-                prims += card.moved(spot.x, spot.y)
-                hits += ContentHit(ContentTarget(item.id, true), spot.x, spot.y, spot.w, spot.h)
-                continue
+                prims += body.moved(spot.x, spot.y)
+                hits += ContentHit(ContentTarget(id, true), spot.x, spot.y, spot.w, spot.h)
+                return
             }
-            marginCards[item.id] = card
-            marginItems += MarginItem(item.id, noteAnchor(item), card.height)
+            val card = frame(id, body, MARGIN_CARD_WIDTH, noted?.text ?: summary(thread!!.messages))
+            marginCards[id] = card
+            // An answer still arriving has no stored anchor yet: it stands beside the end of its passage.
+            val beside = if (id == arriving?.key) thread?.end?.let { MarginAnchor.Text(utf16.at(it).toUInt()) } else null
+            marginItems += MarginItem(id, beside ?: noteAnchor(byId[id]), card.height)
         }
+        for (item in items) {
+            val body = drawnNote(item) ?: continue
+            margin(item.id, body, beside.remove(item.id))
+        }
+        for (thread in beside.values) margin(thread.root, null, thread)
         val lanes = if (marginItems.isEmpty()) MarginLayout(emptyList(), 0f) else margins(MarginInput(MarginPolicy.PHONE, textX, if (macDoc != null) textX + columnWidth else pageWidth - 100f, MARGIN_CARD_WIDTH,
             MacMetrics.MARGIN_GAP, MacMetrics.MARGIN_LANE_TOP, MacMetrics.MARGIN_SPACING, MacMetrics.TEXT_Y,
             layout.vlines.map { MarginLine(it.start.toUInt(), it.end.toUInt(), it.top) }, marginItems))
+        var marginRight = 0f
         for (spot in lanes.placements) {
             val card = marginCards[spot.id] ?: continue
-            prims += card.moved(spot.x, spot.y)
+            card.place(spot.x, spot.y, prims, controls)
             hits += ContentHit(ContentTarget(spot.id, true), spot.x, spot.y, spot.width, spot.height)
+            if (spot.id in besideIds) marginRight = max(marginRight, spot.x + spot.width)
         }
         bottom = max(bottom, lanes.bottom)
 
@@ -234,7 +263,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             TextLine(v.start, end, v.top, next?.top ?: v.used)
         }
         return NoteTextScene(prims, bottom + 200f, hits, gaps, text, taskHits, itemBoxes(hits), lines,
-            places, shifted(note, places), layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) })
+            places, shifted(note, places), layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) }, controls, marginRight)
     }
 
     /**
@@ -243,7 +272,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
      * A card's anchor is the free block its passage is in, or the canvas box the anchor names; an unknown anchor puts the card
      * at the origin, as the core does. [hide] is a block being edited in the field above the canvas.
      */
-    fun buildCanvas(note: NoteSnapshot, hide: String? = null, mac: MacLayout? = null, sketches: List<SketchRoom> = emptyList()): NoteTextScene {
+    fun buildCanvas(note: NoteSnapshot, hide: String? = null, mac: MacLayout? = null, sketches: List<SketchRoom> = emptyList(),
+        folded: Set<String>? = null, live: LiveAsk? = null): NoteTextScene {
         val items = note.companionItems.filter { !it.tombstone }
         val free = note.textBlocks.filter { it.role == TextRole.FREE && !it.tombstone }
         if (free.isEmpty() && items.isEmpty()) return NoteTextScene.EMPTY
@@ -275,28 +305,45 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val tone = tone(note)
         val cards = ArrayList<CanvasCard>()
         val drawn = HashMap<String, RichResult>()
+        val replies = items.mapNotNull { it.body as? CompanionBody.ThreadMessage }.groupBy { it.marginId }
+            .mapValues { (_, messages) -> messages.sortedBy { it.order }.map { it.who to it.text } }
         for (item in items) {
             val body = drawnNote(item) ?: continue
-            val card = rich.margin(body.text, body.sources, 0f, 0f, tone)
+            val words = rich.margin(body.text, body.sources, 0f, 0f, tone)
+            val said = replies[item.id]?.let { rich.thread(it, 0f, words.height, MARGIN_CARD_WIDTH) }
+            val whole = if (said == null) words else RichResult(words.prims + said.prims, words.height + said.height)
+            val card = framed(item.id, whole, MARGIN_CARD_WIDTH, body.text, byId, folded)
             drawn[item.id] = card
             cards += CanvasCard(item.id, body.anchorId, MARGIN_CARD_WIDTH, card.height)
         }
         // A direct ask's thread hangs from its anchor: one card holding the whole conversation.
         val threadCards = HashMap<String, RichResult>()
-        for ((root, messages) in items.mapNotNull { it.body as? CompanionBody.ThreadMessage }.groupBy { it.marginId }) {
+        for ((root, said) in replies) {
+            if (root in drawn) continue
             val rootBody = byId[root]?.body
             val anchorId = when (rootBody) { is CompanionBody.Anchor -> root; is CompanionBody.MarginNote -> rootBody.anchorId; else -> continue }
-            val card = rich.thread(messages.sortedBy { it.order }.map { it.who to it.text }, 0f, 0f, MARGIN_CARD_WIDTH)
+            if ((rootBody as? CompanionBody.MarginNote)?.state == MarginState.DISMISSED) continue
+            val card = framed(root, rich.thread(said, 0f, 0f, MARGIN_CARD_WIDTH), MARGIN_CARD_WIDTH, summary(said), byId, folded)
             threadCards[root] = card
             cards += CanvasCard(root, anchorId, MARGIN_CARD_WIDTH, card.height)
         }
+        val arriving = live?.takeIf { it.noteId == note.noteId && it.key !in byId }
+        val box = arriving?.let { boxOf[it.blockId] }
+        if (arriving != null && box != null) {
+            val said = liveThread(arriving, note).messages
+            val card = rich.framed(arriving.key, rich.thread(said, 0f, 0f, MARGIN_CARD_WIDTH), MARGIN_CARD_WIDTH, "", folded = false, pinned = null, writing = true)
+            threadCards[arriving.key] = card
+            anchors += CardAnchor(LIVE_ANCHOR, box.x, box.y, box.w, box.h)
+            cards += CanvasCard(arriving.key, LIVE_ANCHOR, MARGIN_CARD_WIDTH, card.height)
+        }
+        val controls = ArrayList<CardControl>()
         if (cards.isNotEmpty()) for (spot in layoutCanvasCards(anchors, cards, CARD_GAP)) {
             val card = drawn[spot.id] ?: threadCards[spot.id] ?: continue
-            prims += card.moved(spot.x, spot.y)
+            card.place(spot.x, spot.y, prims, controls)
             hits += ContentHit(ContentTarget(spot.id, true), spot.x, spot.y, MARGIN_CARD_WIDTH, card.height)
             bottom = max(bottom, spot.y + card.height)
         }
-        return NoteTextScene(prims, bottom, hits, emptyMap(), "", taskHits, itemBoxes(hits), emptyList(), places, shifted(note, places))
+        return NoteTextScene(prims, bottom, hits, emptyMap(), "", taskHits, itemBoxes(hits), emptyList(), places, shifted(note, places), controls = controls)
     }
 
     /** Places the sketches of the free block at [box] under it, one under another; returns where the last one ends. */
@@ -327,12 +374,38 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         return ContentHit(ContentTarget(block.id, false), x, y + FREE_TEXT_DROP, block.width, max(64f, laid.bottom - y - FREE_TEXT_DROP)) to laid.bottom
     }
 
+    /**
+     * Whether [thread] sits in the margin, from stored data alone, by the Mac's rule: an ask's answer sits under its passage
+     * unless it is pinned or a Challenge (it begins with exactly the fixed question); a note that is not an ask is in the
+     * margin, its replies with it. A thread hung from a bare anchor, which neither app makes, stays under its passage.
+     */
+    private fun inMargin(thread: Thread, root: CompanionItemView?): Boolean {
+        val note = root?.body as? CompanionBody.MarginNote
+        if (note != null && (!isAsk(note) || note.state == MarginState.PINNED)) return true
+        return thread.messages.firstOrNull() == MessageWho.YOU to dev.syncr.prototype.companion.PhoneCompanion.CHALLENGE_QUESTION
+    }
+
+    private fun isAsk(note: CompanionBody.MarginNote) = note.kind == MarginKind.QUESTION && note.reader == TextCommands.ASK_READER
+
+    /** [body] with the controls of the thread or card [id], when [folded] says the screen has them. */
+    private fun framed(id: String, body: RichResult, width: Float, summary: String, byId: Map<String, CompanionItemView>, folded: Set<String>?): RichResult {
+        if (folded == null) return body
+        val root = byId[id]?.body as? CompanionBody.MarginNote
+        return rich.framed(id, body, width, summary, id in folded, root?.let { it.state == MarginState.PINNED })
+    }
+
+    /** The one line a folded thread shows: the first answer, and how much more there is. */
+    private fun summary(messages: List<Pair<MessageWho, String>>): String {
+        val first = (messages.firstOrNull { it.first == MessageWho.COMPANION } ?: messages.firstOrNull())?.second.orEmpty().trim().substringBefore('\n')
+        return if (messages.size > 1) "${messages.size - 1} more · $first" else first
+    }
+
     /** The margin note [item] holds, when it is one that is drawn. */
     private fun drawnNote(item: CompanionItemView): CompanionBody.MarginNote? {
         val body = item.body as? CompanionBody.MarginNote ?: return null
         if (body.state == MarginState.DISMISSED) return null
         // An ask's root note is only the thread's header ("Question", read by "You"); its words are the thread.
-        if (body.kind == MarginKind.QUESTION && body.reader == TextCommands.ASK_READER) return null
+        if (isAsk(body)) return null
         return body
     }
 
@@ -352,6 +425,14 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
     }
 
     private class Thread(val root: String, val end: UInt?, val messages: List<Pair<MessageWho, String>>)
+
+    /** An answer still arriving, as the thread it will be: the question, then the words so far. */
+    private fun liveThread(live: LiveAsk, note: NoteSnapshot): Thread {
+        val text = note.textBlocks.firstOrNull { it.id == live.blockId }?.text.orEmpty()
+        val start = nearest(text, live.passage, live.start)
+        val end = start?.let { text.substring(0, it + live.passage.length).toByteArray().size.toUInt() }
+        return Thread(live.key, end, listOf(MessageWho.YOU to live.question, MessageWho.COMPANION to live.answer.trim().ifEmpty { "…" }))
+    }
 
     /** Thread messages grouped by what they hang from: the margin note's anchor, or an anchor itself. */
     private fun threadsByPassage(items: List<CompanionItemView>, byId: Map<String, CompanionItemView>): List<Thread> {
@@ -375,6 +456,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         const val FREE_TEXT_DROP = 45f
         /** Space between a card and its anchor, and between cards, on the canvas. */
         const val CARD_GAP = 40f
+        /** The anchor ID, on the canvas, of an answer still arriving. */
+        private const val LIVE_ANCHOR = "live"
         /** Margin cards are this wide (`MarginCard.width` on the Mac). */
         const val MARGIN_CARD_WIDTH = 1000f
     }

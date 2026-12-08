@@ -17,6 +17,8 @@ data class CanvasProps(
     val brush: Brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK),
     val eraser: Boolean = false,
     val lasso: Boolean = false,
+    /** With [lasso]: the loop chooses what is inside it for the companion instead of selecting it. */
+    val aiLasso: Boolean = false,
     /** The Type tool is active: finger taps type whatever the last pen tool was, and the pen still draws with it. */
     val typing: Boolean = false,
     /** The tool bar, its options or a menu is open; a tap that lands while it is only dismisses it. */
@@ -46,8 +48,8 @@ data class CanvasCallbacks(
     /** Finger-tap commands (undo/redo). FIT is handled by the view and also reported. */
     val onTap: (TapCommand) -> Unit = {},
     val onContent: (ContentTarget) -> Unit = {},
-    /** A tap on a sketch's caption: a stored sketch's ID, or the key of the one being drawn. */
-    val onSketch: (String) -> Unit = {},
+    /** A tap on a glyph control of a thread, margin card or sketch. Folding is the view's own and is not reported. */
+    val onControl: (CardControl) -> Unit = {},
     /** The pen has played the whole of the sketch with this key. */
     val onSketchPlayed: (String) -> Unit = {},
     /** A tap on a rendered task box: the text block and the line to flip. */
@@ -74,6 +76,10 @@ data class CanvasCallbacks(
     val onSelection: (Int) -> Unit = {},
     /** Hears the selection box's place on screen (null when nothing is selected) and whether a gesture is moving it. */
     val onSelectionBox: (android.graphics.RectF?, Boolean, Brush?) -> Unit = { _, _, _ -> },
+    /** Hears what is chosen on the page and where it is on screen, for the Ask pill; nulls when there is nothing. */
+    val onPill: (PillSubject?, android.graphics.RectF?) -> Unit = { _, _ -> },
+    /** The companion's author in this note, for the crop made ahead of a mark. */
+    val companionAuthor: suspend () -> String = { "" },
     /** Hears where the Paste pill should appear (screen pixels), or null when it should go. */
     val onPasteOffer: (Pair<Float, Float>?) -> Unit = {},
 )

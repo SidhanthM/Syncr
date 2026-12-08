@@ -66,6 +66,20 @@ pub(crate) fn distance(a: P, b: P) -> f64 {
     (dx * dx + dy * dy).sqrt()
 }
 
+/// The point `share` of the way along a line of at least one point.
+pub(crate) fn along(points: &[P], share: f64) -> P {
+    let total: f64 = points.windows(2).map(|w| distance(w[0], w[1])).sum();
+    let mut left = total * share;
+    for w in points.windows(2) {
+        let len = distance(w[0], w[1]);
+        if left <= len && len > 0.0 {
+            return [0, 1].map(|i| w[0][i] + (w[1][i] - w[0][i]) * left / len);
+        }
+        left -= len;
+    }
+    points[points.len() - 1]
+}
+
 /// A point on the quadratic curve `c`.
 pub(crate) fn quad(c: &[P; 3], t: f64) -> P {
     let m = 1.0 - t;

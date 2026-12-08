@@ -38,6 +38,8 @@ import AppKit
     var onActivity: (() -> Void)?
     /// A passage was selected (not a bare caret): a sketch may be asked for next.
     var onSelected: (() -> Void)?
+    /// The selection or the caret moved: the pill follows it.
+    var onSelectionChanged: (() -> Void)?
     package var imageGaps: [Int: CGFloat] = [:] {
         didSet { if imageGaps != oldValue { refreshPreview() } }
     }
@@ -300,6 +302,7 @@ import AppKit
         if alreadyStyled() { setTypingAttributes() } else { style() }
         updateMenu(typing: false)
         if textView.selectedRange().length > 0 { onSelected?() }
+        onSelectionChanged?()
     }
     package func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
     package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
@@ -515,6 +518,8 @@ import AppKit
     package var onHistory: ((Bool) -> Void)?
     package var onTask: ((Int) -> Void)?
     var onLinkClick: ((Any) -> Bool)?
+    /// A drag in the text started or ended (`super.mouseDown` returns when the button comes up).
+    var onSelecting: ((Bool) -> Void)?
     #if SYNCR_DEBUG_CONTROL
     func debugClick(_ offset: Int) {
         guard offset < string.utf16.count, let manager = layoutManager, let container = textContainer, let window else { return }
@@ -566,6 +571,8 @@ import AppKit
                 }
             }
         }
+        onSelecting?(true)
+        defer { onSelecting?(false) }
         super.mouseDown(with: event)
     }
 }

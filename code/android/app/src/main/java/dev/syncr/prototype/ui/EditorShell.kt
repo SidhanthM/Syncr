@@ -22,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import dev.syncr.prototype.notes.PillSubject
 import dev.syncr.core.Brush
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.notes.BackLadder
@@ -52,8 +54,12 @@ internal class EditorState(view: MutableState<NoteCanvasView?>, content: Mutable
     var barShown by mutableStateOf(false)
     var paste by mutableStateOf<Pair<Float, Float>?>(null)
     var temporaryEraser by mutableStateOf(false)
-    /** The sketch whose caption was tapped. */
-    var sketchId by mutableStateOf<String?>(null)
+    /** The thread being replied to. */
+    var reply by mutableStateOf<String?>(null)
+    /** What is chosen on the page and where it is on screen, which the Ask pill sits by. */
+    var pill by mutableStateOf<Pair<PillSubject, RectF>?>(null)
+    /** Stores what is typed in the open field; false when it could not be. */
+    var flush: (suspend () -> Boolean)? = null
 }
 
 @Composable
@@ -84,6 +90,9 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         SelectionOverlay(editor.view, editor.box, editor.dragging, editor.ink, editor.styleOpen, { editor.styleOpen = it }, editor.paste,
             { editor.paste = null }, dark)
         over()
+        val context = LocalContext.current
+        if (!reading) editor.pill?.let { (subject, box) -> CompanionPill(box, subject.passage != null) { choose(it, subject, vm, editor, context) } }
+        LaunchedEffect(editor.view) { vm.repository.asking.collect { editor.view?.stream(it) } }
         if (reading) {
             androidx.compose.animation.AnimatedVisibility(true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = Space.l),
                 enter = Motion.fadeInOnly(Syncr.reducedMotion), exit = Motion.fadeOutOnly(Syncr.reducedMotion)) {
@@ -93,7 +102,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
                 key(snapshot.noteId, editor.contentId) {
                     MobileTextEditor(vm.repository, editor.contentId?.ifEmpty { null }, editor.view, vm::run,
-                        onBarShown = { editor.barShown = it }) { editor.contentId = null }
+                        onBarShown = { editor.barShown = it }, onFlusher = { editor.flush = it }) { editor.contentId = null }
                 }
             }
         }
@@ -108,7 +117,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         }
         EditorInput(tools, actions, editor.view, editor.selected > 0, style = editor.styleOpen, onCloseStyle = { editor.styleOpen = false })
     }
-    editor.sketchId?.let { id -> SketchActions(vm, snapshot.noteId, id) { editor.sketchId = null } }
+    editor.reply?.let { id -> ReplyCompanion(vm.repository, snapshot, id) { editor.reply = null } }
     SketchDebugHooks(vm, editor.view)
     editor.contentId?.let { id ->
         if (editor.response) ResponseInspector(vm.repository, snapshot, id) { editor.contentId = null }

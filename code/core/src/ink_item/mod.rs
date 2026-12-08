@@ -1,5 +1,7 @@
 //! The companion's ink item, from its bytes to strokes ready to store (companion ink v1): the reader, the layout,
 //! the lettering and the pen behind one object, [`InkSketcher`]. Nothing here runs while the user draws.
+mod clusters;
+mod frames;
 mod geometry;
 mod glyphs;
 mod hershey;
@@ -11,6 +13,7 @@ mod reader;
 #[cfg(test)]
 mod tests;
 
+pub use clusters::{ClusterStroke, StrokeCluster, stroke_clusters};
 pub use pen::ink_pause_ms;
 pub use prompt::{FrozenInk, ink_prompt, ink_schema};
 
@@ -64,6 +67,10 @@ pub struct SketchRequest {
     pub anchor_y: f32,
     /// What labels and curves keep off, such as the user's strokes.
     pub obstacles: Vec<SketchRect>,
+    /// The clusters tagged in the picture the request carries, as `stroke_clusters` gave them: what a
+    /// `canvas_anchor` item may mark. Empty otherwise.
+    #[uniffi(default = [])]
+    pub clusters: Vec<StrokeCluster>,
 }
 /// One stroke, ready for `MarkMutation::AddStroke`.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -117,6 +124,38 @@ struct Sketch {
     refused: bool,
 }
 
+fn rect(r: &SketchRect) -> Rect {
+    Rect {
+        x0: r.x.into(),
+        y0: r.y.into(),
+        x1: f64::from(r.x) + f64::from(r.width),
+        y1: f64::from(r.y) + f64::from(r.height),
+    }
+}
+
+fn sketch_rect(r: Rect) -> SketchRect {
+    SketchRect {
+        x: r.x0 as f32,
+        y: r.y0 as f32,
+        width: r.width() as f32,
+        height: r.height() as f32,
+    }
+}
+
+/// Every element's final place, which is under the anchored text except for marks on handwriting.
+fn lay_out(skeleton: &Skeleton, r: &SketchRequest) -> Result<Layout, String> {
+    let obstacles: Vec<Rect> = r.obstacles.iter().map(rect).collect();
+    let (left, width) = (r.column_x.into(), r.column_width.into());
+    let top = f64::from(r.anchor_y) + BELOW_ANCHOR;
+    Ok(match skeleton {
+        Skeleton::Graph(g) => layout::graph(g, left, width, top, &obstacles),
+        Skeleton::Cells(g) => frames::cells(g, left, width, top, &obstacles),
+        Skeleton::Lanes(g) => frames::lanes(g, left, width, top, &obstacles),
+        Skeleton::Axes(g) => frames::axes(g, left, width, top, &obstacles),
+        Skeleton::Marks(m) => frames::marks(m, &r.clusters, left, width, &obstacles)?,
+    })
+}
+
 #[derive(uniffi::Object)]
 pub struct InkSketcher(Mutex<Sketch>);
 
@@ -130,11 +169,14 @@ impl InkSketcher {
                 request
                     .obstacles
                     .iter()
+                    .chain(request.clusters.iter().map(|c| &c.bounds))
                     .flat_map(|r| [r.x, r.y, r.width, r.height]),
             )
             .all(f32::is_finite);
         if !finite || request.column_width <= 0.0 {
-            return Err(invalid("Sketch column and obstacles must be finite"));
+            return Err(invalid(
+                "Sketch column, obstacles and clusters must be finite",
+            ));
         }
         Ok(Arc::new(Self(Mutex::new(Sketch {
             request,
@@ -181,13 +223,24 @@ pub struct StrokeShift {
     pub dy: f32,
 }
 
+/// Whether a sketch marks the owner's handwriting (`canvas_anchor`): it is pinned to the canvas, takes no shift and
+/// needs no room under a paragraph. Its record says so by holding callouts (`k…`) and nothing else.
+#[uniffi::export]
+pub fn sketch_pinned(body: CompanionBody) -> bool {
+    matches!(&body, CompanionBody::Sketch { parts, .. }
+        if !parts.is_empty() && parts.iter().all(|p| p.element.starts_with('k')))
+}
+
 /// How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
 /// `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
-/// changes. A sketch whose anchor is not placed is drawn where it is stored.
+/// changes. A sketch whose anchor is not placed is drawn where it is stored, and so is a pinned one.
 #[uniffi::export]
 pub fn sketch_shifts(items: Vec<CompanionItemView>, anchors: Vec<AnchorPlace>) -> Vec<StrokeShift> {
     let mut out = vec![];
-    for item in items.iter().filter(|i| !i.tombstone) {
+    for item in items
+        .iter()
+        .filter(|i| !i.tombstone && !sketch_pinned(i.body.clone()))
+    {
         let CompanionBody::Sketch {
             anchor_id,
             origin_x,
@@ -237,39 +290,11 @@ impl Sketch {
         Ok(match event {
             ReadEvent::Refused(reason) => return Err(reason),
             ReadEvent::SkeletonReady(skeleton) => {
-                let graph = match skeleton {
-                    Skeleton::Graph(graph) => graph,
-                    Skeleton::Other(frame) => {
-                        return Err(format!("The {frame:?} frame is not built yet"));
-                    }
-                };
-                let r = &self.request;
-                let obstacles: Vec<Rect> = r
-                    .obstacles
-                    .iter()
-                    .map(|o| Rect {
-                        x0: o.x.into(),
-                        y0: o.y.into(),
-                        x1: f64::from(o.x) + f64::from(o.width),
-                        y1: f64::from(o.y) + f64::from(o.height),
-                    })
-                    .collect();
-                let layout = layout::graph(
-                    &graph,
-                    r.column_x.into(),
-                    r.column_width.into(),
-                    f64::from(r.anchor_y) + BELOW_ANCHOR,
-                    &obstacles,
-                );
+                let layout = lay_out(&skeleton, &self.request)?;
                 let b = layout.bounds;
                 self.layout = Some(layout);
                 SketchEvent::SkeletonReady {
-                    bounds: SketchRect {
-                        x: b.x0 as f32,
-                        y: b.y0 as f32,
-                        width: b.width() as f32,
-                        height: b.height() as f32,
-                    },
+                    bounds: sketch_rect(b),
                 }
             }
             ReadEvent::Step(step) => {
@@ -301,12 +326,7 @@ impl Sketch {
             }
             ReadEvent::Done => {
                 let layout = self.layout.as_ref().ok_or("The skeleton is missing")?;
-                let all: Vec<String> = layout
-                    .nodes
-                    .iter()
-                    .chain(&layout.edges)
-                    .map(|e| e.name.clone())
-                    .collect();
+                let all: Vec<String> = layout.elements.iter().map(|e| e.name.clone()).collect();
                 if self.steps.is_empty() {
                     self.steps.push(SketchStep {
                         caption: String::new(),
@@ -314,6 +334,10 @@ impl Sketch {
                     });
                 }
                 let strokes = self.show(&all, self.steps.len())?;
+                // Marks on handwriting with no callout: an empty drawing is not kept.
+                if self.strokes == 0 {
+                    return Err("Nothing to draw: answer in words".into());
+                }
                 let origin = [
                     self.request.column_x,
                     self.request.anchor_y + BELOW_ANCHOR as f32,
@@ -334,10 +358,12 @@ impl Sketch {
         })
     }
 
-    /// Draws those of the named nodes and edges that are not drawn yet, in the order named.
+    /// Draws those of the named elements that are not drawn yet, in the order named, after the frame.
     fn show(&mut self, names: &[String], step: usize) -> Result<Vec<SketchStroke>, String> {
+        let layout = self.layout.as_ref().ok_or("The skeleton is missing")?;
+        let frame: Vec<String> = layout.frame.iter().map(|e| e.name.clone()).collect();
         let mut out = vec![];
-        for name in names {
+        for name in frame.iter().chain(names) {
             if self.drawn.contains(name) {
                 continue;
             }
@@ -346,10 +372,10 @@ impl Sketch {
                 continue;
             };
             self.drawn.push(name.clone());
-            let kind = if name.starts_with('n') {
-                SketchPartKind::Node
-            } else {
+            let kind = if name.starts_with(['c', 'e', 'f']) {
                 SketchPartKind::Edge
+            } else {
+                SketchPartKind::Node
             };
             out.extend(self.draw(&element, kind, step, false)?);
         }
@@ -364,7 +390,8 @@ impl Sketch {
         step: usize,
         wash: bool,
     ) -> Result<Vec<SketchStroke>, String> {
-        let callout = kind == SketchPartKind::Callout;
+        // Emphasis is in the accent: callouts, and a region's hatching.
+        let accent = kind == SketchPartKind::Callout || element.name.starts_with('r');
         let shrunk = self.layout.as_ref().is_some_and(|l| l.scale < 0.7);
         let size = if shrunk {
             BrushSize::Small
@@ -372,7 +399,7 @@ impl Sketch {
             BrushSize::Medium
         };
         let mut ink = Brush::plain(BrushFamily::Pen, size, InkColour::Ink);
-        ink.custom_ink = callout.then_some(ACCENT);
+        ink.custom_ink = accent.then_some(ACCENT);
         let mut line = ink.clone();
         ink.feel = feel(true);
         line.feel = feel(false);

@@ -5,7 +5,8 @@ import SyncrCompanion
 /// What a pass is for.
 package enum CompanionPassKind: Equatable, Sendable {
     /// `sketch`: draw the selected passage (companion ink v1); a refused drawing is answered in words in the same pass.
-    case ask, reply(thread: String), pause, sketch
+    /// `challenge`: an ask whose question is fixed.
+    case ask, reply(thread: String), pause, sketch, challenge
 }
 
 /// Builds the engine's requests from the note's text, the selection, the note's companion settings and its threads. It reads no
@@ -23,6 +24,19 @@ package enum CompanionRequestBuilder {
         let range = selected.length > 0 ? selected : ns.paragraphRange(for: selected)
         guard let r = Range(range, in: text) else { return nil }
         return ByteSpan(start: text[..<r.lowerBound].utf8.count, end: text[..<r.upperBound].utf8.count)
+    }
+
+    /// The whole lines of the paragraphs that changed from `previous` to `text`, without the last line break: what a pause may draw.
+    /// Nil when nothing changed or the change left only blank lines.
+    package static func changedParagraph(from previous: String, to text: String) -> ByteSpan? {
+        guard let changed = changedSpan(from: previous, to: text), changed.end <= text.utf8.count else { return nil }
+        let bytes = Array(text.utf8), ns = text as NSString
+        let start = String(decoding: bytes[..<changed.start], as: UTF8.self).utf16.count
+        let length = String(decoding: bytes[changed.start..<changed.end], as: UTF8.self).utf16.count
+        var range = ns.paragraphRange(for: NSRange(location: start, length: length))
+        while range.length > 0, let c = Unicode.Scalar(ns.character(at: NSMaxRange(range) - 1)), CharacterSet.newlines.contains(c) { range.length -= 1 }
+        guard range.length > 0, !ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return selection(range, in: text)
     }
 
     /// The words of `span`.
@@ -61,6 +75,7 @@ package enum CompanionRequestBuilder {
         case .reply(let thread): instruction = "Reply to thread_id \(thread), using reply."
         case .pause: instruction = "Read along quietly. Only speak if it sharpens this thought; at most one margin note."
         case .sketch: instruction = ""  // the owner's own words; the Sketch command has none
+        case .challenge: instruction = CompanionStore.challengeQuestion + (askThread.map { " Ask it on thread_id \($0), using reply." } ?? "")
         case .ask:
             if let askThread { instruction = "Answer the owner's question in the selected passage on thread_id \(askThread), using reply." }
             else if namedReader { instruction = "Return one margin note on the selected passage as this reader." }
@@ -81,6 +96,16 @@ package enum CompanionRequestBuilder {
     package static func handwriting(settings: SyncrCore.CompanionSettings, reader: Reader) -> RequestInput {
         RequestInput(tell: settings.tell, reader: reader, markdown: "", changed: nil, selection: nil, threads: [],
                      instruction: "Respond to the handwriting with one margin note.", web: settings.web, pagePNG: nil)
+    }
+
+    /// A Sketch over handwriting: the tagged crop and its cluster numbers. Typed text caught in the loop goes with its note; without
+    /// any, the note's text stays out.
+    package static func marks(_ crop: TaggedCrop, text: String, selection: ByteSpan?, instruction: String, settings: SyncrCore.CompanionSettings, reader: Reader) -> RequestInput {
+        var input = RequestInput(tell: settings.tell, reader: reader, markdown: selection == nil ? "" : text, selection: selection,
+                                 instruction: instruction, web: settings.web, pagePNG: crop.png)
+        input.pageRegion = CanvasRegion(x: Double(crop.region.minX), y: Double(crop.region.minY), width: Double(crop.region.width), height: Double(crop.region.height))
+        input.clusters = crop.clusters.map { Int($0.number) }
+        return input
     }
 
     /// Whether there is anything to ask about: typed text, or the picture of the page. Handwriting whose picture could not be made

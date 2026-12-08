@@ -79,7 +79,9 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     guard state == (agy ? "Signed in with Antigravity" : "Signed in with Codex (pi)") else { stop("not signed in (\(state)); no call made.", 3) }
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Judgment")
     let known = options.reader == nil ? ["ask", "explain"] : ["ask", "explain", "draw"], picked = options.only?.split(separator: ",").map(String.init)
-    guard var models = try? ModelSettings.defaults(from: await provider.models()), let cases = try? JudgmentCase.load(folder: folder).filter({ c in known.contains(c.expected) && (picked.map { $0.contains(c.expected) || $0.contains(c.id) } ?? true) }), !cases.isEmpty
+    // The plot, table and sequence cases are sketch-only, so they sit apart from the judgment set and its recorded answers.
+    let frames = (try? JSONDecoder().decode([JudgmentCase].self, from: Data(contentsOf: folder.appendingPathComponent("frames/frames.json")))) ?? []
+    guard var models = try? ModelSettings.defaults(from: await provider.models()), let cases = try? (JudgmentCase.load(folder: folder) + frames).filter({ c in known.contains(c.expected) && (picked.map { $0.contains(c.expected) || $0.contains(c.id) } ?? true) }), !cases.isEmpty
     else { stop("no models or no cases; no call made.", 3) }
     let kinds = known.filter { kind in cases.contains { $0.expected == kind } }
     if let model = options.model { models.answer = model }
@@ -122,7 +124,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
         print("\(c.id) \(c.expected): \(failure ?? "ok")")
         if ink != nil {
             func at(_ key: String) -> String { ms[key].map { String(format: "%.0f", $0) } ?? "-" }
-            print("  model \(sketch ? models.ink : models.answer); ms: ink first text \(at("ink.first_text")), skeleton \(at("ink_skeleton")), strokes \(at("ink_strokes")), item done \(at("ink_done")), words shown \(at("text_shown")), brief \(at("sketch_brief")), pass \(at("done")); input tokens \(usage?.input ?? -1), answer prompt bytes \(facts["answer.promptBytes"] ?? "-")")
+            print("  model \(sketch ? models.ink : models.answer); ms: ink first text \(at("ink.first_text")), skeleton \(at("ink_skeleton")), strokes \(at("ink_strokes")), item done \(at("ink_done")), frame \(facts["ink_frame"] ?? "-"), words shown \(at("text_shown")), brief \(at("sketch_brief")), pass \(at("done")); input tokens \(usage?.input ?? -1), answer prompt bytes \(facts["answer.promptBytes"] ?? "-")")
             for item in seen.items() { print("  item (\(item.verdict)): \(item.text)") }
             if !words.isEmpty { print("  words: \(words.joined(separator: " / "))") }
         }
@@ -194,7 +196,8 @@ final class ProcessReader: InkReader, @unchecked Sendable {
         try process.run()
         self.seen = seen; index = seen.open()
     }
-    deinit { try? input.fileHandleForWriting.close(); process.waitUntilExit() }
+    // Closing its input ends the reader. No `waitUntilExit`: off the thread that started the process it can wait for ever.
+    deinit { try? input.fileHandleForWriting.close() }
     func feed(_ bytes: Data) -> [InkEvent] { seen.feed(index, bytes); return exchange(["bytes": bytes.map { Int($0) }]) }
     func finish() -> [InkEvent] { exchange(["end": true]) }
     private func exchange(_ line: [String: Any]) -> [InkEvent] {

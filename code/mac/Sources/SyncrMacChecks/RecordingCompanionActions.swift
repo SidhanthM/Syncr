@@ -7,7 +7,8 @@ import SyncrMacKit
 @MainActor final class RecordingCompanionActions: CompanionCardActions {
     private(set) var calls: [String] = []
     func setState(_ id: String, _ state: MarginState) { calls.append("state \(id) \(state)") }
-    func openThread(_ id: String) { calls.append("thread \(id)") }
+    func reply(_ id: String, text: String) -> Bool { calls.append("reply \(id) \(text)"); return true }
+    func stopWriting() { calls.append("stop") }
     func addToNote(_ text: String) { calls.append("add \(text)") }
     func readAloud(_ body: CompanionBody) { calls.append("read") }
     func storedImage(_ id: String) -> NSImage? { nil }

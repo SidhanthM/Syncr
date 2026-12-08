@@ -103,6 +103,7 @@ import SyncrCore
                 guard let self, event.window === self.window, self.window.isKeyWindow,
                       self.window.attachedSheet == nil else { return false }
                 if self.settingsWindow.isShown { return self.settingsKey(event) }
+                if event.keyCode == 53, self.detail.companionPage.leaveLasso() { return true }
                 guard let command = self.hotkeys.command(for: event) else { return false }
                 if command.padTool != nil { return self.phone.toolKey(command, event, in: self.window) }
                 guard self.workspace.availableCommands().contains(command) else { return false }

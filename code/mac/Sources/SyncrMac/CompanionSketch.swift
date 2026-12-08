@@ -4,7 +4,7 @@ import SyncrCompanion
 
 // Companion ink on the Mac (slice 3): a sketch from its bytes to strokes in the note, without AppKit, so the checks run it whole.
 
-/// Items that stand in for the engine until slice 2 is merged: what "Sketch This Selection" and `/sketch` draw for now.
+/// Made-up items for the checks and the debug control: one for each frame.
 package enum CannedSketch {
     /// The ticket's example: a call tree in three steps and a brace.
     package static let item = #"""
@@ -12,6 +12,19 @@ package enum CannedSketch {
     """#
     /// The same item with a callout on a node it does not have: refused after its steps were drawn.
     package static let refused = item.replacingOccurrences(of: #""of":["n3","n4"]"#, with: #""of":["n3","n9"]"#)
+    package static let table = #"""
+    {"frame":"grid","skeleton":{"cols":3,"rows":3,"cells":["","stack","queue","takes","newest","oldest","used for","undo","printing"]},"steps":[{"show":["n1","n2"],"caption":"Two ways to hold things that are waiting."},{"show":["n3","n4","n5"],"caption":"They differ only in which one comes out next."},{"show":["n6","n7","n8"],"caption":"That one difference decides what each is good for."}],"callouts":[]}
+    """#
+    package static let sequence = #"""
+    {"frame":"grid","skeleton":{"lanes":["browser","server","database"],"messages":[{"from":0,"to":1,"label":"password"},{"from":1,"to":2,"label":"find user"},{"from":2,"to":1,"label":"stored hash"},{"from":1,"to":1,"label":"compare"},{"from":1,"to":0,"label":"session"}]},"steps":[{"show":["n0","n1","e0"],"caption":"The browser sends the password to the server."},{"show":["n2","e1","e2"],"caption":"The server fetches what it stored, never the password itself."},{"show":["e3","e4"],"caption":"If they match, a session comes back."}],"callouts":[]}
+    """#
+    package static let axes = #"""
+    {"frame":"axes","skeleton":{"x":"items n","y":"work","curves":[{"kind":"line","params":[0,0.35],"points":[]},{"kind":"parabola","params":[0,0,0.95],"points":[]}],"points":[{"x":0.37,"y":0.13,"label":"cross"}],"regions":[{"x0":0.37,"x1":1,"under":1,"label":"too slow"}]},"steps":[{"show":["c0"],"caption":"Linear work grows in step with the input."},{"show":["c1","n0"],"caption":"Quadratic work starts lower, then overtakes it."},{"show":["r0"],"caption":"Past that point the quadratic method costs more every time."}],"callouts":[{"kind":"note","of":["c0"],"label":"n","step":1},{"kind":"note","of":["c1"],"label":"n^2","step":2}]}
+    """#
+    /// Marks on handwriting: needs a request that carries clusters 1 and 2.
+    package static let marks = #"""
+    {"frame":"canvas_anchor","skeleton":{"marks":[1,2]},"steps":[{"show":["m1"],"caption":"Start here."},{"show":["m2"],"caption":"This one is the slip."}],"callouts":[{"kind":"circle","of":["m1"],"label":"","step":1},{"kind":"strike","of":["m2"],"label":"","step":2},{"kind":"note","of":["m2"],"label":"4","step":2}]}
+    """#
 }
 
 /// Where a sketch's bytes come from: a canned item now, the engine's reader session once slice 2 is in.
@@ -102,11 +115,14 @@ package struct StagedSketch: Sendable {
     package let record: CompanionBody
     /// The whole sketch in one `Marks` command, so one undo takes it back: its anchor on the passage, every stroke, then the record.
     package func command(block: TextBlockView, span: ByteSpan, sheet: SheetView) -> Command {
+        command(target: .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false), after: [block.head.operationId], sheet: sheet)
+    }
+    func command(target: AnchorTarget, after: [String], sheet: SheetView) -> Command {
         var mutations: [MarkMutation] = [.setCompanionItem(mutation: CompanionMutation(id: anchorID, base: .absent, tombstone: false,
-            body: .anchor(target: .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false))))]
+            body: .anchor(target: target)))]
         mutations += strokes.map { .addStroke(markId: $0.markId, sheetId: sheet.id, samples: $0.samples, brush: $0.brush) }
         mutations.append(.setCompanionItem(mutation: CompanionMutation(id: recordID, base: .absent, tombstone: false, body: record)))
-        return Command(operationId: newId(), dependencies: [block.head.operationId, sheet.creationOperationId], body: .marks(mutations: mutations))
+        return Command(operationId: newId(), dependencies: after + [sheet.creationOperationId], body: .marks(mutations: mutations))
     }
 }
 
@@ -118,6 +134,19 @@ extension CompanionStore {
         guard settings(s).mode != .off, let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone }),
               block.text == expectedText, let sheet = s.sheets.first else { return false }
         _ = try note.submitAgent(command: sketch.command(block: block, span: span, sheet: sheet))
+        return true
+    }
+    /// Stores marks on handwriting, hung from the place on the canvas that was chosen, if every stroke of the picture's clusters is
+    /// still as it was. Returns whether it did.
+    @discardableResult
+    package static func storeMarks(_ sketch: StagedSketch, over crop: TaggedCrop, note: Note) throws -> Bool {
+        let s = try note.snapshot()
+        let now = Dictionary(s.strokes.filter { !$0.tombstone }.map { ($0.id, $0.head.operationId) }, uniquingKeysWith: { a, _ in a })
+        guard settings(s).mode != .off, let sheet = s.sheets.first(where: { $0.id == crop.sheetID }),
+              crop.clusters.flatMap(\.strokes).allSatisfy({ now[$0] != nil && now[$0] == crop.heads[$0] }) else { return false }
+        let box = crop.chosen
+        _ = try note.submitAgent(command: sketch.command(target: .canvas(sheetId: sheet.id, x: Double(box.minX), y: Double(box.minY), width: Double(box.width), height: Double(box.height)),
+                                                         after: [], sheet: sheet))
         return true
     }
     /// Removes a sketch as the owner, in one undoable step: its strokes still in the note, then the record.

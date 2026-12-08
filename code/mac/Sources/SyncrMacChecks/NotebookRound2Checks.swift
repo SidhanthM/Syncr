@@ -31,15 +31,6 @@ import SyncrMacKit
     try check(height > 300 && rects.count == 1 && rects[0].width == 800 && rects[0].height > 100, "code block gets one fill rectangle; text laid out at width (height \(Int(height)))")
     let copy = rich.attributedSubstring(forProposedRange: NSRange(location: 0, length: rich.string.utf16.count), actualRange: nil)?.string ?? ""
     try check(copy.contains("def two_sum(nums, target):") && rich.isSelectable && !rich.isEditable, "text selectable and copyable")
-    let card = AnswerCard(text: String(repeating: "A long sentence about the approach. ", count: 120), step: nil, width: 1400, writeBack: {}, open: {})
-    try check(card.truncated && card.fittedHeight < AnswerCard.maxText + 400, "long answer is cut to a block that opens larger (\(Int(card.fittedHeight)))")
-    let short = AnswerCard(text: "Short.", step: "Writing", width: 1400)
-    try check(!short.truncated && short.fittedHeight < 300, "short answer shows whole, with its step")
-
-    AnswerPopup.show(id: "check", title: "Syncr", messages: [("You", "Question"), ("Syncr", sample)], writeBack: {})
-    try check(NSApplication.shared.windows.contains { $0.title == "Syncr" && $0.isVisible }, "long answer opens in a popup window")
-    NSApplication.shared.windows.filter { $0.title == "Syncr" }.forEach { $0.close() }
-
     // Text column: readable line length, on by default; the left edge stays and only the right one moves.
     let editor = DocumentEditor(frame: .zero)
     let memory = MemoryTextDocument("One line of text.")

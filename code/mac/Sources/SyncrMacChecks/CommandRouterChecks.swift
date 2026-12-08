@@ -33,6 +33,9 @@ import SyncrMacKit
     func flushText() { calls.append("flush") }
     func focusBody() { calls.append("focus-body") }
     func documentView() { calls.append("document-view") }
+    func choosePassage() { calls.append("choose-passage") }
+    func toggleAILasso() { calls.append("ai-lasso") }
+    func challenge() { calls.append("challenge") }
     func zoomIn() { calls.append("zoom-in") }
     func zoomOut() { calls.append("zoom-out") }
     func fit() { calls.append("fit") }
@@ -61,6 +64,7 @@ import SyncrMacKit
     let want: [AppCommand: [String]] = [
         .settings: ["open settings"], .hotkeys: ["open hotkeys"], .commandPalette: ["open commandPalette"],
         .askSyncr: ["ask all=false"], .askAllReaders: ["ask all=true"], .sketchSelection: ["sketch"],
+        .challengeSelection: ["challenge"], .choosePassage: ["choose-passage"], .aiLasso: ["ai-lasso"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],
         .undo: [], .redo: [], .browseTags: ["open tags"], .outline: ["open outline"], .toggleReading: [],

@@ -725,7 +725,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_samples(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_sketch_pinned(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_shifts(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_stroke_clusters(
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_pause_ms(
     ): Int
@@ -1437,7 +1441,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_samples(`channels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_sketch_pinned(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_syncr_core_fn_func_sketch_shifts(`items`: RustBuffer.ByValue,`anchors`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_stroke_clusters(`strokes`: RustBuffer.ByValue,`companion`: RustBuffer.ByValue,`region`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ink_pause_ms(`fromX`: Float,`fromY`: Float,`toX`: Float,`toY`: Float,`sameLabel`: Byte,`newStep`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -1677,7 +1685,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 52417) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_sketch_shifts() and 0xFFFF) != 30498) {
+    if ((lib.uniffi_syncr_core_checksum_func_sketch_pinned() and 0xFFFF) != 4546) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_sketch_shifts() and 0xFFFF) != 53004) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_stroke_clusters() and 0xFFFF) != 53535) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_ink_pause_ms() and 0xFFFF) != 28381) {
@@ -1686,7 +1700,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_ink_prompt() and 0xFFFF) != 38619) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_ink_schema() and 0xFFFF) != 6573) {
+    if ((lib.uniffi_syncr_core_checksum_func_ink_schema() and 0xFFFF) != 46443) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
@@ -8686,6 +8700,63 @@ public object FfiConverterTypeChangeEvent: FfiConverterRustBuffer<ChangeEvent> {
 
 
 /**
+ * One live stroke of the sheet, as the app already holds it.
+ */
+data class ClusterStroke (
+    /**
+     * Its time is the one the stroke was made.
+     */
+    var `markId`: MarkId
+    , 
+    var `authorId`: AuthorId
+    , 
+    var `highlighter`: kotlin.Boolean
+    , 
+    /**
+     * The box round it as drawn, in the sheet's canvas units.
+     */
+    var `bounds`: SketchRect
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClusterStroke: FfiConverterRustBuffer<ClusterStroke> {
+    override fun read(buf: ByteBuffer): ClusterStroke {
+        return ClusterStroke(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeAuthorId.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClusterStroke) = (
+            FfiConverterTypeMarkId.allocationSize(value.`markId`) +
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
+            FfiConverterBoolean.allocationSize(value.`highlighter`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`bounds`)
+    )
+
+    override fun write(value: ClusterStroke, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`markId`, buf)
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
+            FfiConverterBoolean.write(value.`highlighter`, buf)
+            FfiConverterTypeSketchRect.write(value.`bounds`, buf)
+    }
+}
+
+
+
+/**
  * A coloured run of `code`, in UTF-16 code units.
  */
 data class CodeSpan (
@@ -12490,7 +12561,8 @@ data class SketchPart (
     var `kind`: SketchPartKind
     , 
     /**
-     * `n0` a node, `e0` an edge, `k0` a callout.
+     * `n0` a node, cell, lane or point; `e0` an edge or message; `c0` a curve; `r0` a region; `f0` a table's
+     * ruling or an axis; `k0` a callout.
      */
     var `element`: kotlin.String
     , 
@@ -12613,6 +12685,12 @@ data class SketchRequest (
      * What labels and curves keep off, such as the user's strokes.
      */
     var `obstacles`: List<SketchRect>
+    , 
+    /**
+     * The clusters tagged in the picture the request carries, as `stroke_clusters` gave them: what a
+     * `canvas_anchor` item may mark. Empty otherwise.
+     */
+    var `clusters`: List<StrokeCluster> = listOf() 
     
 ){
     
@@ -12635,6 +12713,7 @@ public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchReques
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterSequenceTypeSketchRect.read(buf),
+            FfiConverterSequenceTypeStrokeCluster.read(buf),
         )
     }
 
@@ -12644,7 +12723,8 @@ public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchReques
             FfiConverterFloat.allocationSize(value.`columnX`) +
             FfiConverterFloat.allocationSize(value.`columnWidth`) +
             FfiConverterFloat.allocationSize(value.`anchorY`) +
-            FfiConverterSequenceTypeSketchRect.allocationSize(value.`obstacles`)
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`obstacles`) +
+            FfiConverterSequenceTypeStrokeCluster.allocationSize(value.`clusters`)
     )
 
     override fun write(value: SketchRequest, buf: ByteBuffer) {
@@ -12654,6 +12734,7 @@ public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchReques
             FfiConverterFloat.write(value.`columnWidth`, buf)
             FfiConverterFloat.write(value.`anchorY`, buf)
             FfiConverterSequenceTypeSketchRect.write(value.`obstacles`, buf)
+            FfiConverterSequenceTypeStrokeCluster.write(value.`clusters`, buf)
     }
 }
 
@@ -12825,6 +12906,60 @@ public object FfiConverterTypeSlashCommandRow: FfiConverterRustBuffer<SlashComma
             FfiConverterString.write(value.`title`, buf)
             FfiConverterString.write(value.`group`, buf)
             FfiConverterUInt.write(value.`order`, buf)
+    }
+}
+
+
+
+data class StrokeCluster (
+    /**
+     * From 1, in reading order. The item calls it `m` and this number.
+     */
+    var `number`: kotlin.UInt
+    , 
+    var `bounds`: SketchRect
+    , 
+    /**
+     * Where the number is written in the picture sent to the model: just outside `bounds`.
+     */
+    var `tag`: SketchRect
+    , 
+    var `strokes`: List<MarkId>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokeCluster: FfiConverterRustBuffer<StrokeCluster> {
+    override fun read(buf: ByteBuffer): StrokeCluster {
+        return StrokeCluster(
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterSequenceTypeMarkId.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StrokeCluster) = (
+            FfiConverterUInt.allocationSize(value.`number`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`bounds`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`tag`) +
+            FfiConverterSequenceTypeMarkId.allocationSize(value.`strokes`)
+    )
+
+    override fun write(value: StrokeCluster, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`number`, buf)
+            FfiConverterTypeSketchRect.write(value.`bounds`, buf)
+            FfiConverterTypeSketchRect.write(value.`tag`, buf)
+            FfiConverterSequenceTypeMarkId.write(value.`strokes`, buf)
     }
 }
 
@@ -22065,6 +22200,34 @@ public object FfiConverterSequenceTypeChangeEvent: FfiConverterRustBuffer<List<C
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeClusterStroke: FfiConverterRustBuffer<List<ClusterStroke>> {
+    override fun read(buf: ByteBuffer): List<ClusterStroke> {
+        val len = buf.getInt()
+        return List<ClusterStroke>(len) {
+            FfiConverterTypeClusterStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ClusterStroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeClusterStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ClusterStroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeClusterStroke.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeCodeSpan: FfiConverterRustBuffer<List<CodeSpan>> {
     override fun read(buf: ByteBuffer): List<CodeSpan> {
         val len = buf.getInt()
@@ -22867,6 +23030,34 @@ public object FfiConverterSequenceTypeSlashCommandRow: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSlashCommandRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStrokeCluster: FfiConverterRustBuffer<List<StrokeCluster>> {
+    override fun read(buf: ByteBuffer): List<StrokeCluster> {
+        val len = buf.getInt()
+        return List<StrokeCluster>(len) {
+            FfiConverterTypeStrokeCluster.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StrokeCluster>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStrokeCluster.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StrokeCluster>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStrokeCluster.write(it, buf)
         }
     }
 }
@@ -23799,9 +23990,24 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
+         * Whether a sketch marks the owner's handwriting (`canvas_anchor`): it is pinned to the canvas, takes no shift and
+         * needs no room under a paragraph. Its record says so by holding callouts (`k…`) and nothing else.
+         */ fun `sketchPinned`(`body`: CompanionBody): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_sketch_pinned(
+    
+        
+        FfiConverterTypeCompanionBody.lower(`body`),_status)
+}
+    )
+    }
+    
+
+        /**
          * How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
          * `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
-         * changes. A sketch whose anchor is not placed is drawn where it is stored.
+         * changes. A sketch whose anchor is not placed is drawn where it is stored, and so is a pinned one.
          */ fun `sketchShifts`(`items`: List<CompanionItemView>, `anchors`: List<AnchorPlace>): List<StrokeShift> {
             return FfiConverterSequenceTypeStrokeShift.lift(
     uniffiRustCall() { _status ->
@@ -23810,6 +24016,23 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
         
         FfiConverterSequenceTypeCompanionItemView.lower(`items`),
         FfiConverterSequenceTypeAnchorPlace.lower(`anchors`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The owner's strokes whose centres lie in `region`, as at most 24 clusters: the same every time, however the
+         * strokes are ordered. The companion's strokes and highlighting are left out.
+         */ fun `strokeClusters`(`strokes`: List<ClusterStroke>, `companion`: AuthorId, `region`: SketchRect): List<StrokeCluster> {
+            return FfiConverterSequenceTypeStrokeCluster.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_stroke_clusters(
+    
+        
+        FfiConverterSequenceTypeClusterStroke.lower(`strokes`),
+        FfiConverterTypeAuthorId.lower(`companion`),
+        FfiConverterTypeSketchRect.lower(`region`),_status)
 }
     )
     }
@@ -23849,8 +24072,8 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * The ink item as JSON Schema, for constrained output. It carries the count budgets; the lengths are the
-         * reader's. Only the `graph` frame and the callouts that are built are offered.
+         * The ink item as JSON Schema, for constrained output: the four frames and seven callouts. It carries the count
+         * budgets; the lengths, and that a skeleton fits its frame, are the reader's.
          */ fun `inkSchema`(): FrozenInk {
             return FfiConverterTypeFrozenInk.lift(
     uniffiRustCall() { _status ->

@@ -48,7 +48,8 @@ internal fun ToolState.chosen(tool: FanTool, ink: InkPreferences): ToolState = w
     FanTool.PEN -> copy(eraser = false, lasso = false, typing = false, brush = ink.brushFor(InkTool.of(ink.penLook)))
     FanTool.HIGHLIGHTER -> copy(eraser = false, lasso = false, typing = false, brush = ink.brushFor(InkTool.HIGHLIGHTER))
     FanTool.ERASER -> copy(eraser = true, lasso = false, typing = false)
-    FanTool.LASSO -> copy(lasso = true, eraser = false, typing = false)
+    FanTool.LASSO -> copy(lasso = true, ai = false, eraser = false, typing = false)
+    FanTool.AI_LASSO -> copy(lasso = true, ai = true, eraser = false, typing = false)
     FanTool.TYPE -> copy(typing = true, optionsOpen = false)
 }.folded()
 
@@ -57,6 +58,7 @@ private fun head(tool: FanTool, pen: Head) = when (tool) {
     FanTool.HIGHLIGHTER -> Head.HIGHLIGHTER
     FanTool.ERASER -> Head.ERASER
     FanTool.LASSO -> Head.LASSO
+    FanTool.AI_LASSO -> Head.AI_LASSO
     FanTool.TYPE -> Head.CARET
 }
 
@@ -65,11 +67,12 @@ private fun label(tool: FanTool) = when (tool) {
     FanTool.HIGHLIGHTER -> "Highlighter"
     FanTool.ERASER -> "Eraser"
     FanTool.LASSO -> "Lasso"
+    FanTool.AI_LASSO -> "AI Lasso"
     FanTool.TYPE -> "Type"
 }
 
 /**
- * The S Pen's fan (brand-handwritten F2): the highlighter, eraser, lasso and Type on the arc, the pen in the middle, drawn by
+ * The S Pen's fan (brand-handwritten F2): the highlighter, eraser, lasso, AI Lasso and Type on the arc, the pen in the middle, drawn by
  * [FanOverlay]. It opens at once, all discs together; the one the pen aims at swells. It takes no input: the canvas view under it
  * reads the pen. Built for the pen's speed: it stays composed and is hidden at zero alpha (nothing is rebuilt on a press), and the
  * pen's moves and the animation are read only while laying out and drawing.

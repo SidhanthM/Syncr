@@ -1,7 +1,7 @@
-//! Layout of the `graph` frame and the basic callouts (companion ink v1 K2, K3), in canvas units. Every node and
-//! edge gets its final place when the skeleton is read; callouts are then placed round them.
+//! Layout of the `graph` frame and the callouts (companion ink v1 K2, K3), in canvas units; the other frames are in
+//! `frames.rs`. Every element gets its final place when the skeleton is read; callouts are then placed round them.
 use super::{
-    geometry::{P, Rect, distance, on_ellipse, quad, quad_between, quad_points},
+    geometry::{P, Rect, along, distance, on_ellipse, quad, quad_between, quad_points},
     glyphs,
     place::{ABOVE, BELOW, RIGHT, Scene, curve},
     reader::{CalloutKind, Graph, Shape},
@@ -10,7 +10,7 @@ use crate::CANVAS_PHONE_COLUMN;
 use std::collections::VecDeque;
 
 /// Capital height of a label at full size; the note's 48-unit body type has capitals about this tall and a bit.
-const CAP: f64 = 28.0;
+pub(super) const CAP: f64 = 28.0;
 /// The margins the apps give a note's text inside the phone's column.
 const TEXT_MARGINS: f64 = 200.0;
 const GAP_ACROSS: f64 = 48.0;
@@ -22,7 +22,7 @@ pub(crate) struct Path {
     pub points: Vec<P>,
     pub smooth: usize,
 }
-fn path(points: Vec<P>) -> Path {
+pub(super) fn path(points: Vec<P>) -> Path {
     Path { points, smooth: 2 }
 }
 #[derive(Clone, Debug)]
@@ -41,19 +41,30 @@ pub(crate) struct Element {
     pub rect: Rect,
 }
 pub(crate) struct Layout {
-    pub nodes: Vec<Element>,
-    pub edges: Vec<Element>,
+    /// A table's ruling, drawn with the first step. No step or callout names it.
+    pub frame: Vec<Element>,
+    /// In the order whatever no step named is drawn.
+    pub elements: Vec<Element>,
+    /// A table's outline: callout labels go beside it, not into other cells.
+    pub table: Option<Rect>,
     /// How much the drawing was shrunk to fit the column.
     pub scale: f64,
     pub bounds: Rect,
-    scene: Scene,
+    pub scene: Scene,
+}
+
+/// The width a drawing may take: the column, but never more than the phone's.
+pub(super) fn usable(column_width: f64) -> f64 {
+    column_width
+        .min(f64::from(CANVAS_PHONE_COLUMN) - TEXT_MARGINS)
+        .max(300.0)
 }
 
 /// The box a label's lettering takes: its width, and room for ascenders and descenders.
-fn label_size(text: &str, cap: f64) -> (f64, f64) {
+pub(super) fn label_size(text: &str, cap: f64) -> (f64, f64) {
     (glyphs::width(text, cap) + cap * 0.3, cap * 1.7)
 }
-fn labelled(text: &str, centre: P, cap: f64) -> Option<Label> {
+pub(super) fn labelled(text: &str, centre: P, cap: f64) -> Option<Label> {
     (!text.is_empty()).then(|| {
         let (w, h) = label_size(text, cap);
         Label {
@@ -284,7 +295,7 @@ fn trimmed(c: [P; 3], from: (bool, Rect), to: (bool, Rect)) -> [P; 3] {
         _ => c,
     }
 }
-fn arrow_head(c: &[P; 3], size: f64) -> Path {
+pub(super) fn arrow_head(c: &[P; 3], size: f64) -> Path {
     let (end, before) = (c[2], quad(c, 0.9));
     let len = distance(before, end).max(1e-6);
     let (ux, uy) = ((end[0] - before[0]) / len, (end[1] - before[1]) / len);
@@ -301,7 +312,12 @@ fn arrow_head(c: &[P; 3], size: f64) -> Path {
         smooth: 0,
     }
 }
-fn oval_path(rect: Rect) -> Vec<P> {
+/// A box drawn in one stroke, a little past its start.
+pub(super) fn box_path(r: Rect) -> Vec<P> {
+    let Rect { x0, y0, x1, y1 } = r;
+    vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0 - 3.0]]
+}
+pub(super) fn oval_path(rect: Rect) -> Vec<P> {
     // A little more than once round, as a hand closes a circle.
     (0..=48)
         .map(|i| {
@@ -319,9 +335,7 @@ pub(crate) fn graph(
     top: f64,
     obstacles: &[Rect],
 ) -> Layout {
-    let usable = column_width
-        .min(f64::from(CANVAS_PHONE_COLUMN) - TEXT_MARGINS)
-        .max(300.0);
+    let usable = usable(column_width);
     let sizes: Vec<(f64, f64)> = graph
         .nodes
         .iter()
@@ -354,8 +368,7 @@ pub(crate) fn graph(
             let outline = if oval_node(graph.shape, text) {
                 oval_path(rect)
             } else {
-                let Rect { x0, y0, x1, y1 } = rect;
-                vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0 - 3.0]]
+                box_path(rect)
             };
             Element {
                 name: format!("n{i}"),
@@ -448,8 +461,9 @@ pub(crate) fn graph(
         .reduce(Rect::union)
         .unwrap_or(Rect::centred([left, top], 0.0, 0.0));
     Layout {
-        nodes,
-        edges,
+        frame: vec![],
+        elements: nodes.into_iter().chain(edges).collect(),
+        table: None,
         scale,
         bounds,
         scene,
@@ -458,13 +472,13 @@ pub(crate) fn graph(
 
 impl Layout {
     pub fn element(&self, name: &str) -> Option<&Element> {
-        self.nodes
+        self.frame
             .iter()
-            .chain(&self.edges)
+            .chain(&self.elements)
             .find(|e| e.name == name)
     }
 
-    /// Callout `index`, round the elements it names. `strike` is not built yet.
+    /// Callout `index`, round the elements it names.
     pub fn callout(
         &mut self,
         index: usize,
@@ -476,20 +490,55 @@ impl Layout {
         if targets.len() != of.len() || targets.is_empty() {
             return Err("A callout names a target that does not exist".into());
         }
+        let s = self.scale;
+        // A curve's box is mostly empty paper: aim at a spot on the line itself, its end for a name. In a table, aim
+        // at what is written in the cell.
+        let share = if kind == CalloutKind::Note { 1.0 } else { 0.75 };
+        let in_table = self.table.is_some();
+        let aim = |t: &Element| match &t.label {
+            _ if t.name.starts_with('c') => {
+                Rect::centred(along(&t.paths[0].points, share), 24.0 * s, 24.0 * s)
+            }
+            Some(label) if in_table => label.rect,
+            _ => t.rect,
+        };
         let u = targets
             .iter()
-            .map(|t| t.rect)
+            .map(aim)
             .reduce(Rect::union)
             .unwrap_or(self.bounds);
-        let s = self.scale;
         let cap = CAP * s;
         let size = label_size(text, cap);
         let mut paths = vec![];
         let mut spot = None;
         let mut prefer = RIGHT;
-        let mut anchor = u;
+        // A note written close against handwriting reads as part of it.
+        let marked = targets[0].name.starts_with('m');
+        let mut anchor = u.grown(if marked && kind == CalloutKind::Note {
+            24.0
+        } else {
+            0.0
+        });
         match kind {
-            CalloutKind::Strike => return Err("The strike callout is not built yet".into()),
+            CalloutKind::Strike => {
+                for t in &targets {
+                    if t.name.starts_with(['c', 'e']) {
+                        // A line is crossed out where it is, short of its middle where a lifeline may cross.
+                        let [x, y] = along(&t.paths[0].points, 0.4);
+                        let r = 16.0 * s;
+                        paths.push(path(vec![[x - r, y - r], [x + r, y + r]]));
+                        paths.push(path(vec![[x - r, y + r], [x + r, y - r]]));
+                        anchor = Rect::centred([x, y], 2.0 * r, 2.0 * r);
+                    } else {
+                        // Through what is written there, which in a cell is less than the cell.
+                        let r = t.label.as_ref().map_or(t.rect, |l| l.rect);
+                        let y = r.centre()[1];
+                        let (from, to) =
+                            ([r.x0 - 4.0 * s, y + 3.0 * s], [r.x1 + 4.0 * s, y - 3.0 * s]);
+                        paths.push(path(vec![from, to]));
+                    }
+                }
+            }
             CalloutKind::Note => {}
             CalloutKind::Circle => {
                 let ring = Rect::centred(
@@ -508,11 +557,12 @@ impl Layout {
             }
             CalloutKind::Wash => {
                 for t in &targets {
-                    let points = if t.name.starts_with('e') {
+                    let points = if t.name.starts_with(['c', 'e']) {
                         t.paths[0].points.clone()
                     } else {
                         let y = t.rect.centre()[1];
-                        let inset = 12.0 * s;
+                        // A highlighter goes over the whole of a written word, and inside a box.
+                        let inset = if marked { -4.0 } else { 12.0 * s };
                         vec![[t.rect.x0 + inset, y + 2.0 * s], [t.rect.x1 - inset, y]]
                     };
                     paths.push(path(points));
@@ -528,7 +578,7 @@ impl Layout {
                 spot = label;
             }
             CalloutKind::Sweep => {
-                let (a, b) = (targets[0].rect, targets[targets.len() - 1].rect);
+                let (a, b) = (aim(&targets[0]), aim(&targets[targets.len() - 1]));
                 let c = curve(
                     a.centre(),
                     b.centre(),
@@ -547,7 +597,7 @@ impl Layout {
             }
         }
         let label = (!text.is_empty()).then(|| {
-            let rect = spot.unwrap_or_else(|| self.scene.slot(size.0, size.1, anchor, prefer));
+            let rect = spot.unwrap_or_else(|| self.beside(size, anchor, prefer));
             self.scene.taken.push(rect);
             Label {
                 text: text.into(),
@@ -567,6 +617,19 @@ impl Layout {
             label,
             rect,
         })
+    }
+
+    /// Where a callout's label goes: a slot beside `anchor`. In a table the slot is beside the table at that
+    /// height, or under the table when that is taken too, never in another cell.
+    fn beside(&self, size: (f64, f64), mut anchor: Rect, prefer: usize) -> Rect {
+        if let Some(t) = self.table {
+            (anchor.x0, anchor.x1) = (anchor.x0.min(t.x0), anchor.x1.max(t.x1));
+        }
+        let spot = self.scene.slot(size.0, size.1, anchor, prefer);
+        match self.table {
+            Some(t) if self.scene.cost(&spot) > 0.0 => self.scene.slot(size.0, size.1, t, BELOW),
+            _ => spot,
+        }
     }
 
     /// A brace on whichever side of `u` is freest (below, right, above, left), and the spot for its label.

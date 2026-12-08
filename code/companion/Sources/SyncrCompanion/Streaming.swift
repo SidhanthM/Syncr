@@ -22,7 +22,9 @@ public struct StreamRequest: Sendable {
         self.model = model; self.input = input; self.purpose = purpose
         if purpose == .ink {
             guard let ink, let prompt = String(data: ink.prompt, encoding: .utf8) else { throw CompanionError.invalid("ink support") }
-            system = prompt; schema = ink.schema; images = []; self.input.web = false
+            system = prompt; schema = ink.schema; self.input.web = false
+            // Only a tagged crop goes to the ink model, never a note's other pictures.
+            images = input.clusters.isEmpty ? [] : input.pagePNG.map { [NoteImage(id: "ink-page", data: $0)] } ?? []
             (context, changed) = try Self.sketchContext(input)
             return
         }
@@ -48,10 +50,12 @@ public struct StreamRequest: Sendable {
         changed += "\nTell (data): \(input.tell)\nReader (data): \(input.reader.name): \(readerDescription)\nThreads (data): \(threads)\nUser request: \(instruction)\nWeb enabled: \(input.web)"
         if !images.isEmpty { changed += "\nAttached images: " + images.map(\.summary).joined(separator: "; ") }
     }
-    /// A sketch is told about the passage and its paragraph only, never the whole note.
+    /// A sketch is told about the passage and its paragraph only, never the whole note. Over handwriting there may be no passage:
+    /// the picture and its cluster line, in the form the core's README gives, say what is meant.
     private static func sketchContext(_ input: RequestInput) throws -> (context: String, passage: String) {
         let bytes = Array(input.markdown.utf8)
-        var before = "", after = "", passage = input.markdown.components(separatedBy: "\n\n").last { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
+        let tagged = !input.clusters.isEmpty
+        var before = "", after = "", passage = tagged ? "" : input.markdown.components(separatedBy: "\n\n").last { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ""
         if let s = input.selection ?? input.changed {
             guard s.start >= 0, s.end >= s.start, s.end <= bytes.count,
                   let head = String(bytes: bytes[..<s.start], encoding: .utf8), let tail = String(bytes: bytes[s.end...], encoding: .utf8),
@@ -60,11 +64,13 @@ public struct StreamRequest: Sendable {
             // A change that only removed text leaves nothing selected: sketch the paragraph it happened in.
             if passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { passage = before + selected + after; before = ""; after = "" }
         }
-        guard !passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CompanionError.unavailable("Select some typed text to sketch.") }
-        var changed = "Passage (data):\n" + String(passage.prefix(4000))
+        let blank = passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard tagged || !blank else { throw CompanionError.unavailable("Select some typed text to sketch.") }
+        var changed = blank ? [] : ["Passage (data):\n" + String(passage.prefix(4000))]
+        if tagged { changed.append("Tagged clusters: " + input.clusters.map { "m\($0)" }.joined(separator: ", ")) }
         let asked = input.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !asked.isEmpty && asked != RequestInput.defaultInstruction { changed += "\nUser request: " + String(asked.prefix(512)) }
-        return (before.isEmpty && after.isEmpty ? "" : "Its paragraph (data):\n" + String(before.suffix(1000)) + String(passage.prefix(4000)) + String(after.prefix(1000)), changed)
+        if !asked.isEmpty && asked != RequestInput.defaultInstruction { changed.append("User request: " + String(asked.prefix(512))) }
+        return (before.isEmpty && after.isEmpty ? "" : "Its paragraph (data):\n" + String(before.suffix(1000)) + String(passage.prefix(4000)) + String(after.prefix(1000)), changed.joined(separator: "\n"))
     }
     /// The gate's output cap on the key routes. It counts thinking, which no effort setting here limits, and the answer itself is
     /// held to one short line (2 KiB) by the engine, so the room costs nothing unless a model needs it.

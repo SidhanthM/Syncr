@@ -47,8 +47,11 @@ pub(crate) struct Graph {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Skeleton {
     Graph(Graph),
-    /// Read and budget-checked, not laid out yet.
-    Other(Frame),
+    Cells(Cells),
+    Lanes(Lanes),
+    Axes(Axes),
+    /// The numbers of the clusters of handwriting it will mark.
+    Marks(Vec<usize>),
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,13 +89,14 @@ pub(crate) enum ReadEvent {
 
 type Check<T = ()> = Result<T, String>;
 
-/// How many of each element a skeleton has, for checking targets: `n`odes, `e`dges, `c`urves and the cluster
-/// numbers (`m`) it names.
+/// How many of each element a skeleton has, for checking targets: `n`odes, `e`dges, `c`urves, `r`egions and the
+/// cluster numbers (`m`) it names.
 #[derive(Default)]
 struct Targets {
     n: usize,
     e: usize,
     c: usize,
+    r: usize,
     marks: Vec<usize>,
 }
 impl Targets {
@@ -104,6 +108,7 @@ impl Targets {
                 "n" => i < self.n,
                 "e" => i < self.e,
                 "c" => i < self.c,
+                "r" => i < self.r,
                 "m" => self.marks.contains(&i),
                 _ => false,
             });
@@ -156,26 +161,28 @@ struct RawGraph {
     nodes: Vec<String>,
     edges: Vec<RawEdge>,
 }
-#[derive(Deserialize)]
+/// A table: `cells` are the labels in reading order; cells past the last one are empty.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Cells {
-    cols: usize,
-    rows: usize,
+pub(crate) struct Cells {
+    pub cols: usize,
+    pub rows: usize,
     #[serde(default)]
-    cells: Vec<String>,
+    pub cells: Vec<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Message {
-    from: usize,
-    to: usize,
-    label: String,
+pub(crate) struct Message {
+    pub from: usize,
+    pub to: usize,
+    pub label: String,
 }
-#[derive(Deserialize)]
+/// A sequence: who takes part, and what passes between them, first to last.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Lanes {
-    lanes: Vec<String>,
-    messages: Vec<Message>,
+pub(crate) struct Lanes {
+    pub lanes: Vec<String>,
+    pub messages: Vec<Message>,
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -183,48 +190,80 @@ enum RawGrid {
     Cells(Cells),
     Lanes(Lanes),
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Curve {
-    kind: String,
-    #[serde(default)]
-    params: Vec<f64>,
-    #[serde(default)]
-    points: Vec<[f64; 2]>,
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum CurveKind {
+    Line,
+    Exponential,
+    Parabola,
+    Log,
+    Sine,
+    Step,
+    Bell,
+    /// Straight lines through the item's own points.
+    Points,
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Point {
-    x: f64,
-    y: f64,
-    label: String,
+impl CurveKind {
+    /// The parameters, all in the unit square, and what each is when the item leaves it out.
+    pub fn defaults(self) -> &'static [f64] {
+        match self {
+            // From the height at the left to the height at the right.
+            Self::Line => &[0.1, 0.9],
+            Self::Exponential => &[0.05, 0.95],
+            Self::Log => &[0.05, 0.9],
+            // The turning point's x and y, and the height at the further end.
+            Self::Parabola => &[0.5, 0.1, 0.9],
+            // The middle height, the swing either side of it, and one cycle's share of the width.
+            Self::Sine => &[0.5, 0.4, 0.5],
+            // Where it jumps, and the heights before and after.
+            Self::Step => &[0.5, 0.2, 0.8],
+            // Where it peaks, how high, and the share of the width it covers.
+            Self::Bell => &[0.5, 0.9, 0.6],
+            Self::Points => &[],
+        }
+    }
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawAxes {
-    x: String,
-    y: String,
-    curves: Vec<Curve>,
+pub(crate) struct Curve {
+    pub kind: CurveKind,
     #[serde(default)]
-    points: Vec<Point>,
+    pub params: Vec<f64>,
     #[serde(default)]
-    regions: Vec<serde_json::Value>,
+    pub points: Vec<[f64; 2]>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Point {
+    pub x: f64,
+    pub y: f64,
+    pub label: String,
+}
+/// A stretch of the x axis, hatched up to curve `under`, or the whole height when that is -1.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Region {
+    pub x0: f64,
+    pub x1: f64,
+    pub under: i64,
+    pub label: String,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Axes {
+    pub x: String,
+    pub y: String,
+    pub curves: Vec<Curve>,
+    #[serde(default)]
+    pub points: Vec<Point>,
+    #[serde(default)]
+    pub regions: Vec<Region>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawAnchor {
     marks: Vec<usize>,
 }
-const CURVES: [&str; 7] = [
-    "line",
-    "exponential",
-    "parabola",
-    "log",
-    "sine",
-    "step",
-    "bell",
-];
-
 fn skeleton(frame: Frame, bytes: &[u8]) -> Check<(Skeleton, Targets)> {
     let mut targets = Targets::default();
     let skeleton = match frame {
@@ -270,31 +309,39 @@ fn skeleton(frame: Frame, bytes: &[u8]) -> Check<(Skeleton, Targets)> {
                 edges,
             })
         }
-        Frame::Grid => {
-            match parse::<RawGrid>(bytes)? {
-                RawGrid::Cells(g) => {
-                    within(g.cols.max(g.rows), MAX_NODES, "columns or rows")?;
-                    within(g.cells.len(), MAX_NODES, "cell labels")?;
-                    g.cells.iter().try_for_each(|c| label(c))?;
-                    targets.n = g.cells.len();
+        Frame::Grid => match parse::<RawGrid>(bytes)? {
+            RawGrid::Cells(g) => {
+                within(g.cols.max(g.rows), MAX_NODES, "columns or rows")?;
+                within(g.cells.len(), MAX_NODES, "cell labels")?;
+                g.cells.iter().try_for_each(|c| label(c))?;
+                if g.cols * g.rows == 0 {
+                    return Err("Nothing to draw: answer in words".into());
                 }
-                RawGrid::Lanes(g) => {
-                    within(g.lanes.len(), MAX_NODES, "lanes")?;
-                    within(g.messages.len(), MAX_EDGES, "messages")?;
-                    g.lanes.iter().try_for_each(|l| label(l))?;
-                    for m in &g.messages {
-                        label(&m.label)?;
-                        if m.from >= g.lanes.len() || m.to >= g.lanes.len() {
-                            return Err("A message names a lane that does not exist".into());
-                        }
-                    }
-                    (targets.n, targets.e) = (g.lanes.len(), g.messages.len());
+                if g.cells.len() > g.cols * g.rows {
+                    return Err("A grid has more labels than cells".into());
                 }
+                targets.n = g.cols * g.rows;
+                Skeleton::Cells(g)
             }
-            Skeleton::Other(frame)
-        }
+            RawGrid::Lanes(g) => {
+                within(g.lanes.len(), MAX_NODES, "lanes")?;
+                within(g.messages.len(), MAX_EDGES, "messages")?;
+                g.lanes.iter().try_for_each(|l| label(l))?;
+                for m in &g.messages {
+                    label(&m.label)?;
+                    if m.from >= g.lanes.len() || m.to >= g.lanes.len() {
+                        return Err("A message names a lane that does not exist".into());
+                    }
+                }
+                if g.lanes.is_empty() {
+                    return Err("Nothing to draw: answer in words".into());
+                }
+                (targets.n, targets.e) = (g.lanes.len(), g.messages.len());
+                Skeleton::Lanes(g)
+            }
+        },
         Frame::Axes => {
-            let axes: RawAxes = parse(bytes)?;
+            let axes: Axes = parse(bytes)?;
             label(&axes.x)?;
             label(&axes.y)?;
             within(axes.curves.len(), MAX_STEPS, "curves")?;
@@ -305,7 +352,8 @@ fn skeleton(frame: Frame, bytes: &[u8]) -> Check<(Skeleton, Targets)> {
                 within(curve.points.len(), 12, "points on a curve")?;
                 let inside =
                     curve.params.iter().all(unit) && curve.points.iter().flatten().all(unit);
-                if !CURVES.contains(&curve.kind.as_str()) && curve.kind != "points" || !inside {
+                let enough = curve.kind != CurveKind::Points || curve.points.len() >= 2;
+                if !inside || !enough || curve.params.len() > curve.kind.defaults().len() {
                     return Err("A curve is not one the axes know".into());
                 }
             }
@@ -315,15 +363,33 @@ fn skeleton(frame: Frame, bytes: &[u8]) -> Check<(Skeleton, Targets)> {
                     return Err("A point lies outside the axes".into());
                 }
             }
+            for region in &axes.regions {
+                label(&region.label)?;
+                let under = usize::try_from(region.under);
+                if !unit(&region.x0)
+                    || !unit(&region.x1)
+                    || region.x0 >= region.x1
+                    || !(region.under == -1 || under.is_ok_and(|c| c < axes.curves.len()))
+                {
+                    return Err("A region is not a stretch of the axes".into());
+                }
+            }
+            if axes.curves.is_empty() && axes.points.is_empty() && axes.regions.is_empty() {
+                return Err("Nothing to draw: answer in words".into());
+            }
             targets.c = axes.curves.len();
             targets.n = axes.points.len();
-            Skeleton::Other(frame)
+            targets.r = axes.regions.len();
+            Skeleton::Axes(axes)
         }
         Frame::CanvasAnchor => {
             let anchor: RawAnchor = parse(bytes)?;
             within(anchor.marks.len(), MAX_NODES, "marks")?;
-            targets.marks = anchor.marks;
-            Skeleton::Other(frame)
+            if anchor.marks.is_empty() {
+                return Err("Nothing to draw: answer in words".into());
+            }
+            targets.marks = anchor.marks.clone();
+            Skeleton::Marks(anchor.marks)
         }
     };
     Ok((skeleton, targets))

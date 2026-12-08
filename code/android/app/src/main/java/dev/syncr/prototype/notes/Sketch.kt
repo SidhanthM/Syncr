@@ -39,11 +39,20 @@ fun sketchRooms(note: NoteSnapshot, bottomOf: (String) -> Float?): List<SketchRo
     }
 }
 
-/** A sketch's passage ([passage], at UTF-16 offset [start] of block [blockId]) and where its drawing goes, in canvas units. */
+/**
+ * A sketch's passage ([passage], at UTF-16 offset [start] of block [blockId]) and where its drawing goes, in canvas units.
+ * With [marks] it goes on the owner's handwriting instead and hangs from that place on the canvas, with no passage.
+ */
 data class SketchTarget(val noteId: String, val sheetId: String, val blockId: String, val passage: String, val start: Int,
     /** Where the passage ends, as the UTF-8 offset an anchor stores. */
     val end: UInt,
-    val columnX: Float, val columnWidth: Float, val anchorY: Float, val obstacles: List<Bounds> = emptyList())
+    val columnX: Float, val columnWidth: Float, val anchorY: Float, val obstacles: List<Bounds> = emptyList(), val marks: TaggedCrop? = null) {
+    companion object {
+        /** Marks on handwriting. The anchor height matters only if the model draws a diagram after all: it goes below. */
+        fun over(crop: TaggedCrop) = SketchTarget(crop.noteId, crop.sheetId, "", "", 0, 0u, crop.columnX, crop.columnWidth,
+            crop.chosen.bottom + 40f, crop.obstacles, crop)
+    }
+}
 
 /** One stroke the pen plays: the pause before it, then its samples at their own times. [step] counts from 1. */
 data class PenStroke(val ink: InkPreview, val delayMs: Int, val step: Int)
@@ -64,11 +73,12 @@ class InkRefused(val reason: String) : Exception(reason)
 internal class InkDraft(val target: SketchTarget, val key: String, val anchorId: String, seed: UInt,
     private val decode: (ByteArray) -> SampleChannels) : AutoCloseable {
     private val sketcher = InkSketcher(SketchRequest(seed, anchorId, target.columnX, target.columnWidth, target.anchorY,
-        target.obstacles.map { SketchRect(it.left, it.top, it.width, it.height) }))
+        target.obstacles.map { it.sketchRect() }, target.marks?.clusters.orEmpty()))
     val stored = ArrayList<SketchStroke>()
     var record: CompanionBody? = null
         private set
-    var sketch = PlayingSketch(key, target.noteId, target.columnX to target.anchorY)
+    var sketch = PlayingSketch(key, target.noteId, target.marks?.chosen?.let { (it.left + it.right) / 2 to (it.top + it.bottom) / 2 }
+        ?: (target.columnX to target.anchorY))
         private set
 
     /** The next bytes, however they are cut. Throws [InkRefused]. */
@@ -84,7 +94,8 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
         for (event in events) when (event) {
             is SketchEvent.SkeletonReady -> event.bounds.let {
                 sketch = sketch.copy(bounds = Bounds(it.x, it.y, it.x + it.width, it.y + it.height),
-                    room = SketchRoom(anchorId, target.blockId, target.end, it.y + it.height - target.anchorY + CAPTION_ROOM))
+                    // Marks sit on what is written: no text makes room for them.
+                    room = if (target.marks != null) null else SketchRoom(anchorId, target.blockId, target.end, it.y + it.height - target.anchorY + CAPTION_ROOM))
             }
             is SketchEvent.Step -> { sketch = sketch.copy(captions = sketch.captions + event.caption); add(event.strokes) }
             is SketchEvent.Callout -> add(event.strokes)
@@ -167,21 +178,34 @@ internal object SketchCommands {
     /** The one command that stores a finished sketch: its anchor on the passage, its strokes and its record. */
     fun keep(note: NoteSnapshot, draft: InkDraft, id: () -> String): Command {
         val target = draft.target
+        target.marks?.let { return keepMarks(note, draft, it, id) }
         val block = note.textBlocks.firstOrNull { it.id == target.blockId && !it.tombstone }
-        // Words may have been typed round the passage while the pen drew: it is found again where it is nearest.
-        val start = block?.text?.let { text ->
-            generateSequence(text.indexOf(target.passage)) { text.indexOf(target.passage, it + 1) }.takeWhile { it >= 0 }
-                .minByOrNull { kotlin.math.abs(it - target.start) }
-        }
+        val start = block?.text?.let { nearest(it, target.passage, target.start) }
         require(block != null && start != null) { "The passage changed while it was being drawn. Nothing was saved." }
         val sheet = note.sheets.first { it.id == target.sheetId }
         val from = block.text.substring(0, start).toByteArray().size.toUInt()
-        val anchor = CompanionBody.Anchor(AnchorTarget.Text(block.id, from, from + target.passage.toByteArray().size.toUInt(), false))
+        val anchor = AnchorTarget.Text(block.id, from, from + target.passage.toByteArray().size.toUInt(), false)
+        return Command(id(), listOf(sheet.creationOperationId, block.head.operationId).distinct().sorted(), body(draft, anchor, sheet.id, id))
+    }
+
+    /** Marks on handwriting hang from the place that was chosen, if every stroke of the picture's clusters is still as it was. */
+    private fun keepMarks(note: NoteSnapshot, draft: InkDraft, crop: TaggedCrop, id: () -> String): Command {
+        val now = note.strokes.filter { !it.tombstone }.associate { it.id to it.head.operationId }
+        require(crop.clusters.all { c -> c.strokes.all { now[it] != null && now[it] == crop.heads[it] } }) {
+            "The handwriting changed while it was being marked. Nothing was saved."
+        }
+        val sheet = note.sheets.first { it.id == crop.sheetId }
+        val box = crop.chosen
+        val anchor = AnchorTarget.Canvas(sheet.id, box.left.toDouble(), box.top.toDouble(), box.width.toDouble(), box.height.toDouble())
+        return Command(id(), listOf(sheet.creationOperationId), body(draft, anchor, sheet.id, id))
+    }
+
+    /** The anchor, the sketch's strokes and its record, as one step. */
+    private fun body(draft: InkDraft, anchor: AnchorTarget, sheetId: String, id: () -> String): CommandBody {
         fun item(itemId: String, body: CompanionBody) = MarkMutation.SetCompanionItem(CompanionMutation(itemId, Base.Absent, false, body))
-        val marks = listOf(item(draft.anchorId, anchor)) +
-            draft.stored.map { MarkMutation.AddStroke(it.markId, sheet.id, it.samples, it.brush) } +
-            item(id(), checkNotNull(draft.record))
-        return Command(id(), listOf(sheet.creationOperationId, block.head.operationId).distinct().sorted(), CommandBody.Marks(marks))
+        return CommandBody.Marks(listOf(item(draft.anchorId, CompanionBody.Anchor(anchor))) +
+            draft.stored.map { MarkMutation.AddStroke(it.markId, sheetId, it.samples, it.brush) } +
+            item(id(), checkNotNull(draft.record)))
     }
 
     /**

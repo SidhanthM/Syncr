@@ -88,6 +88,8 @@ package struct KeyBinding: Codable, Hashable, Sendable {
         case .settings: KeyBinding(",")
         case .commandPalette: KeyBinding("p")
         case .askSyncr: KeyBinding("j")
+        case .choosePassage: KeyBinding("j", [.command, .shift])
+        case .aiLasso: KeyBinding("l", [.command, .shift])
         case .undo: KeyBinding("z")
         case .redo: KeyBinding("z", [.command, .shift])
         case .toggleReading: KeyBinding("e")

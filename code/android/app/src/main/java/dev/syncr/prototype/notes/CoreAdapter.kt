@@ -46,6 +46,8 @@ interface NoteAccess {
     fun submit(command: Command): Receipt
     /** As the companion's author, held to its limits by the core. */
     fun submitAgent(command: Command): Receipt = throw UnsupportedOperationException("companion")
+    /** The companion's author in this note. */
+    fun agentAuthorId(): String = ""
     fun lookup(id: String): OperationLookup
     fun changes(cursor: EventCursor): ChangePage
     fun export(path: String): ExportReceipt
@@ -88,6 +90,7 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun samples(id: String) = handle.getSamples(id)
         override fun submit(command: Command) = handle.submit(command)
         override fun submitAgent(command: Command) = handle.submitAgent(command)
+        override fun agentAuthorId() = handle.agentAuthorId()
         override fun lookup(id: String) = handle.lookupOperation(id)
         override fun changes(cursor: EventCursor) = handle.changesSince(cursor, 256u)
         override fun export(path: String) = handle.exportCopy(path)

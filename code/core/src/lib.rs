@@ -57,8 +57,9 @@ pub use ink::preview::{
 };
 pub use ink::samples::{decode_samples, encode_samples};
 pub use ink_item::{
-    AnchorPlace, FrozenInk, InkSketcher, SketchEvent, SketchRect, SketchRequest, SketchStroke,
-    StrokeShift, ink_pause_ms, ink_prompt, ink_schema, sketch_shifts,
+    AnchorPlace, ClusterStroke, FrozenInk, InkSketcher, SketchEvent, SketchRect, SketchRequest,
+    SketchStroke, StrokeCluster, StrokeShift, ink_pause_ms, ink_prompt, ink_schema, sketch_pinned,
+    sketch_shifts, stroke_clusters,
 };
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};

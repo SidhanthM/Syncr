@@ -40,7 +40,7 @@ import SyncrMacKit
             command(.goBack), command(.goForward), .separator(),
             command(.zoomIn), command(.zoomOut), command(.fit), command(.documentView)
         ])
-        add("Companion", [command(.askSyncr), command(.askAllReaders), command(.sketchSelection), .separator(), command(.undoCompanion), command(.redoCompanion), .separator(), command(.lastCompanionRequest), command(.companionSettings)])
+        add("Companion", [command(.askSyncr), command(.askAllReaders), command(.sketchSelection), command(.challengeSelection), .separator(), command(.choosePassage), command(.aiLasso), .separator(), command(.undoCompanion), command(.redoCompanion), .separator(), command(.lastCompanionRequest), command(.companionSettings)])
         add("Phone", [command(.pairPhone), command(.phoneLink), command(.followPhone), .separator(), command(.forgetPhone)])
         add("Window", [plain("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")])
         #if SYNCR_HITCH

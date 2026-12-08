@@ -77,14 +77,15 @@ internal object TextCommands {
      * thread's parent note (a question read by "You"), the question as message 0 and the answer as message 1. So it shows
      * under its passage on both devices. [start] and [end] are UTF-16 offsets into [draft]'s text.
      */
-    fun ask(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, question: String, answer: String, id: () -> String): AskCommand {
+    fun ask(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, question: String, answer: String, id: () -> String,
+        threadId: String? = null): AskCommand {
         require(note.noteId == draft.noteId && start >= 0 && end > start && end <= draft.text.length)
         val block = note.textBlocks.firstOrNull { it.id == draft.blockId && !it.tombstone }
         require(block != null && block.head.operationId == draft.head && block.text == draft.text) { "The passage changed while the answer was being written. Copy the answer or ask again." }
         require(question.isNotBlank() && answer.isNotBlank() && answer.toByteArray().size <= 64_000)
         fun anchor() = CompanionBody.Anchor(AnchorTarget.Text(block.id,
             draft.text.substring(0, start).toByteArray().size.toUInt(), draft.text.substring(0, end).toByteArray().size.toUInt(), false))
-        val anchorId = id(); val thread = id()
+        val anchorId = id(); val thread = threadId ?: id()
         val mutations = mutableListOf(
             CompanionMutation(anchorId, Base.Absent, false, anchor()),
             CompanionMutation(thread, Base.Absent, false, CompanionBody.MarginNote(anchorId, MarginKind.QUESTION, "Question", ASK_READER, MarginState.OPEN, emptyList())),
@@ -92,6 +93,18 @@ internal object TextCommands {
             CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(thread, 1u, MessageWho.COMPANION, answer, emptyList())),
         )
         return AskCommand(Command(id(), listOf(block.head.operationId), CommandBody.CompanionMarks(mutations)), thread)
+    }
+
+    /** A question and its answer, added to the end of thread [threadId], stored as [ask] stores them. */
+    fun reply(note: NoteSnapshot, threadId: String, question: String, answer: String, id: () -> String): Command {
+        val root = note.companionItems.firstOrNull { it.id == threadId && !it.tombstone }
+        require(root != null) { "This thread was removed while the answer was being written. Copy the answer or ask again." }
+        require(question.isNotBlank() && answer.isNotBlank() && answer.toByteArray().size <= 64_000)
+        val next = note.companionItems.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == threadId }
+            .maxOfOrNull { it.order + 1u } ?: 0u
+        return Command(id(), listOf(root.head.operationId), CommandBody.CompanionMarks(listOf(
+            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next, MessageWho.YOU, question.take(4000), emptyList())),
+            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next + 1u, MessageWho.COMPANION, answer, emptyList())))))
     }
 
     /** `CompanionStore.askReader` on the Mac. */

@@ -167,9 +167,56 @@ import SyncrCore
             let n = words.dropFirst().prefix(4).compactMap { Double($0) }
             if n.count == 4, words.count >= 7 { companion.debugCanvasCard(x: n[0], y: n[1], width: n[2], height: n[3], kind: words[5], text: words.dropFirst(6).joined(separator: " ")); say("ack ai-canvas-card") }
         case "ai-cancel": companion.debugCancel(); say("ack ai-cancel")
+        case "page-ring":
+            // page-ring <offset>: the pointer over the character at that UTF-16 offset, which shows the gutter ring
+            if words.count == 2, let at = Int(words[1]), let layout = detail.documentEditor.textView.layoutManager, let container = detail.documentEditor.textView.textContainer {
+                let box = layout.boundingRect(forGlyphRange: NSRange(location: layout.glyphIndexForCharacter(at: at), length: 1), in: container)
+                detail.companionPage.pointer(at: detail.companionPage.convert(CGPoint(x: box.midX, y: box.midY), from: detail.documentEditor.textView)); say("ack page-ring")
+            }
+        case "ink-strokes":
+            // ink-strokes <json file>: made-up handwriting, as the owner's: an array of strokes, each an array of [x, y] canvas points
+            guard words.count == 2, let id = workspace.active, let sheet = model.drawing?.sheetId, let data = try? Data(contentsOf: URL(fileURLWithPath: words[1])),
+                  let strokes = try? JSONDecoder().decode([[[Float]]].self, from: data) else { say("ink-strokes failed"); break }
+            model.editNote(id: id, work: { note in
+                guard let created = try note.snapshot().sheets.first?.creationOperationId else { return }
+                let marks: [MarkMutation] = try strokes.map { points in
+                    let samples = try encodeSamples(channels: SampleChannels(x: points.map { $0[0] }, y: points.map { $0[1] }, pressure: points.map { _ in 0.5 },
+                                                                             elapsedMs: points.indices.map { UInt32($0 * 8) }, tilt: nil, orientation: nil))
+                    return .addStroke(markId: newId(), sheetId: sheet, samples: samples, brush: Brush(family: .pen, size: .medium, colour: .ink))
+                }
+                _ = try note.submit(command: Command(operationId: newId(), dependencies: [created], body: .marks(mutations: marks)))
+            }) { [weak self] result in
+                guard let self else { return }
+                if case .success = result { self.model.reloadInPlace(id: id); self.say("ack ink-strokes") } else { self.say("ink-strokes failed") }
+            }
+        case "page-lasso":
+            // page-lasso <left> <top> <right> <bottom>: the AI Lasso round that rectangle of the canvas
+            let n = words.dropFirst().compactMap { Double($0) }
+            if n.count == 4 {
+                let r = detail.companionPage.toView(CGRect(x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1]))
+                detail.companionPage.choose(loop: [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)])
+                say("ack page-lasso chosen=\(detail.companionPage.ink.map { "\($0.box)" } ?? "none")")
+            }
+        case "page-crop":
+            // page-crop <png path>: the tagged picture of the chosen handwriting, as it would be sent
+            if words.count == 2, let choice = detail.companionPage.ink {
+                Task { let crop = await self.companion.debugCrop(choice); try? crop?.png.write(to: URL(fileURLWithPath: words[1])); self.say("page-crop clusters=\(crop?.clusters.count ?? 0)") }
+            }
+        case "press":
+            // press <accessibility label>: the first shown control with that label (a card's glyph, a word of the pill)
+            let label = words.dropFirst().joined(separator: " ")
+            func find(_ view: NSView) -> NSView? {
+                if view.isHidden { return nil }
+                if view.accessibilityLabel() == label, view.accessibilityRole() == .button { return view }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            let found = detail.window?.contentView.flatMap(find)
+            say(found?.accessibilityPerformPress() == true ? "ack press \(label)" : "press found nothing: \(label)")
         case "sketch-canned", "sketch-refused":
-            // A canned ink item fed in chunks of `chunk` bytes, `delay` ms apart; the refused one fails after its steps were drawn.
-            let item = words[0] == "sketch-canned" ? CannedSketch.item : CannedSketch.refused
+            // sketch-canned [chunk] [delay-ms] [graph|table|sequence|axes|marks]: a canned ink item fed in chunks of `chunk` bytes,
+            // `delay` ms apart (marks needs handwriting chosen first); the refused one fails after its steps were drawn.
+            let named = ["table": CannedSketch.table, "sequence": CannedSketch.sequence, "axes": CannedSketch.axes, "marks": CannedSketch.marks]
+            let item = words[0] == "sketch-refused" ? CannedSketch.refused : words.count > 3 ? named[words[3]] ?? CannedSketch.item : CannedSketch.item
             companion.sketch(source: CannedSketchSource(item, chunk: words.count > 1 ? Int(words[1]) ?? 24 : 24, delayMs: words.count > 2 ? Int(words[2]) ?? 30 : 30)); say("ack \(words[0])")
         case "sketch-replay", "sketch-remove":
             if words.count == 2 { if words[0] == "sketch-replay" { companion.replaySketch(words[1]) } else { companion.removeSketch(words[1]) } }

@@ -68,6 +68,28 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     private fun selStart(e: EditText) = Selection.getSelectionStart(e.text).coerceAtLeast(0)
     private fun selEnd(e: EditText) = Selection.getSelectionEnd(e.text).coerceAtLeast(0)
 
+    /** The box round the selected text, in canvas units; null with a bare caret. */
+    fun selectionBounds(): RectF? {
+        val field = edit ?: return null
+        val lo = minOf(selStart(field), selEnd(field)); val hi = maxOf(selStart(field), selEnd(field))
+        return if (lo == hi) null else boundsOf(lo, hi)
+    }
+
+    /** The box round characters [lo] to [hi] of the field, in canvas units. */
+    fun boundsOf(lo: Int, hi: Int): RectF? {
+        val field = edit ?: return null
+        val rect = bounds ?: return null
+        val layout = field.layout ?: return null
+        if (hi > field.length()) return null
+        val first = layout.getLineForOffset(lo); val last = layout.getLineForOffset(hi)
+        val left = if (first == last) layout.getPrimaryHorizontal(lo) else 0f
+        val right = if (first == last) layout.getPrimaryHorizontal(hi) else rect.width()
+        return RectF(rect.left + minOf(left, right), rect.top + layout.getLineTop(first), rect.left + maxOf(left, right), rect.top + layout.getLineBottom(last))
+    }
+
+    /** Lets go of the selection, leaving the caret at its end. */
+    fun collapse() { edit?.let { Selection.setSelection(it.text, maxOf(selStart(it), selEnd(it))) } }
+
     /** [tapPosition] is a point on the sheet, in canvas units, where the caret should go; [caret] is an exact offset that wins. */
     fun begin(text: String, rect: RectF, tapPosition: Pair<Float, Float>?, extras: EditorExtras, night: Boolean, caret: Int? = null) {
         if (active) return

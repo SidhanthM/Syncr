@@ -69,7 +69,9 @@ private val draftSaver = listSaver<TextDraft, String>(
 @Composable
 internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: NoteCanvasView?,
     /** Runs the last save in a scope that outlives this composition (the view model's). */
-    afterwards: (suspend () -> Unit) -> Unit, onBarShown: (Boolean) -> Unit = {}, dismiss: () -> Unit) {
+    afterwards: (suspend () -> Unit) -> Unit, onBarShown: (Boolean) -> Unit = {},
+    /** Hears how to store what is typed, for the Ask pill, and null when this editor goes. */
+    onFlusher: ((suspend () -> Boolean)?) -> Unit = {}, dismiss: () -> Unit) {
     val context = LocalContext.current
     val initial = rememberSaveable(saver = draftSaver) { repo.textDraft(block, canvas?.takeFreePlace()) }
     var draft by remember { mutableStateOf(initial) }
@@ -117,6 +119,8 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         catch (e: Exception) { error = e.message ?: "Could not save. Your text is still here."; false }
     }
     suspend fun flush(): Boolean = store(canvas?.currentText()?.text ?: draft.text)
+    SideEffect { onFlusher(::flush) }
+    DisposableEffect(Unit) { onDispose { onFlusher(null) } }
 
     SideEffect { canvas?.setTextEditingEnabled(!asking) }
     DisposableEffect(canvas, initial.noteId) {

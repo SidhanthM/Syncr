@@ -178,8 +178,8 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     try check(dy > 50 && abs(CGFloat(dy) - (newBottom - kept - oldBottom)) < 1 && shifts[first]?.x == 0, "follows: the shift is the paragraph's move (\(dy))")
     try check(Set(shifts.values).count == 1, "follows: one translation for every stroke of the sketch")
     // The caption's controls reach the companion.
-    let caption = layer.identified.compactMap { $0.1.subviews.compactMap { $0 as? NSStackView }.first }.first
-    (caption?.arrangedSubviews.first as? NSButton)?.performClick(nil)
+    let replayGlyph = layer.identified.flatMap { $0.1.subviews }.first { $0.accessibilityLabel() == "Replay the drawing" }
+    _ = replayGlyph?.accessibilityPerformPress()
     try check(actions.calls == ["replay \(staged.recordID)"], "follows: the caption's Replay asks for a replay")
     // Removed: no room and no shift.
     layer.show(items: [items[0]], colour: .systemRed, controller: actions)

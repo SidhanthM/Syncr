@@ -21,6 +21,28 @@ package enum CompanionStore {
         if case .marginNote(_, .question, _, askReader, _, _) = item.body { return true }
         return false
     }
+    /// Challenge: an ask whose question is these words, the same on both apps. A thread whose first message is exactly them is a
+    /// Challenge, which sits in the margin.
+    package static let challengeQuestion = "Do not explain this. Ask me one short question that tests whether I understand it, using my own words where you can."
+    /// A stored note or ask as its card shows it, and where: an answer sits under its passage unless it is pinned or a Challenge;
+    /// every other note is in the margin. Nil for what is not a thread, or was dismissed.
+    package static func thread(_ item: CompanionItemView, in items: [CompanionItemView]) -> (content: CompanionThreadContent, inMargin: Bool)? {
+        guard !item.tombstone, case .marginNote(_, let kind, let text, let reader, let state, let sources) = item.body, state != .dismissed else { return nil }
+        let messages = items.compactMap { m -> (UInt32, MessageWho, String)? in
+            guard !m.tombstone, case .threadMessage(let id, let order, let who, let t, _) = m.body, id == item.id else { return nil }
+            return (order, who, t)
+        }.sorted { $0.0 < $1.0 }
+        let ask = isAsk(item), challenge = ask && messages.first?.2 == challengeQuestion
+        var content = CompanionThreadContent(id: item.id)
+        content.pinned = state == .pinned
+        content.sources = sources
+        content.note = ask ? nil : text
+        content.meta = ask ? (challenge ? "Challenge" : "") : "\(reader) · \(String(describing: kind).capitalized)"
+        // An ask's first message is what was asked (the passage, or the Challenge's words): the card sits by it and does not repeat it.
+        content.messages = (ask ? [] : [.init(companion: true, text: text)])
+            + messages.dropFirst(ask ? 1 : 0).map { .init(companion: $0.1 == .companion, text: $0.2) }
+        return (content, !ask || challenge || state == .pinned)
+    }
     /// Creates the ask thread: an anchor on the passage, its parent note and the owner's words as message 0.
     package static func addAsk(threadID: String, span: ByteSpan, ask: String, note: Note) throws {
         let s = try note.snapshot()
@@ -77,6 +99,20 @@ package enum CompanionStore {
         let command = Command(operationId: newId(), dependencies: [v.head.operationId,anchor.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: id, base: .operation(operationId: v.head.operationId), tombstone: false, body: .marginNote(anchorId: a, kind: k, text: text, reader: r, state: state, sources: urls))]))
         // The owner's tap. The core lets the companion change only its own items; an ask thread is the owner's.
         _ = try v.authorId == note.agentAuthorId() ? note.submitAgent(command: command) : note.submit(command: command)
+    }
+    /// Takes out an ask or Challenge the companion never answered (stopped, failed, or nothing kept): its anchor, its thread and
+    /// the question, as the owner, who started it. A thread with an answer stays.
+    package static func dropUnanswered(_ id: String, note: Note) throws {
+        let s = try note.snapshot()
+        guard let thread = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .marginNote(let a, _, _, _, _, _) = thread.body else { return }
+        let messages = s.companionItems.filter { if case .threadMessage(id, _, _, _, _) = $0.body { return !$0.tombstone }; return false }
+        guard !messages.contains(where: { if case .threadMessage(_, _, .companion, _, _) = $0.body { return true }; return false }) else { return }
+        // Each goes while what it hangs from is still there: the question, the thread, then its anchor.
+        let gone = messages + [thread] + s.companionItems.filter { $0.id == a && !$0.tombstone }
+        let blocks = s.textBlocks.filter { $0.role == .document && !$0.tombstone }.map(\.head.operationId)
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: Set(gone.map(\.head.operationId) + blocks).sorted(), body: .companionMarks(mutations: gone.map {
+            CompanionMutation(id: $0.id, base: .operation(operationId: $0.head.operationId), tombstone: true, body: $0.body)
+        })))
     }
     package static func userReply(_ id: String, text: String, note: Note) throws {
         let s = try note.snapshot(); guard let margin = s.companionItems.first(where: { $0.id == id && !$0.tombstone }) else { return }

@@ -8,11 +8,17 @@ internal fun Prim.shifted(dx: Float, dy: Float): Prim = when (this) {
     is Prim.Fill -> copy(x = x + dx, y = y + dy)
     is Prim.Outline -> copy(x = x + dx, y = y + dy)
     is Prim.Line -> copy(x1 = x1 + dx, y1 = y1 + dy, x2 = x2 + dx, y2 = y2 + dy)
+    is Prim.Glyph -> copy(x = x + dx, y = y + dy)
 }
 
 /** Companion text laid out at the origin; [moved] places it. */
-internal class RichResult(val prims: List<Prim>, val height: Float) {
+internal class RichResult(val prims: List<Prim>, val height: Float, val controls: List<CardControl> = emptyList()) {
     fun moved(dx: Float, dy: Float): List<Prim> = prims.map { it.shifted(dx, dy) }
+    /** Appends the card, its words and its controls, with its top left at ([dx], [dy]). */
+    fun place(dx: Float, dy: Float, prims: MutableList<Prim>, controls: MutableList<CardControl>) {
+        prims += moved(dx, dy)
+        controls += this.controls.map { it.moved(dx, dy) }
+    }
 }
 
 /**
@@ -134,6 +140,32 @@ internal class RichText(private val shaper: Shaper) {
         val src = sources(sources, x + 56f, y + h + 16f, inner)
         if (src.height > 0) { prims += src.prims; h += 16f + src.height }
         return RichResult(prims, h)
+    }
+
+    /**
+     * [body], [width] wide, with its glyph controls: a row of them above it, or when [folded] one line holding [summary]
+     * between the open and dismiss glyphs. [pinned] is null for a thread that has no state to pin or dismiss. A [writing]
+     * thread has only Stop.
+     */
+    fun framed(id: String, body: RichResult, width: Float, summary: String, folded: Boolean, pinned: Boolean?, writing: Boolean = false): RichResult {
+        val mid = CardControl.ROW / 2
+        val actions = if (writing) listOf(CardAction.STOP) else if (folded) listOfNotNull(CardAction.FOLD, CardAction.DISMISS.takeIf { pinned != null })
+            else listOfNotNull(CardAction.REPLY, CardAction.PIN.takeIf { pinned != null }, CardAction.FOLD, CardAction.MORE,
+                CardAction.DISMISS.takeIf { pinned != null })
+        val controls = actions.mapIndexed { i, action ->
+            CardControl(id, action, width - CardControl.PITCH * (actions.size - i - 0.5f), mid,
+                on = if (action == CardAction.PIN) pinned == true else action == CardAction.FOLD && folded)
+        }
+        val prims = ArrayList<Prim>()
+        for (c in controls) prims += Prim.Glyph(c.art, c.x, c.y, CardControl.SIZE, if (c.action == CardAction.PIN && c.on) Tok.ACCENT else Tok.INK)
+        if (!folded || writing) return RichResult(prims + body.moved(0f, CardControl.ROW), CardControl.ROW + body.height, controls)
+        val attr = Attr(size = 44f, family = Family.SERIF, italic = true, tok = Tok.SOFT)
+        val room = width - CardControl.PITCH * actions.size - 28f
+        val line = summary.trim().substringBefore('\n')
+        val fits = shaper.shape(line, listOf(Run(0, line.length, attr)), room).first().end
+        val shown = if (fits < line.length || line.length < summary.trim().length) line.take(fits).trimEnd() + "…" else line
+        prims += Prim.Text(shown, 28f, mid + MacMetrics.ascent(44f) / 2f, attr)
+        return RichResult(prims, CardControl.ROW, controls)
     }
 
     /** A conversation under its passage: each message labelled by who spoke, the companion's with a rule beside it. */

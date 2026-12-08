@@ -35,6 +35,7 @@ fn main() {
         column_width: 1400.0,
         anchor_y: 0.0,
         obstacles: vec![],
+        clusters: vec![],
     })
     .expect("a finite column");
     for line in std::io::stdin().lock().lines() {

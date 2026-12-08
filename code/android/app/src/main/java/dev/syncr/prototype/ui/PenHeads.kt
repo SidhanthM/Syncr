@@ -31,6 +31,7 @@ enum class Head(val art: PenArt, val spoken: String) {
     HIGHLIGHTER(PenArtData.HIGHLIGHTER, "Highlighter"),
     ERASER(PenArtData.ERASER, "Eraser, removes whole strokes"),
     LASSO(PenArtData.LASSO, "Lasso: circle strokes with the pen to select them"),
+    AI_LASSO(PenArtData.AILASSO, "AI Lasso: loop anything to ask about it"),
     CARET(PenArtData.CARET, "Type: tap the paper to type"),
 }
 

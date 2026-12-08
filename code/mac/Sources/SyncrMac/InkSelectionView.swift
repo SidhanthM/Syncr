@@ -27,6 +27,7 @@ import SyncrCore
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { run?() } }
+    override func accessibilityPerformPress() -> Bool { run?(); return run != nil }
     override func draw(_ dirtyRect: NSRect) {
         if selected || hovering {
             (selected ? Theme.accentSoft : Theme.hover).setFill()

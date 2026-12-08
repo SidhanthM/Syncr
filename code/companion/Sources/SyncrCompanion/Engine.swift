@@ -127,7 +127,10 @@ public actor CompanionEngine {
                 // No drawing: the same pass answers in words, as an explain ask would, and says nothing about it.
                 pass?.fact("ink_fallback", "1")
                 if budget.reached && !confirmedBudget { throw CompanionError.budget }
-                if !reading { input.instruction = "Explain the selected passage." + (input.instruction.isEmpty || input.instruction == RequestInput.defaultInstruction ? "" : " " + input.instruction) }
+                if !reading {
+                    let what = input.clusters.isEmpty ? "Explain the selected passage." : "Explain the handwriting in the picture; its small numbers are tags, not part of the writing."
+                    input.instruction = what + (input.instruction.isEmpty || input.instruction == RequestInput.defaultInstruction ? "" : " " + input.instruction)
+                }
                 input.instruction += Self.wordsOnly
             }
             if reading {
@@ -237,14 +240,21 @@ public actor CompanionEngine {
     /// The sketch pass: the ink model's bytes go to the host's reader and its events go out. False when there is no drawing to
     /// keep, because the route cannot draw or the item was refused: no repair and no second try, the caller answers in words.
     private func draw(_ input: RequestInput, ink: InkSupport, id: UUID) async throws -> Bool {
-        if input.isInkOnly { return false }   // handwriting alone cannot be sketched yet
+        if input.isInkOnly && input.clusters.isEmpty { return false }   // handwriting can be marked only through its tagged clusters
         var request = try StreamRequest(model: models.ink, input: input, purpose: .ink, ink: ink)
         guard provider.carriesInk(request), let reader = try? ink.reader(input) else { return false }
         request.trace = pass?.leg("ink"); request.trace?.mark(.requestBuilt)
         lastRequest = try provider.streamPreview(request)
         try step(.thinking, id: id)
-        var refused = false
+        var refused = false, head = ""
         try await receive(request, id: id) { text in
+            // The schema puts the frame first, so the item's first bytes name it. Only the four fixed words are ever traced.
+            if pass != nil && head.utf8.count < 200 {
+                head += text
+                if let found = head.range(of: #""frame"\s*:\s*"(graph|grid|axes|canvas_anchor)""#, options: .regularExpression) {
+                    pass?.fact("ink_frame", String(head[found].dropLast().split(separator: "\"").last ?? ""))
+                }
+            }
             refused = try forward(reader.feed(Data(text.utf8)), id: id)
             return !refused
         }

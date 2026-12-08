@@ -74,6 +74,7 @@ internal sealed interface Prim {
         is Fill -> x
         is Outline -> x
         is Line -> minOf(x1, x2)
+        is Glyph -> x - size / 2
     }
 
     data class Text(val text: String, val x: Float, val baseline: Float, val attr: Attr) : Prim {
@@ -89,6 +90,12 @@ internal sealed interface Prim {
     data class Outline(val x: Float, val y: Float, val w: Float, val h: Float, val radius: Float, val tok: Tok, val width: Float = 2f) : Prim {
         override val top get() = y
         override val bottom get() = y + h
+    }
+
+    /** A feathered glyph [size] square, centred at ([x], [y]). */
+    data class Glyph(val art: dev.syncr.prototype.ui.PenArt, val x: Float, val y: Float, val size: Float, val tok: Tok) : Prim {
+        override val top get() = y - size / 2
+        override val bottom get() = y + size / 2
     }
 
     data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val width: Float, val tok: Tok, val dash: List<Float> = emptyList()) : Prim {

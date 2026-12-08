@@ -187,6 +187,20 @@ private func pictureChecks(tmp: URL) async throws {
     try unproven.nothingLeft()
 }
 
+/// A sketch over handwriting goes through `agy acp` with the ink model at `low`, and leaves nothing and no spare behind.
+private func sketchPictureChecks(tmp: URL) async throws {
+    let fake = try FakeAgy(tmp), provider = fake.provider()
+    var input = RequestInput(markdown: "", instruction: "", pagePNG: Data([1, 2, 3])); input.clusters = [1, 2]
+    let sketch = try StreamRequest(model: "gemini-4-hydrogen", input: input, purpose: .ink, ink: InkSupport(prompt: Data("INK RULES".utf8), schema: Data("{}".utf8)) { _ in throw CompanionError.off })
+    _ = try await collect(provider.stream(sketch)); try await Task.sleep(nanoseconds: 500_000_000)
+    let sent = fake.records("message").first, options = sent?["options"] as? [String: String]
+    try check(sent?["images"] as? [String] == ["image/png"] && sent?["content"] as? String == "INK RULES\n\nTagged clusters: m1, m2", "the frozen prompt, the cluster line and the picture")
+    try check(options?["model"] == "gemini-4-hydrogen" && options?["thought_level"] == "low", "the ink model at low")
+    try check(fake.records("spawn").count == 1 && fake.records("spawn")[0]["model"] as? String == "acp", "acp, and no spare after a sketch")
+    await provider.shutdown()
+    try fake.nothingLeft()
+}
+
 /// Only the events and updates on the route's list pass; anything else ends the pass, in both modes.
 private func unknownChecks(tmp: URL) async throws {
     let fake = try FakeAgy(tmp), provider = fake.provider()
@@ -241,6 +255,7 @@ let antigravitySuite: [AsyncCheck] = [
     AsyncCheck("antigravity.failures", "antigravity") { try await withTempFolder { try await failureChecks(tmp: $0) } },
     AsyncCheck("antigravity.lifecycle", "antigravity") { try await withTempFolder { try await lifecycleChecks(tmp: $0) } },
     AsyncCheck("antigravity.sketch-spare", "antigravity") { try await withTempFolder { try await sketchSpareChecks(tmp: $0) } },
+    AsyncCheck("antigravity.sketch-picture", "antigravity") { try await withTempFolder { try await sketchPictureChecks(tmp: $0) } },
     AsyncCheck("antigravity.pictures", "antigravity") { try await withTempFolder { try await pictureChecks(tmp: $0) } },
     AsyncCheck("antigravity.unknown", "antigravity") { try await withTempFolder { try await unknownChecks(tmp: $0) } },
     AsyncCheck("antigravity.helpers", "antigravity") { try await withTempFolder { try await helperChecks(tmp: $0) } },

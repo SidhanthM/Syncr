@@ -140,7 +140,7 @@ struct SessionState: Codable, Equatable {
                        .searchNotes, .importMarkdown, .browseTags])
         if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleReading]) }
         let editing = activeIsWritable && !activeIsReading
-        if editing { set.formUnion([.askSyncr, .askAllReaders, .sketchSelection, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
+        if editing { set.formUnion([.askSyncr, .askAllReaders, .sketchSelection, .challengeSelection, .choosePassage, .aiLasso, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
         if hasPairedPhones { set.insert(.forgetPhone) }
         if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit]) }
         if editing { set.formUnion([.renameNote, .moveNote]) }

@@ -88,6 +88,8 @@ public struct RequestInput: Codable, Sendable {
     public var instruction: String; public var web: Bool; public var pagePNG: Data?
     public var pageRegion: CanvasRegion? = nil
     public var images: [NoteImage] = []
+    /// A sketch over handwriting: the numbers of the core's clusters, as tagged in `pagePNG`, which is then the tagged crop.
+    public var clusters: [Int] = []
     /// A direct ask that carries its own thread: the answer comes as `reply` items on this thread ID (long form), not as margin items.
     public var askThreadID: String? = nil
     public var attachments: [NoteImage] { images + (pagePNG.map { [NoteImage(id: "ink-page", data: $0)] } ?? []) }
@@ -98,7 +100,7 @@ public struct RequestInput: Codable, Sendable {
         self.askThreadID = askThreadID
         self.tell = tell; self.reader = reader; self.markdown = markdown; self.changed = changed; self.selection = selection; self.threads = threads; self.instruction = instruction; self.web = web; self.pagePNG = pagePNG; self.images = images
     }
-    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID }
+    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID, clusters }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tell = try c.decodeIfPresent(String.self, forKey: .tell) ?? ""
@@ -111,10 +113,13 @@ public struct RequestInput: Codable, Sendable {
         pagePNG = try c.decodeIfPresent(Data.self, forKey: .pagePNG); pageRegion = try c.decodeIfPresent(CanvasRegion.self, forKey: .pageRegion)
         images = try c.decodeIfPresent([NoteImage].self, forKey: .images) ?? []
         askThreadID = try c.decodeIfPresent(String.self, forKey: .askThreadID)
+        clusters = try c.decodeIfPresent([Int].self, forKey: .clusters) ?? []
     }
     /// The size and image limits every request obeys.
     public func validate() throws {
         guard markdown.utf8.count <= 1048576, tell.utf8.count <= 4096, instruction.utf8.count <= 131072, threads.count <= 1000, reader.description.utf8.count <= 4096, reader.name.utf8.count <= 128, (pagePNG?.count ?? 0) <= 4 * 1024 * 1024 else { throw CompanionError.invalid("request limit") }
+        // The core gives at most 24 clusters, and their numbers mean nothing without the picture that shows them.
+        guard clusters.isEmpty || (pagePNG != nil && clusters.count <= 24 && clusters.allSatisfy { $0 > 0 }) else { throw CompanionError.invalid("request clusters") }
         let sent = attachments
         guard sent.count <= 4, sent.reduce(0, { $0 + $1.data.count }) <= 12 * 1024 * 1024,
               sent.allSatisfy({ ["image/png", "image/jpeg"].contains($0.mimeType) && !$0.data.isEmpty && $0.id.utf8.count <= 128 }) else { throw CompanionError.invalid("request images") }

@@ -24,12 +24,15 @@ internal object SubscriptionProtocol {
     /**
      * The body of a sketch request. The frozen prompt leads as a `developer` message (so it can be cached), and the schema
      * goes in as the core's own bytes: a re-encoder may not keep its keys in the item's order, so it is spliced, not parsed.
+     * [png] is the tagged crop of a sketch over handwriting.
      */
-    fun sketchBody(model: String, prompt: String, schema: String, input: String): String {
+    fun sketchBody(model: String, prompt: String, schema: String, input: String, png: ByteArray? = null): String {
+        val content: Any = if (png == null) input else JSONArray().put(JSONObject().put("type", "input_text").put("text", input))
+            .put(JSONObject().put("type", "input_image").put("image_url", "data:image/png;base64," + Base64.getEncoder().encodeToString(png)))
         val body = JSONObject().put("model", model).put("store", false).put("stream", true)
             .put("reasoning", JSONObject().put("effort", inkEffort(model)))
             .put("input", JSONArray().put(JSONObject().put("role", "developer").put("content", prompt))
-                .put(JSONObject().put("role", "user").put("content", input))).toString()
+                .put(JSONObject().put("role", "user").put("content", content))).toString()
         return body.dropLast(1) + ",\"text\":{\"format\":{\"type\":\"json_schema\",\"name\":\"ink_item\",\"strict\":true,\"schema\":" + schema + "}}}"
     }
 

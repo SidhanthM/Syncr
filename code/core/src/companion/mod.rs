@@ -567,7 +567,8 @@ pub enum SketchPartKind {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SketchPart {
     pub kind: SketchPartKind,
-    /// `n0` a node, `e0` an edge, `k0` a callout.
+    /// `n0` a node, cell, lane or point; `e0` an edge or message; `c0` a curve; `r0` a region; `f0` a table's
+    /// ruling or an axis; `k0` a callout.
     pub element: String,
     /// In drawing order.
     pub strokes: Vec<MarkId>,

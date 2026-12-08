@@ -33,7 +33,7 @@ internal fun TemporaryEraserGlyph(tools: ToolState, held: Boolean) {
                 }
             }) { erasing ->
             if (erasing) ToolGlyph(tools.brush, eraser = true, lasso = false)
-            else ToolGlyph(tools.brush, tools.eraser, tools.lasso, tools.typing)
+            else ToolGlyph(tools.brush, tools.eraser, tools.lasso, tools.typing, tools.aiLasso)
         }
     }
 }

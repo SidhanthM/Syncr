@@ -12,7 +12,15 @@ import SyncrMacKit
     let home = [PenArtData.settings, PenArtData.tablet, PenArtData.nibplus, PenArtData.note, PenArtData.canvas, PenArtData.search, PenArtData.archive,
                 PenArtData.bin, PenArtData.move, PenArtData.rename, PenArtData.share, PenArtData.import, PenArtData.back, PenArtData.close,
                 PenArtData.check, PenArtData.boxlasso, PenArtData.copy, PenArtData.cut, PenArtData.duplicate, PenArtData.style, PenArtData.paste]
-    let all = tools + actions + home
+    // The companion's page: the AI Lasso's head and the bold controls (companion-ink-v1 A0), centred too.
+    let page = [PenArtData.ailasso, PenArtData.page_stop, PenArtData.page_fold, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_close,
+                PenArtData.page_replay, PenArtData.page_bin, PenArtData.page_send, PenArtData.page_more]
+    let all = tools + actions + home + page
+    for word in [PenArtData.wordAsk, PenArtData.wordSketch, PenArtData.wordChallenge] {
+        let art = word.art
+        try check(art.strands.reduce(0) { $0 + $1.count } == art.points && PenArtData.checksum(of: art) == art.checksum, "\(art.name) decodes to what the generator wrote")
+        try check(art.strands.flatMap { PenGlyphView.outline($0, scale: 1) }.allSatisfy { $0.x >= 0 && $0.x <= word.width && $0.y >= 0 && $0.y <= PenArtData.wordHeight }, "\(art.name) stays on its sheet")
+    }
     try check(PenArtData.width == PenArtData.height, "the sheet is square")
     for art in all {
         try check(!art.strands.isEmpty, "\(art.name) has strands")
@@ -26,7 +34,7 @@ import SyncrMacKit
         }
     }
     // The tools and the home glyphs are centred by their visible bounds, within a quarter unit, on both axes.
-    for art in tools + home {
+    for art in tools + home + page {
         let pts = art.strands.flatMap { PenGlyphView.outline($0, scale: 1) }
         let x0 = pts.map(\.x).min()!, x1 = pts.map(\.x).max()!, y0 = pts.map(\.y).min()!, y1 = pts.map(\.y).max()!
         try check(abs((x0 + x1) / 2 - PenArtData.width / 2) <= 0.25, "\(art.name) is centred horizontally")

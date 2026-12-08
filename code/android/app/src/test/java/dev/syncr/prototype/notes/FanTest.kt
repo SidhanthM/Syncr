@@ -122,7 +122,8 @@ class FanTest {
         assertEquals(FanTool.HIGHLIGHTER, fanTool(0))
         assertEquals(FanTool.ERASER, fanTool(1))
         assertEquals(FanTool.LASSO, fanTool(2))
-        assertEquals(FanTool.TYPE, fanTool(3))
+        assertEquals(FanTool.AI_LASSO, fanTool(3))
+        assertEquals(FanTool.TYPE, fanTool(4))
         assertEquals(FanTool.PEN, fanTool(-1))
         // A tap of the button (no move) and letting go in the middle both land on the default pen.
         val l = open(200f, 400f, FAN_TOOLS.size)

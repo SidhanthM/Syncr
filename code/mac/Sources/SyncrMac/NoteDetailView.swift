@@ -54,7 +54,7 @@ import SyncrCore
     private var canvasHeads: String?
     /// A Canvas's saved views were changed in the panel: the window writes them to the note.
     var onCanvasWaypoints: (([Waypoint]) -> Void)?
-    let documentEditor = DocumentEditor()
+    package let documentEditor = DocumentEditor()
     /// The companion's cards beside and between the text (`CompanionCardLayer`).
     private let cards: CompanionCardLayer
     /// The ask thread whose answer is being written: its stored card waits until the pass ends.
@@ -77,6 +77,8 @@ import SyncrCore
     /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
     let inkEdit: InkEditSession
     private let inkOverlay: InkSelectionOverlay
+    /// The pill, the gutter ring and the AI Lasso over the note (companion ink v1, slice 7).
+    package let companionPage: CompanionPageOverlay
     /// The pad's pen frame (Local mode), in canvas units; nil hides the outline.
     private var padFrame: CGRect? { didSet { if padFrame != oldValue { positionPadFrame() } } }
     private let padOutline = PadFrameOutline()
@@ -110,6 +112,7 @@ import SyncrCore
         sketchPen = SketchPen(device: device)
         inkEdit = InkEditSession(model: model)
         inkOverlay = InkSelectionOverlay(session: inkEdit)
+        companionPage = CompanionPageOverlay(editor: documentEditor)
         super.init(frame: .zero)
         mover.host = self
         fixedNotice.onDelete = { [weak self] in if let id = self?.model.refusedNote { self?.onDeleteRefused?(id) } }
@@ -141,8 +144,18 @@ import SyncrCore
         cards.geometry = { [weak self] in self?.geometry ?? .legacy }
         cards.inWindow = { [weak self] in self?.window != nil }
         cards.onReposition = { [weak self] in self?.positionText() }
-        cards.onItemsChanged = { [weak self] in self?.refreshCanvasItems() }
+        cards.onItemsChanged = { [weak self] in self?.companionPage.strokesChanged(); self?.refreshCanvasItems() }
         cards.sketchExtent = { [weak self] in self?.sketchExtent($0) }
+        cards.onReveal = { [weak self] in self?.mover.reveal($0) }
+        companionPage.cards = { [weak self] in self?.cards.shownViews ?? [] }
+        companionPage.strokes = { [weak self] in self?.ownerStrokes() ?? [] }
+        companionPage.toView = { [weak self] rect in
+            guard let self else { return rect }
+            let a = self.canvasToText(rect.origin), b = self.canvasToText(CGPoint(x: rect.maxX, y: rect.maxY))
+            return self.companionPage.convert(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), from: self.textLayer)
+        }
+        companionPage.toCanvas = { [weak self] point in self?.textToCanvas(point) ?? point }
+        cards.sketchBottom = { [weak self] in self?.sketchBounds($0)?.maxY }
         cards.onSketchShifts = { [weak self] shifts in
             guard let self else { return }
             self.sketchShifts = shifts
@@ -156,6 +169,8 @@ import SyncrCore
         textLayer.addSubview(padOutline)
         documentEditor.onActivity = { [weak self] in self?.onCompanionActivity?(false); self?.sticky.activity() }
         documentEditor.isHidden = true
+        documentEditor.onSelectionChanged = { [weak self] in self?.companionPage.refresh() }
+        documentEditor.textView.onSelecting = { [weak self] in self?.companionPage.selecting = $0 }
 
         empty.font = .systemFont(ofSize: 14)
         empty.textColor = Theme.muted
@@ -174,7 +189,7 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [canvas, textLayer, inkOverlay, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
+        for view in [canvas, textLayer, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -187,6 +202,8 @@ import SyncrCore
             textLayer.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), textLayer.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
             inkOverlay.topAnchor.constraint(equalTo: canvas.topAnchor), inkOverlay.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             inkOverlay.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), inkOverlay.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
+            companionPage.topAnchor.constraint(equalTo: canvas.topAnchor), companionPage.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
+            companionPage.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), companionPage.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
             padBar.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 14),
             padBar.centerYAnchor.constraint(equalTo: canvas.centerYAnchor),
             canvasSession.controls.leadingAnchor.constraint(equalTo: canvas.leadingAnchor, constant: 14),
@@ -260,6 +277,7 @@ import SyncrCore
     }
 
     package func noteChanged() {
+        companionPage.strokesChanged()
         applySketchShifts()
         sketchPen.drawingChanged(model.drawing)
         // A sketch's room under its paragraph comes from its strokes, which a load or reload has just brought.
@@ -332,6 +350,7 @@ import SyncrCore
         freeEditors.forEach { $0.editor.reading = on }
     }
     package func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, opening: Bool = false) {
+        if opening { companionPage.reset() }
         let wasVisible = documentVisible
         documentVisible = document != nil
         documentEditor.isHidden = document == nil
@@ -419,13 +438,20 @@ import SyncrCore
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let area = stickyTracking { removeTrackingArea(area) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
         addTrackingArea(area); stickyTracking = area
     }
     package override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         sticky.mouseMoved()
+        companionPage.pointer(at: companionPage.convert(event.locationInWindow, from: nil))
     }
+    package override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        companionPage.pointer(at: nil)
+    }
+    package func choosePassage() { companionPage.chooseCaretParagraph() }
+    package func toggleAILasso() { companionPage.toggleLasso() }
     package override func layout() { super.layout(); fitWindow(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
 
     /// The page area as it was last laid out.
@@ -482,6 +508,7 @@ import SyncrCore
         cards.position(viewport: viewport, visible: visible, viewSize: textLayer.bounds.size, scale: scale, geometry: geometry)
         positionPadFrame()
         updateScrollBar()
+        companionPage.refresh()
         if cards.takeMoved() { onTextLayoutChanged?() }
     }
 
@@ -553,6 +580,50 @@ import SyncrCore
         return CGPoint(x: (p.x - CGFloat(displayedViewport.left)) * scale, y: (p.y - CGFloat(displayedViewport.top)) * scale)
     }
 
+    /// A point of the companion's page overlay in canvas units.
+    private func textToCanvas(_ point: CGPoint) -> CGPoint {
+        let p = textLayer.convert(point, from: companionPage), viewport = displayedViewport
+        let scale = textLayer.bounds.width / max(1, CGFloat(viewport.visibleSize(textLayer.bounds.size).x))
+        return CGPoint(x: p.x / scale + CGFloat(viewport.left), y: p.y / scale + CGFloat(viewport.top))
+    }
+
+    /// A stroke's box as drawn, in canvas units.
+    private func canvasBox(_ s: DrawStroke, _ drawing: Drawing) -> CGRect {
+        let o = drawing.origin(of: s)
+        return CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
+    }
+    /// The strokes on show that the companion did not draw (its own are named by its sketches).
+    private func ownerStrokes() -> [PageStroke] {
+        guard let drawing = model.drawing else { return [] }
+        let theirs = cards.companionStrokes
+        return drawing.strokes.compactMap { s in
+            guard let id = s.markId, !theirs.contains(id), !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
+            let o = drawing.origin(of: s)
+            return PageStroke(id: id, box: canvasBox(s, drawing), samples: s.samples, affine: InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y))))
+        }
+    }
+    /// Where a stored sketch's strokes are, in canvas units.
+    private func sketchBounds(_ record: CompanionBody) -> CGRect? {
+        guard case .sketch(_, _, _, _, _, let parts, _) = record, let drawing = model.drawing else { return nil }
+        let ids = Set(parts.flatMap(\.strokes))
+        let boxes = drawing.strokes.filter { $0.markId.map(ids.contains) == true }.map { canvasBox($0, drawing) }
+        return boxes.first.map { first in boxes.dropFirst().reduce(first) { $0.union($1) } }
+    }
+    /// What the core's clusters and the tagged picture are made from, for handwriting chosen in `box` (canvas units): the sheet, the
+    /// chosen box on it, its strokes as the core takes them (`authors` by stroke) and as the picture draws them, and their heads.
+    func handwriting(_ choice: CompanionInkChoice) -> (sheetID: String, chosen: CGRect, strokes: [ClusterStroke], drawn: [DrawStroke], others: [SketchRect], heads: [String: String])? {
+        guard let drawing = model.drawing, let sheet = drawing.sheetId else { return nil }
+        let origin = geometry.origin(ofSheet: sheet)
+        let shown = drawing.strokes.filter { $0.sheetId == sheet && $0.markId.map { !drawing.overlay.hidden.contains($0) } == true }
+        // Only what was chosen is tagged, markable and in the picture; the rest the marks' labels keep off.
+        let drawn = shown.filter { $0.markId.map(choice.strokes.contains) == true }
+        func box(_ s: DrawStroke) -> SketchRect { SketchRect(canvasBox(s, drawing).offsetBy(dx: -origin.x, dy: -origin.y)) }
+        let strokes = drawn.map { ClusterStroke(markId: $0.markId!, authorId: "owner", highlighter: $0.highlighter, bounds: box($0)) }
+        let others = shown.filter { $0.markId.map(choice.strokes.contains) != true }.map(box)
+        let heads = Dictionary(drawn.compactMap { s in s.markId.flatMap { id in s.head.map { (id, $0) } } }, uniquingKeysWith: { a, _ in a })
+        return (sheet, choice.box.offsetBy(dx: -origin.x, dy: -origin.y), strokes, drawn, others, heads)
+    }
+
     /// The pad's `path`, in canvas units already or mapped by the engine.
     func padPath(_ path: PadPath) { inkEdit.pad(path) }
 
@@ -577,6 +648,9 @@ import SyncrCore
     }
 
     // MARK: The companion's cards (`CompanionCardLayer`)
+
+    /// A thread just made or pinned: the view pans to its margin card if that is out of sight.
+    func reveal(thread id: String) { cards.reveal(thread: id) }
 
     package func showCompanion(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, images: [ImageMarkView] = []) {
         cards.show(items: items, colour: colour, controller: controller, images: images)
@@ -702,6 +776,7 @@ import SyncrCore
     private func applySketchShifts() {
         guard let drawing = model.drawing, drawing.overlay.shifts != sketchShifts else { return }
         drawing.setOverlay { $0.shifts = sketchShifts }
+        companionPage.strokesChanged()
         inkEdit.drawingChanged()
         requestRedraw()
     }
@@ -720,6 +795,12 @@ import SyncrCore
     }
     /// The anchor point and request for a new sketch under the passage ending at UTF-16 `passageEnd`, laid out to stay where the cards will
     /// keep it. Its labels keep off the owner's strokes below the passage.
+    package func marksRequest(anchorID: String, seed: UInt32, crop: TaggedCrop) -> SketchRequest {
+        let column = (x: documentEditor.columnLeft - geometry.origin(ofSheet: crop.sheetID).x, width: documentEditor.textWidth)
+        // `anchorY` matters only if the model draws a diagram after all: it then goes below what was chosen.
+        return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(column.x), columnWidth: Float(column.width),
+                             anchorY: Float(crop.chosen.maxY + 40), obstacles: crop.obstacles, clusters: crop.clusters)
+    }
     package func sketchRequest(anchorID: String, passageEnd: Int, seed: UInt32) -> SketchRequest {
         let at = cards.sketchAnchor(passageEnd: passageEnd)
         let page = geometry.origin(ofSheet: model.drawing?.sheetId ?? "")
@@ -740,6 +821,11 @@ import SyncrCore
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? {
         get { cards.pendingSketch }
         set { cards.pendingSketch = newValue }
+    }
+    /// Marks being drawn on handwriting, for the cards: their record, the box they are about (canvas units) and caption.
+    package var pendingMarks: (record: String, box: CGRect, caption: String)? {
+        get { cards.pendingMarks }
+        set { cards.pendingMarks = newValue }
     }
     /// The companion's pen moved: the wet layer only, the text stays where it is.
     private func redrawInk() {
@@ -846,6 +932,7 @@ extension NoteDetailView: NoteViewportHost {
     package var documentPointsPerUnit: CGFloat? { AppPreferences.shared.values.readableLineLength ? nil : DocumentLayout.normalPointsPerUnit }
     package var lowestInk: Float { model.drawing?.lowestInk ?? 0 }
     package var inkAcross: ClosedRange<Float>? { model.drawing?.inkAcross }
+    package var cardsAcross: ClosedRange<Float>? { cards.marginReach }
     package var hasWindow: Bool { window != nil }
     package var scrollIsMomentum: Bool { canvas.scrollIsMomentum }
     package var shownNote: String? { model.shownNote }

@@ -13,7 +13,7 @@ import java.util.IdentityHashMap
 
 /**
  * What the canvas shows of the companion's sketches besides their ink: the pen drawing one ([PlayingSketch]) with its
- * tip, and each sketch's caption under it, which is also where it is replayed or removed. Drawn in canvas units above
+ * tip, and each sketch's caption under it, with the glyphs that replay and remove it (or stop it). Drawn in canvas units above
  * the dry ink and below the owner's pen. It asks for frames only while it plays; its clock stops while the owner's pen is busy.
  */
 internal class SketchLayer(private val scene: CanvasScene, private val dry: DryInkLayer, private val accent: Int) {
@@ -33,8 +33,9 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private var captions = emptyList<Caption>()
     private var boundsCache = IdentityHashMap<dev.syncr.core.SampleChannels, Bounds?>()
 
-    /** Where each caption was last drawn, for a finger tap. */
-    private val hits = ArrayList<Pair<String, Bounds>>()
+    /** The glyphs beside the captions last drawn, for a finger tap. */
+    val controls = ArrayList<CardControl>()
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = CAPTION_SIZE; typeface = Typeface.SERIF }
     private var textDark: Boolean? = null
@@ -90,21 +91,18 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         boundsCache = used
     }
 
-    /** The sketch whose caption is at a canvas point: a stored sketch's ID, or the playing one's key. */
-    fun captionAt(x: Float, y: Float): String? = hits.firstOrNull { it.second.inflate(20f).contains(x, y) }?.first
-
     /**
      * Draws the captions and the pen. [penBusy] stops the playing clock and its frames: the owner's ink comes first.
      * [played] is told once, when the whole item has been played.
      */
     fun draw(canvas: Canvas, scale: Float, noteId: String?, dark: Boolean, density: Float, penBusy: Boolean, reduced: Boolean,
         frame: () -> Unit, played: (String) -> Unit) {
-        hits.clear()
+        controls.clear()
         still = reduced
         val playing = sketch?.takeIf { it.noteId == noteId }
         if (playing == null && captions.isEmpty()) return
-        if (dark != textDark) { textDark = dark; text.color = TextPainter(dark).colour(Tok.MUTED) }
-        for (c in captions) if (playing == null || (c.id != playing.replayOf && c.stroke !in ids)) caption(canvas, c.id, c.text, c.bounds)
+        if (dark != textDark) { textDark = dark; text.color = TextPainter(dark).colour(Tok.MUTED); glyph.color = TextPainter(dark).colour(Tok.INK) }
+        for (c in captions) if (playing == null || (c.id != playing.replayOf && c.stroke !in ids)) caption(canvas, c.id, c.text, c.bounds, drawing = false)
         if (playing == null) return
 
         val now = SystemClock.uptimeMillis()
@@ -120,9 +118,9 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         val under = playing.bounds?.let { Bounds(it.left + moved.first, it.top + moved.second, it.right + moved.first, it.bottom + moved.second) }
             ?: captions.firstOrNull { it.id == playing.replayOf }?.bounds
         val line = if (reduced) null else playback.caption(playing)
-        // A live sketch always has a line to tap, which is how it is stopped.
+        // A live sketch always has a line, with the glyph that stops it.
         caption(canvas, playing.replayOf ?: playing.key, line?.takeIf { it.isNotBlank() } ?: "Sketching",
-            under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f))
+            under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f), drawing = playing.replayOf == null)
 
         if (!reduced || !playing.complete) {
             val tip = if (reduced) anchor else playback.tip(playing.strokes, anchor) { ink, i ->
@@ -149,22 +147,30 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         canvas.drawPath(nibPath, nib)
     }
 
-    private fun caption(canvas: Canvas, id: String, words: String, under: Bounds) {
+    private fun caption(canvas: Canvas, id: String, words: String, under: Bounds, drawing: Boolean) {
+        // The glyphs stand at the words' two ends, inside the caption's width.
         val width = maxOf(under.width, CAPTION_WIDTH)
-        val shown = "$words  ⋯"
-        val layout = layouts.getOrPut("$width $shown") {
+        val room = width - 2 * CardControl.PITCH
+        val layout = layouts.getOrPut("$room $words") {
             if (layouts.size > 64) layouts.clear()
-            StaticLayout.Builder.obtain(shown, 0, shown.length, text, width.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+            StaticLayout.Builder.obtain(words, 0, words.length, text, room.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         }
         val left = (under.left + under.right) / 2 - width / 2
         val top = under.bottom + CAPTION_GAP
         canvas.save()
-        canvas.translate(left, top)
+        canvas.translate(left + CardControl.PITCH, top)
         layout.draw(canvas)
         canvas.restore()
-        var l = width; var r = 0f
+        var l = room; var r = 0f
         for (i in 0 until layout.lineCount) { l = minOf(l, layout.getLineLeft(i)); r = maxOf(r, layout.getLineRight(i)) }
-        hits += id to Bounds(left + l, top, left + r, top + layout.height)
+        val y = top + CAPTION_SIZE * 0.6f
+        val first = left + CardControl.PITCH + l - CardControl.PITCH / 2
+        val last = left + CardControl.PITCH + r + CardControl.PITCH / 2
+        for (control in if (drawing) listOf(CardControl(id, CardAction.STOP, last, y))
+            else listOf(CardControl(id, CardAction.REPLAY, first, y), CardControl(id, CardAction.REMOVE, last, y))) {
+            controls += control
+            drawGlyph(canvas, control.art, control.x, control.y, CardControl.SIZE, glyph)
+        }
     }
 
     private fun union(box: Bounds?, local: Bounds, affine: dev.syncr.core.Affine): Bounds {

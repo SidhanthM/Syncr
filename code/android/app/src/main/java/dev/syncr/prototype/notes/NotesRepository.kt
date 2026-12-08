@@ -231,8 +231,11 @@ class NotesRepository(
         saveText(draft, flipped.text)
     }
 
+    /** The owner's tap, written by whoever wrote the note: the companion's own stay on its history, as on the Mac. */
     suspend fun setResponseState(noteId: String, itemId: String, head: String, value: dev.syncr.core.MarginState) {
-        if (editor.stageContent(noteId) { TextCommands.state(it, itemId, head, value, id) }) retry()
+        val companion = companionAuthor()
+        val theirs = state.value.snapshot?.companionItems?.firstOrNull { it.id == itemId }?.authorId == companion
+        if (editor.stageContent(noteId, agent = theirs) { TextCommands.state(it, itemId, head, value, id) }) retry()
         check(!state.value.unsaved) { state.value.error ?: "Response change is queued but not yet saved." }
     }
 
@@ -256,9 +259,63 @@ class NotesRepository(
         check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
     }
 
+    /** Saves an answered reply at the end of its thread. */
+    suspend fun saveReply(noteId: String, threadId: String, question: String, answer: String) {
+        check(answer.isNotBlank()) { "The answer was empty. Nothing was saved." }
+        if (editor.stageContent(noteId) { TextCommands.reply(it, threadId, question.trim(), answer, id) }) retry()
+        check(!state.value.unsaved) { state.value.error ?: "The reply is queued but not yet saved." }
+    }
+
     suspend fun saveExplanation(draft: TextDraft, start: Int, end: Int, answer: String) {
         if (editor.stageContent(draft.noteId) { TextCommands.explanation(it, draft, start, end, answer, id) }) retry()
         check(!state.value.unsaved) { state.value.error ?: "Response is queued but not yet saved." }
+    }
+
+    // ---- Asks answered on the page ----
+
+    private val asked = MutableStateFlow<LiveAsk?>(null)
+    /** The ask whose answer is arriving on the open note. */
+    val asking: StateFlow<LiveAsk?> = asked
+    @Volatile private var askRun: Job? = null
+
+    /**
+     * Asks about [span] of [draft] with the answer arriving on the page: [source] reports the words so far and returns the
+     * whole answer, which is then stored under the passage as any ask is. A stop or a failure leaves nothing in the note.
+     */
+    suspend fun askInPlace(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span, question: String,
+        source: suspend (onText: (String) -> Unit) -> String) = coroutineScope {
+        cancelAsk()
+        val live = LiveAsk(id(), draft.noteId, requireNotNull(draft.blockId), draft.text.substring(span.start, span.end), span.start, question)
+        askRun = coroutineContext.job
+        asked.value = live
+        try {
+            val words = source { soFar -> asked.update { if (it?.key == live.key) it.copy(answer = soFar) else it } }.trim()
+            check(words.isNotBlank()) { "The answer was empty. Nothing was saved." }
+            state.first { (!it.unsaved && !it.busy) || it.error != null }
+            check(state.value.snapshot?.noteId == live.noteId) { "The note was closed before the answer arrived. Nothing was saved." }
+            val fresh = textDraft(live.blockId)
+            val start = checkNotNull(nearest(fresh.text, live.passage, live.start)) { "The passage changed while the answer was being written. Nothing was saved." }
+            if (editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, words, id, live.key).command }) {
+                retry()
+                check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
+            } else message("The answer was not kept: this note is in read mode.")
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { message(e.message ?: "The request did not complete. Nothing was saved.") }
+        finally { asked.update { if (it?.key == live.key) null else it } }
+    }
+
+    /** Stops the answer arriving: nothing of it is kept. */
+    fun cancelAsk() {
+        askRun?.cancel()
+        askRun = null
+        asked.value = null
+    }
+
+    /** The companion's author in the open note, for what must leave its strokes out. Empty with no note open. */
+    suspend fun companionAuthor(): String {
+        var author = ""
+        session.background { author = session.note?.agentAuthorId().orEmpty() }
+        return author
     }
 
     // ---- Sketches ----

@@ -23,7 +23,7 @@ class BarLayoutTest {
     @Test fun fitsAt360() = check(360f)
     @Test fun fitsAt411() = check(411f)
     @Test fun fitsAtWideScreens() = check(600f)
-    @Test fun buttonsKeepAtLeastThirtyFourDp() {
+    @Test fun buttonsKeepAtLeastTheirNarrowest() {
         assertTrue(BarLayout.itemWidth(360f) >= BarLayout.MIN_ITEM)
         assertEquals(BarLayout.MAX_ITEM, BarLayout.itemWidth(600f), 0.001f)
     }

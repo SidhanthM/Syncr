@@ -88,6 +88,45 @@ private func sketchWordsChecks(tmp: URL) async throws {
     var web = sketchInput; web.web = true
     let codex = CodexProvider(executable: "/nonexistent/pi")
     try check(!codex.carriesInk(try StreamRequest(model: "m", input: web, purpose: .ink, ink: fakeInk())), "ink never uses native Codex")
+    // With pi there, a Web ask may still end with a brief: the sketch itself goes to pi, without Web.
+    try check(CodexProvider(executable: "/bin/sh").carriesInk(try StreamRequest(model: "m", input: web, ink: fakeInk())), "Web asks keep their sketch briefs")
+}
+
+private let picture = Data([1, 2, 3])
+/// A sketch over handwriting carries the tagged crop and the cluster line, and nothing else of the note.
+private func taggedSketchChecks(tmp: URL) async throws {
+    var tagged = RequestInput(markdown: "", instruction: "", pagePNG: picture, images: [NoteImage(id: "stored", data: Data([9]))])
+    tagged.clusters = [1, 2, 3]
+    let request = try StreamRequest(model: "m", input: tagged, purpose: .ink, ink: fakeInk())
+    try check(request.prompt == "Tagged clusters: m1, m2, m3" && request.images.map(\.data) == [picture], "the cluster line and one picture: \(request.prompt)")
+    var beside = sketchInput; beside.pagePNG = picture; beside.clusters = [4]
+    let both = try StreamRequest(model: "m", input: beside, purpose: .ink, ink: fakeInk())
+    try check(both.changed == "Passage (data):\nThen the database.\nTagged clusters: m4" && !both.prompt.contains("secret"), "a looped passage goes with the marks: \(both.changed)")
+    var untagged = sketchInput; untagged.pagePNG = picture
+    try check(try StreamRequest(model: "m", input: untagged, purpose: .ink, ink: fakeInk()).images.isEmpty, "an untagged page picture is never sketched from")
+    var bare = RequestInput(markdown: note); bare.clusters = [1]
+    try await expectError("clusters without their picture") { try bare.validate() }
+    let decoded = try JSONDecoder().decode(RequestInput.self, from: JSONEncoder().encode(tagged))
+    try check(decoded.clusters == [1, 2, 3], "clusters survive coding")
+    // Both key routes send it as an image part.
+    let open = try JSONSerialization.jsonObject(with: OpenAIProvider.streamingBody(request)) as? [String: Any]
+    let user = (open?["input"] as? [[String: Any]])?.last?["content"] as? [[String: Any]]
+    try check(user?.map { $0["type"] as? String } == ["input_text", "input_image"] && user?.last?["image_url"] as? String == "data:image/png;base64,AQID", "OpenAI image part")
+    let claude = try JSONSerialization.jsonObject(with: ClaudeProvider.streamingBody(request)) as? [String: Any]
+    let parts = (claude?["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]]
+    try check(parts?.map { $0["type"] as? String } == ["text", "image"] && (parts?.last?["source"] as? [String: Any])?["data"] as? String == "AQID", "Claude image block")
+    // The engine draws it though there is no typed text, and traces the frame.
+    let traceFile = tmp.appendingPathComponent("trace.jsonl"), item = fakeItem.replacingOccurrences(of: "\"graph\"", with: "\"canvas_anchor\"")
+    let provider = RecordedStreamProvider(passes: [chunks(item)])
+    let out = try await outputs(CompanionEngine(provider: provider, models: models, trace: .file(traceFile)), .sketch(tagged), ink: fakeInk())
+    try check(finished(out) && inkKinds(out).last == .done && provider.requestedModels == ["fast"], "handwriting is sketched: \(inkKinds(out))")
+    try check(try String(contentsOf: traceFile, encoding: .utf8).contains("\"ink_frame\":\"canvas_anchor\""), "the trace names the frame")
+    // Refused, the words are about the handwriting.
+    let words = RecordedStreamProvider(passes: [chunks(emptyItem), RecordedStreamPass(text: "{\"type\":\"quiet\"}\n")])
+    let engine = CompanionEngine(provider: words, models: models)
+    _ = try await outputs(engine, .sketch(tagged), ink: fakeInk())
+    let sent = await engine.lastRequest ?? ""
+    try check(words.requestedModels == ["fast", "big"] && sent.contains("Explain the handwriting in the picture") && !sent.contains("Explain the selected passage"), "words about the handwriting")
 }
 
 private func sketchCancelChecks() async throws {
@@ -207,6 +246,31 @@ private func constrainedBodyChecks() async throws {
     try check(body?["instructions"] == nil && input?.map { $0["role"] as? String } == ["developer", "user"] && format?["strict"] as? Bool == true && format?["type"] as? String == "json_schema" && body?["reasoning"] == nil, "OpenAI ink body")
     let claude = String(decoding: try ClaudeProvider.streamingBody(request), as: UTF8.self)
     try check(claude.contains("\"schema\":{\"z\": 1,\"a\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}\n"), "Claude: the same bytes without the count limits")
+    // A count limit goes wherever it sits in its object: first, middle, last or alone.
+    var anywhere = request
+    anywhere.schema = Data(#"{"a":{"minItems":2,"type":"array"},"b":{"minItems": 2, "maxItems": 9},"c":{"maxItems":1},"d":{"x":1,"minItems":2,"y":2}}"#.utf8)
+    let cut = String(decoding: try ClaudeProvider.streamingBody(anywhere), as: UTF8.self)
+    try check(cut.contains(#""schema":{"a":{"type":"array"},"b":{},"c":{},"d":{"x":1,"y":2}}"#), "Claude: limits cut from any position")
+    // The core's own schema, version 2: whole and strict for OpenAI, and for Claude the same without the limits.
+    let core = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../core/src/ink_item/ink_schema.json").standardized
+    var real = request; real.schema = try Data(contentsOf: core)
+    let source = try JSONSerialization.jsonObject(with: real.schema!) as! NSDictionary
+    func sent(_ data: Data, _ outer: String) throws -> NSDictionary? {
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return ((root?[outer] as? [String: Any])?["format"] as? [String: Any])?["schema"] as? NSDictionary
+    }
+    func without(_ value: Any) -> Any {
+        if let object = value as? [String: Any] { return object.filter { !["minItems", "maxItems"].contains($0.key) }.mapValues(without) }
+        return (value as? [Any])?.map(without) ?? value
+    }
+    func closed(_ value: Any) -> Bool {
+        if let list = value as? [Any] { return list.allSatisfy(closed) }
+        guard let object = value as? [String: Any] else { return true }
+        if let properties = object["properties"] as? [String: Any], object["additionalProperties"] as? Bool != false || Set(object["required"] as? [String] ?? []) != Set(properties.keys) { return false }
+        return object.values.allSatisfy(closed)
+    }
+    try check(try sent(OpenAIProvider.streamingBody(real), "text") == source && closed(source), "OpenAI: version 2 whole, every object closed and required")
+    try check(try sent(ClaudeProvider.streamingBody(real), "output_config") == without(source) as? NSDictionary, "Claude: version 2 without the count limits")
     let cbody = try JSONSerialization.jsonObject(with: Data(claude.utf8)) as? [String: Any]
     try check(((cbody?["output_config"] as? [String: Any])?["format"] as? [String: Any])?["type"] as? String == "json_schema" && cbody?["thinking"] == nil, "Claude ink body")
     for plain in [try StreamRequest(model: "m", input: sketchInput), try StreamRequest(model: "m", input: sketchInput, ink: fakeInk())] {
@@ -226,6 +290,7 @@ let inkSuite: [AsyncCheck] = [
     AsyncCheck("ink.gate-cap") { try await gateCapChecks() },
     AsyncCheck("ink.constrained-output") { try await constrainedBodyChecks() },
     AsyncCheck("ink.brief") { try await briefChecks() },
+    AsyncCheck("ink.tagged") { try await withTempFolder { try await taggedSketchChecks(tmp: $0) } },
     AsyncCheck("ink.prepare") { try await prepareSketchChecks() },
     AsyncCheck("ink.gate-picture") { try await gatePictureChecks() },
     AsyncCheck("ink.sketch-pass") { try await withTempFolder { try await sketchPassChecks(tmp: $0) } },

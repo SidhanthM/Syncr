@@ -18,18 +18,30 @@ package enum CompanionPage {
         let left = min(0, beside.map { CGFloat($0.originX+$0.mesh.minX) }.min() ?? 0)
         return CanvasRegion(x:left,y:top,width:max(3200,width+1600)-left,height:1800)
     }
-    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],region:CanvasRegion? = nil) async -> Data? {
+    /// `tags`: each cluster's number is written in its tag square, and the picture is at most 768 px on its long side.
+    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],region:CanvasRegion? = nil,tags:[StrokeCluster] = []) async -> Data? {
         let page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
         let region = region ?? Self.region(snapshot:snapshot,selection:selection,strokes:strokes)
-        let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(0.4,1280/region.width)
-        let base = DocumentLayout.image(note:page,width:page.width,scale:scale,region:crop)
-        guard let cg = base.cgImage(forProposedRect:nil,context:nil,hints:nil) else { return nil }
-        return await Task.detached(priority:.utility) { raster(base:cg,strokes:strokes,crop:crop,scale:scale) }.value
+        let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height)
+        let scale = tags.isEmpty ? min(0.4,1280/region.width) : min(1,768/max(region.width,region.height))
+        // Always the light page, whatever the app shows: the strokes below are drawn in the light palette.
+        var rendered: CGImage?
+        NSAppearance(named:.aqua)?.performAsCurrentDrawingAppearance {
+            rendered = DocumentLayout.image(note:page,width:page.width,scale:scale,region:crop).cgImage(forProposedRect:nil,context:nil,hints:nil)
+        }
+        guard let cg = rendered else { return nil }
+        return await Task.detached(priority:.utility) { raster(base:cg,strokes:strokes,crop:crop,scale:scale,tags:tags) }.value
     }
-    private static func raster(base:CGImage,strokes:[DrawStroke],crop:CGRect,scale:CGFloat) -> Data? {
+    /// The tagged picture of handwriting alone: its strokes on a light page, with nothing read and nothing on the main thread.
+    static func ink(_ strokes:[DrawStroke],region:CanvasRegion,tags:[StrokeCluster]) async -> Data? {
+        let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(1,768/max(region.width,region.height))
+        return await Task.detached(priority:.userInitiated) { raster(base:nil,strokes:strokes,crop:crop,scale:scale,tags:tags) }.value
+    }
+    private static func raster(base:CGImage?,strokes:[DrawStroke],crop:CGRect,scale:CGFloat,tags:[StrokeCluster]) -> Data? {
         let width = max(1,Int(crop.width*scale)), height = max(1,Int(crop.height*scale))
         guard let context = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(base,in:CGRect(x:0,y:0,width:width,height:height))
+        if let base { context.draw(base,in:CGRect(x:0,y:0,width:width,height:height)) }
+        else { context.setFillColor(CGColor(red:1,green:1,blue:1,alpha:1)); context.fill(CGRect(x:0,y:0,width:width,height:height)) }
         context.translateBy(x:0,y:CGFloat(height)); context.scaleBy(x:scale,y:-scale); context.translateBy(x:-crop.minX,y:-crop.minY)
         var triangles = 0
         for stroke in strokes {
@@ -50,6 +62,19 @@ package enum CompanionPage {
             let colour = NotePalette.colour(stroke.colour,dark:false,highlighter:stroke.highlighter)
             context.setFillColor(CGColor(red:CGFloat(colour.x),green:CGFloat(colour.y),blue:CGFloat(colour.z),alpha:CGFloat(colour.w))); context.addPath(path); context.fillPath()
             if triangles >= 200000 { break }
+        }
+        // The numbers the model names clusters by: red, in their own squares, unlike the writing.
+        for tag in tags {
+            let box = CGRect(x:CGFloat(tag.tag.x),y:CGFloat(tag.tag.y),width:CGFloat(tag.tag.width),height:CGFloat(tag.tag.height))
+            let red = CGColor(red:0.8,green:0.1,blue:0.1,alpha:1)
+            context.setStrokeColor(red); context.setLineWidth(1.5); context.stroke(box)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string:String(tag.number),attributes:[
+                .font:CTFontCreateWithName("Helvetica-Bold" as CFString,box.height*0.72,nil), .foregroundColor:NSColor(cgColor:red)!]))
+            let size = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+            context.saveGState()
+            context.translateBy(x:box.midX,y:box.midY); context.scaleBy(x:1,y:-1)
+            context.textPosition = CGPoint(x:-size.midX,y:-size.midY); CTLineDraw(line,context)
+            context.restoreGState()
         }
         guard let image = context.makeImage() else { return nil }
         let data = NSMutableData()

@@ -11,7 +11,8 @@ public struct CodexProvider: CompanionProvider, Sendable {
         if request.input.web || !FileManager.default.isExecutableFile(atPath: executable) { return CodexCLIProvider().stream(request) }
         return streamingRPC.stream(request)
     }
-    public func carriesInk(_ request: StreamRequest) -> Bool { !request.input.web && FileManager.default.isExecutableFile(atPath: executable) }
+    /// pi draws, Web or not: an ink request never asks for Web, so a Web answer may still end with a brief.
+    public func carriesInk(_ request: StreamRequest) -> Bool { FileManager.default.isExecutableFile(atPath: executable) }
     public func cancelStream() async { await streamingRPC.cancelCurrent() }
     public func warmUp(model: String) { if FileManager.default.isExecutableFile(atPath: executable) { streamingRPC.warm() } }
     public func shutdown() async { await streamingRPC.shutdown() }

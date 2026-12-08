@@ -52,6 +52,10 @@ import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
+import dev.syncr.core.CompanionBody
+import dev.syncr.core.MarginState
+import dev.syncr.prototype.notes.CardAction
+import dev.syncr.prototype.notes.CardControl
 import dev.syncr.prototype.notes.ReadyIds
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.notes.Ink
@@ -75,17 +79,20 @@ data class ToolState(
     val brush: Brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK),
     val eraser: Boolean = false,
     val lasso: Boolean = false,
+    /** With [lasso]: the loop is the AI Lasso's. Every table that knows only the lasso still treats it as one. */
+    val ai: Boolean = false,
     val barOpen: Boolean = false,
     val optionsOpen: Boolean = false,
     /** The Type tool: finger taps type. The pen tool fields keep the last pen tool, which the bubble returns to. */
     val typing: Boolean = false,
 ) {
+    val aiLasso get() = lasso && ai
     val pen get() = !typing && !eraser && !lasso && brush.family == BrushFamily.PEN
     val highlighter get() = !typing && !eraser && !lasso && brush.family == BrushFamily.HIGHLIGHTER
     /** The pen went into (true) or came out of (false) its holster. */
     fun holster(inserted: Boolean) = copy(typing = inserted, optionsOpen = optionsOpen && !inserted)
     /** Whether [other] is the same tool (a bar or options change does not count). */
-    fun sameTool(other: ToolState) = typing == other.typing && eraser == other.eraser && lasso == other.lasso &&
+    fun sameTool(other: ToolState) = typing == other.typing && eraser == other.eraser && lasso == other.lasso && aiLasso == other.aiLasso &&
         brush.family == other.brush.family && brush.look == other.brush.look
     /** Folds the bar and its options back into the bubble. */
     fun folded() = copy(barOpen = false, optionsOpen = false)
@@ -205,7 +212,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
         update = { canvas ->
             // The settings first: what a new one ends (read mode, a gesture in progress) is still reported to the old callbacks.
             canvas.props = CanvasProps(
-                reading = reading, brush = tools.brush, eraser = tools.eraser, lasso = tools.lasso, typing = tools.typing,
+                reading = reading, brush = tools.brush, eraser = tools.eraser, lasso = tools.lasso, aiLasso = tools.aiLasso, typing = tools.typing,
                 chromeOpen = tools.barOpen, sideButtonErases = gestures.sideButton == SideButtonAction.ERASE,
                 sideButtonFan = gestures.sideButton == SideButtonAction.FAN, doubleTapFit = gestures.doubleTapFit,
                 palmMs = gestures.palmDelay.millis, lassoBox = inkPrefs.lassoBox, mirror = mirror)
@@ -223,11 +230,12 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 },
                 onError = repo::message,
                 onContent = { if (editor.contentId == null) { editor.contentId = it.id; editor.response = it.response } },
-                onSketch = { editor.sketchId = it },
                 onSketchPlayed = repo::sketchPlayed,
                 onSelection = { editor.selected = it },
                 onSelectionBox = { r, d, i -> editor.box = r; editor.dragging = d; editor.ink = i },
                 onPasteOffer = { editor.paste = it },
+                onPill = { subject, box -> editor.pill = if (subject != null && box != null) subject to box else null },
+                companionAuthor = repo::companionAuthor,
                 onTouchStart = { if (tools.barOpen) actions.onTools(tools.folded()) },
             )
             // The one read-mode guard of the screen: the callbacks that edit are left empty. The repository refuses edits besides.
@@ -238,6 +246,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                     if (repo.stageStroke(preview)) { vm.run { repo.retry() }; preview } else null
                 },
                 onMarks = { edit -> repo.stageMarks(edit).also { staged -> if (staged) vm.run { repo.retry() } } },
+                onControl = { pressed(vm, editor, it) },
                 onTap = { command ->
                     when (command) {
                         TapCommand.UNDO -> if (gestures.twoFingerUndo) { canvas.deselect(); vm.run { repo.history(false) } }
@@ -251,6 +260,31 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.play(sketch)
         })
     PenFanOverlay(fanUi, InkTool.of(inkPrefs.penLook).head())
+    }
+}
+
+/** What a glyph on the page does, other than folding and the gutter ring (the view's own). */
+private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardControl) {
+    val repo = vm.repository
+    val note = repo.state.value.snapshot ?: return
+    fun set(state: (MarginState) -> MarginState) {
+        val item = note.companionItems.firstOrNull { it.id == control.id && !it.tombstone } ?: return
+        val body = item.body as? CompanionBody.MarginNote ?: return
+        vm.run {
+            try { repo.setResponseState(note.noteId, item.id, item.head.operationId, state(body.state)) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { repo.message(e.message ?: "Could not change the thread.") }
+        }
+    }
+    when (control.action) {
+        CardAction.PIN -> set { if (it == MarginState.PINNED) MarginState.OPEN else MarginState.PINNED }
+        CardAction.DISMISS -> set { MarginState.DISMISSED }
+        CardAction.REPLY -> editor.reply = control.id
+        CardAction.MORE -> { editor.contentId = control.id; editor.response = true }
+        CardAction.REPLAY -> repo.replaySketch(control.id)
+        CardAction.REMOVE -> vm.run { repo.removeSketch(note.noteId, control.id) }
+        CardAction.STOP -> if (control.id == repo.asking.value?.key) repo.cancelAsk() else repo.cancelSketch()
+        CardAction.FOLD, CardAction.ASK -> Unit // the view's own
     }
 }
 
@@ -304,10 +338,10 @@ internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: Bu
     // The ring wears the tool's ink (a highlighter at its own alpha over the surface); tools without ink get the neutral line colour.
     val ringInk = if (displayed.eraser || displayed.lasso || displayed.typing) c.lineStrong
         else Color(inkColour(displayed.brush, c.dark)).let { if (displayed.brush.family == BrushFamily.HIGHLIGHTER) it.copy(alpha = RING_HIGHLIGHTER_ALPHA) else it }.compositeOver(c.surface2)
-    FloatingChrome(open = tools.barOpen, optionsOpen = tools.optionsOpen && !displayed.eraser,
+    FloatingChrome(open = tools.barOpen, optionsOpen = tools.optionsOpen && !displayed.eraser && !displayed.aiLasso,
         optionsAnchorDp = if (displayed.lasso && tools.optionsOpen) BarLayout.edges(LocalConfiguration.current.screenWidthDp.toFloat())[3].let { (it.start + it.endInclusive) / 2f } else null,
         spot = host.spot,
-        description = bubbleDescription(displayed.brush, displayed.eraser, displayed.lasso, headline, displayed.typing), stateDescription = headline,
+        description = bubbleDescription(displayed.brush, displayed.eraser, displayed.lasso, headline, displayed.typing, displayed.aiLasso), stateDescription = headline,
         onOpen = { onTools(tools.copy(barOpen = true, optionsOpen = false)) },
         ring = { BubbleRing(host.ring, ringInk) },
         glyph = { TemporaryEraserGlyph(tools, temporaryEraser) },
@@ -321,8 +355,9 @@ internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: Bu
             onTyping = { choose(tools.copy(typing = true)); onType() },
             onUndo = host.onUndo, onRedo = host.onRedo, onMore = host.onMore,
             lasso = displayed.lasso, onLasso = {
-                if (tools.lasso && !tools.typing) onTools(tools.copy(optionsOpen = !tools.optionsOpen))
-                else choose(tools.copy(lasso = true, eraser = false, typing = false)) },
+                if (tools.lasso && !tools.ai && !tools.typing) onTools(tools.copy(optionsOpen = !tools.optionsOpen))
+                else choose(tools.copy(lasso = true, ai = false, eraser = false, typing = false)) },
+            aiLasso = displayed.aiLasso, onAiLasso = { choose(tools.copy(lasso = true, ai = true, eraser = false, typing = false)) },
             onPenOptions = { options(BrushFamily.PEN); pickerOpen = true },
             onHighlighterOptions = { options(BrushFamily.HIGHLIGHTER); pickerOpen = true },
             onDrag = drag, onRelease = release) },

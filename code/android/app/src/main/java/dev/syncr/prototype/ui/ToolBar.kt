@@ -61,8 +61,9 @@ import dev.syncr.prototype.ui.theme.floatingSurface
 
 fun InkColour.label() = name.lowercase().replaceFirstChar { it.uppercase() }
 fun BrushSize.label() = name.lowercase().replaceFirstChar { it.uppercase() }
-fun toolName(brush: Brush, eraser: Boolean, lasso: Boolean = false, typing: Boolean = false) = when {
+fun toolName(brush: Brush, eraser: Boolean, lasso: Boolean = false, typing: Boolean = false, aiLasso: Boolean = false) = when {
     typing -> "Type"
+    aiLasso -> "AI Lasso"
     lasso -> "Lasso"
     eraser -> "Eraser"
     brush.family == BrushFamily.HIGHLIGHTER -> "Highlighter"
@@ -70,15 +71,16 @@ fun toolName(brush: Brush, eraser: Boolean, lasso: Boolean = false, typing: Bool
 }
 
 /** The bubble's spoken label: tool, colour and size, then what its ring reports ([headline]: a note's save state, the pad's link). */
-fun bubbleDescription(brush: Brush, eraser: Boolean, lasso: Boolean, headline: String, typing: Boolean = false) =
-    "${toolName(brush, eraser, lasso, typing)}${if (eraser || lasso || typing) "" else ", ${if (brush.customInk != null) "Custom ink" else brush.colour.label()}, ${brush.size.label()}"}. " +
+fun bubbleDescription(brush: Brush, eraser: Boolean, lasso: Boolean, headline: String, typing: Boolean = false, aiLasso: Boolean = false) =
+    "${toolName(brush, eraser, lasso, typing, aiLasso)}${if (eraser || lasso || typing) "" else ", ${if (brush.customInk != null) "Custom ink" else brush.colour.label()}, ${brush.size.label()}"}. " +
         "$headline. Show tools."
 
 /** The current tool's line-art head; it travels into the open bar. */
 @Composable
-fun ToolGlyph(brush: Brush, eraser: Boolean, lasso: Boolean, typing: Boolean = false) {
+fun ToolGlyph(brush: Brush, eraser: Boolean, lasso: Boolean, typing: Boolean = false, aiLasso: Boolean = false) {
     val head = when {
         typing -> Head.CARET
+        aiLasso -> Head.AI_LASSO
         lasso -> Head.LASSO
         eraser -> Head.ERASER
         brush.family == BrushFamily.HIGHLIGHTER -> Head.HIGHLIGHTER
@@ -125,7 +127,7 @@ private fun BarItem(description: String, modifier: Modifier, selected: Boolean =
 }
 
 /**
- * The note's bar (design `.tb-pill`): Pen, Highlighter, Eraser, Lasso and Type, a grip to move it, a rule, then Undo, Redo
+ * The note's bar (design `.tb-pill`): Pen, Highlighter, Eraser, Lasso, AI Lasso and Type, a grip to move it, a rule, then Undo, Redo
  * and More. Drawn inside [MorphingBubble]'s shape, so it has no background of its own.
  */
 @Composable
@@ -133,13 +135,13 @@ fun BubbleBarScope.NoteToolBar(brush: Brush, eraser: Boolean, typing: Boolean, c
     penHead: Head,
     onPen: () -> Unit, onHighlighter: () -> Unit, onEraser: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit,
     onMore: () -> Unit, lasso: Boolean, onLasso: () -> Unit, onTyping: () -> Unit,
-    onPenOptions: () -> Unit, onHighlighterOptions: () -> Unit,
+    onPenOptions: () -> Unit, onHighlighterOptions: () -> Unit, aiLasso: Boolean, onAiLasso: () -> Unit,
     onDrag: (androidx.compose.ui.geometry.Offset) -> Unit, onRelease: (androidx.compose.ui.geometry.Offset) -> Unit) {
     val c = Syncr.colors
     val pen = !typing && !eraser && !lasso && brush.family == BrushFamily.PEN
     val highlighter = !typing && !eraser && !lasso && brush.family == BrushFamily.HIGHLIGHTER
-    val active = when { typing -> 4; lasso -> 3; eraser -> 2; highlighter -> 1; else -> 0 }
-    val n = 10
+    val active = when { typing -> 5; aiLasso -> 4; lasso -> 3; eraser -> 2; highlighter -> 1; else -> 0 }
+    val n = 11
     val w = BarLayout.itemWidth(LocalConfiguration.current.screenWidthDp.toFloat()).dp
     Row(Modifier.padding(horizontal = BarLayout.PAD.dp, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         BarItem(if (pen) "${penHead.spoken}. Tap for sizes and colours" else penHead.spoken, Modifier.morphItem(0, n, active), pen, w,
@@ -148,16 +150,17 @@ fun BubbleBarScope.NoteToolBar(brush: Brush, eraser: Boolean, typing: Boolean, c
             Modifier.morphItem(1, n, active), highlighter, w, onLongClick = onHighlighterOptions, head = Head.HIGHLIGHTER,
             onClick = onHighlighter)
         BarItem(Head.ERASER.spoken, Modifier.morphItem(2, n, active), eraser && !lasso && !typing, w, head = Head.ERASER, onClick = onEraser)
-        BarItem(Head.LASSO.spoken, Modifier.morphItem(3, n, active), lasso && !typing, w, head = Head.LASSO, onClick = onLasso)
-        BarItem(Head.CARET.spoken, Modifier.morphItem(4, n, active), typing, w, head = Head.CARET, onClick = onTyping)
-        Box(Modifier.morphItem(5, n, active).size(BarLayout.GRIP.dp, TouchTarget).floatingDrag(onDrag, onRelease)
+        BarItem(Head.LASSO.spoken, Modifier.morphItem(3, n, active), lasso && !aiLasso && !typing, w, head = Head.LASSO, onClick = onLasso)
+        BarItem(Head.AI_LASSO.spoken, Modifier.morphItem(4, n, active), aiLasso && !typing, w, head = Head.AI_LASSO, onClick = onAiLasso)
+        BarItem(Head.CARET.spoken, Modifier.morphItem(5, n, active), typing, w, head = Head.CARET, onClick = onTyping)
+        Box(Modifier.morphItem(6, n, active).size(BarLayout.GRIP.dp, TouchTarget).floatingDrag(onDrag, onRelease)
             .semantics { contentDescription = "Drag to move the tool bar" }, contentAlignment = Alignment.Center) {
             PenAction(PenArtData.GRIP, c.faint, size = 22.dp)
         }
-        Box(Modifier.morphItem(6, n, active).size(BarLayout.SEPARATOR.dp, 24.dp).background(Syncr.colors.lineStrong))
-        BarItem("Undo", Modifier.morphItem(7, n, active), width = w, enabled = canUndo, art = PenArtData.UNDO, onClick = onUndo)
-        BarItem("Redo", Modifier.morphItem(8, n, active), width = w, enabled = canRedo, art = PenArtData.REDO, onClick = onRedo)
-        BarItem("More: note, storage and modes", Modifier.morphItem(9, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
+        Box(Modifier.morphItem(7, n, active).size(BarLayout.SEPARATOR.dp, 24.dp).background(Syncr.colors.lineStrong))
+        BarItem("Undo", Modifier.morphItem(8, n, active), width = w, enabled = canUndo, art = PenArtData.UNDO, onClick = onUndo)
+        BarItem("Redo", Modifier.morphItem(9, n, active), width = w, enabled = canRedo, art = PenArtData.REDO, onClick = onRedo)
+        BarItem("More: note, storage and modes", Modifier.morphItem(10, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
     }
 }
 

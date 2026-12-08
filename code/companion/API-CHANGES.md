@@ -108,3 +108,12 @@ public struct InkEvent: Sendable {
 - `CompanionProvider.carriesInk(_:)` (default true): false for native Codex, whose sketches are answered in words. `StreamPurpose.ink`, `StreamRequest(model:input:purpose:ink:)` and `StreamRequest.schema` are what providers see; `ParsedStreamEvent` gains `sketch(about:)`.
 - Trace stages `sketch_brief`, `ink_skeleton`, `ink_strokes` (first event with a payload), `ink_done`, and the fact `ink_fallback`.
 - **Hosts must add a `case .ink` arm** wherever they switch over every `EngineOutput` (the Mac's `CompanionController.handle`, twice).
+
+## Sketch over handwriting (companion ink v1, slice 5)
+
+- `RequestInput.clusters: [Int]` (default empty; set it after `init`): the numbers of the core's `stroke_clusters`, as tagged in `pagePNG`, which is then the tagged crop. At most 24, and refused without a picture. The engine writes the `Tagged clusters: m1, m2` line.
+- `.sketch` with clusters: for handwriting alone pass `markdown: ""`, and set `pageRegion` to what the crop shows (a refused sketch is answered with region margin notes). If the loop also holds typed text, pass the note and `selection`.
+- Without clusters nothing changes: a sketch carries no picture.
+- Trace fact `ink_frame`: `graph`, `grid`, `axes` or `canvas_anchor`.
+- `CodexProvider.carriesInk` no longer says no to Web asks, so they may end with a sketch brief.
+

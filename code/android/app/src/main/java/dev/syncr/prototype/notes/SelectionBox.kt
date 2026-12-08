@@ -139,16 +139,20 @@ object SelectionBox {
 object PillPlacement {
     /**
      * A pill [width] by [height] centred [gapAbove] (8 dp, plus the room the turn handle needs) above [box], [gap] (8 dp) below it, kept inside [screen] by [margin]; below the box when
-     * there is no room above, and inside the box's top edge when there is room in neither place. Returns its top-left.
+     * there is no room above, and inside the box's top edge when there is room in neither place. [preferBelow] tries below
+     * first. Returns its top-left.
      */
-    fun place(box: Bounds, width: Float, height: Float, screen: Bounds, gap: Float, margin: Float, gapAbove: Float = gap): Pt {
+    fun place(box: Bounds, width: Float, height: Float, screen: Bounds, gap: Float, margin: Float, gapAbove: Float = gap,
+        preferBelow: Boolean = false): Pt {
         val x = ((box.left + box.right) / 2 - width / 2)
             .coerceIn(screen.left + margin, max(screen.left + margin, screen.right - margin - width))
         val above = box.top - gapAbove - height
         val below = box.bottom + gap
+        val fitsBelow = below + height <= screen.bottom - margin
         val y = when {
+            preferBelow && fitsBelow -> below
             above >= screen.top + margin -> above
-            below + height <= screen.bottom - margin -> below
+            fitsBelow -> below
             else -> max(box.top + gap, screen.top + margin).coerceAtMost(max(screen.top + margin, screen.bottom - margin - height))
         }
         return x to y

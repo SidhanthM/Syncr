@@ -97,7 +97,11 @@ public struct ClaudeProvider: CompanionProvider {
         if r.purpose == .ink { body["output_config"] = ["format": ["type": "json_schema", "schema": SchemaSplice.placeholder]] }
         if r.input.web { body["tools"] = [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] }
         // Claude refuses the count limits, so they are cut out of the text, order untouched; the reader enforces them.
-        let schema = r.schema.map { Data(String(decoding: $0, as: UTF8.self).replacingOccurrences(of: #",\s*"(minItems|maxItems)"\s*:\s*\d+"#, with: "", options: .regularExpression).utf8) }
+        // First the limits that a comma follows, then those that end an object, with the comma before if there is one.
+        let schema = r.schema.map { bytes in
+            Data([#""(minItems|maxItems)"\s*:\s*\d+\s*,\s*"#, #"(,\s*)?"(minItems|maxItems)"\s*:\s*\d+"#]
+                .reduce(String(decoding: bytes, as: UTF8.self)) { $0.replacingOccurrences(of: $1, with: "", options: .regularExpression) }.utf8)
+        }
         return try SchemaSplice.data(body, schema: schema)
     }
 }

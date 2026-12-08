@@ -19,6 +19,8 @@ package struct NoteDocumentColumn: Equatable {
     var lowestInk: Float { get }
     /// How far left and right the ink goes; nil when there is none.
     var inkAcross: ClosedRange<Float>? { get }
+    /// How far left and right the companion's margin cards go; nil with none.
+    var cardsAcross: ClosedRange<Float>? { get }
     var hasWindow: Bool { get }
     /// The scroll being handled is the trackpad coasting after the fingers left.
     var scrollIsMomentum: Bool { get }
@@ -178,9 +180,9 @@ package struct NoteDocumentColumn: Equatable {
         var next = viewport
         next.left += x
         next.top += y
-        let minLeft = column.map { min(centredLeft(zoom: next.zoom), Float($0.left - 140 - MarginCard.width - 20)) } ?? 0
+        let minLeft = column.map { min(centredLeft(zoom: next.zoom), Float($0.left - 140 - ThreadCard.marginWidth - 20)) } ?? 0
         // With the column near the page's full width (readable line length off) the right-hand cards lie past the old page.
-        let maxRight = column.map { Float($0.right + 140 + MarginCard.width + 20) } ?? 0
+        let maxRight = column.map { Float($0.right + 140 + ThreadCard.marginWidth + 20) } ?? 0
         next.clamp(pixels: host?.drawableSize ?? .zero, geometry: geometry, scrollBottom: contentBottom,
                    minLeft: minLeft, maxRight: maxRight, inkAcross: host?.inkAcross ?? 0...0, inkInMargins: AppPreferences.shared.values.inkInMargins)
         next = held(next)
@@ -188,14 +190,14 @@ package struct NoteDocumentColumn: Equatable {
         requestRedraw()
     }
     /// How far across a bare page's view may go, as Obsidian's note does: what the window shows at the document view's zoom, centred
-    /// on the column, joined with any ink beyond it (written on the phone or in a wider window, so it stays reachable). Nil with no
+    /// on the column, joined with any ink beyond it (written on the phone or in a wider window, so it stays reachable) and with the
+    /// margin cards, for the same reason. Nil with no
     /// document, and for notes with fixed pages and canvases, which keep their own bounds.
     package var sidewaysSpan: ClosedRange<Float>? {
         guard column != nil, geometry.isBarePage, viewSize.width > 0, viewSize.height > 0 else { return nil }
         let zoom = documentZoom
         let lo = centredLeft(zoom: zoom), hi = lo + Viewport(zoom: zoom).visibleSize(viewSize).x
-        guard let ink = host?.inkAcross else { return lo...hi }
-        return min(lo, ink.lowerBound)...max(hi, ink.upperBound)
+        return [host?.inkAcross, host?.cardsAcross].compactMap { $0 }.reduce(lo...hi) { min($0.lowerBound, $1.lowerBound)...max($0.upperBound, $1.upperBound) }
     }
     /// The view held inside `sidewaysSpan`: it pans within it when zoomed in, and stays centred on it when the zoom shows all of it or more.
     private func held(_ view: Viewport) -> Viewport {
@@ -217,6 +219,19 @@ package struct NoteDocumentColumn: Equatable {
         // here makes a Retina canvas travel at 1 / backingScaleFactor of the gesture.
         let offset = viewport.scrollOffset(x: x, y: y, viewSize: viewSize)
         move(offset.x, offset.y)
+    }
+
+    /// Pans so `rect` (canvas units) is in view, its left and top edges first when it is bigger than the view. A rectangle already
+    /// in view moves nothing.
+    package func reveal(_ rect: CGRect) {
+        guard !isCanvas else { return }
+        let view = visibleCanvasRect, pad: CGFloat = 20
+        func delta(_ low: CGFloat, _ high: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {
+            if low < from + pad { return low - pad - from }
+            return high > to - pad ? min(high + pad - to, low - pad - from) : 0
+        }
+        let dx = delta(rect.minX, rect.maxX, view.minX, view.maxX), dy = delta(rect.minY, rect.maxY, view.minY, view.maxY)
+        if dx != 0 || dy != 0 { padScroll(dx: dx, dy: dy) }
     }
 
     /// The pad's pen frame reached the edge of the view: the view follows it, by canvas units.

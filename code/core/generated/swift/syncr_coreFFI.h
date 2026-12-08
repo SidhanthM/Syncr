@@ -1172,9 +1172,19 @@ RustBuffer uniffi_syncr_core_fn_func_decode_samples(RustBuffer blob, RustCallSta
 RustBuffer uniffi_syncr_core_fn_func_encode_samples(RustBuffer channels, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_PINNED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_PINNED
+int8_t uniffi_syncr_core_fn_func_sketch_pinned(RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_SHIFTS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_SHIFTS
 RustBuffer uniffi_syncr_core_fn_func_sketch_shifts(RustBuffer items, RustBuffer anchors, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_STROKE_CLUSTERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_STROKE_CLUSTERS
+RustBuffer uniffi_syncr_core_fn_func_stroke_clusters(RustBuffer strokes, RustBuffer companion, RustBuffer region, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
@@ -1703,9 +1713,21 @@ uint16_t uniffi_syncr_core_checksum_func_encode_samples(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_PINNED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_PINNED
+uint16_t uniffi_syncr_core_checksum_func_sketch_pinned(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_SHIFTS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_SHIFTS
 uint16_t uniffi_syncr_core_checksum_func_sketch_shifts(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_STROKE_CLUSTERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_STROKE_CLUSTERS
+uint16_t uniffi_syncr_core_checksum_func_stroke_clusters(void
     
 );
 #endif
