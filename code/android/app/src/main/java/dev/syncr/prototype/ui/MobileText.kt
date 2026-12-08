@@ -79,7 +79,6 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     var error by remember { mutableStateOf("") }
     var conflict by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
-    var askPicture by remember { mutableStateOf(false) }
     var passage by remember { mutableStateOf<TextDraft?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var wikiClosed by remember { mutableStateOf<Int?>(null) }
@@ -159,11 +158,11 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     val rows = when { slash != null -> slashRows(slash.rows); wiki != null -> titles.map { PanelRow("[[", it, "") }; else -> emptyList() }
     val selected = slash?.selected ?: 0
 
-    fun startAsk(picture: Boolean) {
+    fun startAsk() {
         scope.launch {
             val ok = flush()
             if (!ok) return@launch
-            passage = repo.textDraft(draft.blockId, draft.place); askPicture = picture; asking = true
+            passage = repo.textDraft(draft.blockId, draft.place); asking = true
         }
     }
     fun pick(index: Int) {
@@ -176,7 +175,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             val now = java.time.LocalTime.now()
             val result = Slash.run(live, liveSlash, command, java.time.LocalDate.now().toString(), "%02d:%02d".format(now.hour, now.minute))
             canvas.applyText(result.edit)
-            when (result.action) { SlashAction.ASK -> startAsk(false); SlashAction.DRAW -> startAsk(true); else -> Unit }
+            when (result.action) { SlashAction.ASK -> startAsk(); else -> Unit }
         } else if (liveWiki != null) {
             val others = notes.notes.filter { it.id != initial.noteId }.map { it.title }
             Wiki.matches(liveWiki.query, others).getOrNull(index)?.let { canvas.applyText(Wiki.complete(live, liveWiki, it)) }
@@ -235,7 +234,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         ToolButton(SyncrIcons.Todo, "To-do") { apply(Typing::toggleTask) },
         ToolButton(SyncrIcons.Outdent, "Outdent") { apply { Typing.tab(it, outdent = true) } },
         ToolButton(SyncrIcons.Indent, "Indent") { apply { Typing.tab(it, outdent = false) } },
-        ToolButton(SyncrIcons.Spark, "Ask Syncr") { startAsk(false) },
+        ToolButton(SyncrIcons.Spark, "Ask Syncr") { startAsk() },
         ToolButton(SyncrIcons.HideKeyboard, "Hide keyboard") { hideKeyboard() },
     )
     val c = Syncr.colors
@@ -257,7 +256,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
     if (asking) passage?.let { saved ->
-        AskCompanion(repo, repo.state.value.snapshot?.title.orEmpty(), saved, state.lo, state.hi, initialPicture = askPicture,
+        AskCompanion(repo, repo.state.value.snapshot?.title.orEmpty(), saved, state.lo, state.hi,
             dismiss = { asking = false }, saved = { asking = false; dismiss() })
     }
 }

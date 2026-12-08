@@ -98,7 +98,7 @@ class TextSceneTest {
         sheets = listOf(SheetView("sheet", "c")), strokes = emptyList(), localSequence = 1u, cursor = EventCursor("s", 1u),
         undoTarget = null, redoTarget = null, undoDependencies = emptyList(), redoDependencies = emptyList(),
         textBlocks = blocks, companionItems = items, kind = dev.syncr.core.NoteKind.NOTE)
-    internal fun scene(n: NoteSnapshot, pictures: (String) -> PictureDisplayList? = { null }) = NoteTextSceneBuilder(shaper) { pictures(it) }.build(n)
+    internal fun scene(n: NoteSnapshot) = NoteTextSceneBuilder(shaper).build(n)
     internal fun texts(s: NoteTextScene) = s.prims.filterIsInstance<Prim.Text>()
 
     @Test fun documentTextSitsAtTheMacsDefaultOrigin() {
@@ -111,7 +111,7 @@ class TextSceneTest {
     }
 
     @Test fun titleBandReadsAsATitleWithAQuietLineAndOneSalmonRule() {
-        val s = NoteTextSceneBuilder(shaper) { null }.build(note(listOf(block("hello"))), title = TitleDisplay("Today, 23:49", "Inbox · Edited Today, 23:49"))
+        val s = NoteTextSceneBuilder(shaper).build(note(listOf(block("hello"))), title = TitleDisplay("Today, 23:49", "Inbox · Edited Today, 23:49"))
         val title = texts(s).first { it.text == "Today, 23:49" }
         assertEquals(76f, title.attr.size, 0f); assertTrue(title.attr.kern < 0f)
         val meta = texts(s).first { it.text == "INBOX · EDITED TODAY, 23:49" }
@@ -124,7 +124,7 @@ class TextSceneTest {
 
     @Test fun aTitleTooLongForTheColumnEndsInAnEllipsis() {
         val long = "word ".repeat(80).trim()
-        val shown = texts(NoteTextSceneBuilder(shaper) { null }.build(note(listOf(block("x"))), title = TitleDisplay(long, ""))).first { it.attr.size == 76f }
+        val shown = texts(NoteTextSceneBuilder(shaper).build(note(listOf(block("x"))), title = TitleDisplay(long, ""))).first { it.attr.size == 76f }
         assertTrue(shown.text.endsWith("…") && shown.text.length < long.length)
     }
 
@@ -204,27 +204,18 @@ class TextSceneTest {
     }
 
 
-    internal val picture = PictureDisplayList(
-        width = 320f, height = 190f,
-        always = listOf(PictureItem.Text("hi", 160f, 20f, "middle", "alphabetic", "font-voice", 16f, "ink", IDENTITY, PictureBounds(140f, 5f, 180f, 25f))),
-        steps = listOf(PictureStep(1u, "A box.", emptyList(), emptyList(),
-            listOf(PictureItem.Polyline(listOf(PicturePoint(30f, 50f), PicturePoint(290f, 50f), PicturePoint(290f, 145f), PicturePoint(30f, 145f)), true, "voice", 1.1f, "none", PictureBounds(29f, 49f, 291f, 146f))))))
-
-    @Test fun pictureFitsLikeTheMacsCard() {
-        // Bounds: points widened by stroke width, core bounds, 8 units slack: x 20.9..299.1, y -3..154.1.
-        assertEquals(1100f * 157.1f / 278.2f + 200f, PictureGeometry.fittedHeight(picture), 0.01f)
+    /** A note from before the companion wrote ink: its picture is not drawn and its embed line takes a line but shows no words. */
+    @Test fun aStoredPictureAndItsEmbedLineShowAsNothing() {
+        val items = listOf(
+            item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 5u, false))),
+            item("p", CompanionBody.Picture("anchor", "Box", "<svg/>")),
+        )
+        val s = scene(note(listOf(block("intro\n![[syncr-drawing:p]]\nafter")), items))
+        val blank = scene(note(listOf(block("intro\n\nafter"))))
+        assertEquals(texts(blank), texts(s))
+        assertEquals(blank.prims, s.prims)
+        assertTrue(s.items.isEmpty())
     }
-
-    @Test fun pictureWithAnEmbedLineHoldsItsRoomInTheText() {
-        val items = listOf(item("p", CompanionBody.Picture("anchor", "Box", "<svg/>")))
-        val s = scene(note(listOf(block("intro\n![[syncr-drawing:p]]\nafter")), items)) { picture }
-        val place = s.prims.filterIsInstance<Prim.Picture>().single()
-        assertEquals(170f, place.x, 0f)
-        assertEquals(260f + 82f, place.y, 0.01f)
-        val after = texts(s).first { it.text == "after" }
-        assertEquals(260f + 82f + PictureGeometry.fittedHeight(picture) + MacMetrics.ascent(48f), after.baseline, 0.5f)
-    }
-
 
     @Test fun freeTextSitsAtItsOriginWithTheEditorsInset() {
         val free = block("floating", width = 600f, role = TextRole.FREE, x = 2000f, y = 500f).copy(id = "free")

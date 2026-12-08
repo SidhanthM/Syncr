@@ -336,7 +336,7 @@ pub struct LayoutBlock {
     pub tops: Vec<f64>,
 }
 
-/// A card (margin note, answer card, picture card) as the Mac placed it, in canvas units.
+/// A card (margin note, answer card) as the Mac placed it, in canvas units.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct LayoutCard {
     pub id: String,

@@ -36,9 +36,6 @@ import AppKit
     }
     private var canEdit: Bool { document?.writable == true && !reading }
     var onActivity: (() -> Void)?
-    var drawingHeights: [String: CGFloat] = [:] {
-        didSet { if drawingHeights != oldValue { refreshPreview() } }
-    }
     package var imageGaps: [Int: CGFloat] = [:] {
         didSet { if imageGaps != oldValue { refreshPreview() } }
     }
@@ -71,8 +68,8 @@ import AppKit
     var complete: ((String) -> [String])?
     /// The library's own commands (`slash.json`); the built-ins are in `SlashCatalog`.
     var slashCommands: [SlashCommand] = []
-    /// `/ask` and `/draw`: the companion asks about the paragraph the caret is in.
-    var onAsk: ((Bool) -> Void)?
+    /// `/ask`: the companion asks about the paragraph the caret is in.
+    var onAsk: (() -> Void)?
     /// The text column in canvas units (`DocumentLayout.columnWidth()`): the left edge stays, the setting moves the right one.
     package let columnLeft = DocumentLayout.columnLeft
     package private(set) var columnRight: CGFloat = 1500
@@ -235,7 +232,7 @@ import AppKit
         styling = true; styles += 1
         let selection = textView.selectedRange(), shown = canEdit ? selection : nil, lines = textView.markdownLines
         if let storage = textView.textStorage {
-            Self.restyle(storage, as: DocumentLayout.attributed(textView.string, lines: lines, selection: shown, resolving: resolve, drawingHeights: drawingHeights, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
+            Self.restyle(storage, as: DocumentLayout.attributed(textView.string, lines: lines, selection: shown, resolving: resolve, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
         }
         styledAs = (textView.parses, DocumentLayout.activeLines(lines, selection: shown))
         textView.setSelectedRange(selection)
@@ -454,8 +451,7 @@ import AppKit
         flush()
         window?.makeFirstResponder(textView)
         switch outcome.action {
-        case .ask?: onAsk?(false)
-        case .draw?: onAsk?(true)
+        case .ask?: onAsk?()
         case .completeNote?: updateMenu(typing: true)
         case nil: break
         }

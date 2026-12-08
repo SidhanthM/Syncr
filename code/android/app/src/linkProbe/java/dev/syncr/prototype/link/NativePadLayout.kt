@@ -5,10 +5,8 @@ import dev.syncr.core.MarginLayout
 import dev.syncr.core.MarginPolicy
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.TextRole
-import dev.syncr.core.filterPicture
 import dev.syncr.core.layoutMargins
 import dev.syncr.core.newId
-import dev.syncr.core.pictureDisplayList
 import dev.syncr.prototype.notes.Attr
 import dev.syncr.prototype.notes.Family
 import dev.syncr.prototype.notes.MacMetrics
@@ -140,7 +138,7 @@ internal object NativePadLayout {
             val items = if (macHeights == null) input.items else input.items.map { it.copy(height = macHeights[it.id] ?: it.height) }
             layoutMargins(input.copy(policy = policy, items = items))
         }
-        return NoteTextSceneBuilder(shaper, margins) { svg -> runCatching { pictureDisplayList(svg) }.getOrNull() }.build(snapshot, mac = mac)
+        return NoteTextSceneBuilder(shaper, margins).build(snapshot, mac = mac)
     }
 
     // ------------------------------------------------------------------ comparing
@@ -168,7 +166,7 @@ internal object NativePadLayout {
             rows += "line,$label,$i,${l.start},${f(l.top)},${f(p.top.toDouble())},${f(dy.toDouble())}"
         }
         val extra = scene.lines.count { it.start !in macStarts }
-        // Cards: the Mac's rectangle against the phone's box for the same ID (margin note, answer, picture).
+        // Cards: the Mac's rectangle against the phone's box for the same ID (margin note, answer).
         var worstCard = 0.0; val cardNotes = ArrayList<String>()
         for (c in d.cards) {
             val box = scene.items[c.id]
@@ -215,7 +213,7 @@ internal object NativePadLayout {
             if (words.isBlank() || l.baseline.isNaN()) continue
             // A fenced block's hidden fences and a rule draw no words.
             if (words.trim().startsWith("```") || words.trim() == "---") continue
-            // A picture's embed line holds room for the picture and shows no words.
+            // An old drawing's embed line shows no words.
             if (words.trim().startsWith("![[syncr-drawing:")) continue
             val near = text.filter { abs(it.baseline - l.baseline) <= REACH && words.contains(it.text.trim().take(6)) }.minByOrNull { abs(it.baseline - l.baseline) }
             if (near == null) { unmatched++; rows += "glyph,$label,$i,${l.start},${f(l.baseline)},,,missing"; continue }
@@ -232,12 +230,6 @@ internal object NativePadLayout {
     // ------------------------------------------------------------------ fixtures (made in a temp library, never a real one)
 
     class Fixture(val name: String, val id: String, val cards: Int)
-
-    private const val SVG_A = "<svg viewBox=\"0 0 320 120\"><text fill=\"var(--ink)\" font-family=\"var(--font-voice)\" font-size=\"16\" x=\"18\" y=\"28\">Boxes</text>" +
-        "<g data-caption=\"One box.\" data-step=\"1\"><rect x=\"30\" y=\"50\" width=\"100\" height=\"40\" fill=\"none\" stroke=\"var(--soft)\"/></g>" +
-        "<g data-caption=\"Then an arrow to a second box.\" data-step=\"2\"><line x1=\"130\" y1=\"70\" x2=\"190\" y2=\"70\" stroke=\"var(--soft)\"/><rect x=\"190\" y=\"50\" width=\"100\" height=\"40\" fill=\"none\" stroke=\"var(--soft)\"/></g></svg>"
-    private const val SVG_B = "<svg viewBox=\"0 0 320 520\"><text fill=\"var(--ink)\" font-family=\"var(--font-voice)\" font-size=\"16\" x=\"20\" y=\"30\">Tall</text>" +
-        "<g data-caption=\"A tall one.\" data-step=\"1\"><rect x=\"60\" y=\"70\" width=\"200\" height=\"400\" fill=\"none\" stroke=\"var(--soft)\"/></g></svg>"
 
     private val ONE = """# Native pad layout fixture one
 
@@ -282,15 +274,15 @@ The fifth paragraph holds a note with a long text, which is taller than the para
 Last paragraph with the final note anchored at its very last word.
 """
 
-    private val THREE = """# Pictures and answers fixture
+    private val THREE = """# Answers fixture
 
-An introduction paragraph that explains what the first picture shows, long enough to wrap over two lines of the text column.
+An introduction paragraph that explains what the first answer says, long enough to wrap over two lines of the text column.
 
-Why is the picture here? It answers a question asked about this line.
+Why is the answer here? It answers a question asked about this line.
 
 A paragraph after the answer, to see how far the answer card pushed it down the page.
 
-A paragraph that a margin picture hangs beside, with no embed line of its own to hold space in the text.
+A paragraph that a second answer sits under.
 
 The closing paragraph.
 """
@@ -317,24 +309,22 @@ The closing paragraph.
         }
         val three = lib.create("Layout three").also { id ->
             text(id, THREE)
-            val clean = filterPicture(SVG_A); val tall = filterPicture(SVG_B)
             lib.edit(id) { note ->
                 val draft = TextCommands.draft(note.snapshot())
                 val at = draft.text.indexOf("introduction paragraph")
-                val ask = TextCommands.ask(note.snapshot(), draft, at, at + 22, "What does it show?", "Two boxes joined by an arrow.", "Boxes" to clean, ::newId)
-                note.submit(ask.command)
-                note.submit(requireNotNull(TextCommands.embed(note.snapshot(), draft.blockId!!, ask.pictureId!!, at + 22, ::newId)))
-            }
-            lib.edit(id) { note ->
-                val draft = TextCommands.draft(note.snapshot())
-                val at = draft.text.indexOf("Why is the picture here?")
-                val ask = TextCommands.ask(note.snapshot(), draft, at, at + 24, "Why?", "Because the answer card sits under the passage it answers, and it takes room in the text.\n\nA second paragraph of the answer.", null, ::newId)
+                val ask = TextCommands.ask(note.snapshot(), draft, at, at + 22, "What does it show?", "Two boxes joined by an arrow.", ::newId)
                 note.submit(ask.command)
             }
             lib.edit(id) { note ->
                 val draft = TextCommands.draft(note.snapshot())
-                val at = draft.text.indexOf("A paragraph that a margin picture")
-                val ask = TextCommands.ask(note.snapshot(), draft, at, at + 33, "Show me", "Here is a tall one.", "Tall" to tall, ::newId)
+                val at = draft.text.indexOf("Why is the answer here?")
+                val ask = TextCommands.ask(note.snapshot(), draft, at, at + 23, "Why?", "Because the answer card sits under the passage it answers, and it takes room in the text.\n\nA second paragraph of the answer.", ::newId)
+                note.submit(ask.command)
+            }
+            lib.edit(id) { note ->
+                val draft = TextCommands.draft(note.snapshot())
+                val at = draft.text.indexOf("A paragraph that a second answer")
+                val ask = TextCommands.ask(note.snapshot(), draft, at, at + 32, "Show me", "Here is a tall one.", ::newId)
                 note.submit(ask.command)
             }
             lib.edit(id) { note ->

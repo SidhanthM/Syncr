@@ -107,16 +107,45 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             bounded(text, 8192, false)?;
             sources(urls)?;
         }
+        // Stored by builds before ink. Kept so their notes open, merge and sync; the source is never read.
         CompanionBody::Picture {
-            anchor_id,
-            title,
-            svg,
+            anchor_id, title, ..
         } => {
             crate::model::validation::id(anchor_id.as_str())?;
             bounded(title, 256, false)?;
-            let clean = filter_picture(svg.clone()).map_err(|_| invalid("Invalid picture SVG"))?;
-            if clean != *svg {
-                return Err(invalid("Picture SVG must be filtered before submission"));
+        }
+        CompanionBody::Sketch {
+            anchor_id,
+            origin_x,
+            origin_y,
+            offset_x,
+            offset_y,
+            parts,
+            steps,
+        } => {
+            crate::model::validation::id(anchor_id.as_str())?;
+            finite(&[*origin_x, *origin_y, *offset_x, *offset_y].map(f64::from))?;
+            if parts.len() > MAX_SKETCH_PARTS || steps.len() > MAX_SKETCH_STEPS {
+                return Err(limit("Sketch exceeds limit"));
+            }
+            let mut strokes = HashSet::new();
+            for part in parts {
+                bounded(&part.element, 8, false)?;
+                for stroke in &part.strokes {
+                    crate::model::validation::id(stroke.as_str())?;
+                    if !strokes.insert(stroke) {
+                        return Err(invalid("A stroke belongs to one part of a sketch"));
+                    }
+                }
+            }
+            if strokes.len() > MAX_SKETCH_STROKES {
+                return Err(limit("Sketch exceeds limit"));
+            }
+            for step in steps {
+                bounded(&step.caption, 360, true)?;
+                if step.parts.iter().any(|p| *p as usize >= parts.len()) {
+                    return Err(invalid("A sketch step names a part it does not have"));
+                }
             }
         }
     }
@@ -213,44 +242,9 @@ impl State {
         let mut before = vec![];
         let mut after = vec![];
         for m in mutations {
-            let current = self.companion_items.iter().position(|v| v.id == m.id);
-            let old = if let Some(index) = current {
-                let value = &self.companion_items[index];
-                check_base(&m.base, &value.head, deps)?;
-                if std::mem::discriminant(&value.body) != std::mem::discriminant(&m.body) {
-                    return Err(invalid("Companion item kind is immutable"));
-                }
-                value.clone()
-            } else {
-                if !matches!(m.base, Base::Absent) || self.mark_id_taken(&m.id) {
-                    return Err(collision());
-                }
-                if self.companion_items.len() >= 10000 {
-                    return Err(limit("Too many companion items"));
-                }
-                CompanionItemView {
-                    id: m.id.clone(),
-                    author_id: author.clone(),
-                    head: head(op),
-                    tombstone: true,
-                    body: m.body.clone(),
-                }
-            };
-            self.check_companion_reference(&m.body, &m.id, op, deps)?;
-            let value = CompanionItemView {
-                id: m.id.clone(),
-                author_id: old.author_id.clone(),
-                head: head(op),
-                tombstone: m.tombstone,
-                body: m.body.clone(),
-            };
-            if let Some(index) = current {
-                Arc::make_mut(&mut self.companion_items)[index] = value.clone();
-            } else {
-                Arc::make_mut(&mut self.companion_items).push(value.clone());
-            }
+            let (old, new) = self.apply_companion_item(m, op, author, deps)?;
             before.push(old);
-            after.push(value);
+            after.push(new);
         }
         let history = self.histories.entry(author.clone()).or_default();
         let expected = Arc::make_mut(&mut history.expected);
@@ -271,10 +265,57 @@ impl State {
         history.redo.clear();
         Ok(())
     }
+    /// One item added or replaced; returns (before, after). The caller records the undo step.
+    pub(crate) fn apply_companion_item(
+        &mut self,
+        m: &CompanionMutation,
+        op: &OperationId,
+        author: &AuthorId,
+        deps: &HashSet<&OperationId>,
+    ) -> CoreResult<(CompanionItemView, CompanionItemView)> {
+        let current = self.companion_items.iter().position(|v| v.id == m.id);
+        let old = if let Some(index) = current {
+            let value = &self.companion_items[index];
+            check_base(&m.base, &value.head, deps)?;
+            if std::mem::discriminant(&value.body) != std::mem::discriminant(&m.body) {
+                return Err(invalid("Companion item kind is immutable"));
+            }
+            value.clone()
+        } else {
+            if !matches!(m.base, Base::Absent) || self.mark_id_taken(&m.id) {
+                return Err(collision());
+            }
+            if self.companion_items.len() >= 10000 {
+                return Err(limit("Too many companion items"));
+            }
+            CompanionItemView {
+                id: m.id.clone(),
+                author_id: author.clone(),
+                head: head(op),
+                tombstone: true,
+                body: m.body.clone(),
+            }
+        };
+        self.check_companion_reference(&m.body, &m.id, &old.author_id, op, deps)?;
+        let value = CompanionItemView {
+            id: m.id.clone(),
+            author_id: old.author_id.clone(),
+            head: head(op),
+            tombstone: m.tombstone,
+            body: m.body.clone(),
+        };
+        if let Some(index) = current {
+            Arc::make_mut(&mut self.companion_items)[index] = value.clone();
+        } else {
+            Arc::make_mut(&mut self.companion_items).push(value.clone());
+        }
+        Ok((old, value))
+    }
     fn check_companion_reference(
         &self,
         body: &CompanionBody,
         item_id: &MarkId,
+        owner: &AuthorId,
         op: &OperationId,
         deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
@@ -310,7 +351,8 @@ impl State {
                 }
             },
             CompanionBody::MarginNote { anchor_id, .. }
-            | CompanionBody::Picture { anchor_id, .. } => {
+            | CompanionBody::Picture { anchor_id, .. }
+            | CompanionBody::Sketch { anchor_id, .. } => {
                 let anchor = self
                     .companion_items
                     .iter()
@@ -322,6 +364,18 @@ impl State {
                     .ok_or_else(missing)?;
                 if anchor.head.operation_id != *op {
                     require(deps, &anchor.head.operation_id)?;
+                }
+                // A sketch moves its parts, so it may only name its own author's strokes.
+                if let CompanionBody::Sketch { parts, .. } = body {
+                    let named: HashSet<&MarkId> = parts.iter().flat_map(|p| &p.strokes).collect();
+                    let owned = self
+                        .strokes
+                        .iter()
+                        .filter(|s| s.author_id == *owner && named.contains(&s.id))
+                        .count();
+                    if owned != named.len() {
+                        return Err(invalid("A sketch is made of its own author's strokes"));
+                    }
                 }
             }
             CompanionBody::ThreadMessage {
@@ -477,11 +531,52 @@ pub enum CompanionBody {
         text: String,
         sources: Vec<CompanionSource>,
     },
+    /// Made by builds before ink. Read, merged and synced; never shown, and the companion cannot add one.
     Picture {
         anchor_id: MarkId,
         title: String,
         svg: String,
     },
+    /// A drawing the companion made of its own strokes (companion ink v1 K7).
+    Sketch {
+        anchor_id: MarkId,
+        /// Where the drawing's column edge and top were laid out, in the strokes' own coordinates. Never changes.
+        origin_x: f32,
+        origin_y: f32,
+        /// Where that point sits from the anchored text: the one value that moves the whole sketch.
+        offset_x: f32,
+        offset_y: f32,
+        parts: Vec<SketchPart>,
+        /// In playing order.
+        steps: Vec<SketchStep>,
+    },
+}
+/// The most strokes one sketch holds, so that it is added, and undone, by one command: each `AddStroke` takes some
+/// 80 of the 64 KiB an operation's metadata may have.
+pub const MAX_SKETCH_STROKES: usize = 750;
+pub(crate) const MAX_SKETCH_PARTS: usize = 64;
+pub(crate) const MAX_SKETCH_STEPS: usize = 5;
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+pub enum SketchPartKind {
+    Node,
+    Edge,
+    Label,
+    Callout,
+}
+/// The strokes that draw one thing. Parts of one `element` (a node and its label) move together.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct SketchPart {
+    pub kind: SketchPartKind,
+    /// `n0` a node, `e0` an edge, `k0` a callout.
+    pub element: String,
+    /// In drawing order.
+    pub strokes: Vec<MarkId>,
+}
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct SketchStep {
+    pub caption: String,
+    /// Indexes into the sketch's parts, in drawing order.
+    pub parts: Vec<u32>,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CompanionItemView {

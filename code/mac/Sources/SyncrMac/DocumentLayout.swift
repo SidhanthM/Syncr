@@ -8,12 +8,11 @@ package struct DocumentPage: Equatable {
     var x: CGFloat = 100
     var y: CGFloat = 260
     var width: CGFloat = 1400
-    package var drawingHeights: [String: CGFloat] = [:]
     /// Space left after the paragraph holding each UTF-16 offset, for stored images placed under it.
     var imageGaps: [Int: CGFloat] = [:]
-    package init(title: String, text: String, x: CGFloat = 100, y: CGFloat = 260, width: CGFloat = 1400, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:]) {
+    package init(title: String, text: String, x: CGFloat = 100, y: CGFloat = 260, width: CGFloat = 1400, imageGaps: [Int: CGFloat] = [:]) {
         self.title = title; self.text = text; self.x = x; self.y = y; self.width = width
-        self.drawingHeights = drawingHeights; self.imageGaps = imageGaps
+        self.imageGaps = imageGaps
     }
 }
 package struct DocumentLayoutLine: Equatable {
@@ -77,7 +76,7 @@ package struct DocumentLayoutLine: Equatable {
         return active
     }
     /// `lines` is `Markdown.lines(text)` where the caller already holds it.
-    package static func attributed(_ text: String, lines: [MarkdownLine]? = nil, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, drawingHeights: [String: CGFloat] = [:], imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
+    package static func attributed(_ text: String, lines: [MarkdownLine]? = nil, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: bodySize), .foregroundColor: Theme.ink])
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = bodySize * AppPreferences.shared.values.lineSpacing.multiplier
@@ -102,15 +101,17 @@ package struct DocumentLayoutLine: Equatable {
             case .code: lineFont = NSFont.monospacedSystemFont(ofSize: 42 * AppPreferences.shared.textScale, weight: .regular)
             default: lineFont = NSFont.systemFont(ofSize: bodySize)
             }
-            if line.range.length > 0, !(raw.hasPrefix("![[syncr-drawing:") && raw.hasSuffix("]]")) {
+            if line.range.length > 0 {
                 let current = (out.attribute(.paragraphStyle, at: line.range.location, effectiveRange: nil) as? NSParagraphStyle) ?? paragraph
                 let fixed = (current.mutableCopy() as! NSMutableParagraphStyle)
                 fixed.minimumLineHeight = (lineFont.ascender - lineFont.descender + lineFont.leading).rounded(.up)
                 out.addAttribute(.paragraphStyle, value: fixed, range: line.range)
             }
-            if raw.hasPrefix("![[syncr-drawing:"), raw.hasSuffix("]]"), let height = drawingHeights[String(raw.dropFirst(17).dropLast(2))] {
-                let embed = NSMutableParagraphStyle(); embed.minimumLineHeight = height; embed.maximumLineHeight = height
-                out.addAttributes([.paragraphStyle: embed, .font: NSFont.systemFont(ofSize: active ? 14 : 0.01), .foregroundColor: active ? Theme.muted : NSColor.clear], range: line.range)
+            // The line of a drawing made before the companion wrote ink: it stays in the note and reads as nothing.
+            // Skipping the rest also keeps its `[[...]]` from becoming a link.
+            if line.kind == .plain, raw.hasPrefix("![[syncr-drawing:"), raw.hasSuffix("]]") {
+                out.addAttribute(.foregroundColor, value: active ? Theme.muted : NSColor.clear, range: line.range)
+                continue
             }
             var hiddenPrefix = false
             switch line.kind {
@@ -219,7 +220,7 @@ package struct DocumentLayoutLine: Equatable {
         flush()
     }
     private static func engine(_ page: DocumentPage, width: CGFloat, lines: [MarkdownLine]? = nil) -> (NSTextStorage, NSLayoutManager, NSTextContainer) {
-        let storage = NSTextStorage(attributedString: attributed(page.text, lines: lines, drawingHeights: page.drawingHeights, imageGaps: page.imageGaps))
+        let storage = NSTextStorage(attributedString: attributed(page.text, lines: lines, imageGaps: page.imageGaps))
         let manager = NSLayoutManager(), container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         manager.addTextContainer(container); storage.addLayoutManager(manager); manager.ensureLayout(for: container)

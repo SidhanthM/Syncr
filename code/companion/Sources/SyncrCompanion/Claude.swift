@@ -88,7 +88,6 @@ public struct ClaudeProvider: CompanionProvider {
             if cached { value["cache_control"] = ["type": "ephemeral"] }; return value
         }
         var content: [[String: Any]] = []
-        if !r.prefix.isEmpty { content.append(block(r.prefix, cached: true)) }
         if !r.context.isEmpty { content.append(block(r.context, cached: true)) }
         content.append(block(r.changed, cached: false))
         for image in r.images {

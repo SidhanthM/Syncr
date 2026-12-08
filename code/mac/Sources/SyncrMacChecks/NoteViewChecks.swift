@@ -128,7 +128,7 @@ import SyncrCheckKit
     r.note("answering: \(view.streamingAsk ?? "-")")
     view.showStreamAnswer(passageEnd: text.range(of: "Third paragraph follows.").map { text[..<$0.upperBound].utf16.count }, text: "A few words of an answer that is being written now.", step: nil, thread: "q2")
     r.settle(); show("the answer grows")
-    view.showStreamText("A streamed margin note."); view.showStreamPlaceholder(true); view.showStreamPlaceholder(false)
+    view.showStreamText("A streamed margin note.")
     view.clearStream(keepAnswer: true)
     r.settle(); show("the stream cleared")
     r.note("answering: \(view.streamingAsk ?? "-")")

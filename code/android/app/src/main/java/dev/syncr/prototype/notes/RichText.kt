@@ -8,7 +8,6 @@ internal fun Prim.shifted(dx: Float, dy: Float): Prim = when (this) {
     is Prim.Fill -> copy(x = x + dx, y = y + dy)
     is Prim.Outline -> copy(x = x + dx, y = y + dy)
     is Prim.Line -> copy(x1 = x1 + dx, y1 = y1 + dy, x2 = x2 + dx, y2 = y2 + dy)
-    is Prim.Picture -> copy(x = x + dx, y = y + dy)
 }
 
 /** Companion text laid out at the origin; [moved] places it. */

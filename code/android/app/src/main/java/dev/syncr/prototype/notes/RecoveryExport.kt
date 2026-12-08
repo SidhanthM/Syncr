@@ -29,6 +29,8 @@ fun writeRecovery(output: OutputStream, data: RecoveryData) {
                     body.mutations.forEach { mutation ->
                         json.beginObject()
                         when (mutation) {
+                            // As CompanionMarks below: its readable form.
+                            is MarkMutation.SetCompanionItem -> json.name("type").value("SetCompanionItem").name("readable").value(mutation.toString())
                             is MarkMutation.AddStroke -> {
                                 json.name("type").value("AddStroke").name("mark_id").value(mutation.markId)
                                     .name("sheet_id").value(mutation.sheetId).name("samples_base64")

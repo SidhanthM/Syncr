@@ -4,7 +4,7 @@ import SyncrCompanion
 import SyncrJudgment
 
 struct RecordedJudgmentReply: Decodable {
-    var id: String; var decision: String; var kind: String; var text: String?; var pattern: String?
+    var id: String; var decision: String; var kind: String; var text: String?
 }
 final class LiveLedger: @unchecked Sendable {
     let url: URL; let prefix: String; let lock = NSLock(); let maximum: Int
@@ -29,26 +29,6 @@ final class LiveLedger: @unchecked Sendable {
         guard written == data.count else { throw CompanionError.unavailable("Short ledger write.") }
     }
 }
-// A production core adapter may expose this JSON stdin/stdout interface to the command.
-// No XML parser or pretend production inspector lives in this executable.
-struct CommandPictureInspector: PictureInspector {
-    let executable: String
-    func inspect(_ svg: String) throws -> (String, PictureDisplayList) {
-        let p = Process(); let input = Pipe(); let output = Pipe()
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        p.executableURL = URL(fileURLWithPath:executable); p.standardInput = input; p.standardOutput = output; p.standardError = FileHandle.nullDevice
-        let timer = DispatchSource.makeTimerSource(queue:DispatchQueue.global(qos:.utility)); timer.schedule(deadline:.now()+10); timer.setEventHandler { if p.isRunning { p.terminate() } }; timer.resume(); defer { timer.cancel() }
-        try p.run(); defer { if p.isRunning { p.terminate() } }
-        try input.fileHandleForWriting.write(contentsOf:JSONSerialization.data(withJSONObject:["svg":svg])); try input.fileHandleForWriting.close()
-        var data=Data()
-        while true { let chunk=output.fileHandleForReading.availableData; if chunk.isEmpty { break }; data.append(chunk); guard data.count <= 2*1024*1024 else { throw CompanionError.invalid("inspector output limit") } }
-        p.waitUntilExit(); guard p.terminationStatus == 0 else { throw CompanionError.invalid("inspector rejected picture") }
-        struct Result: Decodable { var svg: String; var displayList: PictureDisplayList }
-        let r=try JSONDecoder().decode(Result.self,from:data); return (r.svg,r.displayList)
-    }
-    func filter(svg: String) throws -> String { try inspect(svg).0 }
-    func displayList(svg: String) throws -> PictureDisplayList { try inspect(svg).1 }
-}
 @main struct Judge {
     static func main() async {
         do { try await run() }
@@ -58,7 +38,7 @@ struct CommandPictureInspector: PictureInspector {
         let args=Array(CommandLine.arguments.dropFirst())
         func value(_ flag: String) -> String? { guard let i=args.firstIndex(of:flag), i+1 < args.count else { return nil }; return args[i+1] }
         if args.contains("--help") {
-            print("SyncrJudge [--route recorded|codex|claude|openai] [--live-manual] [--set folder] [--output file] [--gate-model id] [--answer-model id] [--replay result.json] [--inspector executable] [--smoke]\nLive runs are explicitly opted in, ledgered and bounded. Default is offline. --smoke permits at most two Codex answer calls across the ledger. The inspector reads {svg} on stdin and writes {svg,displayList} on stdout. Missing inspector means picture pass rate is not measured."); return
+            print("SyncrJudge [--route recorded|codex|claude|openai] [--live-manual] [--set folder] [--output file] [--gate-model id] [--answer-model id] [--replay result.json] [--smoke]\nLive runs are explicitly opted in, ledgered and bounded. Default is offline. --smoke permits at most two Codex answer calls across the ledger."); return
         }
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let folder=value("--set").map { URL(fileURLWithPath:$0) } ?? root.appendingPathComponent("Judgment")
@@ -89,9 +69,7 @@ struct CommandPictureInspector: PictureInspector {
                 guard let r=replies.first(where:{$0.id == c.id}) else { throw CompanionError.invalid("recorded missing case") }
                 passes.append(RecordedStreamPass(text:try json(["decision":r.decision,"reason":"Recorded functional fixture, not a model judgment.","kind":r.kind])))
                 if r.decision == "speak" {
-                    var text=""
-                    if let id=r.pattern, let p=PatternBook.all.first(where:{$0.id == id}) { text += try json(["type":"picture","quote":c.passage,"title":p.description]) + p.svg + "\n" }
-                    text += try json(["type":"margin","quote":c.passage,"kind":r.kind == "picture" ? "explanation":r.kind,"text":r.text ?? "The example shows the structure. Read it in order."])
+                    let text = try json(["type":"margin","quote":c.passage,"kind":r.kind == "picture" ? "explanation":r.kind,"text":r.text ?? "Read it in order."])
                     passes.append(RecordedStreamPass(text:text))
                 }
             }
@@ -103,8 +81,7 @@ struct CommandPictureInspector: PictureInspector {
             models=ModelSettings(gate:value("--gate-model") ?? defaults.gate,answer:value("--answer-model") ?? defaults.answer)
             ledger=LiveLedger(url:ledgerURL,prefix:"J1-judge",maximum:60)
         }
-        let inspector=value("--inspector").map { CommandPictureInspector(executable:$0) }
-        let runner=JudgmentRunner(provider:provider,models:models,inspector:inspector)
+        let runner=JudgmentRunner(provider:provider,models:models)
         let callLedger=ledger
         let result=await runner.run(cases:cases,route:value("--replay") == nil ? route:"replay") { label,model in try callLedger?.record(label,model) }
         await provider.shutdown()
@@ -125,8 +102,8 @@ struct CommandPictureInspector: PictureInspector {
         for offset in 0..<remaining {
             let i = 3 - remaining + offset
             let passage="A cache is always fresh even after its source changes."
-            let input=RequestInput(markdown:passage,instruction:"Ask one short question about the contradiction. Output one margin item, no picture.")
-            let request=try StreamRequest(model:models.answer,input:input,patterns:[])
+            let input=RequestInput(markdown:passage,instruction:"Ask one short question about the contradiction. Output one margin item.")
+            let request=try StreamRequest(model:models.answer,input:input)
             try ledger.record("margin-\(i)",models.answer)
             let start=Date(); var firstToken:Double?; var firstItem:Double?; var raw=""; var parser=ItemStreamParser(input:input); var usage=Usage(reported:false)
             for try await event in provider.stream(request) {

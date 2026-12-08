@@ -22,12 +22,7 @@ package struct CompanionMarginLayout {
 
     /// A margin note hanging from `anchor`, `height` tall.
     package mutating func addNote(_ id: String, anchor: MarginAnchor, height: CGFloat) {
-        items.append(MarginItem(id: id, kind: .note, anchor: anchor, height: Float(height)))
-    }
-
-    /// A picture with no embed line: placed after every note, in the order added.
-    package mutating func addPicture(_ id: String, anchor: MarginAnchor, height: CGFloat) {
-        items.append(MarginItem(id: id, kind: .picture, anchor: anchor, height: Float(height)))
+        items.append(MarginItem(id: id, anchor: anchor, height: Float(height)))
     }
 
     /// One core call for everything added. Layout passes happen when content or geometry changes, never per frame.

@@ -25,7 +25,7 @@ fn vectors() -> Vec<Vector> {
 #[test]
 fn shared_vectors_give_the_expected_layout() {
     let all = vectors();
-    assert!(all.len() >= 8);
+    assert!(all.len() >= 7);
     for v in all {
         assert_eq!(layout_margins(v.input), v.expected, "{}", v.name);
     }

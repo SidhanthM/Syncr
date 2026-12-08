@@ -29,7 +29,7 @@ class NoteTextHostTest {
                 val a = note.snapshot().companionItems.single { it.id == anchor }
                 note.submit(Command(newId(), listOf(a.head.operationId), CommandBody.CompanionMarks(listOf(
                     CompanionMutation(margin, Base.Absent, false, CompanionBody.MarginNote(anchor, MarginKind.EXPLANATION, "Hash maps give O(1) lookups.", "staff", MarginState.OPEN, emptyList())),
-                    CompanionMutation(picture, Base.Absent, false, CompanionBody.Picture(anchor, "Boxes", filterPicture(svg)))))))
+                    CompanionMutation(picture, Base.Absent, false, CompanionBody.Picture(anchor, "Boxes", svg))))))
                 val m = note.snapshot().companionItems.single { it.id == margin }
                 note.submit(Command(newId(), listOf(m.head.operationId), CommandBody.CompanionMarks(listOf(
                     CompanionMutation(ask, Base.Absent, false, CompanionBody.ThreadMessage(margin, 0u, MessageWho.YOU, "How do I do it?", emptyList())),
@@ -37,7 +37,7 @@ class NoteTextHostTest {
                         "Store each number:\n\n- seen = {}\n- check `target - n`\n\n```python\nseen = {}\n```", emptyList()))))))
 
                 val snapshot = note.snapshot()
-                val scene = NoteTextSceneBuilder(FakeShaper()) { s -> try { pictureDisplayList(s) } catch (_: Exception) { null } }.build(snapshot)
+                val scene = NoteTextSceneBuilder(FakeShaper()).build(snapshot)
                 val texts = scene.prims.filterIsInstance<Prim.Text>().map { it.text }
                 assertTrue(texts.contains("Two sum"))
                 assertTrue(texts.contains("Use a map."))
@@ -45,8 +45,10 @@ class NoteTextHostTest {
                 assertTrue(texts.contains("How do I do it?") && texts.contains("Companion"))
                 assertTrue(texts.contains("seen = {}")) // the fenced code block
                 assertTrue(texts.contains("target - n")) // inline code
-                assertEquals(1, scene.prims.filterIsInstance<Prim.Picture>().size)
-                assertEquals(1, scene.pictures.size)
+                // The picture an older build stored is kept in the note and not shown.
+                assertTrue(snapshot.companionItems.any { it.id == picture && it.body is CompanionBody.Picture })
+                assertFalse(picture in scene.items)
+                assertTrue(texts.none { it == "Boxes" || it == "One box." })
 
                 // New ink leaves the text and companion items byte for byte as they were.
                 val before = snapshot.textBlocks to snapshot.companionItems

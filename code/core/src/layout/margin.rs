@@ -12,15 +12,6 @@ pub enum MarginPolicy {
     Phone,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
-#[serde(rename_all = "snake_case")]
-pub enum MarginItemKind {
-    /// A margin note, sorted by its passage and then its id.
-    Note,
-    /// A picture whose embed line is gone: placed after every note, in the order given.
-    Picture,
-}
-
 /// What an annotation hangs from. Text offsets are in the same unit as [`MarginLine`]
 /// offsets; the core never interprets the unit (the platforms pass UTF-16 offsets).
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
@@ -49,7 +40,6 @@ pub struct MarginLine {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct MarginItem {
     pub id: String,
-    pub kind: MarginItemKind,
     pub anchor: MarginAnchor,
     /// The card's measured height.
     pub height: f32,
@@ -131,17 +121,10 @@ pub fn layout_margins(input: MarginInput) -> MarginLayout {
         .enumerate()
         .map(|(i, item)| (i, passage_top(&input, &item.anchor)))
         .collect();
-    // Notes first, by passage then id; pictures keep the order they came in (the sort is stable).
+    // By passage, then id.
     order.sort_by(|a, b| {
         let (ia, ib) = (&input.items[a.0], &input.items[b.0]);
-        let picture = |k: MarginItemKind| k == MarginItemKind::Picture;
-        picture(ia.kind).cmp(&picture(ib.kind)).then_with(|| {
-            if picture(ia.kind) {
-                std::cmp::Ordering::Equal
-            } else {
-                a.1.total_cmp(&b.1).then_with(|| ia.id.cmp(&ib.id))
-            }
-        })
+        a.1.total_cmp(&b.1).then_with(|| ia.id.cmp(&ib.id))
     });
     let mut bottoms = [input.lane_top; 2];
     let mut bottom = 0f32;

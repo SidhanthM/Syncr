@@ -1,6 +1,5 @@
 import Foundation
 import SyncrCompanion
-import SyncrReferenceInspector
 
 // Replay harness: the real engine and the real pi transport (PersistentCodexRPC) against a fake `pi` that replays
 // recorded answers with recorded timing. It separates the engine's own time from the provider's:
@@ -10,12 +9,14 @@ import SyncrReferenceInspector
 //
 //   swift run SyncrCompanionReplay [--runs N] [--gaps 0,2] [--pi-cold S] [--pi-session S] [--provider-scale X]
 //                                  [--only name] [--json out.json]
-//   swift run SyncrCompanionReplay --live N --ledger <live-calls.jsonl> [--picture]   (real provider, at most 20 calls; see Live.swift)
+//   swift run SyncrCompanionReplay --live N --ledger <live-calls.jsonl>               (real provider, at most 20 calls; see Live.swift)
+//   SYNCR_COMPANION_TRACE=<file> swift run SyncrCompanionReplay --asks --ledger <file> --max-calls N [--fake]
+//                                  [--route antigravity] [--model id]                                                    (the latency sheet; see Live.swift)
 
 struct Scenario: Decodable { var name, kind, markdown, tell, response, gateText: String; var firstTokenSeconds, gateSeconds: Double }
 struct Fixtures: Decodable { var charsPerSecond: Double; var chunkChars: Int; var scenarios: [Scenario] }
 struct Options {
-    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var picture = false
+    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var route = "codex"; var model: String?
     init() {
         var it = CommandLine.arguments.dropFirst().makeIterator()
         while let a = it.next() {
@@ -29,36 +30,39 @@ struct Options {
             case "--json": json = it.next()
             case "--live": live = Int(it.next() ?? "") ?? 0
             case "--ledger": ledger = it.next()
-            case "--picture": picture = true
+            case "--asks": asks = true
+            case "--fake": fake = true
+            case "--max-calls": maxCalls = Int(it.next() ?? "") ?? 0
+            case "--route": route = it.next() ?? ""
+            case "--model": model = it.next()
             default: FileHandle.standardError.write(Data("unknown option \(a)\n".utf8)); exit(2)
             }
         }
     }
 }
 struct Event: Decodable { var t: Double; var ev: String; var i: Int?; var gate: Bool? }
-struct Sample { var total, engine, before, stepTotal, stepEngine: Double?; var trace: [String: Double] }
+struct Sample { var total, engine, before: Double?; var trace: [String: Double] }
 func now() -> Double { Date().timeIntervalSince1970 }
 func median(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.sorted()[v.count / 2] }
 
-/// Which recorded chunk first makes `text` or a picture step possible, by feeding the recording to the parser alone.
-func triggerChunks(_ s: Scenario, chunk: Int) -> (text: Int?, step: Int?) {
+/// Which recorded chunk first makes text possible, by feeding the recording to the parser alone.
+func triggerChunk(_ s: Scenario, chunk: Int) -> Int? {
     let reading = s.kind == "read"
     let input = RequestInput(markdown: s.markdown, instruction: "x")
     var parser = ItemStreamParser(input: input, marginWords: reading ? 60 : 150)
-    var text: Int?; var step: Int?; let chars = Array(s.response); var i = 0, index = 0
+    var text: Int?; let chars = Array(s.response); var i = 0, index = 0
     while i < chars.count {
         let part = String(chars[i..<min(i + chunk, chars.count)]); i += chunk
         try? parser.append(part) { e in
             switch e {
             case .textPreview(let p?) where !p.text.isEmpty: if text == nil { text = index }
             case .item(.margin), .item(.reply): if text == nil { text = index }
-            case .pictureStep: if step == nil { step = index }
             default: break
             }
         }
         index += 1
     }
-    return (text, step)
+    return text
 }
 
 func engineEvents(_ s: Scenario) -> EngineEvent {
@@ -89,19 +93,18 @@ actor Runner {
     }
 
     /// One ask on `engine`. `cancelAtFirstText`: type (cancel) as soon as text shows, to leave the child dead for the next ask.
-    func ask(_ s: Scenario, engine: CompanionEngine, cancelAtFirstText: Bool = false, trigger: (text: Int?, step: Int?)) async throws -> Sample {
+    func ask(_ s: Scenario, engine: CompanionEngine, cancelAtFirstText: Bool = false, trigger: Int?) async throws -> Sample {
         let (log, trace) = try configure(s)
         let event = engineEvents(s)
         clock += 40; let t = clock
         if s.kind == "read" { await engine.activity(at: t - 5) }
         let start = now()
         let stream = try await engine.events(for: event, at: t)
-        var firstText: Double?, firstStep: Double?
+        var firstText: Double?
         for await out in stream {
             switch out {
             case .textPreview(let p?) where !p.text.isEmpty: if firstText == nil { firstText = now() }
             case .item(.margin), .item(.reply): if firstText == nil { firstText = now() }
-            case .pictureStep: if firstStep == nil { firstStep = now() }
             case .failed(let m): print("  pass failed: \(m)")
             default: break
             }
@@ -119,13 +122,13 @@ actor Runner {
             let total = shown - start
             return (total, total - gateProvider - (c.t - answerPrompt), answerPrompt - start)
         }
-        let text = sample(firstText, trigger.text), step = sample(firstStep, trigger.step)
+        let text = sample(firstText, trigger)
         var tr: [String: Double] = [:]
         if let line = ((try? String(contentsOf: trace)) ?? "").split(separator: "\n").last, let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let ms = o["ms"] as? [String: Double] { tr = ms }
-        return Sample(total: text.0, engine: text.1, before: text.2, stepTotal: step.0, stepEngine: step.1, trace: tr)
+        return Sample(total: text.0, engine: text.1, before: text.2, trace: tr)
     }
 }
-struct Row { var scenario, condition: String; var gap: Double; var text: [Sample]; var step: [Sample] }
+struct Row { var scenario, condition: String; var gap: Double; var text: [Sample] }
 let options = Options()
 guard let fixtureURL = Bundle.module.url(forResource: "scenarios", withExtension: "json", subdirectory: "Fixtures"),
       let scriptURL = Bundle.module.url(forResource: "fake-pi", withExtension: "py", subdirectory: "Fixtures") else { fatalError("fixtures missing") }
@@ -137,8 +140,25 @@ let script = work.appendingPathComponent("fake-pi.py"); try FileManager.default.
 try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 let runner = Runner(options, fixtures, script, work)
 if options.live > 0 { await liveRun(options, fixtures) }
+if options.asks {
+    if options.fake {
+        let config = work.appendingPathComponent("config-fake.json")
+        try JSONSerialization.data(withJSONObject: ["log": work.appendingPathComponent("pi.log").path, "coldSeconds": 0, "sessionSeconds": 0, "response": "", "gateText": "",
+            "firstTokenSeconds": 0.05, "gateSeconds": 0, "chunkChars": fixtures.chunkChars, "charsPerSecond": fixtures.charsPerSecond, "providerScale": 0]).write(to: config)
+        setenv("FAKE_PI_CONFIG", config.path, 1)
+    }
+    guard ["codex", "antigravity"].contains(options.route) else { print("--route is codex or antigravity"); exit(2) }
+    var executable = options.fake ? script.path : CodexProvider.locatePi()
+    if options.route == "antigravity" {
+        let agy = work.appendingPathComponent("fake-agy.py")
+        try FileManager.default.copyItem(at: Bundle.module.url(forResource: "fake-agy", withExtension: "py", subdirectory: "Fixtures")!, to: agy)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: agy.path)
+        executable = options.fake ? agy.path : AntigravityProvider.locateAgy()
+    }
+    await asksRun(options, executable: executable)
+}
 func makeEngine() -> CompanionEngine {
-    CompanionEngine(provider: CodexProvider(executable: script.path), models: ModelSettings(gate: "gate-model", answer: "answer-model"), inspector: ReferencePictureInspector(), stateFolder: nil)
+    CompanionEngine(provider: CodexProvider(executable: script.path), models: ModelSettings(gate: "gate-model", answer: "answer-model"), stateFolder: nil)
 }
 func ms(_ v: Double?) -> String { v.map { String(format: "%.0f", $0 * 1000) } ?? "-" }
 func summary(_ v: [Double]) -> String { v.isEmpty ? "-" : "\(ms(median(v)))/\(ms(v.max()))" }
@@ -148,15 +168,15 @@ print("columns are p50/max in ms. total = ask to first thing shown; engine = tot
 var rows: [Row] = []; var providers: [String: [String: Double]] = [:]
 let conditions = ["cold", "warm", "after-cancel"]
 for scenario in fixtures.scenarios where options.only == nil || options.only == scenario.name {
-    let trig = triggerChunks(scenario, chunk: fixtures.chunkChars)
-    // Recorded provider time to the same two moments: first-token (or gate) time plus the synthetic pace up to the triggering chunk.
+    let trig = triggerChunk(scenario, chunk: fixtures.chunkChars)
+    // Recorded provider time to the same moment: first-token (or gate) time plus the synthetic pace up to the triggering chunk.
     let pace = Double(fixtures.chunkChars) / fixtures.charsPerSecond, lead = scenario.firstTokenSeconds + (scenario.kind == "read" ? scenario.gateSeconds + Double(scenario.gateText.count / fixtures.chunkChars) * pace : 0)
-    let providerText = trig.text.map { lead + Double($0) * pace }, providerStep = trig.step.map { lead + Double($0) * pace }
-    print("\(scenario.name): recorded provider time to first text \(ms(providerText)) ms, to first picture step \(ms(providerStep)) ms (first token \(ms(scenario.firstTokenSeconds)) ms)")
-    providers[scenario.name] = ["text": providerText ?? -1, "step": providerStep ?? -1]
+    let providerText = trig.map { lead + Double($0) * pace }
+    print("\(scenario.name): recorded provider time to first text \(ms(providerText)) ms (first token \(ms(scenario.firstTokenSeconds)) ms)")
+    providers[scenario.name] = ["text": providerText ?? -1]
     for gap in options.gaps {
         for condition in conditions {
-            var texts: [Sample] = [], steps: [Sample] = []
+            var texts: [Sample] = []
             for _ in 0..<options.runs {
                 await runner.beginEngine(); _ = try? await runner.configure(scenario)
                 let engine = makeEngine()
@@ -178,21 +198,18 @@ for scenario in fixtures.scenarios where options.only == nil || options.only == 
                         sample = try await runner.ask(scenario, engine: engine, trigger: trig)
                     }
                     texts.append(sample)
-                    if sample.stepTotal != nil { steps.append(sample) }
                 } catch { print("  run failed: \(error)") }
                 await engine.shutdown()
             }
-            rows.append(Row(scenario: scenario.name, condition: condition, gap: gap, text: texts, step: steps))
+            rows.append(Row(scenario: scenario.name, condition: condition, gap: gap, text: texts))
             let tt = texts.compactMap(\.total), te = texts.compactMap(\.engine), tb = texts.compactMap(\.before)
-            let st = steps.compactMap(\.stepTotal), se = steps.compactMap(\.stepEngine)
-            print(String(format: "%-12@ %-13@ gap %.0fs  text total %@  engine %@  before %@   step total %@  engine %@  (n=%d/%d)", scenario.name as NSString, condition as NSString, gap, summary(tt), summary(te), summary(tb), summary(st), summary(se), texts.count, steps.count))
+            print(String(format: "%-12@ %-13@ gap %.0fs  text total %@  engine %@  before %@  (n=%d)", scenario.name as NSString, condition as NSString, gap, summary(tt), summary(te), summary(tb), texts.count))
         }
     }
 }
 if let path = options.json {
     let out = rows.map { r -> [String: Any] in
         ["scenario": r.scenario, "condition": r.condition, "gap": r.gap, "textTotal": r.text.compactMap(\.total), "textEngine": r.text.compactMap(\.engine), "before": r.text.compactMap(\.before),
-         "stepTotal": r.step.compactMap(\.stepTotal), "stepEngine": r.step.compactMap(\.stepEngine),
          "traceMedianMs": Dictionary(uniqueKeysWithValues: Set(r.text.flatMap { $0.trace.keys }.map { $0 }).compactMap { k in median(r.text.compactMap { $0.trace[k] }).map { (k, $0) } })]
     }
     try JSONSerialization.data(withJSONObject: ["options": ["runs": options.runs, "piCold": options.piCold, "piSession": options.piSession, "providerScale": options.scale], "providerSeconds": providers, "rows": out], options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))

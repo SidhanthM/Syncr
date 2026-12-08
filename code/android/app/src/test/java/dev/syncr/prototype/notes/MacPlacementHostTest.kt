@@ -20,7 +20,7 @@ class MacPlacementHostTest {
         scale: Double = 1.0, id: String = "tb", cards: List<LayoutCard> = emptyList(), extra: List<LayoutBlock> = emptyList()) =
         MacLayout(LinkMessage.Layout("n", "sheet", scale, listOf(LayoutBlock(id, stamp, x, w, starts, tops)) + extra, cards))
 
-    private fun build(note: NoteSnapshot, mac: MacLayout?) = NoteTextSceneBuilder(t.shaper) { null }.build(note, mac = mac)
+    private fun build(note: NoteSnapshot, mac: MacLayout?) = NoteTextSceneBuilder(t.shaper).build(note, mac = mac)
     private fun doc(text: String = this.text) = t.note(listOf(t.block(text)))
     private fun at(s: NoteTextScene, word: String) = t.texts(s).first { it.text.trim() == word }
 
@@ -125,7 +125,7 @@ class MacPlacementHostTest {
 
     @Test fun theNotesScreenIsUntouched() {
         // Built the way the notes screen builds it (no layout), nothing of the Mac's is in the scene.
-        val s = NoteTextSceneBuilder(t.shaper) { null }.build(doc())
+        val s = NoteTextSceneBuilder(t.shaper).build(doc())
         assertEquals(100f, at(s, "second").x, 0.01f)
         assertEquals(listOf(260f, 342f, 424f, 506f), s.lines.map { it.top })
     }

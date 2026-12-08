@@ -3,37 +3,6 @@ import SyncrCore
 import SyncrCompanion
 import SyncrMacKit
 
-private let rotatedSVG = """
-<svg viewBox="0 0 320 160"><text x="16" y="24" font-size="16" font-family="var(--font-voice)" fill="var(--ink)">Title label</text>
-<g data-step="1" data-caption="A line."><line x1="30" y1="120" x2="250" y2="120" stroke="var(--voice)" stroke-width="1.5"/><text x="150" y="110" font-size="12" font-family="var(--font-sans)" fill="var(--muted)" text-anchor="middle" transform="rotate(-8 150 110)">slope</text></g>
-<g data-step="2" data-caption="A box."><rect x="40" y="50" width="120" height="40" stroke="var(--ink)" fill="none"/><text x="100" y="75" font-size="14" font-family="var(--font-voice)" fill="var(--soft)" text-anchor="middle">box</text></g></svg>
-"""
-
-@MainActor private func render(_ content: NSView, dark: Bool) -> NSBitmapImageRep {
-    let view = ThemedView(frame: content.bounds)
-    view.fill = Theme.page
-    content.removeFromSuperview(); view.addSubview(content)
-    view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-    view.layoutSubtreeIfNeeded()
-    let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width), pixelsHigh: Int(view.bounds.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    bitmap.size = view.bounds.size
-    view.cacheDisplay(in: view.bounds, to: bitmap)
-    return bitmap
-}
-
-/// Mean absolute difference per channel (0 to 255) over the pixels where either image differs from `paper`.
-@MainActor private func difference(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> (mean: Double, changed: Int) {
-    var total = 0.0, changed = 0
-    let w = min(a.pixelsWide, b.pixelsWide), h = min(a.pixelsHigh, b.pixelsHigh)
-    for y in 0..<h { for x in 0..<w {
-        guard let p = a.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), let q = b.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-        let d = abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent) + abs(p.blueComponent - q.blueComponent)
-        if d > 0.12 { changed += 1 }
-        total += Double(d) / 3
-    } }
-    return (total / Double(max(1, w * h)) * 255, changed)
-}
-
 @MainActor private func wait(_ done: () -> Bool) throws {
     let end = Date().addingTimeInterval(15)
     while !done() {
@@ -42,7 +11,7 @@ private let rotatedSVG = """
     }
 }
 
-/// Notebook round 2: the text column, formatted companion text, ask threads, selectable picture labels.
+/// Notebook round 2: the text column, formatted companion text, ask threads.
 @MainActor func notebookRound2Checks() throws {
     // Formatted text: paragraphs, lists, inline code, fenced blocks (also unterminated while streaming).
     let sample = "Use a hash map.\n\n1. Walk the list.\n2. Look up `target - n`.\n\n- fast\n- simple\n\n```python\ndef two_sum(nums, target):\n    seen = {}\n    return []\n```\nDone."
@@ -126,45 +95,20 @@ private let rotatedSVG = """
     let answers = s.companionItems.compactMap { v -> String? in if case .threadMessage(thread, _, .companion, let t, _) = v.body { return t }; return nil }
     try check(answers.count == 1 && answers[0].contains("```python"), "the answer is a Companion message on the thread")
     try check(s.textBlocks.first { $0.role == .document }?.text == text, "the note's own text is untouched by the ask and the answer")
-
-    // Picture labels: real text, one selection at a time, the same pixels as the drawn labels, in both themes.
-    let inspector = CorePictureInspector()
-    let rotated = try CorePictureInspector.mac(svg: try inspector.filter(svg: rotatedSVG))
-    for (name, picture) in [("fixture", MacPicture.fixture), ("rotated", rotated)] {
-        let fit = PictureRenderer.bounds(picture), width: CGFloat = 640, height = ceil(width * fit.height / fit.width)
-        let canvas = PictureCanvas(frame: CGRect(x: 0, y: 0, width: width, height: height))
-        canvas.picture = picture; canvas.step = picture.steps.count; canvas.progress = 1
-        let labelItems = (picture.always + picture.steps.flatMap(\.items)).filter { if case .text = $0 { return true }; return false }
-        let visible = PictureRenderer.labels(picture, through: picture.steps.count).count
-        try check(canvas.labelViews.filter { !$0.isHidden }.count == visible && visible > 0 && visible <= labelItems.count, "\(name): one text view per shown label (\(visible))")
-        for dark in [false, true] {
-            let overlay = render(canvas, dark: dark)
-            guard let drawn = PictureRenderer.image(picture, through: picture.steps.count, width: width, dark: dark) else { throw CheckFailure(description: "reference image") }
-            let (mean, changed) = difference(overlay, drawn)
-            print("  labels vs drawn \(name) \(dark ? "dark" : "light"): mean \(String(format: "%.3f", mean)), \(changed) px differ")
-            if let dir = ProcessInfo.processInfo.environment["SYNCR_R2_DUMP"] {
-                try? overlay.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/\(name)-\(dark ? "dark" : "light")-overlay.png"))
-                try? drawn.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/\(name)-\(dark ? "dark" : "light")-drawn.png"))
-            }
-            try check(mean < 3 && changed < Int(width * CGFloat(height) * 0.02), "\(name) \(dark ? "dark" : "light"): labels land where they were drawn (mean \(String(format: "%.2f", mean)), \(changed) px differ)")
-        }
-        // One at a time: selecting in one label clears the other.
-        let views = canvas.labelViews.filter { !$0.isHidden }.sorted { $0.string < $1.string }
-        guard views.count >= 2 else { continue }
-        views[0].setSelectedRange(NSRange(location: 0, length: views[0].string.utf16.count)); views[0].onFocus?()
-        views[1].setSelectedRange(NSRange(location: 0, length: min(2, views[1].string.utf16.count))); views[1].onFocus?()
-        try check(views[0].selectedRange().length == 0 && views[1].selectedRange().length > 0, "\(name): selecting one label clears the other")
-        let picked = (views[1].string as NSString).substring(with: views[1].selectedRange())
-        try check(!picked.isEmpty && views[1].isSelectable && !views[1].isEditable, "\(name): a label's text can be selected and copied one at a time (\"\(picked)\")")
+    // The thread is the owner's, so pinning and dismissing it are the owner's edits, undone with theirs.
+    func state(_ s: NoteSnapshot) -> MarginState? {
+        if case .marginNote(_, _, _, _, let value, _) = s.companionItems.first(where: { $0.id == thread })?.body { return value }
+        return nil
     }
-    // Step playback: a label fades in with the last step and is hidden by a later step's hide list.
-    let canvas = PictureCanvas(frame: CGRect(x: 0, y: 0, width: 640, height: ceil(640 * PictureRenderer.bounds(.fixture).height / PictureRenderer.bounds(.fixture).width)))
-    canvas.picture = .fixture; canvas.step = 3; canvas.progress = 0.1
-    let early = canvas.labelViews.filter { !$0.isHidden && $0.string == "Backtrack" }.count
-    canvas.progress = 1
-    let late = canvas.labelViews.filter { !$0.isHidden && $0.string == "Backtrack" }.count
-    try check(early == 0 && late == 1, "labels of the step being drawn appear with the end of its stroke")
-    canvas.step = 1
-    try check(canvas.labelViews.filter { !$0.isHidden && $0.string == "Backtrack" }.isEmpty && canvas.labelViews.contains { !$0.isHidden && $0.string == "Q" }, "going back a step removes later labels")
-    print("Notebook round 2 checks: OK (formatted text, code blocks, column borders as preferences, ask thread storage, selectable picture labels)")
+    for wanted in [MarginState.pinned, .dismissed] {
+        s = try edit { try CompanionStore.setState(thread, wanted, note: $0) }
+        try check(state(s) == wanted, "the owner's ask thread is \(wanted)")
+        s = try edit { note in
+            let user = try note.snapshot()
+            _ = try note.submit(command: Command(operationId: newId(), dependencies: user.undoDependencies, body: .undo(targetOperationId: user.undoTarget!)))
+        }
+        try check(state(s) == .open, "the owner's undo takes back \(wanted)")
+    }
+
+    print("Notebook round 2 checks: OK (formatted text, code blocks, column borders as preferences, ask thread storage)")
 }

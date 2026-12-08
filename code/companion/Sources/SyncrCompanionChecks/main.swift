@@ -41,7 +41,7 @@ private func passageAnchorChecks() async throws {
 private func inkRegionChecks() async throws {
     let ink = RequestInput(markdown: "", pagePNG: Data([1, 2, 3]))
     let request = try StreamRequest(model: "m", input: ink)
-    try check(request.system.contains("\"region\"") && !request.system.contains("\"quote\":") && request.prefix.isEmpty && request.images.map(\.id) == ["ink-page"], "ink-only prompt")
+    try check(request.system.contains("\"region\"") && !request.system.contains("\"quote\":") && request.images.map(\.id) == ["ink-page"], "ink-only prompt")
     func line(_ region: String, extra: String = "") -> String { "{\"type\":\"margin\",\(extra)\"region\":\(region),\"kind\":\"question\",\"text\":\"What connects these boxes?\"}\n" }
     func items(_ text: String, _ input: RequestInput) throws -> [StreamItem] {
         var parser = ItemStreamParser(input: input); var found: [StreamItem] = []
@@ -70,8 +70,8 @@ private func responsePlanChecks() async throws {
     let margin = StreamItem.margin(quote: "cache", kind: "flag", text: "When?")
     let dropped = ResponsePlan.additions([.margin(quote: "invented", kind: "flag", text: "No"), .reply(threadID: "invented", text: "No")], markdown: "cache", threadIDs: [])
     try check(dropped.isEmpty, "unmatched passages and unknown threads dropped")
-    let sourced = ResponsePlan.additions([margin, .picture(id: "p", quote: "cache", title: "t", svg: "<svg/>"), .sources([source])], markdown: "cache", threadIDs: [])
-    guard sourced.count == 2, case .margin(_, _, _, let cited) = sourced[0] else { throw CheckFailure("margin and picture planned") }
+    let sourced = ResponsePlan.additions([margin, .sources([source])], markdown: "cache", threadIDs: [])
+    guard sourced.count == 1, case .margin(_, _, _, let cited) = sourced[0] else { throw CheckFailure("margin planned") }
     try check(cited == [source], "sources belong to the margin note before them")
     let capped = ResponsePlan.additions([margin, margin], markdown: "cache", threadIDs: [], readingAlong: true, unpinnedNotes: 2)
     try check(capped.count == 1, "one margin per reading pass")
@@ -151,7 +151,7 @@ private let companionSuite: [AsyncCheck] = [
 ]
 
 /// Every check, in the order a full run takes them. A group is the command-line flag that runs its checks.
-private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + [
+private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + antigravitySuite + [
     AsyncCheck("codex-idle", "codex-idle") { try await withTempFolder { try await codexIdleChecks(tmp: $0) } },
 ]
 

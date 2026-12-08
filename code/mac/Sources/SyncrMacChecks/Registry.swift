@@ -14,7 +14,7 @@ import SyncrCheckKit
         Check("companion.off", "companion-off") { try companionOffChecks() },
         Check("companion.off-in-flight", "companion-off") { try companionOffInFlightChecks() },
         Check("companion.page-context") { try companionPageContextChecks() },
-        Check("companion.pictures") { try pictureSurfaceChecks() },
+        Check("companion.images") { try noteImageChecks() },
         Check("companion.v2", "companion-v2") { try companionV2Checks() },
         Check("notebook.round2", "round2") { try notebookRound2Checks() },
     ],

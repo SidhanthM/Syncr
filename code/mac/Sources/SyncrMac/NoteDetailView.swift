@@ -559,8 +559,8 @@ import SyncrCore
 
     // MARK: The companion's cards (`CompanionCardLayer`)
 
-    package func showCompanion(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
-        cards.show(items: items, colour: colour, controller: controller, drawings: drawings, images: images, warnings: warnings)
+    package func showCompanion(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, images: [ImageMarkView] = []) {
+        cards.show(items: items, colour: colour, controller: controller, images: images)
     }
     /// The answer being written, under the passage it answers, with the named step. `passageEnd` is a UTF-16 offset in
     /// the text; nil clears it.
@@ -568,8 +568,6 @@ import SyncrCore
         cards.showStreamAnswer(passageEnd: passageEnd, text: text, step: step, thread: thread, keep: keep)
     }
     package func showStreamText(_ text: String?) { cards.showStreamText(text) }
-    package func showStreamPlaceholder(_ on: Bool) { cards.showStreamPlaceholder(on) }
-    func showStreamPicture(_ picture: MacPicture?, step: Int? = nil, animate: Bool = true) { cards.showStreamPicture(picture, step: step, animate: animate) }
     /// `keepAnswer`: the pass ended with an answer to store, so its words stay up until the stored reply arrives.
     package func clearStream(keepAnswer: Bool = false) { cards.clearStream(keepAnswer: keepAnswer) }
 

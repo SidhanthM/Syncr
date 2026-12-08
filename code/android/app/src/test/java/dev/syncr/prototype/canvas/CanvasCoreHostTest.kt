@@ -61,7 +61,7 @@ class CanvasCoreHostTest {
         val a = note.snapshot().companionItems.single { it.id == anchor }
         note.submit(Command(newId(), listOf(a.head.operationId), CommandBody.CompanionMarks(listOf(
             CompanionMutation(margin, Base.Absent, false, CompanionBody.MarginNote(anchor, MarginKind.EXPLANATION, "A note beside it.", "staff", MarginState.OPEN, emptyList()))))))
-        val scene = NoteTextSceneBuilder(FakeShaper()) { null }.buildCanvas(note.snapshot())
+        val scene = NoteTextSceneBuilder(FakeShaper()).buildCanvas(note.snapshot())
         val block1 = scene.hits.single { it.target.id == blockId }
         val card = scene.hits.single { it.target.id == margin && it.target.response }
         assertEquals(block1.x + block1.width + NoteTextSceneBuilder.CARD_GAP, card.x, 0.5f)

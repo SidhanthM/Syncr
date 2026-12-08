@@ -1460,6 +1460,156 @@ public func FfiConverterTypeInkOut_lower(_ value: InkOut) -> UInt64 {
 
 
 
+public protocol InkSketcherProtocol: AnyObject, Sendable {
+    
+    /**
+     * The next bytes of the item, however they are cut.
+     */
+    func feed(bytes: Data)  -> [SketchEvent]
+    
+    /**
+     * The stream ended.
+     */
+    func finish()  -> [SketchEvent]
+    
+}
+open class InkSketcher: InkSketcherProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_syncr_core_fn_clone_inksketcher(self.handle, $0) }
+    }
+public convenience init(request: SketchRequest)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_constructor_inksketcher_new(
+        FfiConverterTypeSketchRequest_lower(request),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_syncr_core_fn_free_inksketcher(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The next bytes of the item, however they are cut.
+     */
+open func feed(bytes: Data) -> [SketchEvent]  {
+    return try!  FfiConverterSequenceTypeSketchEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inksketcher_feed(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The stream ended.
+     */
+open func finish() -> [SketchEvent]  {
+    return try!  FfiConverterSequenceTypeSketchEvent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_inksketcher_finish(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkSketcher: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = InkSketcher
+
+    public static func lift(_ handle: UInt64) throws -> InkSketcher {
+        return InkSketcher(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: InkSketcher) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkSketcher {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: InkSketcher, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkSketcher_lift(_ handle: UInt64) throws -> InkSketcher {
+    return try FfiConverterTypeInkSketcher.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkSketcher_lower(_ value: InkSketcher) -> UInt64 {
+    return FfiConverterTypeInkSketcher.lower(value)
+}
+
+
+
+
+
+
 /**
  * One pen stroke on the phone: what every frame of it says (given once), and, for a stroke that will be committed, its
  * samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
@@ -2163,7 +2313,7 @@ public protocol NoteProtocol: AnyObject, Sendable {
     func submit(command: Command) throws  -> Receipt
     
     /**
-     * The only agent text write is insertion of an existing picture's embed line.
+     * The companion's own writes. It never writes the user's text.
      */
     func submitAgent(command: Command) throws  -> Receipt
     
@@ -2433,7 +2583,7 @@ open func submit(command: Command)throws  -> Receipt  {
 }
     
     /**
-     * The only agent text write is insertion of an existing picture's embed line.
+     * The companion's own writes. It never writes the user's text.
      */
 open func submitAgent(command: Command)throws  -> Receipt  {
     return try  FfiConverterTypeReceipt_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -5855,6 +6005,63 @@ public func FfiConverterTypeFileOffer_lower(_ value: FileOffer) -> RustBuffer {
 }
 
 
+/**
+ * Frozen text and its version.
+ */
+public struct FrozenInk: Equatable, Hashable {
+    public var version: UInt32
+    public var bytes: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(version: UInt32, bytes: Data) {
+        self.version = version
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FrozenInk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrozenInk: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrozenInk {
+        return
+            try FrozenInk(
+                version: FfiConverterUInt32.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FrozenInk, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.version, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrozenInk_lift(_ buf: RustBuffer) throws -> FrozenInk {
+    return try FfiConverterTypeFrozenInk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrozenInk_lower(_ value: FrozenInk) -> RustBuffer {
+    return FfiConverterTypeFrozenInk.lower(value)
+}
+
+
 public struct ImageMarkView: Equatable, Hashable {
     public var id: MarkId
     public var authorId: AuthorId
@@ -6251,7 +6458,7 @@ public func FfiConverterTypeLayoutBlock_lower(_ value: LayoutBlock) -> RustBuffe
 
 
 /**
- * A card (margin note, answer card, picture card) as the Mac placed it, in canvas units.
+ * A card (margin note, answer card) as the Mac placed it, in canvas units.
  */
 public struct LayoutCard: Equatable, Hashable {
     public var id: String
@@ -6688,7 +6895,6 @@ public func FfiConverterTypeMarginInput_lower(_ value: MarginInput) -> RustBuffe
 
 public struct MarginItem: Equatable, Hashable {
     public var id: String
-    public var kind: MarginItemKind
     public var anchor: MarginAnchor
     /**
      * The card's measured height.
@@ -6697,12 +6903,11 @@ public struct MarginItem: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, kind: MarginItemKind, anchor: MarginAnchor, 
+    public init(id: String, anchor: MarginAnchor, 
         /**
          * The card's measured height.
          */height: Float) {
         self.id = id
-        self.kind = kind
         self.anchor = anchor
         self.height = height
     }
@@ -6724,7 +6929,6 @@ public struct FfiConverterTypeMarginItem: FfiConverterRustBuffer {
         return
             try MarginItem(
                 id: FfiConverterString.read(from: &buf), 
-                kind: FfiConverterTypeMarginItemKind.read(from: &buf), 
                 anchor: FfiConverterTypeMarginAnchor.read(from: &buf), 
                 height: FfiConverterFloat.read(from: &buf)
         )
@@ -6732,7 +6936,6 @@ public struct FfiConverterTypeMarginItem: FfiConverterRustBuffer {
 
     public static func write(_ value: MarginItem, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
-        FfiConverterTypeMarginItemKind.write(value.kind, into: &buf)
         FfiConverterTypeMarginAnchor.write(value.anchor, into: &buf)
         FfiConverterFloat.write(value.height, into: &buf)
     }
@@ -8902,250 +9105,6 @@ public func FfiConverterTypePersistReport_lower(_ value: PersistReport) -> RustB
 }
 
 
-public struct PictureBounds: Equatable, Hashable {
-    public var minX: Float
-    public var minY: Float
-    public var maxX: Float
-    public var maxY: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(minX: Float, minY: Float, maxX: Float, maxY: Float) {
-        self.minX = minX
-        self.minY = minY
-        self.maxX = maxX
-        self.maxY = maxY
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PictureBounds: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePictureBounds: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureBounds {
-        return
-            try PictureBounds(
-                minX: FfiConverterFloat.read(from: &buf), 
-                minY: FfiConverterFloat.read(from: &buf), 
-                maxX: FfiConverterFloat.read(from: &buf), 
-                maxY: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PictureBounds, into buf: inout [UInt8]) {
-        FfiConverterFloat.write(value.minX, into: &buf)
-        FfiConverterFloat.write(value.minY, into: &buf)
-        FfiConverterFloat.write(value.maxX, into: &buf)
-        FfiConverterFloat.write(value.maxY, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureBounds_lift(_ buf: RustBuffer) throws -> PictureBounds {
-    return try FfiConverterTypePictureBounds.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureBounds_lower(_ value: PictureBounds) -> RustBuffer {
-    return FfiConverterTypePictureBounds.lower(value)
-}
-
-
-public struct PictureDisplayList: Equatable, Hashable {
-    public var width: Float
-    public var height: Float
-    public var always: [PictureItem]
-    public var steps: [PictureStep]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(width: Float, height: Float, always: [PictureItem], steps: [PictureStep]) {
-        self.width = width
-        self.height = height
-        self.always = always
-        self.steps = steps
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PictureDisplayList: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePictureDisplayList: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureDisplayList {
-        return
-            try PictureDisplayList(
-                width: FfiConverterFloat.read(from: &buf), 
-                height: FfiConverterFloat.read(from: &buf), 
-                always: FfiConverterSequenceTypePictureItem.read(from: &buf), 
-                steps: FfiConverterSequenceTypePictureStep.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PictureDisplayList, into buf: inout [UInt8]) {
-        FfiConverterFloat.write(value.width, into: &buf)
-        FfiConverterFloat.write(value.height, into: &buf)
-        FfiConverterSequenceTypePictureItem.write(value.always, into: &buf)
-        FfiConverterSequenceTypePictureStep.write(value.steps, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureDisplayList_lift(_ buf: RustBuffer) throws -> PictureDisplayList {
-    return try FfiConverterTypePictureDisplayList.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureDisplayList_lower(_ value: PictureDisplayList) -> RustBuffer {
-    return FfiConverterTypePictureDisplayList.lower(value)
-}
-
-
-public struct PicturePoint: Equatable, Hashable {
-    public var x: Float
-    public var y: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(x: Float, y: Float) {
-        self.x = x
-        self.y = y
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PicturePoint: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePicturePoint: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PicturePoint {
-        return
-            try PicturePoint(
-                x: FfiConverterFloat.read(from: &buf), 
-                y: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PicturePoint, into buf: inout [UInt8]) {
-        FfiConverterFloat.write(value.x, into: &buf)
-        FfiConverterFloat.write(value.y, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePicturePoint_lift(_ buf: RustBuffer) throws -> PicturePoint {
-    return try FfiConverterTypePicturePoint.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePicturePoint_lower(_ value: PicturePoint) -> RustBuffer {
-    return FfiConverterTypePicturePoint.lower(value)
-}
-
-
-public struct PictureStep: Equatable, Hashable {
-    public var number: UInt32
-    public var caption: String
-    public var hide: [UInt32]
-    public var dim: [UInt32]
-    public var items: [PictureItem]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(number: UInt32, caption: String, hide: [UInt32], dim: [UInt32], items: [PictureItem]) {
-        self.number = number
-        self.caption = caption
-        self.hide = hide
-        self.dim = dim
-        self.items = items
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PictureStep: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePictureStep: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureStep {
-        return
-            try PictureStep(
-                number: FfiConverterUInt32.read(from: &buf), 
-                caption: FfiConverterString.read(from: &buf), 
-                hide: FfiConverterSequenceUInt32.read(from: &buf), 
-                dim: FfiConverterSequenceUInt32.read(from: &buf), 
-                items: FfiConverterSequenceTypePictureItem.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PictureStep, into buf: inout [UInt8]) {
-        FfiConverterUInt32.write(value.number, into: &buf)
-        FfiConverterString.write(value.caption, into: &buf)
-        FfiConverterSequenceUInt32.write(value.hide, into: &buf)
-        FfiConverterSequenceUInt32.write(value.dim, into: &buf)
-        FfiConverterSequenceTypePictureItem.write(value.items, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureStep_lift(_ buf: RustBuffer) throws -> PictureStep {
-    return try FfiConverterTypePictureStep.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureStep_lower(_ value: PictureStep) -> RustBuffer {
-    return FfiConverterTypePictureStep.lower(value)
-}
-
-
 /**
  * `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover keeps its
  * own counter); gaps are allowed because the sender queue merges frames, and sample indexes, not
@@ -9861,6 +9820,401 @@ public func FfiConverterTypeSheetView_lift(_ buf: RustBuffer) throws -> SheetVie
 #endif
 public func FfiConverterTypeSheetView_lower(_ value: SheetView) -> RustBuffer {
     return FfiConverterTypeSheetView.lower(value)
+}
+
+
+/**
+ * The strokes that draw one thing. Parts of one `element` (a node and its label) move together.
+ */
+public struct SketchPart: Equatable, Hashable {
+    public var kind: SketchPartKind
+    /**
+     * `n0` a node, `e0` an edge, `k0` a callout.
+     */
+    public var element: String
+    /**
+     * In drawing order.
+     */
+    public var strokes: [MarkId]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: SketchPartKind, 
+        /**
+         * `n0` a node, `e0` an edge, `k0` a callout.
+         */element: String, 
+        /**
+         * In drawing order.
+         */strokes: [MarkId]) {
+        self.kind = kind
+        self.element = element
+        self.strokes = strokes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchPart: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchPart: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchPart {
+        return
+            try SketchPart(
+                kind: FfiConverterTypeSketchPartKind.read(from: &buf), 
+                element: FfiConverterString.read(from: &buf), 
+                strokes: FfiConverterSequenceTypeMarkId.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchPart, into buf: inout [UInt8]) {
+        FfiConverterTypeSketchPartKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.element, into: &buf)
+        FfiConverterSequenceTypeMarkId.write(value.strokes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchPart_lift(_ buf: RustBuffer) throws -> SketchPart {
+    return try FfiConverterTypeSketchPart.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchPart_lower(_ value: SketchPart) -> RustBuffer {
+    return FfiConverterTypeSketchPart.lower(value)
+}
+
+
+public struct SketchRect: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+    public var width: Float
+    public var height: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float, width: Float, height: Float) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchRect: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchRect: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchRect {
+        return
+            try SketchRect(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                width: FfiConverterFloat.read(from: &buf), 
+                height: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchRect, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchRect_lift(_ buf: RustBuffer) throws -> SketchRect {
+    return try FfiConverterTypeSketchRect.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchRect_lower(_ value: SketchRect) -> RustBuffer {
+    return FfiConverterTypeSketchRect.lower(value)
+}
+
+
+/**
+ * Where a sketch goes, in the sheet's canvas units.
+ */
+public struct SketchRequest: Equatable, Hashable {
+    /**
+     * The same item and seed draw the same strokes.
+     */
+    public var seed: UInt32
+    /**
+     * The companion anchor item the sketch hangs from.
+     */
+    public var anchorId: MarkId
+    /**
+     * The note's text column.
+     */
+    public var columnX: Float
+    public var columnWidth: Float
+    /**
+     * The bottom of the anchored text: the drawing starts under it.
+     */
+    public var anchorY: Float
+    /**
+     * What labels and curves keep off, such as the user's strokes.
+     */
+    public var obstacles: [SketchRect]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The same item and seed draw the same strokes.
+         */seed: UInt32, 
+        /**
+         * The companion anchor item the sketch hangs from.
+         */anchorId: MarkId, 
+        /**
+         * The note's text column.
+         */columnX: Float, columnWidth: Float, 
+        /**
+         * The bottom of the anchored text: the drawing starts under it.
+         */anchorY: Float, 
+        /**
+         * What labels and curves keep off, such as the user's strokes.
+         */obstacles: [SketchRect]) {
+        self.seed = seed
+        self.anchorId = anchorId
+        self.columnX = columnX
+        self.columnWidth = columnWidth
+        self.anchorY = anchorY
+        self.obstacles = obstacles
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchRequest {
+        return
+            try SketchRequest(
+                seed: FfiConverterUInt32.read(from: &buf), 
+                anchorId: FfiConverterTypeMarkId.read(from: &buf), 
+                columnX: FfiConverterFloat.read(from: &buf), 
+                columnWidth: FfiConverterFloat.read(from: &buf), 
+                anchorY: FfiConverterFloat.read(from: &buf), 
+                obstacles: FfiConverterSequenceTypeSketchRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchRequest, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.seed, into: &buf)
+        FfiConverterTypeMarkId.write(value.anchorId, into: &buf)
+        FfiConverterFloat.write(value.columnX, into: &buf)
+        FfiConverterFloat.write(value.columnWidth, into: &buf)
+        FfiConverterFloat.write(value.anchorY, into: &buf)
+        FfiConverterSequenceTypeSketchRect.write(value.obstacles, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchRequest_lift(_ buf: RustBuffer) throws -> SketchRequest {
+    return try FfiConverterTypeSketchRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchRequest_lower(_ value: SketchRequest) -> RustBuffer {
+    return FfiConverterTypeSketchRequest.lower(value)
+}
+
+
+public struct SketchStep: Equatable, Hashable {
+    public var caption: String
+    /**
+     * Indexes into the sketch's parts, in drawing order.
+     */
+    public var parts: [UInt32]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(caption: String, 
+        /**
+         * Indexes into the sketch's parts, in drawing order.
+         */parts: [UInt32]) {
+        self.caption = caption
+        self.parts = parts
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchStep: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchStep {
+        return
+            try SketchStep(
+                caption: FfiConverterString.read(from: &buf), 
+                parts: FfiConverterSequenceUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchStep, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.caption, into: &buf)
+        FfiConverterSequenceUInt32.write(value.parts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchStep_lift(_ buf: RustBuffer) throws -> SketchStep {
+    return try FfiConverterTypeSketchStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchStep_lower(_ value: SketchStep) -> RustBuffer {
+    return FfiConverterTypeSketchStep.lower(value)
+}
+
+
+/**
+ * One stroke, ready for `MarkMutation::AddStroke`.
+ */
+public struct SketchStroke: Equatable, Hashable {
+    public var markId: MarkId
+    /**
+     * SYNS bytes; times start at 0.
+     */
+    public var samples: Data
+    public var brush: Brush
+    /**
+     * 1-based.
+     */
+    public var step: UInt32
+    /**
+     * Its index in the record's `parts`.
+     */
+    public var part: UInt32
+    /**
+     * The pause before it, when playing.
+     */
+    public var delayMs: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(markId: MarkId, 
+        /**
+         * SYNS bytes; times start at 0.
+         */samples: Data, brush: Brush, 
+        /**
+         * 1-based.
+         */step: UInt32, 
+        /**
+         * Its index in the record's `parts`.
+         */part: UInt32, 
+        /**
+         * The pause before it, when playing.
+         */delayMs: UInt32) {
+        self.markId = markId
+        self.samples = samples
+        self.brush = brush
+        self.step = step
+        self.part = part
+        self.delayMs = delayMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchStroke: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchStroke: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchStroke {
+        return
+            try SketchStroke(
+                markId: FfiConverterTypeMarkId.read(from: &buf), 
+                samples: FfiConverterData.read(from: &buf), 
+                brush: FfiConverterTypeBrush.read(from: &buf), 
+                step: FfiConverterUInt32.read(from: &buf), 
+                part: FfiConverterUInt32.read(from: &buf), 
+                delayMs: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchStroke, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.markId, into: &buf)
+        FfiConverterData.write(value.samples, into: &buf)
+        FfiConverterTypeBrush.write(value.brush, into: &buf)
+        FfiConverterUInt32.write(value.step, into: &buf)
+        FfiConverterUInt32.write(value.part, into: &buf)
+        FfiConverterUInt32.write(value.delayMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchStroke_lift(_ buf: RustBuffer) throws -> SketchStroke {
+    return try FfiConverterTypeSketchStroke.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchStroke_lower(_ value: SketchStroke) -> RustBuffer {
+    return FfiConverterTypeSketchStroke.lower(value)
 }
 
 
@@ -12343,7 +12697,24 @@ public enum CompanionBody: Equatable, Hashable {
     )
     case threadMessage(marginId: MarkId, order: UInt32, who: MessageWho, text: String, sources: [CompanionSource]
     )
+    /**
+     * Made by builds before ink. Read, merged and synced; never shown, and the companion cannot add one.
+     */
     case picture(anchorId: MarkId, title: String, svg: String
+    )
+    /**
+     * A drawing the companion made of its own strokes (companion ink v1 K7).
+     */
+    case sketch(anchorId: MarkId, 
+        /**
+         * Where the drawing's column edge and top were laid out, in the strokes' own coordinates. Never changes.
+         */originX: Float, originY: Float, 
+        /**
+         * Where that point sits from the anchored text: the one value that moves the whole sketch.
+         */offsetX: Float, offsetY: Float, parts: [SketchPart], 
+        /**
+         * In playing order.
+         */steps: [SketchStep]
     )
 
 
@@ -12376,6 +12747,9 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         )
         
         case 4: return .picture(anchorId: try FfiConverterTypeMarkId.read(from: &buf), title: try FfiConverterString.read(from: &buf), svg: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .sketch(anchorId: try FfiConverterTypeMarkId.read(from: &buf), originX: try FfiConverterFloat.read(from: &buf), originY: try FfiConverterFloat.read(from: &buf), offsetX: try FfiConverterFloat.read(from: &buf), offsetY: try FfiConverterFloat.read(from: &buf), parts: try FfiConverterSequenceTypeSketchPart.read(from: &buf), steps: try FfiConverterSequenceTypeSketchStep.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -12415,6 +12789,17 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
             FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterString.write(title, into: &buf)
             FfiConverterString.write(svg, into: &buf)
+            
+        
+        case let .sketch(anchorId,originX,originY,offsetX,offsetY,parts,steps):
+            writeInt(&buf, Int32(5))
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
+            FfiConverterFloat.write(originX, into: &buf)
+            FfiConverterFloat.write(originY, into: &buf)
+            FfiConverterFloat.write(offsetX, into: &buf)
+            FfiConverterFloat.write(offsetY, into: &buf)
+            FfiConverterSequenceTypeSketchPart.write(parts, into: &buf)
+            FfiConverterSequenceTypeSketchStep.write(steps, into: &buf)
             
         }
     }
@@ -14333,78 +14718,6 @@ public func FfiConverterTypeMarginAnchor_lower(_ value: MarginAnchor) -> RustBuf
 
 
 
-public enum MarginItemKind: Equatable, Hashable {
-    
-    /**
-     * A margin note, sorted by its passage and then its id.
-     */
-    case note
-    /**
-     * A picture whose embed line is gone: placed after every note, in the order given.
-     */
-    case picture
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MarginItemKind: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMarginItemKind: FfiConverterRustBuffer {
-    typealias SwiftType = MarginItemKind
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MarginItemKind {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .note
-        
-        case 2: return .picture
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MarginItemKind, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .note:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .picture:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMarginItemKind_lift(_ buf: RustBuffer) throws -> MarginItemKind {
-    return try FfiConverterTypeMarginItemKind.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMarginItemKind_lower(_ value: MarginItemKind) -> RustBuffer {
-    return FfiConverterTypeMarginItemKind.lower(value)
-}
-
-
-
-
 public enum MarginKind: Equatable, Hashable {
     
     case question
@@ -14730,6 +15043,11 @@ public enum MarkMutation: Equatable, Hashable {
     )
     case restorePage(sheetId: SheetId, base: Base
     )
+    /**
+     * A companion item added or changed in the same step as marks: a sketch and its strokes are one undo.
+     */
+    case setCompanionItem(mutation: CompanionMutation
+    )
 
 
 
@@ -14800,6 +15118,9 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
         )
         
         case 17: return .restorePage(sheetId: try FfiConverterTypeSheetId.read(from: &buf), base: try FfiConverterTypeBase.read(from: &buf)
+        )
+        
+        case 18: return .setCompanionItem(mutation: try FfiConverterTypeCompanionMutation.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -14931,6 +15252,11 @@ public struct FfiConverterTypeMarkMutation: FfiConverterRustBuffer {
             writeInt(&buf, Int32(17))
             FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBase.write(base, into: &buf)
+            
+        
+        case let .setCompanionItem(mutation):
+            writeInt(&buf, Int32(18))
+            FfiConverterTypeCompanionMutation.write(mutation, into: &buf)
             
         }
     }
@@ -15873,196 +16199,6 @@ public func FfiConverterTypePenLook_lower(_ value: PenLook) -> RustBuffer {
 
 
 
-public 
-enum PictureError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
-
-    
-    
-    case Limit
-    case Malformed
-    case Canvas
-    case Steps
-    case Empty
-    case References
-
-    
-
-    
-
-    
-    public var errorDescription: String? {
-        String(reflecting: self)
-    }
-    
-}
-
-#if compiler(>=6)
-extension PictureError: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePictureError: FfiConverterRustBuffer {
-    typealias SwiftType = PictureError
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureError {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-
-        
-
-        
-        case 1: return .Limit
-        case 2: return .Malformed
-        case 3: return .Canvas
-        case 4: return .Steps
-        case 5: return .Empty
-        case 6: return .References
-
-         default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PictureError, into buf: inout [UInt8]) {
-        switch value {
-
-        
-
-        
-        
-        case .Limit:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .Malformed:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .Canvas:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .Steps:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .Empty:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .References:
-            writeInt(&buf, Int32(6))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureError_lift(_ buf: RustBuffer) throws -> PictureError {
-    return try FfiConverterTypePictureError.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureError_lower(_ value: PictureError) -> RustBuffer {
-    return FfiConverterTypePictureError.lower(value)
-}
-
-
-
-public enum PictureItem: Equatable, Hashable {
-    
-    case polyline(points: [PicturePoint], closed: Bool, stroke: String, strokeWidth: Float, fill: String, bounds: PictureBounds
-    )
-    case text(text: String, x: Float, y: Float, anchor: String, baseline: String, font: String, size: Float, fill: String, 
-        /**
-         * Linear transform of glyphs around (x,y); tx/ty are zero.
-         */transform: Affine, bounds: PictureBounds
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PictureItem: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePictureItem: FfiConverterRustBuffer {
-    typealias SwiftType = PictureItem
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureItem {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .polyline(points: try FfiConverterSequenceTypePicturePoint.read(from: &buf), closed: try FfiConverterBool.read(from: &buf), stroke: try FfiConverterString.read(from: &buf), strokeWidth: try FfiConverterFloat.read(from: &buf), fill: try FfiConverterString.read(from: &buf), bounds: try FfiConverterTypePictureBounds.read(from: &buf)
-        )
-        
-        case 2: return .text(text: try FfiConverterString.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf), anchor: try FfiConverterString.read(from: &buf), baseline: try FfiConverterString.read(from: &buf), font: try FfiConverterString.read(from: &buf), size: try FfiConverterFloat.read(from: &buf), fill: try FfiConverterString.read(from: &buf), transform: try FfiConverterTypeAffine.read(from: &buf), bounds: try FfiConverterTypePictureBounds.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PictureItem, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .polyline(points,closed,stroke,strokeWidth,fill,bounds):
-            writeInt(&buf, Int32(1))
-            FfiConverterSequenceTypePicturePoint.write(points, into: &buf)
-            FfiConverterBool.write(closed, into: &buf)
-            FfiConverterString.write(stroke, into: &buf)
-            FfiConverterFloat.write(strokeWidth, into: &buf)
-            FfiConverterString.write(fill, into: &buf)
-            FfiConverterTypePictureBounds.write(bounds, into: &buf)
-            
-        
-        case let .text(text,x,y,anchor,baseline,font,size,fill,transform,bounds):
-            writeInt(&buf, Int32(2))
-            FfiConverterString.write(text, into: &buf)
-            FfiConverterFloat.write(x, into: &buf)
-            FfiConverterFloat.write(y, into: &buf)
-            FfiConverterString.write(anchor, into: &buf)
-            FfiConverterString.write(baseline, into: &buf)
-            FfiConverterString.write(font, into: &buf)
-            FfiConverterFloat.write(size, into: &buf)
-            FfiConverterString.write(fill, into: &buf)
-            FfiConverterTypeAffine.write(transform, into: &buf)
-            FfiConverterTypePictureBounds.write(bounds, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureItem_lift(_ buf: RustBuffer) throws -> PictureItem {
-    return try FfiConverterTypePictureItem.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePictureItem_lower(_ value: PictureItem) -> RustBuffer {
-    return FfiConverterTypePictureItem.lower(value)
-}
-
-
-
 
 public enum PreviewBody: Equatable, Hashable {
     
@@ -16441,6 +16577,205 @@ public func FfiConverterTypePullInput_lift(_ buf: RustBuffer) throws -> PullInpu
 #endif
 public func FfiConverterTypePullInput_lower(_ value: PullInput) -> RustBuffer {
     return FfiConverterTypePullInput.lower(value)
+}
+
+
+
+
+public enum SketchEvent: Equatable, Hashable {
+    
+    /**
+     * The layout is fixed from here: nothing moves.
+     */
+    case skeletonReady(bounds: SketchRect
+    )
+    /**
+     * A step's caption (companion text, not ink) and what it draws.
+     */
+    case step(step: UInt32, caption: String, strokes: [SketchStroke]
+    )
+    case callout(step: UInt32, strokes: [SketchStroke]
+    )
+    /**
+     * The item is whole: `strokes` draws what no step named, and `record` is the `CompanionBody::Sketch` to
+     * store with the strokes, in one `Marks` command.
+     */
+    case done(strokes: [SketchStroke], record: CompanionBody
+    )
+    /**
+     * The whole item is refused: drop every stroke given so far and answer in words.
+     */
+    case refused(reason: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SketchEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchEvent: FfiConverterRustBuffer {
+    typealias SwiftType = SketchEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .skeletonReady(bounds: try FfiConverterTypeSketchRect.read(from: &buf)
+        )
+        
+        case 2: return .step(step: try FfiConverterUInt32.read(from: &buf), caption: try FfiConverterString.read(from: &buf), strokes: try FfiConverterSequenceTypeSketchStroke.read(from: &buf)
+        )
+        
+        case 3: return .callout(step: try FfiConverterUInt32.read(from: &buf), strokes: try FfiConverterSequenceTypeSketchStroke.read(from: &buf)
+        )
+        
+        case 4: return .done(strokes: try FfiConverterSequenceTypeSketchStroke.read(from: &buf), record: try FfiConverterTypeCompanionBody.read(from: &buf)
+        )
+        
+        case 5: return .refused(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SketchEvent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .skeletonReady(bounds):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeSketchRect.write(bounds, into: &buf)
+            
+        
+        case let .step(step,caption,strokes):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(step, into: &buf)
+            FfiConverterString.write(caption, into: &buf)
+            FfiConverterSequenceTypeSketchStroke.write(strokes, into: &buf)
+            
+        
+        case let .callout(step,strokes):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt32.write(step, into: &buf)
+            FfiConverterSequenceTypeSketchStroke.write(strokes, into: &buf)
+            
+        
+        case let .done(strokes,record):
+            writeInt(&buf, Int32(4))
+            FfiConverterSequenceTypeSketchStroke.write(strokes, into: &buf)
+            FfiConverterTypeCompanionBody.write(record, into: &buf)
+            
+        
+        case let .refused(reason):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchEvent_lift(_ buf: RustBuffer) throws -> SketchEvent {
+    return try FfiConverterTypeSketchEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchEvent_lower(_ value: SketchEvent) -> RustBuffer {
+    return FfiConverterTypeSketchEvent.lower(value)
+}
+
+
+
+
+public enum SketchPartKind: Equatable, Hashable {
+    
+    case node
+    case edge
+    case label
+    case callout
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SketchPartKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchPartKind: FfiConverterRustBuffer {
+    typealias SwiftType = SketchPartKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchPartKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .node
+        
+        case 2: return .edge
+        
+        case 3: return .label
+        
+        case 4: return .callout
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SketchPartKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .node:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .edge:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .label:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .callout:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchPartKind_lift(_ buf: RustBuffer) throws -> SketchPartKind {
+    return try FfiConverterTypeSketchPartKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchPartKind_lower(_ value: SketchPartKind) -> RustBuffer {
+    return FfiConverterTypeSketchPartKind.lower(value)
 }
 
 
@@ -18673,56 +19008,6 @@ fileprivate struct FfiConverterSequenceTypePageView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypePicturePoint: FfiConverterRustBuffer {
-    typealias SwiftType = [PicturePoint]
-
-    public static func write(_ value: [PicturePoint], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypePicturePoint.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PicturePoint] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [PicturePoint]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePicturePoint.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypePictureStep: FfiConverterRustBuffer {
-    typealias SwiftType = [PictureStep]
-
-    public static func write(_ value: [PictureStep], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypePictureStep.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PictureStep] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [PictureStep]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePictureStep.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeRejectedOperation: FfiConverterRustBuffer {
     typealias SwiftType = [RejectedOperation]
 
@@ -18765,6 +19050,106 @@ fileprivate struct FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSheetView.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSketchPart: FfiConverterRustBuffer {
+    typealias SwiftType = [SketchPart]
+
+    public static func write(_ value: [SketchPart], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSketchPart.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SketchPart] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SketchPart]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSketchPart.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSketchRect: FfiConverterRustBuffer {
+    typealias SwiftType = [SketchRect]
+
+    public static func write(_ value: [SketchRect], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSketchRect.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SketchRect] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SketchRect]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSketchRect.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSketchStep: FfiConverterRustBuffer {
+    typealias SwiftType = [SketchStep]
+
+    public static func write(_ value: [SketchStep], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSketchStep.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SketchStep] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SketchStep]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSketchStep.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSketchStroke: FfiConverterRustBuffer {
+    typealias SwiftType = [SketchStroke]
+
+    public static func write(_ value: [SketchStroke], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSketchStroke.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SketchStroke] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SketchStroke]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSketchStroke.read(from: &buf))
         }
         return seq
     }
@@ -18998,23 +19383,23 @@ fileprivate struct FfiConverterSequenceTypeMarkMutation: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypePictureItem: FfiConverterRustBuffer {
-    typealias SwiftType = [PictureItem]
+fileprivate struct FfiConverterSequenceTypeSketchEvent: FfiConverterRustBuffer {
+    typealias SwiftType = [SketchEvent]
 
-    public static func write(_ value: [PictureItem], into buf: inout [UInt8]) {
+    public static func write(_ value: [SketchEvent], into buf: inout [UInt8]) {
         let len = Int32(value.count)
         writeInt(&buf, len)
         for item in value {
-            FfiConverterTypePictureItem.write(item, into: &buf)
+            FfiConverterTypeSketchEvent.write(item, into: &buf)
         }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PictureItem] {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SketchEvent] {
         let len: Int32 = try readInt(&buf)
-        var seq = [PictureItem]()
+        var seq = [SketchEvent]()
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePictureItem.read(from: &buf))
+            seq.append(try FfiConverterTypeSketchEvent.read(from: &buf))
         }
         return seq
     }
@@ -19040,6 +19425,31 @@ fileprivate struct FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSyncAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMarkId: FfiConverterRustBuffer {
+    typealias SwiftType = [MarkId]
+
+    public static func write(_ value: [MarkId], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMarkId.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MarkId] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MarkId]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMarkId.read(from: &buf))
         }
         return seq
     }
@@ -19487,7 +19897,7 @@ public func newId() -> String  {
 })
 }
 /**
- * The 23 built-in commands of editor-v2 §3.5 in menu order.
+ * The built-in commands of editor-v2 §3.5 in menu order.
  */
 public func slashCommands() -> [SlashCommandRow]  {
     return try!  FfiConverterSequenceTypeSlashCommandRow.lift(try! rustCall() {
@@ -19704,6 +20114,44 @@ public func encodeSamples(channels: SampleChannels)throws  -> Data  {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_encode_samples(
         FfiConverterTypeSampleChannels_lower(channels),uniffiCallStatus
+    )
+})
+}
+/**
+ * The pen's time off the paper before a stroke: a base gap plus the hop from where the last stroke ended, longer
+ * at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
+ */
+public func inkPauseMs(fromX: Float, fromY: Float, toX: Float, toY: Float, sameLabel: Bool, newStep: Bool) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_pause_ms(
+        FfiConverterFloat.lower(fromX),
+        FfiConverterFloat.lower(fromY),
+        FfiConverterFloat.lower(toX),
+        FfiConverterFloat.lower(toY),
+        FfiConverterBool.lower(sameLabel),
+        FfiConverterBool.lower(newStep),uniffiCallStatus
+    )
+})
+}
+/**
+ * The system prompt, over the 1,024 tokens a provider needs before it caches a prefix.
+ */
+public func inkPrompt() -> FrozenInk  {
+    return try!  FfiConverterTypeFrozenInk_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_prompt(uniffiCallStatus
+    )
+})
+}
+/**
+ * The ink item as JSON Schema, for constrained output. It carries the count budgets; the lengths are the
+ * reader's. Only the `graph` frame and the callouts that are built are offered.
+ */
+public func inkSchema() -> FrozenInk  {
+    return try!  FfiConverterTypeFrozenInk_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_schema(uniffiCallStatus
     )
 })
 }
@@ -19930,28 +20378,6 @@ public func pageSizes() -> [PageSize]  {
     )
 })
 }
-/**
- * Canonical sanitization, with bounded reference expansion checked before admission.
- */
-public func filterPicture(svg: String)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePictureError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_filter_picture(
-        FfiConverterString.lower(svg),uniffiCallStatus
-    )
-})
-}
-/**
- * Accepts untrusted SVG too: the same filtering/admission rules always apply.
- */
-public func pictureDisplayList(svg: String)throws  -> PictureDisplayList  {
-    return try  FfiConverterTypePictureDisplayList_lift(try rustCallWithError(FfiConverterTypePictureError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_picture_display_list(
-        FfiConverterString.lower(svg),uniffiCallStatus
-    )
-})
-}
 
 private enum InitializationResult {
     case ok
@@ -19980,7 +20406,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_new_id() != 45355) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_slash_commands() != 36239) {
+    if (uniffi_syncr_core_checksum_func_slash_commands() != 14425) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_typing_throttle() != 24201) {
@@ -20043,6 +20469,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_encode_samples() != 52417) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_ink_pause_ms() != 28381) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ink_prompt() != 38619) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ink_schema() != 6573) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20098,12 +20533,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_page_sizes() != 52857) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_filter_picture() != 12158) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_picture_display_list() != 5070) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 59112) {
@@ -20223,6 +20652,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 946) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_inksketcher_feed() != 33097) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_inksketcher_finish() != 2559) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_note_agent_author_id() != 3282) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20271,7 +20706,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_submit() != 50436) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_submit_agent() != 8656) {
+    if (uniffi_syncr_core_checksum_method_note_submit_agent() != 15634) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_sync_digest() != 52259) {
@@ -20494,6 +20929,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 34344) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_constructor_inksketcher_new() != 45534) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_linkwatch_new() != 2955) {

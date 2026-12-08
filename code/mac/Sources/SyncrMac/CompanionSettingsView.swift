@@ -12,10 +12,10 @@ import SyncrCompanion
     private let accountState = SettingsUI.label("Not checked", size: 11.5, colour: Theme.muted)
     private let key = NSSecureTextField(string: "")
     private let keyControls = NSStackView(), accountActions = NSStackView()
+    private let signInButton = ActionButton("Sign in with Codex…") {}
     private let tokens = NSTextField(), requests = NSTextField()
     private let usage = SettingsUI.label("", size: 11.5, colour: Theme.muted)
     private let limitsState = SettingsUI.label("", size: 11.5, colour: Theme.needsYou)
-    private let pictures = NSSwitch(), handDrawn = NSSwitch()
     private let voice = NSPopUpButton()
     private let speed = NSSlider(value: 0.5, minValue: 0.1, maxValue: 0.7, target: nil, action: nil)
     private let readerStack = NSStackView()
@@ -56,10 +56,8 @@ import SyncrCompanion
     func reloadPreferences() {
         guard let source else { return }
         let p = source.preferences
-        provider.selectItem(at: ["codex", "claude", "openai"].firstIndex(of: p.provider) ?? 0)
+        provider.selectItem(at: Self.providers.firstIndex(of: p.provider) ?? 0)
         tokens.stringValue = String(p.tokenLimit); requests.stringValue = String(p.requestLimit)
-        pictures.state = p.drawings ? .on : .off; handDrawn.state = p.handDrawn ? .on : .off
-        handDrawn.isEnabled = p.drawings
         showProviderControls()
         populateModels()
         updateUsage()
@@ -74,21 +72,27 @@ import SyncrCompanion
         guard let meter = source?.settingsMeter else { return }
         usage.stringValue = "Today · \(meter.tokens.formatted()) tokens · \(meter.requests.formatted()) requests · \(meter.unmeteredRequests.formatted()) without reported usage"
     }
+    private static let providers = ["codex", "claude", "openai", "antigravity"]
+    private var selectedProvider: String { Self.providers[max(0, provider.indexOfSelectedItem)] }
+    /// Claude and OpenAI take a key here; the other two sign in with their own tool in Terminal.
+    private var usesKey: Bool { ["claude", "openai"].contains(selectedProvider) }
+
     private func showProviderControls() {
-        let usesKey = provider.indexOfSelectedItem != 0
         keyControls.isHidden = !usesKey
         accountActions.isHidden = usesKey
+        signInButton.title = selectedProvider == "antigravity" ? "Sign in with Antigravity…" : "Sign in with Codex…"
         key.placeholderString = provider.indexOfSelectedItem == 2 ? "OpenAI API key" : "Claude API key"
     }
 
     private func buildProvider() {
         configure(provider, label: "Companion provider", action: #selector(providerChanged))
-        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API"])
+        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API", "Antigravity sign-in"])
         let refresh = ActionButton(link: "Refresh models", size: 12) { [weak self] in self?.source?.refreshModels() }
         let header = horizontal([provider, NSView(), refresh])
         accountState.setAccessibilityLabel("Provider connection status")
         accountActions.orientation = .horizontal
-        accountActions.addArrangedSubview(ActionButton("Sign in with Codex…") { [weak self] in self?.signIn() })
+        signInButton.run = { [weak self] in self?.signIn() }
+        accountActions.addArrangedSubview(signInButton)
         key.font = Theme.font; key.focusRingType = .none
         key.setAccessibilityLabel("Companion API key")
         key.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
@@ -108,7 +112,7 @@ import SyncrCompanion
         configure(asking, label: "Answer model", action: #selector(modelsChanged))
         addSection(.models, title: "Models", symbol: "cpu", rows: [
             field("Reading", detail: "Checks whether a passage needs attention.", control: reading, separator: true),
-            field("Answering & pictures", detail: "Explains the passage or draws an illustration.", control: asking)
+            field("Answering", detail: "Explains the passage and replies.", control: asking)
         ])
     }
     private func buildUsage() {
@@ -118,13 +122,7 @@ import SyncrCompanion
             field.setAccessibilityLabel(name)
             field.widthAnchor.constraint(equalToConstant: 120).isActive = true
         }
-        for (control, name) in [(pictures, "Pictures"), (handDrawn, "Hand-drawn lines")] {
-            control.controlSize = .small; control.target = self; control.action = #selector(picturesChanged)
-            control.setAccessibilityLabel(name)
-        }
-        addSection(.limits, title: "Pictures & usage", symbol: "slider.horizontal.3", rows: [
-            SettingsUI.row(title: "Pictures", detail: "Allow illustrations beside a passage.", control: pictures, separator: true),
-            SettingsUI.row(title: "Hand-drawn lines", detail: "Use a pen-like stroke; labels stay crisp.", control: handDrawn, separator: true),
+        addSection(.limits, title: "Usage", symbol: "slider.horizontal.3", rows: [
             SettingsUI.row(title: "Daily tokens", detail: "Pause at this limit until you confirm another request.", control: tokens, separator: true),
             SettingsUI.row(title: "Unmetered requests", detail: "Limit requests when a provider does not report token usage.", control: requests, separator: true),
             padded([usage, limitsState])
@@ -231,7 +229,7 @@ import SyncrCompanion
         guard let source else { return }
         key.stringValue = ""; models = []
         var p = source.preferences
-        p.provider = ["codex", "claude", "openai"][max(0, provider.indexOfSelectedItem)]
+        p.provider = selectedProvider
         p.readingModel = ""; p.askingModel = ""
         showProviderControls()
         source.savePreferences(p)
@@ -243,13 +241,6 @@ import SyncrCompanion
         if let id = reading.selectedItem?.representedObject as? String { p.readingModel = id }
         if let id = asking.selectedItem?.representedObject as? String { p.askingModel = id }
         source.savePreferences(p)
-    }
-    @objc private func picturesChanged() {
-        guard let source else { return }
-        var p = source.preferences
-        p.drawings = pictures.state == .on; p.handDrawn = handDrawn.state == .on
-        source.savePreferences(p)
-        handDrawn.isEnabled = p.drawings
     }
     @objc private func limitsChanged() {
         guard let source else { return }
@@ -282,7 +273,7 @@ import SyncrCompanion
         } catch { accountState.stringValue = error.localizedDescription }
     }
     private func removeKey() {
-        guard provider.indexOfSelectedItem != 0 else { return }
+        guard usesKey else { return }
         let removingOpenAI = provider.indexOfSelectedItem == 2
         guard let window else { return }
         SheetDialog.confirm(over: window, title: "Remove the saved API key?", detail: "Syncr will need a key before it can use this provider again.",
@@ -297,9 +288,14 @@ import SyncrCompanion
     }
     private func signIn() {
         // The provider tool owns its terminal login and token. No credential passes through this form.
-        let script = NSAppleScript(source: "tell application \"Terminal\" to do script \"pi\"")
+        let antigravity = selectedProvider == "antigravity"
+        let script = NSAppleScript(source: "tell application \"Terminal\" to do script \"\(antigravity ? "agy" : "pi")\"")
         var error: NSDictionary?
         _ = script?.executeAndReturnError(&error)
+        if antigravity {
+            accountState.stringValue = error == nil ? "Sign in to Antigravity in Terminal, then refresh models here." : "Open Terminal, run agy and sign in."
+            return
+        }
         accountState.stringValue = error == nil
             ? "In Terminal: /login → OpenAI Codex, then refresh models here."
             : "Open Terminal, run pi, then /login → OpenAI Codex (or run codex login)."

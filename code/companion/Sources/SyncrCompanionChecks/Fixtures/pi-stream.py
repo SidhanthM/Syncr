@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, sys, time
+import json, os, subprocess, sys, time
 
 def emit(value):
     print(json.dumps(value, separators=(',', ':')), flush=True)
@@ -21,6 +21,11 @@ for line in sys.stdin.buffer:
         if 'SIMULATE_DIE' in cmd['message']:
             emit({'type':'message_update','assistantMessageEvent':{'type':'text_delta','delta':'{"type":"margin"'}})
             os._exit(3)
+        if 'SIMULATE_HELPER' in cmd['message']:
+            # A grandchild that keeps our output open after we are gone, and shrugs off SIGTERM.
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'helper.pid'), 'w') as f:
+                f.write(str(subprocess.Popen(['sh', '-c', "trap '' TERM; exec sleep 8"]).pid))
+            os._exit(0)
         if 'SIMULATE_SLOW' in cmd['message']:
             emit({'type':'message_update','assistantMessageEvent':{'type':'text_delta','delta':'{"type":"margin"'}})
             time.sleep(30)

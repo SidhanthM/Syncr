@@ -2,9 +2,7 @@ package dev.syncr.prototype.notes
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Picture
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -19,9 +17,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import dev.syncr.core.NoteSnapshot
-import dev.syncr.core.PictureDisplayList
-import dev.syncr.core.PictureItem
-import dev.syncr.core.pictureDisplayList
 import dev.syncr.prototype.stipple.StippleFreeze
 import dev.syncr.prototype.stipple.PageChange
 import dev.syncr.prototype.stipple.Front
@@ -134,7 +129,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     fun hides(id: String?): Boolean = id != null && done?.hidden == id
 
     /** The document's own extra room and the text it was laid out for, from the scene on screen. */
-    fun extras(): Triple<Map<Int, Float>, Map<Int, Float>, String>? = done?.scene?.let { Triple(it.gaps, it.embeds, it.documentText) }
+    fun extras(): Pair<Map<Int, Float>, String>? = done?.scene?.let { it.gaps to it.documentText }
 
     /** The task box at a point of the page, if the scene on screen has one there: its block and line. */
     fun task(x: Float, y: Float): Pair<String, Int>? = done?.takeIf { it.key == queuedKey }?.scene?.tasks?.firstOrNull { it.contains(x, y) }?.let { it.blockId to it.line }
@@ -252,11 +247,10 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
         fun stale() = r.mine != generation || latest.newerWaiting
         if (stale()) return null
         val shaper = AndroidShaper()
-        val cache = HashMap<String, PictureDisplayList?>()
-        val builder = NoteTextSceneBuilder(shaper) { svg -> cache.getOrPut(svg) { try { pictureDisplayList(svg) } catch (_: Exception) { null } } }
+        val builder = NoteTextSceneBuilder(shaper)
         val scene = if (r.canvas) builder.buildCanvas(note, hide, r.mac) else builder.build(note, hide, title, r.offsets, r.mac)
         if (stale()) return null
-        val painter = TextPainter(dark, scene.pictures)
+        val painter = TextPainter(dark)
         if (r.canvas) {
             val tiles = tiled(scene, painter) { stale() } ?: return null
             return Done(key, dark, tiles, scene.bottom, scene.hits, hide, scene, note.noteId, change(note.noteId, scene, before, dark, cell, r.paper))
@@ -367,7 +361,7 @@ internal class AndroidShaper : Shaper {
 }
 
 /** Draws [Prim]s with Android paints. Colours follow the Mac's tokens (`code/shared/mac-theme.json`). */
-internal class TextPainter(private val dark: Boolean, private val pictures: Map<String, PictureDisplayList>) {
+internal class TextPainter(private val dark: Boolean) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun colour(t: Tok): Int = when (t) {
@@ -417,7 +411,6 @@ internal class TextPainter(private val dark: Boolean, private val pictures: Map<
                 if (p.dash.size >= 2) paint.pathEffect = android.graphics.DashPathEffect(p.dash.toFloatArray(), 0f)
                 canvas.drawLine(p.x1, p.y1, p.x2, p.y2, paint)
             }
-            is Prim.Picture -> pictures[p.key]?.let { picture(canvas, it, p) }
         }
     }
 
@@ -436,76 +429,5 @@ internal class TextPainter(private val dark: Boolean, private val pictures: Map<
             canvas.drawRect(x, p.baseline + paint.ascent(), x + w, p.baseline + paint.descent(), fill)
         }
         canvas.drawText(p.text, x, p.baseline, paint)
-    }
-
-    private fun token(t: String): Tok = when (t.replace("var(--", "").replace(")", "")) {
-        "soft", "voice" -> Tok.SOFT
-        "muted" -> Tok.MUTED
-        "hairline" -> Tok.HAIRLINE
-        "wash" -> Tok.INLINE_CODE
-        "page" -> Tok.PAGE
-        "none" -> Tok.CLEAR
-        else -> Tok.INK
-    }
-
-    /** The Mac's `PictureRenderer.draw` through the last step, with plain (not hand-wobbled) lines. */
-    private fun picture(canvas: Canvas, list: PictureDisplayList, at: Prim.Picture) {
-        val b = PictureGeometry.bounds(list)
-        val bw = b[2] - b[0]; val bh = b[3] - b[1]
-        val scale = minOf(at.w / maxOf(1f, bw), at.h / maxOf(1f, bh))
-        canvas.save()
-        canvas.translate(at.x + (at.w - bw * scale) / 2, at.y)
-        canvas.scale(scale, scale)
-        canvas.translate(-b[0], -b[1])
-        val hidden = HashSet<UInt>(); val dimmed = HashSet<UInt>()
-        for (s in list.steps) { hidden += s.hide; dimmed += s.dim }
-        items(canvas, list.always)
-        for ((index, step) in list.steps.withIndex()) {
-            if ((index + 1).toUInt() in hidden) continue
-            val layer = canvas.saveLayerAlpha(null, if ((index + 1).toUInt() in dimmed) 56 else 255)
-            items(canvas, step.items)
-            canvas.restoreToCount(layer)
-        }
-        canvas.restore()
-    }
-
-    private fun items(canvas: Canvas, items: List<PictureItem>) {
-        for (item in items) if (item is PictureItem.Polyline) {
-            val path = Path()
-            item.points.forEachIndexed { i, pt -> if (i == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y) }
-            if (item.closed) path.close()
-            if (token(item.fill) != Tok.CLEAR) {
-                paint.reset(); paint.isAntiAlias = true; paint.style = Paint.Style.FILL; paint.color = colour(token(item.fill))
-                canvas.drawPath(path, paint)
-            }
-            if (token(item.stroke) != Tok.CLEAR) {
-                paint.reset(); paint.isAntiAlias = true; paint.style = Paint.Style.STROKE; paint.strokeWidth = item.strokeWidth
-                paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND; paint.color = colour(token(item.stroke))
-                canvas.drawPath(path, paint)
-            }
-        }
-        // Labels after the lines, each with a page-coloured outline first so one never covers another's glyphs.
-        for (halo in listOf(true, false)) for (item in items) if (item is PictureItem.Text) label(canvas, item, halo)
-    }
-
-    private fun label(canvas: Canvas, t: PictureItem.Text, halo: Boolean) {
-        val shift = t.size * when (t.baseline) {
-            "middle" -> 0.26f; "central" -> 0.378f; "hanging" -> 0.705f; "text-before-edge" -> 0.9668f; "text-after-edge" -> -0.2109f; else -> 0f
-        }
-        val attr = Attr(size = t.size, family = if (t.font.contains("sans")) Family.SANS else Family.SERIF)
-        paint.reset(); paint.isAntiAlias = true
-        configure(paint, attr)
-        val width = paint.measureText(t.text)
-        val dx = when (t.anchor) { "middle" -> -width / 2; "end" -> -width; else -> 0f }
-        canvas.save()
-        canvas.translate(t.x, t.y)
-        canvas.concat(Matrix().apply { setValues(floatArrayOf(t.transform.a.toFloat(), t.transform.c.toFloat(), 0f, t.transform.b.toFloat(), t.transform.d.toFloat(), 0f, 0f, 0f, 1f)) })
-        if (halo) {
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = t.size * 0.16f; paint.color = colour(Tok.PAGE)
-        } else {
-            paint.style = Paint.Style.FILL; paint.color = colour(token(t.fill))
-        }
-        canvas.drawText(t.text, dx, shift, paint)
-        canvas.restore()
     }
 }

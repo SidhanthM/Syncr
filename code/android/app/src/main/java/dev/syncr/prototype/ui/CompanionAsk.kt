@@ -151,18 +151,17 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
  */
 @Composable
 internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft, selectionStart: Int, selectionEnd: Int,
-    initialPicture: Boolean = false, dismiss: () -> Unit, saved: () -> Unit) {
+    dismiss: () -> Unit, saved: () -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     val client = remember { SubscriptionClient.get(context) }
     val scope = rememberCoroutineScope()
     val passage = remember(draft) { PhoneCompanion.passage(draft.text, selectionStart, selectionEnd) }
     var question by rememberSaveable { mutableStateOf("") }
-    var picture by remember { mutableStateOf(initialPicture) }
     var model by remember { mutableStateOf<SubscriptionClient.Model?>(null) }
     var account by remember { mutableStateOf(false) }
     var streamed by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf<PhoneCompanion.Answer?>(null) }
+    var answer by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -181,12 +180,12 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 if (streamed.isNotEmpty() || answer != null) presence.leave()
                 streamed = ""; answer = null
                 val raw = if (using == null) StippleDebug.playRecording { streamed = it }
-                else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question, picture)) { streamed = it }
-                val parsed = PhoneCompanion.parse(raw)
-                answer = parsed
+                else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question)) { streamed = it }
+                val words = raw.trim()
+                answer = words
                 status = "Saving…"
-                val kept = repo.saveAsk(draft, passage, question, parsed)
-                if (kept) saved() else status = "Saved the answer. The picture did not pass Syncr's checks and was left out."
+                repo.saveAsk(draft, passage, question, words)
+                saved()
             } catch (e: CancellationException) { status = "Stopped. Nothing was saved."; throw e }
             catch (e: Exception) { status = e.message ?: "The request did not complete. Nothing was saved." }
             finally { busy = false }
@@ -211,8 +210,6 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 enabled = !busy, minLines = 2,
                 placeholder = if (passage != null) "Ask about this, or leave empty to have it explained" else "Ask a question; it becomes the note's next line")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Chip("Draw a picture", selected = picture, enabled = !busy,
-                    description = if (picture) "A picture is asked for with the answer. Turn off" else "Ask for a picture with the answer") { picture = !picture }
                 Spacer(Modifier.weight(1f))
                 PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
             }
@@ -226,15 +223,14 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
             }
             if (passage == null && draft.text.isBlank()) Text("This note has no text yet. Your question is added to it and the answer goes underneath.",
                 style = Syncr.type.caption, color = c.muted)
-            val (words, drawing) = answer?.let { it.text to (it.svg != null) } ?: PhoneCompanion.preview(streamed)
-            val has = words.isNotEmpty() || drawing
+            val words = answer ?: streamed.trim()
+            val has = words.isNotEmpty()
             LaunchedEffect(has) { if (has) presence.arrive() }
             // Waiting: the drifting band, until the first words.
             if (busy && !has) StippleBand()
             if (has) Column(Modifier.dissolve { presence.progress.value }.fillMaxWidth().border(1.dp, c.dots, RoundedCornerShape(12.dp)).padding(Space.l),
                 verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                if (words.isNotEmpty()) SelectionContainer { Text(words, style = Syncr.type.body, color = c.ink) }
-                if (drawing) Text(if (answer == null) "Drawing the picture…" else "With a picture.", style = Syncr.type.caption, color = c.muted)
+                SelectionContainer { Text(words, style = Syncr.type.body, color = c.ink) }
                 if (answer != null && !busy) Row { TextAction("Copy", { copyText(context, words) }) }
             }
             if (status.isNotEmpty()) Text(status, style = Syncr.type.caption, color = if (busy) c.muted else c.attention)

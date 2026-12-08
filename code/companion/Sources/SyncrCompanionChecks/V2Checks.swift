@@ -1,7 +1,6 @@
 import Foundation
 import SyncrCompanion
 import SyncrJudgment
-import SyncrReferenceInspector
 import SyncrCheckKit
 
 struct StreamHTTPFixture: HTTPTransport {
@@ -23,11 +22,9 @@ struct StreamHTTPFixture: HTTPTransport {
 private let input = RequestInput(markdown: "cache", changed: ByteSpan(start: 0, end: 5), instruction: "Explain cache")
 private let margin = "{\"type\":\"margin\",\"quote\":\"cache\",\"kind\":\"question\",\"text\":\"When is it invalidated?\"}\n"
 private let longMargin = "{\"type\":\"margin\",\"quote\":\"cache\",\"kind\":\"explanation\",\"text\":\"" + Array(repeating: "word", count: 100).joined(separator: " ") + "\"}\n"
-private let inspector = ReferencePictureInspector()
-private let pattern = PatternBook.all.first { $0.id == "table" }!
-private let formatted = "{\"type\":\"picture\",\"quote\":\"cache\",\"title\":\"Table\"}\n" + pattern.svg.replacingOccurrences(of:"</g>",with:"</g>\n") + "\n" + margin
-private let brokenSVG = pattern.svg.replacingOccurrences(of:"font-size=\"12\"",with:"font-size=\"9\"")
-private let brokenFormatted = formatted.replacingOccurrences(of:pattern.svg.replacingOccurrences(of:"</g>",with:"</g>\n"),with:brokenSVG)
+/// A model that draws although there is no picture item: the old header, and SVG.
+private let drawingHeader = "{\"type\":\"picture\",\"quote\":\"cache\",\"title\":\"Flow\"}\n"
+private let drawing = "<svg viewBox=\"0 0 320 80\">\n<g data-step=\"1\"><rect width=\"80\" height=\"40\"/></g>\n</svg>\n"
 private func collect(_ engine: CompanionEngine, _ event: EngineEvent, at: Double = 3) async throws -> [EngineOutput] {
     var result: [EngineOutput] = []
     for await value in try await engine.events(for:event,at:at) { result.append(value) }; return result
@@ -70,39 +67,10 @@ private func streamParserChecks() async throws {
     }
 }
 
-private func patternBookChecks(tmp: URL) async throws {
-    try check(PatternBook.all.count >= 12 && PatternBook.closest(to: "queens board undo").first?.id == "board", "pattern book and deterministic scorer")
-    for pattern in PatternBook.all {
-        let clean = try inspector.filter(svg: pattern.svg); let list = try inspector.displayList(svg: clean)
-        let findings = PictureCheck.inspect(list)
-        try check(findings.isEmpty, "pattern \(pattern.id): \(findings)")
-        try check(try inspector.displayList(svg: clean) == list, "deterministic fixture display list")
-    }
-    let label = PictureDrawItem(id: "label", text: "Test", x: 20, y: 30)
-    let line = PictureDrawItem(id: "line", points: [PicturePoint(10,60),PicturePoint(200,60)], stroke: "ink")
-    func list(_ items: [PictureDrawItem], caption: String = "A test.") -> PictureDisplayList { PictureDisplayList(height: 100, steps: [PictureStep(number: 1, caption: caption, items: items)]) }
-    let seeds: [(String, PictureDisplayList)] = [
-        ("overlap", list([label, PictureDrawItem(id: "other", text: "Crowded", x: 22, y: 30)])),
-        ("bounds", list([label, PictureDrawItem(id: "outside", points: [PicturePoint(-10,70),PicturePoint(100,70)])])),
-        ("empty", list([])),
-        ("legibility", list([PictureDrawItem(id: "tiny", text: "Tiny", x: 20, y: 30, fontSize: 9),line])),
-        ("truth", list([label,line], caption: "The shaded mark.")),
-        ("crowding", list((0..<17).map { PictureDrawItem(id: "dot\($0)", points: [PicturePoint(Double(10+$0),70)], fill: "ink") }))]
-    for (rule, seed) in seeds { try check(PictureCheck.inspect(seed).contains { $0.rule == rule }, "seed caught: \(rule)") }
-    try await expectError("the reference filter accepted stroke-dasharray") { _ = try inspector.filter(svg: PatternBook.all[0].svg.replacingOccurrences(of: "<svg ", with: "<svg stroke-dasharray=\"2\" ")) }
-    try check(PictureCheck.inspect(list([label,line], caption: "Find ‘Missing’. ")).contains { $0.rule == "truth" }, "named label truth")
-    try check(PictureCheck.inspect(list([label,PictureDrawItem(id: "through", points: [PicturePoint(0,25),PicturePoint(100,25)],stroke:"ink")])).contains { $0.rule == "overlap" }, "line-label overlap")
-    try check(!PictureCheck.acceptable([PictureFinding(rule:"bounds",step:1,items:[],detail:"outside")]), "major findings rejected")
-    try PatternBook.addPinned(svg: PatternBook.all[0].svg, description: "Pinned board", tags: ["pinned"], at: tmp, inspector: inspector)
-    try PatternBook.addPinned(svg: PatternBook.all[0].svg, description: "Pinned board", tags: ["pinned"], at: tmp, inspector: inspector)
-    try check(try PatternBook.loadPinned(at: tmp).count == 1, "checked pinned patterns deduplicate")
-    let arrowhead=PictureDrawItem(id:"head",points:[PicturePoint(20,70),PicturePoint(25,75),PicturePoint(20,80)],stroke:"ink")
-    try check(PictureCheck.inspect(list([label,arrowhead],caption:"The arrow points right.")).isEmpty,"arrow truth after core marker flattening")
-}
-
 private func requestShapeChecks() async throws {
     let style = try StreamRequest(model: "test", input: input)
-    try check(style.prefix.contains("<svg") && style.context.contains("Unchanged") && style.changed.contains("cache"), "cache order")
+    try check(style.context.contains("Unchanged") && style.changed.contains("cache"), "cache order")
+    try check(!style.wirePreview.lowercased().contains("svg") && !style.system.contains("picture"), "no picture is asked for")
     let modelDefaults = try ModelSettings.defaults(from: [ProviderModel(id:"gpt-6.1-terra",name:""),ProviderModel(id:"gpt-6.1-sol",name:"")])
     try check(modelDefaults.gate == "gpt-6.1-terra" && modelDefaults.answer == "gpt-6.1-sol", "defaults only from catalog")
 }
@@ -199,48 +167,32 @@ private func gateBudgetChecks() async throws {
     _ = try await collect(invalidEngine,.pause(input),at:3); try check(invalidGate.attempts == 1,"invalid gate never launches strong answer")
 }
 
-private func pictureRepairChecks(tmp: URL) async throws {
-    var parser = ItemStreamParser(input:input); var parsed: [ParsedStreamEvent] = []
-    try parser.append(formatted) { parsed.append($0) }; try parser.finish()
-    try check(parsed.filter { if case .pictureStep = $0 { return true }; return false }.count == 2,"step groups stream on close")
-    let repairProvider = RecordedStreamProvider(passes:[RecordedStreamPass(text:brokenFormatted),RecordedStreamPass(text:formatted)])
-    let repairing = CompanionEngine(provider:repairProvider,models:ModelSettings(gate:"s",answer:"a"),inspector:inspector,stateFolder:tmp)
-    let repaired = try await collect(repairing,.ask(input))
-    try check(repairProvider.attempts == 2 && repaired.contains { if case .item(.picture) = $0 { return true }; return false },"one repair yields checked picture")
-    let badRepairProvider = RecordedStreamProvider(passes:[RecordedStreamPass(text:brokenFormatted),RecordedStreamPass(text:brokenFormatted)])
-    let failedPicture = try await collect(CompanionEngine(provider:badRepairProvider,models:ModelSettings(gate:"s",answer:"a"),inspector:inspector),.ask(input))
-    try check(badRepairProvider.attempts == 2 && !failedPicture.contains { if case .item(.picture) = $0 { return true }; return false },"one failed repair falls back, no third call")
-}
-
-private func pictureFallbackChecks() async throws {
-    // Failed pictures may not add a second read-along margin, even when prose preceded the SVG.
-    for hasInspector in [false, true] {
-        for hasLead in [false, true] {
-            let gate = RecordedStreamPass(text:"{\"decision\":\"speak\",\"reason\":\"picture helps\",\"kind\":\"picture\"}\n")
-            var passes = [gate, RecordedStreamPass(text:(hasLead ? margin : "") + brokenFormatted)]
-            if hasInspector { passes.append(RecordedStreamPass(text:brokenFormatted)) }
-            let provider = RecordedStreamProvider(passes:passes)
-            let engine = CompanionEngine(provider:provider,models:ModelSettings(gate:"s",answer:"a"),inspector:hasInspector ? inspector : nil)
-            await engine.configure(mode:.thinksWithYou,unpinnedNotes:0); await engine.activity(at:0)
-            let output = try await collect(engine,.pause(input))
-            try check(output.filter { if case .item(.margin) = $0 { return true }; return false }.count == 1,"failed picture respects one read-along margin")
-            try check(provider.attempts == (hasInspector ? 3 : 2),"picture fallback has at most one repair")
-            if hasLead {
-                try check(output.contains { if case .pictureReplace(_,nil,let findings) = $0 { return findings.contains { $0.rule == "fallback" && $0.detail.contains("did not come out") } }; return false },"fallback warning accompanies existing prose without adding a note")
-            }
-        }
+/// There is no picture item. A model that draws anyway leaves its words, or nothing: never an error, and never a second call.
+private func drawnAnywayChecks() async throws {
+    let cases: [(answer: String, notes: Int)] = [
+        (drawingHeader + drawing + margin, 1),
+        (margin + "```svg\n" + drawing + "```\n", 1),
+        ("<?xml version=\"1.0\"?>\n<svg/>\n" + margin, 1),
+        (drawingHeader + drawing, 0),
+        (drawing, 0),
+        ("<svg viewBox=\"0 0 320 80\">\n<rect", 0),
+    ]
+    for (answer, notes) in cases {
+        let provider = RecordedStreamProvider(passes: [RecordedStreamPass(frames: answer.map { RecordedStreamFrame(.text(String($0))) })])
+        let out = try await collect(CompanionEngine(provider: provider, models: ModelSettings(gate: "s", answer: "a")), .ask(input))
+        let found = out.filter { if case .item(.margin) = $0 { return true }; return false }.count
+        let ended = out.contains { if case .finished = $0 { return true }; return false }
+        let failed = out.contains { if case .failed = $0 { return true }; return false }
+        let leaked = out.contains { if case .textPreview(let p?) = $0 { return p.text.contains("<") }; return false }
+        try check(found == notes && ended && !failed && !leaked && provider.attempts == 1, "drawn anyway: \(answer.debugDescription) gave \(found) notes, ended \(ended), failed \(failed)")
     }
-}
-
-private func pictureCancelChecks() async throws {
-    let partial=String(formatted.prefix(upTo:formatted.range(of:"<g data-step=\"2\"")!.lowerBound))
-    let stepProvider=RecordedStreamProvider(passes:[RecordedStreamPass(frames:[RecordedStreamFrame(.text(partial)),RecordedStreamFrame(.text("unfinished"),afterNanoseconds:500_000_000)])])
-    let stepEngine=CompanionEngine(provider:stepProvider,models:ModelSettings(gate:"s",answer:"a"),inspector:inspector)
-    let stepStream=try await stepEngine.events(for:.ask(input),at:0)
-    let stepReader=Task { var result:[EngineOutput]=[]; for await v in stepStream { result.append(v) }; return result }
-    try await Task.sleep(nanoseconds:30_000_000); await stepEngine.cancel()
-    let cancelledSteps=await stepReader.value
-    try check(cancelledSteps.contains { if case .pictureStep = $0 { return true }; return false } && cancelledSteps.contains { if case .pictureReplace(_,nil,_) = $0 { return true }; return false },"cancel removes complete provisional steps, stores no partial picture")
+    // The gate may still say picture; the answer is asked for in words.
+    let gate = RecordedStreamPass(text: "{\"decision\":\"speak\",\"reason\":\"r\",\"kind\":\"picture\"}\n")
+    let engine = CompanionEngine(provider: RecordedStreamProvider(passes: [gate, RecordedStreamPass(text: margin)]), models: ModelSettings(gate: "s", answer: "a"))
+    await engine.configure(mode: .thinksWithYou, unpinnedNotes: 0); await engine.activity(at: 0)
+    _ = try await collect(engine, .pause(input))
+    let sent = await engine.lastRequest ?? ""
+    try check(sent.contains("explanation about this passage") && !sent.contains("picture"), "a gate's picture becomes an explanation")
 }
 
 private func askThreadChecks() async throws {
@@ -276,11 +228,10 @@ private func askThreadChecks() async throws {
     let plainOut = try await collect(plainEngine, .ask(input))
     let plainSent = await plainEngine.lastRequest ?? ""
     try check(plainOut.contains { if case .item(.margin) = $0 { return true }; return false } && plainSent.contains("Asked directly: answer in margin items"), "ask without a thread unchanged")
-    // Steps for an ask with a picture and one repair, and for a read-along pass.
-    let stepProvider2 = RecordedStreamProvider(passes: [RecordedStreamPass(text: try replyLine(askID, "Here is the board.") + brokenFormatted), RecordedStreamPass(text: formatted)])
-    let stepOut = try await collect(CompanionEngine(provider: stepProvider2, models: ModelSettings(gate: "s", answer: "a"), inspector: inspector), .ask(askInput))
-    try check(stepNames(stepOut) == ["thinking", "writing", "sketching", "writing", "checking", "fixing", "checking"], "steps in order for an ask with a picture and a repair: \(stepNames(stepOut))")
-    try check(stepOut.contains { if case .item(.picture) = $0 { return true }; return false } && stepOut.contains { if case .item(.reply) = $0 { return true }; return false }, "ask thread answer plus repaired picture")
+    // Steps for an ask whose answer drew anyway, and for a read-along pass.
+    let stepProvider2 = RecordedStreamProvider(passes: [RecordedStreamPass(text: try replyLine(askID, "Here is the board.") + drawingHeader + drawing)])
+    let stepOut = try await collect(CompanionEngine(provider: stepProvider2, models: ModelSettings(gate: "s", answer: "a")), .ask(askInput))
+    try check(stepNames(stepOut) == ["thinking", "writing"] && stepOut.contains { if case .item(.reply) = $0 { return true }; return false }, "an ask whose answer drew: the reply, and its steps \(stepNames(stepOut))")
     let readProvider = RecordedStreamProvider(passes: [RecordedStreamPass(text: "{\"decision\":\"speak\",\"reason\":\"r\",\"kind\":\"question\"}\n"), RecordedStreamPass(text: margin)])
     let readEngine = CompanionEngine(provider: readProvider, models: ModelSettings(gate: "s", answer: "a"))
     await readEngine.configure(mode: .thinksWithYou, unpinnedNotes: 0); await readEngine.activity(at: 0)
@@ -302,7 +253,7 @@ private func liveAskCheck() async throws {
         if let h = FileHandle(forWritingAtPath: ledger) { try h.seekToEnd(); try h.write(contentsOf: entry); try h.close() }
         let thread = Conversation(id: "live-ask", quote: note, kind: "question", text: note, reader: "r", state: "open", messages: [ConversationMessage(who: "You", text: note)])
         let liveInput = RequestInput(markdown: note, selection: ByteSpan(start: 0, end: note.utf8.count), threads: [thread], instruction: note, askThreadID: "live-ask")
-        let engine = CompanionEngine(provider: provider, models: ModelSettings(gate: model, answer: model), inspector: ReferencePictureInspector())
+        let engine = CompanionEngine(provider: provider, models: ModelSettings(gate: model, answer: model))
         let out = try await collect(engine, .ask(liveInput), at: 0)
         let text = out.compactMap { if case .item(.reply(_, let t)) = $0 { return t }; return nil }
         print("LIVE steps:", stepNames(out), "replies:", text.count, "words:", text.map { ItemStreamParser.words($0) }, "codeBlock:", text.contains { $0.contains("```") }, "failed:", out.contains { if case .failed(let m) = $0 { print(m); return true }; return false })
@@ -324,13 +275,11 @@ private func judgmentChecks(tmp: URL) async throws {
         if speak {
             let obj:[String:Any]=["type":"margin","quote":c.passage,"kind":kind == "picture" ? "explanation":kind,"text":"The table shows the cases. Read each row in order."]
             let margin=String(decoding:try JSONSerialization.data(withJSONObject:obj),as:UTF8.self)+"\n"
-            let header:[String:Any]=["type":"picture","quote":c.passage,"title":"Cases"]
-            let answer=kind == "picture" ? String(decoding:try JSONSerialization.data(withJSONObject:header),as:UTF8.self)+"\n"+pattern.svg+"\n"+margin : margin
-            judgePasses.append(RecordedStreamPass(text:answer))
+            judgePasses.append(RecordedStreamPass(text:margin))
         }
     }
-    let scored=await JudgmentRunner(provider:RecordedStreamProvider(passes:judgePasses),models:ModelSettings(gate:"s",answer:"a"),inspector:inspector).run(cases:cases,route:"scorer-test")
-    try check(scored.quietWhenExpected.correct == 11 && scored.quietWhenExpected.total == 12 && scored.spokeWhenExpected.correct == 12 && scored.rightKind.correct == 12 && scored.rightPassage.correct == 12 && scored.picturePassRate.correct == 4,"judgment measures including a seeded false alarm and picture checks")
+    let scored=await JudgmentRunner(provider:RecordedStreamProvider(passes:judgePasses),models:ModelSettings(gate:"s",answer:"a")).run(cases:cases,route:"scorer-test")
+    try check(scored.quietWhenExpected.correct == 11 && scored.quietWhenExpected.total == 12 && scored.spokeWhenExpected.correct == 12 && scored.rightKind.correct == 12 && scored.rightPassage.correct == 12,"judgment measures including a seeded false alarm")
     try scored.write(to:tmp.appendingPathComponent("score.json"))
 }
 
@@ -405,16 +354,13 @@ private func piStallChecks(tmp: URL) async throws {
 
 let v2Suite: [AsyncCheck] = [
     AsyncCheck("v2.parser") { try await streamParserChecks() },
-    AsyncCheck("v2.pattern-book") { try await withTempFolder { try await patternBookChecks(tmp: $0) } },
     AsyncCheck("v2.request-shape") { try await requestShapeChecks() },
     AsyncCheck("v2.sse-routes") { try await sseRouteChecks() },
     AsyncCheck("v2.image-previews") { try await imagePreviewChecks() },
     AsyncCheck("v2.engine-death-and-cancel") { try await withTempFolder { try await engineDeathAndCancelChecks(tmp: $0) } },
     AsyncCheck("v2.scripted-hour") { try await withTempFolder { try await scriptedHourChecks(tmp: $0) } },
     AsyncCheck("v2.gate-budget") { try await gateBudgetChecks() },
-    AsyncCheck("v2.picture-repair") { try await withTempFolder { try await pictureRepairChecks(tmp: $0) } },
-    AsyncCheck("v2.picture-fallback") { try await pictureFallbackChecks() },
-    AsyncCheck("v2.picture-cancel") { try await pictureCancelChecks() },
+    AsyncCheck("v2.drawn-anyway") { try await drawnAnywayChecks() },
     AsyncCheck("v2.ask-thread") { try await askThreadChecks() },
     AsyncCheck("v2.live-ask") { try await liveAskCheck() },
     AsyncCheck("v2.judgment") { try await withTempFolder { try await judgmentChecks(tmp: $0) } },

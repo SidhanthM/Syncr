@@ -37,29 +37,27 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try check(CompanionRequestBuilder.reader(readers, active: readers[1].id, explicit: readers[0]).id == readers[0].id, "a reader asked by name wins")
     try check(CompanionRequestBuilder.reader([], active: "gone").id == Reader.starters[0].id, "else the first starter")
 
-    func instruction(_ kind: CompanionPassKind, askThread: String? = nil, draw: Bool = false, named: Bool = false, pictures: Bool = true) -> String {
-        CompanionRequestBuilder.instruction(kind, askThread: askThread, draw: draw, namedReader: named, pictures: pictures)
+    func instruction(_ kind: CompanionPassKind, askThread: String? = nil, named: Bool = false) -> String {
+        CompanionRequestBuilder.instruction(kind, askThread: askThread, namedReader: named)
     }
     try check(instruction(.reply(thread: "t1")) == "Reply to thread_id t1, using reply.", "reply")
     try check(instruction(.pause) == "Read along quietly. Only speak if it sharpens this thought; at most one margin note.", "pause")
-    try check(instruction(.ask, askThread: "t2", draw: true, named: true) == "Answer the owner's question in the selected passage on thread_id t2, using reply.", "an ask on its thread comes first")
-    try check(instruction(.ask, draw: true, named: true) == "Explain the selected passage with a step-by-step picture, then two or three sentences on how to read it.", "then a drawing")
+    try check(instruction(.ask, askThread: "t2", named: true) == "Answer the owner's question in the selected passage on thread_id t2, using reply.", "an ask on its thread comes first")
     try check(instruction(.ask, named: true) == "Return one margin note on the selected passage as this reader.", "then a named reader")
     try check(instruction(.ask) == "Respond to the selected passage with one margin note.", "else one margin note")
-    try check(instruction(.ask, pictures: false) == "Respond to the selected passage with one margin note. Answer in words only; do not draw a picture.", "pictures off is said")
 
     let settings = SyncrCore.CompanionSettings(tell: "Be brutal", mode: .whenAsked, web: true, activeReader: readers[1].id, colour: .green)
     let thread = Conversation(id: "t", quote: "q", kind: "question", text: "why", reader: "Editor", state: "open", messages: [])
     let input = CompanionRequestBuilder.pass(.ask, text: "words", selection: ByteSpan(start: 0, end: 5), settings: settings, reader: readers[1],
-                                             threads: [thread], askThread: "t", pictures: false)
+                                             threads: [thread], askThread: "t")
     try check(input.tell == "Be brutal" && input.web && input.reader.id == readers[1].id && input.markdown == "words", "the pass carries the settings, reader and text")
-    try check(same(input.selection, 0, 5) && input.threads.map(\.id) == ["t"] && input.askThreadID == "t" && !input.pictures, "and the selection, threads, ask thread and picture choice")
-    try check(input.instruction.hasPrefix("Answer the owner's question") && input.instruction.hasSuffix("do not draw a picture."), "with its instruction")
+    try check(same(input.selection, 0, 5) && input.threads.map(\.id) == ["t"] && input.askThreadID == "t", "and the selection, threads and ask thread")
+    try check(input.instruction.hasPrefix("Answer the owner's question"), "with its instruction")
     try check(input.changed == nil && input.pagePNG == nil && input.pageRegion == nil && input.images.isEmpty, "what needs the page or the library is added later")
 
     let ink = CompanionRequestBuilder.handwriting(settings: settings, reader: readers[0])
     try check(ink.tell == "Be brutal" && ink.web && ink.markdown.isEmpty && ink.selection == nil && ink.threads.isEmpty && ink.askThreadID == nil
-              && ink.pictures && ink.instruction == "Respond to the handwriting with one margin note.", "handwriting asks about the page alone")
+              && ink.instruction == "Respond to the handwriting with one margin note.", "handwriting asks about the page alone")
     var pictured = ink; pictured.pagePNG = Data([1])
     try check(!CompanionRequestBuilder.hasSubject(ink), "handwriting with no page picture has nothing to ask about, so nothing is sent")
     try check(CompanionRequestBuilder.hasSubject(pictured) && CompanionRequestBuilder.hasSubject(input), "a page picture or typed text does")

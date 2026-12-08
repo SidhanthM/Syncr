@@ -71,6 +71,8 @@ import SyncrCheckKit
     let quiet = RecordedStreamPass(frames: [RecordedStreamFrame(.usage(Usage(input: 1, output: 1)))])
     let provider = RecordedStreamProvider(passes: [quiet, quiet, quiet])
     companion.debugProvider = provider
+    // Ask All Readers with one reader is one pass with no thread to store first, so it starts at once.
+    try companion.saveReaders([Reader.starters[0]])
     func settle(_ seconds: Double = 0.5) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
@@ -102,7 +104,7 @@ import SyncrCheckKit
         rig.model.worker.async { gate.wait() }
         var released = false
         defer { if !released { gate.signal() } }
-        companion.ask(draw: true, all: false)
+        companion.ask(all: true)
         settle(0.3)
         try check(companion.passInFlight && provider.attempts == before, "the pass is waiting for its picture")
         try meanwhile()

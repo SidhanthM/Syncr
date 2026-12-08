@@ -25,8 +25,8 @@ import dev.syncr.prototype.notes.configure
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Extra room the reading layer gives lines of the document: space after a paragraph (answers) and picture embed lines. */
-internal data class EditorExtras(val gaps: Map<Int, Float> = emptyMap(), val embeds: Map<Int, Float> = emptyMap())
+/** Extra room the reading layer gives lines of the document: space after a paragraph (answers). */
+internal data class EditorExtras(val gaps: Map<Int, Float> = emptyMap())
 
 /** Which lines show their Markdown syntax: the ones the selection touches, and the fences of a block holding the caret (§5.1). */
 internal object Reveal {
@@ -83,9 +83,8 @@ private class RunStyle(val attr: Attr, val painter: TextPainter) : MetricAffecti
 }
 
 /** Gives each visual line of a paragraph the height the reading layer gives it (`Typeset.document`). */
-private class ParaHeight(val runs: List<Run>, val length: Int, val gap: Float, val embed: Float?) : LineHeightSpan {
+private class ParaHeight(val runs: List<Run>, val length: Int, val gap: Float) : LineHeightSpan {
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
-        if (embed != null) { fm.ascent = 0; fm.top = 0; fm.descent = embed.roundToInt(); fm.bottom = fm.descent; return }
         val origin = (text as Spanned).getSpanStart(this)
         val from = (start - origin).coerceAtLeast(0); val to = (end - origin).coerceAtMost(length)
         val box = EditorMetrics.box(EditorMetrics.sizeOf(runs, from, to), to >= length, gap)
@@ -134,7 +133,7 @@ private class Mark(val kind: Kind, val painter: TextPainter, val width: Float, v
 internal class EditorStyler(dark: Boolean, private val columnWidth: Float) {
     private class Applied(val key: Int, val spans: List<Any>)
 
-    private val painter = TextPainter(dark, emptyMap())
+    private val painter = TextPainter(dark)
     /** Measures with the reading layer's own line breaking, so a caret line can keep the lines the rendered note has. */
     private val typeset = Typeset(dev.syncr.prototype.notes.AndroidShaper())
     private val applied = ArrayList<Applied>()
@@ -151,27 +150,27 @@ internal class EditorStyler(dark: Boolean, private val columnWidth: Float) {
         val code = CodeHighlight.perLine(text, lines, onCodeReady)
         for ((i, line) in lines.withIndex()) {
             val show = i in shown
-            val gap = extras.gaps[i]; val embed = extras.embeds[i]
+            val gap = extras.gaps[i]
             val spans = code[i].orEmpty()
-            val key = listOf(line.text, show, line.kind, gap, embed, i == lines.lastIndex, spans).hashCode()
+            val key = listOf(line.text, show, line.kind, gap, i == lines.lastIndex, spans).hashCode()
             val old = applied.getOrNull(i)
             if (old != null && old.key == key && edit.getSpanStart(old.spans.first()) == line.start) continue
             old?.spans?.forEach(edit::removeSpan)
-            val fresh = Applied(key, build(edit, line, show, gap ?: 0f, embed, spans))
+            val fresh = Applied(key, build(edit, line, show, gap ?: 0f, spans))
             if (i < applied.size) applied[i] = fresh else applied += fresh
         }
         while (applied.size > lines.size) applied.removeAt(applied.lastIndex).spans.forEach(edit::removeSpan)
     }
 
-    private fun build(edit: Editable, line: MdLine, show: Boolean, gap: Float, embed: Float?, code: List<LineSpan>): List<Any> {
+    private fun build(edit: Editable, line: MdLine, show: Boolean, gap: Float, code: List<LineSpan>): List<Any> {
         val out = ArrayList<Any>()
-        val attrs = if (embed != null) Array(line.text.length) { Attr(tok = if (show) Tok.MUTED else Tok.CLEAR) } else typeset.attributesFitting(line, show, code, columnWidth)
+        val attrs = typeset.attributesFitting(line, show, code, columnWidth)
         // Off the caret a number stays as typed, faint, where the reading layer draws its label over it.
-        if (!show && embed == null && line.kind is MdKind.Numbered) for (i in 0 until minOf(line.prefixLength, attrs.size)) attrs[i] = attrs[i].copy(tok = Tok.MUTED)
+        if (!show && line.kind is MdKind.Numbered) for (i in 0 until minOf(line.prefixLength, attrs.size)) attrs[i] = attrs[i].copy(tok = Tok.MUTED)
         val runs = typeset.compress(attrs)
         val paragraphEnd = minOf(edit.length, line.end + 1)
         val empty = paragraphEnd == line.start
-        val para = ParaHeight(runs, line.text.length, gap, embed)
+        val para = ParaHeight(runs, line.text.length, gap)
         edit.setSpan(para, line.start, paragraphEnd, if (empty) Spanned.SPAN_INCLUSIVE_INCLUSIVE else Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         out += para
         for (r in runs) {
@@ -179,7 +178,7 @@ internal class EditorStyler(dark: Boolean, private val columnWidth: Float) {
             edit.setSpan(span, line.start + r.start, line.start + r.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             out += span
         }
-        if (!show && embed == null) for (mark in marks(line)) {
+        if (!show) for (mark in marks(line)) {
             edit.setSpan(mark.first, line.start + mark.second.first, line.start + mark.second.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             out += mark.first
         }

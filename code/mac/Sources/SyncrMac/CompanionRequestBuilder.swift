@@ -54,27 +54,25 @@ package enum CompanionRequestBuilder {
     }
 
     /// What the model is told to do. `namedReader`: the reader was asked by name.
-    package static func instruction(_ kind: CompanionPassKind, askThread: String? = nil, draw: Bool = false, namedReader: Bool = false, pictures: Bool) -> String {
-        var instruction: String
+    package static func instruction(_ kind: CompanionPassKind, askThread: String? = nil, namedReader: Bool = false) -> String {
+        let instruction: String
         switch kind {
         case .reply(let thread): instruction = "Reply to thread_id \(thread), using reply."
         case .pause: instruction = "Read along quietly. Only speak if it sharpens this thought; at most one margin note."
         case .ask:
             if let askThread { instruction = "Answer the owner's question in the selected passage on thread_id \(askThread), using reply." }
-            else if draw { instruction = "Explain the selected passage with a step-by-step picture, then two or three sentences on how to read it." }
             else if namedReader { instruction = "Return one margin note on the selected passage as this reader." }
             else { instruction = "Respond to the selected passage with one margin note." }
         }
-        if !pictures { instruction += " Answer in words only; do not draw a picture." }
         return instruction
     }
 
     /// A pass over the note's text.
     package static func pass(_ kind: CompanionPassKind, text: String, selection: ByteSpan?, settings: SyncrCore.CompanionSettings, reader: Reader,
-                             threads: [Conversation], askThread: String? = nil, draw: Bool = false, namedReader: Bool = false, pictures: Bool) -> RequestInput {
+                             threads: [Conversation], askThread: String? = nil, namedReader: Bool = false) -> RequestInput {
         RequestInput(tell: settings.tell, reader: reader, markdown: text, changed: nil, selection: selection, threads: threads,
-                     instruction: instruction(kind, askThread: askThread, draw: draw, namedReader: namedReader, pictures: pictures),
-                     web: settings.web, pagePNG: nil, askThreadID: askThread, pictures: pictures)
+                     instruction: instruction(kind, askThread: askThread, namedReader: namedReader),
+                     web: settings.web, pagePNG: nil, askThreadID: askThread)
     }
 
     /// A note with ink and no text: nothing to quote, so only the page picture is read.

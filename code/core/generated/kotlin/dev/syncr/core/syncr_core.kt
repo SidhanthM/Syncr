@@ -725,6 +725,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_samples(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_ink_pause_ms(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_ink_prompt(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_ink_schema(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_flip_decision(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_note_pages(
@@ -762,10 +768,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_match_size(
     ): Int
     external fun uniffi_syncr_core_checksum_func_page_sizes(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_filter_picture(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_picture_display_list(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(
     ): Int
@@ -844,6 +846,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_inkstroke_space(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkstroke_stroke_id(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inksketcher_feed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_inksketcher_finish(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_agent_author_id(
     ): Int
@@ -1027,6 +1033,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_inkstroke_new(
     ): Int
+    external fun uniffi_syncr_core_checksum_constructor_inksketcher_new(
+    ): Int
     external fun uniffi_syncr_core_checksum_constructor_linkwatch_new(
     ): Int
     external fun uniffi_syncr_core_checksum_constructor_linkwatch_with_timings(
@@ -1154,6 +1162,16 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_inkstroke_space(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkstroke_stroke_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_clone_inksketcher(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_free_inksketcher(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_constructor_inksketcher_new(`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_syncr_core_fn_method_inksketcher_feed(`ptr`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_inksketcher_finish(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_clone_note(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1417,6 +1435,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_samples(`channels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_ink_pause_ms(`fromX`: Float,`fromY`: Float,`toX`: Float,`toY`: Float,`sameLabel`: Byte,`newStep`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_func_ink_prompt(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_ink_schema(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1454,10 +1478,6 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_match_size(`width`: Float,`height`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_page_sizes(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_filter_picture(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_picture_display_list(`svg`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1590,7 +1610,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 45355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 36239) {
+    if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 14425) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_typing_throttle() and 0xFFFF) != 24201) {
@@ -1653,6 +1673,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 52417) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_pause_ms() and 0xFFFF) != 28381) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_prompt() and 0xFFFF) != 38619) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_schema() and 0xFFFF) != 6573) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1708,12 +1737,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_page_sizes() and 0xFFFF) != 52857) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_filter_picture() and 0xFFFF) != 12158) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_picture_display_list() and 0xFFFF) != 5070) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 59112) {
@@ -1833,6 +1856,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_inksketcher_feed() and 0xFFFF) != 33097) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_inksketcher_finish() and 0xFFFF) != 2559) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_note_agent_author_id() and 0xFFFF) != 3282) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1881,7 +1910,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_submit() and 0xFFFF) != 50436) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_submit_agent() and 0xFFFF) != 8656) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_submit_agent() and 0xFFFF) != 15634) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_sync_digest() and 0xFFFF) != 52259) {
@@ -2104,6 +2133,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 34344) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_constructor_inksketcher_new() and 0xFFFF) != 45534) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_linkwatch_new() and 0xFFFF) != 2955) {
@@ -3832,6 +3864,298 @@ public object FfiConverterTypeInkOut: FfiConverter<InkOut, Long> {
 //
 
 
+public interface InkSketcherInterface {
+    
+    /**
+     * The next bytes of the item, however they are cut.
+     */
+    fun `feed`(`bytes`: kotlin.ByteArray): List<SketchEvent>
+    
+    /**
+     * The stream ended.
+     */
+    fun `finish`(): List<SketchEvent>
+    
+    companion object
+}
+
+open class InkSketcher: Disposable, AutoCloseable, InkSketcherInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`request`: SketchRequest) :
+        this(UniffiWithHandle, 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_constructor_inksketcher_new(
+    
+        
+        FfiConverterTypeSketchRequest.lower(`request`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_syncr_core_fn_free_inksketcher(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_syncr_core_fn_clone_inksketcher(handle, status)
+        }
+    }
+
+    
+    /**
+     * The next bytes of the item, however they are cut.
+     */override fun `feed`(`bytes`: kotlin.ByteArray): List<SketchEvent> {
+            return FfiConverterSequenceTypeSketchEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inksketcher_feed(
+        it,
+        
+        FfiConverterByteArray.lower(`bytes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The stream ended.
+     */override fun `finish`(): List<SketchEvent> {
+            return FfiConverterSequenceTypeSketchEvent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_inksketcher_finish(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkSketcher: FfiConverter<InkSketcher, Long> {
+    override fun lower(value: InkSketcher): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): InkSketcher {
+        return InkSketcher(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): InkSketcher {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: InkSketcher) = 8UL
+
+    override fun write(value: InkSketcher, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 /**
  * One pen stroke on the phone: what every frame of it says (given once), and, for a stroke that will be committed, its
  * samples. Made on the link thread at Begin; never fails (frames of a stroke whose IDs are not valid are refused when queued).
@@ -4897,7 +5221,7 @@ public interface NoteInterface {
     fun `submit`(`command`: Command): Receipt
     
     /**
-     * The only agent text write is insertion of an existing picture's embed line.
+     * The companion's own writes. It never writes the user's text.
      */
     fun `submitAgent`(`command`: Command): Receipt
     
@@ -5297,7 +5621,7 @@ open class Note: Disposable, AutoCloseable, NoteInterface
 
     
     /**
-     * The only agent text write is insertion of an existing picture's embed line.
+     * The companion's own writes. It never writes the user's text.
      */
     @Throws(CoreException::class)override fun `submitAgent`(`command`: Command): Receipt {
             return FfiConverterTypeReceipt.lift(
@@ -9073,6 +9397,47 @@ public object FfiConverterTypeFileOffer: FfiConverterRustBuffer<FileOffer> {
 
 
 
+/**
+ * Frozen text and its version.
+ */
+data class FrozenInk (
+    var `version`: kotlin.UInt
+    , 
+    var `bytes`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFrozenInk: FfiConverterRustBuffer<FrozenInk> {
+    override fun read(buf: ByteBuffer): FrozenInk {
+        return FrozenInk(
+            FfiConverterUInt.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FrozenInk) = (
+            FfiConverterUInt.allocationSize(value.`version`) +
+            FfiConverterByteArray.allocationSize(value.`bytes`)
+    )
+
+    override fun write(value: FrozenInk, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`version`, buf)
+            FfiConverterByteArray.write(value.`bytes`, buf)
+    }
+}
+
+
+
 data class ImageMarkView (
     var `id`: MarkId
     , 
@@ -9405,7 +9770,7 @@ public object FfiConverterTypeLayoutBlock: FfiConverterRustBuffer<LayoutBlock> {
 
 
 /**
- * A card (margin note, answer card, picture card) as the Mac placed it, in canvas units.
+ * A card (margin note, answer card) as the Mac placed it, in canvas units.
  */
 data class LayoutCard (
     var `id`: kotlin.String
@@ -9757,8 +10122,6 @@ public object FfiConverterTypeMarginInput: FfiConverterRustBuffer<MarginInput> {
 data class MarginItem (
     var `id`: kotlin.String
     , 
-    var `kind`: MarginItemKind
-    , 
     var `anchor`: MarginAnchor
     , 
     /**
@@ -9782,7 +10145,6 @@ public object FfiConverterTypeMarginItem: FfiConverterRustBuffer<MarginItem> {
     override fun read(buf: ByteBuffer): MarginItem {
         return MarginItem(
             FfiConverterString.read(buf),
-            FfiConverterTypeMarginItemKind.read(buf),
             FfiConverterTypeMarginAnchor.read(buf),
             FfiConverterFloat.read(buf),
         )
@@ -9790,14 +10152,12 @@ public object FfiConverterTypeMarginItem: FfiConverterRustBuffer<MarginItem> {
 
     override fun allocationSize(value: MarginItem) = (
             FfiConverterString.allocationSize(value.`id`) +
-            FfiConverterTypeMarginItemKind.allocationSize(value.`kind`) +
             FfiConverterTypeMarginAnchor.allocationSize(value.`anchor`) +
             FfiConverterFloat.allocationSize(value.`height`)
     )
 
     override fun write(value: MarginItem, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
-            FfiConverterTypeMarginItemKind.write(value.`kind`, buf)
             FfiConverterTypeMarginAnchor.write(value.`anchor`, buf)
             FfiConverterFloat.write(value.`height`, buf)
     }
@@ -11516,193 +11876,6 @@ public object FfiConverterTypePersistReport: FfiConverterRustBuffer<PersistRepor
 
 
 
-data class PictureBounds (
-    var `minX`: kotlin.Float
-    , 
-    var `minY`: kotlin.Float
-    , 
-    var `maxX`: kotlin.Float
-    , 
-    var `maxY`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePictureBounds: FfiConverterRustBuffer<PictureBounds> {
-    override fun read(buf: ByteBuffer): PictureBounds {
-        return PictureBounds(
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PictureBounds) = (
-            FfiConverterFloat.allocationSize(value.`minX`) +
-            FfiConverterFloat.allocationSize(value.`minY`) +
-            FfiConverterFloat.allocationSize(value.`maxX`) +
-            FfiConverterFloat.allocationSize(value.`maxY`)
-    )
-
-    override fun write(value: PictureBounds, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`minX`, buf)
-            FfiConverterFloat.write(value.`minY`, buf)
-            FfiConverterFloat.write(value.`maxX`, buf)
-            FfiConverterFloat.write(value.`maxY`, buf)
-    }
-}
-
-
-
-data class PictureDisplayList (
-    var `width`: kotlin.Float
-    , 
-    var `height`: kotlin.Float
-    , 
-    var `always`: List<PictureItem>
-    , 
-    var `steps`: List<PictureStep>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePictureDisplayList: FfiConverterRustBuffer<PictureDisplayList> {
-    override fun read(buf: ByteBuffer): PictureDisplayList {
-        return PictureDisplayList(
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterSequenceTypePictureItem.read(buf),
-            FfiConverterSequenceTypePictureStep.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PictureDisplayList) = (
-            FfiConverterFloat.allocationSize(value.`width`) +
-            FfiConverterFloat.allocationSize(value.`height`) +
-            FfiConverterSequenceTypePictureItem.allocationSize(value.`always`) +
-            FfiConverterSequenceTypePictureStep.allocationSize(value.`steps`)
-    )
-
-    override fun write(value: PictureDisplayList, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`width`, buf)
-            FfiConverterFloat.write(value.`height`, buf)
-            FfiConverterSequenceTypePictureItem.write(value.`always`, buf)
-            FfiConverterSequenceTypePictureStep.write(value.`steps`, buf)
-    }
-}
-
-
-
-data class PicturePoint (
-    var `x`: kotlin.Float
-    , 
-    var `y`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePicturePoint: FfiConverterRustBuffer<PicturePoint> {
-    override fun read(buf: ByteBuffer): PicturePoint {
-        return PicturePoint(
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PicturePoint) = (
-            FfiConverterFloat.allocationSize(value.`x`) +
-            FfiConverterFloat.allocationSize(value.`y`)
-    )
-
-    override fun write(value: PicturePoint, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`x`, buf)
-            FfiConverterFloat.write(value.`y`, buf)
-    }
-}
-
-
-
-data class PictureStep (
-    var `number`: kotlin.UInt
-    , 
-    var `caption`: kotlin.String
-    , 
-    var `hide`: List<kotlin.UInt>
-    , 
-    var `dim`: List<kotlin.UInt>
-    , 
-    var `items`: List<PictureItem>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePictureStep: FfiConverterRustBuffer<PictureStep> {
-    override fun read(buf: ByteBuffer): PictureStep {
-        return PictureStep(
-            FfiConverterUInt.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceUInt.read(buf),
-            FfiConverterSequenceUInt.read(buf),
-            FfiConverterSequenceTypePictureItem.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PictureStep) = (
-            FfiConverterUInt.allocationSize(value.`number`) +
-            FfiConverterString.allocationSize(value.`caption`) +
-            FfiConverterSequenceUInt.allocationSize(value.`hide`) +
-            FfiConverterSequenceUInt.allocationSize(value.`dim`) +
-            FfiConverterSequenceTypePictureItem.allocationSize(value.`items`)
-    )
-
-    override fun write(value: PictureStep, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`number`, buf)
-            FfiConverterString.write(value.`caption`, buf)
-            FfiConverterSequenceUInt.write(value.`hide`, buf)
-            FfiConverterSequenceUInt.write(value.`dim`, buf)
-            FfiConverterSequenceTypePictureItem.write(value.`items`, buf)
-    }
-}
-
-
-
 /**
  * `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover keeps its
  * own counter); gaps are allowed because the sender queue merges frames, and sample indexes, not
@@ -12251,6 +12424,296 @@ public object FfiConverterTypeSheetView: FfiConverterRustBuffer<SheetView> {
     override fun write(value: SheetView, buf: ByteBuffer) {
             FfiConverterTypeSheetId.write(value.`id`, buf)
             FfiConverterTypeOperationId.write(value.`creationOperationId`, buf)
+    }
+}
+
+
+
+/**
+ * The strokes that draw one thing. Parts of one `element` (a node and its label) move together.
+ */
+data class SketchPart (
+    var `kind`: SketchPartKind
+    , 
+    /**
+     * `n0` a node, `e0` an edge, `k0` a callout.
+     */
+    var `element`: kotlin.String
+    , 
+    /**
+     * In drawing order.
+     */
+    var `strokes`: List<MarkId>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchPart: FfiConverterRustBuffer<SketchPart> {
+    override fun read(buf: ByteBuffer): SketchPart {
+        return SketchPart(
+            FfiConverterTypeSketchPartKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeMarkId.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SketchPart) = (
+            FfiConverterTypeSketchPartKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`element`) +
+            FfiConverterSequenceTypeMarkId.allocationSize(value.`strokes`)
+    )
+
+    override fun write(value: SketchPart, buf: ByteBuffer) {
+            FfiConverterTypeSketchPartKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`element`, buf)
+            FfiConverterSequenceTypeMarkId.write(value.`strokes`, buf)
+    }
+}
+
+
+
+data class SketchRect (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    var `width`: kotlin.Float
+    , 
+    var `height`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchRect: FfiConverterRustBuffer<SketchRect> {
+    override fun read(buf: ByteBuffer): SketchRect {
+        return SketchRect(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SketchRect) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`height`)
+    )
+
+    override fun write(value: SketchRect, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`height`, buf)
+    }
+}
+
+
+
+/**
+ * Where a sketch goes, in the sheet's canvas units.
+ */
+data class SketchRequest (
+    /**
+     * The same item and seed draw the same strokes.
+     */
+    var `seed`: kotlin.UInt
+    , 
+    /**
+     * The companion anchor item the sketch hangs from.
+     */
+    var `anchorId`: MarkId
+    , 
+    /**
+     * The note's text column.
+     */
+    var `columnX`: kotlin.Float
+    , 
+    var `columnWidth`: kotlin.Float
+    , 
+    /**
+     * The bottom of the anchored text: the drawing starts under it.
+     */
+    var `anchorY`: kotlin.Float
+    , 
+    /**
+     * What labels and curves keep off, such as the user's strokes.
+     */
+    var `obstacles`: List<SketchRect>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchRequest> {
+    override fun read(buf: ByteBuffer): SketchRequest {
+        return SketchRequest(
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeSketchRect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SketchRequest) = (
+            FfiConverterUInt.allocationSize(value.`seed`) +
+            FfiConverterTypeMarkId.allocationSize(value.`anchorId`) +
+            FfiConverterFloat.allocationSize(value.`columnX`) +
+            FfiConverterFloat.allocationSize(value.`columnWidth`) +
+            FfiConverterFloat.allocationSize(value.`anchorY`) +
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`obstacles`)
+    )
+
+    override fun write(value: SketchRequest, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`seed`, buf)
+            FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+            FfiConverterFloat.write(value.`columnX`, buf)
+            FfiConverterFloat.write(value.`columnWidth`, buf)
+            FfiConverterFloat.write(value.`anchorY`, buf)
+            FfiConverterSequenceTypeSketchRect.write(value.`obstacles`, buf)
+    }
+}
+
+
+
+data class SketchStep (
+    var `caption`: kotlin.String
+    , 
+    /**
+     * Indexes into the sketch's parts, in drawing order.
+     */
+    var `parts`: List<kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchStep: FfiConverterRustBuffer<SketchStep> {
+    override fun read(buf: ByteBuffer): SketchStep {
+        return SketchStep(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SketchStep) = (
+            FfiConverterString.allocationSize(value.`caption`) +
+            FfiConverterSequenceUInt.allocationSize(value.`parts`)
+    )
+
+    override fun write(value: SketchStep, buf: ByteBuffer) {
+            FfiConverterString.write(value.`caption`, buf)
+            FfiConverterSequenceUInt.write(value.`parts`, buf)
+    }
+}
+
+
+
+/**
+ * One stroke, ready for `MarkMutation::AddStroke`.
+ */
+data class SketchStroke (
+    var `markId`: MarkId
+    , 
+    /**
+     * SYNS bytes; times start at 0.
+     */
+    var `samples`: kotlin.ByteArray
+    , 
+    var `brush`: Brush
+    , 
+    /**
+     * 1-based.
+     */
+    var `step`: kotlin.UInt
+    , 
+    /**
+     * Its index in the record's `parts`.
+     */
+    var `part`: kotlin.UInt
+    , 
+    /**
+     * The pause before it, when playing.
+     */
+    var `delayMs`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchStroke: FfiConverterRustBuffer<SketchStroke> {
+    override fun read(buf: ByteBuffer): SketchStroke {
+        return SketchStroke(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterTypeBrush.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SketchStroke) = (
+            FfiConverterTypeMarkId.allocationSize(value.`markId`) +
+            FfiConverterByteArray.allocationSize(value.`samples`) +
+            FfiConverterTypeBrush.allocationSize(value.`brush`) +
+            FfiConverterUInt.allocationSize(value.`step`) +
+            FfiConverterUInt.allocationSize(value.`part`) +
+            FfiConverterUInt.allocationSize(value.`delayMs`)
+    )
+
+    override fun write(value: SketchStroke, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`markId`, buf)
+            FfiConverterByteArray.write(value.`samples`, buf)
+            FfiConverterTypeBrush.write(value.`brush`, buf)
+            FfiConverterUInt.write(value.`step`, buf)
+            FfiConverterUInt.write(value.`part`, buf)
+            FfiConverterUInt.write(value.`delayMs`, buf)
     }
 }
 
@@ -14571,10 +15034,40 @@ sealed class CompanionBody {
         companion object
     }
     
+    /**
+     * Made by builds before ink. Read, merged and synced; never shown, and the companion cannot add one.
+     */
     data class Picture(
         val `anchorId`: dev.syncr.core.MarkId, 
         val `title`: kotlin.String, 
         val `svg`: kotlin.String) : CompanionBody()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A drawing the companion made of its own strokes (companion ink v1 K7).
+     */
+    data class Sketch(
+        val `anchorId`: dev.syncr.core.MarkId, 
+        /**
+         * Where the drawing's column edge and top were laid out, in the strokes' own coordinates. Never changes.
+         */
+        val `originX`: kotlin.Float, 
+        val `originY`: kotlin.Float, 
+        /**
+         * Where that point sits from the anchored text: the one value that moves the whole sketch.
+         */
+        val `offsetX`: kotlin.Float, 
+        val `offsetY`: kotlin.Float, 
+        val `parts`: List<dev.syncr.core.SketchPart>, 
+        /**
+         * In playing order.
+         */
+        val `steps`: List<dev.syncr.core.SketchStep>) : CompanionBody()
         
     {
         
@@ -14621,6 +15114,15 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
+            5 -> CompanionBody.Sketch(
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterSequenceTypeSketchPart.read(buf),
+                FfiConverterSequenceTypeSketchStep.read(buf),
+                )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -14665,6 +15167,19 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 + FfiConverterString.allocationSize(value.`svg`)
             )
         }
+        is CompanionBody.Sketch -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
+                + FfiConverterFloat.allocationSize(value.`originX`)
+                + FfiConverterFloat.allocationSize(value.`originY`)
+                + FfiConverterFloat.allocationSize(value.`offsetX`)
+                + FfiConverterFloat.allocationSize(value.`offsetY`)
+                + FfiConverterSequenceTypeSketchPart.allocationSize(value.`parts`)
+                + FfiConverterSequenceTypeSketchStep.allocationSize(value.`steps`)
+            )
+        }
     }
 
     override fun write(value: CompanionBody, buf: ByteBuffer) {
@@ -14698,6 +15213,17 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterString.write(value.`title`, buf)
                 FfiConverterString.write(value.`svg`, buf)
+                Unit
+            }
+            is CompanionBody.Sketch -> {
+                buf.putInt(5)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+                FfiConverterFloat.write(value.`originX`, buf)
+                FfiConverterFloat.write(value.`originY`, buf)
+                FfiConverterFloat.write(value.`offsetX`, buf)
+                FfiConverterFloat.write(value.`offsetY`, buf)
+                FfiConverterSequenceTypeSketchPart.write(value.`parts`, buf)
+                FfiConverterSequenceTypeSketchStep.write(value.`steps`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -17418,46 +17944,6 @@ public object FfiConverterTypeMarginAnchor : FfiConverterRustBuffer<MarginAnchor
 
 
 
-enum class MarginItemKind {
-    
-    /**
-     * A margin note, sorted by its passage and then its id.
-     */
-    NOTE,
-    /**
-     * A picture whose embed line is gone: placed after every note, in the order given.
-     */
-    PICTURE;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMarginItemKind: FfiConverterRustBuffer<MarginItemKind> {
-    override fun read(buf: ByteBuffer) = try {
-        MarginItemKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: MarginItemKind) = 4UL
-
-    override fun write(value: MarginItemKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
 enum class MarginKind {
     
     QUESTION,
@@ -17799,6 +18285,18 @@ sealed class MarkMutation {
         companion object
     }
     
+    /**
+     * A companion item added or changed in the same step as marks: a sketch and its strokes are one undo.
+     */
+    data class SetCompanionItem(
+        val `mutation`: dev.syncr.core.CompanionMutation) : MarkMutation()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -17903,6 +18401,9 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
             17 -> MarkMutation.RestorePage(
                 FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBase.read(buf),
+                )
+            18 -> MarkMutation.SetCompanionItem(
+                FfiConverterTypeCompanionMutation.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -18066,6 +18567,13 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
                 + FfiConverterTypeBase.allocationSize(value.`base`)
             )
         }
+        is MarkMutation.SetCompanionItem -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeCompanionMutation.allocationSize(value.`mutation`)
+            )
+        }
     }
 
     override fun write(value: MarkMutation, buf: ByteBuffer) {
@@ -18191,6 +18699,11 @@ public object FfiConverterTypeMarkMutation : FfiConverterRustBuffer<MarkMutation
                 buf.putInt(17)
                 FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBase.write(value.`base`, buf)
+                Unit
+            }
+            is MarkMutation.SetCompanionItem -> {
+                buf.putInt(18)
+                FfiConverterTypeCompanionMutation.write(value.`mutation`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -18744,279 +19257,6 @@ public object FfiConverterTypePenLook: FfiConverterRustBuffer<PenLook> {
 
 
 
-
-
-sealed class PictureException: kotlin.Exception() {
-    
-    class Limit(
-        ) : PictureException() {
-        override val message
-            get() = ""
-    }
-    
-    class Malformed(
-        ) : PictureException() {
-        override val message
-            get() = ""
-    }
-    
-    class Canvas(
-        ) : PictureException() {
-        override val message
-            get() = ""
-    }
-    
-    class Steps(
-        ) : PictureException() {
-        override val message
-            get() = ""
-    }
-    
-    class Empty(
-        ) : PictureException() {
-        override val message
-            get() = ""
-    }
-    
-    class References(
-        ) : PictureException() {
-        override val message
-            get() = ""
-    }
-    
-
-    
-
-
-    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<PictureException> {
-        override fun lift(error_buf: RustBuffer.ByValue): PictureException = FfiConverterTypePictureError.lift(error_buf)
-    }
-
-    
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePictureError : FfiConverterRustBuffer<PictureException> {
-    override fun read(buf: ByteBuffer): PictureException {
-        
-
-        return when(buf.getInt()) {
-            1 -> PictureException.Limit()
-            2 -> PictureException.Malformed()
-            3 -> PictureException.Canvas()
-            4 -> PictureException.Steps()
-            5 -> PictureException.Empty()
-            6 -> PictureException.References()
-            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: PictureException): ULong {
-        return when(value) {
-            is PictureException.Limit -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is PictureException.Malformed -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is PictureException.Canvas -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is PictureException.Steps -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is PictureException.Empty -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is PictureException.References -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-        }
-    }
-
-    override fun write(value: PictureException, buf: ByteBuffer) {
-        when(value) {
-            is PictureException.Limit -> {
-                buf.putInt(1)
-                Unit
-            }
-            is PictureException.Malformed -> {
-                buf.putInt(2)
-                Unit
-            }
-            is PictureException.Canvas -> {
-                buf.putInt(3)
-                Unit
-            }
-            is PictureException.Steps -> {
-                buf.putInt(4)
-                Unit
-            }
-            is PictureException.Empty -> {
-                buf.putInt(5)
-                Unit
-            }
-            is PictureException.References -> {
-                buf.putInt(6)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-
-}
-
-
-
-sealed class PictureItem {
-    
-    data class Polyline(
-        val `points`: List<dev.syncr.core.PicturePoint>, 
-        val `closed`: kotlin.Boolean, 
-        val `stroke`: kotlin.String, 
-        val `strokeWidth`: kotlin.Float, 
-        val `fill`: kotlin.String, 
-        val `bounds`: dev.syncr.core.PictureBounds) : PictureItem()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Text(
-        val `text`: kotlin.String, 
-        val `x`: kotlin.Float, 
-        val `y`: kotlin.Float, 
-        val `anchor`: kotlin.String, 
-        val `baseline`: kotlin.String, 
-        val `font`: kotlin.String, 
-        val `size`: kotlin.Float, 
-        val `fill`: kotlin.String, 
-        /**
-         * Linear transform of glyphs around (x,y); tx/ty are zero.
-         */
-        val `transform`: dev.syncr.core.Affine, 
-        val `bounds`: dev.syncr.core.PictureBounds) : PictureItem()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePictureItem : FfiConverterRustBuffer<PictureItem>{
-    override fun read(buf: ByteBuffer): PictureItem {
-        return when(buf.getInt()) {
-            1 -> PictureItem.Polyline(
-                FfiConverterSequenceTypePicturePoint.read(buf),
-                FfiConverterBoolean.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterFloat.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterTypePictureBounds.read(buf),
-                )
-            2 -> PictureItem.Text(
-                FfiConverterString.read(buf),
-                FfiConverterFloat.read(buf),
-                FfiConverterFloat.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterFloat.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterTypeAffine.read(buf),
-                FfiConverterTypePictureBounds.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: PictureItem): ULong = when(value) {
-        is PictureItem.Polyline -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterSequenceTypePicturePoint.allocationSize(value.`points`)
-                + FfiConverterBoolean.allocationSize(value.`closed`)
-                + FfiConverterString.allocationSize(value.`stroke`)
-                + FfiConverterFloat.allocationSize(value.`strokeWidth`)
-                + FfiConverterString.allocationSize(value.`fill`)
-                + FfiConverterTypePictureBounds.allocationSize(value.`bounds`)
-            )
-        }
-        is PictureItem.Text -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`text`)
-                + FfiConverterFloat.allocationSize(value.`x`)
-                + FfiConverterFloat.allocationSize(value.`y`)
-                + FfiConverterString.allocationSize(value.`anchor`)
-                + FfiConverterString.allocationSize(value.`baseline`)
-                + FfiConverterString.allocationSize(value.`font`)
-                + FfiConverterFloat.allocationSize(value.`size`)
-                + FfiConverterString.allocationSize(value.`fill`)
-                + FfiConverterTypeAffine.allocationSize(value.`transform`)
-                + FfiConverterTypePictureBounds.allocationSize(value.`bounds`)
-            )
-        }
-    }
-
-    override fun write(value: PictureItem, buf: ByteBuffer) {
-        when(value) {
-            is PictureItem.Polyline -> {
-                buf.putInt(1)
-                FfiConverterSequenceTypePicturePoint.write(value.`points`, buf)
-                FfiConverterBoolean.write(value.`closed`, buf)
-                FfiConverterString.write(value.`stroke`, buf)
-                FfiConverterFloat.write(value.`strokeWidth`, buf)
-                FfiConverterString.write(value.`fill`, buf)
-                FfiConverterTypePictureBounds.write(value.`bounds`, buf)
-                Unit
-            }
-            is PictureItem.Text -> {
-                buf.putInt(2)
-                FfiConverterString.write(value.`text`, buf)
-                FfiConverterFloat.write(value.`x`, buf)
-                FfiConverterFloat.write(value.`y`, buf)
-                FfiConverterString.write(value.`anchor`, buf)
-                FfiConverterString.write(value.`baseline`, buf)
-                FfiConverterString.write(value.`font`, buf)
-                FfiConverterFloat.write(value.`size`, buf)
-                FfiConverterString.write(value.`fill`, buf)
-                FfiConverterTypeAffine.write(value.`transform`, buf)
-                FfiConverterTypePictureBounds.write(value.`bounds`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
 sealed class PreviewBody {
     
     data class Begin(
@@ -19317,6 +19557,226 @@ public object FfiConverterTypePullInput: FfiConverterRustBuffer<PullInput> {
     override fun allocationSize(value: PullInput) = 4UL
 
     override fun write(value: PullInput, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class SketchEvent {
+    
+    /**
+     * The layout is fixed from here: nothing moves.
+     */
+    data class SkeletonReady(
+        val `bounds`: dev.syncr.core.SketchRect) : SketchEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A step's caption (companion text, not ink) and what it draws.
+     */
+    data class Step(
+        val `step`: kotlin.UInt, 
+        val `caption`: kotlin.String, 
+        val `strokes`: List<dev.syncr.core.SketchStroke>) : SketchEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Callout(
+        val `step`: kotlin.UInt, 
+        val `strokes`: List<dev.syncr.core.SketchStroke>) : SketchEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The item is whole: `strokes` draws what no step named, and `record` is the `CompanionBody::Sketch` to
+     * store with the strokes, in one `Marks` command.
+     */
+    data class Done(
+        val `strokes`: List<dev.syncr.core.SketchStroke>, 
+        val `record`: dev.syncr.core.CompanionBody) : SketchEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The whole item is refused: drop every stroke given so far and answer in words.
+     */
+    data class Refused(
+        val `reason`: kotlin.String) : SketchEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchEvent : FfiConverterRustBuffer<SketchEvent>{
+    override fun read(buf: ByteBuffer): SketchEvent {
+        return when(buf.getInt()) {
+            1 -> SketchEvent.SkeletonReady(
+                FfiConverterTypeSketchRect.read(buf),
+                )
+            2 -> SketchEvent.Step(
+                FfiConverterUInt.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterSequenceTypeSketchStroke.read(buf),
+                )
+            3 -> SketchEvent.Callout(
+                FfiConverterUInt.read(buf),
+                FfiConverterSequenceTypeSketchStroke.read(buf),
+                )
+            4 -> SketchEvent.Done(
+                FfiConverterSequenceTypeSketchStroke.read(buf),
+                FfiConverterTypeCompanionBody.read(buf),
+                )
+            5 -> SketchEvent.Refused(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SketchEvent): ULong = when(value) {
+        is SketchEvent.SkeletonReady -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeSketchRect.allocationSize(value.`bounds`)
+            )
+        }
+        is SketchEvent.Step -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`step`)
+                + FfiConverterString.allocationSize(value.`caption`)
+                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
+            )
+        }
+        is SketchEvent.Callout -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterUInt.allocationSize(value.`step`)
+                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
+            )
+        }
+        is SketchEvent.Done -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
+                + FfiConverterTypeCompanionBody.allocationSize(value.`record`)
+            )
+        }
+        is SketchEvent.Refused -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: SketchEvent, buf: ByteBuffer) {
+        when(value) {
+            is SketchEvent.SkeletonReady -> {
+                buf.putInt(1)
+                FfiConverterTypeSketchRect.write(value.`bounds`, buf)
+                Unit
+            }
+            is SketchEvent.Step -> {
+                buf.putInt(2)
+                FfiConverterUInt.write(value.`step`, buf)
+                FfiConverterString.write(value.`caption`, buf)
+                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
+                Unit
+            }
+            is SketchEvent.Callout -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`step`, buf)
+                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
+                Unit
+            }
+            is SketchEvent.Done -> {
+                buf.putInt(4)
+                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
+                FfiConverterTypeCompanionBody.write(value.`record`, buf)
+                Unit
+            }
+            is SketchEvent.Refused -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class SketchPartKind {
+    
+    NODE,
+    EDGE,
+    LABEL,
+    CALLOUT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSketchPartKind: FfiConverterRustBuffer<SketchPartKind> {
+    override fun read(buf: ByteBuffer) = try {
+        SketchPartKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SketchPartKind) = 4UL
+
+    override fun write(value: SketchPartKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -22093,62 +22553,6 @@ public object FfiConverterSequenceTypePageView: FfiConverterRustBuffer<List<Page
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypePicturePoint: FfiConverterRustBuffer<List<PicturePoint>> {
-    override fun read(buf: ByteBuffer): List<PicturePoint> {
-        val len = buf.getInt()
-        return List<PicturePoint>(len) {
-            FfiConverterTypePicturePoint.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PicturePoint>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePicturePoint.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PicturePoint>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePicturePoint.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePictureStep: FfiConverterRustBuffer<List<PictureStep>> {
-    override fun read(buf: ByteBuffer): List<PictureStep> {
-        val len = buf.getInt()
-        return List<PictureStep>(len) {
-            FfiConverterTypePictureStep.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PictureStep>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePictureStep.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PictureStep>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePictureStep.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeRejectedOperation: FfiConverterRustBuffer<List<RejectedOperation>> {
     override fun read(buf: ByteBuffer): List<RejectedOperation> {
         val len = buf.getInt()
@@ -22195,6 +22599,118 @@ public object FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer<List<She
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSheetView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSketchPart: FfiConverterRustBuffer<List<SketchPart>> {
+    override fun read(buf: ByteBuffer): List<SketchPart> {
+        val len = buf.getInt()
+        return List<SketchPart>(len) {
+            FfiConverterTypeSketchPart.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SketchPart>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSketchPart.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SketchPart>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSketchPart.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSketchRect: FfiConverterRustBuffer<List<SketchRect>> {
+    override fun read(buf: ByteBuffer): List<SketchRect> {
+        val len = buf.getInt()
+        return List<SketchRect>(len) {
+            FfiConverterTypeSketchRect.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SketchRect>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSketchRect.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SketchRect>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSketchRect.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSketchStep: FfiConverterRustBuffer<List<SketchStep>> {
+    override fun read(buf: ByteBuffer): List<SketchStep> {
+        val len = buf.getInt()
+        return List<SketchStep>(len) {
+            FfiConverterTypeSketchStep.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SketchStep>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSketchStep.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SketchStep>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSketchStep.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSketchStroke: FfiConverterRustBuffer<List<SketchStroke>> {
+    override fun read(buf: ByteBuffer): List<SketchStroke> {
+        val len = buf.getInt()
+        return List<SketchStroke>(len) {
+            FfiConverterTypeSketchStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SketchStroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSketchStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SketchStroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSketchStroke.write(it, buf)
         }
     }
 }
@@ -22457,24 +22973,24 @@ public object FfiConverterSequenceTypeMarkMutation: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypePictureItem: FfiConverterRustBuffer<List<PictureItem>> {
-    override fun read(buf: ByteBuffer): List<PictureItem> {
+public object FfiConverterSequenceTypeSketchEvent: FfiConverterRustBuffer<List<SketchEvent>> {
+    override fun read(buf: ByteBuffer): List<SketchEvent> {
         val len = buf.getInt()
-        return List<PictureItem>(len) {
-            FfiConverterTypePictureItem.read(buf)
+        return List<SketchEvent>(len) {
+            FfiConverterTypeSketchEvent.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<PictureItem>): ULong {
+    override fun allocationSize(value: List<SketchEvent>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePictureItem.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeSketchEvent.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<PictureItem>, buf: ByteBuffer) {
+    override fun write(value: List<SketchEvent>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypePictureItem.write(it, buf)
+            FfiConverterTypeSketchEvent.write(it, buf)
         }
     }
 }
@@ -22503,6 +23019,34 @@ public object FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer<List<Sy
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSyncAction.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMarkId: FfiConverterRustBuffer<List<MarkId>> {
+    override fun read(buf: ByteBuffer): List<MarkId> {
+        val len = buf.getInt()
+        return List<MarkId>(len) {
+            FfiConverterTypeMarkId.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MarkId>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMarkId.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MarkId>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMarkId.write(it, buf)
         }
     }
 }
@@ -22809,7 +23353,7 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * The 23 built-in commands of editor-v2 §3.5 in menu order.
+         * The built-in commands of editor-v2 §3.5 in menu order.
          */ fun `slashCommands`(): List<SlashCommandRow> {
             return FfiConverterSequenceTypeSlashCommandRow.lift(
     uniffiRustCall() { _status ->
@@ -23099,6 +23643,53 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
+         * The pen's time off the paper before a stroke: a base gap plus the hop from where the last stroke ended, longer
+         * at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
+         */ fun `inkPauseMs`(`fromX`: kotlin.Float, `fromY`: kotlin.Float, `toX`: kotlin.Float, `toY`: kotlin.Float, `sameLabel`: kotlin.Boolean, `newStep`: kotlin.Boolean): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_pause_ms(
+    
+        
+        FfiConverterFloat.lower(`fromX`),
+        FfiConverterFloat.lower(`fromY`),
+        FfiConverterFloat.lower(`toX`),
+        FfiConverterFloat.lower(`toY`),
+        FfiConverterBoolean.lower(`sameLabel`),
+        FfiConverterBoolean.lower(`newStep`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The system prompt, over the 1,024 tokens a provider needs before it caches a prefix.
+         */ fun `inkPrompt`(): FrozenInk {
+            return FfiConverterTypeFrozenInk.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_prompt(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The ink item as JSON Schema, for constrained output. It carries the count budgets; the lengths are the
+         * reader's. Only the `graph` frame and the callouts that are built are offered.
+         */ fun `inkSchema`(): FrozenInk {
+            return FfiConverterTypeFrozenInk.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_schema(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * What letting go does. `pull` is how far past the edge (px, positive toward the next row or down);
          * `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
          * (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
@@ -23377,36 +23968,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_page_sizes(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * Canonical sanitization, with bounded reference expansion checked before admission.
-         */
-    @Throws(PictureException::class) fun `filterPicture`(`svg`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(PictureException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_filter_picture(
-    
-        
-        FfiConverterString.lower(`svg`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Accepts untrusted SVG too: the same filtering/admission rules always apply.
-         */
-    @Throws(PictureException::class) fun `pictureDisplayList`(`svg`: kotlin.String): PictureDisplayList {
-            return FfiConverterTypePictureDisplayList.lift(
-    uniffiRustCallWithError(PictureException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_picture_display_list(
-    
-        
-        FfiConverterString.lower(`svg`),_status)
 }
     )
     }

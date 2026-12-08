@@ -64,6 +64,8 @@ import SyncrMacKit
     provider.selectItem(at: 2); try act(provider)
     try check(source.preferences.provider == "openai" && source.preferences.readingModel.isEmpty && source.preferences.askingModel.isEmpty, "provider change clears old model choices")
     try check(key.stringValue.isEmpty && !key.isHiddenOrHasHiddenAncestor, "switching provider clears any unsaved key and reveals secure input")
+    provider.selectItem(at: 3); try act(provider)
+    try check(source.preferences.provider == "antigravity" && key.isHiddenOrHasHiddenAncestor, "Antigravity signs in with its own tool, so no key field")
     provider.selectItem(at: 0); try act(provider)
     try check(key.isHiddenOrHasHiddenAncestor, "Codex hides API key fields")
 
@@ -73,10 +75,6 @@ import SyncrMacKit
     try check(source.preferences.tokenLimit == 100_000, "invalid limit does not silently overwrite saved values")
     tokens.stringValue = "42000"; requests.stringValue = "75"; try act(tokens)
     try check(source.preferences.tokenLimit == 42000 && source.preferences.requestLimit == 75, "valid limits save inline")
-    let pictures = try find(NSSwitch.self, "Pictures", in: view)
-    let hand = try find(NSSwitch.self, "Hand-drawn lines", in: view)
-    pictures.state = .off; try act(pictures)
-    try check(!source.preferences.drawings && !hand.isEnabled, "picture toggle saves and disables irrelevant styling")
     let speed = try find(NSSlider.self, "Speech speed", in: view)
     speed.floatValue = 0.4; try act(speed)
     try check(source.voiceSaves == 1 && abs(source.voicePreferences.rate - 0.4) < 0.001, "voice controls save inline")
@@ -134,7 +132,7 @@ import SyncrMacKit
     try check(!provider.isHiddenOrHasHiddenAncestor && voice.isHiddenOrHasHiddenAncestor, "provider search exposes the same inline form")
     settings.show(page: .general); settings.show(page: .companion)
     try check(created == 1 && name.stringValue == "Unsaved draft", "navigation reuses the form without resetting drafts")
-    try check(source.refreshes == 3, "search and navigation do not repeatedly refresh provider catalogs")
+    try check(source.refreshes == 4, "search and navigation do not repeatedly refresh provider catalogs")
     try check(SettingsCatalog.results("voice speed").map(\.id) == [.voice], "voice controls are searchable without credential values")
 
     if let folder = ProcessInfo.processInfo.environment["SYNCR_SETTINGS_PREVIEW_FOLDER"] {
@@ -207,5 +205,5 @@ import SyncrMacKit
     relaunched.show()
     try check(try find(NSButton.self, "Hotkeys", in: relaunched.overlay).state == .on, "and the next launch opens there")
     relaunched.close()
-    print("Inline Companion settings: OK (panel in the window, models/provider, secure input, limits, pictures, voice, reader drafts/save/failure, search)")
+    print("Inline Companion settings: OK (panel in the window, models/provider, secure input, limits, voice, reader drafts/save/failure, search)")
 }

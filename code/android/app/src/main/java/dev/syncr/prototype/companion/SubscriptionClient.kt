@@ -2,7 +2,9 @@ package dev.syncr.prototype.companion
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.util.Log
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -155,10 +157,18 @@ class SubscriptionClient private constructor(context: Context) {
         val payload = JSONObject().put("model", model).put("store", false).put("stream", true)
             .put("instructions", PhoneCompanion.INSTRUCTIONS)
             .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", input)))
+        val body = payload.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("${SubscriptionProtocol.RESOURCE}/responses").header("Authorization", "Bearer ${token()}")
             .header("Accept", "text/event-stream")
-            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-        return exchange(request) { SubscriptionTransport.stream(it, onText) }
+            .post(body).build()
+        val timer = AskTimer(model, body.contentLength().toInt())
+        var completed = false
+        try {
+            return exchange(request) { SubscriptionTransport.stream(it) { text -> timer.text(); onText(text) } }
+                .also { completed = true }
+        } finally {
+            if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) Log.i("SyncrAsk", timer.line(completed))
+        }
     }
 
     /** The model last chosen on this phone (its slug and its name), kept in plain preferences: it is not a secret. */

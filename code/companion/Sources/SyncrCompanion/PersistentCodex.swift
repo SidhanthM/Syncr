@@ -9,7 +9,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
     private let lock = NSLock(); private let writeLock = NSLock()
     private var process: Process?; private var input: FileHandle?; private var output: FileHandle?
     private var folder: URL?; private var pending = Data(); private var active: UUID?; private var cancelled = Set<UUID>()
-    // Keep warm across gate/answer/repair bursts, but do not keep a child for every idle tab.
+    // Keep warm across gate/answer bursts, but do not keep a child for every idle tab.
     private let idleTimeout: TimeInterval
     private var idleWork: DispatchWorkItem?
     private var idleGeneration: UUID?
@@ -67,12 +67,19 @@ package final class PersistentCodexRPC: @unchecked Sendable {
                     var fields: [String: Any] = ["message": request.system + "\n\n" + request.prompt]
                     if !request.images.isEmpty { fields["images"] = request.images.map { ["type": "image", "mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] } }
                     let promptID = UUID().uuidString
+                    // A traced pass also asks which thinking level is in effect: written ahead of the prompt, never waited for.
+                    let stateID = leg == nil ? nil : UUID().uuidString
+                    if let stateID { try write(["id": stateID, "type": "get_state"]) }
                     lock.lock(); sessionFresh = false; lock.unlock()   // this pass dirties the session
                     try write(["id": promptID, "type": "prompt"].merging(fields, uniquingKeysWith: { _, b in b }))
                     leg?.mark(.promptSent); leg?.fact("promptBytes", String((fields["message"] as? String)?.utf8.count ?? 0))
                     var settled = false; var usage = Usage(reported: false); var failure = false
                     while !settled {
                         let record = try readRecord()
+                        if let stateID, record["id"] as? String == stateID {
+                            if let level = (record["data"] as? [String: Any])?["thinkingLevel"] as? String, ["off", "minimal", "low", "medium", "high", "xhigh", "max"].contains(level) { leg?.fact("thinking", level) }
+                            continue
+                        }
                         leg?.mark(.firstRecord)
                         if record["type"] as? String == "response", record["success"] as? Bool == false { throw CompanionError.unavailable("pi rejected a streaming command.") }
                         if record["id"] as? String == promptID, let data = record["data"] as? [String: Any], data["disposition"] as? String == "handled" { throw CompanionError.unavailable("pi handled prompt without starting a model pass.") }
@@ -119,7 +126,14 @@ package final class PersistentCodexRPC: @unchecked Sendable {
         invalidateIdleLocked()
         let p = process; let stdin = input; let stdout = output; let cwd = folder
         process = nil; input = nil; output = nil; folder = nil; sessionFresh = false; configured = false; currentModel = nil; lock.unlock()
-        if let p, p.isRunning { p.terminate(); DispatchQueue.global(qos: .utility).async { p.waitUntilExit() } }
+        if let p {
+            // The whole group, which Foundation gives each child, and even once the child has exited: a helper left holding
+            // the output would keep the read waiting past a timeout or a cancel.
+            let group = p.processIdentifier
+            if p.isRunning { DispatchQueue.global(qos: .utility).async { p.waitUntilExit() } }
+            killpg(group, SIGTERM)
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) { killpg(group, SIGKILL) }
+        }
         try? stdin?.close()
         // A cancelled read may still be unwinding. Close its handle only after that worker exits.
         worker.async { try? stdout?.close() }
@@ -164,17 +178,17 @@ package final class PersistentCodexRPC: @unchecked Sendable {
         writeLock.lock(); defer { writeLock.unlock() }
         try handle.write(contentsOf: bytes)
     }
-    /// Sends the setup the child lacks. A session reset (awaited alone: pi runs commands concurrently, and a reset must finish first)
-    /// also puts pi's settings back to their defaults (measured: thinking level returns to medium), so the settings and model follow
-    /// every reset, all at once. A fresh child with the right model needs nothing.
+    /// Sends the setup the child lacks. pi runs commands concurrently, so a session reset and `set_model` are each awaited alone:
+    /// both put the thinking level back to pi's default (measured: medium), so the level is sent only after their replies.
+    /// A fresh, configured child with the right model needs nothing.
     private func prepare(model: String?) throws {
         lock.lock(); let reset = !sessionFresh; if reset { configured = false; currentModel = nil }; lock.unlock()
         if reset { try commands([("new_session", [:])]) }
-        lock.lock()
+        lock.lock(); let newModel = model == currentModel ? nil : model; let unconfigured = !configured; lock.unlock()
+        if let newModel { try commands([("set_model", ["provider": "openai-codex", "modelId": newModel])]) }
         var list: [(String, [String: Any])] = []
-        if let model, currentModel != model { list.append(("set_model", ["provider": "openai-codex", "modelId": model])) }
-        if !configured { list += [("set_auto_retry", ["enabled": false]), ("set_auto_compaction", ["enabled": false]), ("set_thinking_level", ["level": Self.thinkingLevel])] }
-        lock.unlock()
+        if unconfigured { list += [("set_auto_retry", ["enabled": false]), ("set_auto_compaction", ["enabled": false])] }
+        if unconfigured || newModel != nil { list.append(("set_thinking_level", ["level": Self.thinkingLevel])) }
         try commands(list)
         lock.lock(); sessionFresh = true; configured = true; if let model { currentModel = model }; lock.unlock()
     }

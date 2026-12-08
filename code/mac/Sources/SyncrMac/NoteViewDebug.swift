@@ -43,7 +43,6 @@ import SyncrCore
     }
     package func scroll(x: Float, y: Float) { host?.scrollGesture(x: x, y: y) }
     package func openStylePanel() { host?.openInkStylePanel() }
-    func companionDrawing(_ action: String) { cards.debugDrawing(action) }
     func dragFree(_ index: Int, dx: CGFloat, dy: CGFloat) {
         let free = host?.freeTextEditors ?? []
         if free.indices.contains(index) { free[index].editor.debugDragFree(dx: dx, dy: dy) }
@@ -98,7 +97,7 @@ import SyncrCore
         }
         // The lines `showCompanion` hands the core's margin layout, measured again now by the same call.
         var page = DocumentPage(title: "", text: documentEditor.textView.string)
-        page.drawingHeights = documentEditor.drawingHeights; page.imageGaps = documentEditor.imageGaps
+        page.imageGaps = documentEditor.imageGaps
         let marginLines = DocumentLayout.lines(note: page, width: documentEditor.textWidth).map { ["start": $0.range.location, "end": NSMaxRange($0.range), "top": Double($0.rect.minY)] as [String: Any] }
         let root: [String: Any] = [
             "marginLines": marginLines,

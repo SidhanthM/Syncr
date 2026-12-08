@@ -74,7 +74,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         bounds = rect; tap = tapPosition; wantedCaret = caret; dark = night; lastExtras = extras
         val field = NoteEdit(host.context)
         edit = field
-        val painter = TextPainter(night, emptyMap())
+        val painter = TextPainter(night)
         styler = newStyler(night, rect.width(), extras)
         field.setBackgroundColor(Color.TRANSPARENT)
         field.setPadding(0, 0, 0, 0)
@@ -213,7 +213,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         if (night != dark) {
             dark = night
             styler?.forget(field.text); styler = newStyler(night, rect.width(), lastExtras)
-            field.setTextColor(TextPainter(night, emptyMap()).colour(Tok.INK))
+            field.setTextColor(TextPainter(night).colour(Tok.INK))
             restyle()
         }
         val (x, y) = mapping.toScreen(rect.left, rect.top)
@@ -225,7 +225,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         if (params.width != width || params.height != wanted) { params.width = width; params.height = wanted; field.layoutParams = params }
         field.translationX = x; field.translationY = y
         field.scaleX = mapping.scale; field.scaleY = mapping.scale
-        field.setCursor(mapping.scale, host.resources.displayMetrics.density, TextPainter(night, emptyMap()).colour(Tok.INK))
+        field.setCursor(mapping.scale, host.resources.displayMetrics.density, TextPainter(night).colour(Tok.INK))
         val needed = rect.top + contentHeight
         if (needed != extent) { extent = needed; onExtent(needed) }
         tap?.let { point ->
@@ -333,7 +333,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         override fun onDraw(canvas: Canvas) {
             val l = layout
             if (l != null && codeBlocks.isNotEmpty()) {
-                fill.color = TextPainter(dark, emptyMap()).colour(Tok.INK); fill.alpha = (0.12f * 255).toInt()
+                fill.color = TextPainter(dark).colour(Tok.INK); fill.alpha = (0.12f * 255).toInt()
                 for (b in codeBlocks) {
                     val a = l.getLineTop(l.getLineForOffset(b[0].coerceIn(0, length())))
                     val z = l.getLineBottom(l.getLineForOffset(b[1].coerceIn(0, length())))

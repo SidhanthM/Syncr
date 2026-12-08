@@ -1,6 +1,5 @@
 import Foundation
 import SyncrCompanion
-import SyncrReferenceInspector
 import SyncrCheckKit
 
 /// A sink that keeps the lines the engine's trace writes.
@@ -9,20 +8,6 @@ final class TraceLines: @unchecked Sendable {
     var sink: TraceSink { TraceSink { [self] line in lock.lock(); values.append(line); lock.unlock() } }
     var lines: [String] { lock.lock(); defer { lock.unlock() }; return values }
 }
-/// Passes its filter at once and holds the geometry check until told, to prove a step is shown before its check finishes.
-final class HeldCheckInspector: PictureInspector, @unchecked Sendable {
-    private let base = ReferencePictureInspector(); let released = DispatchSemaphore(value: 0)
-    private let lock = NSLock(); private var timedOut = false, failChecks: Bool
-    init(failChecks: Bool = false) { self.failChecks = failChecks }
-    var checkWaitedForShow: Bool { lock.lock(); defer { lock.unlock() }; return !timedOut }
-    func filter(svg: String) throws -> String { try base.filter(svg: svg) }
-    func displayList(svg: String) throws -> PictureDisplayList {
-        if released.wait(timeout: .now() + 3) == .timedOut { lock.lock(); timedOut = true; lock.unlock() }
-        if failChecks { throw CompanionError.invalid("held check fails") }
-        return try base.displayList(svg: svg)
-    }
-}
-
 private func run(_ engine: CompanionEngine, _ event: EngineEvent, at time: TimeInterval = 0) async throws -> [EngineOutput] {
     var out: [EngineOutput] = []; for await v in try await engine.events(for: event, at: time) { out.append(v) }; return out
 }
@@ -30,17 +15,6 @@ private func json(_ line: String) -> [String: Any] { (try? JSONSerialization.jso
 private let note = "A zebra-quartz claim about the cache."
 private let margin = "{\"type\":\"margin\",\"quote\":\"zebra-quartz claim\",\"kind\":\"question\",\"text\":\"Which walrus-lantern invalidates it?\"}\n"
 private let input = RequestInput(markdown: note, selection: ByteSpan(start: 2, end: 20), instruction: "Explain marmalade-sonata")
-
-private func promptWithoutPicturesChecks() async throws {
-    // Pictures off: the same protocol without picture house style or examples.
-    var textOnly = input; textOnly.pictures = false
-    let full = try StreamRequest(model: "m", input: input), lean = try StreamRequest(model: "m", input: textOnly)
-    try check(full.system.contains("Picture house style") && !full.prefix.isEmpty, "pictures on keeps the picture prompt")
-    try check(!lean.system.contains("Picture house style") && !lean.system.contains("data-step") && lean.prefix.isEmpty && lean.system.contains("\"type\":\"margin\""), "pictures off drops picture style and examples, keeps the item protocol")
-    try check(lean.wirePreview.utf8.count + 4000 < full.wirePreview.utf8.count, "pictures off cuts the prompt by several KB")
-    try check(try JSONDecoder().decode(RequestInput.self, from: Data("{\"markdown\":\"x\"}".utf8)).pictures, "old request JSON decodes with pictures on")
-    try check(try JSONDecoder().decode(RequestInput.self, from: JSONEncoder().encode(textOnly)).pictures == false, "pictures flag round-trips")
-}
 
 private func traceChecks() async throws {
     // The trace: opt-in, fixed stages, numbers only.
@@ -58,26 +32,6 @@ private func traceChecks() async throws {
     let quiet = CompanionEngine(provider: RecordedStreamProvider(passes: [RecordedStreamPass(text: margin)]), models: ModelSettings(gate: "g", answer: "a"), trace: nil)
     await quiet.configure(mode: .whenAsked, unpinnedNotes: 0)
     try check(try await run(quiet, .ask(input)).contains { if case .finished = $0 { return true }; return false }, "pass without a trace sink is unchanged")
-}
-
-private func stepBeforeCheckChecks() async throws {
-    let svg = "{\"type\":\"picture\",\"quote\":\"zebra-quartz claim\",\"title\":\"Flow\"}\n<svg viewBox=\"0 0 320 120\" fill=\"none\">\n<g data-step=\"1\" data-caption=\"One box.\"><rect x=\"20\" y=\"20\" width=\"80\" height=\"40\" stroke=\"var(--ink)\" stroke-width=\"1.25\"/><text x=\"30\" y=\"44\" fill=\"var(--ink)\" font-family=\"var(--font-sans)\" font-size=\"12\">Cache</text></g>\n<g data-step=\"2\" data-caption=\"A second.\"><rect x=\"160\" y=\"20\" width=\"80\" height=\"40\" stroke=\"var(--ink)\" stroke-width=\"1.25\"/><text x=\"170\" y=\"44\" fill=\"var(--ink)\" font-family=\"var(--font-sans)\" font-size=\"12\">Source</text></g>\n</svg>\n"
-    for failing in [false, true] {
-        let inspector = HeldCheckInspector(failChecks: failing)
-        let engine = CompanionEngine(provider: RecordedStreamProvider(passes: [RecordedStreamPass(frames: [RecordedStreamFrame(.text(svg)), RecordedStreamFrame(.usage(Usage(input: 1, output: 1)))]), RecordedStreamPass(text: "")]), models: ModelSettings(gate: "g", answer: "a"), inspector: inspector, trace: nil)
-        await engine.configure(mode: .whenAsked, unpinnedNotes: 0)
-        var seen: [String] = []
-        for await v in try await engine.events(for: .ask(input), at: 0) {
-            switch v {
-            case .pictureStep(_, _, let n): seen.append("step\(n)"); inspector.released.signal(); inspector.released.signal()
-            case .pictureReplace(_, nil, _): seen.append("withdrawn")
-            default: break
-            }
-        }
-        try check(inspector.checkWaitedForShow, "the first step reaches the host before its geometry check completes")
-        try check(seen.first == "step1", "first picture step is shown (\(failing))")
-        if failing { let w = seen.firstIndex(of: "withdrawn"); try check(w != nil && w! > 0 && !seen[w!...].contains { $0.hasPrefix("step") }, "a step whose check fails is taken back, and nothing is shown after") }
-    }
 }
 
 private func warmProcessChecks(tmp: URL) async throws {
@@ -104,10 +58,44 @@ private func warmProcessChecks(tmp: URL) async throws {
     await warmed.shutdown()
 }
 
+/// pi puts its thinking level back to the default on `set_model`, so on every path the level must follow the model's reply.
+private func thinkingOrderChecks(tmp: URL) async throws {
+    let script = tmp.appendingPathComponent("pi-order.py")
+    try FileManager.default.copyItem(at: Bundle.module.url(forResource: "pi-stream", withExtension: "py", subdirectory: "Fixtures")!, to: script)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+    let request = RequestInput(markdown: "cache", instruction: "Explain cache")
+    let wire = TraceLines()
+    func pass(_ provider: CodexProvider, _ model: String) async throws {
+        for try await _ in provider.stream(try StreamRequest(model: model, input: request)) {}
+        try await Task.sleep(nanoseconds: 400_000_000)   // the reset that follows a pass
+    }
+    let cold = CodexProvider(executable: script.path, trace: wire.sink.write)
+    try await pass(cold, "a"); try await pass(cold, "b"); await cold.shutdown()
+    let warmed = CodexProvider(executable: script.path, trace: wire.sink.write)
+    warmed.warmUp(model: "a"); try await Task.sleep(nanoseconds: 400_000_000)
+    try await pass(warmed, "a"); await warmed.shutdown()
+    // ">" a command written, "<" pi's reply to it.
+    let tokens = wire.lines.compactMap { line -> String? in
+        let record = json(line)
+        if record["direction"] as? String == "stdin" { return ">" + (record["type"] as? String ?? "") }
+        return (record["command"] as? String).map { "<" + $0 }
+    }
+    let asks = tokens.split(separator: ">prompt", omittingEmptySubsequences: false).map(Array.init)
+    func sent(_ ask: [String]) -> [String] { ask.filter { $0.hasPrefix(">") }.map { String($0.dropFirst()) } }
+    let setup = ["set_auto_retry", "set_auto_compaction", "set_thinking_level"], switchModel = ["set_model", "set_thinking_level"]
+    try check(asks.count >= 4, "three prompts were sent")
+    try check(sent(asks[0]) == ["set_model"] + setup, "cold start order \(sent(asks[0]))")
+    try check(sent(asks[1]) == ["new_session"] + setup + switchModel, "after a reset, with a new model \(sent(asks[1]))")
+    // asks[2] also holds the reset that followed the second pass, before the second provider started.
+    try check(Array(sent(asks[2]).suffix(5)) == setup + switchModel, "warm ask order \(sent(asks[2]))")
+    for ask in asks.prefix(3) {
+        guard let model = ask.lastIndex(of: ">set_model"), let reply = ask[model...].firstIndex(of: "<set_model") else { throw CheckFailure("set_model without a reply") }
+        try check(!ask[(model + 1)..<reply].contains { $0.hasPrefix(">") } && ask[reply...].contains(">set_thinking_level"), "the level waits for the model's reply: \(ask)")
+    }
+}
+
 let speedSuite: [AsyncCheck] = [
-    AsyncCheck("speed.prompt-without-pictures") { try await promptWithoutPicturesChecks() },
     AsyncCheck("speed.trace") { try await traceChecks() },
-    // A step is shown before its geometry check ends; a failing check takes it back.
-    AsyncCheck("speed.step-before-check") { try await stepBeforeCheckChecks() },
     AsyncCheck("speed.warm-process") { try await withTempFolder { try await warmProcessChecks(tmp: $0) } },
+    AsyncCheck("speed.thinking-order") { try await withTempFolder { try await thinkingOrderChecks(tmp: $0) } },
 ]

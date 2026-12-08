@@ -90,16 +90,14 @@ public struct RequestInput: Codable, Sendable {
     public var images: [NoteImage] = []
     /// A direct ask that carries its own thread: the answer comes as `reply` items on this thread ID (long form), not as margin items.
     public var askThreadID: String? = nil
-    /// False when the owner has pictures off: the prompt then leaves out the picture protocol, house style and examples (about 5 KB less).
-    public var pictures: Bool = true
     public var attachments: [NoteImage] { images + (pagePNG.map { [NoteImage(id: "ink-page", data: $0)] } ?? []) }
     /// Handwriting with nothing to quote: the page picture is all there is, so margin notes point at a region of it.
     public var isInkOnly: Bool { markdown.isEmpty && pagePNG != nil }
-    public init(tell: String = "", reader: Reader = Reader.starters[0], markdown: String, changed: ByteSpan? = nil, selection: ByteSpan? = nil, threads: [Conversation] = [], instruction: String = "Ask a question that sharpens this thought.", web: Bool = false, pagePNG: Data? = nil, images: [NoteImage] = [], askThreadID: String? = nil, pictures: Bool = true) {
-        self.askThreadID = askThreadID; self.pictures = pictures
+    public init(tell: String = "", reader: Reader = Reader.starters[0], markdown: String, changed: ByteSpan? = nil, selection: ByteSpan? = nil, threads: [Conversation] = [], instruction: String = "Ask a question that sharpens this thought.", web: Bool = false, pagePNG: Data? = nil, images: [NoteImage] = [], askThreadID: String? = nil) {
+        self.askThreadID = askThreadID
         self.tell = tell; self.reader = reader; self.markdown = markdown; self.changed = changed; self.selection = selection; self.threads = threads; self.instruction = instruction; self.web = web; self.pagePNG = pagePNG; self.images = images
     }
-    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID, pictures }
+    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tell = try c.decodeIfPresent(String.self, forKey: .tell) ?? ""
@@ -112,7 +110,6 @@ public struct RequestInput: Codable, Sendable {
         pagePNG = try c.decodeIfPresent(Data.self, forKey: .pagePNG); pageRegion = try c.decodeIfPresent(CanvasRegion.self, forKey: .pageRegion)
         images = try c.decodeIfPresent([NoteImage].self, forKey: .images) ?? []
         askThreadID = try c.decodeIfPresent(String.self, forKey: .askThreadID)
-        pictures = try c.decodeIfPresent(Bool.self, forKey: .pictures) ?? true
     }
     /// The size and image limits every request obeys.
     public func validate() throws {
@@ -142,6 +139,6 @@ public protocol CompanionProvider: Sendable {
     func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error>
     func streamPreview(_ request: StreamRequest) throws -> String
     func cancelStream() async
-    func warmUp()
+    func warmUp(model: String)
     func shutdown() async
 }

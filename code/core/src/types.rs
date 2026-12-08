@@ -362,6 +362,10 @@ pub enum MarkMutation {
         sheet_id: SheetId,
         base: Base,
     },
+    /// A companion item added or changed in the same step as marks: a sketch and its strokes are one undo.
+    SetCompanionItem {
+        mutation: CompanionMutation,
+    },
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum CommandBody {

@@ -73,6 +73,19 @@ func codexIdleChecks(tmp: URL) async throws {
     await rpc.shutdown()
     let stoppedEarly = await earlyReader.value
     try check(stoppedEarly && rpc.capturedIdleRetirement() == nil, "shutdown before start cannot leave a replacement child")
+    // A helper of the child that holds its output open ends with it, so a cancel does not wait for it.
+    let helped = rpc.stream(try StreamRequest(model: "fixture", input: RequestInput(markdown: "cache", instruction: "SIMULATE_HELPER")))
+    let helpedReader = Task { () -> Bool in
+        do { _ = try await collect(helped); return false } catch { return !(error is CheckFailure) }
+    }
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    let helper = Int32(try String(contentsOf: tmp.appendingPathComponent("helper.pid"), encoding: .utf8))!
+    let asked = Date()
+    await rpc.cancelCurrent()
+    try check(await helpedReader.value && -asked.timeIntervalSinceNow < 3, "cancel holds with a helper: \(-asked.timeIntervalSinceNow) s")
+    try await Task.sleep(nanoseconds: 300_000_000)
+    try check(gone(helper), "the helper is gone")
+    await rpc.shutdown()
     let children = try String(contentsOf: tmp.appendingPathComponent("idle-children.jsonl"), encoding: .utf8)
     for line in children.split(separator: "\n") {
         let record = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]

@@ -258,11 +258,6 @@ struct Smoke {
             try typedText()
             try imageSmoke()
             try syncSmoke()
-            let clean = try filterPicture(svg: "<svg viewBox=\"0 0 320 100\"><g data-step=\"1\" data-caption=\"A line\"><line x2=\"80\" stroke=\"var(--voice)\"/><text x=\"10\" y=\"30\">Label</text></g></svg>")
-            try check(try filterPicture(svg: clean) == clean, "picture idempotence")
-            let picture = try pictureDisplayList(svg: clean)
-            try check(picture.width == 320 && picture.steps.count == 1 && picture.steps[0].items.count == 2, "picture display list")
-            print("PASS: Swift picture filter and display list")
             print("Swift host smoke: OK")
         } catch {
             print("Swift host smoke: FAILED: \(error)")

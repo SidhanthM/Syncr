@@ -75,14 +75,14 @@ import SyncrMacKit
     print("Companion Mac adapter: OK (settings, Unicode anchors/detachment, sources, threads/reopen, separate history, Off)")
 }
 
-/// A picture's embed line holds its place under the passage. And the page picture sent with a pass.
+/// An old drawing's embed line reads as nothing. And the page image sent with a pass.
 @MainActor func companionPageContextChecks() throws {
-    let embed = "![[syncr-drawing:d]]"
-    var page = DocumentPage(title:"",text:"Explain this flow.\n" + embed + "\n\nNext paragraph.\n")
-    page.drawingHeights = ["d":480]
-    let lines = DocumentLayout.lines(note:page,width:500), embedRange = (page.text as NSString).range(of:embed)
-    let embedLines = lines.filter { NSIntersectionRange($0.range,embedRange).length > 0 }
-    try check(embedLines.count == 1 && embedLines[0].rect.height >= 480,"narrow document reserves inline drawing height without wrapping embed: \(embedLines.map(\.rect))")
+    let embed = "![[syncr-drawing:d]]", text = "Explain this flow.\n" + embed + "\n\nNext paragraph.\n"
+    let styled = DocumentLayout.attributed(text), embedRange = (text as NSString).range(of: embed)
+    for offset in embedRange.location..<NSMaxRange(embedRange) {
+        let attributes = styled.attributes(at: offset, effectiveRange: nil)
+        try check(attributes[.foregroundColor] as? NSColor == .clear && attributes[.link] == nil && attributes[.underlineStyle] == nil, "an embed line is not shown, nor a link (offset \(offset))")
+    }
     // Context image uses this note's committed ink, cropped around the passage, never another note.
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-companion-context-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at:dir) }

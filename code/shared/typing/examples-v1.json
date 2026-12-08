@@ -23,7 +23,7 @@
   "every-command-clears-its-token"
  ],
  "examples": [
-  {"id": "S1", "rule": "A lone slash opens the menu with every command", "before": "/|", "steps": [{"op": "token", "query": ""}, {"op": "menu", "count": 23, "rows": ["text", "h1", "h2"]}]},
+  {"id": "S1", "rule": "A lone slash opens the menu with every command", "before": "/|", "steps": [{"op": "token", "query": ""}, {"op": "menu", "count": 22, "rows": ["text", "h1", "h2"]}]},
   {"id": "S2", "rule": "A line command keeps the words and changes the prefix", "before": "Buy milk /to|", "steps": [{"op": "menu-enter", "after": "- [ ] Buy milk|"}]},
   {"id": "S3", "rule": "A command on an empty line", "before": "/h2|", "steps": [{"op": "menu-enter", "after": "## |"}]},
   {"id": "S4", "rule": "A heading replaces a heading", "before": "## Title /h1|", "steps": [{"op": "menu-enter", "after": "# Title|"}]},
@@ -48,7 +48,6 @@
   {"id": "S16", "rule": "Escape closes the menu for that token", "before": "|", "steps": [{"op": "insert", "arg": "/"}, {"op": "insert", "arg": "h"}, {"op": "menu-open", "open": true}, {"op": "escape", "after": "/h|"}, {"op": "menu-open", "open": false}, {"op": "insert", "arg": "1", "after": "/h1|"}, {"op": "menu-open", "open": false}], "surface": true},
   {"id": "S17", "rule": "An inline command inserts at the token", "before": "a /bold|", "steps": [{"op": "menu-enter", "after": "a **|**"}]},
   {"id": "S18", "rule": "Ask removes the token and asks about the paragraph", "before": "Why is V negative? /ask|", "steps": [{"op": "menu-enter", "after": "Why is V negative?|", "action": "ask"}]},
-  {"id": "S18b", "rule": "Draw asks for a picture", "before": "a /draw|", "steps": [{"op": "slash", "arg": "draw", "after": "a|", "action": "draw"}]},
   {"id": "S18c", "rule": "Note opens the note completer", "before": "see /note|", "steps": [{"op": "slash", "arg": "note", "after": "see [[|]]", "action": "note"}]},
   {"id": "S19a", "rule": "To-do is the first row for /to", "before": "/to|", "steps": [{"op": "menu", "rows": ["todo"]}]},
   {"id": "S19b", "rule": "An alias finds To-do", "before": "/ch|", "steps": [{"op": "menu", "rows": ["todo"]}]},
@@ -57,7 +56,6 @@
   {"id": "M2", "rule": "Matching: a name", "before": "/bu|", "steps": [{"op": "menu", "rows": ["bullet"]}]},
   {"id": "M3", "rule": "Matching: the letters of the name in order", "before": "/lnk|", "steps": [{"op": "menu", "has": ["link"]}]},
   {"id": "M4", "rule": "Matching: an alias of Ask Syncr", "before": "/syn|", "steps": [{"op": "menu", "rows": ["ask"]}]},
-  {"id": "M5", "rule": "Matching: a name and an alias of the picture command", "before": "/pic|", "steps": [{"op": "menu", "rows": ["draw"]}]},
   {"id": "M6", "rule": "Matching: an alias of the bullet", "before": "/lis|", "steps": [{"op": "menu", "rows": ["bullet"]}]},
   {"id": "S20", "rule": "Undo restores the token as typed", "before": "Buy milk /to|", "steps": [{"op": "menu-enter", "after": "- [ ] Buy milk|"}, {"op": "undo", "after": "Buy milk /to|"}]},
   {"id": "T1", "rule": "Enter continues a bullet", "before": "- one|", "steps": [{"op": "enter", "after": "- one\n- |"}]},

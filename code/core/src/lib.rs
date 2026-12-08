@@ -11,13 +11,13 @@ mod highlight_tests;
 mod ids;
 mod image;
 mod ink;
+mod ink_item;
 mod layout;
 mod library;
 mod link;
 mod model;
 mod pages;
 mod panic_log;
-mod picture;
 mod store;
 #[cfg(test)]
 mod store_tests;
@@ -27,7 +27,8 @@ mod types;
 
 pub use companion::{
     AnchorTarget, CompanionBody, CompanionItemView, CompanionMode, CompanionMutation,
-    CompanionSettings, CompanionSettingsView, CompanionSource, MarginKind, MarginState, MessageWho,
+    CompanionSettings, CompanionSettingsView, CompanionSource, MAX_SKETCH_STROKES, MarginKind,
+    MarginState, MessageWho, SketchPart, SketchPartKind, SketchStep,
 };
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
@@ -55,6 +56,10 @@ pub use ink::preview::{
     encode_preview_frame,
 };
 pub use ink::samples::{decode_samples, encode_samples};
+pub use ink_item::{
+    FrozenInk, InkSketcher, SketchEvent, SketchRect, SketchRequest, SketchStroke, ink_pause_ms,
+    ink_prompt, ink_schema,
+};
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};
 pub use link::link_policy::{
@@ -83,10 +88,6 @@ pub use pages::{
     PageStyleView, PageView, ResolvedPageStyle, Rgba, UNITS_PER_MM, Waypoint, WaypointsView,
     match_size, page_sizes,
 };
-pub use picture::{
-    PictureBounds, PictureDisplayList, PictureError, PictureItem, PicturePoint, PictureStep,
-};
-pub use picture::{filter_picture, picture_display_list};
 pub use types::*;
 
 uniffi::setup_scaffolding!("syncr_core");

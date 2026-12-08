@@ -31,15 +31,6 @@ class TextSceneMarginHostTest {
         assertEquals(260f + 82f + 26f, dot.y, 0.01f)
     }
 
-    @Test fun pictureWithoutAnEmbedWaitsInTheMargin() = with(TextSceneTest()) {
-        val items = listOf(
-            item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 5u, false))),
-            item("p", CompanionBody.Picture("anchor", "Box", "<svg/>")),
-        )
-        val place = scene(note(listOf(block("intro\nafter")), items)) { picture }.prims.filterIsInstance<Prim.Picture>().single()
-        assertEquals(1640f, place.x, 0f); assertEquals(1000f, place.w, 0f)
-    }
-
     @Test fun narrowerPageMovesTheMarginAndWrapsEarlier() = with(TextSceneTest()) {
         val items = listOf(
             item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 1u, false))),

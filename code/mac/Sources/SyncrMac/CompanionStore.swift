@@ -38,15 +38,14 @@ package enum CompanionStore {
         let head = s.companionSettings?.head ?? EntityHead(operationId: initial, confirmedRevision: nil)
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: .setCompanionSettings(settings: settings, base: .operation(operationId: head.operationId))))
     }
-    /// What a finished pass staged, written as one companion command, with an embed line under the passage of each picture.
-    /// `pictures` off leaves the model's pictures out.
-    package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, pictures: Bool = true) throws {
+    /// What a finished pass staged, written as one companion command.
+    package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil) throws {
         let s = try note.snapshot()
         let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone })
         guard settings(s).mode != .off, (block?.text ?? "") == expectedText else { return }
         let threadIDs = Set(s.companionItems.compactMap { v -> String? in if case .marginNote = v.body, !v.tombstone { return v.id }; return nil })
         let plan = ResponsePlan.additions(items, markdown: block?.text ?? "", threadIDs: threadIDs, readingAlong: readingAlong, unpinnedNotes: unpinned(s), pageRegion: pageRegion)
-        var mutations: [CompanionMutation] = [], deps = Set(block.map { [$0.head.operationId] } ?? []), embeds: [(String, Int)] = []
+        var mutations: [CompanionMutation] = [], deps = Set(block.map { [$0.head.operationId] } ?? [])
         var nextOrders: [String: UInt32] = [:]
         func anchor(_ span: ByteSpan) -> String {
             let id = newId(); mutations.append(CompanionMutation(id: id, base: .absent, tombstone: false, body: .anchor(target: .text(blockId: block!.id, start: UInt32(span.start), end: UInt32(span.end), detached: false)))); return id
@@ -66,26 +65,18 @@ package enum CompanionStore {
                 let order = nextOrders[id] ?? s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let parent, let order, _, _, _) = v.body, parent == id { return order }; return nil }.max().map { $0 + 1 } ?? 0
                 nextOrders[id] = order + 1
                 mutations.append(CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: order, who: .companion, text: text, sources: urls(sources))))
-            case .picture(let span, let title, let svg):
-                // Filter first, then store exactly the filtered source (the core requires equality).
-                guard pictures, let block, let clean = try? CorePictureInspector().filter(svg: svg) else { continue }
-                let id = newId(), anchorID = anchor(span)
-                mutations.append(CompanionMutation(id: id, base: .absent, tombstone: false, body: .picture(anchorId: anchorID, title: String(title.prefix(200)), svg: clean)))
-                let bytes = Array(block.text.utf8); embeds.append((id, bytes[span.end...].firstIndex(of: 10) ?? bytes.count))
             }
         }
         guard !mutations.isEmpty else { return }
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: deps.sorted(), body: .companionMarks(mutations: mutations)))
-        for (id,offset) in embeds.sorted(by: { $0.1 > $1.1 }) {
-            guard let block, let b = try note.snapshot().textBlocks.first(where: { $0.id == block.id }) else { continue }
-            _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: [b.head.operationId], body: .marks(mutations: [.spliceText(markId: b.id, base: .operation(operationId: b.head.operationId), offset: UInt32(offset), delete: 0, insert: "\n![[syncr-drawing:\(id)]]\n")])))
-        }
     }
     static func urls(_ sources: [Source]) -> [CompanionSource] { sources.map { CompanionSource(title: $0.title, url: $0.url) } }
     package static func setState(_ id: String, _ state: MarginState, note: Note) throws {
         let s = try note.snapshot(); guard let v = s.companionItems.first(where: { $0.id == id }), case .marginNote(let a, let k, let text, let r, _, let urls) = v.body else { return }
         guard let anchor = s.companionItems.first(where: { $0.id == a }) else { return }
-        _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: [v.head.operationId,anchor.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: id, base: .operation(operationId: v.head.operationId), tombstone: false, body: .marginNote(anchorId: a, kind: k, text: text, reader: r, state: state, sources: urls))])))
+        let command = Command(operationId: newId(), dependencies: [v.head.operationId,anchor.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: id, base: .operation(operationId: v.head.operationId), tombstone: false, body: .marginNote(anchorId: a, kind: k, text: text, reader: r, state: state, sources: urls))]))
+        // The owner's tap. The core lets the companion change only its own items; an ask thread is the owner's.
+        _ = try v.authorId == note.agentAuthorId() ? note.submitAgent(command: command) : note.submit(command: command)
     }
     package static func userReply(_ id: String, text: String, note: Note) throws {
         let s = try note.snapshot(); guard let margin = s.companionItems.first(where: { $0.id == id && !$0.tombstone }) else { return }

@@ -37,7 +37,7 @@ import SyncrMacKit
     func zoomOut() { calls.append("zoom-out") }
     func fit() { calls.append("fit") }
 
-    func ask(draw: Bool, all: Bool) { calls.append("ask draw=\(draw) all=\(all)") }
+    func ask(all: Bool) { calls.append("ask all=\(all)") }
     func showSettings() { calls.append("companion-settings") }
     func lastRequest() { calls.append("last-request") }
     func undoAgent(redo: Bool) { calls.append("undo-agent redo=\(redo)") }
@@ -59,7 +59,7 @@ import SyncrMacKit
 @MainActor private func routerDispatchChecks() throws {
     let want: [AppCommand: [String]] = [
         .settings: ["open settings"], .hotkeys: ["open hotkeys"], .commandPalette: ["open commandPalette"],
-        .askSyncr: ["ask draw=false all=false"], .drawSelection: ["ask draw=true all=false"], .askAllReaders: ["ask draw=false all=true"],
+        .askSyncr: ["ask all=false"], .askAllReaders: ["ask all=true"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],
         .undo: [], .redo: [], .browseTags: ["open tags"], .outline: ["open outline"], .toggleReading: [],

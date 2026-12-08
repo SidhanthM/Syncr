@@ -9,8 +9,8 @@ import org.junit.Test
 
 /** Code colouring (code-highlight-v1 H4): the core's spans land on the right characters, in the right colours. Uses the host core library. */
 class CodeHighlightTest {
-    private val painterLight = TextPainter(false, emptyMap())
-    private val painterDark = TextPainter(true, emptyMap())
+    private val painterLight = TextPainter(false)
+    private val painterDark = TextPainter(true)
     private val python = "def greet(name):\n    # say hello\n    return \"hi \" + name\n"
     private val typeset = Typeset(FakeShaper())
 

@@ -23,7 +23,7 @@ usage() {
     '  check [STEP...]    Build and test everything (rules core bindings android mac companion); touches no device' \
     '  app_update         Rebuild the core, build, install and open the app on the selected device' \
     '  launch             Open the already-installed app' \
-    '  logcat             Stream SyncrLink status and Android crashes (Ctrl+C to stop)' \
+    '  logcat             Stream SyncrLink status, SyncrAsk timings and Android crashes (Ctrl+C to stop)' \
     '  logcat_errors      Stream device-wide errors/crashes (Ctrl+C to stop)' \
     '  logcat_clear       Clear device logs before a reproduction' \
     '' \
@@ -292,8 +292,8 @@ case "$command" in
   logcat)
     [[ $# -eq 0 ]] || fail 'logcat takes no arguments'
     select_device
-    printf 'Streaming SyncrLink status and AndroidRuntime crashes on %s; Ctrl+C to stop.\n' "$SERIAL"
-    adb -s "$SERIAL" logcat -v time 'SyncrLink:V' 'AndroidRuntime:E' '*:S'
+    printf 'Streaming SyncrLink status, SyncrAsk timings and AndroidRuntime crashes on %s; Ctrl+C to stop.\n' "$SERIAL"
+    adb -s "$SERIAL" logcat -v time 'SyncrLink:V' 'SyncrAsk:V' 'AndroidRuntime:E' '*:S'
     ;;
   logcat_errors)
     [[ $# -eq 0 ]] || fail 'logcat_errors takes no arguments'

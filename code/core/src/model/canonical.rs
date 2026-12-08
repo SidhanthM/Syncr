@@ -139,8 +139,20 @@ impl Encoder {
         crate::ink::brush::encode(brush, &mut bytes);
         self.raw(&bytes);
     }
+    fn companion_mutation(&mut self, m: &CompanionMutation) -> CoreResult<()> {
+        self.string(m.id.as_str())?;
+        self.base(&m.base)?;
+        self.tag(u8::from(m.tombstone));
+        let json = serde_json::to_string(&m.body)
+            .map_err(|_| crate::error::invalid("Invalid companion body"))?;
+        self.text(&json)
+    }
     fn mutation(&mut self, m: &MarkMutation) -> CoreResult<()> {
         match m {
+            MarkMutation::SetCompanionItem { mutation } => {
+                self.tag(17);
+                self.companion_mutation(mutation)?;
+            }
             MarkMutation::AddStroke {
                 mark_id,
                 sheet_id,
@@ -452,12 +464,7 @@ pub(crate) fn command(
             e.tag(8);
             e.length(mutations.len())?;
             for m in mutations {
-                e.string(m.id.as_str())?;
-                e.base(&m.base)?;
-                e.tag(u8::from(m.tombstone));
-                let json = serde_json::to_string(&m.body)
-                    .map_err(|_| crate::error::invalid("Invalid companion body"))?;
-                e.text(&json)?;
+                e.companion_mutation(m)?;
             }
         }
         CommandBody::SetCompanionSettings { settings, base } => {

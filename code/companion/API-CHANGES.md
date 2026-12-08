@@ -53,3 +53,23 @@ The Mac now asks about handwriting through `CompanionEngine`, so the one-shot v1
 - `JudgmentCase`, `JudgmentObservation`, `JudgmentMeasure`, `JudgmentResult` and `JudgmentRunner` moved to the `SyncrJudgment` target (not a product): `SyncrJudge` and the checks import it.
 - `PictureCheck.glyphWidth` (0.55) is the one estimate of a label's width, used by the check without bounds (was 0.6) and named in the answer prompt.
 
+
+## Thinking level after the model (companion-ink-v1, 2026-12-08)
+
+- No API change. `set_model` puts pi's thinking level back to its default (`medium`), and a warm ask sent `set_model` alone, so passes asked for `low` but ran at `medium`. The provider now awaits `set_model` and then sends `set_thinking_level`, on every path. A live figure taken before this describes `medium`.
+- A traced pass (`StreamRequest.trace` set) writes `get_state` just ahead of the prompt, without waiting for it, and records `answer.thinking` (pi's level in effect).
+- `SyncrCompanionReplay --asks` runs the authored asks through the engine for the latency sheet (README, "Speed").
+
+## Antigravity route (companion-ink-v1, 2026-12-08)
+
+- New `AntigravityProvider(executable:)` (README, "Routes"), with `effort`, `installCommand` and `locateAgy()`.
+- `CompanionProvider.warmUp()` is now `warmUp(model:)`: a provider that starts one process per model needs to know which. The engine passes the answer model.
+- `ModelSettings.defaults(from:)` prefers `hydrogen` for the gate and `neon`, then `carbon`, for answers, ahead of the other families.
+- `SyncrCompanionReplay --asks` takes `--route antigravity` and `--model <id>`, and its table gains input and cached tokens.
+- Requests with pictures on this route go through `agy acp` (no API change; README, "Routes").
+
+## No SVG pictures (companion ink v1, slice R, 2026-12-08)
+
+- Removed: `PictureInspector`, the `Picture*` display-list and finding types, `PictureCheck`, `PatternBook`/`PicturePattern` and the bundled patterns, `StreamItem.picture`, `ParsedStreamEvent.pictureStart/pictureStep`, `EngineOutput.pictureStep/pictureReplace`, `CompanionStep.sketching/checking/fixing`, `PlannedAddition.picture`, `StreamPurpose.repair`, `StreamRequest.prefix` and its `patterns:` argument, `RequestInput.pictures`, `CompanionEngine`'s `inspector:`, `LocalLogEntry.findings`, the trace's picture stages, the `SyncrReferenceInspector` target.
+- `ItemStreamParser` drops a drawing a model writes anyway (README, "Response framing").
+- The package has no resources now, so there is no resource bundle to ship. A `companion-patterns.json` an earlier build wrote to app state is left alone and never read.

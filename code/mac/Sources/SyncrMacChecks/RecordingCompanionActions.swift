@@ -10,6 +10,5 @@ import SyncrMacKit
     func openThread(_ id: String) { calls.append("thread \(id)") }
     func addToNote(_ text: String) { calls.append("add \(text)") }
     func readAloud(_ body: CompanionBody) { calls.append("read") }
-    func pinPicture(_ id: String) { calls.append("pin \(id)") }
     func storedImage(_ id: String) -> NSImage? { nil }
 }

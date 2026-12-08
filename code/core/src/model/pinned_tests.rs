@@ -317,11 +317,7 @@ fn user_commands() -> Vec<Command> {
                     CompanionBody::Picture {
                         anchor_id: id(41),
                         title: "Picture".into(),
-                        svg: filter_picture(
-                            "<svg viewBox=\"0 0 320 200\"><g data-step=\"1\" data-caption=\"One\"><line x1=\"10\" y1=\"20\" x2=\"100\" y2=\"20\" stroke=\"var(--ink)\"/><text x=\"10\" y=\"40\">Label</text></g></svg>"
-                                .into(),
-                        )
-                        .unwrap(),
+                        svg: r#"<svg viewBox="0 0 320 200"><g data-caption="One" data-step="1"><line stroke="var(--ink)" x1="10" x2="100" y1="20" y2="20"/><text x="10" y="40">Label</text></g></svg>"#.into(),
                     },
                 ),
             ],

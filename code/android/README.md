@@ -85,7 +85,7 @@ What to look for in the Perfetto UI:
 | `notes/ScrollBar.kt` | A note's scrollbar: its pure geometry (`scrollThumb`) and wake rules (`ScrollWake`), and the child view that draws and fades it without redrawing the ink. Canvases have none. |
 | `notes/CanvasTyping.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, and the S Pen's button, fan and hover pointer. |
 | `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
-| `notes/NoteRenderer.kt` | Draws a note's open-page paper, text (margin notes, pictures) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
+| `notes/NoteRenderer.kt` | Draws a note's open-page paper, text (margin notes) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
 | `notes/NoteTitle.kt` | The title band's words (the note's title or date, its notebook and when it was edited), shared by the notes screen and the pad. |
 | `notes/NoteCopy.kt` | The phone's read-only copy of a note as the pad draws it (`NotesRepository.peek`); never the editor's state. |
 | `tablet/PadNote.kt` | The pad's note: `PadNoteLayer` draws a rectangle of the copy with `NoteRenderer`; `PadNoteFeed` keeps the copy of the Mac's target note current as sync changes it. |

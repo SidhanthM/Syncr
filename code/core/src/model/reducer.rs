@@ -392,6 +392,9 @@ impl State {
                 MarkMutation::AddPage { sheet_id, .. } => {
                     self.mark_id_taken(&sheet_id.as_str().into())
                 }
+                MarkMutation::SetCompanionItem { mutation } => {
+                    matches!(mutation.base, Base::Absent) && sheet(&mutation.id)
+                }
                 _ => false,
             }),
             CommandBody::CompanionMarks { mutations } => mutations
@@ -503,6 +506,12 @@ impl State {
         let mut after = Side::default();
         for m in mutations {
             let (old, new) = match m {
+                MarkMutation::SetCompanionItem { mutation } => {
+                    let (old, new) = self.apply_companion_item(mutation, op, author, deps)?;
+                    before.companion.push(old);
+                    after.companion.push(new);
+                    continue;
+                }
                 MarkMutation::AddStroke {
                     mark_id,
                     sheet_id,
@@ -564,6 +573,9 @@ impl State {
         }
         for e in &after.pages {
             expected.insert((&e.sheet_id).into(), op.clone());
+        }
+        for v in &after.companion {
+            expected.insert((&v.id).into(), op.clone());
         }
         history.undo.push(Arc::new(Action {
             operation: op.clone(),

@@ -353,11 +353,6 @@ private fun imageSmoke() {
 
 fun main() {
     imageSmoke()
-    val clean = filterPicture("""<svg viewBox="0 0 320 100"><g data-step="1" data-caption="A line"><line x2="80" stroke="var(--voice)"/><text x="10" y="30">Label</text></g></svg>""")
-    check(filterPicture(clean) == clean)
-    val picture = pictureDisplayList(clean)
-    check(picture.width == 320f && picture.steps.size == 1 && picture.steps[0].items.size == 2)
-    println("PASS: Kotlin picture filter and display list")
     val channels = SampleChannels(
         x = listOf(1f, 0f), y = listOf(2f, -3f),
         pressure = listOf(0f, 1f), elapsedMs = listOf(0u, 42u),

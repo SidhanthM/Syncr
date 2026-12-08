@@ -156,6 +156,11 @@ pub(crate) fn command(command: &Command) -> CoreResult<()> {
             for mutation in mutations {
                 // Marks and page sheets go in one set: no gesture touches one text twice, whatever its kind.
                 let target = match mutation {
+                    MarkMutation::SetCompanionItem { mutation: m } => {
+                        base(&m.base, &dependencies)?;
+                        crate::companion::validate(&m.body)?;
+                        m.id.as_str()
+                    }
                     MarkMutation::AddStroke {
                         mark_id,
                         sheet_id,

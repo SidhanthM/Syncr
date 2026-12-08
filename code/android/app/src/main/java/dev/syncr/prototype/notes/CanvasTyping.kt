@@ -58,10 +58,10 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         // Where the tap landed on the page, kept in canvas units so a zoom changes nothing about it.
         val sheetTap = lastTap?.let { view.textMapping()?.toSheet(it.first, it.second) } ?: (rect.left to rect.top)
         legibleZoom(rect, sheetTap)
-        val extras = view.text.extras()?.takeIf { it.third == value }
+        val extras = view.text.extras()?.takeIf { it.second == value }
         val placed = caretWish?.let { TapRouter.place(it, value) }
         startedOnNewLine = placed?.third == true
-        input.begin(placed?.first ?: value, rect, sheetTap, EditorExtras(extras?.first.orEmpty(), extras?.second.orEmpty()), view.contentDark, placed?.second)
+        input.begin(placed?.first ?: value, rect, sheetTap, EditorExtras(extras?.first.orEmpty()), view.contentDark, placed?.second)
         lastTap = null; caretWish = null
         view.showText(editingBlock)
     }

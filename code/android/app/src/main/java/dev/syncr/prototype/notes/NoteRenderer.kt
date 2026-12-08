@@ -63,7 +63,7 @@ internal interface NoteOverlay {
 }
 
 /**
- * The drawing half of the note canvas: the open page's paper, the typed text with its margin notes and pictures
+ * The drawing half of the note canvas: the open page's paper, the typed text with its margin notes
  * ([TextLayer]), and dry ink ([DryInkLayer]), drawn for the part of the note a [NoteFrame]'s mapping shows. It reads
  * input and editing state only through [NoteOverlay], owns no gesture and no View, and draws nothing wet. Its collaborators
  * ([scene], [text], [dry]) are the caches and are kept by the caller, which loads and rebuilds them (`CanvasScene.load`,

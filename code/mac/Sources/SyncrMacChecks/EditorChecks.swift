@@ -79,7 +79,7 @@ private struct StepStop: Error {}
                 guard let cmd = op == "slash" ? all.first(where: { $0.name == arg }) : SlashEngine.match(t.query, in: all).first else { failures.append("\(name): no command"); throw StepStop() }
                 let out = SlashEngine.run(cmd, text: m.text, token: t, now: noon)
                 history.append(m); m = Marked(out.edit)
-                action = out.action.map { $0 == .ask ? "ask" : $0 == .draw ? "draw" : "note" }
+                action = out.action.map { $0 == .ask ? "ask" : "note" }
                 soft(action == st["action"] as? String, "\(name): action \(String(describing: action)), wanted \(String(describing: st["action"]))")
             case "token":
                 let t = SlashEngine.token(m.text, selection: m.selection)
@@ -186,7 +186,7 @@ private struct StepStop: Error {}
 
 @MainActor private func slashCatalogChecks() throws {
     let everything = SlashCatalog.all()
-    try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 23, "S1: the groups and 23 commands of §3.5")
+    try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 22, "S1: the groups and 22 commands of §3.5")
     // User commands: a last group, built-in names win, the old file counts as empty.
     do {
         let mine = SlashCatalog.all(user: [SlashCommand(name: "sig", insertion: "-- {date}"), SlashCommand(name: "h1", insertion: "no")])
@@ -203,7 +203,7 @@ private struct StepStop: Error {}
 /// Deepen link v2 Y.2 and Y.3: the Mac reads the core's slash table, typing throttle and ink numbers.
 private func sharedNumberChecks() throws {
     let names = slashCommands().map(\.name)
-    try check(Set(names) == Set(SlashCatalog.actions.keys) && names == SlashCatalog.builtIn.map(\.name) && names.count == 23, "slash table: every command in the core's table has an action here, and no action is left over")
+    try check(Set(names) == Set(SlashCatalog.actions.keys) && names == SlashCatalog.builtIn.map(\.name) && names.count == 22, "slash table: every command in the core's table has an action here, and no action is left over")
     let todo = SlashCatalog.builtIn.first { $0.name == "todo" }
     try check(todo?.aliases == ["task", "checkbox", "check"] && todo?.title == "To-do" && todo?.group == "Basic", "slash table: names, aliases, titles and groups are the core's")
     try check(TypingThrottle.minGap == 0.15 && TypingThrottle.maxWait == 0.25, "typing throttle: 150 ms and 250 ms from the core")
@@ -266,7 +266,7 @@ private func sharedNumberChecks() throws {
     let first = editor.debugMenu()
     key(#selector(NSResponder.moveUp(_:)))
     key(#selector(NSResponder.moveDown(_:)))
-    try check(first.count == 23 && first.first == "Text", "menu lists every command with an empty token (\(first.count))")
+    try check(first.count == 22 && first.first == "Text", "menu lists every command with an empty token (\(first.count))")
     key(#selector(NSResponder.cancelOperation(_:)))
 }
 
@@ -394,12 +394,12 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     // Arrow keys past eight rows: the chosen row stays in view, and it wraps.
     for _ in 0..<14 { key(#selector(NSResponder.moveDown(_:))) }
     var rect = panel.debugRowRect(panel.debugSelected)
-    try check(panel.debugSelected == 17 && rect.minY >= 0 && rect.maxY <= panel.bounds.height, "panel: row 17 of 23 is in view after 14 Downs (\(rect), height \(panel.bounds.height))")
-    for _ in 0..<7 { key(#selector(NSResponder.moveDown(_:))) }
-    try check(panel.debugSelected == 24 % 23 && panel.debugRowRect(panel.debugSelected).minY >= 0, "panel: wraps to the first row and scrolls back to it")
+    try check(panel.debugSelected == 17 && rect.minY >= 0 && rect.maxY <= panel.bounds.height, "panel: row 17 of 22 is in view after 14 Downs (\(rect), height \(panel.bounds.height))")
+    for _ in 0..<6 { key(#selector(NSResponder.moveDown(_:))) }
+    try check(panel.debugSelected == 23 % 22 && panel.debugRowRect(panel.debugSelected).minY >= 0, "panel: wraps to the first row and scrolls back to it")
     for _ in 0..<2 { key(#selector(NSResponder.moveUp(_:))) }
     rect = panel.debugRowRect(panel.debugSelected)
-    try check(panel.debugSelected == 22 && rect.maxY <= panel.bounds.height && rect.minY >= 0, "panel: Up from the top wraps to the last row, in view")
+    try check(panel.debugSelected == 21 && rect.maxY <= panel.bounds.height && rect.minY >= 0, "panel: Up from the top wraps to the last row, in view")
 
     // A real click on a row runs it (the list is scrolled back to the top first, by wrapping Down).
     key(#selector(NSResponder.moveDown(_:)))

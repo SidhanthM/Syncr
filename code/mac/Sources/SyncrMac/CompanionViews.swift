@@ -24,7 +24,7 @@ import SyncrCore
     package override var isFlipped: Bool { true }
 
     init(text: String, caption: String, sources: [CompanionSource], colour: NSColor, pin: @escaping () -> Void,
-         pinned: Bool, dismiss: @escaping () -> Void, add: @escaping () -> Void, read: @escaping () -> Void, discuss: @escaping () -> Void, footnote: String? = nil) {
+         pinned: Bool, dismiss: @escaping () -> Void, add: @escaping () -> Void, read: @escaping () -> Void, discuss: @escaping () -> Void) {
         actions = NSStackView(views: [
             ActionButton(link: pinned ? "Unpin" : "Pin", size: 34, action: pin),
             ActionButton(link: "Add to note", size: 34, action: add),
@@ -53,11 +53,6 @@ import SyncrCore
             list.preferredMaxLayoutWidth = inner
             list.toolTip = sources.map(\.url).joined(separator: "\n")
             views.append(list)
-        }
-        if let footnote {
-            let line = NSTextField(wrappingLabelWithString: footnote)
-            line.font = .systemFont(ofSize: 30); line.textColor = Theme.muted; line.preferredMaxLayoutWidth = inner
-            views.append(line)
         }
         if !caption.isEmpty {
             let who = NSTextField(labelWithString: caption)

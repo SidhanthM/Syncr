@@ -3,19 +3,13 @@ import SyncrCompanion
 
 package struct CompanionPreferences: Codable {
     package var provider = "codex"
-    /// The gate model (reading along) and the answer model (asking, replying, pictures).
+    /// The gate model (reading along) and the answer model (asking, replying).
     package var readingModel = ""
     package var askingModel = ""
-    /// Pictures: on by default (owner, 2026-11-16, after the second sketch trial). Stored as `pictures`, so a `drawings`
-    /// false saved while they were an off-by-default experiment does not keep them off.
-    package var drawings = true
     package var tokenLimit = 100000
     package var requestLimit = 100
-    /// Hand-drawn pen style for pictures (Excalidraw-like wobble); clean strokes when off.
-    var handDrawn = true
     enum CodingKeys: String, CodingKey {
-        case provider, readingModel, askingModel, tokenLimit, requestLimit, handDrawn
-        case drawings = "pictures"
+        case provider, readingModel, askingModel, tokenLimit, requestLimit
     }
     package init() {}
     package init(from decoder: Decoder) throws {
@@ -23,10 +17,8 @@ package struct CompanionPreferences: Codable {
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? provider
         readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
         askingModel = try c.decodeIfPresent(String.self, forKey: .askingModel) ?? ""
-        drawings = try c.decodeIfPresent(Bool.self, forKey: .drawings) ?? true
         tokenLimit = try c.decodeIfPresent(Int.self, forKey: .tokenLimit) ?? tokenLimit
         requestLimit = try c.decodeIfPresent(Int.self, forKey: .requestLimit) ?? requestLimit
-        handDrawn = try c.decodeIfPresent(Bool.self, forKey: .handDrawn) ?? true
     }
 
     /// A model is chosen for reading along and for asking: without both, nothing is sent.
@@ -36,6 +28,7 @@ package struct CompanionPreferences: Codable {
         switch provider {
         case "claude": return ClaudeProvider()
         case "openai": return OpenAIProvider()
+        case "antigravity": return AntigravityProvider()
         default: return CodexProvider()
         }
     }
@@ -52,11 +45,10 @@ package struct CompanionPreferences: Codable {
 
     /// What a save changed, which decides how much of the running companion is thrown away.
     package struct Change: Equatable, Sendable {
-        package let provider, models, style: Bool
+        package let provider, models: Bool
         package init(from old: CompanionPreferences, to new: CompanionPreferences) {
             provider = new.provider != old.provider
             models = new.readingModel != old.readingModel || new.askingModel != old.askingModel
-            style = new.handDrawn != old.handDrawn || new.drawings != old.drawings
         }
     }
 }

@@ -7,13 +7,11 @@ import SyncrCompanion
     let noteID: String; let reader: Reader; let text: String; let generation: Int; let reading: Bool
     var staged: [StreamItem] = []
     var preview: StreamTextPreview?
-    var picture: MacPicture?
-    /// The part of the canvas the page picture showed: where a note on handwriting is placed within.
+    /// The part of the canvas the page image showed: where a note on handwriting is placed within.
     var pageRegion: CanvasRegion?
-    var warning: String?
     var imageIDs: [String] = []
     var start = 0.0
-    var firstText: Double?; var firstStep: Double?
+    var firstText: Double?
     var ended = false
     /// A direct ask: the thread the answer goes to, the UTF-16 offset where the asked passage ends, and the named step.
     var askThread: String?; var passageEnd = 0; var step: String?
@@ -59,8 +57,7 @@ import SyncrCompanion
     private var changedSincePause = false; private var lastPause = -TimeInterval.infinity
     private var folder: URL
     private var renderItems: [CompanionItemView] = []; private var renderText = ""; private var renderImages: [ImageMarkView] = []
-    private var renderColour: InkColour?; private var renderDrawings = false
-    private var pictureWarnings: [String: String] = [:]
+    private var renderColour: InkColour?
     private var savedBudget: Data?
     private var shownMeter = BudgetMeter(day: BudgetMeter.dayKey())
     private let streamRefresh = Coalescer()
@@ -88,7 +85,6 @@ import SyncrCompanion
         let state = CompanionLibraryFiles.state(model)
         preferences = state.preferences
         readers = state.readers
-        PictureRenderer.handDrawn = state.preferences.handDrawn
         shownMeter = state.meter
         loadVoice()
         voice.target = { [weak self, weak detail] in
@@ -111,7 +107,7 @@ import SyncrCompanion
     }
     private func engine(for id: String) -> CompanionEngine {
         if let engine = engines[id] { return engine }
-        let engine = CompanionEngine(provider: makeProvider(), models: modelSettings, inspector: CorePictureInspector(), stateFolder: stateFolder, budget: shownMeter)
+        let engine = CompanionEngine(provider: makeProvider(), models: modelSettings, stateFolder: stateFolder, budget: shownMeter)
         engines[id] = engine
         return engine
     }
@@ -164,9 +160,8 @@ import SyncrCompanion
             noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1
             let state = CompanionLibraryFiles.state(model)
             preferences = state.preferences
-            PictureRenderer.handDrawn = preferences.handDrawn
             readers = state.readers; shownMeter = state.meter
-            loadVoice(); images.forget(); pictureWarnings = [:]
+            loadVoice(); images.forget()
             savedBudget = nil; renderColour = nil
             catalog.reset()
             #if SYNCR_DEBUG_CONTROL
@@ -188,7 +183,7 @@ import SyncrCompanion
             threads.values.forEach { $0.window.close() }; threads = [:]
             noteID = id; requestGeneration += 1; snapshot = nil; revision = ""
             previousPassText = detail.documentEditor.textView.string; pendingChange = false; changedSincePause = false
-            renderText = ""; renderItems = []; renderImages = []; renderColour = nil; pictureWarnings = [:]
+            renderText = ""; renderItems = []; renderImages = []; renderColour = nil
             detail.showCompanion(items: [], colour: .systemBlue, controller: self)
         }
         let key = model.folder.path + id + String(model.notes.first { $0.id == id }?.localSequence ?? 0)
@@ -214,8 +209,7 @@ import SyncrCompanion
     }
     private func showAll() {
         guard let s = snapshot else { return }
-        detail.showCompanion(items: s.companionItems, colour: CompanionOverlay.colour(CompanionStore.settings(s).colour), controller: self,
-                             drawings: preferences.drawings, images: s.images, warnings: pictureWarnings)
+        detail.showCompanion(items: s.companionItems, colour: CompanionOverlay.colour(CompanionStore.settings(s).colour), controller: self, images: s.images)
     }
 
     private func updateUI() {
@@ -227,8 +221,8 @@ import SyncrCompanion
             if speak { readAloud(item.body) }
         }
         let text = detail.documentEditor.textView.string
-        if renderItems != s.companionItems || renderText != text || renderImages != s.images || renderColour != settings.colour || renderDrawings != preferences.drawings {
-            renderItems = s.companionItems; renderText = text; renderImages = s.images; renderColour = settings.colour; renderDrawings = preferences.drawings
+        if renderItems != s.companionItems || renderText != text || renderImages != s.images || renderColour != settings.colour {
+            renderItems = s.companionItems; renderText = text; renderImages = s.images; renderColour = settings.colour
             showAll()
         }
         for id in threads.keys where threads[id]?.window.isVisible == true { openThread(id) }
@@ -268,13 +262,12 @@ import SyncrCompanion
         lastPause = now; changedSincePause = false
         startPass(.pause)
     }
-    package func ask(draw:Bool = false, all:Bool = false) {
+    package func ask(all:Bool = false) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
-        if draw && !preferences.drawings { setStatus("Turn on pictures in Companion Settings"); return }
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in
             guard let self, ok else { return }
-            guard all else { if draw { self.startPass(.ask, draw: true) } else { self.startDirectAsk() }; return }
+            guard all else { self.startDirectAsk(); return }
             let text = self.detail.documentEditor.textView.string
             self.askReaders(self.readers, text: text, passage: self.selection(in: text), generation: self.requestGeneration)
         }
@@ -293,9 +286,6 @@ import SyncrCompanion
         case .deciding: "Deciding"
         case .thinking: "Thinking"
         case .writing: "Writing"
-        case .sketching: "Sketching"
-        case .checking: "Checking the picture"
-        case .fixing: "Fixing the picture"
         }
     }
 
@@ -315,7 +305,7 @@ import SyncrCompanion
         })
     }
 
-    private func startPass(_ kind: CompanionPassKind, draw: Bool = false, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, done: (() -> Void)? = nil) {
+    private func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, done: (() -> Void)? = nil) {
         guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { done?(); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(); return }
@@ -332,8 +322,8 @@ import SyncrCompanion
         }
         var input = text.isEmpty ? CompanionRequestBuilder.handwriting(settings: settings, reader: reader)
             : CompanionRequestBuilder.pass(kind, text: text, selection: passage ?? selection(in: text), settings: settings, reader: reader,
-                                           threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread, draw: draw,
-                                           namedReader: explicit != nil, pictures: preferences.drawings)
+                                           threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread,
+                                           namedReader: explicit != nil)
         let state = CompanionPass(noteID: id, reader: reader, text: text, generation: requestGeneration, reading: reading)
         state.done = done
         if let askThread, let span = input.selection {
@@ -393,7 +383,7 @@ import SyncrCompanion
                 if case CompanionError.budget = error, !reading {
                     SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Daily companion budget reached",
                                         detail: "Reading along is paused until tomorrow. Send this request anyway?", ok: "Send Request") { ok in
-                        if ok { self.startPass(kind, draw: draw, reader: explicit, passage: passage, confirmed: true, askThread: askThread, done: done) }
+                        if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, done: done) }
                     }
                 } else { self.setStatus(error.localizedDescription) }
             }
@@ -409,8 +399,7 @@ import SyncrCompanion
             switch output {
             case .step(let step): name = "step(\(step.rawValue))"
             case .firstToken: name = "firstToken"; case .textPreview(let p): name = "textPreview(\(p?.text.count ?? -1))"
-            case .item(let i): name = "item(\(String(describing: i).prefix(24)))"; case .pictureStep(_, _, let n): name = "pictureStep(\(n))"
-            case .pictureReplace(_, let svg, let f): name = "pictureReplace(svg=\(svg != nil) findings=\(f.map(\.rule)))"
+            case .item(let i): name = "item(\(String(describing: i).prefix(24)))"
             case .usage: name = "usage"; case .gate(let d, let s): name = "gate(\(d.decision) \(s))"
             case .finished: name = "finished"; case .cancelled: name = "cancelled"; case .failed(let m): name = "failed(\(m))"
             }
@@ -421,7 +410,6 @@ import SyncrCompanion
         switch output {
         case .step(let step):
             state.step = Self.stepLabel(step); setStatus(Self.stepLabel(step) + "…"); scheduleStreamRefresh(state)
-            if step == .sketching, state.picture == nil { detail.showStreamPlaceholder(true) }
         case .firstToken(let seconds): state.firstText = seconds
         case .textPreview(let preview):
             state.preview = preview; scheduleStreamRefresh(state)
@@ -430,15 +418,6 @@ import SyncrCompanion
             if case .quiet = item { break }
             state.staged.append(item); scheduleStreamRefresh(state)
             if state.firstText == nil, item.isMargin { state.firstText = elapsed(state) }
-        case .pictureStep(_, let svg, let step):
-            guard let picture = try? CorePictureInspector.mac(svg: svg) else { break }
-            if state.firstStep == nil { state.firstStep = elapsed(state) }
-            state.picture = picture
-            detail.showStreamPicture(picture, step: step)
-        case .pictureReplace(_, let svg, let findings):
-            if let svg, let picture = try? CorePictureInspector.mac(svg: svg) { state.picture = picture; detail.showStreamPicture(picture, step: picture.steps.count, animate: false) }
-            else { state.picture = nil; detail.showStreamPicture(nil) }
-            if findings.contains(where: { $0.rule == "fallback" }) { state.warning = "The picture didn't come out; the words above stand on their own." }
         case .gate(let decision, _):
             setStatus(decision.speaks ? "Syncr has something to say" : "Syncr stayed quiet")
         case .usage: break
@@ -482,26 +461,20 @@ import SyncrCompanion
         detail.clearStream(keepAnswer: commit)
         pass = nil
         if cancelEngine, let engine = engines[state.noteID] { inOrder { await engine.cancel() } }
-        let seconds = state.firstText.map { String(format: "%.2f", $0) } ?? "-", step = state.firstStep.map { String(format: "%.2f", $0) } ?? "-"
-        lastTiming = "pass reading=\(state.reading) first-text=\(seconds) first-step=\(step) last=\(String(format: "%.2f", elapsed(state))) staged=\(state.staged.count) committed=\(commit)"
+        let seconds = state.firstText.map { String(format: "%.2f", $0) } ?? "-"
+        lastTiming = "pass reading=\(state.reading) first-text=\(seconds) last=\(String(format: "%.2f", elapsed(state))) staged=\(state.staged.count) committed=\(commit)"
         inOrder { [self] in await updateMeter() }
         guard commit, noteID == state.noteID, requestGeneration == state.generation, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { state.done?(); return }
         let items = state.staged, region = state.pageRegion
-        let reader = state.reader, text = state.text, reading = state.reading, enabled = preferences.drawings
-        let seen = state.imageIDs, before = Set(snapshot?.companionItems.map(\.id) ?? [])
+        let reader = state.reader, text = state.text, reading = state.reading
+        let seen = state.imageIDs
         guard !(items.isEmpty && seen.isEmpty) else { setStatus(state.reading ? "Syncr stayed quiet" : status); state.done?(); return }
         previousPassText = text
         if !items.isEmpty { setStatus("Response received") }
         edit(state.noteID, work: {
-            try CompanionStore.apply(items, note: $0, reader: reader.name, expectedText: text, readingAlong: reading, pageRegion: region, pictures: enabled)
+            try CompanionStore.apply(items, note: $0, reader: reader.name, expectedText: text, readingAlong: reading, pageRegion: region)
             try NoteImageStore.markSeen(seen, in: $0)
-        }, done: { [weak self] in
-            guard let self else { return }
-            if let warning = state.warning, let new = self.snapshot?.companionItems.first(where: { !before.contains($0.id) && !$0.tombstone && { if case .marginNote = $0.body { return true }; return false }($0) }) {
-                self.pictureWarnings[new.id] = warning; self.showAll()
-            }
-            state.done?()
-        })
+        }, done: { state.done?() })
     }
     private func updateMeter() async {
         guard let id = noteID, let engine = engines[id] else { return }
@@ -575,15 +548,6 @@ import SyncrCompanion
             Task { try? await log.recordFeedback(action: .addToNote, passage: passage, itemID: id) }
         }
         detail.documentEditor.textView.insertText(text,replacementRange:detail.documentEditor.textView.selectedRange()); detail.documentEditor.flush()
-    }
-    /// Pin on a picture adds it to the pattern book future requests draw their closest examples from.
-    package func pinPicture(_ id: String) {
-        guard let s = snapshot, let item = s.companionItems.first(where:{$0.id == id}), case .picture(_, let title, let svg) = item.body else { return }
-        let words = title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
-        do { try PatternBook.addPinned(svg: svg, description: String(title.prefix(160)), tags: Array(words.prefix(10)), at: stateFolder, inspector: CorePictureInspector()); setStatus("Picture added to the pattern book") }
-        catch { setStatus("Not added to the pattern book: \(error.localizedDescription)") }
-        let log = decisions
-        Task { try? await log.recordFeedback(action: .pin, passage: title, itemID: id) }
     }
     func openThread(_ id: String, provisional: String? = nil) {
         guard let s = snapshot, let item = s.companionItems.first(where: { $0.id == id }), case .marginNote(_,_,let text,let reader,_,_) = item.body else { return }
@@ -676,7 +640,6 @@ import SyncrCompanion
     package func savePreferences(_ value:CompanionPreferences) {
         let change = CompanionPreferences.Change(from: preferences, to: value)
         preferences = value
-        PictureRenderer.handDrawn = value.handDrawn
         if change.provider { preferences.forgetModels(); catalog.clear(); discardPass(); closeEngines() }
         else if change.models { let models = modelSettings; discardPass(); for engine in engines.values { inOrder { await engine.setModels(models) } } }
         requestGeneration += 1
@@ -688,7 +651,6 @@ import SyncrCompanion
         persistPreferences()
         settingsView?.reloadPreferences()
         if change.provider { refreshModels() }
-        if change.style { renderDrawings = !preferences.drawings }
         updateUI()
     }
     private func persistPreferences() { CompanionLibraryFiles.save(preferences, in: model) }
@@ -723,13 +685,13 @@ import SyncrCompanion
         debugProvider = scriptProvider(source.script.replacingOccurrences(of: "{{thread}}", with: thread), chunk: source.chunk, delayMs: source.delayMs)
         closeEngines(); _ = engine(for: id)
     }
-    func debugScript(_ script: String, chunk: Int = 24, delayMs: Int = 12, askNow: Bool = true, all: Bool = false, draw: Bool = false) {
+    func debugScript(_ script: String, chunk: Int = 24, delayMs: Int = 12, askNow: Bool = true, all: Bool = false) {
         debugScriptSource = (script, chunk, delayMs)
         debugProvider = scriptProvider(script, chunk: chunk, delayMs: delayMs)
         closeEngines()
         if let id = noteID { _ = engine(for: id) }
         updateUI()
-        if askNow { ask(draw: draw, all: all) }
+        if askNow { ask(all: all) }
     }
     func debugStrip(web: Bool? = nil, preset: Int? = nil, reader: Int? = nil) {
         guard let s = snapshot else { return }
@@ -787,9 +749,8 @@ import SyncrCompanion
             guard case .anchor(.text(_, let start, let end, let detached)) = v.body else { return nil }
             return "\(start)-\(end):\(detached)"
         }.joined(separator: ",")
-        let pictures = items.filter { if case .picture = $0.body { return true }; return false }.map(\.id).joined(separator: ",")
         let imageMarks = snapshot?.images.filter { !$0.tombstone }.map { "\($0.id):\($0.pixelWidth)x\($0.pixelHeight):seen=\($0.seenByCompanion)" }.joined(separator: ",") ?? ""
-        return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) pictures=[\(pictures)] images=[\(imageMarks)] drawings=\(preferences.drawings) hand=\(preferences.handDrawn) margins=\(margins) anchors=\(anchors) timing=(\(lastTiming)) status=\(status)"
+        return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) images=[\(imageMarks)] margins=\(margins) anchors=\(anchors) timing=(\(lastTiming)) status=\(status)"
     }
     #endif
 }

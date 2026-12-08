@@ -3,7 +3,6 @@ import Foundation
 public enum PlannedAddition: Sendable, Equatable {
     case margin(span: ByteSpan, kind: String, text: String, sources: [Source])
     case canvasMargin(region: CanvasRegion, kind: String, text: String, sources: [Source])
-    case picture(span: ByteSpan, title: String, svg: String)
     case reply(threadID: String, text: String, sources: [Source])
 }
 /// Pure final boundary before core mutations: never turn a failed quote into a guessed offset, and never let a reply create a thread.
@@ -16,7 +15,7 @@ public enum ResponsePlan {
             switch item {
             case .margin, .canvasMargin, .reply: cited = index
             case .sources(let found): if let cited { sources[cited] = found }
-            case .quiet, .picture: break
+            case .quiet: break
             }
         }
         var result: [PlannedAddition] = []; var margins = 0
@@ -30,9 +29,6 @@ public enum ResponsePlan {
             case .canvasMargin(let region, let kind, let text):
                 guard room, let crop = pageRegion else { continue }
                 result.append(.canvasMargin(region: CanvasRegion(x: crop.x + region.x * crop.width, y: crop.y + region.y * crop.height, width: region.width * crop.width, height: region.height * crop.height), kind: kind, text: text, sources: sources[index] ?? [])); margins += 1
-            case .picture(_, let quote, let title, let svg):
-                guard let span = PassageFinder.find(quote, in: markdown) else { continue }
-                result.append(.picture(span: span, title: title, svg: svg))
             case .reply(let id, let text):
                 guard !readingAlong, threadIDs.contains(id) else { continue }
                 result.append(.reply(threadID: id, text: text, sources: sources[index] ?? []))

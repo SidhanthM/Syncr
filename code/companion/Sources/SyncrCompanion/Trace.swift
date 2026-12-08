@@ -6,7 +6,7 @@ public enum TraceStage: String, Sendable, CaseIterable {
     case ask
     /// The pass task started (after the trigger accepted the ask).
     case started
-    /// The request for this leg is built (prompt assembled, examples chosen).
+    /// The request for this leg is built (prompt assembled).
     case requestBuilt = "request_built"
     /// The provider's `stream` was called.
     case providerStart = "provider_start"
@@ -22,15 +22,11 @@ public enum TraceStage: String, Sendable, CaseIterable {
     case firstByte = "first_byte"
     /// The engine emitted the first visible text (preview or item) for the host.
     case textShown = "text_shown"
-    /// The parser produced the first picture step.
-    case pictureStepParsed = "picture_step_parsed"
-    /// The engine emitted the first picture step for the host.
-    case pictureStepShown = "picture_step_shown"
     case done
 }
 
 /// Per-pass stage clock. Only the first time each stage is reached is kept, so a pass holds at most
-/// `TraceStage.allCases.count` numbers per request leg (gate, answer, repair). It never sees prompt, note or answer text.
+/// `TraceStage.allCases.count` numbers per request leg (gate, answer). It never sees prompt, note or answer text.
 public final class PassTrace: @unchecked Sendable {
     private let lock = NSLock()
     private let origin = DispatchTime.now().uptimeNanoseconds
@@ -57,7 +53,7 @@ public final class PassTrace: @unchecked Sendable {
     }
 }
 
-/// One provider request inside a pass, with its own stage-name prefix (`gate`, `answer`, `repair`).
+/// One provider request inside a pass, with its own stage-name prefix (`gate`, `answer`).
 public struct TraceLeg: Sendable {
     let pass: PassTrace; let name: String
     public func mark(_ stage: TraceStage) { pass.mark(stage, leg: name) }

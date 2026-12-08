@@ -678,7 +678,7 @@ fn exp_neg(x: f64) -> f64 {
 }
 
 /// (sin x, cos x) for |x| <= pi from fixed Taylor series.
-fn sin_cos(x: f64) -> (f64, f64) {
+pub(crate) fn sin_cos(x: f64) -> (f64, f64) {
     let (mut s, mut c) = (0.0, 0.0);
     let mut term = 1.0; // x^n / n!
     for n in 0..48 {

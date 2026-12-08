@@ -15,8 +15,8 @@ public struct ModelSettings: Codable, Equatable, Sendable {
             let ca = a.inputCost! + a.outputCost!, cb = b.inputCost! + b.outputCost!
             return ca == cb ? a.id.compare(b.id, options: .numeric) == .orderedDescending : ca < cb
         }.first?.id
-        let gate = cheapest ?? family(["nano", "haiku", "spark", "luna", "mini", "terra"]) ?? newest(ids)!
-        let answer = family(["sol", "fable", "mythos", "opus", "pro", "astra", "sonnet"]) ?? newest(ids)!
+        let gate = cheapest ?? family(["hydrogen", "nano", "haiku", "spark", "luna", "mini", "terra"]) ?? newest(ids)!
+        let answer = family(["neon", "carbon", "sol", "fable", "mythos", "opus", "pro", "astra", "sonnet"]) ?? newest(ids)!
         return ModelSettings(gate: gate, answer: answer)
     }
 }
@@ -38,7 +38,6 @@ public struct LocalLogEntry: Codable, Sendable {
     public var event: String; public var passage: String
     public var itemID: String? = nil; public var action: FeedbackAction? = nil
     public var model: String? = nil; public var gate: GateDecision? = nil; public var seconds: Double? = nil
-    public var findings: [PictureFinding]? = nil
 }
 public actor LocalDecisionLog {
     public let url: URL

@@ -17,7 +17,6 @@
     "items": [
      {
       "id": "a",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 300
@@ -26,7 +25,6 @@
      },
      {
       "id": "b",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 300
@@ -35,7 +33,6 @@
      },
      {
       "id": "c",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 310
@@ -89,7 +86,6 @@
     "items": [
      {
       "id": "a",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 300
@@ -98,7 +94,6 @@
      },
      {
       "id": "b",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 300
@@ -107,7 +102,6 @@
      },
      {
       "id": "c",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 310
@@ -182,7 +176,6 @@
     "items": [
      {
       "id": "n1",
-      "kind": "note",
       "anchor": {
        "kind": "text",
        "offset": 5
@@ -191,7 +184,6 @@
      },
      {
       "id": "n2",
-      "kind": "note",
       "anchor": {
        "kind": "text",
        "offset": 10
@@ -200,7 +192,6 @@
      },
      {
       "id": "n3",
-      "kind": "note",
       "anchor": {
        "kind": "text",
        "offset": 20
@@ -209,7 +200,6 @@
      },
      {
       "id": "n4",
-      "kind": "note",
       "anchor": {
        "kind": "text",
        "offset": 99
@@ -218,7 +208,6 @@
      },
      {
       "id": "n5",
-      "kind": "note",
       "anchor": {
        "kind": "none"
       },
@@ -273,84 +262,6 @@
    }
   },
   {
-   "name": "pictures_follow_notes_in_given_order",
-   "input": {
-    "policy": "desktop",
-    "column_left": 100,
-    "column_right": 1500,
-    "card_width": 1000,
-    "gap": 140,
-    "lane_top": 240,
-    "spacing": 24,
-    "default_top": 260,
-    "lines": [
-     {
-      "start": 0,
-      "end": 10,
-      "top": 260
-     }
-    ],
-    "items": [
-     {
-      "id": "p1",
-      "kind": "picture",
-      "anchor": {
-       "kind": "text",
-       "offset": 0
-      },
-      "height": 300
-     },
-     {
-      "id": "p2",
-      "kind": "picture",
-      "anchor": {
-       "kind": "canvas",
-       "y": 900
-      },
-      "height": 100
-     },
-     {
-      "id": "m",
-      "kind": "note",
-      "anchor": {
-       "kind": "canvas",
-       "y": 1000
-      },
-      "height": 50
-     }
-    ]
-   },
-   "expected": {
-    "placements": [
-     {
-      "id": "m",
-      "lane": "left",
-      "x": -1040,
-      "y": 1000,
-      "width": 1000,
-      "height": 50
-     },
-     {
-      "id": "p1",
-      "lane": "right",
-      "x": 1640,
-      "y": 264,
-      "width": 1000,
-      "height": 300
-     },
-     {
-      "id": "p2",
-      "lane": "right",
-      "x": 1640,
-      "y": 900,
-      "width": 1000,
-      "height": 100
-     }
-    ],
-    "bottom": 1050
-   }
-  },
-  {
    "name": "fractions_and_negative_left",
    "input": {
     "policy": "desktop",
@@ -365,7 +276,6 @@
     "items": [
      {
       "id": "f",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 300.5
@@ -422,7 +332,6 @@
     "items": [
      {
       "id": "x",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 300
@@ -460,7 +369,6 @@
     "items": [
      {
       "id": "b",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 400
@@ -469,7 +377,6 @@
      },
      {
       "id": "a",
-      "kind": "note",
       "anchor": {
        "kind": "canvas",
        "y": 400

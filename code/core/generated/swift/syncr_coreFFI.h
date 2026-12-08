@@ -484,6 +484,31 @@ RustBuffer uniffi_syncr_core_fn_method_inkstroke_space(uint64_t ptr, RustCallSta
 RustBuffer uniffi_syncr_core_fn_method_inkstroke_stroke_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_INKSKETCHER
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_INKSKETCHER
+uint64_t uniffi_syncr_core_fn_clone_inksketcher(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_INKSKETCHER
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FREE_INKSKETCHER
+void uniffi_syncr_core_fn_free_inksketcher(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_INKSKETCHER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_INKSKETCHER_NEW
+uint64_t uniffi_syncr_core_fn_constructor_inksketcher_new(RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSKETCHER_FEED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSKETCHER_FEED
+RustBuffer uniffi_syncr_core_fn_method_inksketcher_feed(uint64_t ptr, RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSKETCHER_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSKETCHER_FINISH
+RustBuffer uniffi_syncr_core_fn_method_inksketcher_finish(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_NOTE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_NOTE
 uint64_t uniffi_syncr_core_fn_clone_note(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1147,6 +1172,23 @@ RustBuffer uniffi_syncr_core_fn_func_decode_samples(RustBuffer blob, RustCallSta
 RustBuffer uniffi_syncr_core_fn_func_encode_samples(RustBuffer channels, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
+uint32_t uniffi_syncr_core_fn_func_ink_pause_ms(float from_x, float from_y, float to_x, float to_y, int8_t same_label, int8_t new_step, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PROMPT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PROMPT
+RustBuffer uniffi_syncr_core_fn_func_ink_prompt(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_SCHEMA
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_SCHEMA
+RustBuffer uniffi_syncr_core_fn_func_ink_schema(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FLIP_DECISION
 RustBuffer uniffi_syncr_core_fn_func_flip_decision(RustBuffer t, RustBuffer axis, float pull, float velocity, int64_t age_ms, int8_t last, RustCallStatus *_Nonnull out_status
@@ -1244,16 +1286,6 @@ RustBuffer uniffi_syncr_core_fn_func_match_size(float width, float height, RustC
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_SIZES
 RustBuffer uniffi_syncr_core_fn_func_page_sizes(RustCallStatus *_Nonnull out_status
     
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FILTER_PICTURE
-RustBuffer uniffi_syncr_core_fn_func_filter_picture(RustBuffer svg, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PICTURE_DISPLAY_LIST
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PICTURE_DISPLAY_LIST
-RustBuffer uniffi_syncr_core_fn_func_picture_display_list(RustBuffer svg, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SYNCR_CORE_RUSTBUFFER_ALLOC
@@ -1666,6 +1698,24 @@ uint16_t uniffi_syncr_core_checksum_func_encode_samples(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PAUSE_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PAUSE_MS
+uint16_t uniffi_syncr_core_checksum_func_ink_pause_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PROMPT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PROMPT
+uint16_t uniffi_syncr_core_checksum_func_ink_prompt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_SCHEMA
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_SCHEMA
+uint16_t uniffi_syncr_core_checksum_func_ink_schema(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FLIP_DECISION
 uint16_t uniffi_syncr_core_checksum_func_flip_decision(void
@@ -1777,18 +1827,6 @@ uint16_t uniffi_syncr_core_checksum_func_match_size(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_SIZES
 uint16_t uniffi_syncr_core_checksum_func_page_sizes(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FILTER_PICTURE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FILTER_PICTURE
-uint16_t uniffi_syncr_core_checksum_func_filter_picture(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PICTURE_DISPLAY_LIST
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PICTURE_DISPLAY_LIST
-uint16_t uniffi_syncr_core_checksum_func_picture_display_list(void
     
 );
 #endif
@@ -2023,6 +2061,18 @@ uint16_t uniffi_syncr_core_checksum_method_inkstroke_space(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_STROKE_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_STROKE_ID
 uint16_t uniffi_syncr_core_checksum_method_inkstroke_stroke_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSKETCHER_FEED
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSKETCHER_FEED
+uint16_t uniffi_syncr_core_checksum_method_inksketcher_feed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSKETCHER_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSKETCHER_FINISH
+uint16_t uniffi_syncr_core_checksum_method_inksketcher_finish(void
     
 );
 #endif
@@ -2569,6 +2619,12 @@ uint16_t uniffi_syncr_core_checksum_constructor_inkout_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKSTROKE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKSTROKE_NEW
 uint16_t uniffi_syncr_core_checksum_constructor_inkstroke_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKSKETCHER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_CONSTRUCTOR_INKSKETCHER_NEW
+uint16_t uniffi_syncr_core_checksum_constructor_inksketcher_new(void
     
 );
 #endif

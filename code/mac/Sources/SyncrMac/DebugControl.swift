@@ -102,8 +102,6 @@ import SyncrCore
         let words = line.split(separator: " ").map(String.init)
         switch words.first {
         case .some(let name) where DebugSync.commands.contains(name): sync.handle(words)
-        case "picture-fixture": detail.showStreamPicture(.fixture); say("ack picture-fixture")
-        case "picture-clear": detail.clearStream(); say("ack picture-clear")
         case "padtool":
             // The pad's tool state as the Mac holds it (joined test, tablet-tools-v1 W.4).
             let s = link.tools.state
@@ -132,10 +130,10 @@ import SyncrCore
         case "dictation-status": say(CompanionVoice.dictationAvailability)
         case "image-file": if words.count == 2, let data = try? Data(contentsOf: URL(fileURLWithPath: words[1])) { detail.documentEditor.textView.onImage?(data, detail.documentEditor.textView.selectedRange().location); say("ack image-file") }
         case "ai-mode": if words.count == 2, let mode = Int(words[1]), (0...2).contains(mode) { companion.debugMode(mode); say("ack ai-mode") }
-        case "ai-script", "ai-record", "ai-all", "ai-draw":
+        case "ai-script", "ai-record", "ai-all":
             // Recorded provider text, one pass per `-----` line, streamed in small chunks: `ai-script <file> [chunk] [delay-ms]`.
             if words.count >= 2, let script = try? String(contentsOfFile: words[1], encoding: .utf8) {
-                companion.debugScript(script, chunk: words.count > 2 ? Int(words[2]) ?? 24 : 24, delayMs: words.count > 3 ? Int(words[3]) ?? 12 : 12, askNow: words[0] != "ai-record", all: words[0] == "ai-all", draw: words[0] == "ai-draw"); say("ack \(words[0])")
+                companion.debugScript(script, chunk: words.count > 2 ? Int(words[2]) ?? 24 : 24, delayMs: words.count > 3 ? Int(words[3]) ?? 12 : 12, askNow: words[0] != "ai-record", all: words[0] == "ai-all"); say("ack \(words[0])")
             }
         case "stamp":
             // `stamp <command...>`: the command, with the time it started logged first (native pad N.0 times a Mac edit from here)
@@ -170,21 +168,17 @@ import SyncrCore
             if n.count == 4, words.count >= 7 { companion.debugCanvasCard(x: n[0], y: n[1], width: n[2], height: n[3], kind: words[5], text: words.dropFirst(6).joined(separator: " ")); say("ack ai-canvas-card") }
         case "ai-cancel": companion.debugCancel(); say("ack ai-cancel")
         case "ai-hour": if words.count == 2, let script = try? String(contentsOfFile: words[1], encoding: .utf8) { Task { self.say("ai-hour " + (await self.companion.debugHour(script: script))) } }
-        case "ai-hand": var p = companion.preferences; p.handDrawn = words.last == "on"; companion.savePreferences(p); say("ack ai-hand")
-        case "ai-pin-picture": if words.count == 2 { companion.pinPicture(words[1]); say("ack ai-pin-picture") }
         case "ai-web": companion.debugStrip(web:words.last == "on"); say("ack ai-web")
         case "ai-preset": if words.count == 2, let index = Int(words[1]) { companion.debugStrip(preset:index); say("ack ai-preset") }
         case "ai-reader": if words.count == 2, let index = Int(words[1]) { companion.debugStrip(reader:index); say("ack ai-reader") }
         case "ai-reply": if words.count >= 3 { companion.reply(words[1],text:words.dropFirst(2).joined(separator:" ")); say("ack ai-reply") }
         case "ai-request-file": if words.count == 2 { Task { await companion.debugRecord(at:URL(fileURLWithPath:words[1])); self.say("ack ai-request-file") } }
-        case "ai-drawing": if words.count == 2 { detail.debug.companionDrawing(words[1]); say("ack ai-drawing") }
         case "ai-report": Task { self.say("ai-report " + (await companion.debugReport())) }
         case "ai-pin", "ai-dismiss": if words.count == 2 { companion.setState(words[1], words[0] == "ai-pin" ? .pinned : .dismissed); say("ack \(words[0])") }
         case "ai-undo": companion.undoAgent(); say("ack ai-undo")
         case "ai-redo": companion.undoAgent(redo: true); say("ack ai-redo")
         case "ai-settings": companion.showSettings(); say("ack ai-settings")
         case "ai-last": companion.lastRequest(); say("ack ai-last")
-        case "ai-drawings": var p = companion.preferences; p.drawings = words.last == "on"; companion.savePreferences(p); say("ack ai-drawings")
         case "command", "palette", "accept", "tag-open", "pair-shot": notebookAction(words[0], words.dropFirst().joined(separator: " ")); say("ack \(words[0])")
         case "windows":
             for window in NSApplication.shared.windows where window.isVisible { say("visible-window id=\(window.windowNumber) title=\(window.title)") }

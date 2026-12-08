@@ -74,7 +74,6 @@ internal sealed interface Prim {
         is Fill -> x
         is Outline -> x
         is Line -> minOf(x1, x2)
-        is Picture -> x
     }
 
     data class Text(val text: String, val x: Float, val baseline: Float, val attr: Attr) : Prim {
@@ -95,12 +94,6 @@ internal sealed interface Prim {
     data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val width: Float, val tok: Tok, val dash: List<Float> = emptyList()) : Prim {
         override val top get() = minOf(y1, y2) - width
         override val bottom get() = maxOf(y1, y2) + width
-    }
-
-    /** A companion picture, drawn by the painter from the core's display list. */
-    data class Picture(val key: String, val x: Float, val y: Float, val w: Float, val h: Float) : Prim {
-        override val top get() = y
-        override val bottom get() = y + h
     }
 }
 
@@ -140,11 +133,11 @@ internal class LinePlacement(val scale: Float, private val starts: IntArray, pri
 
 internal class Typeset(private val shaper: Shaper) {
     /**
-     * [heights] gives drawing-embed lines (`![[syncr-drawing:ID]]`) their reserved height; [gaps] adds space after the
+     * [gaps] adds space after the
      * paragraph at a logical line index (answers placed under their passage). With [placed] every logical line the Mac has lines for is broken
      * where the Mac broke it and set at the Mac's tops (the pad), the text size following the Mac's; the others are laid out as without it.
      */
-    fun document(text: String, x: Float, y: Float, width: Float, heights: Map<String, Float> = emptyMap(), gaps: Map<Int, Float> = emptyMap(),
+    fun document(text: String, x: Float, y: Float, width: Float, gaps: Map<Int, Float> = emptyMap(),
         shown: Set<Int> = emptySet(), placed: LinePlacement? = null): DocLayout {
         val prims = ArrayList<Prim>()
         val vlines = ArrayList<VLine>()
@@ -161,15 +154,11 @@ internal class Typeset(private val shaper: Shaper) {
             codeBlock = null
         }
         for ((index, line) in lines.withIndex()) {
-            val raw = line.text.trim()
-            val embedId = if (raw.startsWith("![[syncr-drawing:") && raw.endsWith("]]")) raw.drop(17).dropLast(2) else null
-            val embedHeight = embedId?.let { heights[it] }
             val macLines = placed?.of(line.start, line.end)
             val scale = if (macLines != null) placed!!.scale else 1f
             val attrs = attributesFitting(line, index in shown, code[index].orEmpty(), width).let { a -> if (scale == 1f) a else Array(a.size) { if (a[it].hidden) a[it] else a[it].copy(size = a[it].size * scale) } }
             val runs = compress(attrs)
             val shaped = when {
-                embedHeight != null -> listOf(ShapedLine(0, 0, emptyList()))
                 macLines != null -> macLines.map { k -> macFragment(line, runs, placed!!.start(k) - line.start, if (k + 1 < placed.size) placed.start(k + 1) - line.start else line.text.length) }
                 else -> shaper.shape(line.text, runs, width)
             }
@@ -181,14 +170,14 @@ internal class Typeset(private val shaper: Shaper) {
                 var size = 0f
                 for (r in runs) if (r.end > sl.start && r.start < maxOf(sl.end, sl.start + 1)) size = maxOf(size, r.attr.size)
                 if (runs.isEmpty()) size = MacMetrics.BODY
-                val height = embedHeight ?: MacMetrics.lineHeight(size).toFloat()
-                val spacing = if (embedHeight != null) 0f else MacMetrics.LINE_SPACING
-                val paragraph = if (lastOfLine && embedHeight == null) MacMetrics.PARAGRAPH_SPACING + (gaps[index] ?: 0f) else 0f
+                val height = MacMetrics.lineHeight(size).toFloat()
+                val spacing = MacMetrics.LINE_SPACING
+                val paragraph = if (lastOfLine) MacMetrics.PARAGRAPH_SPACING + (gaps[index] ?: 0f) else 0f
                 // The Mac's own top, and its room down to the next line (the phone's line pitch, fences and answer room are not used).
                 val macIndex = macLines?.let { it.first + k }
                 if (macIndex != null) cursor = placed!!.top(macIndex)
                 val top = cursor
-                val baseline = top + (if (embedHeight != null) 0 else MacMetrics.ascent(size))
+                val baseline = top + MacMetrics.ascent(size)
                 for (seg in sl.segments) {
                     val attr = runs.firstOrNull { it.start <= seg.start && seg.start < it.end }?.attr ?: continue
                     if (attr.hidden || attr.tok == Tok.CLEAR || seg.end <= seg.start) continue
@@ -273,6 +262,12 @@ internal class Typeset(private val shaper: Shaper) {
         val hide = { r: IntRange -> if (shown) set(r) { it.copy(tok = Tok.MUTED) } else set(r) { it.copy(size = MacMetrics.HIDDEN, tok = Tok.CLEAR) } }
         val whole = 0 until n
         val prefix = 0 until line.prefixLength
+        // The line of a drawing made before the companion wrote ink: it stays in the note and reads as nothing.
+        val raw = line.text.trim()
+        if (line.kind !is MdKind.Code && line.kind !is MdKind.Fence && raw.startsWith("![[syncr-drawing:") && raw.endsWith("]]")) {
+            set(whole) { it.copy(tok = if (shown) Tok.MUTED else Tok.CLEAR) }
+            return a
+        }
         when (val k = line.kind) {
             is MdKind.Heading -> {
                 val size = MacMetrics.headingSize(k.level)

@@ -34,8 +34,12 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`) |
 | `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
-| `picture/mod.rs` | SVG picture filtering and its records |
-| `picture/path.rs`, `picture/display.rs` | Path flattening and the display list |
+| `ink_item/mod.rs` | The companion's ink item to strokes (companion ink v1): `InkSketcher`, its events and the sketch record |
+| `ink_item/reader.rs` | The item's incremental reader and its budgets |
+| `ink_item/layout.rs`, `place.rs`, `geometry.rs` | The `graph` frame and basic callouts in canvas units; labels pick among 8 slots, curves bend off what is in the way |
+| `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces (acknowledgement in `ink_item/HERSHEY.md`) |
+| `ink_item/pen.rs` | A path to stored samples, the same on every device, and the pause rule between strokes |
+| `ink_item/prompt.rs` | The frozen ink prompt (`ink_prompt.txt`) and JSON Schema (`ink_schema.json`), each with a version |
 | `ink/brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
 | `ink/mesh.rs` | Deterministic stroke tessellation |
 | `ink/oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
@@ -60,7 +64,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |
 | `fault.rs` | Test-only crash and failure hooks (no-ops in release) |
 | `panic_log.rs` | A panic hook that logs where, never note content |
-| `*_tests.rs`, `*/tests.rs` | Unit tests that need crate internals, next to and named for the module they test: `ink/` has `ink_out_tests.rs`, `ink_in_tests.rs`, `ink_compact_tests.rs`, `preview_tests.rs`, `commit_tests.rs` and `bound_tests.rs` (the last value each narrow codec field takes); also `link/*_tests.rs`, `pages/tests.rs`, `pages/plan_tests.rs`, `companion/tests.rs`, `companion/golden_tests.rs`, `image/tests.rs`, `picture/tests.rs`, `layout/*_tests.rs`, `highlight_tests.rs` |
+| `*_tests.rs`, `*/tests.rs` | Unit tests that need crate internals, next to and named for the module they test: `ink/` has `ink_out_tests.rs`, `ink_in_tests.rs`, `ink_compact_tests.rs`, `preview_tests.rs`, `commit_tests.rs` and `bound_tests.rs` (the last value each narrow codec field takes); also `link/*_tests.rs`, `pages/tests.rs`, `pages/plan_tests.rs`, `companion/tests.rs`, `companion/golden_tests.rs`, `image/tests.rs`, `layout/*_tests.rs`, `highlight_tests.rs` |
 | `test_support/` | The fixtures those tests share: `ids.rs` (numbered IDs, hex), `notes.rs` (libraries, commands, copies), `ink.rs` (brushes, sample blobs, the live-ink frames and shared vectors), `sync.rs` (a `Dialogue`: one side's `SyncPlan` with its peer and platform scripted, and what it sent, stored and refused), and `poison` in `mod.rs`. `tests/common/` is the same for `tests/` and `benches/`, which see the exported surface only |
 
 UniFFI emits metadata in symbol order per codegen unit. Moving an `#[uniffi::export]` item, or a `uniffi::Object` derive, to another module therefore reorders the generated bindings, and changes the checksums of every export that module (or a type it holds) touches, as the regroup into folders did. Move them only together with regenerated bindings.
@@ -79,7 +83,8 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_sizes`, `match_size`, `page_rules`, `pull_thresholds`, `flip_decision`, `layout_pages`, `layout_note_pages`, `layout_canvas_cards`, `layout_margins` |
-| Pictures, code, editor | `filter_picture`, `picture_display_list`, `highlight_code`, `slash_commands`, `typing_throttle` |
+| Companion ink | `ink_prompt`, `ink_schema`, `ink_pause_ms`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
 **Link objects:** `InkStroke` and `InkOut` (the phone's live ink), `InkIn` (the Mac's), `StrokeOutbox`, `LinkWatch`, `SyncPlan` with its `SyncMemory`.
@@ -98,12 +103,13 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 **`Note`** (concurrent `open_note` calls share one live handle): `snapshot`, `stroke_target` (whether a stroke is in the note, its sheets and, when asked, its pages, without lifting the snapshot's strokes across the binding), `get_samples`, `get_image_bytes`, `submit`, `plan_add_page`, `plan_rotate_pages`, `lookup_operation`, `changes_since`, `export_copy`, `close_note`; for sync `sync_digest`, `sync_heads`, `merge_copy`, `export_delta`, `merge_delta`; for the companion `agent_author_id`, `agent_snapshot`, `submit_agent`.
 
 **Commands** (`CommandBody`):
-- `Marks`: 1–1024 unique stroke, text or page mutations, applied atomically. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. The exact text API is in the bindings under `generated/`; the canonical tags are under [SYNO v1 canonical bytes](#syno-v1-canonical-bytes).
+- `Marks`: 1–1024 unique stroke, text, page or companion item mutations, applied atomically. `SetCompanionItem` puts a companion item in the same undo step as marks: a sketch with its strokes. Strokes: `AddStroke` / `DeleteStroke` / `RestoreStroke` / `TransformStroke` / `RestyleStroke`. Text: `AddText` / `SpliceText` / `SetTextWidth` / `DeleteText` / `RestoreText` / `TransformText` / `RestyleText`. The exact text API is in the bindings under `generated/`; the canonical tags are under [SYNO v1 canonical bytes](#syno-v1-canonical-bytes).
 - Pages (Note only): `AddPage` / `ResizePage` / `MovePage` / `DeletePage` / `RestorePage`, inside `Marks`, so a page action plus its content transforms is one undo step. A new page's sheet ID may not be a sheet's or any mark's, nor a new mark's ID a sheet's other than the note's first (`IdCollision`). See "Notes and canvases" below.
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
-- `CompanionMarks` (anchors, margin notes, thread messages, pictures) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
+- `CompanionMarks` (anchors, margin notes, thread messages) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
 - `Undo`, `Redo`: on the author's own top action.
+- `CompanionBody::Picture` (SVG) was made by builds before ink. The core still reads, merges and syncs it and never looks at the source; no app shows it, and `submit_agent` adds or changes neither one nor its embed line.
 
 **Rules every caller relies on**
 - **Idempotency.** Retrying an operation ID with identical canonical bytes returns the original receipt with `duplicate = true`. Different bytes give `IdCollision`. This holds after restarts and for deleted notes.
@@ -156,6 +162,16 @@ Published note files are authoritative. A library made by an earlier core also h
 - Delete folds the WAL into the main file, then does one no-overwrite rename into `.trash/`, syncing both directories. Restore is the reverse rename. Purge records the IDs in `purged` before removing the file.
 - Older library versions are readable; note files of another version are not (above).
 
+## Companion ink
+
+`InkSketcher` takes an ink item's bytes however they are cut and returns finished strokes: `SkeletonReady`, `Step`, `Callout`, then `Done` with the `CompanionBody::Sketch` record, or `Refused` (drop what was given). Only the `graph` frame and the `circle`, `underline`, `brace`, `wash`, `sweep` and `note` callouts are built. The host stores a finished sketch with one `Marks` command: `SetCompanionItem` (the anchor), `AddStroke` for each stroke, `SetCompanionItem` (the record), so one undo takes it all back.
+
+`submit_agent` takes `Marks` of `AddStroke` and `SetCompanionItem`, and `DeleteStroke` or `TransformStroke` of strokes the companion made. It changes (here or by `CompanionMarks`) only companion items the companion wrote; a new item may refer to the user's. A sketch may name only strokes of its own author.
+
+A sketch's strokes are stored at `origin_x`, `origin_y` plus their layout; `offset_x`, `offset_y` say where that point sits from the anchored text. No host draws through the offset yet.
+
+The sketch record and `SetCompanionItem` are additive: the note schema stays `user_version = 10` and older notes open unchanged. A core from before them cannot read a note that holds one.
+
 ## SYNO v1 canonical bytes
 
 Integers are little-endian. Strings are a `u32` byte length plus UTF-8. Lists are a `u32` count plus their entries. Tags are `u8`. Every operation starts with `SYNO` and `u16 1`. The log stores a command sealed: `SYNH`, `u16 1`, then the SHA-256 of its canonical bytes, so samples and picture bytes are not kept twice.
@@ -164,6 +180,7 @@ Integers are little-endian. Strings are a `u32` byte length plus UTF-8. Lists ar
 - **Command**: tag `1`, then the strings `note_id, author_id, operation_id`, then the sorted, deduplicated dependency list, then the body.
 - **Body**: Marks `0` + mutation list; RenameNote `3` + title + base; Undo `4` / Redo `5` + target ID; SetNotebook `6` + optional + base; SetArchived `7` + `u8` + base; SetCompanionSettings `9`, CompanionMarks `8`, ImageMarks `10`; SetPageStyle `11` + optional sheet ID + pattern `u8` (None `0`, Lines `1`, Dots `2`, Grid `3`) + optional rgba (`0`, or `1` + 4 bytes) paper + optional rgba pattern colour + optional `f32` spacing (`0`, or `1` + bits) + base; SetCanvasBackground `12` + pattern + optional rgba colour + optional `f32` spacing + optional rgba paper + base; SetWaypoints `13` + list of (name string + `f32` cx, cy, zoom bits) + base.
 - **Mutation**: Add `0` + mark ID + sheet ID + `u32` length + SYNS bytes + brush; Delete `1` / Restore `2` + mark ID + base; Transform `3` + mark ID + base + six `f64` bit patterns `[a,b,c,d,tx,ty]`; Restyle `4` + mark ID + base + brush.
+- **Companion item mutation** (inside Marks): `17` + item ID + base + `u8` tombstone + the body as its JSON, the layout `CompanionMarks` gives each item.
 - **Companion JSON**: companion bodies and settings are in SYNO as their serde JSON, so their field names and order are part of identity.
 - **Optional**: `0` for none, or `1` + string. **Base**: Absent `0`, Operation `1` + ID, Confirmed `2` + `u64`. **Brush** (`brush.rs`, also the preview Begin and stroke-commit wire): family byte (Pen/Fountain `0`, Highlighter `1`, Pen/Ballpoint `2`, Pen/Fineliner `3`; `|0x10` = a feel block follows), size (Small `0`, Medium `1`, Large `2`), colour (Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` = custom OKLCH ink followed by three f32 l, c, h), then the optional feel block (pressure u8, smoothing u8, taper u8). A plain brush is the original three bytes.
 - **Page mutation tags** (inside Marks): AddPage `12` + sheet ID + optional `after` + `f32` width, height bits; ResizePage `13` + sheet ID + base + width, height; MovePage `14` + sheet ID + base + optional `after`; DeletePage `15` / RestorePage `16` + sheet ID + base.

@@ -15,16 +15,11 @@ build=$(sh ../../scripts/version.sh build)
 # The debug control file drives the app from outside, so a release bundle never carries it, nor the hitch recorder. The latency
 # harness builds a release executable with the debug control (`-Xswiftc -DSYNCR_DEBUG_CONTROL`) and leaves it where this script looks.
 if [ "$config" = release ]; then sh check-release-symbols.sh .build/release/SyncrMac; fi
-# The companion's resources (the picture patterns) go in Contents/Resources, where it looks for them first (`ModuleResources`), whichever
-# SwiftPM build system made the executable. A bundle without them would not load them anywhere but on the machine that built it.
-resources=".build/$config/SyncrCompanion_SyncrCompanion.bundle"
-[ -d "$resources" ] || { echo "Missing $resources, the companion's resources; build first" >&2; exit 1; }
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Frameworks" "$out/Contents/Resources"
 cp Info.plist "$out/Contents/Info.plist"
 # Stamp the one version before signing: editing the plist afterwards would break the seal.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $build" "$out/Contents/Info.plist"
 cp Resources/Syncr.icns "$out/Contents/Resources/"
-cp -R "$resources" "$out/Contents/Resources/"
 cp ".build/$config/SyncrMac" "$out/Contents/MacOS/"
 cp Native/libsyncr_core.dylib "$out/Contents/Frameworks/"
 # SwiftPM leaves rpaths into this checkout (`Native/`, the build folder) and the toolchain. Ahead of Frameworks, one makes the app load

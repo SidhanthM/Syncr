@@ -5,7 +5,7 @@ import dev.syncr.prototype.notes.SpanKind
 import dev.syncr.prototype.notes.TextMarkdown
 
 internal enum class SlashKind { LINE, BLOCK, INLINE, ACTION }
-internal enum class SlashAction { ASK, DRAW, NOTE_COMPLETER }
+internal enum class SlashAction { ASK, NOTE_COMPLETER }
 
 /** One row of the slash menu (editor-v2 contract §3.5). [icon] is a short glyph the panel draws. */
 internal data class SlashCommand(val name: String, val aliases: List<String>, val title: String, val group: String, val kind: SlashKind, val icon: String)
@@ -25,7 +25,7 @@ internal object Slash {
         "bold" to (SlashKind.INLINE to "B"), "italic" to (SlashKind.INLINE to "I"), "strike" to (SlashKind.INLINE to "S"),
         "highlight" to (SlashKind.INLINE to "=="), "inlinecode" to (SlashKind.INLINE to "`"),
         "link" to (SlashKind.INLINE to "↗"), "note" to (SlashKind.INLINE to "[["), "date" to (SlashKind.INLINE to "D"), "time" to (SlashKind.INLINE to "t"),
-        "ask" to (SlashKind.ACTION to "?"), "draw" to (SlashKind.ACTION to "✎"),
+        "ask" to (SlashKind.ACTION to "?"),
     )
 
     /** The core's table of editor-v2 §3.5 in menu order, read once; a command with no action here is a bug a test catches. */
@@ -108,7 +108,7 @@ internal object Slash {
         return when (cmd.kind) {
             SlashKind.LINE -> SlashResult(line(TextSel(stripped, caret), cmd.name))
             SlashKind.BLOCK -> SlashResult(block(TextSel(stripped, caret), cmd.name))
-            SlashKind.ACTION -> SlashResult(TextSel(stripped, caret), if (cmd.name == "ask") SlashAction.ASK else SlashAction.DRAW)
+            SlashKind.ACTION -> SlashResult(TextSel(stripped, caret), SlashAction.ASK)
             SlashKind.INLINE -> inline(TextSel(stripped, caret), cmd.name, date, time)
         }
     }

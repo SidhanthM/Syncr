@@ -7,11 +7,10 @@ import SyncrCore
     func openThread(_ id: String)
     func addToNote(_ text: String)
     func readAloud(_ body: CompanionBody)
-    func pinPicture(_ id: String)
     func storedImage(_ id: String) -> NSImage?
 }
 
-/// The companion's cards on the note: the margin notes, answers, pictures and drawings of its stored items, the space the document
+/// The companion's cards on the note: the margin notes, answers and images of its stored items, the space the document
 /// leaves under paragraphs for them, and the answer being written. Cards are placed in canvas units; `position` puts them in the view.
 @MainActor package final class CompanionCardLayer {
     private let documentEditor: DocumentEditor
@@ -29,9 +28,6 @@ import SyncrCore
     package init(editor: DocumentEditor) { documentEditor = editor }
     private var isCanvas: Bool { geometry().isCanvas }
 
-    private var streamPicture: PictureCard?
-    /// A stippled stand-in for the picture the companion has begun to draw, of the size its card will have.
-    private var streamPlaceholder: DitherLines?
     private var streamAnswer: AnswerCard?
     /// The ask thread whose answer is being written: its stored card waits until the pass ends.
     package var streamingAsk: String? { didSet { if streamingAsk != oldValue { onStreamingAskChanged?() } } }
@@ -54,8 +50,6 @@ import SyncrCore
     private var targetGaps: [Int: CGFloat] = [:]
     private var openingGap: Int?
     private var glide: Timer?
-    private var pictureCache: [String: MacPicture] = [:]
-    private var shownPictures = Set<String>()
     private var streamText: NSTextField?
     private var companionCards: [(NSView, CGFloat, CGFloat, CGFloat, CGFloat)] = []
     private var shownCards: [CGRect] = []
@@ -79,7 +73,7 @@ import SyncrCore
         let overlayHeight = max(8000, documentEditor.textView.frame.maxY + 3000)
         // Include negative canvas coordinates so left-margin cards both draw and receive clicks.
         let overlayLeft = min(0, documentEditor.columnLeft - 140 - MarginCard.width)
-        let overlayWidth = max(geometry.bounds.maxX, documentEditor.columnRight + 140 + PictureCard.width) - overlayLeft
+        let overlayWidth = max(geometry.bounds.maxX, documentEditor.columnRight + 140 + MarginCard.width) - overlayLeft
         var overlayFrame = CGRect(x: (overlayLeft - CGFloat(viewport.left)) * scale, y: -CGFloat(viewport.top) * scale, width: overlayWidth * scale, height: overlayHeight * scale)
         var overlayBounds = CGRect(x: overlayLeft, y: 0, width: overlayWidth, height: overlayHeight)
         if geometry.isCanvas {
@@ -90,14 +84,8 @@ import SyncrCore
         placeView(companionOverlay, frame: overlayFrame, bounds: overlayBounds)
         placeView(streamOverlay, frame: overlayFrame, bounds: overlayBounds)
         streamText?.frame = CGRect(x: documentEditor.columnLeft - 140 - MarginCard.width,y: 260,width: MarginCard.width,height: 360)
-        if let card = streamPicture {
-            card.frame = CGRect(x: documentEditor.pageWidth+40,y: streamText == nil ? 260 : 660,width: PictureCard.width,height: card.fittedHeight)
-        }
-        streamPlaceholder?.frame.origin = CGPoint(x: documentEditor.pageWidth+40, y: streamText == nil ? 260 : 660)
         for (view,x,y,w,h) in companionCards {
-            var bounds = CGRect(x: 0, y: 0, width: w, height: h)
-            if let card = view as? PictureCard { bounds = CGRect(x:0,y:0,width:PictureCard.width,height:card.fittedHeight) }
-            placeView(view, frame: CGRect(x:x,y:y,width:w,height:h), bounds: bounds)
+            placeView(view, frame: CGRect(x:x,y:y,width:w,height:h), bounds: CGRect(x: 0, y: 0, width: w, height: h))
         }
     }
 
@@ -110,12 +98,7 @@ import SyncrCore
         return true
     }
 
-    func debugDrawing(_ action: String) {
-        if let streamPicture { streamPicture.debug(action) }
-        else { (companionOverlay.subviews.first { $0 is PictureCard } as? PictureCard)?.debug(action) }
-    }
-
-    package func show(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, drawings: Bool = false, images: [ImageMarkView] = [], warnings: [String: String] = [:]) {
+    package func show(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, images: [ImageMarkView] = []) {
         let previousCards = companionCards, previousIDs = cardIDs
         companionOverlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
@@ -132,22 +115,12 @@ import SyncrCore
             if let t = arrivedAt[id], Dither.freeze != nil || now - t < Motion.reveal { arrivals.append((view, now - t)) }
         }
         guard !items.isEmpty || !images.isEmpty else {
-            documentEditor.drawingHeights = [:]; companionGaps = [:]; applyGaps()
+            companionGaps = [:]; applyGaps()
             documentEditor.textView.passages = []
             onReposition()
             return
         }
         let text = documentEditor.textView.string
-        var heights: [String: CGFloat] = [:]
-        let inlineRatio = min(1,documentEditor.textWidth/1100)
-        pictureCache = pictureCache.filter { id, _ in items.contains { $0.id == id } }
-        if drawings { for item in items where !item.tombstone {
-            if case .picture(_,_,let svg) = item.body {
-                if pictureCache[item.id] == nil { pictureCache[item.id] = try? CorePictureInspector.mac(svg: svg) }
-                if let picture = pictureCache[item.id] { heights[item.id] = PictureCard.fittedHeight(picture) * inlineRatio }
-            }
-        } }
-        documentEditor.drawingHeights = heights
         func utf16(_ byte: UInt32) -> Int { let bytes = Array(text.utf8); guard Int(byte) <= bytes.count else { return 0 }; return String(decoding: bytes[..<Int(byte)], as: UTF8.self).utf16.count }
         // Stored images take their height as space after the paragraph they sit under.
         let anchorEnd = Dictionary(uniqueKeysWithValues: items.compactMap { item -> (String, UInt32)? in
@@ -184,7 +157,7 @@ import SyncrCore
             gaps[at, default: 0] += card.fittedHeight + 40; answerSpots.append((card, at)); cardIDs[id] = card
         }
         companionGaps = gaps; applyGaps()
-        var page = DocumentPage(title: "", text: text); page.drawingHeights = heights; page.imageGaps = gaps
+        var page = DocumentPage(title: "", text: text); page.imageGaps = gaps
         let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
         func y(_ offset: Int) -> CGFloat { lines.first(where: { NSLocationInRange(offset, $0.range) || $0.range.location == offset })?.rect.minY ?? 260 }
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id,$0) })
@@ -217,8 +190,7 @@ import SyncrCore
                                   dismiss: { [weak controller] in controller?.setState(item.id, .dismissed) },
                                   add: { [weak controller] in controller?.addToNote(body) },
                                   read: { [weak controller] in controller?.readAloud(item.body) },
-                                  discuss: { [weak controller] in controller?.openThread(item.id) },
-                                  footnote: warnings[item.id])
+                                  discuss: { [weak controller] in controller?.openThread(item.id) })
             card.hover = { [weak self] on in
                 guard let view = self?.documentEditor.textView, let layout = view.layoutManager else { return }
                 layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
@@ -229,23 +201,6 @@ import SyncrCore
             marginViews[item.id] = (card, card.fittedHeight, fresh.contains(item.id))
             canvasRequests.append(.init(id: item.id, anchor: a, width: MarginCard.width, height: card.fittedHeight))
         }
-        if drawings { for item in items where !item.tombstone {
-            guard case .picture(let anchorID,_,_) = item.body, let picture = pictureCache[item.id] else { continue }
-            let fresh = !shownPictures.contains(item.id); shownPictures.insert(item.id)
-            let card = PictureCard(picture, animate: fresh, pin: { [weak controller] in controller?.pinPicture(item.id) })
-            let height = PictureCard.fittedHeight(picture)
-            card.bounds = CGRect(x:0,y:0,width:PictureCard.width,height:height)
-            cardIDs[item.id] = card
-            if let range = text.range(of:"![[syncr-drawing:\(item.id)]]") {
-                // Inline: under the passage, on the page, where its embed line holds the space.
-                companionOverlay.addSubview(card); companionCards.append((card,documentEditor.columnLeft + 70,y(text[..<range.lowerBound].utf16.count),PictureCard.width*inlineRatio,height*inlineRatio))
-            } else {
-                // Its embed line is gone: the picture waits in the margin beside the passage it explains.
-                let at = anchorEnd[anchorID].map { MarginAnchor.text(offset: UInt32(utf16($0 > 0 ? $0 - 1 : 0))) } ?? .none
-                marginLayout.addPicture(item.id, anchor: at, height: height * MarginCard.width / PictureCard.width)
-                companionOverlay.addSubview(card); marginViews[item.id] = (card, height * MarginCard.width / PictureCard.width, false)
-            }
-        }}
         if isCanvas {
             let placed = CanvasCards.place(anchors: canvasAnchors, cards: canvasRequests)
             for r in canvasRequests {
@@ -381,7 +336,7 @@ import SyncrCore
         if streamGap == nil { openingGap = paragraphStart(at) }
         if streamGap?.offset != at || abs((streamGap?.height ?? 0) - height) > 1 { streamGap = (at, height); applyGaps() }
         let string = documentEditor.textView.string
-        var page = DocumentPage(title: "", text: string); page.drawingHeights = documentEditor.drawingHeights; page.imageGaps = documentEditor.imageGaps
+        var page = DocumentPage(title: "", text: string); page.imageGaps = documentEditor.imageGaps
         let lines = DocumentLayout.lines(note: page, width: documentEditor.textWidth)
         card.frame.origin = CGPoint(x: documentEditor.columnLeft, y: paragraphBottom(at, lines: lines, text: string) + 16)
         streamOverlay.addSubview(card); streamAnswer = card
@@ -414,29 +369,6 @@ import SyncrCore
         onReposition()
         if arriving, let streamText { Dither.reveal(streamText) }
     }
-    /// The house style's picture is 320 by 230 units; until its first step says otherwise that is the size shown.
-    static let placeholderAspect: CGFloat = 230 / 320
-    func showStreamPlaceholder(_ on: Bool) {
-        guard on != (streamPlaceholder != nil) else { return }
-        streamPlaceholder?.removeFromSuperview(); streamPlaceholder = nil
-        if on, streamPicture == nil {
-            let height = PictureCard.width * Self.placeholderAspect
-            let holder = DitherLines(width: PictureCard.width, lines: 1, lineHeight: height)
-            streamOverlay.addSubview(holder); streamPlaceholder = holder
-            onReposition()
-            Dither.reveal(holder)
-        }
-    }
-    func showStreamPicture(_ picture: MacPicture?, step: Int? = nil, animate: Bool = true) {
-        streamPlaceholder?.removeFromSuperview(); streamPlaceholder = nil
-        streamPicture?.removeFromSuperview(); streamPicture = nil
-        if let picture {
-            let card = PictureCard(picture, animate: step == nil)
-            if let step { card.present(step: step, animating: animate) }
-            streamOverlay.addSubview(card); streamPicture = card
-        }
-        onReposition()
-    }
     /// `keepAnswer`: the pass ended with an answer to store, so its words stay up until the stored reply arrives.
-    package func clearStream(keepAnswer: Bool = false) { showStreamText(nil); showStreamPicture(nil); showStreamAnswer(passageEnd: nil, text: "", step: nil, keep: keepAnswer) }
+    package func clearStream(keepAnswer: Bool = false) { showStreamText(nil); showStreamAnswer(passageEnd: nil, text: "", step: nil, keep: keepAnswer) }
 }

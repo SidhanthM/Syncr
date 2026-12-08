@@ -415,7 +415,7 @@ impl Note {
         r.db()?;
         r.snapshot_for(&self.agent_author_id())
     }
-    /// The only agent text write is insertion of an existing picture's embed line.
+    /// The companion's own writes. It never writes the user's text.
     pub fn submit_agent(&self, command: Command) -> CoreResult<Receipt> {
         note::submit_agent(self, command)
     }

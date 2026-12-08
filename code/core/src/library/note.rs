@@ -412,46 +412,65 @@ pub(super) fn get_image_bytes(note: &Note, image_id: MarkId) -> CoreResult<Vec<u
     .ok_or_else(missing)
 }
 
-/// What the companion may submit: its own items, undo and redo, marking pictures seen, and inserting the embed line
-/// of a picture that exists. The picture is looked up under the lock the commit then keeps.
+/// What the companion may submit: new items (never a picture) and changes to its own, undo and redo, marking images
+/// seen, and ink: adding strokes (with its items, as one step), and moving or deleting strokes it made. Whose they are
+/// is looked up under the lock the commit then keeps.
 pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt> {
-    let picture = match &command.body {
+    let mut touched: Vec<&MarkId> = vec![];
+    let mut items: Vec<&CompanionMutation> = vec![];
+    match &command.body {
+        CommandBody::Marks { mutations }
+            if mutations.iter().all(|m| match m {
+                MarkMutation::AddStroke { .. } => true,
+                MarkMutation::SetCompanionItem { mutation } => {
+                    items.push(mutation);
+                    true
+                }
+                MarkMutation::DeleteStroke { mark_id, .. }
+                | MarkMutation::TransformStroke { mark_id, .. } => {
+                    touched.push(mark_id);
+                    true
+                }
+                _ => false,
+            }) => {}
         CommandBody::ImageMarks { mutations }
             if mutations
                 .iter()
-                .all(|m| matches!(m, ImageMutation::MarkSeen { .. })) =>
-        {
-            None
-        }
-        CommandBody::CompanionMarks { .. }
-        | CommandBody::Undo { .. }
-        | CommandBody::Redo { .. } => None,
-        CommandBody::Marks { mutations } if mutations.len() == 1 => {
-            let MarkMutation::SpliceText {
-                delete: 0, insert, ..
-            } = &mutations[0]
-            else {
-                return Err(invalid("Agent cannot edit user text"));
-            };
-            let id = insert
-                .strip_prefix("\n![[syncr-drawing:")
-                .and_then(|s| s.strip_suffix("]]\n"))
-                .ok_or_else(|| invalid("Agent can insert only a picture embed"))?;
-            validation::id(id)?;
-            Some(MarkId::from(id))
-        }
+                .all(|m| matches!(m, ImageMutation::MarkSeen { .. })) => {}
+        CommandBody::CompanionMarks { mutations } => items.extend(mutations),
+        CommandBody::Undo { .. } | CommandBody::Redo { .. } => {}
         _ => return Err(invalid("Agent cannot edit user text or settings")),
-    };
+    }
+    if items
+        .iter()
+        .any(|m| matches!(m.body, CompanionBody::Picture { .. }))
+    {
+        return Err(invalid("Agent cannot add or change a picture"));
+    }
     let mut r = lock(&note.runtime)?;
     r.db()?;
-    if let Some(picture) = picture
-        && !r.state.companion_items.iter().any(|v| {
-            v.id == picture && !v.tombstone && matches!(v.body, CompanionBody::Picture { .. })
-        })
-    {
-        return Err(invalid("A picture embed must reference a picture"));
+    let agent = note.agent_author_id();
+    if !touched.iter().all(|id| {
+        r.state
+            .strokes
+            .iter()
+            .any(|s| s.id == **id && s.author_id == agent)
+    }) {
+        return Err(invalid(
+            "Agent cannot move or delete another author's strokes",
+        ));
     }
-    submit_locked(note, &mut r, command, &note.agent_author_id(), true)
+    if items.iter().any(|m| {
+        r.state
+            .companion_items
+            .iter()
+            .any(|v| v.id == m.id && v.author_id != agent)
+    }) {
+        return Err(invalid(
+            "Agent cannot change another author's companion items",
+        ));
+    }
+    submit_locked(note, &mut r, command, &agent, true)
 }
 
 pub(super) fn submit(note: &Note, command: Command) -> CoreResult<Receipt> {
